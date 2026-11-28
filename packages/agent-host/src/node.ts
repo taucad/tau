@@ -556,27 +556,25 @@ export const createNodeChatStore = (options: NodeChatStoreOptions): ChatStore =>
     purged: async (chatId) => isNodeChatPurged(options.workspaceRoot, chatId),
     observeBytes: async (chatId, { signal, onChange, onError }) => {
       const key = Symbol(chatId);
-      subscriptions.set(key, {
-        path: relative(options.workspaceRoot, filePath(chatId)).split(sep).join('/'),
-        onChange,
-        onError,
-      });
+      /* `/`-separated, as `watchTree` reports paths on every platform. */
+      const logPath = relative(options.workspaceRoot, filePath(chatId)).split(sep).join('/');
+      subscriptions.set(key, { path: logPath, onChange, onError });
       if (observer === undefined) {
         try {
-          // One binding-owned watch also sees creation of a missing chat's ancestors.
+          /*
+           * One binding-owned watch also sees creation of a missing chat's ancestors. `watchTree`
+           * survives a directory in the workspace replaced by a file of the same name, which
+           * Node's recursive watch on Linux turns into an uncaught `ENOTDIR` (#2977).
+           */
           const watching = watchTree(
             options.workspaceRoot,
             {
-              change: (filename) => {
+              change: (path) => {
                 if (observer !== watching) {
                   return;
                 }
                 for (const subscription of subscriptions.values()) {
-                  if (
-                    filename === undefined ||
-                    filename === subscription.path ||
-                    subscription.path.startsWith(`${filename}/`)
-                  ) {
+                  if (path === undefined || path === subscription.path || subscription.path.startsWith(`${path}/`)) {
                     subscription.onChange();
                   }
                 }
@@ -585,7 +583,7 @@ export const createNodeChatStore = (options: NodeChatStoreOptions): ChatStore =>
                 if (observer !== watching) {
                   return;
                 }
-                /* The watch closed itself; the next subscription arms a fresh one. */
+                /* The watch has closed itself; the next subscription opens a fresh one. */
                 observer = undefined;
                 // oxlint-disable-next-line unicorn/no-useless-spread -- callbacks can release or replace subscriptions.
                 for (const subscription of [...subscriptions.values()]) {

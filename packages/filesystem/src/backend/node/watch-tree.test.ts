@@ -92,9 +92,9 @@ describe('watchTree', () => {
     await watch.barrier();
 
     /*
-     * Every platform names the directory, which covers its subtree for every consumer. On Linux,
-     * where this module watches each directory itself, the entries the directory arrived with are
-     * named too; the platform's own recursive watch (macOS, Windows) reports only the move.
+     * The directory's own path stands for everything under it on every platform. On Linux the
+     * per-directory watches also report each entry, since writes may land before a new
+     * directory's watch does; the platforms' own recursive watches report the directory alone.
      */
     const expected = process.platform === 'linux' ? ['moved', 'moved/nested', 'moved/nested/a.ts'] : ['moved'];
     expect(watch.changes).toEqual(expect.arrayContaining(expected));

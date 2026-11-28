@@ -20,7 +20,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -161,7 +161,15 @@ export type AcpExternalAgentPortOptions = {
  */
 const skillLayouts = ['.agents/skills', '.claude/skills'] as const;
 
-const publishSystemSkills = async (
+/**
+ * Publish the host's system skill bundles once per content version, under the config directory.
+ *
+ * @param bundles - The bundles to publish.
+ * @param signal - Aborts the publication.
+ * @returns The published root, or `undefined` when there is nothing to publish.
+ * @internal
+ */
+export const publishSystemSkills = async (
   bundles: readonly HostSystemSkillBundle[] | undefined,
   signal: AbortSignal,
 ): Promise<{ readonly root: string } | undefined> => {
@@ -217,7 +225,17 @@ const publishSystemSkills = async (
     try {
       await rename(stagingRoot, root);
     } catch (error) {
-      if (!isRecord(error) || (error['code'] !== 'EEXIST' && error['code'] !== 'ENOTEMPTY')) {
+      /* Windows refuses to rename a directory onto an existing one with EPERM, not ENOTEMPTY. */
+      const published =
+        isRecord(error) &&
+        (error['code'] === 'EEXIST' ||
+          error['code'] === 'ENOTEMPTY' ||
+          (error['code'] === 'EPERM' &&
+            (await stat(root).then(
+              (entry) => entry.isDirectory(),
+              () => false,
+            ))));
+      if (!published) {
         throw error;
       }
       for (const [path, fingerprint] of verified) {
@@ -320,6 +338,11 @@ const contextBlock = (uri: string, mimeType: string, text: string): ContentBlock
  * first turn only. Current project facts still ride every turn so a session
  * resumed after another agent's edit cannot keep stale context (EQ8).
  *
+ * The project's own `AGENTS.md` is not among them: the agent runs in the
+ * project and reads that file from its working directory by its vendor's rule,
+ * so Tau does not re-send it. The client's `memory` record carries it for Tau's
+ * own agent only.
+ *
  * This content is transmitted to the vendor, exactly like the tree the agent
  * already reads.
  *
@@ -336,7 +359,6 @@ const cadContextBlocks = (config: ExternalAgentTurn['config'], first: boolean): 
     return [];
   }
   const skills = config.clientContext?.skills ?? [];
-  const memory = config.clientContext?.memory ?? {};
   return [
     ...(first ? [contextBlock('tau://agent-guidance', 'text/markdown', agentGuidance)] : []),
     ...(skills.length === 0
@@ -348,9 +370,6 @@ const cadContextBlocks = (config: ExternalAgentTurn['config'], first: boolean): 
             skills.map((skill) => `- ${skill.name}: ${skill.description}`).join('\n'),
           ),
         ]),
-    ...(Object.keys(memory).length === 0
-      ? []
-      : [contextBlock('tau://memory', 'application/json', JSON.stringify(memory))]),
     ...(config.snapshot === undefined
       ? []
       : [contextBlock('tau://snapshot', 'application/json', JSON.stringify(config.snapshot))]),

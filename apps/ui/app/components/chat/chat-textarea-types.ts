@@ -66,6 +66,8 @@ export type ChatTextareaSubmitPayload = {
   readonly references?: readonly CadReference[];
   /** The draft's comments and annotated pictures; present only when there are some. */
   readonly annotations?: MessageAnnotations;
+  /** Aborts a send not yet handed to the chat: a replayed queued send the person cancelled. */
+  readonly signal?: AbortSignal;
 };
 
 /** Count a file intake refused and say so, naming its format and the next step. */
@@ -278,7 +280,11 @@ export function useChatTextareaLogic({
   containerReference: React.RefObject<HTMLDivElement | null>;
 
   // Handlers
-  handleSubmit: (finalizedText?: string, references?: readonly CadReference[]) => Promise<void>;
+  handleSubmit: (
+    finalizedText?: string,
+    references?: readonly CadReference[],
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ) => Promise<void>;
   handleCancelClick: () => void;
   handleTextareaKeyDown: (event: React.KeyboardEvent) => void;
   handleDragOver: (event: ChatDragEvent) => void;
@@ -299,6 +305,8 @@ export function useChatTextareaLogic({
   removeAttachment: (index: number) => void;
   /** This composer's draft holds at least one comment. */
   hasDraftComments: boolean;
+  /** The comment numbers pinned on each draft image, by attachment URL, for its tile. */
+  pinNumbersByAttachment: ReadonlyMap<string, readonly number[]>;
   setDraftToolChoice: (choice: ToolSelection) => void;
   setShowContextMenu: (show: boolean) => void;
   setAtSymbolPosition: (position: number) => void;
@@ -380,6 +388,19 @@ export function useChatTextareaLogic({
     mode === 'main' ? state.draftAnnotations : state.editDraftAnnotations,
   );
   const sendBlockReason = attachmentSendBlockReason(attachments, attachmentModel);
+  const pinNumbersByAttachment = useMemo(() => {
+    const numbers = new Map<string, number[]>();
+    for (const image of annotations?.images ?? []) {
+      const pinned = (annotations?.comments ?? []).filter((comment) => comment.image === image.id);
+      if (image.attachment !== undefined && pinned.length > 0) {
+        numbers.set(
+          image.attachment,
+          pinned.map(({ number }) => number),
+        );
+      }
+    }
+    return numbers;
+  }, [annotations]);
   const isAttaching = useDraftSelector((state) => (mode === 'main' ? state.attachingMain : state.attachingEdit));
   const pendingImages = useDraftSelector((state) => (mode === 'main' ? state.pendingMain : state.pendingEdit));
   const canResume =
@@ -522,7 +543,11 @@ export function useChatTextareaLogic({
   ]);
 
   const handleSubmit = useCallback(
-    async (finalizedText?: string, references?: readonly CadReference[]): Promise<void> => {
+    async (
+      finalizedText?: string,
+      references?: readonly CadReference[],
+      options?: Readonly<{ signal?: AbortSignal }>,
+    ): Promise<void> => {
       if (
         isSubmittingRef.current ||
         submitInFlightRef.current ||
@@ -547,6 +572,7 @@ export function useChatTextareaLogic({
           attachments: attachmentsRef.current,
           ...(references === undefined || references.length === 0 ? {} : { references }),
           ...(annotationsRef.current === undefined ? {} : { annotations: annotationsRef.current }),
+          ...(options?.signal === undefined ? {} : { signal: options.signal }),
         });
       } finally {
         submitInFlightRef.current = false;
@@ -942,6 +968,7 @@ export function useChatTextareaLogic({
     focusInput,
     removeAttachment,
     hasDraftComments: (annotations?.comments.length ?? 0) > 0,
+    pinNumbersByAttachment,
     setDraftToolChoice,
     setShowContextMenu,
     setAtSymbolPosition,

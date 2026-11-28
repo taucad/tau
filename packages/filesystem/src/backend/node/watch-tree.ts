@@ -19,7 +19,7 @@
  */
 
 import { lstatSync, readdirSync, realpathSync, watch } from 'node:fs';
-import type { FSWatcher } from 'node:fs';
+import type { Dirent, FSWatcher } from 'node:fs';
 import { join, sep } from 'node:path';
 
 /**
@@ -38,6 +38,8 @@ export type TreeWatcher = {
 export type TreeWatchListener = {
   /**
    * Something at `path` changed: its content, or its kind, or it appeared or went away.
+   * A directory's path stands for everything under it: a directory moved in is reported by its
+   * own path on every platform, and on Linux by each entry in it as well.
    *
    * @param path - The path relative to the root, `/`-separated; `''` is the root itself, and
    * `undefined` means the platform could not say what changed.
@@ -103,7 +105,14 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
       fail(rootGone(root));
       return;
     }
-    listener.change(filename?.split(sep).join('/'));
+    const path = filename?.split(sep).join('/');
+    listener.change(path);
+    /* Windows reports a directory moved in from elsewhere as that one name, never the entries it brings with it
+     * (windows-2025, job 140661874260: `moved` without `moved/nested` or `moved/nested/a.ts`), so each is reported
+     * here, as the Linux watch reports a directory it finds. */
+    if (process.platform === 'win32' && event === 'rename' && path !== undefined && path !== '') {
+      reportEntries(root, path, listener);
+    }
   });
   watcher.on('error', fail);
   return {
@@ -112,6 +121,36 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
       watcher.close();
     },
   };
+};
+
+/**
+ * Report every entry under `relative`, when it is a directory now; a tree that moves on while it is read reports
+ * what it still holds.
+ *
+ * @param root - The watched root.
+ * @param relative - The directory, relative to the root and `/`-separated.
+ * @param listener - Told of each entry.
+ */
+const reportEntries = (root: string, relative: string, listener: TreeWatchListener): void => {
+  if (lookAt(join(root, ...relative.split('/')))?.directory !== true) {
+    return;
+  }
+  const pending = [relative];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(join(root, ...next.split('/')), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const child = `${next}/${entry.name}`;
+      listener.change(child);
+      if (entry.isDirectory()) {
+        pending.push(child);
+      }
+    }
+  }
 };
 
 /**

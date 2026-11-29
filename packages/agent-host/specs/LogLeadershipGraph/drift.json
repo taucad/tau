@@ -77,7 +77,7 @@
     "visibility"
   ],
   "specs": {
-    "LogLeadership.tla": "336b31da03309db79d4de070e839b5e2f654c4175b68da802a07c66ed408e048",
+    "LogLeadership.tla": "b9f676f045445e3b8879bf7ca80280331085a93d96d7fbe8d23c998d995fac36",
     "LogLeadershipGraph.tla": "428db7fa847a15b63f2d76eea75137f9e90bf93520c208435ea65f6e13441d26"
   },
   "tables": {},

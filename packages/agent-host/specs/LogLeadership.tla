@@ -225,6 +225,8 @@ Unrefused(w) == refusal' = [refusal EXCEPT ![w] = "none"]
 \* command steps (Process, Start) open the term; End follows Start, and an Abandon inside a command's opening leaves the
 \* term refused until that command answers (here, never: a looser release, still checked against every invariant).
 Opens(w) == refusal' = IF refusal[w] = "refused" THEN [refusal EXCEPT ![w] = "opened"] ELSE refusal
+\* ClaimRefusal "kept" (H22 today): a refused term has no writer, so no command or admission writes in it.
+Writable(w) == ~(ClaimRefusal = "kept" /\ refusal[w] = "refused")
 scopeVarsButRefusal == <<frozen, freezes, reading, noticeDue, queued, nqueues, want, wants, drives, run, nruns, zombie>>
 
 \* Relinquish: no term, no run driven, no read in flight; the writer (and its OPFS handle) closes.
@@ -357,6 +359,7 @@ Process(w, id) ==
     LET m == Frame(id) IN
     /\ Up(w) /\ ~noticeDue[w] /\ w \in m.to /\ id \notin done[w] /\ pending[w] = 0
     /\ lead[w] = 0 \/ claimed[w]
+    /\ Writable(w)
     /\ done' = [done EXCEPT ![w] = @ \cup {id}]
     /\ IF lead[w] = 0
          THEN UNCHANGED <<lead, claimed, view, vlen, pending, log, lockNotFence, status, refused, refusal>>   \* no leadership state: dropped
@@ -480,7 +483,7 @@ Want(w) ==   \* a write that needs the writer: start a run
 
 Start(w, x) ==   \* admit a run for a requester of the writer's own build: its intent row
     /\ Up(w) /\ claimed[w] /\ ~noticeDue[w] /\ StoreAccepts(w) /\ drives[w] = 0 /\ run.s # "live"
-    /\ want[x] /\ alive[x] /\ Build(x) = Build(w)
+    /\ want[x] /\ alive[x] /\ Build(x) = Build(w) /\ Writable(w)
     /\ Put(w, "admit", nruns + 1, x) /\ Opens(w)
     /\ run' = [id |-> nruns + 1, s |-> "live", d |-> w] /\ nruns' = nruns + 1
     /\ drives' = [drives EXCEPT ![w] = nruns + 1] /\ want' = [want EXCEPT ![x] = FALSE]

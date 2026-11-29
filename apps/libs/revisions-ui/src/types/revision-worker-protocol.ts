@@ -372,7 +372,8 @@ export type WorkerRevisionRequest =
   /* The page's word that an open reached its first view, or rendered its model (STO-25 E0), measured from the open's
    * start on the page's timeline: a port frame, because only the page knows what it shows. The host's open timer
    * reads it. */
-  | Readonly<{ command: 'firstViewShown' | 'modelRendered'; durationMilliseconds: number; id?: number }>;
+  | Readonly<{ command: 'firstViewShown'; durationMilliseconds: number; id?: number }>
+  | Readonly<{ command: 'modelRendered'; durationMilliseconds: number; id?: number }>;
 
 /**
  * What one correlated command answered.

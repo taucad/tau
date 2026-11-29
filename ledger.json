@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-29T20:33:53.219Z",
+  "updatedAt": "2026-11-29T20:43:20.225Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -8035,6 +8035,19 @@
       "counted": 31,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46307226314,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3024",
+      "sha": "1ca7dd7cf89f0b670fe4ac55dca01aea8c4f6448",
+      "at": "2026-11-29T20:43:08Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 128,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -10247,25 +10260,25 @@
       }
     },
     "www:test": {
-      "executions": 55,
-      "tests": 5802,
+      "executions": 56,
+      "tests": 5910,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T20:30:38Z",
+      "lastSeen": "2026-11-29T20:43:08Z",
       "targets": {
-        "test linux-x64 project=www": 46
+        "test linux-x64 project=www": 47
       }
     },
     "www:test-download-browser": {
-      "executions": 56,
-      "tests": 1035,
+      "executions": 57,
+      "tests": 1055,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T20:30:38Z",
+      "lastSeen": "2026-11-29T20:43:08Z",
       "targets": {
-        "test-download-browser linux-x64 project=www-download-browser": 47
+        "test-download-browser linux-x64 project=www-download-browser": 48
       }
     },
     "xstate-testing:test": {

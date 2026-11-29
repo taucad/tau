@@ -56,18 +56,23 @@ export type ClientContext = {
   readonly memory?: Readonly<Record<string, string>> | undefined;
 };
 
+/* The block's last line is measured under EVAL(skills-together) in `libs/chat/src/prompts/cad-agent.prompt.ts`.
+ * The catalog listing sits between these two headings of the skills block. */
+const skillsListHead = '**Available Skills:**';
+const skillsListTail = '**How to Use Skills (Progressive Disclosure):**';
+
 const skillsPrompt = (skills: readonly ClientSkill[]): string => `
 ## Skills System
 
 You have access to a skills library that provides specialized capabilities and domain knowledge.
 
-**Skills Skills**: \`.agents/skills/\` (higher priority)
+**Project Skills**: \`.agents/skills/\` (higher priority)
 
-**Available Skills:**
+${skillsListHead}
 
 ${skills.map((skill) => `- **${skill.name}**: ${skill.description}\n  → Activate with \`use_skill({ skillName: "${skill.name}" })\` before applying`).join('\n')}
 
-**How to Use Skills (Progressive Disclosure):**
+${skillsListTail}
 
 Skills follow a **progressive disclosure** pattern - you know they exist (name + description above), but you only read the full instructions when needed:
 
@@ -75,7 +80,7 @@ Skills follow a **progressive disclosure** pattern - you know they exist (name +
 2. **Activate the skill**: Call the \`use_skill\` tool with the skill name before applying its instructions
 3. **Follow the instructions**: The skill file contains step-by-step guidance for the task
 
-Only activate a skill when you're about to perform that task. Don't activate all skills upfront.`;
+Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.`;
 
 /* Descriptive, not prescriptive (operator ruling U4): the reminder says what the file is and that this is how it reads
  * now. When to add to it is the agent's judgement, and the convention itself is described once in the system prompt. */
@@ -207,8 +212,19 @@ ${
 </system-reminder>`;
 
 /**
+ * The catalog listing of a skills block: the part that says which skills exist. The wording around it can differ
+ * between a block pinned by an earlier build and the one this build writes, and that is not a changed catalog.
+ */
+const catalogListing = (block: string | undefined): string | undefined => {
+  const start = block?.indexOf(skillsListHead) ?? -1;
+  const end = block?.indexOf(skillsListTail, start) ?? -1;
+  return start === -1 || end === -1 ? block : block?.slice(start, end);
+};
+
+/**
  * Whether the chat's request history already tells the model this catalog: by the newest skills note it carries when
- * it carries one, else by the pinned block. A chat whose first turn had no catalog carries `undefined` for the block.
+ * it carries one, else by the pinned block's listing. A chat whose first turn had no catalog carries `undefined` for
+ * the block.
  */
 const historyCarriesCatalog = (
   history: Readonly<{ previous: TurnContextSnapshot; carriedSkillsNote: string | undefined }>,
@@ -216,7 +232,7 @@ const historyCarriesCatalog = (
   currentSkillsBlock: string | undefined,
 ): boolean =>
   history.carriedSkillsNote === undefined
-    ? pinnedSkillsBlock(history.previous) === currentSkillsBlock
+    ? catalogListing(pinnedSkillsBlock(history.previous)) === catalogListing(currentSkillsBlock)
     : history.carriedSkillsNote === skillsUpdateNote(skills);
 
 /**

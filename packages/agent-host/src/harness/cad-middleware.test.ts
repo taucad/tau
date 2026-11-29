@@ -585,6 +585,49 @@ describe('TurnContextSnapshot skills pin', () => {
     expect(second.initialMessages.some((message) => message.id === skillsUpdateMessageId)).toBe(false);
   });
 
+  /* SK-1: the workflow names two skills a task needs, so the block allows activating them together. */
+  it('should say that the skills a task needs may be activated together, and only those', async () => {
+    const block = pinnedSkillsBlock(await snapshot([brep]));
+    expect(block).toContain(
+      'Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.',
+    );
+    expect(block).not.toContain("Don't activate all skills upfront");
+    expect(block).toContain('**Project Skills**: `.agents/skills/`');
+  });
+
+  /* The block is pinned per chat, so a chat that began under earlier wording keeps it. Its catalog is the same one,
+   * and a reworded block is not a changed catalog. */
+  it('should keep a block pinned under earlier wording and add no note while its catalog is unchanged', async () => {
+    const current = await snapshot([brep]);
+    const earlier: Snapshot = {
+      ...current,
+      systemPromptBlocks: current.systemPromptBlocks?.map((block) =>
+        block.text.startsWith('\n## Skills System\n')
+          ? {
+              ...block,
+              text: block.text
+                .replace('**Project Skills**', '**Skills Skills**')
+                .replace(
+                  /Activate the skills a task needs.*$/su,
+                  "Only activate a skill when you're about to perform that task. Don't activate all skills upfront.",
+                ),
+            }
+          : block,
+      ),
+    };
+    expect(pinnedSkillsBlock(earlier)).not.toBe(pinnedSkillsBlock(current));
+
+    const next = await snapshot([brep], earlier);
+    expect(pinnedSkillsBlock(next)).toBe(pinnedSkillsBlock(earlier));
+    expect(next.initialMessages.some((message) => message.id === skillsUpdateMessageId)).toBe(false);
+
+    const changed = await snapshot([brep, gears], earlier);
+    expect(pinnedSkillsBlock(changed)).toBe(pinnedSkillsBlock(earlier));
+    expect(changed.initialMessages.find((message) => message.id === skillsUpdateMessageId)?.content).toContain(
+      '**gears**',
+    );
+  });
+
   it('should note a catalog change once: the turn after it carries no note of its own', async () => {
     const first = await snapshot([brep]);
     const second = await snapshot([brep, gears], first);

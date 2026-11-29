@@ -386,8 +386,17 @@ describe('adaptive root boundary', () => {
     return { queryClient, posted, view };
   };
 
-  /* First: the Cloud loader is one module instance, which later rows leave waiting for a home-ready they never report. */
   it('should fill the port for the bound identity only after home-ready, through the one loader', async () => {
+    /* The Cloud loader is one module instance: a row that mounted a funded owner before this one left it waiting for a
+     * home-ready whose listener `resetBootSignals` then dropped. A fresh module graph gives this row its own loader,
+     * port and boot signals, whatever order the rows run in. */
+    vi.resetModules();
+    const [{ CloudRootBoundary: FreshBoundary }, { cloudPort: freshPort }, { reportBootStage: reportFreshStage }] =
+      await Promise.all([
+        import('#cloud/root-billing.js'),
+        import('#cloud/cloud-port.js'),
+        import('#lib/boot-signals.js'),
+      ]);
     harness.mode = funded;
     harness.userId = 'a';
     const QueryProbe = (): undefined => {
@@ -396,19 +405,19 @@ describe('adaptive root boundary', () => {
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <CloudRootBoundary>
+        <FreshBoundary>
           <QueryProbe />
-        </CloudRootBoundary>
+        </FreshBoundary>
       </QueryClientProvider>,
     );
     const key = JSON.stringify(['http://localhost:4000', 'staging', 'a']);
-    expect(cloudPort.read(key)).toBeUndefined();
+    expect(freshPort.read(key)).toBeUndefined();
     act(() => {
-      reportBootStage('shell-mounted');
-      reportBootStage('home-ready');
+      reportFreshStage('shell-mounted');
+      reportFreshStage('home-ready');
     });
     await waitFor(() => {
-      expect(cloudPort.read(key)).toEqual({});
+      expect(freshPort.read(key)).toEqual({});
     });
   });
 

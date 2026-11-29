@@ -81,21 +81,17 @@ export const initializeBetaDownloads = async (signal: AbortSignal): Promise<void
 };
 
 /**
- * A Mac link may say DMG only over a disk image URL, and only with its ZIP still offered beside it.
+ * A Mac link may say DMG only over a disk image URL. Its ZIP is not offered beside it: a Mac ZIP is only the fallback
+ * for an architecture the channel publishes no DMG for.
  * @param choice - A qualified route.
- * @returns The Mac platform and its paired ZIP, or undefined for anything else.
+ * @returns The Mac platform, or undefined for anything else.
  */
-const macDiskImage = (
-  choice: QualifiedDesktopDownload,
-): { platform: 'mac' | 'macIntel'; archive: { name: string; href: string } } | undefined => {
-  const archive = choice.alternatives.find((artifact) => new URL(artifact.href).pathname.endsWith('.zip'));
-  return (choice.platform === 'mac' || choice.platform === 'macIntel') &&
-    choice.primaryKind === 'macos-dmg' &&
-    new URL(choice.href).pathname.endsWith('.dmg') &&
-    archive
-    ? { platform: choice.platform, archive }
+const macDiskImage = (choice: QualifiedDesktopDownload): { platform: 'mac' | 'macIntel' } | undefined =>
+  (choice.platform === 'mac' || choice.platform === 'macIntel') &&
+  choice.primaryKind === 'macos-dmg' &&
+  new URL(choice.href).pathname.endsWith('.dmg')
+    ? { platform: choice.platform }
     : undefined;
-};
 
 /**
  * A copy of the page's server-rendered Beta badge, so catalog entries carry the same markup and classes.
@@ -103,25 +99,6 @@ const macDiskImage = (
  */
 const betaBadge = (): Node | undefined =>
   document.querySelector('.download-title [data-slot="badge"]')?.cloneNode(true);
-
-/**
- * Show a qualified Mac disk image's detail with its paired ZIP as a visible secondary link.
- * @param element - A download detail line.
- * @param choice - The qualified Mac route.
- * @param archive - Its ZIP alternative.
- */
-const describeDiskImage = (
-  element: Element,
-  choice: QualifiedDesktopDownload,
-  archive: { name: string; href: string },
-) => {
-  const link = document.createElement('a');
-  link.className = 'text-link';
-  link.href = archive.href;
-  link.textContent = archive.name;
-  link.dataset['downloadAlternative'] = choice.platform;
-  element.replaceChildren(`${choice.detail} · ZIP: `, link);
-};
 
 /** Upgrade the shipping download surface only after explicit server configuration and verified route qualification. */
 export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<void> => {
@@ -195,13 +172,6 @@ export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<v
           link.innerHTML = desktopFileLabel(diskImage.platform);
         }
       };
-      const describe = (detail: Element): void => {
-        if (diskImage) {
-          describeDiskImage(detail, choice, diskImage.archive);
-        } else {
-          detail.textContent = choice.detail;
-        }
-      };
       // A Mac entry is shown only once its qualified DMG exists; an Intel hero entry is offered only to a Mac.
       if (diskImage) {
         for (const entry of document.querySelectorAll<HTMLElement>(`[data-mac-route="${diskImage.platform}"]`)) {
@@ -217,7 +187,7 @@ export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<v
         label(link);
       }
       for (const detail of document.querySelectorAll(`[data-download-detail="${choice.platform}"]`)) {
-        describe(detail);
+        detail.textContent = choice.detail;
       }
       if (choice.platform === host) {
         for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-host-download="direct"]')) {
@@ -225,7 +195,7 @@ export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<v
         }
         const detail = document.querySelector('[data-download-detail="host"]');
         if (detail) {
-          describe(detail);
+          detail.textContent = choice.detail;
         }
         // The hero button carries no badge, so its detail line says beta.
         if (detail && isBetaPlatform(choice.platform)) {
@@ -246,7 +216,7 @@ export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<v
         section.open = location.hash === '#linux-installation';
       }
       const heading = document.createElement('summary');
-      heading.textContent = `${choice.label} — installation and archive downloads`;
+      heading.textContent = `${choice.label} — ${choice.alternatives.length > 0 ? 'installation and archive downloads' : 'installation'}`;
       const badge = isBetaPlatform(choice.platform) ? betaBadge() : undefined;
       if (badge) {
         heading.append(' ', badge);
@@ -283,7 +253,10 @@ export const initializeInstallerCatalog = async (signal: AbortSignal): Promise<v
         item.append(link);
         alternatives.append(item);
       }
-      body.append(alternatives);
+      // A Mac route lists no alternatives, so it renders no empty list.
+      if (choice.alternatives.length > 0) {
+        body.append(alternatives);
+      }
       fragment.append(section);
     }
     if (choices instanceof HTMLElement) {

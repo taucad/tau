@@ -228,7 +228,7 @@ const macArchitectures =
         ),
       )
     : (['arm64'] as const);
-const macPlatforms = macArchitectures.map((architecture) => (architecture === 'arm64' ? 'mac' : 'macIntel'));
+const intelListed = macArchitectures.some((architecture) => architecture === 'x64');
 check(expected === 'zip' || macArchitectures.includes('arm64'), `${catalogUrl} publishes no Apple silicon DMG`);
 const releaseBase = catalog ? `${downloadsOrigin}/releases/${encodeURIComponent(catalog.tag)}` : undefined;
 
@@ -313,6 +313,12 @@ try {
     }
     return copy.textContent;
   });
+  // Every Mac ZIP the page links, visible or folded away.
+  const macZipLinks = await page
+    .locator('a')
+    .evaluateAll((links) =>
+      links.map((link) => (link as HTMLAnchorElement).href).filter((href) => /\/Tau-macos-[^/]+\.zip$/u.test(href)),
+    );
   const instructions = await page.locator('[data-install-instructions]').textContent();
   const note = await page.locator('[data-platform-note]').textContent();
   const details = await page.locator('[data-download-detail]').evaluateAll((elements) =>
@@ -336,17 +342,13 @@ try {
   }
 
   const primary = buttons.filter((button) => !button.role.startsWith('alternative:') && button.visible);
-  for (const role of [
-    'host',
-    'list:mac',
-    ...(macPlatforms.includes('macIntel') ? ['list:macIntel', 'hero:macIntel'] : []),
-  ]) {
+  for (const role of ['host', 'list:mac', ...(intelListed ? ['list:macIntel', 'hero:macIntel'] : [])]) {
     check(
       primary.some((button) => button.role === role),
       `No visible Mac button ${role}`,
     );
   }
-  if (!macPlatforms.includes('macIntel')) {
+  if (!intelListed) {
     check(
       !primary.some((button) => button.role.endsWith(':macIntel')),
       'An Intel Mac button is visible although the catalog publishes no Intel route',
@@ -380,7 +382,7 @@ try {
       `Intel beta line reads "${beta.text}" over ${beta.href}`,
     );
     check(new URL(beta.href).origin === downloadsOrigin, `Intel beta line leaves the channel: ${beta.href}`);
-    if (!macPlatforms.includes('macIntel')) {
+    if (!intelListed) {
       check(beta.visible && beta.underAppleSilicon === true, 'The Intel beta line is not shown under Apple silicon');
     }
   }
@@ -391,15 +393,11 @@ try {
         /eject/iu.test(instructions ?? ''),
       `Installation instructions do not describe a disk image: "${instructions}"`,
     );
-    for (const platform of macPlatforms) {
+    // A Mac ZIP is only the fallback for an architecture without a DMG: none is linked for one the catalog publishes.
+    for (const architecture of macArchitectures) {
       check(
-        buttons.some(
-          (button) =>
-            button.role === `alternative:${platform}` &&
-            button.visible &&
-            new URL(button.href).pathname.endsWith('.zip'),
-        ),
-        `No visible ZIP alternative for ${platform}`,
+        !macZipLinks.some((href) => new URL(href).pathname.endsWith(`/Tau-macos-${architecture}.zip`)),
+        `The page links the ${architecture} ZIP although the catalog publishes its DMG`,
       );
     }
   } else {
@@ -573,6 +571,7 @@ try {
     },
     buttons,
     betaLinks,
+    macZipLinks,
     downloads,
     zipAlternatives,
     updaterFeeds,

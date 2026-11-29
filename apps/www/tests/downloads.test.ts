@@ -41,10 +41,25 @@ describe('qualified desktop download catalog', () => {
     const catalog = select(projection())!;
     expect(catalog).toHaveLength(5);
     expect(catalog[0]?.href).toBe('https://downloads.tau.new/releases/desktop%400.2.0/Tau-macos-arm64.dmg');
-    expect(catalog[0]?.alternatives[0]?.name).toBe('Tau-macos-arm64.zip');
+    // Each Mac DMG replaces its ZIP on the page; the ZIP stays verified for the updater but is not listed.
+    expect(catalog[0]?.alternatives).toEqual([]);
     expect(catalog.find((item) => item.platform === 'windows')?.updates).toContain('ordinary quit does not install');
     expect(catalog.find((item) => item.platform === 'linux')?.updates).toContain('administrator enrollment');
     expect(catalog.find((item) => item.platform === 'linuxPortable')?.updates).toContain('manual replacement');
+  });
+  it("lists no Mac ZIP for an architecture whose DMG is admitted, and keeps other platforms' archives", () => {
+    const catalog = select(projection())!;
+    const listed = (platform: string) =>
+      catalog.find((choice) => choice.platform === platform)?.alternatives.map(({ name }) => name);
+    expect(catalog.find((choice) => choice.platform === 'mac')?.href).toMatch(/\/Tau-macos-arm64\.dmg$/u);
+    expect(listed('mac')).toEqual([]);
+    expect(catalog.find((choice) => choice.platform === 'macIntel')?.href).toMatch(/\/Tau-macos-x64\.dmg$/u);
+    expect(listed('macIntel')).toEqual([]);
+    expect(listed('windows')).toEqual(['Tau-win32-x64.zip']);
+    // The ZIP is still part of the route: a route without it is incomplete and rejected.
+    const withoutZip = projection();
+    withoutZip.routes[0]!.artifacts = withoutZip.routes[0]!.artifacts.filter(({ kind }) => kind !== 'macos-zip');
+    expect(() => select(withoutZip)).toThrow(/incomplete/u);
   });
   it.each([
     { schemaVersion: 2 },
@@ -139,7 +154,7 @@ describe('qualified desktop download catalog', () => {
       expect(choice.install).toMatch(
         /Open the DMG to mount it, drag Tau to Applications, eject the disk image, then launch/u,
       );
-      expect(choice.alternatives.map((artifact) => artifact.href)).toEqual([choice.href.replace(/\.dmg$/u, '.zip')]);
+      expect(choice.alternatives).toEqual([]);
     }
     expect(() =>
       createDesktopDownloadCatalog({

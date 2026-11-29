@@ -525,6 +525,10 @@ const hostChangedSince =
     };
   };
 
+const refuseReadChildren = async (): Promise<never> => {
+  throw codedError('This connection serves no bounded readChildren.', 'ENOTSUP');
+};
+
 const refuseIndexQuery = async (): Promise<never> => {
   throw codedError('This connection serves no index queries.', 'ENOTSUP');
 };
@@ -712,9 +716,11 @@ export const withHostContentCalls = <Handlers extends StringKeyedObject>(
     readFile: boundedReadFileOf(handlers),
     ...(typeof own['hashFiles'] === 'function' ? {} : { hashFiles: hostHashFiles(read) }),
     ...(typeof own['readMany'] === 'function' ? {} : { readMany: hostReadMany(read) }),
-    /* Always derived, so its bounds hold whatever the handler set brings. */
+    /* Always derived, so its bounds hold whatever the handler set brings; a set's own is refused where it cannot be. */
     ...(typeof own['readdir'] !== 'function' || typeof own['exists'] !== 'function'
-      ? {}
+      ? typeof own['readChildren'] === 'function'
+        ? { readChildren: refuseReadChildren }
+        : {}
       : {
           readChildren: hostReadChildren(
             read,

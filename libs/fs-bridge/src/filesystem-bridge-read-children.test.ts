@@ -162,6 +162,18 @@ describe('derived readChildren', () => {
     expect(handlers.readChildren).toBeUndefined();
   });
 
+  it("should refuse a handler set's own readChildren where it cannot derive a bounded one", async () => {
+    const own = vi.fn(async () => []);
+    const handlers = withHostContentCalls({
+      readFile: vi.fn(),
+      exists: vi.fn(),
+      readChildren: own,
+    } as StringKeyedObject) as unknown as Derived;
+
+    await expect(handlers.readChildren('.tau/chats', chatRows)).rejects.toMatchObject({ code: 'ENOTSUP' });
+    expect(own).not.toHaveBeenCalled();
+  });
+
   it('should refuse with EFBIG past the files one call reads, before reading any', async () => {
     const readFile = vi.fn();
     const handlers = withHostContentCalls({

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-29T23:11:46.646Z",
+  "updatedAt": "2026-11-29T23:12:51.322Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -8672,6 +8672,32 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46321383215,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3041",
+      "sha": "2747fc272c0e28797d89f9aa7c061378a51026ad",
+      "at": "2026-11-29T23:11:54Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 99,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46321684705,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3052",
+      "sha": "aed9e133d139426cb47cec520f6f126d8df7d1c8",
+      "at": "2026-11-29T23:11:57Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 99,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -10308,14 +10334,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 269,
-      "tests": 26631,
+      "executions": 271,
+      "tests": 26829,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-11-29T23:11:39Z",
+      "lastSeen": "2026-11-29T23:11:57Z",
       "targets": {
-        "test linux-x64": 269
+        "test linux-x64": 271
       }
     },
     "ui-e2e:test:e2e:adaptive": {

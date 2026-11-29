@@ -716,6 +716,8 @@ export type GraphicsEvent =
     }
   | { type: 'gltfPresentationFailed'; revision: number; key: string }
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
+  /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
+  | { type: 'gltfFirstFrame'; at: number }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -910,6 +912,7 @@ export const graphicsEventTypes = [
   'gltfPresentationCommitted',
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
+  'gltfFirstFrame',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -966,7 +969,9 @@ export type GraphicsEmitted =
    * The section settled: it is off, or no cut changed for {@link sectionSettleDelay}. Read the section from context
    * (`isSectionViewActive`, `sectionCuts`).
    */
-  | { type: 'sectionSettled' };
+  | { type: 'sectionSettled' }
+  /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
+  | { type: 'modelFramePresented'; at: number };
 
 /**
  * Milliseconds the section cuts stay quiet before they are settled (the section quiet gate, charter G6).
@@ -2407,6 +2412,10 @@ const graphicsMachineDefinition = setup({
               });
             }
           });
+          return {};
+        },
+        gltfFirstFrame: ({ event }, enq) => {
+          enq.emit({ type: 'modelFramePresented', at: event.at });
           return {};
         },
         sceneRadiusUpdated: ({ event }, enq) => {

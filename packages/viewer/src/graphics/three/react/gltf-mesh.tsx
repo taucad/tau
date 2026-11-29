@@ -2473,6 +2473,7 @@ export function GltfMesh({
       return;
     }
     committed.firstFrameAt = performance.now();
+    graphicsActor.send({ type: 'gltfFirstFrame', at: committed.firstFrameAt });
     committed.timings.commitToFirstFrame = committed.firstFrameAt - committed.committedAt;
     committed.timings.receiptToFirstFrame = committed.firstFrameAt - committed.receivedAt;
     // A presentation that never needed section topology is complete at its first frame (D27).

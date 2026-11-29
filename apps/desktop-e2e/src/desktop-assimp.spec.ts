@@ -54,13 +54,16 @@ const nativeBackendLog = 'libassimp backend=native addon=darwin-arm64-napi8';
 
 type AssimpDocument = ReturnType<RuntimeClient['open']>;
 type AssimpView = ReturnType<AssimpDocument['view']>;
-type AssimpLifecycleState = {
+/** The page's lifecycle client once it holds a utility, before it opens the held source. */
+type AssimpLifecycleClient = {
   client: RuntimeClient;
+  utilityPids: Set<number>;
+};
+type AssimpLifecycleState = AssimpLifecycleClient & {
   document: AssimpDocument;
   view: AssimpView;
   first: ReturnType<AssimpView['rendering']>;
   second?: ReturnType<AssimpView['rendering']>;
-  utilityPids: Set<number>;
 };
 
 const materialSource = `newmtl TauBlue
@@ -342,6 +345,12 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
       // Retain the original public view rendering Promise in the packaged renderer.
       // Its preload bridge reaches main's registered broker and a separate
       // kernel utility, so the page remains responsive while Assimp blocks.
+      // The client takes its utility here and opens the held source only once
+      // the pool has settled: the held read is a bridge `readFile`, which fails
+      // with BRIDGE_CALL_TIMEOUT 35 s after it starts (`readFileDeadline` plus
+      // `readFileGrace` in @taucad/fs-bridge). Waiting out unrelated utility
+      // churn while it is held let that deadline pass before the supersession,
+      // so the first render failed instead of being superseded.
       const app = resolvePath(dirname(desktopE2EPackagedExecutable()), '../..');
       const clientUrl = packagedRendererChunkUrl(app, 'client-', 'createRuntimeClient: `transport` is required');
       const rendererUrl = packagedRendererChunkUrl(
@@ -351,7 +360,7 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
       );
       const utilitiesBefore = await utilityProcesses(session);
       await page.evaluate(
-        async ({ clientUrl, entryPath, projectRoot, rendererUrl }) => {
+        async ({ clientUrl, projectRoot, rendererUrl }) => {
           type Callable = (...arguments_: unknown[]) => unknown;
           // Keep this import page-native: Vitest rewrites syntactic dynamic imports
           // to its SSR helper, which does not exist in the packaged renderer.
@@ -403,14 +412,11 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
               utilityPids.add(pid);
             }
           });
-          const state = globalThis as typeof globalThis & {
-            __tauAssimpLifecycle?: AssimpLifecycleState;
-          };
-          const document = client.open({ source: { path: entryPath }, watch: false });
-          const view = document.view('model');
-          state.__tauAssimpLifecycle = { client, document, view, first: view.rendering(), utilityPids };
+          (
+            globalThis as typeof globalThis & { __tauAssimpLifecycleClient?: AssimpLifecycleClient }
+          ).__tauAssimpLifecycleClient = { client, utilityPids };
         },
-        { clientUrl, entryPath: lifecycleModelEntry, projectRoot, rendererUrl },
+        { clientUrl, projectRoot, rendererUrl },
       );
       /* The replacement spare is the one new utility that stays. The page can open an ephemeral client of its own
        * meanwhile (a project thumbnail), which forks outside the pool and exits once it has rendered, so wait for that
@@ -427,6 +433,19 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
         )
         .toBe(1);
 
+      await page.evaluate((entryPath) => {
+        const state = globalThis as typeof globalThis & {
+          __tauAssimpLifecycleClient?: AssimpLifecycleClient;
+          __tauAssimpLifecycle?: AssimpLifecycleState;
+        };
+        const lifecycleClient = state.__tauAssimpLifecycleClient;
+        if (!lifecycleClient) {
+          throw new Error('Packaged Assimp lifecycle client is unavailable');
+        }
+        const document = lifecycleClient.client.open({ source: { path: entryPath }, watch: false });
+        const view = document.view('model');
+        state.__tauAssimpLifecycle = { ...lifecycleClient, document, view, first: view.rendering() };
+      }, lifecycleModelEntry);
       fifoWriter = await openPendingFifoWriter(lifecycleBlockedMaterialPath);
       writeFileSync(lifecycleModelPath, objectSource(2, recoveredMaterialEntry), 'utf8');
       const first = await page.evaluate(async () => {

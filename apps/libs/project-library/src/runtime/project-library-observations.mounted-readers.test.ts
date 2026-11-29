@@ -154,6 +154,9 @@ const startObservation = async (
       home?.(event);
     },
     readOwner,
+    stop: () => {
+      actor.stop();
+    },
     refresh: (resourceId: string) => {
       actor.send({ type: 'refreshObservations', resourceId });
     },
@@ -325,5 +328,66 @@ describe('chat-metadata watches for mounted readers', () => {
 
     expect(hold).not.toHaveBeenCalled();
     expect(cancel).not.toHaveBeenCalledWith({ queryKey: ['all-chats'] });
+  });
+
+  it("should close a reader's watch when the listing drops its project, and hold one again when it returns", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['projects'], listingOf(['proj_x', 'proj_y']));
+    const observation = await startObservation(queryClient);
+    const reader = observation.mountReader('proj_x', { staleTime: Number.POSITIVE_INFINITY });
+    await turns();
+    expect(observation.open()).toEqual([chatsOf('proj_x')]);
+
+    queryClient.setQueryData(['projects'], listingOf(['proj_y']));
+    await turns();
+    expect(observation.open()).toEqual([]);
+
+    /* A sibling's slow read holds the next metadata read, so the returning project's list is not read again
+     * meanwhile: its watch follows the listing itself. */
+    const gate = Promise.withResolvers<void>();
+    observation.mountReader('proj_y', { gate: gate.promise });
+    await turns();
+    observation.emitHome({ type: 'change', path: 'projects/proj_y/.tau/chats/chat_1/chat.json' });
+    await turns();
+    queryClient.setQueryData(['projects'], listingOf(['proj_x', 'proj_y']));
+    await turns();
+    expect(observation.open().filter((path) => path === chatsOf('proj_x'))).toHaveLength(1);
+
+    gate.resolve();
+    await turns();
+    expect(observation.open().filter((path) => path === chatsOf('proj_x'))).toHaveLength(1);
+    const before = reader.reads.count;
+    observation.watches
+      .find((watch) => watch.path === chatsOf('proj_x') && watch.isOpen())
+      ?.emit({ type: 'change', path: '.tau/chats/chat_9/chat.json' });
+    await turns();
+
+    expect(reader.reads.count).toBe(before + 1);
+  });
+
+  it('should hold no watch for a mounted reader of a project the listing does not hold', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['projects'], listingOf(['proj_y']));
+    const observation = await startObservation(queryClient);
+    expect(observation.open()).toEqual([]);
+
+    observation.mountReader('proj_x', { staleTime: Number.POSITIVE_INFINITY });
+    await turns();
+
+    expect(observation.open()).toEqual([]);
+  });
+
+  it("should release every reader's watch when the observation stops", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['projects'], listingOf(['proj_x']));
+    const observation = await startObservation(queryClient);
+    observation.mountReader('proj_x', { staleTime: Number.POSITIVE_INFINITY });
+    await turns();
+    expect(observation.open()).toEqual([chatsOf('proj_x')]);
+
+    observation.stop();
+    await turns();
+
+    expect(observation.open()).toEqual([]);
   });
 });

@@ -70,7 +70,7 @@ export function DraftCommentList({ mode }: { readonly mode: 'main' | 'edit' }): 
             maxLength={annotationLimits.commentCharacters}
             aria-label={`Comment ${comment.number}`}
             placeholder={whereOf(comment) ? `Comment on ${whereOf(comment)}` : 'Comment'}
-            className='min-w-0 flex-1 rounded-sm bg-transparent px-1 py-0.5 text-sm outline-none focus-visible:focus-outline'
+            className='min-w-0 flex-1 rounded-sm bg-transparent px-1 py-0.5 text-sm outline-none focus-visible:focus-outline pointer-coarse:text-base'
             onChange={(event) => {
               setDraftAnnotations(setCommentText(annotations, comment.number, event.target.value));
             }}

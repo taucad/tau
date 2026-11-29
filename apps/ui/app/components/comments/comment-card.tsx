@@ -116,7 +116,7 @@ export function CommentCard({
         value={comment.text}
         aria-label={`Comment ${comment.number}`}
         placeholder='What should change here?'
-        className='w-full resize-none rounded-md border border-border bg-background p-2 text-sm outline-none focus-visible:focus-outline'
+        className='w-full resize-none rounded-md border border-border bg-background p-2 text-sm outline-none focus-visible:focus-outline pointer-coarse:text-base'
         onChange={(event) => {
           onText(event.target.value);
         }}

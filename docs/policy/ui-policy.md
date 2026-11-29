@@ -3,7 +3,7 @@ title: 'UI Policy'
 description: 'Design system entry point: principles, token architecture, typography, spacing, motion, and component composition for all Tau UI surfaces.'
 status: active
 created: '2026-03-14'
-updated: '2026-11-26'
+updated: '2026-11-29'
 related:
   - docs/policy/color-policy.md
   - docs/policy/diagram-policy.md
@@ -126,6 +126,26 @@ INCORRECT:
 ```
 
 **Enforced by**: `tau-lint/no-raw-heading-type` (error): size, weight, line-height and tracking utilities on `h1`–`h6`, `Heading` and the title slots, and the `page` and `display` variants outside their owners.
+
+### Editable text on a touch screen
+
+Every field a person types into renders its text at 16px or more on a coarse pointer. iOS Safari zooms the page when a field under 16px takes focus and leaves it zoomed after, so the layout spills past the screen edge. Desktop keeps its smaller size: add `pointer-coarse:text-base` beside it. The `Input`, `Textarea`, `SliderInput` and chat composer classes already do; a raw `<input>` or `<textarea>` that sets its own size must too. Never stop the zoom with `maximum-scale` or `user-scalable=no` in the viewport, which also blocks the reader's own pinch zoom on Android (WCAG 1.4.4).
+
+**Why**: a comment pin's textarea at `text-sm` zoomed the page on an iPhone and pushed its card's buttons off screen (2026-11-29).
+
+CORRECT:
+
+```tsx
+<textarea className='p-2 text-sm pointer-coarse:text-base' />
+```
+
+INCORRECT:
+
+```tsx
+<textarea className='p-2 text-sm' />
+```
+
+**Enforced by**: `tau-lint/require-coarse-pointer-field-text` (error): a text size under 16px on a raw `<textarea>` or text-taking `<input>` without a coarse-pointer size of 16px or more. A field that inherits a small size from its parent is not caught; set the size on the field.
 
 ## 4. Spacing
 
@@ -267,6 +287,7 @@ Waiting and streaming can last minutes, so a decoration that runs for more than 
 - A spinner or "Loading…" text where the content's shape is known
 - A tick, or no explanation, on a feature that is not available yet
 - A tinted border to signal state on a badge; state is a glyph plus words on the standard badge variants
+- A typed field under 16px on a touch screen (see §3, "Editable text on a touch screen")
 - Size, weight, line-height or tracking utilities on a heading or title slot, or a heading level picked for its size (use `Heading` and its variants; see §3)
 
 ## References

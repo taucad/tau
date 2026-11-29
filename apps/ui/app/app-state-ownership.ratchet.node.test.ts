@@ -24,12 +24,13 @@
  * End state (A10, reached): `.start()` at 1 in `apps/ui/app/runtime/app-runtime-provider.tsx`, in `components`: the
  * runtime's one start after hydration (charter D5, D15 boundary 2). One accepted line arrived on main after the
  * programme's lanes: `setTimeout` at 1 in `runtime/file-manager-host.ts`, Home's file service start deadline (#2422,
- * desktop resilient startup WP2), a page-time bound kept off the runtime's clock. The close keeps one more:
+ * desktop resilient startup WP2), a page-time bound kept off the runtime's clock. The close keeps two more:
  * `setTimeout` at 1 in `apps/libs/revisions-ui/src/hooks/use-revision-status.ts`, the GitHub credential lease's re-mint
  * wait, a module timer outside the runtime handed back to the revisions owner as I15 debt (A10 D21 ruling); and
  * `setTimeout` at 3 in `workbench-records/record-health.ts` (#1767): the failed-read retry backoff, the slow-write
- * "unconfirmed" notice and `confirmFlush`'s close-time flush deadline, which predate the programme and were first counted when the zero scope's files all joined a scan set (A10 D21 round 4),
- * handed back to the record stores owner as I15 debt. Another line needs a ruling.
+ * "unconfirmed" notice and `confirmFlush`'s close-time flush deadline. They predate the programme, were first counted
+ * when the zero scope's files all joined a scan set (A10 D21 round 4), and are handed back to the record stores owner
+ * as I15 debt. Another line needs a ruling.
  *
  * Every non-test file in the event-layer zero scope under `apps/ui/app` is in a scan set (`.tsx` and `use-*.ts` files
  * in `components`, the rest in `modules`), except the three named instruments, which observe the app and are held at
@@ -65,13 +66,13 @@ type OwnershipManifest = Readonly<{
 }>;
 
 const testFilePattern = /\.(?:test|spec)(?:-d)?\./u;
-/** A component or hook module: it belongs in `components`, where actor creation and starts are counted. */
 /** The event-layer instruments (X1 to X3): named exceptions that observe the app, held at their exact counts there. */
 const instrumentFiles = new Set([
   'apps/ui/app/chat-clients/debug-probes.tsx',
   'apps/ui/app/components/geometry/debug/section-view-test-bridge.tsx',
   'apps/ui/app/routes/[__e2e].onshape-render-profile/route.tsx',
 ]);
+/** A component or hook module: it belongs in `components`, where actor creation and starts are counted. */
 const componentFilePattern = /(?:\.tsx|(?:^|\/)use-[^/]*\.ts)$/u;
 /** The lines left at A10: the runtime's start, Home's file service deadline, the GitHub lease's wait, record health. */
 const endStateCounts = {

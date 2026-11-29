@@ -160,19 +160,21 @@ function DialogCommandFooter({
         </p>
       ) : null}
       <AlertDialogFooter>
-        {isPending ? (
-          <WaitIndicator
-            className='sm:mr-auto'
-            active
-            startedAt={command.startedAt}
-            label={waitLabel}
-            slowLabel={slowWaitLabel}
-          />
-        ) : null}
+        {/* Always there, so its live region exists before the wait and the footer does not move when it starts. */}
+        <WaitIndicator
+          className='sm:mr-auto'
+          active={isPending}
+          startedAt={isPending ? command.startedAt : undefined}
+          label={waitLabel}
+          slowLabel={slowWaitLabel}
+        />
         <AlertDialogCancel>{isPending ? 'Close' : 'Cancel'}</AlertDialogCancel>
         <AlertDialogAction
           /* `aria-disabled`, not `disabled`: a disabled button drops focus to the page while the command runs. */
-          className={cn(isDestructive && buttonVariants({ variant: 'destructive' }), 'aria-disabled:opacity-50')}
+          className={cn(
+            isDestructive && buttonVariants({ variant: 'destructive' }),
+            'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+          )}
           aria-disabled={isPending || undefined}
           aria-busy={isPending || undefined}
           onClick={(event) => {

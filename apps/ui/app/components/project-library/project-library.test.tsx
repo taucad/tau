@@ -1372,7 +1372,32 @@ describe('ProjectLibrary', () => {
       };
     };
 
-    const renderLibrary = (): void => {
+    /** A second duplicate, of another project, so two copy dialogs have different targets. */
+    const withSecondCopy = (): void => {
+      const manifest = createProjectFixture({
+        id: 'proj_ddddddddddddddddddddd',
+        name: 'Lintel',
+        description: '',
+        tags: [],
+        assets: { main: { entryPath: 'main.cs' } },
+      });
+      mockUseProjectsResult.projects = [
+        ...mockUseProjectsResult.projects,
+        makeProject(manifest.id, 'Lintel', 'lintel'),
+      ];
+      mockUseProjectsResult.conflicts = [
+        ...mockUseProjectsResult.conflicts,
+        {
+          status: 'duplicate-id',
+          projectId: manifest.id,
+          manifest: projectToManifest(manifest),
+          locator: { ...copyLocator, relativeDirectory: 'lintel-copy' },
+          workspaceName: 'Alpha',
+        },
+      ];
+    };
+
+    const renderLibrary = (): ReturnType<typeof render> =>
       render(
         <TestRouter>
           <TooltipProvider>
@@ -1380,7 +1405,6 @@ describe('ProjectLibrary', () => {
           </TooltipProvider>
         </TestRouter>,
       );
-    };
 
     const deferred = <T,>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } => {
       let settle!: { resolve: (value: T) => void; reject: (error: Error) => void };
@@ -1493,12 +1517,21 @@ describe('ProjectLibrary', () => {
       expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
     });
 
+    /* Only the words are checked here: the 1 s reveal, the 10 s slow mark and the 500 ms minimum belong to
+       WaitIndicator's own tests (`packages/ui/src/components/wait-indicator.browser.test.tsx`). */
     it('says what it is waiting for in a wait indicator inside the dialog while the delete runs', async () => {
       withCopy();
       renderLibrary();
-      const { dialog } = await confirmPendingCopyDelete();
+      const opened = within(await openCopyDialog());
+      /* The live region is there before the wait, so its words are announced when they arrive, and nothing moves. */
+      const idle = opened.getByRole('status');
+      expect(idle).toHaveAttribute('data-slot', 'wait-indicator');
+      expect(idle).toHaveTextContent('');
+      await userEvent.click(copyAction(opened));
+      const dialog = opened;
 
       const status = dialog.getByRole('status');
+      expect(status).toBe(idle);
       expect(status).toHaveAttribute('data-slot', 'wait-indicator');
       expect(status).toHaveTextContent('Deleting this copy…');
       expect(status).toHaveTextContent('Still deleting this copy…');
@@ -1592,6 +1625,76 @@ describe('ProjectLibrary', () => {
       });
 
       expectReady(within(await openCopyDialog()), 'Delete this copy');
+    });
+
+    it('reopens a copy whose delete is still running as that running delete, and runs it once', async () => {
+      withCopy();
+      renderLibrary();
+      const { dialog, deletion } = await confirmPendingCopyDelete();
+      await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+
+      const reopened = within(await openCopyDialog());
+      expect(copyAction(reopened)).toHaveAttribute('aria-busy', 'true');
+      expect(copyAction(reopened)).toHaveAttribute('aria-disabled', 'true');
+      expect(reopened.getByRole('button', { name: 'Close' })).toBeEnabled();
+      await userEvent.click(copyAction(reopened));
+      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
+      await settle(deletion.promise, () => {
+        deletion.resolve({ status: 'deleted' });
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Deleted this copy of Relief');
+      expect(mockToastError).not.toHaveBeenCalled();
+    });
+
+    it('leaves a newer dialog open and ready when an earlier, closed delete succeeds', async () => {
+      withCopy();
+      withSecondCopy();
+      const deletion = deferred<PermanentDeleteOutcome>();
+      mockUseProjectsResult.deleteProjectCopy.mockReturnValueOnce(deletion.promise);
+      renderLibrary();
+      const deleteButtons = (): HTMLElement[] =>
+        within(screen.getByRole('group', { name: 'Project conflicts' })).getAllByRole('button', {
+          name: 'Delete this copy',
+        });
+      await userEvent.click(deleteButtons()[0]!);
+      const first = within(await screen.findByRole('alertdialog', { name: copyTitle }));
+      await userEvent.click(copyAction(first));
+      await userEvent.click(first.getByRole('button', { name: 'Close' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      await userEvent.click(deleteButtons()[1]!);
+      const second = within(await screen.findByRole('alertdialog', { name: 'Delete this copy of “Lintel”?' }));
+
+      await settle(deletion.promise, () => {
+        deletion.resolve({ status: 'deleted' });
+      });
+
+      expect(mockToastSuccess).toHaveBeenCalledWith('Deleted this copy of Relief');
+      expect(screen.getByRole('alertdialog', { name: 'Delete this copy of “Lintel”?' })).toBeInTheDocument();
+      expectReady(second, 'Delete this copy');
+    });
+
+    it('reports by toast a delete that fails after the library unmounted', async () => {
+      withCopy();
+      const view = renderLibrary();
+      const { deletion } = await confirmPendingCopyDelete();
+
+      view.unmount();
+      await settle(deletion.promise, () => {
+        deletion.reject(new Error('The folder is busy.'));
+      });
+
+      expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Couldn’t delete this copy of Relief', {
+        description: 'The folder is busy.',
+      });
     });
 
     it('opens no second dialog while a copy delete runs, and keeps the running one busy', async () => {

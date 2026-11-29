@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@taucad/ui/components/sonner';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
 
@@ -18,7 +18,7 @@ export type DialogCommandFailure<T> = Readonly<{ message: string; toast: (target
 export type DialogCommandControls<T> = Readonly<{
   /** The open session, or `undefined` while the dialog is closed. */
   session: DialogSession<T> | undefined;
-  /** Opens the dialog for `target` with its command not yet run. */
+  /** Opens the dialog for `target`: its running command if one still runs for it, otherwise a command not yet run. */
   open: (target: T) => void;
   /** Closes the dialog, also while its command runs: that command's outcome is then reported by toast. */
   close: () => void;
@@ -40,14 +40,30 @@ export function useDialogCommand<T>(): DialogCommandControls<T> {
   const [session, setSession] = useState<DialogSession<T>>();
   /* The session as last written, so a settling command can tell whether its own session is still the open one. */
   const current = useRef<DialogSession<T>>(undefined);
+  /* Commands still running, by target: closing a dialog does not forget its command, so reopening that target shows
+     the running command instead of offering to run it again. */
+  const running = useRef(new Map<T, DialogSession<T>>());
+  /* A command that settles after the library unmounted has no dialog to show its outcome, so it reports by toast. */
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   const write = useCallback((next: DialogSession<T> | undefined): void => {
     current.current = next;
     setSession(next);
   }, []);
+  /** Whether `session` is still the one the person sees. */
+  const isShown = useCallback(
+    (session: DialogSession<T>): boolean => isMounted.current && current.current === session,
+    [],
+  );
 
   const open = useCallback(
     (target: T): void => {
-      write({ target, command: { status: 'idle' } });
+      write(running.current.get(target) ?? { target, command: { status: 'idle' } });
     },
     [write],
   );
@@ -62,27 +78,28 @@ export function useDialogCommand<T>(): DialogCommandControls<T> {
       if (opened === undefined || opened.command.status === 'pending') {
         return;
       }
-      const running: DialogSession<T> = {
-        target: opened.target,
-        command: { status: 'pending', startedAt: clock.now() },
-      };
-      write(running);
+      const { target } = opened;
+      const pending: DialogSession<T> = { target, command: { status: 'pending', startedAt: clock.now() } };
+      running.current.set(target, pending);
+      write(pending);
       try {
-        await perform(opened.target);
-        if (current.current === running) {
+        await perform(target);
+        running.current.delete(target);
+        if (isShown(pending)) {
           write(undefined);
         }
       } catch (error) {
+        running.current.delete(target);
         const detail = error instanceof Error ? error.message : undefined;
         console.error(failure.log, error);
-        if (current.current === running) {
-          write({ target: opened.target, command: { status: 'failed', message: failure.message, detail } });
+        if (isShown(pending)) {
+          write({ target, command: { status: 'failed', message: failure.message, detail } });
         } else {
-          toast.error(failure.toast(opened.target), { description: detail });
+          toast.error(failure.toast(target), { description: detail });
         }
       }
     },
-    [clock, write],
+    [clock, isShown, write],
   );
 
   return { session, open, close, run, isBusy };

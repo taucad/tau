@@ -60,7 +60,8 @@ import {
   WorkspaceOverlapError,
 } from '@taucad/ui-core/filesystem/workspace-errors';
 import { probeHomeOpfs } from '#filesystem/home-opfs-probe.js';
-import { desktopBridge, hostPathName, isDesktopTarget, nodeHomeRoot } from '#filesystem/desktop-bridge.js';
+import { hostPathName, isDesktopTarget, nodeHomeRoot } from '#filesystem/desktop-bridge.js';
+import { nodeHost } from '#filesystem/node-host.js';
 import { armDatabaseOpenDeadline } from '@taucad/ui-core/lib/database-open-deadline';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import { homeProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
@@ -151,7 +152,7 @@ function publishProjectRootConfigurationChange(): void {
 /** Subscribe to project-root configuration mutations made by another browser context. */
 export function subscribeProjectRootConfigurationChanges(listener: () => void): () => void {
   const channel = getProjectRootConfigurationChannel();
-  const stopNative = desktopBridge()?.directories?.onChange(listener);
+  const stopNative = nodeHost()?.directories?.onChange(listener);
   channel?.addEventListener('message', listener);
   return () => {
     channel?.removeEventListener('message', listener);
@@ -221,12 +222,13 @@ export type Workspace = {
 export const isNodeWorkspace = (workspace: Workspace): workspace is Workspace & { readonly path: string } =>
   workspace.path !== undefined;
 
-/** Check current native authority without reading the folder itself. */
+/** Check the node host's current authority without reading the folder itself. */
 export const isNodeWorkspaceConnected = async (workspace: Workspace): Promise<boolean> => {
-  if (workspace.path === nodeHomeRoot()) {
+  const host = nodeHost();
+  if (workspace.path !== undefined && workspace.path === host?.nodeFs.homeRoot) {
     return true;
   }
-  const grants = await desktopBridge()?.directories?.list();
+  const grants = await host?.directories?.list();
   return grants?.includes(workspace.path ?? '') === true;
 };
 
@@ -1062,7 +1064,7 @@ const isHostPathWithin = (outer: string, inner: string): boolean =>
  * @throws {WorkspaceOverlapError} When the folder overlaps one of them.
  */
 function assertNoWorkspaceOverlap(path: string, others: readonly Workspace[]): void {
-  const homeRoot = desktopBridge()?.nodeFs.homeRoot;
+  const homeRoot = nodeHost()?.nodeFs.homeRoot;
   const home = homeRoot === undefined ? undefined : normalizeHostPath(homeRoot);
   if (home !== undefined && (isHostPathWithin(home, path) || isHostPathWithin(path, home))) {
     throw new WorkspaceOverlapError('home');
@@ -1226,7 +1228,7 @@ const boundTo = (workspace: Workspace, configs: readonly ProjectFileSystemConfig
  * The data directory is Home's parent (`userData`), whose `filesystem-authority` the node host refuses to admit.
  */
 function nodeRelinkRefusal(path: string, others: readonly Workspace[]): RelinkRefusalReason | undefined {
-  const homeRoot = desktopBridge()?.nodeFs.homeRoot;
+  const homeRoot = nodeHost()?.nodeFs.homeRoot;
   const home = homeRoot === undefined ? undefined : normalizeHostPath(homeRoot);
   if (home !== undefined) {
     if (isHostPathWithin(home, path)) {
@@ -1534,7 +1536,7 @@ async function reclaimMarkedWorkspaceId(workspace: Workspace, markedId: string):
 
 /** The marker a granted folder holds, `undefined` when it has none or it cannot be read, or `late` past the deadline. */
 async function readGrantedFolderMarker(path: string): Promise<WorkspaceMarker | 'late' | undefined> {
-  const readMarker = desktopBridge()?.directories?.readMarker;
+  const readMarker = nodeHost()?.directories?.readMarker;
   if (readMarker === undefined) {
     return undefined;
   }
@@ -1582,7 +1584,7 @@ async function adoptGrantedFolders(grants: readonly string[]): Promise<Workspace
         return [];
       }
       const existing = await readAllWorkspaces(db);
-      const home = nodeHomeRoot();
+      const home = nodeHost()?.nodeFs.homeRoot;
       const paths = [...new Set(grants.map((grant) => normalizeHostPath(grant)))].filter(
         (path) => path !== home && !existing.some((workspace) => workspace.path === path),
       );
@@ -2464,11 +2466,13 @@ export async function getProjectRootConfigs(
     ]);
     return { configs, handles, workspaces };
   });
-  // The native grant is the connection authority. Keep metadata and project
-  // bindings for reconnect, but never scan a disconnected directory at boot.
+  // The node host's list is the connection authority: the folders granted in
+  // the desktop shell, or the one root the daemon that served this page admits.
+  // Keep metadata and project bindings for reconnect, but never scan a
+  // disconnected directory at boot.
   let grantList: readonly string[] | undefined;
   try {
-    grantList = await desktopBridge()?.directories?.list();
+    grantList = await nodeHost()?.directories?.list();
   } catch (error) {
     throw new GrantListUnreadableError('The granted folder list could not be read', { cause: error });
   }

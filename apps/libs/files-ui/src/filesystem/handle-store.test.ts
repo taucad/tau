@@ -2514,3 +2514,76 @@ describe('folder list from the grants after a database reset', () => {
     await expect(listWorkspaces()).resolves.toHaveLength(1);
   });
 });
+
+/*
+ * Served folder (TS-2): on a page a `tau serve` daemon served there is no shell, and the daemon is the node host. The
+ * root it names is the page's one node root, as a granted folder is on desktop. Home stays in browser storage.
+ */
+describe('node roots from the daemon that served the page', () => {
+  const servedRoot = '/Users/tester/parts';
+  const marker = 'tau_host_served';
+
+  const installServedPage = (answer: () => Response): ReturnType<typeof vi.fn> => {
+    // oxlint-disable-next-line unicorn/no-document-cookie -- the daemon's shell sets this cookie; the Cookie Store API is not in jsdom.
+    document.cookie = `${marker}=${globalThis.location.host}; Path=/`;
+    stubStorage({});
+    stubHomeProbe(false);
+    const fetchMock = vi.fn(async () => answer());
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  const workspaceAnswer = (): Response =>
+    Response.json({ v: 1, root: servedRoot, directory: 'lamp', projectId: 'prj_K3d9Qm2Lx7Vb4Np8Rt1Zs' });
+
+  afterEach(() => {
+    // oxlint-disable-next-line unicorn/no-document-cookie -- expires the marker set above.
+    document.cookie = `${marker}=; Path=/; Max-Age=0`;
+  });
+
+  it('should adopt the daemon’s root in a new database and publish it as a node root beside a browser Home', async () => {
+    const fetchMock = installServedPage(workspaceAnswer);
+    const { getProjectRootConfigs, listWorkspaces } = await loadStore();
+
+    const configuration = await getProjectRootConfigs();
+
+    expect(fetchMock).toHaveBeenCalledWith('/.well-known/tau-host/workspace', expect.anything());
+    const workspaces = await listWorkspaces();
+    expect(workspaces).toHaveLength(1);
+    expect(workspaces[0]).toMatchObject({ path: servedRoot, name: 'parts', slug: 'parts' });
+    expect(configuration.roots).toEqual([{ backend: 'indexeddb' }, { backend: 'node', path: servedRoot }]);
+  });
+
+  it('should read the daemon’s root as connected, with no Home on the node host to compare', async () => {
+    installServedPage(workspaceAnswer);
+    const { getProjectRootConfigs, isNodeWorkspaceConnected, listWorkspaces } = await loadStore();
+    await getProjectRootConfigs();
+    const [workspace] = await listWorkspaces();
+
+    await expect(isNodeWorkspaceConnected(workspace!)).resolves.toBe(true);
+    await expect(isNodeWorkspaceConnected({ ...workspace!, path: '/Users/tester/elsewhere' })).resolves.toBe(false);
+  });
+
+  it('should open Home with no node root when the daemon does not name its folder', async () => {
+    installServedPage(() => new Response(undefined, { status: 401 }));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { getProjectRootConfigs, listWorkspaces } = await loadStore();
+
+    const configuration = await getProjectRootConfigs();
+
+    expect(configuration.roots).toEqual([{ backend: 'indexeddb' }]);
+    await expect(listWorkspaces()).resolves.toEqual([]);
+  });
+
+  it('should ask no daemon on a page that carries no marker', async () => {
+    stubStorage({});
+    stubHomeProbe(false);
+    const fetchMock = vi.fn(async () => workspaceAnswer());
+    vi.stubGlobal('fetch', fetchMock);
+    const { getProjectRootConfigs } = await loadStore();
+
+    const configuration = await getProjectRootConfigs();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(configuration.roots).toEqual([{ backend: 'indexeddb' }]);
+  });
+});

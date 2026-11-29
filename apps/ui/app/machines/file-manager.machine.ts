@@ -28,7 +28,7 @@ import {
 } from '#lib/file-service-reports.js';
 import type { FileServiceErrorClass, FileServiceErrorPhase } from '#lib/file-service-reports.js';
 import { readRootConfiguration } from '#runtime/root-configuration.js';
-import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import { fileManagerWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
 import type { ProjectRootConfigurationDegraded, WorkspaceRootSkip } from '@taucad/files-ui/filesystem/handle-store';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -448,20 +448,24 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
       // Tau #2014: the worker posts the spans it records; the page writes them as `tau.worker.*` measures on its own
       // timeline, where a measuring session reads them. They stop with the worker, which is never reused.
       receiveWorkerTimings(worker, 'file-manager');
-      // A node-backed Home needs its provider host before the worker can mount
-      // `/`, so the brokered port is handed over immediately after construction
-      // and the worker's module evaluation waits on it. One port per concern:
-      // the runtime's kernel port is brokered separately.
-      const bridge = homeBackend === 'node' ? desktopBridge() : undefined;
-      if (bridge) {
+      // The worker builds its node filesystem channel on the port of the node
+      // host this page has: the desktop shell's services utility, or the
+      // daemon that served the page. One port per concern: the runtime's
+      // kernel port is brokered separately.
+      const host = nodeHost();
+      if (host) {
+        const { homeRoot } = host.nodeFs;
         const deliverNodeFsPort = async (target: Worker): Promise<void> => {
-          const nodeFsPort = await bridge.nodeFs.connect();
-          target.postMessage({ type: 'nodeFsPort', port: nodeFsPort, homeRoot: bridge.nodeFs.homeRoot }, [nodeFsPort]);
+          const nodeFsPort = await host.nodeFs.connect();
+          target.postMessage(
+            { type: 'nodeFsPort', port: nodeFsPort, ...(homeRoot === undefined ? {} : { homeRoot }) },
+            [nodeFsPort],
+          );
         };
-        // The services utility can die; main forks a fresh one on the next
-        // `connect()`. The worker asks for a replacement once its channel
-        // closes, so a host crash costs a resync instead of wedging the
-        // filesystem for the rest of the session.
+        // The host can die: the services utility crashes, the daemon's socket
+        // closes. The next `connect()` reaches a fresh one. The worker asks
+        // for a replacement once its channel closes, so a host crash costs a
+        // resync instead of wedging the filesystem for the rest of the session.
         const nodeWorker = worker;
         // A refused replacement is answered too, so the worker can settle and ask again.
         const replaceNodeFsPort = async (): Promise<void> => {
@@ -474,7 +478,7 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
                 message: error instanceof Error ? error.message : String(error),
               });
             } catch {
-              // The worker may already be disposed while the desktop is closing.
+              // The worker may already be disposed while the page is closing.
             }
           }
         };
@@ -483,12 +487,23 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
             void replaceNodeFsPort();
           }
         });
-        await deliverNodeFsPort(nodeWorker).catch((error: unknown) => {
-          safeDispose(() => {
-            nodeWorker.terminate();
+        if (homeBackend === 'node') {
+          // A node-backed Home cannot mount `/` without its provider host, so
+          // the port is handed over right after construction, the worker's
+          // module evaluation waits on it, and a refusal fails the start.
+          await deliverNodeFsPort(nodeWorker).catch((error: unknown) => {
+            safeDispose(() => {
+              nodeWorker.terminate();
+            });
+            throw noteFailure(error, { code: 'SERVICES_UNAVAILABLE' });
           });
-          throw noteFailure(error, { code: 'SERVICES_UNAVAILABLE' });
-        });
+        } else {
+          // Home is in browser storage and opens without the host. The first
+          // node mount waits for a delivered port and never asks for it, so one
+          // is handed over now; a refusal is answered as any refused
+          // replacement is, and the worker asks again when a mount needs it.
+          void replaceNodeFsPort();
+        }
       }
     }
 

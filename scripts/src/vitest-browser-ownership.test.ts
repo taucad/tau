@@ -304,10 +304,10 @@ describe('Vitest Browser test-runner ownership', () => {
     const catalog = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
     const lockfile = readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8');
     const catalogEntries = [
-      "  '@vitest/browser-playwright': 4.1.11",
-      "  '@vitest/coverage-v8': 4.1.11",
-      "  '@vitest/ui': 4.1.11",
-      '  vitest: 4.1.11',
+      "  '@vitest/browser-playwright': 5.1.2",
+      "  '@vitest/coverage-v8': 5.1.2",
+      "  '@vitest/ui': 5.1.2",
+      '  vitest: 5.1.2',
     ];
     const lockedVersions = [
       ...lockfile.matchAll(/^\s{2}'?(?:@vitest\/(?:browser-playwright|coverage-v8|ui)|vitest)@([^':(]+)'?:$/gmu),
@@ -316,7 +316,7 @@ describe('Vitest Browser test-runner ownership', () => {
     for (const entry of catalogEntries) {
       expect(catalog).toContain(entry);
     }
-    expect(new Set(lockedVersions)).toEqual(new Set(['4.1.11']));
+    expect(new Set(lockedVersions)).toEqual(new Set(['5.1.2']));
   });
 
   it('launches every Vitest Playwright Chromium instance through managed full Chromium', () => {

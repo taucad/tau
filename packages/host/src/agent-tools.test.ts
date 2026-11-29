@@ -35,7 +35,7 @@ import { parameterSetMachine } from '@taucad/parameters/set-machine';
 import * as agentToolsRegistry from '@taucad/agent-tools/registry';
 import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 
-import { createHostToolRegistry } from '#agent-tools.js';
+import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
 import type { HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
 
@@ -312,6 +312,44 @@ describe('createHostToolRegistry', () => {
     expect(description).not.toContain('expectNativeGeo');
     expect(description).not.toContain('loadNativeModel');
     expect(geospecRunner).not.toHaveBeenCalled();
+  });
+
+  /* One registry is built per placement (`project-host.ts`), so a queue owned by a registry does not order two runs
+   * on one root: each registry's edits then see the other's commits as outside writes and the fence refuses them.
+   * The queue is one per physical root (parallel tool calls blueprint, WP-1 (c), guard G4). */
+  it('two registries over one root share one edit queue', async () => {
+    const workspaceRoot = await makeWorkspace();
+    const regions = ['roof', 'window', 'door', 'walls', 'bay', 'porch', 'stair', 'deck'];
+    const original = regions.map((name) => `const ${name} = 1;\n`).join('\n');
+    await writeFile(join(workspaceRoot, 'main.ts'), original, 'utf8');
+    const mutations = createHostRootMutationQueues();
+    const registries = [
+      createHostToolRegistry({ workspaceRoot, mutations }),
+      createHostToolRegistry({ workspaceRoot, mutations }),
+    ];
+
+    const results = await Promise.all(
+      regions.map(async (name, index) =>
+        invoke(registries[index % 2]!, 'edit_file', {
+          targetFile: 'main.ts',
+          oldString: `const ${name} = 1;`,
+          newString: `const ${name} = 2;`,
+        }),
+      ),
+    );
+
+    expect(results.map((result) => (result.isError ? JSON.stringify(result.content) : 'ok'))).toStrictEqual(
+      regions.map(() => 'ok'),
+    );
+    expect(await readFile(join(workspaceRoot, 'main.ts'), 'utf8')).toBe(original.replaceAll('= 1;', '= 2;'));
+  });
+
+  it('gives one root one queue for as long as anything holds it, and separate roots separate queues', () => {
+    const mutations = createHostRootMutationQueues();
+
+    const first = mutations('/work/a');
+    expect(mutations('/work/a')).toBe(first);
+    expect(mutations('/work/b')).not.toBe(first);
   });
 
   it('offers the file tools and use_skill with no runtime, and never a geometry tool it cannot serve', async () => {

@@ -127,8 +127,8 @@ export {
   openSecretVault,
 } from '#secret-vault.js';
 export type { SecretVault, SecretVaultFacts, SecretVaultKind, SecretVaultWriteOptions } from '#secret-vault.js';
-export { createHostToolRegistry } from '#agent-tools.js';
-export type { HostToolRegistryOptions } from '#agent-tools.js';
+export { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
+export type { HostRootMutationQueues, HostToolRegistryOptions } from '#agent-tools.js';
 export { prepareKernelToolName } from '#prepare-kernel-tool.js';
 export type { HostPreparableKernel, HostPrepareKernel, HostPrepareKernelProgress } from '#agent-tools.js';
 export type {

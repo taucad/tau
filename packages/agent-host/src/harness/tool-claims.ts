@@ -11,7 +11,7 @@
  * the same instance: the queue is not reentrant, and a call holding its claim here must still be able to take the
  * authority's. Every path takes this queue first and the authority's second, so the two cannot deadlock.
  *
- * Tau Brain `research/chat-parallel-tool-calls-blueprint.md`, level L1 (WP-2).
+ * Tau Brain `research/chat-parallel-tool-calls-blueprint.md`, level L1 (WP-2, WP-3).
  */
 import { ResourceQueue } from '@taucad/filesystem';
 import type { ResourceQueueClaim } from '@taucad/filesystem';
@@ -58,9 +58,15 @@ export type ToolCallScheduler = {
    *
    * @param claims - What the call touches.
    * @param operation - The call, run once every earlier conflicting call has settled.
+   * @param signal - The run's signal. Aborted while the call still waits, the call is withdrawn: `operation` never
+   *   runs and the promise rejects with the signal's reason.
    * @returns The operation's result.
    */
-  readonly admit: <T>(claims: readonly HostToolClaim[], operation: () => Promise<T>) => Promise<T>;
+  readonly admit: <T>(
+    claims: readonly HostToolClaim[],
+    operation: () => Promise<T>,
+    signal: AbortSignal | undefined,
+  ) => Promise<T>;
 };
 
 /**
@@ -72,6 +78,7 @@ export const createToolCallScheduler = (): ToolCallScheduler => {
   const queue = new ResourceQueue();
   return {
     // oxlint-disable-next-line @typescript-eslint/promise-function-async -- the queue takes the call's place synchronously; an async wrapper would not change that, but returning its promise directly keeps the contract visible.
-    admit: (claims, operation) => queue.queueForClaims(queueClaims(claims), operation),
+    admit: (claims, operation, signal) =>
+      queue.queueForClaims(queueClaims(claims), operation, signal === undefined ? undefined : { signal }),
   };
 };

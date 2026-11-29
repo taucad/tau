@@ -78,7 +78,7 @@ import {
 } from '#harness/session-record.js';
 import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecord } from '#harness/session-record.js';
 import { createToolCallScheduler, toolCallClaims } from '#harness/tool-claims.js';
-import { applyHostToolResult, createAgentTools, normalizeToolInput } from '#harness/tools.js';
+import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
 import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
@@ -1856,6 +1856,9 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
    * synchronous pass), and that is the whole of what orders them. So nothing may be awaited before `admit`. The
    * durability wait belongs inside the claimed operation for the same reason: awaited first, a later call's wait
    * could finish before an earlier call's and overtake it.
+   *
+   * A stop that arrives while the call still waits withdraws it: the tool never runs, and the call is answered as
+   * not applied, once, like any other result.
    */
   // eslint-disable-next-line max-params -- mirrors the four values of pi's tool invocation it wraps.
   const admitToolCall = async (
@@ -1864,12 +1867,33 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     input: Parameters<(typeof baseTools)[number]['execute']>[1],
     signal: AbortSignal | undefined,
     onUpdate: Parameters<(typeof baseTools)[number]['execute']>[3],
-  ): Promise<AgentToolResult<HostToolExecutionDetails>> =>
-    toolCalls.admit(toolCallClaims(tool, input as JsonValue), async () => {
-      /* WP-10 step B: the call's rows are durable before the tool acts. */
-      await options.durable?.();
-      return tool.execute(toolCallId, input, signal, onUpdate);
-    });
+  ): Promise<AgentToolResult<HostToolExecutionDetails>> => {
+    const call = { started: false };
+    try {
+      return await toolCalls.admit(
+        toolCallClaims(tool, input as JsonValue),
+        async () => {
+          call.started = true;
+          /* WP-10 step B: the call's rows are durable before the tool acts. */
+          await options.durable?.();
+          return tool.execute(toolCallId, input, signal, onUpdate);
+        },
+        signal,
+      );
+    } catch (error) {
+      if (call.started || signal?.aborted !== true) {
+        throw error;
+      }
+      const result = {
+        content: {
+          errorCode: 'USER_INTERRUPTED',
+          message: 'Stopped before this call started. It was not applied.',
+        },
+        isError: true,
+      };
+      return { content: toPiToolContent(result.content), details: { ...result, substituted: false } };
+    }
+  };
   const tools: typeof baseTools = baseTools.map((tool) => ({
     ...tool,
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.

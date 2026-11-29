@@ -1,6 +1,7 @@
 import { annotationLimits } from '@taucad/chat/annotations';
 import { X } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { Input } from '@taucad/ui/components/input';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import { partLabelOf, removeComments, setCommentText } from '#components/comments/draft-comments.js';
@@ -64,13 +65,13 @@ export function DraftCommentList({ mode }: { readonly mode: 'main' | 'edit' }): 
       {annotations.comments.map((comment) => (
         <li key={comment.number} className='flex items-center gap-2'>
           <span className={badgeClass}>{comment.number}</span>
-          <input
+          <Input
             type='text'
             value={comment.text}
             maxLength={annotationLimits.commentCharacters}
             aria-label={`Comment ${comment.number}`}
             placeholder={whereOf(comment) ? `Comment on ${whereOf(comment)}` : 'Comment'}
-            className='min-w-0 flex-1 rounded-sm bg-transparent px-1 py-0.5 text-sm outline-none focus-visible:focus-outline'
+            className='h-auto flex-1 rounded-sm border-0 bg-transparent px-1 py-0.5 shadow-none dark:bg-transparent'
             onChange={(event) => {
               setDraftAnnotations(setCommentText(annotations, comment.number, event.target.value));
             }}

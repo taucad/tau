@@ -17,6 +17,8 @@ type ProjectOpenMarkPhase = 'composer.usable' | 'canvas.presented' | 'model.rend
  * @public
  */
 export const projectOpenStartContext = createContext<number | undefined>(undefined);
+/* The render-count gate finds the focused project's subtree by this name, which a production build keeps. */
+projectOpenStartContext.displayName = 'ProjectOpenStart';
 
 /** The latest router navigation's start, heard synchronously from the router as the navigation begins. */
 let latestNavigation: Readonly<{ pathname: string; at: number }> | undefined;

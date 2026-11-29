@@ -9,7 +9,8 @@ import { renderCountBudget as budget } from '#support/render-count-budget.js';
  * The render-count gate (UI state-to-render review U1; STO-25 E0, gate G7: it never loosens). From navigation start
  * to the open's first view, the page's own `tau.load.first.view` measure (the later of composer usable and canvas,
  * `projectOpenMarkPhases`), it counts React commits and component renders on a warm reopen of a project, and holds
- * their medians to `renderCountBudget` (`#support/render-count-budget.ts`):
+ * their medians to `renderCountBudget` (`#support/render-count-budget.ts`), for the whole page (a coarse guard) and for
+ * the focused project's subtree (`FocusedProjectView` and below, found by its `ProjectOpenStart` context provider):
  *
  * - a count over its budget by more than the tolerance fails;
  * - a count under its budget by more than the ratchet margin fails too, until the budget is lowered, so a gain is
@@ -21,7 +22,9 @@ import { renderCountBudget as budget } from '#support/render-count-budget.js';
  * measure, which it hears through a buffered observer: no timer and no polling decide when.
  */
 
-type RenderCount = Readonly<{ commits: number; renders: number; mounts: number }>;
+type Counts = Readonly<{ commits: number; renders: number; mounts: number }>;
+/* The whole page's counts, and the focused project's subtree's (`FocusedProjectView` and below) within them. */
+type RenderCount = Counts & Readonly<{ project: Counts }>;
 
 /* The DevTools hook as React reads it, and the counts it keeps on the page. Runs before any page script. */
 const installRenderCounter = (): void => {
@@ -29,6 +32,7 @@ const installRenderCounter = (): void => {
   type Fiber = {
     tag: number;
     flags: number;
+    type?: { displayName?: string; _context?: { displayName?: string } };
     child?: Fiber;
     sibling?: Fiber;
     alternate?: Fiber;
@@ -37,27 +41,38 @@ const installRenderCounter = (): void => {
   const componentTags = new Set([0, 1, 11, 14, 15]);
   /* `PerformedWork` is React's lowest flag bit. */
   const hasPerformedWork = (fiber: Fiber): boolean => fiber.flags % 2 === 1;
+  /* The provider `FocusedProjectView` renders first (`projectOpenStartContext`): its subtree is the project's. */
+  const isProjectRoot = (fiber: Fiber): boolean =>
+    fiber.tag === 10 && (fiber.type?.displayName ?? fiber.type?._context?.displayName) === 'ProjectOpenStart';
   const counts = { commits: 0, renders: 0, mounts: 0 };
+  const project = { commits: 0, renders: 0, mounts: 0 };
   let isCounting = true;
   const reached = Promise.withResolvers<RenderCount>();
-  const walk = (start: Fiber | undefined): void => {
-    const stack: Fiber[] = start ? [start] : [];
+  /* Walks one commit; returns whether any component of the project's subtree rendered in it. */
+  const walk = (start: Fiber | undefined): boolean => {
+    const stack: Array<readonly [Fiber, boolean]> = start ? [[start, false]] : [];
+    let isProjectWorked = false;
     while (stack.length > 0) {
-      const fiber = stack.pop()!;
+      const [fiber, isInProject] = stack.pop()!;
       if (componentTags.has(fiber.tag) && hasPerformedWork(fiber)) {
+        const isMount = !fiber.alternate;
         counts.renders += 1;
-        if (!fiber.alternate) {
-          counts.mounts += 1;
+        counts.mounts += isMount ? 1 : 0;
+        if (isInProject) {
+          isProjectWorked = true;
+          project.renders += 1;
+          project.mounts += isMount ? 1 : 0;
         }
       }
       if (fiber.sibling) {
-        stack.push(fiber.sibling);
+        stack.push([fiber.sibling, isInProject]);
       }
       /* An unchanged child list was not worked on. */
       if (fiber.child && fiber.child !== fiber.alternate?.child) {
-        stack.push(fiber.child);
+        stack.push([fiber.child, isInProject || isProjectRoot(fiber)]);
       }
     }
+    return isProjectWorked;
   };
   let renderers = 0;
   Object.defineProperty(globalThis, '__REACT_DEVTOOLS_GLOBAL_HOOK__', {
@@ -73,7 +88,7 @@ const installRenderCounter = (): void => {
       onCommitFiberRoot: (_id: number, root: { current: Fiber }) => {
         if (isCounting) {
           counts.commits += 1;
-          walk(root.current.child);
+          project.commits += walk(root.current.child) ? 1 : 0;
         }
       },
     },
@@ -81,7 +96,7 @@ const installRenderCounter = (): void => {
   new PerformanceObserver((list) => {
     if (isCounting && list.getEntriesByName('tau.load.first.view', 'measure').length > 0) {
       isCounting = false;
-      reached.resolve({ ...counts });
+      reached.resolve({ ...counts, project: { ...project } });
     }
   }).observe({ type: 'measure', buffered: true });
   Object.defineProperty(globalThis, '__TAU_RENDER_COUNT__', { value: reached.promise });
@@ -120,7 +135,12 @@ test('should hold commits and renders to the first view of a warm reopen within 
     commits: median(runs.map((count) => count.commits)),
     renders: median(runs.map((count) => count.renders)),
   };
-  console.info('render-count gate, warm reopen:', JSON.stringify({ measured, runs }));
+  const measuredProject = {
+    commits: median(runs.map((count) => count.project.commits)),
+    renders: median(runs.map((count) => count.project.renders)),
+    mounts: median(runs.map((count) => count.project.mounts)),
+  };
+  console.info('render-count gate, warm reopen:', JSON.stringify({ measured, measuredProject, runs }));
   for (const key of ['commits', 'renders'] as const) {
     const held = budget.warm[key];
     expect(measured[key], `${key} past the budget of ${String(held)}`).toBeLessThanOrEqual(
@@ -129,5 +149,15 @@ test('should hold commits and renders to the first view of a warm reopen within 
     expect(measured[key], `${key} under the budget of ${String(held)}: lower it`).toBeGreaterThanOrEqual(
       Math.ceil(held * (1 - budget.ratchetMargin)),
     );
+  }
+  for (const key of ['commits', 'renders', 'mounts'] as const) {
+    const held = budget.project[key];
+    expect(measuredProject[key], `project ${key} past the budget of ${String(held.budget)}`).toBeLessThanOrEqual(
+      Math.floor(held.budget * (1 + held.tolerance)),
+    );
+    expect(
+      measuredProject[key],
+      `project ${key} under the budget of ${String(held.budget)}: lower it`,
+    ).toBeGreaterThanOrEqual(Math.ceil(held.budget * (1 - held.ratchetMargin)));
   }
 });

@@ -28,8 +28,9 @@ export type HostToolDefinition = {
   /** JSON Schema object for tool input. */
   readonly inputSchema: JsonObject;
   /**
-   * `sequential` when one call's effect spans more than one path or state outside the workspace: pi then runs the whole
-   * batch in call order (EQ6). Parallel when absent.
+   * `sequential` when one call's effect spans more than one path or state outside the workspace, or when its answer
+   * depends on the writes of the same response: pi then runs the whole batch in call order (EQ6), and no call placed
+   * after a sequential one in a response is started before its turn. Parallel when absent.
    */
   readonly executionMode?: 'sequential' | 'parallel' | undefined;
 };

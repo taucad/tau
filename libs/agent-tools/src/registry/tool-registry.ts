@@ -71,8 +71,10 @@ type ToolClientKey =
 /**
  * Every servable tool, its RPC, and the client that must be present for it.
  * Tools with no `needs` require only the filesystem, which is mandatory. A
- * tool whose one call writes more than one path, or state outside the
- * workspace, is `sequential`: its batch runs in call order (EQ6).
+ * tool is `sequential` when one call writes more than one path or state
+ * outside the workspace, or when its answer depends on the writes of the same
+ * response: its batch runs in call order (EQ6), so it starts after every call
+ * written before it has finished.
  */
 const rpcForTool: Readonly<
   Record<string, { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly sequential?: true }>
@@ -84,14 +86,17 @@ const rpcForTool: Readonly<
   [toolName.deleteFile]: { rpc: rpcName.deleteFile },
   [toolName.grep]: { rpc: rpcName.grep },
   [toolName.globSearch]: { rpc: rpcName.globSearch },
+  /* A verdict answers for the writes placed before it in the same response. */
   [toolName.evaluateModel]: {
     rpc: rpcName.evaluateModel,
     needs: 'kernelClient',
+    sequential: true,
   },
   /* Writes the export and its artifact record outside the workspace. */
   [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', sequential: true },
-  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images' },
-  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec' },
+  /* Both look at what the writes placed before them in the same response left. */
+  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', sequential: true },
+  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', sequential: true },
   [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver' },
   [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions' },
   [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters' },

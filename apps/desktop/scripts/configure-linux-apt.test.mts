@@ -200,7 +200,8 @@ const main = async (): Promise<void> => {
   assert.match(productionText, /^URIs: https:\/\/downloads\.tau\.new\/apt$/mu);
   assert.match(productionText, /^Suites: stable$/mu);
   assert.match(productionText, /^Signed-By: \/etc\/apt\/keyrings\/tau\.gpg$/mu);
-  assert.ok((await readFile(productionKeyring)).length > 0);
+  const productionKey = await readFile(productionKeyring);
+  assert.ok(productionKey.length > 0);
   assert.equal(await readFile(source).catch(() => null), null, 'Production enrollment leaves staging untouched');
   assert.equal(run('--remove-repository', { channel: 'production' }).status, 0);
   assert.equal(await readFile(productionSource).catch(() => null), null);

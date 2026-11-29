@@ -53,6 +53,8 @@ import { createMachineToolRegistry, isMachineToolName } from '#registry/machine-
 import { createRuntimeWorkbenchClient } from '#registry/workbench-client.js';
 import { createShellSource, invokeShell } from '#registry/shell-tool.js';
 import type { ShellSource } from '#registry/shell-tool.js';
+import { toolSchedules } from '#registry/tool-claims.js';
+import type { ToolSchedule } from '#registry/tool-claims.js';
 import { withToolResultOffload } from '#registry/tool-result-offload.js';
 import { invokeWebTool, webToolDefinitions, webToolNames } from '#registry/web-tools.js';
 import type { WebResearchClient } from '#registry/web-tools.js';
@@ -69,44 +71,50 @@ type ToolClientKey =
   | 'workbench';
 
 /**
- * Every servable tool, its RPC, and the client that must be present for it.
- * Tools with no `needs` require only the filesystem, which is mandatory. A
- * tool whose one call writes more than one path, or state outside the
- * workspace, is `sequential`: its batch runs in call order (EQ6).
+ * Every servable tool, its RPC, the client that must be present for it, and its schedule: what one call touches and
+ * whether it may start while its response is still arriving (`tool-claims.ts`). Tools with no `needs` require only
+ * the filesystem, which is mandatory. The schedule is required, so a tool cannot be added here without deciding it.
  */
 const rpcForTool: Readonly<
-  Record<string, { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly sequential?: true }>
+  Record<string, { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly schedule: ToolSchedule }>
 > = {
-  [toolName.readFile]: { rpc: rpcName.readFile },
-  [toolName.editFile]: { rpc: rpcName.editFile },
-  [toolName.listDirectory]: { rpc: rpcName.listDirectory },
-  [toolName.createFile]: { rpc: rpcName.createFile },
-  [toolName.deleteFile]: { rpc: rpcName.deleteFile },
-  [toolName.grep]: { rpc: rpcName.grep },
-  [toolName.globSearch]: { rpc: rpcName.globSearch },
+  [toolName.readFile]: { rpc: rpcName.readFile, schedule: toolSchedules.readsFile },
+  [toolName.editFile]: { rpc: rpcName.editFile, schedule: toolSchedules.writesFile },
+  [toolName.listDirectory]: { rpc: rpcName.listDirectory, schedule: toolSchedules.readsProject },
+  [toolName.createFile]: { rpc: rpcName.createFile, schedule: toolSchedules.writesFile },
+  [toolName.deleteFile]: { rpc: rpcName.deleteFile, schedule: toolSchedules.deletesPath },
+  [toolName.grep]: { rpc: rpcName.grep, schedule: toolSchedules.readsProject },
+  [toolName.globSearch]: { rpc: rpcName.globSearch, schedule: toolSchedules.readsProject },
   [toolName.evaluateModel]: {
     rpc: rpcName.evaluateModel,
     needs: 'kernelClient',
+    schedule: toolSchedules.verdict,
   },
   /* Writes the export and its artifact record outside the workspace. */
-  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', sequential: true },
-  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images' },
-  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec' },
-  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver' },
-  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions' },
-  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters' },
+  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', schedule: toolSchedules.writesProject },
+  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', schedule: toolSchedules.capture },
+  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', schedule: toolSchedules.verdict },
+  /* The resolver reads workspace skills from the project's files, so a skill written earlier in the response must
+   * be visible to it. */
+  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver', schedule: toolSchedules.readsProject },
+  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions', schedule: toolSchedules.readsProject },
+  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters', schedule: toolSchedules.readsProject },
   /* Rewrites the source and its parameter record together. */
   [toolName.applyParameterOperation]: {
     rpc: rpcName.applyParameterOperation,
     needs: 'parameters',
-    sequential: true,
+    schedule: toolSchedules.writesProject,
   },
-  [toolName.updateTodos]: { rpc: rpcName.writeTodos },
+  [toolName.updateTodos]: { rpc: rpcName.writeTodos, schedule: toolSchedules.writesTodos },
   /* Waits on the person; one ask at a time keeps their questions in order. */
-  [toolName.askQuestions]: { rpc: rpcName.askQuestions, sequential: true },
-  [toolName.arrangeWorkbench]: { rpc: rpcName.arrangeWorkbench, needs: 'workbench' },
+  [toolName.askQuestions]: { rpc: rpcName.askQuestions, schedule: toolSchedules.asksPerson },
+  [toolName.arrangeWorkbench]: {
+    rpc: rpcName.arrangeWorkbench,
+    needs: 'workbench',
+    schedule: toolSchedules.arrangesWorkbench,
+  },
   /* Writes package.json, package-lock.json and node_modules in one call. */
-  [toolName.installPackages]: { rpc: rpcName.installPackages, sequential: true },
+  [toolName.installPackages]: { rpc: rpcName.installPackages, schedule: toolSchedules.writesProject },
 };
 
 /**
@@ -385,7 +393,7 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
         : toolDescriptions[entry.toolName as keyof typeof toolDescriptions],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(entry.schema) as JsonObject,
-    ...(rpcForTool[entry.toolName]?.sequential === true ? { executionMode: 'sequential' } : {}),
+    ...rpcForTool[entry.toolName]?.schedule,
   }));
 
   /**

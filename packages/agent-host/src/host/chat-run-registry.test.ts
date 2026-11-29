@@ -1024,7 +1024,7 @@ describe('tool results per call (RA-S9, EQ6)', () => {
     await later.close();
   });
 
-  it('should run a batch in call order when a tool declares sequential execution', async () => {
+  it('should run a batch one call at a time, in call order, when a tool declares no claims', async () => {
     const file = createMemoryLogFile();
     let running = 0;
     let overlapped = false;
@@ -1044,7 +1044,11 @@ describe('tool results per call (RA-S9, EQ6)', () => {
         transport: batchTransport([]),
         toolRegistry: {
           ...registry,
-          list: () => (definition === undefined ? [] : [{ ...definition, executionMode: 'sequential' }]),
+          /* Nothing declared: every call claims everything, so no two overlap. */
+          list: () =>
+            definition === undefined
+              ? []
+              : [{ name: definition.name, description: definition.description, inputSchema: definition.inputSchema }],
         },
         idPrefix: 'sequential',
       }),

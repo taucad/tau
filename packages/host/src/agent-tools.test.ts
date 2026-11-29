@@ -344,6 +344,32 @@ describe('createHostToolRegistry', () => {
     expect(await readFile(join(workspaceRoot, 'main.ts'), 'utf8')).toBe(original.replaceAll('= 1;', '= 2;'));
   });
 
+  /* Parallel tool calls blueprint WP-2 (i), G10: this host adds `prepare_kernel` and `shell` to the chat registry's
+   * tools and rebuilds the registry per root, and none of that may drop a tool's declaration. */
+  it('every tool a registry lists declares its claims and startsEarly', async () => {
+    const registry = createHostToolRegistry({
+      workspaceRoot: await makeWorkspace(),
+      runtimeClient: async () => fakeRuntime(),
+      prepareKernel: async ({ kernel }) => ({ status: 'ready', kernel }),
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing reads the shell's identity and never runs it.
+      shell: {
+        identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' },
+        run: vi.fn(),
+      } as unknown as NonNullable<HostToolRegistryOptions['shell']>,
+    });
+    const tools = registry.list();
+
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['edit_file', 'evaluate_model', 'prepare_kernel', 'shell', 'use_skill']),
+    );
+    expect(
+      tools.filter((tool) => typeof tool.claims !== 'function' || typeof tool.startsEarly !== 'boolean'),
+    ).toStrictEqual([]);
+    expect(tools.filter((tool) => tool.startsEarly !== true).map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['ask_questions', 'shell', 'prepare_kernel']),
+    );
+  });
+
   it('gives one root one queue for as long as anything holds it, and separate roots separate queues', () => {
     const mutations = createHostRootMutationQueues();
 

@@ -203,24 +203,53 @@ describe('createChatToolRegistry listing', () => {
     );
   });
 
-  /* EQ6 (W7 RA-S9): a call that writes more than one path, or outside the
-   * workspace, runs its batch in call order; every other tool stays parallel. */
-  it('should declare sequential execution only where one call spans more than one path or waits on the person', () => {
-    const registry = build({
+  /* Every client attached, so every tool this registry can ever list is listed. */
+  const everyTool = () =>
+    build({
+      kernelClient: { evaluateModel: vi.fn() },
       graphics: { exportModel: vi.fn() },
+      images: { captureImages: vi.fn() },
+      geospec: { runTests: vi.fn() },
+      skillResolver: { resolveSkill: vi.fn() },
       parameters: { getParameters: vi.fn(), applyParameterOperation: vi.fn() },
-    });
+      revisions: { log: vi.fn(), diff: vi.fn(), describe: vi.fn(), conflict: vi.fn() },
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
+      machines: { available: true } as unknown as NonNullable<ChatToolRegistryOptions['machines']>,
+      print: { projectId: 'proj_listed', readArtifact: vi.fn() },
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
+      web: {} as unknown as NonNullable<ChatToolRegistryOptions['web']>,
+      shell: { identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' }, run: vi.fn() },
+    }).list();
 
-    const sequential = registry
-      .list()
-      .filter((tool) => tool.executionMode === 'sequential')
+  /* The session runs a response's calls as if one at a time in the order written and overlaps two of them exactly
+   * when their claims do not conflict. A tool that declares nothing runs alone and never starts early, so a tool
+   * left undeclared silently stalls every response it appears in (parallel tool calls blueprint WP-2 (i), G10). */
+  it('every tool a registry lists declares its claims and startsEarly', () => {
+    const tools = everyTool();
+
+    /* The machine tools, the web tools and `shell` come from other registries and are covered too. */
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['edit_file', 'request_job', 'capture_machine_still', 'web_search', 'shell', 'history']),
+    );
+    expect(
+      tools.filter((tool) => typeof tool.claims !== 'function' || typeof tool.startsEarly !== 'boolean'),
+    ).toStrictEqual([]);
+  });
+
+  /* A tool that puts a card in front of the person, or acts outside the project or across many files, must not have
+   * run when its response is then stopped or fails mid-stream. Every other tool starts as soon as its call is
+   * complete. */
+  it('should hold back, until the response has ended, only a call that asks the person or can write anywhere', () => {
+    const held = everyTool()
+      .filter((tool) => tool.startsEarly !== true)
       .map((tool) => tool.name);
 
-    expect(sequential.toSorted()).toStrictEqual([
+    expect(held.toSorted()).toStrictEqual([
       'apply_parameter_operation',
       'ask_questions',
       'export_model',
       'install_packages',
+      'shell',
     ]);
   });
 

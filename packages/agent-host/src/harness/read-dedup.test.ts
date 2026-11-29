@@ -33,6 +33,18 @@ const call = (input: JsonObject, toolName = 'read_file'): HostToolInvocation => 
 });
 
 describe('withReadDedup', () => {
+  /* The session schedules a response's calls by each tool's claims. They are data on the definition so that a
+   * wrapper which rebuilds a registry from `list` and `invoke`, as this one does, cannot drop them: dropped, every
+   * tool would claim everything and the whole host would run one call at a time. */
+  it('should keep each tool\u2019s claims and startsEarly', () => {
+    const claims = () => [{ key: 'fs:main.ts', shared: true }];
+    const definition = { name: 'read_file', description: 'Read.', inputSchema: {}, claims, startsEarly: true };
+    const wrapped = withReadDedup({ list: () => [definition], invoke: vi.fn() }, async () => []);
+
+    expect(wrapped.list()).toStrictEqual([definition]);
+    expect(wrapped.list()[0]?.claims).toBe(claims);
+  });
+
   it('should replace an identical re-read with the unchanged marker naming the earlier call', async () => {
     const registry = withReadDedup(
       registryReturning({ content: body('export const a = 1;'), isError: false }),

@@ -160,6 +160,7 @@ export type {
   HostToolApproval,
   HostToolApprovalAnswer,
   HostToolApprovalRecord,
+  HostToolClaim,
   HostToolDefinition,
   HostToolInvocation,
   HostToolResultBudget,
@@ -184,6 +185,7 @@ export type {
   TurnSettlementRow,
   ToolRegistry,
 } from '#waist/ports.js';
+export { undeclaredToolClaims } from '#waist/ports.js';
 export type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
 export type { ModelCallMiddleware, ModelCallRequest } from '#harness/model-call-middleware.js';
 export type { ClientContext, ClientSkill, RecentSkill, RecentSkillsPort } from '#harness/cad-middleware.js';

@@ -15,6 +15,7 @@ import { webSearchInputSchema } from '@taucad/chat/schemas/tools/web-search';
 import { z } from 'zod';
 
 import type { HostToolDefinition, HostToolInvocation, HostToolResult, JsonObject, JsonValue } from '@taucad/agent-host';
+import { toolSchedules } from '#registry/tool-claims.js';
 
 /**
  * The narrow client the registry needs: Tau's API, which runs the search and the page extraction.
@@ -45,12 +46,16 @@ export const webToolDefinitions: readonly HostToolDefinition[] = [
     description: toolDescriptions[toolName.webSearch],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(webSearchInputSchema) as JsonObject,
+    /* Web research touches no project state. */
+    ...toolSchedules.nothing,
   },
   {
     name: toolName.webBrowser,
     description: toolDescriptions[toolName.webBrowser],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(webBrowserInputSchema) as JsonObject,
+    /* Web research touches no project state. */
+    ...toolSchedules.nothing,
   },
 ];
 

@@ -6,7 +6,13 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { util as zodUtility } from 'zod';
-import type { HostToolApproval, HostToolInvocation, HostToolResult, ToolRegistry } from '#waist/ports.js';
+import type {
+  HostToolApproval,
+  HostToolDefinition,
+  HostToolInvocation,
+  HostToolResult,
+  ToolRegistry,
+} from '#waist/ports.js';
 import type { JsonValue } from '#log/event-types.js';
 
 const bracketArrayAlias = /^(files|include|exclude)\[(0|[1-9][0-9]*)\]$/u;
@@ -228,7 +234,10 @@ export const toPiToolContent = (content: JsonValue): Array<TextContent | ImageCo
 /** Original host result retained behind pi's model-visible tool content. @public */
 export type HostToolExecutionDetails = HostToolResult & { readonly substituted: boolean };
 
-type HostAgentTool = Omit<AgentTool, 'execute'> & {
+type HostAgentTool = Omit<AgentTool, 'execute' | 'executionMode'> & {
+  /** What a call touches and whether it may start while its response is arriving; the session schedules by them. */
+  readonly claims: HostToolDefinition['claims'];
+  readonly startsEarly: boolean;
   // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
   readonly execute: (
     toolCallId: string,
@@ -259,7 +268,9 @@ export const createAgentTools = (options: CreateAgentToolsOptions): HostAgentToo
     label: definition.name,
     description: definition.description,
     parameters: definition.inputSchema,
-    ...(definition.executionMode === undefined ? {} : { executionMode: definition.executionMode }),
+    /* Pi always runs a batch in its parallel mode: order comes from the session's claim queue, never from pi. */
+    claims: definition.claims,
+    startsEarly: definition.startsEarly === true,
     prepareArguments: (input) => normalizeToolInput(definition.name, input),
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
     execute: async (toolCallId, input, signal, onUpdate): Promise<AgentToolResult<HostToolExecutionDetails>> => {

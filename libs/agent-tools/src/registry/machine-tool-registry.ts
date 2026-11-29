@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- tool identifiers are an external wire contract */
 import type {
   HostToolApprovalAnswer,
+  HostToolDefinition,
   HostToolInvocation,
   HostToolResult,
   InterruptResolution,
@@ -65,6 +66,8 @@ import {
   readProjectMachinePreferences,
 } from '#registry/print-profiles.js';
 import type { BambuStudioEngine, ResolvedMachinePreferences } from '#registry/print-profiles.js';
+import { earlySchedule, jobProjectClaim, machineClaim, toolSchedules } from '#registry/tool-claims.js';
+import type { ToolSchedule } from '#registry/tool-claims.js';
 
 /*
  * The slicer keys an agent may set. A job is sliced before anyone approves it,
@@ -246,11 +249,32 @@ const chatPerson = (outcome: InterruptResolution['outcome']): MachineRequester =
   label: resolutionLabels[outcome],
 });
 
-const definitionFor = (name: MachineToolName) => ({
+/*
+ * What each machine tool touches (`tool-claims.ts`). Reading a machine's state touches nothing another call of the
+ * response can observe. Acting on a machine claims that machine. A job tool also slices a project file or reads a
+ * finished artifact, and `get_print_profiles` reads the project's saved machine preferences.
+ *
+ * They all start while the response is still arriving, as they did before claims existed. `request_job` and
+ * `machine_action` act on a physical machine, so `afterResponseSchedule` would be the cautious choice; it was left
+ * as it is on `main` and is flagged in the change's hand-back.
+ */
+const schedules: Readonly<Record<MachineToolName, ToolSchedule>> = {
+  [toolName.listMachines]: toolSchedules.nothing,
+  [toolName.getMachine]: toolSchedules.nothing,
+  [toolName.machineAction]: earlySchedule((input) => [machineClaim(input)]),
+  [toolName.stopMachine]: earlySchedule((input) => [machineClaim(input)]),
+  [toolName.getPrintProfiles]: toolSchedules.readsProject,
+  [toolName.requestJob]: earlySchedule((input) => [machineClaim(input), jobProjectClaim(input)]),
+  [toolName.checkJob]: earlySchedule((input) => [jobProjectClaim(input)]),
+  capture_machine_still: toolSchedules.nothing,
+};
+
+const definitionFor = (name: MachineToolName): HostToolDefinition => ({
   name,
   description: descriptions[name],
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
   inputSchema: toProviderToolJsonSchema(inputs[name]) as JsonObject,
+  ...schedules[name],
 });
 
 const describeMachines = (entries: readonly MachineDirectoryEntry[]): string =>

@@ -1250,8 +1250,11 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
               name: prepareKernelToolName,
               description: prepareKernelDescription(preparable()),
               inputSchema: prepareKernelInputSchema(preparable()),
-              /* It writes the shared store, outside every workspace. */
-              executionMode: 'sequential',
+              /* It writes the shared kernel store, outside every workspace, so it never starts while its response
+               * is still arriving. It also claims the project: every call that builds reads the project, so a build
+               * written after it in the same response waits for the kernel instead of failing on a missing one. */
+              claims: () => [{ key: 'kernel-store' }, { key: 'fs:', descendantPrefix: 'fs:' }],
+              startsEarly: false,
             },
           ],
     /* An answer names no checkout: every root's registry settles it through the same machine client (D5). */

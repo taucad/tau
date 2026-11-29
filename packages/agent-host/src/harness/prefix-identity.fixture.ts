@@ -11,6 +11,7 @@
  *
  * @module
  */
+import { earlyRead } from '#harness/harness.fixture.js';
 import { util as zodUtility } from 'zod';
 import type { HostToolDefinition } from '#waist/ports.js';
 
@@ -278,11 +279,13 @@ export const fixtureTools: readonly HostToolDefinition[] = [
       required: ['targetFile'],
       additionalProperties: false,
     },
+    ...earlyRead,
   },
   {
     name: 'screenshot',
     description: 'Capture the rendered model.',
     inputSchema: { type: 'object', properties: { view: { type: 'string' } }, additionalProperties: false },
+    ...earlyRead,
   },
   {
     name: 'edit_file',
@@ -293,6 +296,8 @@ export const fixtureTools: readonly HostToolDefinition[] = [
       required: ['targetFile', 'oldString', 'newString'],
       additionalProperties: false,
     },
+    claims: () => [{ key: 'fs:', descendantPrefix: 'fs:' }],
+    startsEarly: true,
   },
 ];
 

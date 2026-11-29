@@ -57,6 +57,9 @@ const slowReadRegistry: ToolRegistry = {
       name: 'read_file',
       description: 'Read a file.',
       inputSchema: { type: 'object', properties: { targetFile: { type: 'string' } } },
+      /* A read: it overlaps other reads and starts while the response is still arriving. */
+      claims: () => [{ key: 'fs:', descendantPrefix: 'fs:', shared: true }],
+      startsEarly: true,
     },
   ],
   invoke: async (invocation) =>

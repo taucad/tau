@@ -417,6 +417,13 @@ export const workerTimingSpanNames = [
   'capture.tree',
   'apply.hold',
   'records.project',
+  'import.keep',
+  'import.index',
+  'import.refs',
+  'open.afterImport',
+  'apply.capture',
+  'apply.build',
+  'apply.prepare',
 ] as const;
 
 /** Total milliseconds per worker span over the entry's window; a span that never ran is absent. */
@@ -430,6 +437,13 @@ const workerSpanTotalsSchema = z.strictObject({
   'capture.tree': z.number().nonnegative().optional(),
   'apply.hold': z.number().nonnegative().optional(),
   'records.project': z.number().nonnegative().optional(),
+  'import.keep': z.number().nonnegative().optional(),
+  'import.index': z.number().nonnegative().optional(),
+  'import.refs': z.number().nonnegative().optional(),
+  'open.afterImport': z.number().nonnegative().optional(),
+  'apply.capture': z.number().nonnegative().optional(),
+  'apply.build': z.number().nonnegative().optional(),
+  'apply.prepare': z.number().nonnegative().optional(),
 });
 
 /** One client tree read that fetched large objects from the remote; `duration` is its large-object phase. */

@@ -32,6 +32,13 @@
  * - `capture.tree`: one checkout comparison capture.
  * - `apply.hold`: one tree apply, from its first write to its release.
  * - `records.project`: the opening pull's chat and evidence fetch and projection.
+ * - `import.keep`: one batch of catalogue objects kept in the store's local packs (built, indexed and published).
+ * - `import.index`: one kept pack's index built, inside `import.keep`.
+ * - `import.refs`: a fetch's tracking and tag refs written after its objects.
+ * - `open.afterImport`: an opening sync from its authored fetch's end to its own (the rest of `initialSync`).
+ * - `apply.capture`: a tree write's capture of the checkout under its fence.
+ * - `apply.build`: a tree write's target built from the captured checkout.
+ * - `apply.prepare`: a tree write's target prepared by its host and its deferred files resolved, before any byte lands.
  * - `io.wait.background`: one background provider call, from when it was issued to when its lane admitted it
  *   (project-library fast path FW4).
  * - `io.wait.interactive`: one interactive provider call issued while background or sweep calls were in flight, from
@@ -50,6 +57,13 @@ export const workerTimingSpans = [
   'capture.tree',
   'apply.hold',
   'records.project',
+  'import.keep',
+  'import.index',
+  'import.refs',
+  'open.afterImport',
+  'apply.capture',
+  'apply.build',
+  'apply.prepare',
   'io.wait.background',
   'io.wait.interactive',
 ] as const;

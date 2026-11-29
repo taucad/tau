@@ -35,7 +35,7 @@ import type {
   FileMode,
   FileStatEntry,
 } from '@taucad/filesystem';
-import { maximumChangesetEntries } from '@taucad/filesystem';
+import { maximumChangesetEntries, workerTimings } from '@taucad/filesystem';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/project-core';
 
 import { captureRevisionTree, ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
@@ -1839,6 +1839,24 @@ describe('a deferred tree write (STO-25)', () => {
       `The store could not read ${short} as its tree lists it.`,
     );
     expect(await present(context.tree, ['tau.json', 'main.ts', ...files.keys()])).toEqual([]);
+  });
+
+  it('should time the capture under the fence, the target build and its preparation, in that order (WP4 step 1)', async () => {
+    const context = await project({});
+    const { tree } = deferredOf();
+    const timed: string[] = [];
+    const stop = workerTimings.observe((span) => timed.push(span));
+    try {
+      await materializer(context.checkout)(liveCheckout, async () => tree);
+    } finally {
+      stop();
+    }
+    expect(timed.filter((span) => span.startsWith('apply.'))).toEqual([
+      'apply.capture',
+      'apply.build',
+      'apply.prepare',
+      'apply.hold',
+    ]);
   });
 
   it('should replace a deferred file the checkout holds at another size, or at the same size with other bytes', async () => {

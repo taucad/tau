@@ -179,21 +179,30 @@ All components follow the `cn()` + `cva` + `data-slot` pattern:
 
 ### One Component Per Repeated Piece
 
-A piece of UI that appears on more than one surface has one implementation, and every surface imports it. Before writing a badge, a notice, a summary row, a price, a payment method line or a plan card, look for the owner below; if the piece is new and will repeat, add it to the owner rather than to the screen.
+A piece of UI that appears on more than one surface has one implementation, and every surface imports it. Before writing a control, a badge, a notice, a summary row, a price, a payment method line or a plan card, look for the owner below or in the generated [component catalogue](../architecture/ui-components.md), which lists every `@taucad/ui` and `@taucad/ui-kit` export with its variants. If the piece is new and will repeat, add it to the owner rather than to the screen; if an owner almost fits, add a variant to it instead of styling a raw element.
 
-| Piece                                                                            | Owner                                                                   |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Dialog and sheet close control                                                   | `DialogContent`, `SheetContent` in `packages/ui`                        |
-| Loading placeholder                                                              | `Skeleton` in `packages/ui`                                             |
-| Wait indicator for work with no shape                                            | `WaitIndicator` and `utils/wait-timing` in `packages/ui`                |
-| Plan cards, coming-soon icon and legend                                          | `@taucad/ui-kit/components/plan-cards` (app Billing and public pricing) |
-| Card brand and saved payment method                                              | `@taucad/ui-kit/components/payment-method`                              |
-| Plan catalogue (names, prices, features)                                         | `@taucad/billing/plan-catalog`                                          |
-| Money formatting                                                                 | `formatUsd*`, `formatMonthlyPrice` in `@taucad/billing`                 |
-| Billing badge, notice, inline error, summary rows, billing date, first-line icon | `apps/ui/app/components/billing/billing-primitives.tsx`                 |
-| Settings rows, groups and their loading placeholders                             | `@taucad/settings-ui/components/settings/settings-item`                 |
+| Piece                                                                            | Owner                                                                                              |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Text field (single line, password, search, multiline, with addons)               | `Input`, `PasswordInput`, `SearchInput`, `Textarea`, `InputGroup` in `packages/ui`                 |
+| Numeric field with scrubbing                                                     | `SliderInput` in `packages/ui`                                                                     |
+| Button, icon button, toggle and button group                                     | `Button` (`buttonVariants`), `CopyButton`, `Toggle`, `ToggleGroup`, `ButtonGroup` in `packages/ui` |
+| Select and searchable choice list                                                | `Select`, `ComboBoxResponsive` in `packages/ui`; `@taucad/ui-kit/components/combobox`              |
+| Checkbox, radio and switch                                                       | `Checkbox`, `RadioGroup`, `Switch`, `SwitchRow` in `packages/ui`                                   |
+| Label, description and error for a control                                       | `Label`, `Field` and its `FieldLabel`, `FieldDescription`, `FieldError` in `packages/ui`           |
+| Table                                                                            | `Table` in `packages/ui`; `@taucad/ui-kit/components/data-table` for sorting, paging or large data |
+| Dialog and sheet close control                                                   | `DialogContent`, `SheetContent` in `packages/ui`                                                   |
+| Loading placeholder                                                              | `Skeleton` in `packages/ui`                                                                        |
+| Wait indicator for work with no shape                                            | `WaitIndicator` and `utils/wait-timing` in `packages/ui`                                           |
+| Plan cards, coming-soon icon and legend                                          | `@taucad/ui-kit/components/plan-cards` (app Billing and public pricing)                            |
+| Card brand and saved payment method                                              | `@taucad/ui-kit/components/payment-method`                                                         |
+| Plan catalogue (names, prices, features)                                         | `@taucad/billing/plan-catalog`                                                                     |
+| Money formatting                                                                 | `formatUsd*`, `formatMonthlyPrice` in `@taucad/billing`                                            |
+| Billing badge, notice, inline error, summary rows, billing date, first-line icon | `apps/ui/app/components/billing/billing-primitives.tsx`                                            |
+| Settings rows, groups and their loading placeholders                             | `@taucad/settings-ui/components/settings/settings-item`                                            |
 
 **Why**: the billing surfaces carried three card-brand formatters, four money formats and two plan grids that disagreed with the pricing page; one owner makes a wording or styling change a one-file change.
+
+**Enforced by**: `tau-lint/no-raw-ui-element` (error): a raw `<button>`, `<select>`, `<label>`, table element or non-text `<input>` outside the `@taucad/ui` primitives; its message names the shared component and links the catalogue. Existing sites are held per file by the nearest `raw-ui-element.ceiling.json`, whose counts may only go down. `tau-lint/no-raw-text-field` (error) owns raw typed fields (§3, [Editable text on a touch screen](#editable-text-on-a-touch-screen)). Whether a named in-place exception (a disable comment giving its reason) remains allowed is pending a ruling; until it lands, write one only where no shared component can render and name the reason.
 
 ### Close Controls
 
@@ -290,6 +299,7 @@ Waiting and streaming can last minutes, so a decoration that runs for more than 
 - Shadows for elevation in dark mode (use tonal elevation via surface token lightness)
 - `text-[11px]` or any arbitrary size below 12px without accessibility justification
 - A second implementation of a piece that has an owner in §5 (a local money formatter, card-brand label, plan grid or status badge)
+- A raw button, select, checkbox, label or table styled in place where a shared component or a new variant of it would serve (check the [component catalogue](../architecture/ui-components.md))
 - A bare `X` glyph as a close control, or a restyled dialog close button
 - A spinner or "Loading…" text where the content's shape is known
 - A tick, or no explanation, on a feature that is not available yet

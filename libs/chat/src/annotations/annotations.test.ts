@@ -169,13 +169,8 @@ describe('the agent block', () => {
       offset: 0,
       cut: { kind: 'plane', plane: 'xw', offset: 0, isFlipped: false },
     };
-    expect(
-      messageAnnotationsSchema.safeParse(
-        annotations({
-          comments: [{ ...comment!, model: { ...comment!.model!, section } }],
-        } as never),
-      ).success,
-    ).toBe(false);
+    const record: unknown = { ...annotations(), comments: [{ ...comment!, model: { ...comment!.model!, section } }] };
+    expect(messageAnnotationsSchema.safeParse(record).success).toBe(false);
   });
 
   it('should say nothing for a message with no comment and no lifted mark', () => {

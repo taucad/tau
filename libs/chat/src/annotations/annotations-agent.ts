@@ -1,6 +1,7 @@
 import { formatCadReferenceToken } from '#references/cad-reference-token.js';
 import { annotationLimits } from '#annotations/annotations.schema.js';
 import type {
+  AnnotationPinSection,
   AnnotatedImage,
   AnnotationMarkEnd,
   AnnotationPart,
@@ -69,6 +70,14 @@ const unit = (vector: AnnotationVec3): AnnotationVec3 => {
   const length = Math.hypot(vector[0], vector[1], vector[2]);
   return length === 0 ? [0, 0, 1] : [vector[0] / length, vector[1] / length, vector[2] / length];
 };
+
+/** A pin's cut face for the agent, millimetres; nothing for a pin off any cut. */
+const sectionField = (
+  section: AnnotationPinSection | undefined,
+): { section?: { normal: AnnotationVec3; offset: number } } =>
+  section === undefined
+    ? {}
+    : { section: { normal: direction(section.normal), offset: round(section.offset * 1000, 2) } };
 
 const partFields = (path: string | undefined, part: AnnotationPart | undefined): { ref?: string; part?: string } =>
   part === undefined
@@ -161,14 +170,7 @@ export function agentAnnotationsOf(
               ...partFields(image?.view?.path, comment.model.part),
               point: millimetres(comment.model.point),
               ...(comment.model.normal === undefined ? {} : { normal: direction(comment.model.normal) }),
-              ...(comment.model.section === undefined
-                ? {}
-                : {
-                    section: {
-                      normal: direction(comment.model.section.normal),
-                      offset: round(comment.model.section.offset * 1000, 2),
-                    },
-                  }),
+              ...sectionField(comment.model.section),
             }),
       };
     });

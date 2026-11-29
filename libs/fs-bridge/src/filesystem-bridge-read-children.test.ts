@@ -120,28 +120,37 @@ describe('readChildren over a rooted connection', () => {
     expect(args.safeParse(['.tau/chats', { read: [] }]).success).toBe(false);
     expect(args.safeParse(['.tau/chats', { read: ['../tau.json'] }]).success).toBe(false);
     expect(args.safeParse(['.tau/chats', { read: ['chat.json'], probe: ['/etc'] }]).success).toBe(false);
+    expect(args.safeParse(['.tau/chats', { read: ['chat.json', 'chat.json'] }]).success).toBe(false);
+    expect(
+      args.safeParse(['.tau/chats', { read: ['chat.json'], probe: ['events.jsonl', 'events.jsonl'] }]).success,
+    ).toBe(false);
   });
 });
 
 type Derived = { readChildren(path: string, options: ReadChildrenOptions): Promise<ReadChildrenRow[]> };
+type DerivedLong = {
+  readChildren(
+    path: string,
+    options: ReadChildrenOptions & Readonly<{ signal: AbortSignal }>,
+  ): Promise<ReadChildrenRow[]>;
+};
 
 const absent = (): Error => Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
 
 describe('derived readChildren', () => {
-  it("should serve a handler set's own readChildren instead of deriving it", async () => {
-    const own = vi.fn(async () => []);
-    const readdir = vi.fn();
+  it("should derive readChildren, with its bounds, even over a handler set's own", async () => {
+    const own = vi.fn(async () => [['c0', ['missing'], []]]);
+    const readdir = vi.fn(async () => Array.from({ length: maxReadManyPaths + 1 }, (_, index) => `c${String(index)}`));
     const handlers = withHostContentCalls({
       readFile: vi.fn(),
       readdir,
-      exists: vi.fn(),
+      exists: vi.fn(async () => false),
       readChildren: own,
     }) as unknown as Derived;
 
-    await handlers.readChildren('.tau/chats', chatRows);
-
-    expect(own).toHaveBeenCalledWith('.tau/chats', chatRows);
-    expect(readdir).not.toHaveBeenCalled();
+    await expect(handlers.readChildren('.tau/chats', chatRows)).rejects.toMatchObject({ code: 'EFBIG' });
+    expect(own).not.toHaveBeenCalled();
+    expect(readdir).toHaveBeenCalledWith('.tau/chats');
   });
 
   it('should derive nothing for a handler set with no listing', () => {
@@ -199,5 +208,100 @@ describe('derived readChildren', () => {
     expect(decoded(await handlers.readChildren('.tau/chats', chatRows))).toEqual([
       { name: 'a', files: ['{}'], present: [] },
     ]);
+  });
+
+  it('should give each child its own files when a read name repeats', async () => {
+    const files: Record<string, string> = { 'c/a/x': 'A', 'c/b/x': 'B', 'c/b/y': 'BY' };
+    const handlers = withHostContentCalls({
+      readFile: async (path: string) => {
+        if (path in files) {
+          return encoder.encode(files[path]);
+        }
+        throw absent();
+      },
+      readdir: async () => ['a', 'b'],
+      exists: async () => false,
+    }) as unknown as Derived;
+
+    expect(decoded(await handlers.readChildren('c', { read: ['x', 'x', 'y'] }))).toEqual([
+      { name: 'a', files: ['A', 'A', 'missing'], present: [] },
+      { name: 'b', files: ['B', 'B', 'BY'], present: [] },
+    ]);
+  });
+
+  it('should probe a child whose name starts with a star by the probe as asked', async () => {
+    const handlers = withHostContentCalls({
+      readFile: async () => {
+        throw absent();
+      },
+      readdir: async (path: string) => {
+        if (path === 'c') {
+          return ['*star', 'plain'];
+        }
+        throw absent();
+      },
+      exists: async (path: string) => path === 'c/*star/events.jsonl' || path === 'c/plain/events.jsonl',
+    }) as unknown as Derived;
+
+    expect(decoded(await handlers.readChildren('c', { read: ['chat.json'], probe: ['events.jsonl'] }))).toEqual([
+      { name: '*star', files: ['missing'], present: ['events.jsonl'] },
+      { name: 'plain', files: ['missing'], present: ['events.jsonl'] },
+    ]);
+  });
+
+  it('should probe record-less children side by side, a bounded number at a time', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const handlers = withHostContentCalls({
+      readFile: async () => {
+        throw absent();
+      },
+      readdir: async (path: string) => {
+        if (path === 'c') {
+          return Array.from({ length: 64 }, (_, index) => `c${String(index)}`);
+        }
+        throw absent();
+      },
+      exists: async () => {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 1);
+        });
+        inFlight -= 1;
+        return false;
+      },
+    }) as unknown as Derived;
+
+    await handlers.readChildren('c', { read: ['chat.json'], probe: ['events.jsonl'] });
+
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
+  });
+
+  it("should stop probing at the caller's abort", async () => {
+    const abort = new AbortController();
+    let probes = 0;
+    const handlers = withHostContentCalls({
+      readFile: async () => {
+        throw absent();
+      },
+      readdir: async (path: string) => {
+        if (path === 'c') {
+          return Array.from({ length: 64 }, (_, index) => `c${String(index)}`);
+        }
+        throw absent();
+      },
+      exists: async () => {
+        probes += 1;
+        abort.abort();
+        return false;
+      },
+    }) as unknown as DerivedLong;
+
+    await expect(
+      handlers.readChildren('c', { read: ['chat.json'], probe: ['events.jsonl'], signal: abort.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(probes).toBeLessThanOrEqual(8);
   });
 });

@@ -776,6 +776,11 @@ const rootedPathSchema = z.string().refine((value) => {
 });
 /* A name below one child of a `readChildren` directory: a non-empty rooted path. */
 const childNameSchema = rootedPathSchema.refine((value) => value !== '');
+/* A `readChildren` name list: bounded and without repeats, so each answer lines up with one name. */
+const childNamesSchema = z
+  .array(childNameSchema)
+  .max(maxReadChildrenNames)
+  .refine((names) => new Set(names).size === names.length);
 const projectDirectoryPathSchema = rootedPathSchema.refine(
   (value) => value !== '' && !value.includes('/') && !value.startsWith('.'),
 );
@@ -1738,8 +1743,8 @@ const callSchemas = {
     args: z.tuple([
       rootedPathSchema,
       z.looseObject({
-        read: z.array(childNameSchema).min(1).max(maxReadChildrenNames),
-        probe: z.array(childNameSchema).max(maxReadChildrenNames).optional(),
+        read: childNamesSchema.min(1),
+        probe: childNamesSchema.optional(),
       }),
     ]),
     /* The host bounds the bytes as `readMany` does: the files are one `readMany`. */

@@ -3,7 +3,8 @@
  * page-side GeoSpec runner and headless capture services directly, without
  * an agent turn in front of them. Consumed by `geospec-runner.spec.ts` and
  * `headless-chat-image-rpc.spec.ts`; paired with the `/__e2e/geospec-runner`
- * and `/__e2e/headless-chat-image-capture` seed routes.
+ * and `/__e2e/headless-chat-image-capture` seed routes. The chat session count
+ * is `phone-open-session.spec.ts`'s.
  *
  * Mounted once per focused chat by `ChatInterfaceSessionGate`, and only when
  * `ENV.TAU_DEBUG` is set, so production bundles never install the globals.
@@ -42,13 +43,26 @@ type DebugProbeGlobals = {
   __tauHoldChatTurn?: (hold: ChatTurnHold) => void;
   /** Let a parked admission carry on. @see releaseChatTurnHold */
   __tauReleaseChatTurn?: (hold: ChatTurnHold) => void;
+  /** Per chat, how many distinct sessions its views were handed in this document: a project open hands one. */
+  __tauChatSessionCounts?: () => Record<string, number>;
 };
 
 const probeGlobals = globalThis as DebugProbeGlobals;
+/* Each chat's sessions as the probes saw them, by their persistence actor; kept for the document, across chat switches. */
+const sessionsSeen = new Map<string, Set<unknown>>();
+const countChatSessions = (): Record<string, number> =>
+  Object.fromEntries([...sessionsSeen].map(([chatId, sessions]) => [chatId, sessions.size]));
 
 /** Installs the e2e probe globals for the focused chat; renders nothing. */
 export function DebugProbes(): ReactNode {
-  const { activeChatId } = useActiveChatSession();
+  const { activeChatId, persistenceActorRef } = useActiveChatSession();
+  /* Every session the provider hands its views, including one a hide disposed and a reveal still served. */
+  useEffect(() => {
+    const seen = sessionsSeen.get(activeChatId) ?? new Set<unknown>();
+    seen.add(persistenceActorRef);
+    sessionsSeen.set(activeChatId, seen);
+    probeGlobals.__tauChatSessionCounts = countChatSessions;
+  }, [activeChatId, persistenceActorRef]);
   const { projectRef, editorRef } = useProject();
   const fileManager = useFileManager();
   const headlessImageService = useHeadlessImageService();

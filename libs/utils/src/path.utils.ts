@@ -81,12 +81,10 @@ export function assertRootedPath(input: string): string {
 }
 
 /**
- * The key one file is claimed and queued under: its canonical rooted path, lower-cased and NFC-normalised.
+ * The key one file's mutation queue is taken under: its canonical rooted path, lower-cased and NFC-normalised.
  *
  * `Main.ts` and `main.ts` are one file on a case-insensitive checkout (macOS, Windows), so two spellings must take one
- * claim. Folding costs only overlap between two files that differ by case; not folding loses an edit there.
- *
- * Every claim and queue key is built through this function.
+ * queue. Folding costs only overlap between two files that differ by case; not folding loses an edit there.
  *
  * @param input - Candidate capability-local path.
  * @returns The folded key of the canonical root-relative path.

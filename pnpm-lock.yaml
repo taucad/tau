@@ -6158,6 +6158,9 @@ importers:
       '@taucad/json-schema':
         specifier: workspace:*
         version: link:../json-schema
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../types

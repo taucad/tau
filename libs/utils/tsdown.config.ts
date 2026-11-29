@@ -4,6 +4,7 @@ import type { UserConfig } from 'tsdown';
 const baseConfig: UserConfig = {
   entry: [
     'src/id.utils.ts',
+    'src/working-copy-id.utils.ts',
     'src/path.utils.ts',
     'src/file.utils.ts',
     'src/import.utils.ts',

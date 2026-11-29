@@ -23,6 +23,12 @@ export const idPrefix = {
    */
   project: 'proj',
   /**
+   * A working copy: this device's key for one project directory (`/projects/:id` for a row created after the
+   * working-copies store upgrade). Device-local; never written into a project or sent to the cloud. A migrated row keeps
+   * its project id as its key instead (`migratedWorkingCopyId` in `@taucad/project-core/project-id`).
+   */
+  workingCopy: 'wc',
+  /**
    * A publication record identifier (`publication.id`).
    */
   publication: 'pub',

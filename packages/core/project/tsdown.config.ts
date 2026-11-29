@@ -5,6 +5,7 @@ const baseConfig: UserConfig = {
   entry: [
     'src/index.ts',
     'src/identity.ts',
+    'src/project-id.ts',
     'src/revision-id.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',

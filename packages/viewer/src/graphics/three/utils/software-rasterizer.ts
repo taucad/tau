@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { isSoftwareGpuAdapter } from '#graphics/graphics-backend.js';
+import { gpuAdapterIdentity, isSoftwareGpuAdapter } from '#graphics/graphics-backend.js';
 import type { GpuAdapterIdentity } from '#graphics/graphics-backend.js';
 
 /** The part of a WebGL 2 context that names its rasterizer. */
@@ -40,7 +40,7 @@ const webGlRendererIdentity = (context: RendererIdentityContext): GpuAdapterIden
  * its WebGL 2 backend keeps the context, whose debug renderer info names the rasterizer.
  *
  * @param renderer - The initialized node renderer.
- * @returns `software` or `hardware`, or `undefined` when the renderer reports nothing.
+ * @returns `software` or `hardware`, or `undefined` when the renderer reports nothing or only empty identity strings.
  * @internal
  */
 export const rendererRasterizer = (renderer: unknown): 'hardware' | 'software' | undefined => {
@@ -55,7 +55,8 @@ export const rendererRasterizer = (renderer: unknown): 'hardware' | 'software' |
       })
     | undefined;
   const info = backend?.device?.adapterInfo ?? (backend?.gl ? webGlRendererIdentity(backend.gl) : undefined);
-  if (info === undefined) {
+  // A masked identity (empty WebGPU strings, WebGL debug info answering null) names nothing, unless it is the fallback.
+  if (info === undefined || (info.isFallbackAdapter !== true && gpuAdapterIdentity({ info }).length === 0)) {
     return undefined;
   }
   return isSoftwareGpuAdapter({ info }) ? 'software' : 'hardware';

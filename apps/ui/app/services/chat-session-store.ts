@@ -1285,7 +1285,10 @@ export class ChatSessionStore {
   readonly #answeredLogReads = new Set<string>();
   /** Chats whose HA-I5 stale-run `attach` to this build's own host is in flight: one at a time. */
   readonly #inPageAttaching = new Set<string>();
-  /** Chats this tab created empty and has not acquired yet: their transcript is settled `empty` at once (I21). */
+  /**
+   * Chats this tab created empty whose log has not answered yet: a session for one, the first or one re-created after a
+   * dispose, starts with its transcript settled `empty` (I21).
+   */
   readonly #createdEmpty = new Set<string>();
   /** Display eligibility for the existing validated projection; never command or read authority. */
   readonly #validatedDisplays = new WeakMap<
@@ -6032,6 +6035,8 @@ export class ChatSessionStore {
    * applied turns, so a change that leaves the turns as they were still notifies.
    */
   #settleTranscript(session: InternalSession, messages: readonly MyUIMessage[]): void {
+    // The log has answered: from now on it, not the creation, says whether the chat is empty.
+    this.#createdEmpty.delete(session.chatId);
     // Trays are remembered only from the whole chat: other devices' history read, and this device's log answered.
     if (this.#foreignScanState(session.chatId) !== 'read' || !this.#logRead(session.chatId)) {
       if (messages.length === 0) {
@@ -6063,6 +6068,7 @@ export class ChatSessionStore {
    * turns: then it waits for that scan (I21). The device keeps what it remembers of the trays.
    */
   #latchUnreadTranscript(session: InternalSession): void {
+    this.#createdEmpty.delete(session.chatId);
     if (this.#displayedTranscript(session).length === 0 && this.#foreignScanState(session.chatId) === 'pending') {
       session.transcriptAwaitsForeignScan = true;
       return;
@@ -6828,7 +6834,7 @@ export class ChatSessionStore {
       publishedMessages: noMessages,
       announceTimer: undefined,
       announcePending: false,
-      transcriptSettled: this.#createdEmpty.delete(chatId),
+      transcriptSettled: this.#createdEmpty.has(chatId),
       transcriptAwaitsForeignScan: false,
       composerTrays: readRememberedComposerTrays(chatId),
       commandInFlight: false,
@@ -7015,6 +7021,7 @@ export class ChatSessionStore {
       return;
     }
     this.#deletedProjections.add(actor);
+    this.#createdEmpty.delete(chatId);
     const observed = this.#observed.get(chatId);
     if (observed !== undefined) {
       observed.status = 'lost';

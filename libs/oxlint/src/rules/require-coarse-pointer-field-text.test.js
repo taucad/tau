@@ -30,6 +30,11 @@ describe('require-coarse-pointer-field-text', () => {
         { name: 'primitive owns it', code: "<Input className='text-sm' />" },
         { name: 'not a field', code: "<div className='text-sm' />" },
         { name: '16px arbitrary', code: "<input className='text-[16px]' />" },
+        { name: 'hidden true', code: "<input hidden={true} className='text-sm' />" },
+        {
+          name: 'both branches raised',
+          code: "<textarea className={cn('pointer-coarse:text-base', large ? 'text-lg' : 'text-sm')} />",
+        },
       ],
       invalid: [
         { name: 'textarea', code: "<textarea className='p-2 text-sm' />", errors: [violation('text-sm', 'textarea')] },
@@ -52,7 +57,32 @@ describe('require-coarse-pointer-field-text', () => {
         {
           name: 'coarse size below 16px',
           code: "<input className='text-xs pointer-coarse:text-sm' />",
-          errors: [violation('text-xs', 'input')],
+          errors: [violation('pointer-coarse:text-sm', 'input')],
+        },
+        {
+          name: 'small size for coarse pointers only',
+          code: "<textarea className='pointer-coarse:text-sm' />",
+          errors: [violation('pointer-coarse:text-sm', 'textarea')],
+        },
+        {
+          name: 'raise limited to a breakpoint',
+          code: "<input className='text-sm md:pointer-coarse:text-base' />",
+          errors: [violation('text-sm', 'input')],
+        },
+        {
+          name: 'a branch without the raise',
+          code: "<textarea className={large ? 'pointer-coarse:text-base' : 'text-sm'} />",
+          errors: [violation('text-sm', 'textarea')],
+        },
+        {
+          name: 'an && branch without the raise',
+          code: "<textarea className={cn(isCompact && 'text-sm', isRaised && 'pointer-coarse:text-base')} />",
+          errors: [violation('text-sm', 'textarea')],
+        },
+        {
+          name: 'hidden false',
+          code: "<input hidden={false} className='text-sm' />",
+          errors: [violation('text-sm', 'input')],
         },
       ],
     });

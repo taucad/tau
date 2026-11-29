@@ -53,6 +53,7 @@ import {
   AlertDialogTrigger,
 } from '@taucad/ui/components/alert-dialog';
 import { useCookie } from '#hooks/use-cookie.js';
+import { useRetained } from '#hooks/use-retained.js';
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { isFunction } from '@taucad/ui-core/utils/function.utils';
 import { ProjectActionDropdown } from '#components/project-library/project-action-dropdown.js';
@@ -126,6 +127,29 @@ const locatorPlaceLabel = (locator: ProjectLocator, workspaceName: string | unde
       locator.backend === 'webaccess' ? { kind: 'workspace', workspaceName } : { kind: 'home' },
     ),
   );
+
+/**
+ * The command a confirmation dialog runs (FW8): the dialog stays open, its actions disabled, until the command settles,
+ * so a failure is read where the person is looking.
+ */
+type DialogCommandStatus = Readonly<
+  { status: 'idle' } | { status: 'pending' } | { status: 'failed'; message: string; detail: string | undefined }
+>;
+
+const idleDialogCommand: DialogCommandStatus = { status: 'idle' };
+
+/** A confirmation dialog's failed command, in its own words and the error's. */
+function DialogCommandFailure({ status }: { readonly status: DialogCommandStatus }): React.ReactNode {
+  if (status.status !== 'failed') {
+    return null;
+  }
+  return (
+    <p role='alert' className='text-sm'>
+      {status.message}
+      {status.detail === undefined ? null : <span className='block text-muted-foreground'>{status.detail}</span>}
+    </p>
+  );
+}
 
 /** One folder of a copied project: where it is, its own name, and when its `tau.json` last changed, when known. */
 const copyFolderLabel = (
@@ -270,6 +294,13 @@ export function ProjectLibrary({
   const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<ProjectListItem | undefined>();
   const [copyDeleteTarget, setCopyDeleteTarget] = useState<DuplicateCopy | undefined>();
   const [repairTarget, setRepairTarget] = useState<WorkspaceBindingRepairGroup | undefined>();
+  /* FW8: each dialog takes `open` from its live target and its words from the retained one, so the frames it animates
+     out keep the name and folder it was opened for. */
+  const shownCopyDeleteTarget = useRetained(copyDeleteTarget);
+  const shownRepairTarget = useRetained(repairTarget);
+  const shownCopyFolder = shownCopyDeleteTarget === undefined ? '' : copyFolderLabel(shownCopyDeleteTarget);
+  const [dialogCommand, setDialogCommand] = useState<DialogCommandStatus>(idleDialogCommand);
+  const isDialogCommandPending = dialogCommand.status === 'pending';
   /* Everything this device holds, the Trash included — one listing under the
      same query key — so a trashed project is never offered as Tau Cloud's alone. */
   const { projects: heldProjects } = useProjects({ scope: 'all' });
@@ -468,6 +499,7 @@ export function ProjectLibrary({
     async (project: ProjectListItem) => {
       try {
         await verifyProjectQuiescent(project.id);
+        setDialogCommand(idleDialogCommand);
         setPermanentDeleteTarget(project);
       } catch (error) {
         toast.error(`Could not delete ${project.name} permanently`, {
@@ -562,68 +594,85 @@ export function ProjectLibrary({
     [moveCancelledToTrash, unavailableFolderOf],
   );
 
+  /** Runs a dialog's command; the command closes its dialog once it succeeds, and a failure stays in the dialog. */
+  const runDialogCommand = useCallback(
+    async (command: () => Promise<void>, failure: string, logMessage: string): Promise<void> => {
+      setDialogCommand({ status: 'pending' });
+      try {
+        await command();
+      } catch (error) {
+        setDialogCommand({
+          status: 'failed',
+          message: failure,
+          detail: error instanceof Error ? error.message : undefined,
+        });
+        console.error(logMessage, error);
+      }
+    },
+    [],
+  );
+
   const confirmPermanentDelete = useCallback(async () => {
     const project = permanentDeleteTarget;
     if (!project) {
       return;
     }
-    try {
-      const outcome = await deleteProjectPermanently(project.id);
-      setPermanentDeleteTarget(undefined);
-      if (outcome.status === 'cancelled') {
-        announceCancelledDelete(project.name, outcome.cancellation);
-        return;
-      }
-      toast.success(`Permanently deleted ${project.name}`);
-    } catch (error) {
-      toast.error(`Could not permanently delete ${project.name}`, {
-        description: error instanceof Error ? error.message : undefined,
-      });
-      console.error('Error permanently deleting project:', error);
-    }
-  }, [announceCancelledDelete, deleteProjectPermanently, permanentDeleteTarget]);
+    await runDialogCommand(
+      async () => {
+        const outcome = await deleteProjectPermanently(project.id);
+        setPermanentDeleteTarget(undefined);
+        if (outcome.status === 'cancelled') {
+          announceCancelledDelete(project.name, outcome.cancellation);
+          return;
+        }
+        toast.success(`Permanently deleted ${project.name}`);
+      },
+      'Couldn’t delete this project permanently. Try again.',
+      'Error permanently deleting project:',
+    );
+  }, [announceCancelledDelete, deleteProjectPermanently, permanentDeleteTarget, runDialogCommand]);
 
   const confirmCopyDelete = useCallback(async () => {
     const copy = copyDeleteTarget;
     if (!copy) {
       return;
     }
-    try {
-      const outcome = await deleteProjectCopy(copy.projectId, copy.locator);
-      setCopyDeleteTarget(undefined);
-      if (outcome.status === 'cancelled') {
-        announceCancelledDelete(copy.manifest.name, outcome.cancellation);
-        return;
-      }
-      toast.success(`Deleted this copy of ${copy.manifest.name}`);
-    } catch (error) {
-      toast.error(`Could not delete this copy of ${copy.manifest.name}`, {
-        description: error instanceof Error ? error.message : undefined,
-      });
-      console.error('Error deleting project copy:', error);
-    }
-  }, [announceCancelledDelete, copyDeleteTarget, deleteProjectCopy]);
+    await runDialogCommand(
+      async () => {
+        const outcome = await deleteProjectCopy(copy.projectId, copy.locator);
+        setCopyDeleteTarget(undefined);
+        if (outcome.status === 'cancelled') {
+          announceCancelledDelete(copy.manifest.name, outcome.cancellation);
+          return;
+        }
+        toast.success(`Deleted this copy of ${copy.manifest.name}`);
+      },
+      'Couldn’t delete this copy. Try again.',
+      'Error deleting project copy:',
+    );
+  }, [announceCancelledDelete, copyDeleteTarget, deleteProjectCopy, runDialogCommand]);
 
   const confirmWorkspaceBindingRepair = useCallback(async (): Promise<void> => {
     const target = repairTarget;
     if (!target) {
       return;
     }
-    try {
-      const result = await projectManager.repairWorkspaceBindings(target.canonicalWorkspaceId);
-      if (result.repairedProjectCount > 0) {
-        toast.success(
-          `Repaired ${result.repairedProjectCount} project ${result.repairedProjectCount === 1 ? 'link' : 'links'}`,
-        );
-      } else {
-        toast.info('Project links changed before repair. Nothing was updated.');
-      }
-      setRepairTarget(undefined);
-    } catch (error) {
-      toast.error('Could not repair project links');
-      console.error('Error repairing workspace bindings:', error);
-    }
-  }, [projectManager, repairTarget]);
+    await runDialogCommand(
+      async () => {
+        const result = await projectManager.repairWorkspaceBindings(target.canonicalWorkspaceId);
+        setRepairTarget(undefined);
+        if (result.repairedProjectCount > 0) {
+          toast.success(
+            `Repaired ${result.repairedProjectCount} project ${result.repairedProjectCount === 1 ? 'link' : 'links'}`,
+          );
+        } else {
+          toast.info('Project links changed before repair. Nothing was updated.');
+        }
+      },
+      'Couldn’t repair project links. Try again.',
+      'Error repairing workspace bindings:',
+    );
+  }, [projectManager, repairTarget, runDialogCommand]);
 
   const handleDuplicate = useCallback(
     async (project: ProjectListItem) => {
@@ -833,6 +882,7 @@ export function ProjectLibrary({
                 size='sm'
                 variant='outline'
                 onClick={() => {
+                  setDialogCommand(idleDialogCommand);
                   setRepairTarget(repair);
                 }}
               >
@@ -894,6 +944,7 @@ export function ProjectLibrary({
                     size='sm'
                     variant='outline'
                     onClick={() => {
+                      setDialogCommand(idleDialogCommand);
                       setCopyDeleteTarget(conflict);
                     }}
                   >
@@ -1041,22 +1092,30 @@ export function ProjectLibrary({
       <AlertDialog
         open={repairTarget !== undefined}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !isDialogCommandPending) {
             setRepairTarget(undefined);
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Repair project links to “{repairTarget?.workspaceName}”?</AlertDialogTitle>
+            <AlertDialogTitle>Repair project links to “{shownRepairTarget?.workspaceName}”?</AlertDialogTitle>
             <AlertDialogDescription>
               Tau updates browser routing metadata only. It will not move or modify folder contents.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <DialogCommandFailure status={dialogCommand} />
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmWorkspaceBindingRepair}>
-              Repair {repairTarget?.projectCount} {repairTarget?.projectCount === 1 ? 'project' : 'projects'}
+            <AlertDialogCancel disabled={isDialogCommandPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDialogCommandPending}
+              aria-busy={isDialogCommandPending}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmWorkspaceBindingRepair();
+              }}
+            >
+              Repair {shownRepairTarget?.projectCount} {shownRepairTarget?.projectCount === 1 ? 'project' : 'projects'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1064,7 +1123,7 @@ export function ProjectLibrary({
       <AlertDialog
         open={permanentDeleteTarget !== undefined}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !isDialogCommandPending) {
             setPermanentDeleteTarget(undefined);
           }
         }}
@@ -1077,11 +1136,15 @@ export function ProjectLibrary({
               undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <DialogCommandFailure status={dialogCommand} />
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDialogCommandPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: 'destructive' })}
-              onClick={() => {
+              disabled={isDialogCommandPending}
+              aria-busy={isDialogCommandPending}
+              onClick={(event) => {
+                event.preventDefault();
                 void confirmPermanentDelete();
               }}
             >
@@ -1093,25 +1156,28 @@ export function ProjectLibrary({
       <AlertDialog
         open={copyDeleteTarget !== undefined}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !isDialogCommandPending) {
             setCopyDeleteTarget(undefined);
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this copy of “{copyDeleteTarget?.manifest.name}”?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this copy of “{shownCopyDeleteTarget?.manifest.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes the folder {copyDeleteTarget ? copyFolderLabel(copyDeleteTarget) : ''}, with
-              every file and chat inside it. The other copy stays, and so does this project’s state on this device. This
-              action cannot be undone.
+              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it. The other copy
+              stays, and so does this project’s state on this device. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <DialogCommandFailure status={dialogCommand} />
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDialogCommandPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: 'destructive' })}
-              onClick={() => {
+              disabled={isDialogCommandPending}
+              aria-busy={isDialogCommandPending}
+              onClick={(event) => {
+                event.preventDefault();
                 void confirmCopyDelete();
               }}
             >

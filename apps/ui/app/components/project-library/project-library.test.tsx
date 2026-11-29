@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
 import { ProjectLibrary } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import type * as AlertDialogModule from '@taucad/ui/components/alert-dialog';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { PhoneTopBarContext } from '#components/layout/page-header.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
@@ -136,6 +137,31 @@ vi.mock('#hooks/use-sidebar-status.js', () => ({
 vi.mock('@taucad/ui/components/sonner', () => ({
   toast: { success: mockToastSuccess, error: mockToastError, warning: mockToastWarning, info: mockToastInfo },
 }));
+
+/* FW8: what each committed render of an alert dialog shows, from its first render to the one before it unmounts. */
+type DialogRender = Readonly<{ title: string; description: string; text: string }>;
+const { dialogRenders } = vi.hoisted(() => ({ dialogRenders: [] as DialogRender[] }));
+const readDialog = (dialog: HTMLElement): DialogRender => ({
+  title: dialog.querySelector('[data-slot="alert-dialog-title"]')?.textContent ?? '',
+  description: dialog.querySelector('[data-slot="alert-dialog-description"]')?.textContent ?? '',
+  text: dialog.textContent,
+});
+vi.mock('@taucad/ui/components/alert-dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof AlertDialogModule>();
+  function RecordedAlertDialogContent(
+    props: React.ComponentProps<typeof actual.AlertDialogContent>,
+  ): React.JSX.Element {
+    const element = useRef<HTMLDivElement>(null);
+    /* No dependency list: once per commit, after the DOM holds that render's words. */
+    useLayoutEffect(() => {
+      if (element.current) {
+        dialogRenders.push(readDialog(element.current));
+      }
+    });
+    return <actual.AlertDialogContent {...props} ref={element} />;
+  }
+  return { ...actual, AlertDialogContent: RecordedAlertDialogContent };
+});
 
 vi.mock('#hooks/use-kernel.js', () => ({
   useKernel: () => ({ kernel: 'replicad', setKernel: vi.fn() }),
@@ -1297,6 +1323,208 @@ describe('ProjectLibrary', () => {
       await vi.waitFor(() => {
         expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(cancellation.projectId);
       });
+    });
+  });
+
+  /* FW8 (Finding 9): a dialog renders from its retained target, takes `open` from the live one, and closes when its
+     command settles. */
+  describe('a confirmation dialog while it closes', () => {
+    const copyLocator = {
+      backend: 'webaccess',
+      storageRootKey: 'webaccess:wsp_alpha',
+      relativeDirectory: 'relief-copy',
+      workspaceId: 'wsp_alpha',
+    } as const;
+    const copyTitle = 'Delete this copy of “Relief”?';
+
+    const withCopy = (): void => {
+      const manifest = createProjectFixture({
+        id: 'proj_ccccccccccccccccccccc',
+        name: 'Relief',
+        description: '',
+        tags: [],
+        assets: { main: { entryPath: 'main.cs' } },
+      });
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        projects: [makeProject(manifest.id, 'Relief', 'relief')],
+        conflicts: [
+          {
+            status: 'duplicate-id',
+            projectId: manifest.id,
+            manifest: projectToManifest(manifest),
+            locator: copyLocator,
+            workspaceName: 'Alpha',
+          },
+        ],
+      };
+    };
+
+    const withRepair = (): void => {
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        workspaceBindingRepairs: [
+          { canonicalWorkspaceId: 'wsp_canonical', workspaceName: 'Workshop', projectCount: 47 },
+        ],
+      };
+    };
+
+    const renderLibrary = (): void => {
+      render(
+        <TestRouter>
+          <TooltipProvider>
+            <ProjectLibrary />
+          </TooltipProvider>
+        </TestRouter>,
+      );
+    };
+
+    const deferred = <T,>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } => {
+      let settle!: { resolve: (value: T) => void; reject: (error: Error) => void };
+      const promise = new Promise<T>((resolve, reject) => {
+        settle = { resolve, reject };
+      });
+      return { promise, ...settle };
+    };
+
+    const copyFolder = (): string =>
+      `${projectLocationFullLabel(projectLocationDescriptor({ kind: 'workspace', workspaceName: 'Alpha' }))} · relief-copy`;
+
+    const expectNoBlankRender = (renders: readonly DialogRender[]): void => {
+      for (const { text } of renders) {
+        expect(text).not.toContain('“”');
+        expect(text).not.toContain('folder ,');
+      }
+    };
+
+    const openCopyDialog = async (): Promise<HTMLElement> => {
+      const card = within(screen.getByRole('group', { name: 'Project conflicts' }));
+      await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
+      return screen.findByRole('alertdialog', { name: copyTitle });
+    };
+
+    beforeEach(() => {
+      dialogRenders.length = 0;
+    });
+
+    it("keeps the copy's name and folder in every render from confirm until the dialog unmounts", async () => {
+      withCopy();
+      const deletion = deferred<PermanentDeleteOutcome>();
+      mockUseProjectsResult.deleteProjectCopy.mockReturnValueOnce(deletion.promise);
+      renderLibrary();
+      const dialog = within(await openCopyDialog());
+      const confirmedAt = dialogRenders.length;
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
+      /* The dialog stays while the delete runs, its action disabled, so the outcome appears where the person looks. */
+      expect(screen.getByRole('alertdialog', { name: copyTitle })).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Delete this copy' })).toBeDisabled();
+      const settledAt = dialogRenders.length;
+      await act(async () => {
+        deletion.resolve({ status: 'deleted' });
+        await deletion.promise;
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      expect(mockToastSuccess).toHaveBeenCalledWith('Deleted this copy of Relief');
+      const closing = dialogRenders.slice(confirmedAt);
+      expect(dialogRenders.length).toBeGreaterThan(settledAt);
+      for (const { title, description } of closing) {
+        expect(title).toBe(copyTitle);
+        expect(description).toContain(`the folder ${copyFolder()}, with every file`);
+      }
+      expectNoBlankRender(dialogRenders);
+    });
+
+    it("keeps the copy's name and folder while the dialog closes on Cancel", async () => {
+      withCopy();
+      renderLibrary();
+      const dialog = within(await openCopyDialog());
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      for (const { title } of dialogRenders) {
+        expect(title).toBe(copyTitle);
+      }
+      expectNoBlankRender(dialogRenders);
+      expect(mockUseProjectsResult.deleteProjectCopy).not.toHaveBeenCalled();
+    });
+
+    it('keeps a failed copy delete open with its reason, and the action ready to try again', async () => {
+      withCopy();
+      mockUseProjectsResult.deleteProjectCopy.mockRejectedValueOnce(new Error('The folder is busy.'));
+      renderLibrary();
+      const dialog = within(await openCopyDialog());
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
+
+      const alert = await dialog.findByRole('alert');
+      expect(alert).toHaveTextContent('Couldn’t delete this copy. Try again.');
+      expect(alert).toHaveTextContent('The folder is busy.');
+      expect(screen.getByRole('alertdialog', { name: copyTitle })).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Delete this copy' })).toBeEnabled();
+      expect(mockToastSuccess).not.toHaveBeenCalled();
+      expectNoBlankRender(dialogRenders);
+    });
+
+    it("keeps the workspace's name and project count in every render from confirm until the dialog unmounts", async () => {
+      withRepair();
+      const repair = deferred<Awaited<ReturnType<typeof mockRepairWorkspaceBindings>>>();
+      mockRepairWorkspaceBindings.mockReturnValueOnce(repair.promise);
+      renderLibrary();
+      await userEvent.click(screen.getByRole('button', { name: 'Repair links' }));
+      const dialog = within(await screen.findByRole('alertdialog'));
+      const confirmedAt = dialogRenders.length;
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Repair 47 projects' }));
+      expect(dialog.getByRole('button', { name: 'Repair 47 projects' })).toBeDisabled();
+      const settledAt = dialogRenders.length;
+      await act(async () => {
+        repair.resolve({ repairedProjectCount: 47, removedWorkspaceIds: ['wsp_previous'], skipped: [] });
+        await repair.promise;
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      expect(dialogRenders.length).toBeGreaterThan(settledAt);
+      for (const { title, text } of dialogRenders.slice(confirmedAt)) {
+        expect(title).toBe('Repair project links to “Workshop”?');
+        expect(text).toContain('Repair 47 projects');
+      }
+      expectNoBlankRender(dialogRenders);
+    });
+
+    it('keeps the permanent delete open, its action disabled, until the delete settles', async () => {
+      mockTrashedProjects = [{ ...mockProjects[0]!, deletedAt: 1 }];
+      const deletion = deferred<PermanentDeleteOutcome>();
+      mockUseProjectsResult.permanentlyDeleteProject.mockReturnValueOnce(deletion.promise);
+      render(
+        <TestRouter initialEntries={['/projects?trash=1']}>
+          <TooltipProvider>
+            <ProjectLibrary />
+          </TooltipProvider>
+        </TestRouter>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: `Delete permanently ${mockProjects[0]!.name}` }));
+      const dialog = within(await screen.findByRole('alertdialog', { name: 'Delete this project permanently?' }));
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Delete permanently' }));
+      expect(dialog.getByRole('button', { name: 'Delete permanently' })).toBeDisabled();
+      await act(async () => {
+        deletion.resolve({ status: 'deleted' });
+        await deletion.promise;
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+      expect(mockToastSuccess).toHaveBeenCalledWith(`Permanently deleted ${mockProjects[0]!.name}`);
     });
   });
 

@@ -626,12 +626,13 @@ describe('ChatAgentSheet', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Agent and model: Codex/u }));
     await userEvent.click(screen.getByRole('button', { name: /^Effort for Codex.*not set/u }));
     await userEvent.click(screen.getByRole('option', { name: 'High' }));
-    /* Shift+Tab from the effort row reaches the agent row before the agent answers. */
-    const agentRow = screen.getByRole('button', { name: /^Agent: Codex\. Change$/u });
-    act(() => {
-      agentRow.focus();
-    });
-    expect(agentRow).toHaveFocus();
+    /* The person moves on from the effort row with Shift+Tab, past the model row to the agent row, before the agent
+     * answers: the model row is where the fallback would send focus, so it must not be where the person stopped. */
+    expect(screen.getByRole('button', { name: /^Effort for Codex/u })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab({ shift: true });
+    const moved = screen.getByRole('button', { name: /^Agent: Codex\. Change$/u });
+    expect(moved).toHaveFocus();
     current = 'high';
     rerender(
       <TooltipProvider>
@@ -639,7 +640,7 @@ describe('ChatAgentSheet', () => {
       </TooltipProvider>,
     );
     expect(screen.queryByRole('button', { name: /^Effort for Codex/u })).toBeNull();
-    expect(agentRow).toHaveFocus();
+    expect(moved).toHaveFocus();
   });
 
   it('shows and changes a discovered ACP reasoning option before the first session', async () => {

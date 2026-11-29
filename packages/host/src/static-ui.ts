@@ -94,7 +94,19 @@ export type StaticUiOptions = {
   readonly cookieValue: string;
   /** WebAssembly directories served beside the UI, answered ahead of it. */
   readonly wasmMounts?: readonly StaticUiWasmMount[] | undefined;
+  /**
+   * Name of a second, script-readable cookie the shell sets beside the session cookie, so the page knows at
+   * boot that this daemon served it. Its value is the `Host` the shell was requested on (`location.host` to the
+   * page). No secret, no admission. Omitted, no marker is set.
+   */
+  readonly markerCookieName?: string | undefined;
 };
+
+/**
+ * A `Host` header safe to echo as a cookie value: a name or IPv4 address, or a bracketed IPv6 address, with an
+ * optional port. Anything else sets no marker.
+ */
+const markerHost = /^(?:[\w.-]{1,253}|\[[\d.:a-f]{2,45}\])(?::\d{1,5})?$/iu;
 
 /** A request handler for the daemon's static UI. @public */
 export type StaticUiHandler = {
@@ -136,7 +148,7 @@ export const serveStaticUi = (options: StaticUiOptions): StaticUiHandler => {
   const sendFile = (
     request: IncomingMessage,
     response: ServerResponse,
-    found: { readonly file: string; readonly headers: Record<string, string> },
+    found: { readonly file: string; readonly headers: Record<string, string | string[]> },
   ): void => {
     response.writeHead(200, found.headers);
     if (request.method === 'HEAD') {
@@ -203,7 +215,7 @@ export const serveStaticUi = (options: StaticUiOptions): StaticUiHandler => {
       return;
     }
     const extension = extensionOf(target);
-    const headers: Record<string, string> = {
+    const headers: Record<string, string | string[]> = {
       ...isolationHeaders,
       'content-type': contentTypes[extension] ?? 'application/octet-stream',
       'content-length': String(targetStat.size),
@@ -211,7 +223,13 @@ export const serveStaticUi = (options: StaticUiOptions): StaticUiHandler => {
     if (extension === '.html') {
       /* Only the shell hands out the session: an asset response would re-set it
        * on every request for no gain, and the shell is what the user navigates. */
-      headers['set-cookie'] = sessionCookie;
+      const { host } = request.headers;
+      /* The marker is for script: no `HttpOnly`. It names the host it was set on because a cookie is shared by
+       * every port of a host name, and a page must not take another daemon's marker for its own. */
+      headers['set-cookie'] =
+        options.markerCookieName !== undefined && host !== undefined && markerHost.test(host)
+          ? [sessionCookie, `${options.markerCookieName}=${host}; Path=/; SameSite=Strict`]
+          : sessionCookie;
       headers['cache-control'] = 'no-store';
     }
     sendFile(request, response, { file: target, headers });

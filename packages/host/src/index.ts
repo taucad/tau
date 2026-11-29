@@ -36,10 +36,15 @@ export {
   handOffMintPath,
   handOffSessionPath,
   hostDescriptorPath,
+  hostMarkerCookieName,
   hostSessionCookieName,
+  hostWorkspacePath,
   startAgentServer,
 } from '#agent-server.js';
-export type { AgentServerHandle, AgentServerOptions } from '#agent-server.js';
+export type { AgentServerFiles, AgentServerHandle, AgentServerOptions, HostWorkspace } from '#agent-server.js';
+export { nodeFsPortOfSocket } from '#files-socket.js';
+export { servedFolderOf } from '#served-folder.js';
+export type { ServedFolder, ServedFolderRefusal } from '#served-folder.js';
 export { startRunReporter } from '#run-reporter.js';
 export type { RunReporter, RunReporterOptions } from '#run-reporter.js';
 export type { HostRunState } from '#host.schemas.js';

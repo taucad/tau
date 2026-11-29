@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import type { ProjectOpenTimedSpan } from '@taucad/ui-core/lib/project-open-performance';
-import { useProjectOpenMark } from '#hooks/use-project-open-mark.js';
+import {
+  noteNavigationStart,
+  projectOpenStartContext,
+  useMainViewerOpenMarks,
+  useProjectOpenMark,
+  useProjectOpenStart,
+} from '#hooks/use-project-open-mark.js';
 import { openWaitContext } from '#hooks/use-wait-start.js';
+
+type GraphicsActor = Parameters<typeof useMainViewerOpenMarks>[0];
 
 const recorded = vi.hoisted(() => [] as Array<readonly [string, ProjectOpenTimedSpan]>);
 vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
@@ -12,25 +21,21 @@ vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
   }),
 }));
 
-function Mark({ isReached }: { readonly isReached: boolean }): React.ReactNode {
-  useProjectOpenMark('composer.usable', isReached);
+function Mark({ isReached, at }: { readonly isReached: boolean; readonly at?: number }): React.ReactNode {
+  useProjectOpenMark('composer.usable', isReached, at);
   return undefined;
 }
 
-/* Two opens of the frame, from their starts on the page's clock. */
-const opens = new Map([
-  [100, { startedAt: 100, isRevealed: false }],
-  [2000, { startedAt: 2000, isRevealed: false }],
-]);
+const opened = (startedAt: number | undefined, isReached: boolean, at?: number): React.JSX.Element => (
+  <projectOpenStartContext.Provider value={startedAt}>
+    <Mark isReached={isReached} at={at} />
+  </projectOpenStartContext.Provider>
+);
 
-const opened = (startedAt: number | undefined, isReached: boolean): React.JSX.Element => {
-  const open = startedAt === undefined ? undefined : opens.get(startedAt);
-  return (
-    <openWaitContext.Provider value={open}>
-      <Mark isReached={isReached} />
-    </openWaitContext.Provider>
-  );
-};
+/* A workspace frame's opens, from their starts on the page's clock. */
+const frame = { startedAt: 5000, isRevealed: false } as const;
+/* The frame drawn for a destination while the page being left is still mounted under it. */
+const pendingFrame = { startedAt: 100, isRevealed: false } as const;
 
 afterEach(() => {
   recorded.length = 0;
@@ -53,8 +58,130 @@ describe('useProjectOpenMark', () => {
     expect(recorded).toHaveLength(2);
   });
 
+  it('should end at the fact’s own moment, and measure nothing for a fact before the open started', () => {
+    render(opened(100, true, 50));
+    expect(recorded).toEqual([]);
+    render(opened(100, true, 740));
+    expect(recorded).toEqual([['composer.usable', { start: 100, end: 740, outcome: 'ok' }]]);
+  });
+
   it('should measure nothing outside a project open', () => {
     render(opened(undefined, true));
     expect(recorded).toEqual([]);
+  });
+
+  /* Home to a project: the frame is drawn for the destination while Home's composer is still mounted under it. */
+  it('should measure nothing for a usable composer under a pending frame', () => {
+    render(
+      <openWaitContext.Provider value={pendingFrame}>
+        <Mark isReached />
+      </openWaitContext.Provider>,
+    );
+    expect(recorded).toEqual([]);
+  });
+});
+
+describe('useProjectOpenStart', () => {
+  function Start({ onStart }: { readonly onStart: (start: number | undefined) => void }): React.ReactNode {
+    onStart(useProjectOpenStart());
+    return undefined;
+  }
+
+  const started = (pathname: string): number | undefined => {
+    let start: number | undefined;
+    render(
+      <MemoryRouter initialEntries={[pathname]}>
+        <openWaitContext.Provider value={frame}>
+          <Start
+            onStart={(value) => {
+              start = value;
+            }}
+          />
+        </openWaitContext.Provider>
+      </MemoryRouter>,
+    );
+    return start;
+  };
+
+  it('should count a client navigation from the router’s start, not the route’s commit', () => {
+    noteNavigationStart('/w/home/b', 4200);
+    expect(started('/w/home/b')).toBe(4200);
+  });
+
+  it('should keep the frame’s start for a navigation to another project or one that began after it', () => {
+    noteNavigationStart('/w/home/c', 4200);
+    expect(started('/w/home/b')).toBe(5000);
+    noteNavigationStart('/w/home/b', 6000);
+    expect(started('/w/home/b')).toBe(5000);
+  });
+});
+
+describe('useMainViewerOpenMarks', () => {
+  /* A viewer's graphics actor and its canvas child, as far as the hook reads them. */
+  const viewer = () => {
+    const listeners = new Set<() => void>();
+    const modelFrames = new Set<(event: { at: number }) => void>();
+    let state = 'ready';
+    const observe = (observer: unknown) => {
+      const next = typeof observer === 'function' ? observer : (observer as { next: () => void }).next;
+      listeners.add(next as () => void);
+      return { unsubscribe: () => listeners.delete(next as () => void) };
+    };
+    const canvas = { getSnapshot: () => ({ matches: (value: string) => value === state }), subscribe: observe };
+    const snapshot = { context: { canvas: { ref: canvas } } };
+    const graphics = {
+      getSnapshot: () => snapshot,
+      subscribe: observe,
+      on: (_type: string, handler: (event: { at: number }) => void) => {
+        modelFrames.add(handler);
+        return { unsubscribe: () => modelFrames.delete(handler) };
+      },
+    };
+    return {
+      graphics: graphics as unknown as GraphicsActor,
+      present: () => {
+        state = 'presented';
+        for (const listener of listeners) {
+          listener();
+        }
+      },
+      modelFrame: (at: number) => {
+        for (const handler of modelFrames) {
+          handler({ at });
+        }
+      },
+    };
+  };
+
+  function Viewer({ actor, isMain }: { readonly actor: GraphicsActor; readonly isMain: boolean }): React.ReactNode {
+    useMainViewerOpenMarks(actor, isMain);
+    return undefined;
+  }
+
+  it('should measure the canvas and the model from the main viewer only', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1500);
+    const other = viewer();
+    const main = viewer();
+    render(
+      <projectOpenStartContext.Provider value={100}>
+        <Viewer actor={other.graphics} isMain={false} />
+        <Viewer actor={main.graphics} isMain />
+      </projectOpenStartContext.Provider>,
+    );
+    act(() => {
+      other.present();
+      other.modelFrame(900);
+    });
+    expect(recorded).toEqual([]);
+
+    act(() => {
+      main.present();
+      main.modelFrame(1800);
+      main.modelFrame(2400);
+    });
+    expect(recorded).toEqual([
+      ['canvas.presented', { start: 100, end: 1500, outcome: 'ok' }],
+      ['model.rendered', { start: 100, end: 1800, outcome: 'ok' }],
+    ]);
   });
 });

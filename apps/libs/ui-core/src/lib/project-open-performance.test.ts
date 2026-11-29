@@ -361,11 +361,11 @@ describe('open marks (STO-25 E0)', () => {
 
   it('should keep the first ok measure of each mark that ends at or after the open started', () => {
     let marks = {};
-    marks = foldProjectOpenMark(marks, measured('tau.load.viewer.firstFrame', [10, 50]), 100);
-    marks = foldProjectOpenMark(marks, measured('tau.load.viewer.firstFrame', [120, 400], 'cancelled'), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [10, 50]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [120, 400], 'cancelled'), 100);
     marks = foldProjectOpenMark(marks, measured('tau.load.composer.usable', [100, 600]), 100);
-    marks = foldProjectOpenMark(marks, measured('tau.load.viewer.firstFrame', [300, 800]), 100);
-    marks = foldProjectOpenMark(marks, measured('tau.load.viewer.firstFrame', [900, 1000]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [300, 800]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [900, 1000]), 100);
     marks = foldProjectOpenMark(marks, measured('tau.load.composer.mount', [100, 200]), 100);
     marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [100, 2100]), 100);
 
@@ -388,7 +388,7 @@ describe('open marks (STO-25 E0)', () => {
     });
     const recorder = pageProjectOpenPerformance();
     recorder.record('composer.usable', { start: openStart, end: openStart + 40, outcome: 'ok' });
-    recorder.record('viewer.firstFrame', { start: openStart + 10, end: openStart + 70, outcome: 'ok' });
+    recorder.record('canvas.presented', { start: openStart + 10, end: openStart + 70, outcome: 'ok' });
     recorder.record('composer.usable', { start: openStart, end: openStart + 90, outcome: 'ok' });
     recorder.record('model.rendered', { start: openStart, end: openStart + 120, outcome: 'ok' });
     await reached.promise;

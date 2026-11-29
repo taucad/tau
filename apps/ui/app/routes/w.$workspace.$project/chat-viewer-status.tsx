@@ -8,8 +8,7 @@ import { useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { useProject } from '#hooks/use-project.js';
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { ZooUpgradeBanner } from '#cloud/zoo-upgrade-banner.js';
-import { selectCadFailureIssues, selectCadLoadingPhase, selectCadRendering } from '#machines/cad.machine.js';
-import { useProjectOpenMark } from '#hooks/use-project-open-mark.js';
+import { selectCadFailureIssues, selectCadLoadingPhase } from '#machines/cad.machine.js';
 
 /** The build's one label, for every phase of it (Progressive Loading Policy rules 18 and 19): never a transport step. */
 export const viewerBuildLabel = 'Rendering';
@@ -58,9 +57,6 @@ export function ChatViewerStatus(): React.ReactNode {
   const projectState = useSelector(projectRef, (state) => state.value);
   const failureIssues = useCadSelector(selectCadFailureIssues, undefined);
   const failureMessage = failureIssues?.find((issue) => issue.severity === 'error')?.message;
-  const hasRendering = useCadSelector(selectCadRendering, undefined) !== undefined;
-  /* STO-25 E0: model rendered, the open mark, is the first commit in which the build has settled with a rendering. */
-  useProjectOpenMark('model.rendered', loadingState === undefined && hasRendering && failureIssues === undefined);
 
   // Don't show loading states if the project failed to load (e.g., not found)
   if (projectState === 'error') {

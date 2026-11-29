@@ -9,7 +9,7 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
 import { useModelAvailability, useProjectAvailability } from '#hooks/use-project-availability.js';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { projectOpenStartContext } from '#hooks/use-project-open-mark.js';
 import { observeProjectOpenMarks } from '@taucad/ui-core/lib/project-open-performance';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
 import { useRevisionClient, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
@@ -228,29 +228,65 @@ function useModelWaitReporting(): void {
   ]);
 }
 
+/** An open mark reached, as milliseconds from the open's start. */
+type OpenMark = Readonly<{ kind: 'firstView' | 'modelRendered'; milliseconds: number }>;
+
+/**
+ * Tell the revision host's client one open mark.
+ *
+ * @param client - The revision host's client.
+ * @param mark - The mark reached.
+ */
+const tellOpenMark = (client: NonNullable<ReturnType<typeof useRevisionClient>>, mark: OpenMark): void => {
+  if (mark.kind === 'firstView') {
+    client.firstViewShown?.(mark.milliseconds);
+  } else {
+    client.modelRendered?.(mark.milliseconds);
+  }
+};
+
 /**
  * Tell the focused project's revision host the open's marks (STO-25 E0): its first view, the later of composer usable
  * and canvas, and its model rendered, each from the open's start (the click, or navigation start) as the page's
- * timeline measures them. Rendered under the workspace frame, whose open start it reads; it watches every open, and a
- * project with no revision host (a local one) is told nothing, though its first view is still measured.
+ * timeline measures them. Rendered in the focused project's view, whose open start it reads; a mark reached before the
+ * revision host's client is there waits for it, and a project with no revision host (a local one) is told nothing,
+ * though its first view is still measured.
  *
  * @returns Nothing visible.
  */
 export function ProjectOpenMarks(): React.ReactNode {
   const client = useRevisionClient();
-  const openStartedAt = useContext(openWaitContext)?.startedAt;
-  /* The client as it stands when a mark is reached, so a client that arrives late does not start a second watch. */
+  const openStartedAt = useContext(projectOpenStartContext);
   const clientRef = useRef(client);
+  /* The marks reached while no client was there, delivered when one arrives: a mark is never dropped for it. */
+  const pendingRef = useRef<OpenMark[]>([]);
   useEffect(() => {
     clientRef.current = client;
+    if (client !== undefined) {
+      for (const mark of pendingRef.current.splice(0)) {
+        tellOpenMark(client, mark);
+      }
+    }
   }, [client]);
   useEffect(() => {
     if (openStartedAt === undefined) {
       return undefined;
     }
+    pendingRef.current = [];
+    const reach = (mark: OpenMark): void => {
+      if (clientRef.current === undefined) {
+        pendingRef.current.push(mark);
+      } else {
+        tellOpenMark(clientRef.current, mark);
+      }
+    };
     return observeProjectOpenMarks(openStartedAt, {
-      firstView: (milliseconds) => clientRef.current?.firstViewShown?.(milliseconds),
-      modelRendered: (milliseconds) => clientRef.current?.modelRendered?.(milliseconds),
+      firstView: (milliseconds) => {
+        reach({ kind: 'firstView', milliseconds });
+      },
+      modelRendered: (milliseconds) => {
+        reach({ kind: 'modelRendered', milliseconds });
+      },
     });
   }, [openStartedAt]);
   return undefined;

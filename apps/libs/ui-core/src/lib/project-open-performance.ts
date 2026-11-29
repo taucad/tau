@@ -34,6 +34,7 @@ export type ProjectOpenPhase =
   | 'model.current'
   | 'composer.mount'
   | 'composer.usable'
+  | 'canvas.presented'
   | 'model.rendered'
   | 'first.view'
   | 'editor.runtime'
@@ -146,6 +147,7 @@ const phaseNames = new Set<ProjectOpenPhase>([
   'model.current',
   'composer.mount',
   'composer.usable',
+  'canvas.presented',
   'model.rendered',
   'first.view',
   'editor.runtime',
@@ -537,8 +539,9 @@ export const resetPageProjectOpenPerformance = (): void => {
  *
  * - `composerUsable`: the composer accepts typing and Send (on a cold open Send queues, and the turn starts later).
  *   Measured from the open's start.
- * - `canvas`: the viewer's first presented frame (the end of `viewer.firstFrame`), not the canvas element.
- * - `modelRendered`: the project's model build settled with a rendering. Measured from the open's start.
+ * - `canvas`: the project's main viewer presented its canvas's first frame, not the canvas element. Measured from the
+ *   open's start; no other viewer's canvas counts.
+ * - `modelRendered`: the project's main viewer submitted its model's first frame. Measured from the open's start.
  * - `firstView`: the later of `composerUsable` and `canvas` ({@link firstViewOf}); the page writes it as its own
  *   measure from the open's start, so a harness reads the same moment the telemetry sends.
  *
@@ -546,7 +549,7 @@ export const resetPageProjectOpenPerformance = (): void => {
  */
 export const projectOpenMarkPhases = {
   composerUsable: 'composer.usable',
-  canvas: 'viewer.firstFrame',
+  canvas: 'canvas.presented',
   modelRendered: 'model.rendered',
   firstView: 'first.view',
 } as const satisfies Record<string, ProjectOpenPhase>;

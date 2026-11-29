@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import type { LargeObjectsFacet, ProjectReadiness } from '@taucad/revisions';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
-import { openWaitContext } from '#hooks/use-wait-start.js';
+import { projectOpenStartContext } from '#hooks/use-project-open-mark.js';
 import { ProjectOpenMarks, ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 
 /** The remote's or the sync's facet, as far as the watch reads it. */
@@ -55,13 +55,14 @@ vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
   },
 }));
 vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionClient: () => client,
+  useRevisionClient: () => currentClient,
   useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
   useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
 }));
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError: mocks.report }));
 const client = { send: vi.fn(), firstViewShown: mocks.firstViewShown, modelRendered: mocks.modelRendered };
-const projectOpen = { startedAt: 1250, isRevealed: false } as const;
+/* The client the revision host has; `undefined` while it has none. */
+let currentClient: typeof client | undefined = client;
 
 const facet = (changes: Partial<LargeObjectsFacet> = {}): LargeObjectsFacet => ({
   phase: 'fetching',
@@ -300,16 +301,40 @@ describe('model wait reporting', () => {
 
   /* STO-25 E0: the open's marks are its page timeline's, from the open's start; the revision host is told each. */
   it('tells the revision host the open marks its timeline measures from the open start', () => {
+    currentClient = client;
     render(
-      <openWaitContext.Provider value={projectOpen}>
+      <projectOpenStartContext.Provider value={1250}>
         <ProjectOpenMarks />
-      </openWaitContext.Provider>,
+      </projectOpenStartContext.Provider>,
     );
     expect(mocks.marks.map(({ openStart }) => openStart)).toEqual([1250]);
-    mocks.marks[0]!.report.firstView(2400);
-    mocks.marks[0]!.report.modelRendered(6100);
+    act(() => {
+      mocks.marks[0]!.report.firstView(2400);
+      mocks.marks[0]!.report.modelRendered(6100);
+    });
     expect(mocks.firstViewShown).toHaveBeenCalledWith(2400);
     expect(mocks.modelRendered).toHaveBeenCalledWith(6100);
+  });
+
+  it('delivers a mark reached before the revision client arrives once it does', () => {
+    currentClient = undefined;
+    const view = render(
+      <projectOpenStartContext.Provider value={1250}>
+        <ProjectOpenMarks />
+      </projectOpenStartContext.Provider>,
+    );
+    act(() => {
+      mocks.marks[0]!.report.firstView(2400);
+    });
+    expect(mocks.firstViewShown).not.toHaveBeenCalled();
+    currentClient = client;
+    view.rerender(
+      <projectOpenStartContext.Provider value={1250}>
+        <ProjectOpenMarks />
+      </projectOpenStartContext.Provider>,
+    );
+    expect(mocks.firstViewShown).toHaveBeenCalledTimes(1);
+    expect(mocks.firstViewShown).toHaveBeenCalledWith(2400);
   });
 
   it('watches nothing outside a project open', () => {

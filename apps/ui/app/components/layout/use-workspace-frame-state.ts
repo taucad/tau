@@ -13,7 +13,7 @@
  * `pending` is the gap between the two: the frame is drawn for the destination while the page's content is still the
  * page being left, which the frame hides.
  */
-import { useContext, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useSyncExternalStore } from 'react';
 import {
   /* The live router read (F11, A15b2): the router's own state, outside the transition its hooks render in. The context
    * still carries `router` on 8.x; `router-context.test.tsx` fails if it stops. */
@@ -21,6 +21,7 @@ import {
   UNSAFE_DataRouterContext,
   useLocation,
 } from 'react-router';
+import { noteNavigationStart } from '#hooks/use-project-open-mark.js';
 
 /** `/w/:workspace/:project`, the URLs the project route matches (`route-classes.ts`, the project class). */
 const projectPathPattern = /^\/w\/[^/.]+\/[^/.]+\/?$/iu;
@@ -65,6 +66,19 @@ export function useWorkspaceFrameState(): WorkspaceFrameState {
     () => (router === undefined ? committed : (router.state.navigation.location ?? router.state.location).pathname),
     () => committed,
   );
+  /* STO-25 E0: a navigation to a project starts its open, heard as the router starts it (inside the click). */
+  useEffect(() => {
+    let heard = router?.state.location.pathname;
+    return router?.subscribe((state) => {
+      const { pathname } = state.navigation.location ?? state.location;
+      if (pathname !== heard) {
+        heard = pathname;
+        if (isProjectPath(pathname)) {
+          noteNavigationStart(pathname, performance.now());
+        }
+      }
+    });
+  }, [router]);
   const committedProject = isProjectPath(committed);
   const destinationProject = isProjectPath(destination);
   const pending = destinationProject && !committedProject;

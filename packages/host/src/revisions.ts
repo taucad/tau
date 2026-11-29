@@ -606,7 +606,7 @@ const registryAnswered = async (actor: ProjectRevisionsActor): Promise<void> => 
  * declare const toolRegistry: ToolRegistry;
  * // The API's deployment answer for the gateway's origin (`GET /v1/deployment`), fetched and cached by the host.
  * declare const deployment: (signal: AbortSignal) => Promise<DeploymentModeAnswer>;
- * const revisions = createProjectRevisions({ workspaceRoot: '/srv/project', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA' });
+ * const revisions = createProjectRevisions({ workspaceRoot: '/srv/project', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', via: 'serve' });
  * const launcher = createAgentLauncher({
  *   chats: createNodeChatStore({ workspaceRoot: '/srv/project' }),
  *   modelTransport: createGatewayModelTransport({ baseUrl: 'https://api.tau.new/', billing: { deployment } }),

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-29T23:12:51.322Z",
+  "updatedAt": "2026-11-29T23:21:24.676Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -8698,6 +8698,19 @@
       "counted": 99,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46321877689,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3040",
+      "sha": "ad737edca4bc8f53b027b7b40ab4f6ad227670dc",
+      "at": "2026-11-29T23:21:07Z",
+      "conclusion": "success",
+      "artifacts": 3,
+      "counted": 31,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -9309,36 +9322,36 @@
       }
     },
     "desktop-e2e:test:e2e:chat": {
-      "executions": 122,
-      "tests": 1098,
+      "executions": 123,
+      "tests": 1107,
       "failures": 123,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "targets": {
-        "test:e2e:chat linux-x64": 122
+        "test:e2e:chat linux-x64": 123
       }
     },
     "desktop-e2e:test:e2e:onboarding": {
-      "executions": 150,
-      "tests": 1650,
+      "executions": 151,
+      "tests": 1661,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "targets": {
-        "test:e2e:onboarding linux-x64": 150
+        "test:e2e:onboarding linux-x64": 151
       }
     },
     "desktop-e2e:test:e2e:project": {
-      "executions": 134,
-      "tests": 1474,
+      "executions": 135,
+      "tests": 1485,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:43:27Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "targets": {
-        "test:e2e:project linux-x64": 134
+        "test:e2e:project linux-x64": 135
       }
     },
     "desktop-services-host:test": {
@@ -11324,18 +11337,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-in-project.spec.ts",
       "firstSeen": "2026-11-27T19:11:02Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "lastFailure": "2026-11-27T20:25:48Z",
-      "executions": 50,
+      "executions": 51,
       "failures": 0,
       "retriedPasses": 3,
-      "passStreak": 42,
+      "passStreak": 43,
       "variants": {
         "linux-x64": {
-          "executions": 50,
+          "executions": 51,
           "failures": 0,
           "events": 3,
-          "lastSeen": "2026-11-29T23:11:38Z",
+          "lastSeen": "2026-11-29T23:21:07Z",
           "stableBefore": 72
         }
       },
@@ -11385,14 +11398,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 9046000720209125080",
         "linux-x64 11126449470943970450",
         "linux-x64 6978235937271832174",
         "linux-x64 2854128409832192952",
         "linux-x64 6310355413795797142",
         "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
-        "linux-x64 4200557978556631386"
+        "linux-x64 4200557978556631386",
+        "linux-x64 6470558892533002698"
       ],
       "failureShas": [],
       "aliases": [],
@@ -11403,18 +11416,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-26T22:44:41Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "lastFailure": "2026-11-26T22:44:41Z",
-      "executions": 116,
+      "executions": 117,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 115,
+      "passStreak": 116,
       "variants": {
         "linux-x64": {
-          "executions": 116,
+          "executions": 117,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:11:38Z",
+          "lastSeen": "2026-11-29T23:21:07Z",
           "stableBefore": 6
         }
       },
@@ -11436,14 +11449,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 9046000720209125080",
         "linux-x64 11126449470943970450",
         "linux-x64 6978235937271832174",
         "linux-x64 2854128409832192952",
         "linux-x64 6310355413795797142",
         "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
-        "linux-x64 4200557978556631386"
+        "linux-x64 4200557978556631386",
+        "linux-x64 6470558892533002698"
       ],
       "failureShas": [],
       "aliases": [],
@@ -11454,18 +11467,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-27T18:50:38Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "lastFailure": "2026-11-27T20:09:52Z",
-      "executions": 53,
+      "executions": 54,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 46,
+      "passStreak": 47,
       "variants": {
         "linux-x64": {
-          "executions": 53,
+          "executions": 54,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-11-29T23:11:38Z",
+          "lastSeen": "2026-11-29T23:21:07Z",
           "stableBefore": 69
         }
       },
@@ -11501,14 +11514,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 9046000720209125080",
         "linux-x64 11126449470943970450",
         "linux-x64 6978235937271832174",
         "linux-x64 2854128409832192952",
         "linux-x64 6310355413795797142",
         "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
-        "linux-x64 4200557978556631386"
+        "linux-x64 4200557978556631386",
+        "linux-x64 6470558892533002698"
       ],
       "failureShas": [
         "c83ee7158eb3f94c5ad8eaa6000aa87b2009a6de"
@@ -11521,18 +11534,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-mcp-fixture.spec.ts",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "lastFailure": "2026-11-29T23:11:38Z",
-      "executions": 122,
+      "executions": 123,
       "failures": 122,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 122,
+          "executions": 123,
           "failures": 122,
           "events": 0,
-          "lastSeen": "2026-11-29T23:11:38Z",
+          "lastSeen": "2026-11-29T23:21:07Z",
           "stableBefore": 0
         }
       },
@@ -13247,7 +13260,9 @@
           "shadow": true
         }
       ],
-      "passHashes": [],
+      "passHashes": [
+        "linux-x64 6470558892533002698"
+      ],
       "failureShas": [
         "69f619582bae55d55c8fcc5152b17fd9e3418ea6",
         "f4014f5dc281c7c8b6772772fd35f19423eaf354",
@@ -13271,25 +13286,25 @@
         "07f353cde395b37d0a037b68ec1cafee6f4ad744"
       ],
       "aliases": [],
-      "lastOutcome": "failed"
+      "lastOutcome": "passed"
     },
     "desktop-e2e › src/desktop-quit-hold.spec.ts > the desktop quit hold (S48(17), D31, P49) > asks the renderer before it quiesces the services utility": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:project",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-11-27T11:33:51Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
+      "lastSeen": "2026-11-29T23:21:07Z",
       "lastFailure": "2026-11-29T22:36:30Z",
-      "executions": 86,
+      "executions": 87,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 5,
+      "passStreak": 6,
       "variants": {
         "linux-x64": {
-          "executions": 86,
+          "executions": 87,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-11-29T23:11:38Z",
+          "lastSeen": "2026-11-29T23:21:07Z",
           "stableBefore": 48
         }
       },
@@ -13353,14 +13368,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 1174957297566696566",
         "linux-x64 13909815880312863646",
         "linux-x64 17313734494057072640",
         "linux-x64 14052354631160006337",
         "linux-x64 1369325310823524045",
         "linux-x64 12643325400975441066",
         "linux-x64 8333501762363928041",
-        "linux-x64 17575316042229753743"
+        "linux-x64 17575316042229753743",
+        "linux-x64 647853754195692800"
       ],
       "failureShas": [],
       "aliases": [],
@@ -41358,22 +41373,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:chat",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
-      "runs": 122,
-      "streak": 0,
+      "lastSeen": "2026-11-29T23:21:07Z",
+      "runs": 123,
+      "streak": 1,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45892619214,
-          "attempt": 1,
-          "at": "2026-11-26T20:58:08Z",
-          "passed": false,
-          "tests": 9,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned"
-          ]
-        },
         {
           "run": 45896532262,
           "attempt": 1,
@@ -42683,6 +42687,15 @@
           "failed": [
             "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned"
           ]
+        },
+        {
+          "run": 46321877689,
+          "attempt": 1,
+          "at": "2026-11-29T23:21:07Z",
+          "passed": true,
+          "tests": 9,
+          "retried": 0,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -42701,20 +42714,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:onboarding",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
-      "runs": 150,
-      "streak": 150,
+      "lastSeen": "2026-11-29T23:21:07Z",
+      "runs": 151,
+      "streak": 151,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45925273140,
-          "attempt": 1,
-          "at": "2026-11-27T02:13:48Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45924474691,
           "attempt": 1,
@@ -43785,6 +43789,15 @@
           "tests": 11,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46321877689,
+          "attempt": 1,
+          "at": "2026-11-29T23:21:07Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -43792,20 +43805,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:project",
       "firstSeen": "2026-11-26T18:43:27Z",
-      "lastSeen": "2026-11-29T23:11:38Z",
-      "runs": 134,
-      "streak": 134,
+      "lastSeen": "2026-11-29T23:21:07Z",
+      "runs": 135,
+      "streak": 135,
       "streakRetried": 4,
       "history": [
-        {
-          "run": 45917073139,
-          "attempt": 1,
-          "at": "2026-11-27T00:50:21Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45918825121,
           "attempt": 1,
@@ -44872,6 +44876,15 @@
           "run": 46320828292,
           "attempt": 1,
           "at": "2026-11-29T23:11:38Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
+        },
+        {
+          "run": 46321877689,
+          "attempt": 1,
+          "at": "2026-11-29T23:21:07Z",
           "passed": true,
           "tests": 11,
           "retried": 0,

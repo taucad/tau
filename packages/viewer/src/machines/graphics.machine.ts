@@ -47,7 +47,7 @@ import {
 } from '#graphics/section-cuts.js';
 import type { SectionAxis, SectionCut, SectionCutPatch, SectionPlane, SectionVector } from '#graphics/section-cuts.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
-import { viewerFirstFrame } from '#lib/viewer-events.js';
+import { readViewerRendererBackend, viewerFirstFrame } from '#lib/viewer-events.js';
 import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
 import type {
   ModelInteractionContext,
@@ -2393,14 +2393,15 @@ const graphicsMachineDefinition = setup({
           const { durations, ...attributes } = event.telemetry;
           const duration = durations.receiptToFirstFrame ?? durations.commitToFirstFrame ?? 0;
           enq(() => {
+            // `attributes.backend` is the mesh's material family, `webgpu` on the node renderer's WebGL 2 backend too:
+            // the span and the event carry the page's renderer backend instead.
             recordRendererSpan('renderer.presentation', {
               startTime: performance.now() - duration,
               duration,
-              attributes: { ...attributes, ...durations },
+              attributes: { ...attributes, backend: readViewerRendererBackend() ?? attributes.backend, ...durations },
             });
             if (attributes.outcome === 'presented' && durations.receiptToFirstFrame !== undefined) {
               viewerFirstFrame({
-                backend: attributes.backend,
                 duration: durations.receiptToFirstFrame,
                 triangles: attributes.triangleCount,
               });

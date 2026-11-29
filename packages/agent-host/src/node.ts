@@ -566,29 +566,33 @@ export const createNodeChatStore = (options: NodeChatStoreOptions): ChatStore =>
            * survives a directory in the workspace replaced by a file of the same name, which
            * Node's recursive watch on Linux turns into an uncaught `ENOTDIR` (#2977).
            */
-          const watching = watchTree(options.workspaceRoot, {
-            change: (path) => {
-              if (observer !== watching) {
-                return;
-              }
-              for (const subscription of subscriptions.values()) {
-                if (path === undefined || path === subscription.path || subscription.path.startsWith(`${path}/`)) {
-                  subscription.onChange();
+          const watching = watchTree(
+            options.workspaceRoot,
+            {
+              change: (path) => {
+                if (observer !== watching) {
+                  return;
                 }
-              }
+                for (const subscription of subscriptions.values()) {
+                  if (path === undefined || path === subscription.path || subscription.path.startsWith(`${path}/`)) {
+                    subscription.onChange();
+                  }
+                }
+              },
+              error: (error) => {
+                if (observer !== watching) {
+                  return;
+                }
+                /* The watch has closed itself; the next subscription opens a fresh one. */
+                observer = undefined;
+                // oxlint-disable-next-line unicorn/no-useless-spread -- callbacks can release or replace subscriptions.
+                for (const subscription of [...subscriptions.values()]) {
+                  subscription.onError(error);
+                }
+              },
             },
-            error: (error) => {
-              if (observer !== watching) {
-                return;
-              }
-              /* The watch has closed itself; the next subscription opens a fresh one. */
-              observer = undefined;
-              // oxlint-disable-next-line unicorn/no-useless-spread -- callbacks can release or replace subscriptions.
-              for (const subscription of [...subscriptions.values()]) {
-                subscription.onError(error);
-              }
-            },
-          });
+            { persistent: true },
+          );
           observer = watching;
         } catch (error) {
           subscriptions.delete(key);

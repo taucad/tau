@@ -23,7 +23,7 @@
   ],
   "specs": {
     "MessageQueue.tla": "c2e8e647a088b51144402e0070656c9406013b85821eadf8a8c42bd928d3ad1e",
-    "QueuePlacement.tla": "deb7d4f4fcd0de459b5c490eae7ec417bffb9ed99f7eca969e0141443648c952"
+    "QueuePlacement.tla": "0002033d80226e432abccd1e15d4480201c47207da19a087a139ba8bb0c68980"
   },
   "tables": {
     "MessageQueue.duplicate.cfg": "9a060cee1fba0e82b4fc1bf8cc144722a79d66f274e7f7ca3f280ce5f2d45f1b",
@@ -38,7 +38,7 @@
     "MessageQueue.withdraw-releases-held.cfg": "21ed73d924b56e0ba164138ad3df580f8426e08acdf2235e21c18ff2a449b6c1",
     "MessageQueue.wrong-cancel.cfg": "a9bd263e4b1d43069e35044981d0379fa6d4829f0faa4c61f6a67f063282a28a",
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
-    "QueuePlacement.target.cfg": "91bb01fafd3d18d06472fe06f008c177e9b428d59e5e61f0709256035b37c92b",
+    "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
     "expected.json": "56d29f601b447bd920cb5eb7e6c184e8b2a9faa5506e334f0ca059706e38e9fe"
   },

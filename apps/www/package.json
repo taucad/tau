@@ -49,6 +49,7 @@
     "#tools/*.js": "./scripts/*.ts",
     "#www/site-link.js": "./src/site-link.tsx",
     "#www/agent-prompt.js": "./src/agent-prompt.tsx",
+    "#www/download-page.js": "./src/download-page.tsx",
     "#www/site.css": "./src/site.css",
     "#app/*.js": "./app/*.ts",
     "#app/root.js": "./app/root.tsx",

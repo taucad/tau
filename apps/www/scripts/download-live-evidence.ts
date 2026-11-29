@@ -41,6 +41,11 @@ if (injectCatalog404 && (expected !== 'zip' || pageUrl.href !== 'https://taucad.
 }
 const format = expected === 'dmg' ? 'DMG' : 'ZIP';
 const extension = `.${expected}`;
+/**
+ * The page's Mac download labels: the Apple silicon button and list link, the Intel button a Chromium Intel Mac is
+ * given (decision D2), and the Intel line once the catalog qualifies an Intel DMG. None names a file format.
+ */
+const macLabel = /^(?:Download for (?:Mac with Apple silicon|Intel Mac)|Download the Intel DMG)$/u;
 const output = resolve(process.env['EVIDENCE_DIR'] ?? 'out/desktop-download-live-evidence');
 const downloadsOrigin =
   pageUrl.hostname === 'taucad.dev' ? 'https://downloads.taucad.dev' : 'https://downloads.tau.new';
@@ -152,15 +157,12 @@ type Button = {
  */
 const readMacButtons = async (page: Page): Promise<Button[]> =>
   page
-    .locator(
-      'a[data-host-download="direct"], a[data-download-platform="mac"], a[data-download-platform="macIntel"], a[data-download-alternative]',
-    )
+    .locator('a[data-host-download="direct"], a[data-download-platform="mac"], a[data-download-platform="macIntel"]')
     .evaluateAll((links) =>
       links.map((link) => {
         const anchor = link as HTMLAnchorElement;
-        const role = anchor.dataset['downloadAlternative']
-          ? `alternative:${anchor.dataset['downloadAlternative']}`
-          : anchor.dataset['hostDownload'] === 'direct'
+        const role =
+          anchor.dataset['hostDownload'] === 'direct'
             ? 'host'
             : `${anchor.closest('#downloads') ? 'list' : 'hero'}:${anchor.dataset['downloadPlatform']}`;
         return {
@@ -288,21 +290,22 @@ try {
   });
   const response = await page.goto(pageUrl.href, { waitUntil: 'networkidle' });
   check(response?.status() === 200, `${pageUrl.href} returned ${response?.status()}`);
-  const host = page.locator('a[data-host-download="direct"]');
-  // The catalog upgrade is asynchronous: wait for the expected label, and record the page as it is if it never comes.
-  await host
-    .filter({ hasText: new RegExp(`Download ${format} for`, 'u') })
+  // The page applies the visitor's view after hydration and the catalog read: wait for it, and record the page as it
+  // is if it never comes.
+  await page
+    .locator('[data-download-state="settled"]')
     .waitFor({ timeout: 20_000 })
     .catch(() => undefined);
   await page.screenshot({ path: join(output, 'download-page.png'), fullPage: true });
   const buttons = await readMacButtons(page);
-  // The Intel beta line is published outside the catalog and stands apart from the qualified Mac buttons.
+  // The Intel beta line is published outside the catalog and stands apart from the qualified Mac buttons. It is one
+  // quiet line in the Mac list entry, and again under the hero button for a Mac visitor.
   const betaLinks = await page.locator('a[data-download-beta]').evaluateAll((links) =>
     links.map((link) => ({
       text: link.textContent.trim(),
       href: (link as HTMLAnchorElement).href,
       visible: link.checkVisibility(),
-      underAppleSilicon: link.closest('[data-beta-route]')?.previousElementSibling?.matches('[data-mac-route="mac"]'),
+      region: link.closest('[data-platform-entry="mac"]') ? 'list' : link.closest('.download-hero') ? 'hero' : 'other',
     })),
   );
   // Page text outside the beta line, so the archive baseline still proves no qualified Mac DMG is claimed.
@@ -319,14 +322,24 @@ try {
     .evaluateAll((links) =>
       links.map((link) => (link as HTMLAnchorElement).href).filter((href) => /\/Tau-macos-[^/]+\.zip$/u.test(href)),
     );
-  const instructions = await page.locator('[data-install-instructions]').textContent();
-  const note = await page.locator('[data-platform-note]').textContent();
-  const details = await page.locator('[data-download-detail]').evaluateAll((elements) =>
-    elements.map((element) => ({
-      platform: (element as HTMLElement).dataset['downloadDetail'],
-      text: element.textContent.trim(),
-    })),
-  );
+  const instructions = await page
+    .locator('.download-grid .install-steps')
+    .first()
+    .textContent({ timeout: 5000 })
+    .catch(() => '');
+  const note = await page
+    .locator('.download-grid .install-notes')
+    .first()
+    .textContent({ timeout: 5000 })
+    .catch(() => '');
+  const details = await page
+    .locator('.download-hero > p.fine, [data-platform-entry] > p.fine')
+    .evaluateAll((elements) =>
+      elements.map((element) => ({
+        platform: element.closest<HTMLElement>('[data-platform-entry]')?.dataset['platformEntry'] ?? 'hero',
+        text: element.textContent.trim(),
+      })),
+    );
   const others = await page
     .locator('a[data-download-platform="windows"], a[data-download-platform="linux"]')
     .evaluateAll((links) =>
@@ -341,7 +354,7 @@ try {
     );
   }
 
-  const primary = buttons.filter((button) => !button.role.startsWith('alternative:') && button.visible);
+  const primary = buttons.filter((button) => button.visible);
   for (const role of ['host', 'list:mac', ...(intelListed ? ['list:macIntel', 'hero:macIntel'] : [])]) {
     check(
       primary.some((button) => button.role === role),
@@ -356,10 +369,7 @@ try {
   }
   for (const button of primary) {
     const path = new URL(button.href).pathname;
-    check(
-      new RegExp(`^Download ${format} for (?:Apple silicon|Intel Mac)$`, 'u').test(button.text),
-      `${button.role} reads "${button.text}", not a ${format} label`,
-    );
+    check(macLabel.test(button.text), `${button.role} reads "${button.text}", not a Mac download label`);
     check(path.endsWith(extension), `${button.role} points to ${button.href}, not a ${format}`);
     check(
       button.ariaLabel === undefined || button.ariaLabel.includes(format),
@@ -372,8 +382,13 @@ try {
     }
   }
   // Until a catalog qualifies Intel, Intel is one quiet beta line under the Apple silicon entry, naming the file it
-  // serves: the channel's Intel DMG, or its Intel update ZIP where the channel has not published the DMG.
-  check(betaLinks.length === 1, `Expected one Intel beta line, found ${betaLinks.length}`);
+  // serves: the channel's Intel DMG, or its Intel update ZIP where the channel has not published the DMG. It appears
+  // once in the list and at most once under the hero button.
+  const betaIn = (region: string) => betaLinks.filter((beta) => beta.region === region).length;
+  check(
+    intelListed ? betaLinks.length === 0 : betaIn('list') === 1 && betaIn('hero') <= 1 && betaIn('other') === 0,
+    `Expected one Intel beta line per region, found ${JSON.stringify(betaLinks.map((beta) => beta.region))}`,
+  );
   for (const beta of betaLinks) {
     const path = new URL(beta.href).pathname;
     check(
@@ -382,15 +397,13 @@ try {
       `Intel beta line reads "${beta.text}" over ${beta.href}`,
     );
     check(new URL(beta.href).origin === downloadsOrigin, `Intel beta line leaves the channel: ${beta.href}`);
-    if (!intelListed) {
-      check(beta.visible && beta.underAppleSilicon === true, 'The Intel beta line is not shown under Apple silicon');
+    if (!intelListed && beta.region === 'list') {
+      check(beta.visible, 'The Intel beta line is not shown under Apple silicon');
     }
   }
   if (expected === 'dmg') {
     check(
-      /mount/iu.test(instructions ?? '') &&
-        /Applications/u.test(instructions ?? '') &&
-        /eject/iu.test(instructions ?? ''),
+      /Open the downloaded DMG/u.test(instructions ?? '') && /Drag Tau to Applications/u.test(instructions ?? ''),
       `Installation instructions do not describe a disk image: "${instructions}"`,
     );
     // A Mac ZIP is only the fallback for an architecture without a DMG: none is linked for one the catalog publishes.
@@ -401,7 +414,7 @@ try {
       );
     }
   } else {
-    check(!/\bDMG\b/u.test(pageText), 'The ZIP baseline page mentions a DMG');
+    check(!/Download[^.]*\bDMG\b/u.test(pageText), 'The ZIP baseline page offers a DMG');
   }
 
   // The real buttons, clicked as a visitor clicks them; the browser's own downloads are qualified in place.

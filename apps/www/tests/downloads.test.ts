@@ -605,7 +605,8 @@ describe('download page view', () => {
       {
         host: 'mac',
         action: ['download', 'Download for Intel Mac'],
-        meta: 'Version 0.2.0 · macOS 13 or later',
+        // The beta DMG sits outside the catalog: the page knows no version or size for it.
+        meta: 'macOS 13 or later',
         variants: ['Apple silicon? Download for Mac with Apple silicon'],
         title: 'Install on Mac',
         steps: copy.mac.steps,
@@ -665,7 +666,7 @@ describe('download page view', () => {
       },
     ],
     [
-      'linux, once the APT source file is published (P1)',
+      'linux, once the APT source file is published',
       input({ host: 'linux', hasAptSources: true }),
       {
         host: 'linux',
@@ -732,18 +733,59 @@ describe('download page view', () => {
     expect(linux?.action).toMatchObject({
       link: { href: `${base}/Tau-linux-x64.AppImage`, isBeta: true },
     });
-    // Clearing a platform's Beta flag (decision D4) clears its badge.
+    // Clearing a platform's Beta flag clears its badge.
     const qualified = downloadView(input({ beta: { windows: false, linux: false } }));
     expect(qualified.platforms.map((platform) => platform.isBeta)).toEqual([false, false, false]);
     // On staging every fallback link stays on the staging origin.
     const staging = downloadView(input({ channel: 'staging', catalog: [], hasIntelDmg: false }));
-    expect(staging.platforms.map((platform) => (platform.action as { link?: { href: string } }).link?.href)).toEqual([
+    expect(
+      staging.platforms.map(({ action }) =>
+        action.kind === 'download' || action.kind === 'jump' ? action.link.href : undefined,
+      ),
+    ).toEqual([
       undefined,
       'https://downloads.taucad.dev/latest/Tau-win32-x64.zip',
       'https://downloads.taucad.dev/latest/Tau-linux-x64.tar.gz',
     ]);
     expect(staging.platforms[0]?.variants[0]?.link.href).toBe('https://downloads.taucad.dev/latest/Tau-macos-x64.zip');
     expect(staging.install.notes[0]?.body).toContain('staging channel');
+  });
+
+  it('leads an x86 Mac with the Intel DMG, with its own version and size once qualified', () => {
+    const qualified = downloadView(input({ architecture: 'x86', catalog: routes(['macos', 'macosIntel']) }));
+    expect(qualified.hero.action).toMatchObject({
+      kind: 'download',
+      link: { label: copy.mac.intelDetectedDownload, href: `${base}/Tau-macos-x64.dmg` },
+    });
+    expect(qualified.hero.meta).toBe('Version 0.2.0 · macOS 13 or later · 430 MB');
+    // With no Apple silicon download to offer, the Intel DMG still leads, with no alternative under it.
+    const withoutAppleSilicon = downloadView(input({ architecture: 'x86', catalog: routes(['macosIntel']) }));
+    expect(withoutAppleSilicon.hero.action).toMatchObject({
+      kind: 'download',
+      link: { href: `${base}/Tau-macos-x64.dmg` },
+    });
+    expect(withoutAppleSilicon.hero.variants).toEqual([]);
+    const failed = downloadView(input({ architecture: 'x86', catalog: 'failed' }));
+    expect(failed.hero.action).toMatchObject({
+      kind: 'download',
+      link: { href: 'https://downloads.tau.new/latest/Tau-macos-x64.dmg' },
+    });
+  });
+
+  it('keeps an admitted AppImage when the catalog has no APT route', () => {
+    const appImageOnly = routes(['linux']).filter((route) => route.platform === 'linuxPortable');
+    const view = downloadView(input({ host: 'linux', catalog: appImageOnly, hasAptSources: true }));
+    expect(view.hero.action).toMatchObject({
+      kind: 'download',
+      link: { href: `${base}/Tau-linux-x64.AppImage` },
+    });
+  });
+
+  it('applies the platform Beta flags to the archive fallbacks', () => {
+    const [, windows, linux] = downloadView(input({ catalog: [], beta: { windows: false, linux: false } })).platforms;
+    expect([windows?.isBeta, linux?.isBeta]).toEqual([false, false]);
+    expect(windows?.action).toMatchObject({ link: { href: /\.zip$/u, isBeta: false } });
+    expect(linux?.action).toMatchObject({ link: { href: /\.tar\.gz$/u, isBeta: false } });
   });
 
   it("reads each platform's version from its own lane", () => {
@@ -814,16 +856,16 @@ describe('download page view', () => {
   it('prints the exact APT commands per channel, and only once the channel publishes its source file', () => {
     expect(aptCommands('production')).toBe(
       [
-        'sudo wget -qO /etc/apt/sources.list.d/tau.sources \\',
-        '  https://downloads.tau.new/apt/tau.sources',
-        'sudo apt update && sudo apt install tau',
+        'wget -qO /tmp/tau.sources https://downloads.tau.new/apt/tau.sources &&',
+        '  sudo install -m 644 /tmp/tau.sources /etc/apt/sources.list.d/ &&',
+        '  sudo apt update && sudo apt install tau',
       ].join('\n'),
     );
     expect(aptCommands('staging')).toBe(
       [
-        'sudo wget -qO /etc/apt/sources.list.d/tau-staging.sources \\',
-        '  https://downloads.taucad.dev/apt/tau-staging.sources',
-        'sudo apt update && sudo apt install tau-staging',
+        'wget -qO /tmp/tau-staging.sources https://downloads.taucad.dev/apt/tau-staging.sources &&',
+        '  sudo install -m 644 /tmp/tau-staging.sources /etc/apt/sources.list.d/ &&',
+        '  sudo apt update && sudo apt install tau-staging',
       ].join('\n'),
     );
     // Until the channel's source file answers, no visitor is given commands that fail.

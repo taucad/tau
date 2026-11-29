@@ -158,7 +158,7 @@ export const writeDesktopAptSources = async (options: {
     verifySignature({ scratch, keyring, fingerprint: signingFingerprint }, [
       join(outputDirectory, `dists/${suite}/InRelease`),
     ]);
-    // deb822 multi-line value: every line indented one space, an empty line written as ` .`.
+    // A deb822 multi-line value has every line indented one space, an empty line written as ` .`.
     const signedBy = armored
       .trimEnd()
       .split('\n')

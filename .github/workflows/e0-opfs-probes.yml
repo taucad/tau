@@ -1,0 +1,60 @@
+name: E0 OPFS probes
+
+# STO-25 E0: the OPFS platform probes per engine (Chromium, Google Chrome, Firefox, WebKit through Playwright) on
+# Windows and macOS. Measurement only; the harness is tools/e0-opfs-probes and installs its own Playwright outside
+# the workspace. Results are uploaded as an artifact per operating system.
+on:
+  push:
+    branches:
+      - claude/project-thread-a4094a-e0-probes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e0-opfs-probes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probes:
+    name: OPFS probes (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/e0-opfs-probes
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+      - name: Install Playwright outside the workspace
+        run: |
+          cp -R tools/e0-opfs-probes "$RUNNER_TEMP/probes"
+          cd "$RUNNER_TEMP/probes"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.65.1
+          npx playwright install chromium firefox webkit
+      - name: Run the probes
+        working-directory: ${{ runner.temp }}/probes
+        env:
+          ENGINES: chromium,chrome,firefox,webkit
+          KILLS: '14'
+          HOLD_MS: '330000'
+        run: node all.cjs
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e0-opfs-probes-${{ matrix.os }}
+          path: ${{ runner.temp }}/probes/results/
+          if-no-files-found: warn

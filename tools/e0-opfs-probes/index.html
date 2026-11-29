@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>probe</title><script>
+window.run = (w) => new Promise((resolve, reject) => {
+  const wk = new Worker(w || new URLSearchParams(location.search).get('w') || 'worker.js');
+  wk.onmessage = (e) => { if (e.data && e.data.progress) { window.lastProgress = e.data.progress; return; } resolve(e.data); wk.terminate(); };
+  wk.onerror = (e) => reject(new Error(e.message || 'worker error'));
+});
+window.mainThreadApis = async () => {
+  const root = await navigator.storage.getDirectory();
+  const h = await root.getFileHandle('main-feat-' + Math.random().toString(36).slice(2), { create: true });
+  return { createWritableIsFunction: typeof h.createWritable === 'function', createSyncAccessHandleIsFunction: typeof h.createSyncAccessHandle === 'function', moveIsFunction: typeof h.move === 'function', isSecureContext };
+};
+</script>

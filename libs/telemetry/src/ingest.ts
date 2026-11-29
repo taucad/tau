@@ -426,8 +426,11 @@ export const workerTimingSpanNames = [
   'apply.prepare',
 ] as const;
 
-/** Total milliseconds per worker span over the entry's window; a span that never ran is absent. */
-const workerSpanTotalsSchema = z.strictObject({
+/**
+ * Total milliseconds per worker span over the entry's window; a span that never ran is absent. A span name this API
+ * does not know is dropped rather than refused, so a page that times a newer span still reports the rest.
+ */
+const workerSpanTotalsSchema = z.object({
   'lfs.store': z.number().nonnegative().optional(),
   'fence.wait': z.number().nonnegative().optional(),
   'fence.held': z.number().nonnegative().optional(),

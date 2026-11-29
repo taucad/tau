@@ -24,7 +24,7 @@ import {
 import type { EntryObserver } from '#backend/node/entry-observation.js';
 import type { FileHandle } from 'node:fs/promises';
 import type { BigIntStats, Dirent, Stats } from 'node:fs';
-import { constants, realpathSync, statSync } from 'node:fs';
+import { constants, lstatSync, realpathSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { CheckedFileWrite, CheckedFileWriteResult, FileWritePrecondition } from '@taucad/types';
@@ -533,6 +533,22 @@ const awaitNativeWatchLive = async (probe: { path: string; seen: PromiseWithReso
 
 type WatchClosures = { pending: Set<Promise<void>>; admissions: Set<Promise<void>>; failures: unknown[] };
 const watchClosures = new WeakMap<NodeFsProvider, WatchClosures>();
+
+/** How often a confined watch whose served folder is missing looks for it again. */
+const parkedWatchPollMilliseconds = 1000;
+
+/**
+ * Whether a path names a directory itself, not a link to one.
+ * @param absolute - The path to test.
+ * @returns `true` for a directory that is not a symbolic link.
+ */
+const isRealDirectorySync = (absolute: string): boolean => {
+  try {
+    return lstatSync(absolute).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 const trackWatchClosure = (provider: NodeFsProvider, closure: Promise<void>): void => {
   const state = watchClosures.get(provider)!;
@@ -1069,6 +1085,8 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       targetIsDirectory: boolean;
       native?: NativeSubscription;
       rearming?: Promise<void>;
+      /** Set while a confined entry waits, unwatched, for its missing served folder to come back. */
+      parked?: ReturnType<typeof setTimeout>;
     };
     const entries: Entry[] = [];
 
@@ -1168,11 +1186,24 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       })();
       trackWatchAdmission(this, classifying);
     };
-    const desiredDirectory = (entry: Entry): { directory: string; targetIsDirectory: boolean } => {
+    /*
+     * The served folder of a confined root is the floor of every watch: the native watcher is recursive, so the
+     * walk to the nearest existing directory must never pass it and watch the parent, whose other children are
+     * nobody's to observe. A served folder that is missing, or is a link, has no directory to watch at all.
+     */
+    const floor = this._confinedTo === undefined ? undefined : path.join(watchBase, this._confinedTo);
+    const desiredDirectory = (entry: Entry): { directory: string | undefined; targetIsDirectory: boolean } => {
+      if (floor !== undefined && !isRealDirectorySync(floor)) {
+        return { directory: undefined, targetIsDirectory: false };
+      }
       const targetIsDirectory = this._isDirectorySync(entry.target);
       let directory = targetIsDirectory ? entry.target : path.dirname(entry.target);
-      while (!this._isDirectorySync(directory) && path.dirname(directory) !== directory) {
+      while (!this._isDirectorySync(directory) && directory !== floor && path.dirname(directory) !== directory) {
         directory = path.dirname(directory);
+      }
+      /* The floor may vanish during the walk. */
+      if (directory === floor && !this._isDirectorySync(directory)) {
+        return { directory: undefined, targetIsDirectory: false };
       }
       return { directory, targetIsDirectory };
     };
@@ -1180,8 +1211,49 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       subscriptions.delete(subscription);
       trackWatchClosure(this, subscription.unsubscribe());
     };
+    /* An entry with no directory to watch holds no native stream; it looks for its served folder on a timer. */
+    const park = (entry: Entry): void => {
+      if (entry.native) {
+        close(entry.native);
+        entry.native = undefined;
+      }
+      entry.directory = '';
+      entry.targetIsDirectory = false;
+      if (unsubscribed || entry.parked !== undefined) {
+        return;
+      }
+      entry.parked = setTimeout(() => {
+        entry.parked = undefined;
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- unsubscribe may run between the timer firing and this callback.
+        if (unsubscribed) {
+          return;
+        }
+        if (entry.rearming !== undefined || desiredDirectory(entry).directory === undefined) {
+          park(entry);
+          return;
+        }
+        const rearming = (async (): Promise<void> => {
+          try {
+            await open(entry);
+            classify(['reset']);
+          } catch {
+            /* The folder is there and could not be watched: try again rather than leave the watch dead. */
+            park(entry);
+          } finally {
+            entry.rearming = undefined;
+          }
+        })();
+        entry.rearming = rearming;
+        trackWatchAdmission(this, rearming);
+      }, parkedWatchPollMilliseconds);
+      entry.parked.unref();
+    };
     const open = async (entry: Entry): Promise<void> => {
       const { directory, targetIsDirectory } = desiredDirectory(entry);
+      if (directory === undefined) {
+        park(entry);
+        return;
+      }
       if (entry.native && entry.directory === directory && entry.targetIsDirectory === targetIsDirectory) {
         return;
       }
@@ -1303,6 +1375,10 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       this._openSubscriptions.delete(unsubscribe);
       for (const subscription of subscriptions) {
         close(subscription);
+      }
+      for (const entry of entries) {
+        clearTimeout(entry.parked);
+        entry.parked = undefined;
       }
     };
     for (const requestedPath of paths) {

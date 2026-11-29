@@ -2,14 +2,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { desktopArtifactKinds, desktopArtifactName } from '#shared/desktop-release.js';
 /* oxlint-disable no-restricted-imports -- Exercise the adjacent publication script with native tools. */
 import {
   desktopAptSnapshotPrefix,
+  desktopAptSourcesName,
   prepareDesktopAptPublication,
   readDesktopAptSnapshot,
+  writeDesktopAptSources,
 } from './desktop-apt-publication.mjs';
 /* oxlint-enable no-restricted-imports */
 
@@ -100,7 +102,21 @@ const main = async (): Promise<void> => {
     snapshotPointerIndex !== -1 && snapshotPointerIndex < second.publication.findIndex((item) => !item.immutable),
   );
   assert.equal(second.publication[snapshotPointerIndex]?.immutable, true);
-  assert.ok(second.publication.slice(0, -5).every((item) => item.immutable));
+  assert.ok(second.publication.slice(0, -6).every((item) => item.immutable));
+  // The source file is mutable and published before the suite metadata, so InRelease stays the last write.
+  assert.deepEqual(
+    second.publication.slice(-6).map((item) => [item.path, item.immutable]),
+    [
+      ['tau-staging.sources', false],
+      ['dists/staging/main/binary-amd64/Packages', false],
+      ['dists/staging/main/binary-amd64/Packages.gz', false],
+      ['dists/staging/Release', false],
+      ['dists/staging/Release.gpg', false],
+      ['dists/staging/InRelease', false],
+    ],
+  );
+  assert.equal(desktopAptSourcesName('staging'), 'tau-staging.sources');
+  assert.equal(desktopAptSourcesName('production'), 'tau.sources');
   const publicKey = join(root, 'public.gpg');
   command('gpg', ['--homedir', home, '--output', publicKey, '--export', fingerprint]);
   let scenarios = 0;
@@ -142,6 +158,86 @@ const main = async (): Promise<void> => {
   });
   const updated = await bytes(join(hosted, 'dists/staging/InRelease'));
   assert.notEqual(hash(updated), hash(inRelease));
+  const sources = await readFile(join(hosted, 'tau-staging.sources'), 'utf8');
+  assert.equal(sources.split('\n')[0], '# Managed by Tau APT enrollment v1', 'configure-linux-apt.sh owns the file');
+  assert.match(
+    sources,
+    /^Types: deb\nURIs: https:\/\/downloads\.taucad\.dev\/apt\nSuites: staging\nComponents: main\nArchitectures: amd64\nSigned-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n/mu,
+  );
+  assert.match(sources, new RegExp(`primary fingerprint ${fingerprint}\\.`, 'u'));
+  assert.doesNotMatch(sources, /PRIVATE KEY/u);
+  assert.ok(sources.endsWith(' -----END PGP PUBLIC KEY BLOCK-----\n'));
+  assert.ok(
+    sources
+      .slice(sources.indexOf('Signed-By:\n') + 'Signed-By:\n'.length)
+      .trimEnd()
+      .split('\n')
+      .every((line) => line.startsWith(' ') && line.trim() !== ''),
+    'Every key line is a deb822 continuation line',
+  );
+  // Real APT accepts the file as published, with only its URI pointed at the hosted copy, and resolves the package
+  // through the embedded key alone: no keyring file and no trusted.gpg.
+  const state = join(root, 'apt-state');
+  await mkdir(join(state, 'lists/partial'), { recursive: true });
+  await mkdir(join(state, 'cache/archives/partial'), { recursive: true });
+  const local = join(state, 'tau-staging.sources');
+  await writeFile(local, sources.replace(/^URIs: .*$/mu, `URIs: file:${hosted}`));
+  const aptOptions = [
+    '-o',
+    'APT::Architecture=amd64',
+    '-o',
+    `Dir::Etc::sourcelist=${local}`,
+    '-o',
+    'Dir::Etc::sourceparts=-',
+    '-o',
+    `Dir::Etc::trusted=${join(state, 'none.gpg')}`,
+    '-o',
+    `Dir::Etc::trustedparts=${join(state, 'none.d')}`,
+    '-o',
+    `Dir::State::lists=${join(state, 'lists')}`,
+    '-o',
+    `Dir::Cache=${join(state, 'cache')}`,
+    '-o',
+    'Acquire::Languages=none',
+    '-o',
+    'Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false',
+  ];
+  command('apt-get', [...aptOptions, 'update', '--error-on=any']);
+  assert.match(command('apt-cache', [...aptOptions, 'policy', 'tau-staging']), /Candidate: 1\.0\.1/u);
+  // A key that did not sign the suite is refused before the file is written.
+  const otherHome = join(root, 'other-keys');
+  await mkdir(otherHome, { mode: 0o700 });
+  command('gpg', [
+    '--homedir',
+    otherHome,
+    '--batch',
+    '--pinentry-mode',
+    'loopback',
+    '--passphrase',
+    '',
+    '--quick-generate-key',
+    'Other Fixture <other@example.invalid>',
+    'rsa2048',
+    'sign',
+    '1d',
+  ]);
+  const otherFingerprint = command('gpg', ['--homedir', otherHome, '--with-colons', '--list-keys'])
+    .split('\n')
+    .find((line) => line.startsWith('fpr:'))!
+    .split(':')[9]!;
+  const mismatched = join(root, 'mismatched');
+  await cp(join(root, 'second'), mismatched, { recursive: true });
+  await rm(join(mismatched, 'tau-staging.sources'));
+  await assert.rejects(
+    writeDesktopAptSources({
+      channel: 'staging',
+      gnupgHome: otherHome,
+      signingFingerprint: otherFingerprint,
+      outputDirectory: mismatched,
+    }),
+    /signature/u,
+  );
+  await assert.rejects(readFile(join(mismatched, 'tau-staging.sources')), /ENOENT/u);
   const updatedPrefix = desktopAptSnapshotPrefix(updated);
   assert.deepEqual(await bytes(join(hosted, updatedPrefix, 'InRelease')), updated);
   assert.deepEqual(await bytes(join(hosted, prefix, 'InRelease')), inRelease);
@@ -203,7 +299,7 @@ const main = async (): Promise<void> => {
   );
   assert.equal(writes, 0);
   /* oxlint-enable no-await-in-loop */
-  console.log(`Passed ${scenarios + 6} signed APT publication and interruption scenarios.`);
+  console.log(`Passed ${scenarios + 8} signed APT publication and interruption scenarios.`);
 };
 try {
   await main();

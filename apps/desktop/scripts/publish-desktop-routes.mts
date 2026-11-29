@@ -86,6 +86,24 @@ export type DesktopRouteStore = {
   verify(key: string, path: string): Promise<void>;
 };
 
+/**
+ * Pointers and the channel's APT source file (`apt/tau.sources`, `apt/tau-staging.sources`) change in place, so they
+ * are never cached; everything else is written once.
+ */
+export const desktopRouteCacheControl = (key: string): string =>
+  key.startsWith('latest/') ||
+  (key.startsWith('apt/dists/') && !key.includes('/by-hash/')) ||
+  /^apt\/[a-z-]+\.sources$/u.test(key)
+    ? 'no-store'
+    : 'public, max-age=31536000, immutable';
+/** The source file is text so a browser shows it rather than downloading it. */
+export const desktopRouteContentType = (key: string): string =>
+  key.endsWith('.json')
+    ? 'application/json'
+    : key.endsWith('.sources')
+      ? 'text/plain; charset=utf-8'
+      : 'application/octet-stream';
+
 /** Verify local final bytes before the first object-store mutation. */
 export const verifyDesktopRouteFiles = async (root: string, input: unknown): Promise<DesktopArtifactManifest> => {
   const manifest = parseDesktopArtifactManifest(input);
@@ -452,11 +470,9 @@ export const publishDesktopRoutes = async (operation: string): Promise<void> => 
         '--body',
         path,
         '--cache-control',
-        key.startsWith('latest/') || (key.startsWith('apt/dists/') && !key.includes('/by-hash/'))
-          ? 'no-store'
-          : 'public, max-age=31536000, immutable',
+        desktopRouteCacheControl(key),
         '--content-type',
-        key.endsWith('.json') ? 'application/json' : 'application/octet-stream',
+        desktopRouteContentType(key),
         ...(condition.immutable ? ['--if-none-match', '*'] : []),
         ...(condition.etag ? ['--if-match', condition.etag] : []),
       ]);

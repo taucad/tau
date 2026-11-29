@@ -128,6 +128,8 @@
     "tau-lint/no-scene-override-material": "error",
     "tau-lint/no-impl-in-index": "error",
     "tau-lint/no-test-bridge-redeclaration": "error",
+    // A suite passes in any order; `shuffle: false` is never the fix. See docs/policy/testing-policy.md.
+    "tau-lint/no-pinned-test-order": "error",
     "tau-lint/plugin-capability-filename": "error",
     // First-party plugin surface (filename-scoped in each rule; each plugin's own lint enforces it on itself):
     // named-only implementation modules, no default import of a plugin module, the package-named `definePlugin`
@@ -1437,6 +1439,16 @@
       "rules": {
         "no-await-in-loop": "off",
         "@typescript-eslint/no-extraneous-class": "off"
+      }
+    },
+    {
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): every
+      // product surface uses the Input and Textarea primitives, and a raw field names its exception in a disable comment.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/require-coarse-pointer-field-text": "error"
       }
     },
     {

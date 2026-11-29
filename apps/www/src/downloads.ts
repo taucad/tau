@@ -168,6 +168,7 @@ export type QualifiedDesktopDownload = {
   readonly cleanHost: 'passed' | 'pending';
   readonly sha256: string;
   readonly size: number;
+  /** Other files the page lists for this route; a Mac route lists none, because its DMG replaces its ZIP. */
   readonly alternatives: ReadonlyArray<{ name: string; href: string; sha256: string; size: number }>;
 };
 
@@ -347,8 +348,10 @@ const admitDesktopCatalog = (
       cleanHost: cleanHostPending ? 'pending' : 'passed',
       sha256: primary.sha256,
       size: primary.size,
+      // A Mac route's ZIP is the updater's artifact, verified above but never offered beside its DMG: the page offers a
+      // Mac ZIP only where the channel has no DMG for that architecture (the Intel beta line's fallback).
       alternatives: [...artifacts.entries()]
-        .filter(([kind]) => definition.platform === 'linux' || kind !== definition.primary)
+        .filter(([kind]) => (definition.platform === 'linux' || kind !== definition.primary) && kind !== 'macos-zip')
         .map(([, artifact]) => artifact),
     });
   }

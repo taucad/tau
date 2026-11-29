@@ -200,6 +200,16 @@ describe('shipping installer catalog browser behavior', () => {
   };
 
   /**
+   * Every Mac ZIP the page links, visible or not: a Mac ZIP is only the fallback for an architecture without a DMG.
+   * @param page - The rendered download page.
+   * @returns The architecture of each linked Mac ZIP.
+   */
+  const macZips = async (page: Page): Promise<string[]> => {
+    const { links } = await surface(page);
+    return links.flatMap((link) => /\/Tau-macos-(arm64|x64)\.zip$/u.exec(new URL(link.href).pathname)?.slice(1) ?? []);
+  };
+
+  /**
    * The Intel beta DMG is the one Mac file listed without a qualified catalog route.
    * @param links - The rendered page's links.
    * @param shown - Whether the entry is expected visible: hidden once the catalog admits an Intel DMG.
@@ -258,7 +268,9 @@ describe('shipping installer catalog browser behavior', () => {
     expect(await page.locator('#linux-installation').textContent()).toContain('independently verify');
     expect(await page.locator('[data-qualified-downloads] a[href$=".deb"]').count()).toBe(4);
     expect(await page.locator('[data-qualified-downloads] a[href$=".AppImage"]').count()).toBe(1);
-    expect(await page.locator('[data-qualified-downloads] a[href$=".zip"]').count()).toBe(3);
+    // Only the Windows ZIP is listed: each Mac route's DMG replaces its ZIP, on every Mac surface of the page.
+    expect(await page.locator('[data-qualified-downloads] a[href$=".zip"]').count()).toBe(1);
+    expect(await macZips(page)).toEqual([]);
     // Untested Windows and Linux routes carry the page's own Beta badge; Mac routes do not.
     const staticBadge = await page
       .locator('.download-title [data-slot="badge"]')
@@ -270,8 +282,8 @@ describe('shipping installer catalog browser behavior', () => {
         nodes.map((node) => [node.firstChild?.textContent, node.querySelector('[data-slot="badge"]')?.outerHTML]),
       );
     expect(summaries).toEqual([
-      ['Mac — installation and archive downloads', undefined],
-      ['Intel — installation and archive downloads', undefined],
+      ['Mac — installation', undefined],
+      ['Intel — installation', undefined],
       ['Windows — installation and archive downloads', staticBadge],
       ['Linux — installation and archive downloads', staticBadge],
       ['Linux portable — installation and archive downloads', staticBadge],
@@ -301,7 +313,7 @@ describe('shipping installer catalog browser behavior', () => {
     await unpromoted.close();
   }, 60_000);
 
-  it('makes every Mac button a labelled DMG with its ZIP visible beside it and disk-image instructions', async () => {
+  it('makes every Mac button a labelled DMG with no ZIP beside it and disk-image instructions', async () => {
     const { page, close } = await open();
     const host = page.locator('a[data-host-download="direct"]');
     expect(await host.textContent()).toBe('Download DMG for Apple silicon');
@@ -332,15 +344,19 @@ describe('shipping installer catalog browser behavior', () => {
       visible('Download DMG for Intel Mac', `${base}/Tau-macos-x64.dmg`),
       visible('Download DMG for Intel Mac', `${base}/Tau-macos-x64.dmg`),
     ]);
-    // The host line and the list line each offer the Apple silicon ZIP; both Intel lines offer the Intel ZIP.
-    expect(appleZip).toEqual([
-      visible('Tau-macos-arm64.zip', `${base}/Tau-macos-arm64.zip`),
-      visible('Tau-macos-arm64.zip', `${base}/Tau-macos-arm64.zip`),
+    // Both architectures have a DMG, so neither ZIP is offered: not beside a button, in a detail line or in the guide.
+    expect(appleZip).toEqual([]);
+    expect(intelZip).toEqual([]);
+    const details = await page
+      .locator('[data-download-detail="host"], [data-download-detail="mac"], [data-download-detail="macIntel"]')
+      .evaluateAll((nodes) => nodes.map((node) => node.textContent));
+    expect(details).toEqual([
+      'Apple silicon · DMG installer',
+      'Intel Mac · DMG installer',
+      'Apple silicon · DMG installer',
+      'Intel Mac · DMG installer',
     ]);
-    expect(intelZip).toEqual([
-      visible('Tau-macos-x64.zip', `${base}/Tau-macos-x64.zip`),
-      visible('Tau-macos-x64.zip', `${base}/Tau-macos-x64.zip`),
-    ]);
+    expect(await macZips(page)).toEqual([]);
     const upgraded = await surface(page);
     expectTruthfulMacLabels(upgraded.links);
     // A qualified Intel DMG replaces the beta DMG line.
@@ -397,7 +413,8 @@ describe('shipping installer catalog browser behavior', () => {
         'https://downloads.taucad.dev/releases/desktop-staging%400.1.0-staging.455/Tau-macos-arm64.dmg',
       );
     }
-    expect(visible.some((link) => link.text === 'Tau-macos-arm64.zip')).toBe(true);
+    // The Apple silicon DMG replaces its ZIP; Intel has no catalog DMG, so its only line is the beta DMG.
+    expect(await macZips(page)).toEqual([]);
     expect(await page.locator('[data-qualified-downloads] details').count()).toBe(1);
     await close();
   }, 60_000);
@@ -418,7 +435,7 @@ describe('shipping installer catalog browser behavior', () => {
       .evaluateAll((nodes) => nodes.map((node) => node.textContent));
     expect(details.length).toBeGreaterThanOrEqual(3);
     for (const detail of details) {
-      expect(detail).toMatch(/DMG installer · clean-Mac install testing pending · ZIP: Tau-macos-(?:arm64|x64)\.zip$/u);
+      expect(detail).toMatch(/^(?:Apple silicon|Intel Mac) · DMG installer · clean-Mac install testing pending$/u);
     }
     expect(after.text).not.toMatch(/clean-Mac install (?:tested|passed|verified)|qualified/iu);
     await close();
@@ -437,7 +454,7 @@ describe('shipping installer catalog browser behavior', () => {
       'https://downloads.tau.new/releases/desktop%400.2.0/Tau-macos-arm64.dmg',
     );
     expect(await page.locator('[data-download-detail="host"]').textContent()).toMatch(
-      /^Apple silicon · DMG installer · clean-Mac install testing pending · ZIP: Tau-macos-arm64\.zip$/u,
+      /^Apple silicon · DMG installer · clean-Mac install testing pending$/u,
     );
     expect(after.text).not.toMatch(/clean-Mac install (?:tested|passed|verified)/iu);
     await close();
@@ -487,7 +504,7 @@ describe('shipping installer catalog browser behavior', () => {
     60_000,
   );
 
-  it('fits a phone screen with every Mac choice and ZIP alternative readable', async () => {
+  it('fits a phone screen with every Mac choice readable', async () => {
     const { page, close } = await open({ viewport: { width: 390, height: 844 } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const selectors = [
@@ -495,8 +512,6 @@ describe('shipping installer catalog browser behavior', () => {
       '[data-mac-hero] a[data-download-platform="macIntel"]',
       '#downloads a[data-download-platform="mac"]',
       '#downloads a[data-download-platform="macIntel"]',
-      '#downloads [data-download-alternative="mac"]',
-      '#downloads [data-download-alternative="macIntel"]',
     ];
     const boxes = await page.evaluate(
       (list) =>
@@ -517,7 +532,7 @@ describe('shipping installer catalog browser behavior', () => {
     await close();
   }, 60_000);
 
-  it('reaches every Mac DMG and ZIP by keyboard and downloads the focused DMG with Enter', async () => {
+  it('reaches every Mac DMG by keyboard, and no Mac ZIP, and downloads the focused DMG with Enter', async () => {
     const { page, close } = await open();
     const reached: string[] = [];
     for (let step = 0; step < 40; step += 1) {
@@ -530,12 +545,10 @@ describe('shipping installer catalog browser behavior', () => {
       reached.push(href);
     }
     const base = 'https://downloads.tau.new/releases/desktop%400.2.0';
-    for (const file of ['Tau-macos-arm64.dmg', 'Tau-macos-x64.dmg', 'Tau-macos-arm64.zip', 'Tau-macos-x64.zip']) {
+    for (const file of ['Tau-macos-arm64.dmg', 'Tau-macos-x64.dmg']) {
       expect(reached).toContain(`${base}/${file}`);
     }
-    // Each DMG button is followed directly by its own ZIP in the reading and focus order.
-    const dmg = reached.indexOf(`${base}/Tau-macos-x64.dmg`);
-    expect(reached[dmg + 1]).toBe(`${base}/Tau-macos-x64.zip`);
+    expect(reached.filter((href) => /\/Tau-macos-[^/]+\.zip$/u.test(href))).toEqual([]);
     await page.route(`${base}/*`, async (route) =>
       route.fulfill({
         body: 'disk image',
@@ -585,6 +598,8 @@ describe('shipping installer catalog browser behavior', () => {
       expect(await page.locator('a[data-host-download="direct"]').textContent()).not.toMatch(/Intel/u);
       expect(await page.locator('#downloads [data-mac-route="macIntel"]').isVisible()).toBe(false);
       expect(await page.locator('[data-mac-hero]').isVisible()).toBe(false);
+      // The live Mac lane publishes the Apple silicon DMG, so its ZIP is not offered anywhere on the page.
+      expect(await macZips(page)).toEqual([]);
       const fits = await line.evaluate((node) => {
         const rect = node.getBoundingClientRect();
         return rect.left >= 0 && rect.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
@@ -625,17 +640,23 @@ describe('shipping installer catalog browser behavior', () => {
   }, 60_000);
 
   it.each([
-    [200, 'Download the Intel beta DMG', 'Tau-macos-x64.dmg'],
-    [404, 'Download the Intel beta ZIP', 'Tau-macos-x64.zip'],
+    { status: 200, text: 'Download the Intel beta DMG', file: 'Tau-macos-x64.dmg', zips: [] },
+    { status: 404, text: 'Download the Intel beta ZIP', file: 'Tau-macos-x64.zip', zips: ['x64'] },
   ])(
-    'probes the channel Intel beta DMG once and keeps the line truthful after a %i',
-    async (status, text, file) => {
-      const { page, probes, close } = await open({ origin: 'https://taucad.dev', catalog: 404, betaDmg: status });
+    'probes the channel Intel beta DMG once and keeps the line truthful after a $status',
+    async ({ status, text, file, zips }) => {
+      const { page, probes, close } = await open({
+        origin: 'https://taucad.dev',
+        catalog: live('staging'),
+        betaDmg: status,
+      });
       expect(probes).toEqual(['HEAD https://downloads.taucad.dev/latest/Tau-macos-x64.dmg']);
       const link = page.locator('a[data-download-beta="macIntel"]');
       expect(await link.textContent()).toBe(text);
       expect(await link.getAttribute('href')).toBe(`https://downloads.taucad.dev/latest/${file}`);
       expect(await link.isVisible()).toBe(true);
+      // With the live Apple silicon DMG admitted, the only Mac ZIP is the Intel fallback, and only without an Intel DMG.
+      expect(await macZips(page)).toEqual(zips);
       await close();
     },
     60_000,

@@ -1446,8 +1446,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           open().postMessage({ command: 'focus', focused: next } satisfies WorkerRevisionRequest);
         }
       },
-      firstViewShown: () => {
-        post({ command: 'firstViewShown' });
+      firstViewShown: (durationMilliseconds) => {
+        post({ command: 'firstViewShown', durationMilliseconds });
+      },
+      modelRendered: (durationMilliseconds) => {
+        post({ command: 'modelRendered', durationMilliseconds });
       },
       subscribe: (listener) => listeners.subscribe(listener),
       subscribeEvents: (listener) => {

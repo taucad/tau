@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import type { LargeObjectsFacet, ProjectReadiness } from '@taucad/revisions';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
 import { ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 
 /** The remote's or the sync's facet, as far as the watch reads it. */
@@ -20,8 +21,13 @@ const mocks = vi.hoisted(() => {
     /* The availability of the surfaces the first view opens (tree, editor, chats); `undefined` follows `project`. */
     firstView: undefined as ProjectAvailability | undefined,
     surfaces: [] as Array<string | undefined>,
-    cloudOpenPending: false,
     firstViewShown: vi.fn(),
+    modelRendered: vi.fn(),
+    /* The open marks the page's timeline reported to the announcement's watch: its open start, and its reports. */
+    marks: [] as Array<{
+      openStart: number;
+      report: { firstView: (ms: number) => void; modelRendered: (ms: number) => void };
+    }>,
     facet: undefined as LargeObjectsFacet | undefined,
     status: { projectId: 'project-0', checkoutId: 'checkout-1', readiness: 'filled' as ProjectReadiness },
     remote: facetOf({ phase: 'connected', reason: undefined, error: undefined }),
@@ -38,14 +44,24 @@ vi.mock('#hooks/use-project-availability.js', () => ({
     return surface === undefined ? mocks.project : (mocks.firstView ?? mocks.project);
   },
   useModelAvailability: () => mocks.model,
-  useCloudOpenPending: () => mocks.cloudOpenPending,
+}));
+vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
+  observeProjectOpenMarks: (
+    openStart: number,
+    report: { firstView: (ms: number) => void; modelRendered: (ms: number) => void },
+  ) => {
+    mocks.marks.push({ openStart, report });
+    return () => undefined;
+  },
 }));
 vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionClient: () => ({ send: vi.fn(), firstViewShown: mocks.firstViewShown }),
+  useRevisionClient: () => client,
   useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
   useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
 }));
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError: mocks.report }));
+const client = { send: vi.fn(), firstViewShown: mocks.firstViewShown, modelRendered: mocks.modelRendered };
+const projectOpen = { startedAt: 1250, isRevealed: false } as const;
 
 const facet = (changes: Partial<LargeObjectsFacet> = {}): LargeObjectsFacet => ({
   phase: 'fetching',
@@ -81,8 +97,9 @@ describe('model wait reporting', () => {
     mocks.project = 'ready';
     mocks.firstView = undefined;
     mocks.surfaces = [];
-    mocks.cloudOpenPending = false;
     mocks.firstViewShown.mockClear();
+    mocks.modelRendered.mockClear();
+    mocks.marks = [];
     mocks.facet = undefined;
     mocks.remote = { phase: 'connected', reason: undefined, error: undefined };
     mocks.sync = { state: 'idle', reason: undefined, error: undefined };
@@ -281,20 +298,22 @@ describe('model wait reporting', () => {
     expect(view.container).toHaveTextContent('Couldn’t open this project. The download didn’t finish. Try again.');
   });
 
-  /* STO-25 SP6 review: `first_view` is what this route shows, not the root's own readiness. */
-  it('tells the revision host when a Tau Cloud open shows its first view, and not before', () => {
-    mocks.cloudOpenPending = true;
-    mocks.project = 'preparing';
-    mocks.firstView = 'preparing';
-    const view = render(<ProjectSyncAnnouncement />);
-    expect(mocks.firstViewShown).not.toHaveBeenCalled();
-    mocks.firstView = 'ready';
-    view.rerender(<ProjectSyncAnnouncement />);
-    expect(mocks.firstViewShown).toHaveBeenCalled();
+  /* STO-25 E0: the open's marks are its page timeline's, from the open's start; the revision host is told each. */
+  it('tells the revision host the open marks its timeline measures from the open start', () => {
+    render(
+      <openWaitContext.Provider value={projectOpen}>
+        <ProjectSyncAnnouncement />
+      </openWaitContext.Provider>,
+    );
+    expect(mocks.marks.map(({ openStart }) => openStart)).toEqual([1250]);
+    mocks.marks[0]!.report.firstView(2400);
+    mocks.marks[0]!.report.modelRendered(6100);
+    expect(mocks.firstViewShown).toHaveBeenCalledWith(2400);
+    expect(mocks.modelRendered).toHaveBeenCalledWith(6100);
   });
 
-  it('tells it nothing for a project with no Tau Cloud open owed', () => {
+  it('watches nothing outside a project open', () => {
     render(<ProjectSyncAnnouncement />);
-    expect(mocks.firstViewShown).not.toHaveBeenCalled();
+    expect(mocks.marks).toEqual([]);
   });
 });

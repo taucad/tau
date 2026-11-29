@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useSelector } from '@xstate/react';
 import type { LargeObjectsFacet } from '@taucad/revisions';
@@ -8,7 +8,9 @@ import { indicatorDelayMilliseconds } from '@taucad/ui/utils/wait-timing';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
-import { useCloudOpenPending, useModelAvailability, useProjectAvailability } from '#hooks/use-project-availability.js';
+import { useModelAvailability, useProjectAvailability } from '#hooks/use-project-availability.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
+import { observeProjectOpenMarks } from '@taucad/ui-core/lib/project-open-performance';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
 import { useRevisionClient, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
@@ -231,21 +233,26 @@ function useModelWaitReporting(): void {
  * pane: no pane, pill or failure card inside the open is live. It says the open's one label once, since every running
  * step reads the same words, and the failure if there is one; never a step, a percentage or a detail line. It speaks
  * for the first view the panes show (the tree, the editor and the chats open on readiness during a Tau Cloud open,
- * STO-25), so it goes quiet when they open rather than when the whole apply ends. That moment is also the open's
- * `first_view` (STO-25), which it tells the project's revision host.
+ * STO-25), so it goes quiet when they open rather than when the whole apply ends. It also tells the project's revision
+ * host the open's marks (STO-25 E0): its first view, the later of composer usable and canvas, and its model rendered,
+ * each from the open's start (the click, or navigation start), as the page's timeline measures them.
  */
 export function ProjectSyncAnnouncement(): React.JSX.Element {
   const state = useProjectAvailability('chats');
   const status = useRevisionStatus();
   const client = useRevisionClient();
-  const isCloudOpenPending = useCloudOpenPending();
+  const openStartedAt = useContext(openWaitContext)?.startedAt;
   useModelWaitReporting();
-  /* STO-25: a Tau Cloud open's `first_view` is when this route shows its first view, which this tab alone knows. */
+  /* STO-25 E0: the open's marks are facts of this tab's timeline, which this tab alone knows. */
   useEffect(() => {
-    if (isCloudOpenPending && state === 'ready') {
-      client?.firstViewShown?.();
+    if (client === undefined || openStartedAt === undefined) {
+      return undefined;
     }
-  }, [client, isCloudOpenPending, state]);
+    return observeProjectOpenMarks(openStartedAt, {
+      firstView: (milliseconds) => client.firstViewShown?.(milliseconds),
+      modelRendered: (milliseconds) => client.modelRendered?.(milliseconds),
+    });
+  }, [client, openStartedAt]);
   return (
     <div className='sr-only' role='status' aria-live='polite' aria-atomic='true'>
       {state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status))}

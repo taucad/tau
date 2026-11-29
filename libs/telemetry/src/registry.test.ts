@@ -376,6 +376,9 @@ describe('TauMetrics', () => {
     expect(TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'fully_fetched', cache: 'warm' }).success).toBe(
       true,
     );
+    expect(
+      TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'model_rendered', cache: 'warm' }).success,
+    ).toBe(true);
     expect(TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'first_view', cache: 'partial' }).success).toBe(
       false,
     );

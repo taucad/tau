@@ -119,6 +119,8 @@ describe('clientMetricEntrySchema', () => {
       detail: { phase: 'first_view', cache: 'cold' },
     };
     expect(clientMetricEntrySchema.parse(entry)).toEqual(entry);
+    const model = { ...entry, detail: { ...entry.detail, phase: 'model_rendered' } };
+    expect(clientMetricEntrySchema.parse(model)).toEqual(model);
     expect(clientMetricEntrySchema.safeParse({ ...entry, detail: { ...entry.detail, phase: 'proj_1' } }).success).toBe(
       false,
     );

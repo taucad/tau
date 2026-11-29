@@ -450,14 +450,15 @@ const lfsFetchEntrySchema = z.object({
 });
 
 /**
- * One phase of a hosted project's open in the browser; `duration` runs from the project's root opening.
- * Two words only: no project, path or object id.
+ * One phase of a hosted project's open in the browser. `first_view` (the later of composer usable and canvas) and
+ * `model_rendered` run from the open's start on the page, the Open click or navigation start (STO-25 E0, WP9);
+ * `fully_fetched` runs from the project's root opening. Two words only: no project, path or object id.
  */
 const projectOpenEntrySchema = z.object({
   name: z.literal(IngestEntryName.PROJECT_OPEN),
   duration: z.number().nonnegative(),
   detail: z.object({
-    phase: z.enum(['first_view', 'fully_fetched']),
+    phase: z.enum(['first_view', 'model_rendered', 'fully_fetched']),
     cache: z.enum(['cold', 'warm']),
     /** On a cold open, the transport of its latest network fetch; absent on a warm open and from older clients. */
     transport: z.enum(lfsTransports).optional(),

@@ -482,7 +482,7 @@ const checkoutRoutes = createCheckoutRoutes({ mountTable, fileService });
  * beside the client and read back by project id.
  */
 const pushRecorders = new Map<string, PushRecorder>();
-/* STO-25: each open project's open, timed from its root opening to its first usable view. */
+/* STO-25: each open project's open marks, as the page measured them, and its fill from its root opening. */
 const projectOpenTimers = new Map<string, ProjectOpenTimer>();
 const revisionRegistry = createWorkerRevisionRegistry({
   /* W9 R5: safe mode, read once from the name the page created this worker with. */
@@ -572,19 +572,20 @@ const revisionRegistry = createWorkerRevisionRegistry({
     pushRecorders.delete(projectId);
     projectOpenTimers.delete(projectId);
   },
-  /* STO-25: the applied checkout stands for `first_view` when the page has not
-   * said it showed one earlier, and is where the open's cache is known;
-   * `fully_fetched` once its background large-object fill has written the last
-   * placeholder. */
+  /* STO-25: the applied checkout is where the open's cache is known; `fully_fetched` once its background
+   * large-object fill has written the last placeholder. */
   observeStatus: (projectId, status) => {
     const timer = projectOpenTimers.get(projectId);
     if (timer !== undefined) {
       markProjectOpen(timer, status);
     }
   },
-  /* STO-25: the page says when a Tau Cloud open's route shows its first view; that is `first_view`. */
-  firstViewShown: (projectId) => {
-    projectOpenTimers.get(projectId)?.firstView();
+  /* STO-25 E0: the page measures the open's marks from its start (the click, or navigation start). */
+  firstViewShown: (projectId, durationMilliseconds) => {
+    projectOpenTimers.get(projectId)?.firstView(durationMilliseconds);
+  },
+  modelRendered: (projectId, durationMilliseconds) => {
+    projectOpenTimers.get(projectId)?.modelRendered(durationMilliseconds);
   },
   /* The revision layer owns the pointers: its views read placeholders as they are (slice a). */
   filesystem: (root) => fileService.createRootedFileSystem(root, undefined, { placeholders: 'raw' }),

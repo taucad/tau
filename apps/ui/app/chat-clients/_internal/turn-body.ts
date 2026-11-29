@@ -327,6 +327,9 @@ export const hostAdmission = (input: {
  * *folder* — main grants a root and refuses everything else — so the desktop
  * placement resolves this project's absolute node path first. Every other
  * placement names its own workspace on the wire, and is dialled by id alone.
+ * The daemon that served this page is dialled for reads as well as turns, so
+ * the check that its folder is this project's (`assertOriginServesProject`)
+ * sits in turn admission, not here: a chat already on its disk stays readable.
  *
  * @param hostId - The placement to dial.
  * @param projectId - Project whose node root launcher 2 is granted.

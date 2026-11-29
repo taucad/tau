@@ -148,7 +148,9 @@ export type AgentHostPlacementErrorCode =
   /** The desktop build has no browser agent worker to construct; nothing to grant or retry. */
   | 'BROWSER_HOST_UNAVAILABLE'
   /** An external agent pinned to a host this device cannot reach; see {@link unplaceableExecutionReason}. */
-  | 'HOST_NOT_ON_THIS_DEVICE';
+  | 'HOST_NOT_ON_THIS_DEVICE'
+  /** The daemon that served this page works in a folder that is not this project's; see {@link assertOriginServesProject}. */
+  | 'ORIGIN_SERVES_ANOTHER_FOLDER';
 
 /** A placement that could not be established, carrying which rung gave up. @public */
 export class AgentHostPlacementError extends Error {
@@ -970,6 +972,21 @@ export const listAgentHostPlacements = async (
 };
 
 /**
+ * The absolute directory a project occupies on disk: its node root plus its directory, as launcher 2 is granted it.
+ *
+ * @param config - The project's storage, as the catalog records it.
+ * @returns The directory, or `undefined` for a project in browser storage or a picked browser folder, which name no
+ *   path, and for a Home row read where no desktop shell supplies Home's root.
+ */
+const projectDiskRoot = (config: Awaited<ReturnType<typeof getProjectFileSystemConfig>>): string | undefined => {
+  if (config?.backend !== 'node') {
+    return undefined;
+  }
+  const root = config.path ?? (desktopBridge() ? nodeHomeRoot() : undefined);
+  return root === undefined ? undefined : `${root}/${config.providerBasePath}`;
+};
+
+/**
  * The absolute node directory one project occupies on this machine.
  *
  * Launcher 2 is brokered **per root**, not per project id: main grants a folder
@@ -983,15 +1000,87 @@ export const listAgentHostPlacements = async (
  * @public
  */
 export const desktopWorkspaceRoot = async (projectId: string): Promise<string> => {
-  const config = await getProjectFileSystemConfig(projectId);
-  if (config?.backend !== 'node') {
+  const root = projectDiskRoot(await getProjectFileSystemConfig(projectId));
+  if (root === undefined) {
     throw new AgentHostPlacementError(
       'DESKTOP_ROOT_NOT_GRANTED',
       'in-process',
       'This project isn’t stored on disk, so Tau Desktop has no folder to work in.',
     );
   }
-  return `${config.path ?? nodeHomeRoot()}/${config.providerBasePath}`;
+  return root;
+};
+
+/**
+ * One absolute host path, as two spellings of the same directory compare equal: trailing separators dropped and, for
+ * a Windows path only, separators unified. Case is kept: the daemon is the authority on what its disk folds.
+ */
+const comparableHostPath = (path: string): string => {
+  const unified = /^(?:[A-Za-z]:[\\/]|\\\\)/u.test(path) ? path.replaceAll('\\', '/') : path;
+  return unified.replace(/\/+$/u, '') || unified;
+};
+
+/**
+ * Why a turn for one project may not run on the daemon that served this page, or `undefined` when it may.
+ *
+ * The daemon works in the folder it serves and nowhere else. A project stored in this browser, or on disk in another
+ * folder, is a different set of files: a run placed there writes the served folder while the page shows the project,
+ * so the files, the viewer and the parameters never show the work (launch audit PERF-3).
+ *
+ * ponytail: until a served page opens its folder as the project (served-folder work package TS-3 of
+ * `chat-agent-loop-minimum-fixes-blueprint.md`), no project on that page has a root, so every project gets the first
+ * sentence, which is dated for that reason. When TS-3 lands it becomes the plain mismatch message.
+ *
+ * @param input - The served folder and the project's directory on disk, when it has one.
+ * @returns The refusal's user-facing reason.
+ * @public
+ */
+export const servedFolderRefusal = (input: {
+  readonly servedRoot: string;
+  readonly projectRoot: string | undefined;
+}): string | undefined => {
+  const { servedRoot, projectRoot } = input;
+  if (projectRoot === undefined) {
+    return `This Tau host works in ${servedRoot}, and this project is stored in this browser, so a run there would write files this page cannot show. Opening the served folder as the project is in progress (as of 2026-11-29). Until then, choose This browser under Runs on.`;
+  }
+  return comparableHostPath(projectRoot) === comparableHostPath(servedRoot)
+    ? undefined
+    : `This Tau host works in ${servedRoot}, and this project is in ${projectRoot}. Open the project from the host that serves its folder, or choose another place under Runs on.`;
+};
+
+/**
+ * Refuse a turn the daemon that served this page would run outside this project (the client half of the served-folder
+ * admission check; the daemon's half refuses a root it does not serve).
+ *
+ * Compares the project's directory on disk with the `workspaceRoot` of the origin's descriptor, as this page last
+ * read it. An origin that has not answered a descriptor is left to the availability wait, which refuses it by name.
+ *
+ * @param projectId - The project the turn belongs to.
+ * @param options - Descriptor and storage overrides, for tests.
+ * @throws {AgentHostPlacementError} `ORIGIN_SERVES_ANOTHER_FOLDER`, naming the served folder.
+ * @public
+ */
+export const assertOriginServesProject = async (
+  projectId: string,
+  options: {
+    readonly discoverOrigin?: typeof discoverOriginAgentHost | undefined;
+    readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
+  } = {},
+): Promise<void> => {
+  const asked = originHostsAgent;
+  const descriptor = await (reusable(asked) ? asked : askOrigin(options.discoverOrigin)).descriptor.catch(
+    () => undefined,
+  );
+  if (descriptor === undefined) {
+    return;
+  }
+  const refusal = servedFolderRefusal({
+    servedRoot: descriptor.workspaceRoot,
+    projectRoot: projectDiskRoot(await (options.readConfig ?? getProjectFileSystemConfig)(projectId)),
+  });
+  if (refusal !== undefined) {
+    throw new AgentHostPlacementError('ORIGIN_SERVES_ANOTHER_FOLDER', 1, refusal);
+  }
 };
 
 /**

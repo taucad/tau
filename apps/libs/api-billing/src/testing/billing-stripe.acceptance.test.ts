@@ -141,32 +141,68 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
   }, 60_000);
 
   afterAll(async () => {
-    if (webhookEndpointId !== undefined) {
-      execFileSync('stripe', ['webhook_endpoints', 'delete', webhookEndpointId, '--confirm'], {
-        stdio: ['ignore', 'ignore', 'pipe'],
-      });
-    }
-    tunnel?.kill('SIGTERM');
-    if (webhookServer !== undefined) {
-      const server = webhookServer;
-      await new Promise<void>((resolve) => {
-        server.close(() => {
-          resolve();
-        });
+    /* Every step runs even when an earlier one fails, and every failure fails the hook by name.
+     * The subscription goes first: left active, it renews monthly in the sandbox staging shares. */
+    const failures: Error[] = [];
+    const step = async (name: string, run: () => unknown): Promise<void> => {
+      try {
+        await run();
+      } catch (error) {
+        failures.push(new Error(`${name} failed`, { cause: error }));
+      }
+    };
+    const pendingSubscriptionId = subscriptionId;
+    if (pendingSubscriptionId !== undefined) {
+      await step(`cancel subscription ${pendingSubscriptionId}`, async () => {
+        await createStripe.subscriptions.cancel(pendingSubscriptionId);
+        subscriptionId = undefined;
       });
     }
     await Promise.all(
-      checkoutIds.map(async (sessionId) => {
-        await expireStripeCheckoutSession(createStripe, {
-          sessionId,
-          idempotencyKey: `tau-acceptance-expire-${sessionId}`,
-        }).catch(() => undefined);
-      }),
+      checkoutIds.map(async (sessionId) =>
+        step(`expire Checkout session ${sessionId}`, async () =>
+          expireStripeCheckoutSession(createStripe, {
+            sessionId,
+            idempotencyKey: `tau-acceptance-expire-${sessionId}`,
+          }),
+        ),
+      ),
     );
-    if (subscriptionId !== undefined) {
-      await createStripe.subscriptions.cancel(subscriptionId).catch(() => undefined);
+    const endpointId = webhookEndpointId;
+    if (endpointId !== undefined) {
+      await step(`delete webhook endpoint ${endpointId}`, () => {
+        execFileSync('stripe', ['webhook_endpoints', 'delete', endpointId, '--confirm'], {
+          stdio: ['ignore', 'ignore', 'pipe'],
+          timeout: 15_000,
+        });
+      });
+    }
+    await step('stop ngrok tunnel', () => {
+      tunnel?.kill('SIGTERM');
+    });
+    const server = webhookServer;
+    if (server?.listening === true) {
+      await step('close webhook server', async () => {
+        await new Promise<void>((resolve, reject) => {
+          server.close((error) => {
+            if (error === undefined) {
+              resolve();
+            } else {
+              reject(error);
+            }
+          });
+          // Keep-alive sockets would otherwise hold close() open until the hook times out.
+          server.closeAllConnections();
+        });
+      });
     }
     // The customer stays: deleting it erases the environment stamp the other scans read.
+    if (failures.length > 0) {
+      throw new AggregateError(
+        failures,
+        `Stripe acceptance teardown failed: ${failures.map((failure) => failure.message).join('; ')}`,
+      );
+    }
   }, 60_000);
 
   it('qualifies restricted roles, tax, Checkout, saved-card settlement, signed forwarding, refund and portal paths', async () => {
@@ -342,6 +378,10 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
       request: { customer: customer.id, return_url: 'http://localhost:3000/settings' },
     });
     expect(portal.kind).toBe('portal');
+    // Nothing after the portal needs the subscription; cancel it now rather than leave it to teardown.
+    const cancelled = await createStripe.subscriptions.cancel(subscription.id);
+    subscriptionId = undefined;
+    expect(cancelled.status).toBe('canceled');
 
     await expect(readStripe.customers.create({ metadata: { tau_account_id: suffix } })).rejects.toBeDefined();
     const chargeId = paid.latestCharge?.id;

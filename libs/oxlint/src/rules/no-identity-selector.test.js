@@ -19,6 +19,10 @@ describe('no-identity-selector', () => {
         { name: 'not a selector hook', code: 'items.map((item) => item);' },
         { name: 'returns another name', code: 'useSelector(actor, (snapshot) => other);' },
         { name: 'destructured parameter', code: 'useSelector(actor, ({ context }) => context);' },
+        {
+          name: 'identity with an inline equality function',
+          code: 'useSelector(actor, (s) => s, (a, b) => a.context === b.context);',
+        },
       ],
       invalid: [
         {
@@ -34,6 +38,16 @@ describe('no-identity-selector', () => {
         {
           name: 'function identity on a member hook',
           code: 'store.useSelector(function (state) { return state; });',
+          errors: [{ messageId: 'identitySelector', data: { hook: 'useSelector' } }],
+        },
+        {
+          name: 'identity through a type assertion',
+          code: 'useSelector(actor, (s) => s as Snapshot);',
+          errors: [{ messageId: 'identitySelector', data: { hook: 'useSelector' } }],
+        },
+        {
+          name: 'identity through a non-null assertion in a block',
+          code: 'useSelector(actor, (s) => { return s!; });',
           errors: [{ messageId: 'identitySelector', data: { hook: 'useSelector' } }],
         },
       ],

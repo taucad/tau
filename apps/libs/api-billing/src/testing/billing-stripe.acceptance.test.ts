@@ -43,6 +43,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
   let webhookSecret: string;
   let forwardedEvent: Promise<ForwardedEvent>;
   let resolveForwardedEvent: ((event: ForwardedEvent) => void) | undefined;
+  let customerId: string | undefined;
   let subscriptionId: string | undefined;
   const checkoutIds: string[] = [];
 
@@ -142,7 +143,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
 
   afterAll(async () => {
     /* Every step runs even when an earlier one fails, and every failure fails the hook by name.
-     * The subscription goes first: left active, it renews monthly in the sandbox staging shares. */
+     * Subscriptions go first: left active, one renews monthly in the sandbox staging shares. */
     const failures: Error[] = [];
     const step = async (name: string, run: () => unknown): Promise<void> => {
       try {
@@ -151,12 +152,32 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
         failures.push(new Error(`${name} failed`, { cause: error }));
       }
     };
-    const pendingSubscriptionId = subscriptionId;
-    if (pendingSubscriptionId !== undefined) {
-      await step(`cancel subscription ${pendingSubscriptionId}`, async () => {
-        await createStripe.subscriptions.cancel(pendingSubscriptionId);
-        subscriptionId = undefined;
+    const attempted = new Set<string>();
+    const cancelSubscription = async (id: string): Promise<void> => {
+      attempted.add(id);
+      await step(`cancel subscription ${id}`, async () => createStripe.subscriptions.cancel(id));
+    };
+    /* Stripe is the source of truth: a create whose response was lost never recorded its id,
+     * so cancel every subscription of this run's Customer that can still bill. */
+    const sweptCustomerId = customerId;
+    if (sweptCustomerId !== undefined) {
+      const live: string[] = [];
+      await step(`list subscriptions of customer ${sweptCustomerId}`, async () => {
+        for await (const subscription of createStripe.subscriptions.list({
+          customer: sweptCustomerId,
+          status: 'all',
+          limit: 100,
+        })) {
+          if (subscription.status !== 'canceled' && subscription.status !== 'incomplete_expired') {
+            live.push(subscription.id);
+          }
+        }
       });
+      await Promise.all(live.map(async (id) => cancelSubscription(id)));
+    }
+    // The recorded id still matters when the list itself fails.
+    if (subscriptionId !== undefined && !attempted.has(subscriptionId)) {
+      await cancelSubscription(subscriptionId);
     }
     await Promise.all(
       checkoutIds.map(async (sessionId) =>
@@ -218,6 +239,7 @@ describe.skipIf(!enabled)('billing Stripe test-mode acceptance', () => {
        * customer's charge and refunds. The stamp is what tells them the cash is not theirs. */
       metadata: { tau_account_id: suffix, tau_environment: 'acceptance' },
     });
+    customerId = customer.id;
     const paymentMethod = await createStripe.paymentMethods.attach('pm_card_visa', { customer: customer.id });
     await createStripe.customers.update(customer.id, {
       invoice_settings: { default_payment_method: paymentMethod.id },

@@ -3,7 +3,11 @@
  *
  * Runs the qualification harness (`harness/qualify-arm.mts`) on the CI models in fresh processes and asserts
  * what is deterministic on any machine:
- * - reuse off renders the pinned GLB bytes on every matrix step (the byte-parity reference);
+ * - reuse off renders the pinned output on every matrix step: the pinned GLB bytes on the platform they were captured
+ *   on (`referencePlatform`), and the pinned shape everywhere else, meaning topology exactly and geometry within
+ *   `shapeTolerance`. A model's transcendental `Math` calls may differ in the last bits across CPU architectures
+ *   (ECMA-262 § 21.3.2; Tau Brain `research/cad-kernel-cross-platform-determinism.md`), so bytes are not portable,
+ *   while topology and geometry are;
  * - reuse on renders the same bytes as reuse off on every step, after a back-to-back scrub, in the agent's
  *   fresh lifecycle and across ten randomized cache histories (memory and durable stores);
  * - the multi-thread WASM build renders the same bytes as the single-thread build;
@@ -19,6 +23,8 @@ import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { GlbShape, ShapeTolerance } from '#compute-baseline/harness/glb-shape.mts';
+import { shapeDepartures } from '#compute-baseline/harness/glb-shape.mts';
 import type { QualifyCounts, QualifyOptions, QualifyReport } from '#compute-baseline/qualification-runner.js';
 import { qualifyScratch, runQualifyArm } from '#compute-baseline/qualification-runner.js';
 
@@ -34,10 +40,12 @@ type ModelPins = {
       readonly token: string;
       readonly sha256: string;
       readonly triangles: number;
+      readonly shape: GlbShape;
     }>;
     readonly scrub: ReadonlyArray<{
       readonly phase: string;
       readonly sha256: string;
+      readonly shape: GlbShape;
     }>;
   };
   readonly counts: Readonly<Record<string, ScenarioCounts>>;
@@ -45,6 +53,9 @@ type ModelPins = {
 
 type Pins = {
   readonly campaign: string;
+  /** `<platform>-<arch>` the pinned bytes were captured on. */
+  readonly referencePlatform: string;
+  readonly shapeTolerance: ShapeTolerance;
   readonly models: Readonly<Record<string, ModelPins>>;
 };
 
@@ -73,6 +84,33 @@ const runAll = async (options: readonly QualifyOptions[], workspace: string): Pr
 };
 
 const hashes = (report: QualifyReport): Array<string | undefined> => report.steps.map((step) => step.output?.sha256);
+
+/** Whether this host is the one the pinned bytes were captured on. */
+const onReferencePlatform = `${process.platform}-${process.arch}` === pins.referencePlatform;
+
+/**
+ * Check a reuse-off run against its pins. Every host checks each step's shape: topology exactly, geometry within
+ * `shapeTolerance`. The reference platform also checks the bytes exactly, which is how a parser or pin drift in the
+ * shape shows up before any other host runs. Byte parity within one host (reuse on against reuse off) is asserted
+ * separately, on every host.
+ */
+const expectPinnedOutput = (
+  report: QualifyReport,
+  pinned: ReadonlyArray<{ readonly sha256: string; readonly shape: GlbShape }>,
+): void => {
+  if (onReferencePlatform) {
+    expect(hashes(report)).toEqual(pinned.map((step) => step.sha256));
+  }
+  expect(report.steps).toHaveLength(pinned.length);
+  const departures = report.steps.flatMap((step, index) =>
+    step.output?.shape
+      ? shapeDepartures(step.output.shape, pinned[index]!.shape, pins.shapeTolerance).map(
+          (departure) => `step ${index} (${step.token}): ${departure}`,
+        )
+      : [`step ${index} (${step.token}): no rendered shape`],
+  );
+  expect(departures).toEqual([]);
+};
 const counts = (report: QualifyReport): QualifyCounts[] => report.steps.map((step) => step.counts);
 
 describe.each(ciModels)('compute reuse qualification: %s', (model) => {
@@ -134,8 +172,8 @@ describe.each(ciModels)('compute reuse qualification: %s', (model) => {
     return map;
   };
 
-  it('should render the pinned reuse-off bytes on every matrix step', () => {
-    expect(hashes(reports['matrix.off']!)).toEqual(modelPins.off.matrix.map((step) => step.sha256));
+  it('should render the pinned reuse-off output on every matrix step', () => {
+    expectPinnedOutput(reports['matrix.off']!, modelPins.off.matrix);
   });
 
   it('should render a comment-only edit as the base bytes and a literal edit as different bytes', () => {
@@ -162,8 +200,8 @@ describe.each(ciModels)('compute reuse qualification: %s', (model) => {
     }
   });
 
-  it('should end a back-to-back scrub and its revisit on the reuse-off bytes', () => {
-    expect(hashes(reports['scrub.off']!)).toEqual(modelPins.off.scrub.map((step) => step.sha256));
+  it('should end a back-to-back scrub and its revisit on the pinned reuse-off output', () => {
+    expectPinnedOutput(reports['scrub.off']!, modelPins.off.scrub);
     expect(hashes(reports['scrub.memory']!)).toEqual(hashes(reports['scrub.off']!));
   });
 
@@ -252,8 +290,8 @@ describe('compute reuse qualification: spur-gearbox matrix parity', () => {
     }
   });
 
-  it('should render the pinned reuse-off bytes on every matrix step', () => {
-    expect(hashes(off)).toEqual(pins.models[model]!.off.matrix.map((step) => step.sha256));
+  it('should render the pinned reuse-off output on every matrix step', () => {
+    expectPinnedOutput(off, pins.models[model]!.off.matrix);
   });
 
   it('should render every matrix step with reuse on byte-equal to reuse off', () => {

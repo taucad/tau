@@ -300,6 +300,15 @@ describe('Vitest Browser test-runner ownership', () => {
     }
   });
 
+  it('keeps substring locator matching in every Playwright provider config', () => {
+    // Vitest 5 made Browser Mode locators exact by default. Every provider config opts out until each project adopts
+    // strict matching on its own; configs that merge a provider config inherit the setting.
+    const configs = vitestPlaywrightConfigs();
+    expect(configs.length).toBeGreaterThan(0);
+    const missing = configs.filter(([, source]) => !/\n\s*locators: \{ exact: false \},\n/u.test(source));
+    expect(missing.map(([path]) => path)).toEqual([]);
+  });
+
   it('locks the Vitest family to one patched release', () => {
     const catalog = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
     const lockfile = readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8');

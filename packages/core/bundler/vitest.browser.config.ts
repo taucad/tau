@@ -9,6 +9,7 @@ export default defineConfig({
     retry: testRetry(),
     include: ['src/**/*.browser.test.ts'],
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),

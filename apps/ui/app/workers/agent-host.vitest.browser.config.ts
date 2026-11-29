@@ -114,6 +114,7 @@ export default defineConfig({
     ],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       // `--enable-unsafe-webgpu` is what `apps/ui-e2e` launches with; the

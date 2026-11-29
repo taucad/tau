@@ -35,6 +35,7 @@ export default defineConfig({
     ],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: '../../out/tscircuit-closeout/browser-failures',

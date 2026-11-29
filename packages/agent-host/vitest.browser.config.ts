@@ -10,6 +10,7 @@ export default defineConfig({
     include: ['src/**/*.browser.test.ts', 'src/harness/session.output-limit.test.ts'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),

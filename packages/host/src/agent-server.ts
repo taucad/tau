@@ -145,6 +145,9 @@ const refuseUpgrade = (socket: Duplex, status: string): void => {
   socket.destroy();
 };
 
+/** A `Host` header as a loopback name and an optional port; a browser lower-cases neither for us. */
+const loopbackHostHeader = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::(?<port>\d{1,5}))?$/iu;
+
 const constantTimeEquals = (supplied: string, expected: string): boolean => {
   const suppliedBytes = Buffer.from(supplied);
   const expectedBytes = Buffer.from(expected);
@@ -321,6 +324,27 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     return [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`];
   };
 
+  /**
+   * Whether a request was addressed to this server by one of its own names: a loopback name and, on a loopback
+   * interface, the bound port. A page whose own name was rebound to loopback (DNS rebinding) is same-origin to
+   * its browser, so it sends the session cookie and no `Origin`; its `Host` is still its own name, and this is
+   * the one place that sees it. Asked first on every request and every upgrade, so no route, the shell that hands
+   * out the cookie included, answers such a page. On another interface (`TAU_HOST_AGENT_BIND`, a container whose
+   * port is published under another number) the port a client dials is not this server's to know: the name is
+   * still held to loopback.
+   * @param request - The request whose `Host` is checked.
+   * @returns `true` when the request may be routed.
+   */
+  const isOwnHost = (request: IncomingMessage): boolean => {
+    const bound = httpServer.address();
+    const match = loopbackHostHeader.exec(request.headers.host ?? '');
+    if (bound === null || typeof bound === 'string' || match === null) {
+      return false;
+    }
+    const loopbackBound = bound.address === '::1' || bound.address.startsWith('127.');
+    return !loopbackBound || Number(match.groups?.['port'] ?? 80) === bound.port;
+  };
+
   /* Listed cross-origin pages (rung 5, behind Local Network Access): exact strings, as `isOriginAllowed` matches. */
   const crossOrigins = new Set(options.allowedOrigins ?? []);
 
@@ -471,6 +495,10 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     socket: Duplex,
     head: Parameters<WebSocketServer['handleUpgrade']>[2],
   ): void => {
+    if (!isOwnHost(request)) {
+      refuseUpgrade(socket, '421 Misdirected Request');
+      return;
+    }
     const url = new URL(request.url ?? '/', 'http://localhost');
     const route = routeOfPath(url.pathname, pathPrefix);
     if (route === 'files') {
@@ -696,6 +724,11 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
   };
 
   const onRequest = (request: IncomingMessage, response: ServerResponse): void => {
+    if (!isOwnHost(request)) {
+      /* No header and no body: nothing of this server is told to a name that is not its own. */
+      response.writeHead(421).end();
+      return;
+    }
     /* Ahead of the static UI: the SPA fallback answers every extension-less path
      * with the shell, which would turn discovery into an HTML parse error, and
      * an MCP POST into a 200 nobody can parse. */

@@ -13,6 +13,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -470,6 +471,91 @@ describe('the workspace endpoint', () => {
     const descriptor = (await response.json()) as Record<string, unknown>;
 
     expect(Object.keys(descriptor).toSorted()).toEqual(['agent', 'label', 'v', 'workspaceRoot']);
+  });
+});
+
+/** One `GET` whose `Host` header is not the address dialled, as a page whose name was rebound to loopback sends. */
+const getAs = async (
+  origin: URL,
+  path: string,
+  host: string,
+): Promise<{ readonly status: number; readonly cookies: readonly string[]; readonly body: string }> =>
+  new Promise((resolve, reject) => {
+    httpRequest(
+      new URL(path, origin),
+      {
+        setHost: false,
+        headers: {
+          connection: 'close',
+          cookie: `${hostSessionCookieName}=${token}`,
+          host,
+        },
+      },
+      (response) => {
+        const chunks: Array<Uint8Array<ArrayBuffer>> = [];
+        response.on('data', (chunk: Uint8Array<ArrayBuffer>) => chunks.push(chunk));
+        response.on('end', () => {
+          resolve({
+            status: response.statusCode ?? 0,
+            cookies: response.headers['set-cookie'] ?? [],
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    )
+      .on('error', reject)
+      .end();
+  });
+
+describe('the Host header', () => {
+  it.each(['127.0.0.1', 'localhost', '[::1]', 'LOCALHOST'])(
+    'should answer a request addressed to %s on its own port',
+    async (name) => {
+      const served = await serve();
+      const host = `${name}:${served.origin.port}`;
+
+      await expect(getAs(served.origin, '/', host)).resolves.toMatchObject({ status: 200 });
+      await expect(getAs(served.origin, hostWorkspacePath, host)).resolves.toMatchObject({ status: 200 });
+    },
+  );
+
+  it.each([
+    ['a rebound name', (port: string) => `evil.example:${port}`],
+    ['a loopback name on another port', () => 'localhost:1'],
+    ['a loopback name with no port', () => '127.0.0.1'],
+    ['a name that only starts as loopback', (port: string) => `127.0.0.1.evil.example:${port}`],
+  ])('should refuse %s on every route, with no cookie and no body', async (_case, hostOf) => {
+    const served = await serve();
+    const host = hostOf(served.origin.port);
+
+    for (const path of ['/', '/w/space/project', hostWorkspacePath, '/.well-known/tau-host']) {
+      // oxlint-disable-next-line no-await-in-loop -- one request at a time keeps the refusals attributable.
+      await expect(getAs(served.origin, path, host)).resolves.toStrictEqual({ status: 421, cookies: [], body: '' });
+    }
+  });
+
+  it('should refuse an upgrade under a rebound name, on the files and the agent route', async () => {
+    const served = await serve();
+    const headers = { ...pageHeaders(served.origin), host: `evil.example:${served.origin.port}` };
+
+    await expect(opened(dial(served.origin, headers))).rejects.toThrow(/421/u);
+    await expect(opened(dial(served.origin, headers, '/agent'))).rejects.toThrow(/421/u);
+    expect(served.counts.opened).toBe(0);
+  });
+
+  it('should keep the name check and drop the port check on an interface that is not loopback', async () => {
+    const server = startAgentServer({ launcher: stubLauncher(), token, workspaceRoot: '/tmp/tau', host: '0.0.0.0' });
+    await server.ready;
+    cleanups.push(async () => {
+      await server.close();
+    });
+    const origin = server.url();
+
+    /* A published container port: the client dials a port the daemon never bound. */
+    await expect(getAs(origin, '/.well-known/tau-host', '127.0.0.1:1')).resolves.toMatchObject({ status: 200 });
+    await expect(getAs(origin, '/.well-known/tau-host', `evil.example:${origin.port}`)).resolves.toMatchObject({
+      status: 421,
+    });
   });
 });
 

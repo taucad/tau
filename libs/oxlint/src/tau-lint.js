@@ -37,6 +37,7 @@ import { noImplInIndexRule } from './rules/no-impl-in-index.js';
 import { noTestBridgeRedeclarationRule } from './rules/no-test-bridge-redeclaration.js';
 import { pluginCapabilityFilenameRule } from './rules/plugin-capability-filename.js';
 import { noAuthoredPointerCursorRule } from './rules/no-authored-pointer-cursor.js';
+import { noIdentitySelectorRule } from './rules/no-identity-selector.js';
 import { noInlineActorSelectorRule } from './rules/no-inline-actor-selector.js';
 import { noEngineeringVocabularyInCopyRule } from './rules/no-engineering-vocabulary-in-copy.js';
 import { noSaveRevisionInCopyRule } from './rules/no-save-revision-in-copy.js';
@@ -64,7 +65,7 @@ import { noPinnedTestOrderRule } from './rules/no-pinned-test-order.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.37.0',
+    version: '1.38.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -97,6 +98,7 @@ const plugin = {
     'no-test-bridge-redeclaration': noTestBridgeRedeclarationRule,
     'plugin-capability-filename': pluginCapabilityFilenameRule,
     'no-authored-pointer-cursor': noAuthoredPointerCursorRule,
+    'no-identity-selector': noIdentitySelectorRule,
     'no-inline-actor-selector': noInlineActorSelectorRule,
     'no-engineering-vocabulary-in-copy': noEngineeringVocabularyInCopyRule,
     'no-save-revision-in-copy': noSaveRevisionInCopyRule,

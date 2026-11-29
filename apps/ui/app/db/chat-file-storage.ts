@@ -87,7 +87,7 @@ const recordDecoder = new TextDecoder();
 /** Whether a host refused a call it does not serve, rather than failing one it does. */
 const isUnsupported = (error: unknown): boolean =>
   error instanceof Error &&
-  ((error as { code?: unknown }).code === 'ENOTSUP' || error.message.includes('Unknown method'));
+  ((error as { code?: unknown }).code === 'ENOTSUP' || error.message.includes('Unknown method: readChildren'));
 
 /** The directories a chat holds: other devices' segments, and attachments. Every other entry is a file. */
 const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']);
@@ -351,8 +351,9 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     };
 
     /*
-     * A host that predates `readChildren` refuses it (`Unknown method`, or `ENOTSUP` from a client that knows), and
-     * keeps refusing it: asked once, it is not asked again through this client.
+     * A host that predates `readChildren` refuses it (`Unknown method: readChildren`, or `ENOTSUP` from a client that
+     * knows), and keeps refusing it: asked once, it is not asked again through this client. Another method a relaying
+     * host lacks is a failure like any other.
      */
     let batchedRefused = false;
 

@@ -25,9 +25,10 @@ const createStoreWithFiles = (
     /**
      * Whether the client serves `readChildren`: `'served'` answers it as the host derives it, `'fails'` refuses every
      * call with `EIO`, and `'unknown'` is a host that predates the call, which answers each one `Unknown method` (the
-     * connection's proxy offers every name). A client without it is a peer whose client predates the call.
+     * connection's proxy offers every name), and `'relayed-unknown'` a host whose own relay lacks another method. A client
+     * without it is a peer whose client predates the call.
      */
-    readChildren?: 'served' | 'fails' | 'unknown';
+    readChildren?: 'served' | 'fails' | 'unknown' | 'relayed-unknown';
   }> = {},
 ) => {
   const mutex = new KeyedMutex<string>();
@@ -93,6 +94,9 @@ const createStoreWithFiles = (
       }
       if (options.readChildren === 'unknown') {
         throw new Error('Unknown method: readChildren');
+      }
+      if (options.readChildren === 'relayed-unknown') {
+        throw new Error('Unknown method: readdir');
       }
       const provided = await provider();
       if (!(await provided.exists(rooted(path)))) {
@@ -359,8 +363,8 @@ describe('chat file store — one bridge call per project', () => {
     expect(first).toEqual(await listings(perFileStore(files), projectId));
   });
 
-  it('should ask again after a call that failed for another reason', async () => {
-    const files = createStoreWithFiles({ readChildren: 'fails' });
+  it.each(['fails', 'relayed-unknown'] as const)('should ask again after a call that %s', async (readChildren) => {
+    const files = createStoreWithFiles({ readChildren });
     await seed(files, projectId, 'readable-only');
     const store = files.reopen(async () => [projectId]);
 

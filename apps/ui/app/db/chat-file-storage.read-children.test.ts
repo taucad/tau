@@ -319,4 +319,24 @@ describe('chat file store — one bridge call per project', () => {
     expect(listed?.activeExecution).toEqual({ kind: 'tau', model: 'model_test' });
     expect(files.calls).toEqual([]);
   });
+
+  it.each([
+    ['holds only a log', 'events.jsonl'],
+    ['holds neither a record nor a log', 'attachments/a.png'],
+  ])('should forget a legacy host once the listing shows its directory %s', async (_state, kept) => {
+    const files = createStoreWithFiles({ readChildren: 'served' });
+    await files.write(
+      chatFile(projectId, 'chat_pinned', 'chat.json'),
+      recordText('chat_pinned', projectId, { activeExecution: { kind: 'tau', model: 'model_test', hostId: 'origin' } }),
+    );
+    await files.write(chatFile(projectId, 'chat_pinned', kept), 'kept');
+    const store = files.reopen(async () => [projectId]);
+    await store.getChatsForResource(projectId);
+
+    await files.client.unlink(chatFile(projectId, 'chat_pinned', 'chat.json'));
+    await store.getChatsForResource(projectId);
+
+    /* The record is gone, so no host is answered from what the first listing read. */
+    await expect(store.adoptLegacyChatPlacement?.('chat_pinned', projectId, async () => true)).resolves.toBeUndefined();
+  });
 });

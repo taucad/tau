@@ -46,7 +46,7 @@ on:
         type: string
         required: true
       test:
-        description: Vitest full name (describe titles and test title, joined by spaces)
+        description: Vitest test name (describe titles and test title, joined by ' > ')
         type: string
         required: true
       modes:

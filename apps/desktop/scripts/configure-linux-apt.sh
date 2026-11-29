@@ -15,9 +15,12 @@ case "$channel" in
   staging) origin=https://downloads.taucad.dev/apt; suite=staging; label=TauStaging; suffix=-staging ;;
   *) echo 'Channel must be production or staging.' >&2; exit 1 ;;
 esac
-source_path=/etc/apt/sources.list.d/tau-$channel.sources
-key_path=/etc/apt/keyrings/tau-$channel.gpg
-auto_path=/etc/apt/apt.conf.d/52tau-$channel-unattended
+# Named after the channel's package: tau.sources for production (tau), tau-staging.sources for staging.
+# A source file published for the channel uses the same name and marker, so this script can manage or remove it.
+name=tau$suffix
+source_path=/etc/apt/sources.list.d/$name.sources
+key_path=/etc/apt/keyrings/$name.gpg
+auto_path=/etc/apt/apt.conf.d/52$name-unattended
 marker='# Managed by Tau APT enrollment v1'
 require_owned() {
   if [ -e "$1" ] || [ -L "$1" ]; then

@@ -34,16 +34,16 @@ const webGlRendererIdentity = (context: RendererIdentityContext): GpuAdapterIden
 };
 
 /**
- * Whether the node renderer rasterizes on the CPU: a WebGPU device on a software adapter (the browser's fallback
- * adapter, SwiftShader, llvmpipe), or a WebGL 2 context that names one (Chromium's SwiftShader WebGL, Mesa llvmpipe).
- * Three requests the WebGPU adapter itself and keeps only the device, whose `adapterInfo` describes it; its WebGL 2
- * backend keeps the context, whose debug renderer info names the rasterizer.
+ * The rasterizer the node renderer names: software for a WebGPU device on a software adapter (the browser's fallback
+ * adapter, SwiftShader, llvmpipe) or a WebGL 2 context that names one (Chromium's SwiftShader WebGL, Mesa llvmpipe),
+ * else hardware. Three requests the WebGPU adapter itself and keeps only the device, whose `adapterInfo` describes it;
+ * its WebGL 2 backend keeps the context, whose debug renderer info names the rasterizer.
  *
  * @param renderer - The initialized node renderer.
- * @returns True on a software rasterizer; false on hardware or when nothing is reported.
+ * @returns `software` or `hardware`, or `undefined` when the renderer reports nothing.
  * @internal
  */
-export const rendererUsesSoftwareRasterizer = (renderer: unknown): boolean => {
+export const rendererRasterizer = (renderer: unknown): 'hardware' | 'software' | undefined => {
   // Three owns `backend.device` and `backend.gl`; the published Backend declaration omits both. R3F types its `gl` as a
   // WebGL renderer whatever it created, so any renderer is accepted and only a WebGPU renderer's backend is read.
   const backend = (
@@ -55,5 +55,18 @@ export const rendererUsesSoftwareRasterizer = (renderer: unknown): boolean => {
       })
     | undefined;
   const info = backend?.device?.adapterInfo ?? (backend?.gl ? webGlRendererIdentity(backend.gl) : undefined);
-  return info !== undefined && isSoftwareGpuAdapter({ info });
+  if (info === undefined) {
+    return undefined;
+  }
+  return isSoftwareGpuAdapter({ info }) ? 'software' : 'hardware';
 };
+
+/**
+ * Whether the node renderer rasterizes on the CPU, as {@link rendererRasterizer} names it.
+ *
+ * @param renderer - The initialized node renderer.
+ * @returns True on a software rasterizer; false on hardware or when nothing is reported.
+ * @internal
+ */
+export const rendererUsesSoftwareRasterizer = (renderer: unknown): boolean =>
+  rendererRasterizer(renderer) === 'software';

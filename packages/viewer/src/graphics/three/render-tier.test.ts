@@ -59,8 +59,11 @@ describe('resolveRenderTier', () => {
     });
   });
 
-  it('should keep the classic WebGL composer whole', () => {
-    expect(resolveRenderTier({ coordinateSystem: WebGLCoordinateSystem })).toEqual(hardwareRenderTier('webgl'));
+  it('should keep the classic WebGL composer whole, and say the renderer named no rasterizer', () => {
+    expect(resolveRenderTier({ coordinateSystem: WebGLCoordinateSystem })).toEqual({
+      ...hardwareRenderTier('webgl'),
+      rasterizerReported: false,
+    });
   });
 
   it('should keep every composition feature for a software rasterizer outside the node composition', () => {

@@ -11,6 +11,7 @@ import {
   resetViewerEvents,
   viewerContextLost,
   viewerFirstFrame,
+  viewerGeometryDownloaded,
   viewerLongFrameBurst,
   viewerRendererCreated,
   viewerUploadStarted,
@@ -38,7 +39,7 @@ describe('viewer events (FR-17)', () => {
   it('should report a context loss and its restore on the next renderer, once', () => {
     const seen = listen();
     viewerRendererCreated(webgpu);
-    viewerContextLost('webgpu');
+    viewerContextLost();
     viewerRendererCreated(webgl);
     viewerRendererCreated(webgl);
     expect(seen).toEqual([
@@ -48,12 +49,37 @@ describe('viewer events (FR-17)', () => {
     ]);
   });
 
-  it('should report the first renderer once per page, with its backend and rasterizer, for a session count', () => {
-    viewerRendererCreated(webgpu);
+  it('should label a lost WebGL 2 context with the renderer tier, though the node renderer reports it as a device loss', () => {
     const seen = listen();
     viewerRendererCreated({ backend: 'webgl', rasterizer: 'software' });
-    viewerRendererCreated(webgl);
-    expect(seen).toEqual([{ event: 'renderer-created', backend: 'webgl', rasterizer: 'software' }]);
+    viewerContextLost();
+    expect(seen).toContainEqual({ event: 'context-lost', backend: 'webgl', rasterizer: 'software' });
+  });
+
+  it('should send nothing for a loss before a renderer exists', () => {
+    const seen = listen();
+    viewerContextLost();
+    expect(seen).toEqual([]);
+  });
+
+  it('should give each subscriber the page first renderer exactly once, even one that subscribes after it', () => {
+    const early = listen();
+    viewerRendererCreated({ backend: 'webgl', rasterizer: 'software' });
+    const late = listen();
+    viewerRendererCreated(webgpu);
+    const created = { event: 'renderer-created', backend: 'webgl', rasterizer: 'software' };
+    expect(early).toEqual([created]);
+    expect(late).toEqual([created]);
+  });
+
+  it('should report an adapter that names no rasterizer as unknown, not hardware', () => {
+    const seen = listen();
+    viewerRendererCreated({ backend: 'webgl', rasterizer: 'hardware', rasterizerReported: false });
+    viewerGeometryDownloaded('glb');
+    expect(seen).toEqual([
+      { event: 'renderer-created', backend: 'webgl', rasterizer: 'unknown' },
+      { event: 'download', backend: 'webgl', rasterizer: 'unknown', format: 'glb' },
+    ]);
   });
 
   it('should label the first frame with the renderer the page created, not the caller', () => {
@@ -103,8 +129,9 @@ describe('viewer events (FR-17)', () => {
 
   it('should sum long-frame batches into one event per window, never one per batch', () => {
     vi.useFakeTimers();
-    viewerRendererCreated(webgl);
     const seen = listen();
+    viewerRendererCreated(webgl);
+    seen.length = 0;
     for (let batch = 0; batch < 200; batch++) {
       viewerLongFrameBurst(60);
     }
@@ -144,7 +171,7 @@ describe('viewer events (FR-17)', () => {
     viewerLongFrameBurst(60);
     const seen = listen();
     vi.advanceTimersByTime(longFrameWindow);
-    expect(seen).toEqual([]);
+    expect(seen.filter(({ event }) => event === 'long-frame-burst')).toEqual([]);
   });
 
   it('should contain a handler that throws', () => {
@@ -155,9 +182,10 @@ describe('viewer events (FR-17)', () => {
     );
     const seen = listen();
     expect(() => {
-      viewerContextLost('webgl');
+      viewerRendererCreated(webgl);
+      viewerContextLost();
     }).not.toThrow();
-    expect(seen).toHaveLength(1);
+    expect(seen).toHaveLength(2);
   });
 
   it('should mark the start of a GPU upload on the current backend, and nothing before a renderer exists', () => {

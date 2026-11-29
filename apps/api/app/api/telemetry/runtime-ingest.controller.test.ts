@@ -751,6 +751,17 @@ describe('POST /v1/telemetry/ingest (T10)', () => {
           },
           {
             name: RuntimeEntryName.VIEWER,
+            duration: 0,
+            detail: {
+              event: 'renderer-created',
+              backend: 'webgl',
+              rasterizer: 'unknown',
+              route: 'browser',
+              release: '0123abc',
+            },
+          },
+          {
+            name: RuntimeEntryName.VIEWER,
             duration: 120,
             detail: {
               event: 'first-frame',
@@ -799,7 +810,7 @@ describe('POST /v1/telemetry/ingest (T10)', () => {
       },
       { user: 'user-1' },
     );
-    expect(response.json()).toMatchObject({ recorded: 14, rejected: 0 });
+    expect(response.json()).toMatchObject({ recorded: 15, rejected: 0 });
     const names = new Set(harness.runtimeMetrics.count.mock.calls.map(([name]) => name));
     const histograms = new Set(harness.runtimeMetrics.record.mock.calls.map(([name]) => name));
     for (const name of [
@@ -847,6 +858,12 @@ describe('POST /v1/telemetry/ingest (T10)', () => {
     }
     /* G2: the rasterizer rides every viewer event it is known for, and is absent from one sent without it. */
     expect(counted(harness, 'runtimeViewerEvents').map(({ attributes }) => attributes)).toEqual([
+      {
+        'tau.runtime.viewer_event': 'renderer-created',
+        'tau.runtime.backend': 'webgl',
+        'tau.runtime.rasterizer': 'unknown',
+        'tau.runtime.route': 'browser',
+      },
       {
         'tau.runtime.viewer_event': 'first-frame',
         'tau.runtime.backend': 'webgl',

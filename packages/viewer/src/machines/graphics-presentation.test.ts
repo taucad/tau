@@ -204,6 +204,7 @@ describe('graphics GLTF presentation projection', () => {
 
       /* FR-17: one closed first-frame event per presented model; a failed one is not a frame. */
       expect(viewerEvents).toEqual([
+        { event: 'renderer-created', backend: 'webgl', rasterizer: 'hardware' },
         { event: 'first-frame', backend: 'webgl', rasterizer: 'hardware', duration: 40, triangles: 900 },
       ]);
 
@@ -214,7 +215,7 @@ describe('graphics GLTF presentation projection', () => {
           name: 'renderer.presentation',
           duration: 40,
           origin: { label: 'renderer' },
-          detail: { revision: 7, outcome: 'presented', parse: 3, receiptToFirstFrame: 40 },
+          detail: { revision: 7, outcome: 'presented', backend: 'webgl', parse: 3, receiptToFirstFrame: 40 },
         },
         { name: 'renderer.presentation', detail: { revision: 8, outcome: 'failed' } },
       ]);

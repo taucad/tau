@@ -14,8 +14,11 @@ import { Topic } from '@taucad/events';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import type { RenderTier } from '#graphics/three/render-tier.js';
 
-/** The renderer an event is about: its graphics API and its rasterizer. */
-type ViewerRenderer = Pick<RenderTier, 'backend' | 'rasterizer'>;
+/**
+ * What an event says about its renderer: the graphics API, and the rasterizer the adapter named, or `unknown` when it
+ * named none (the tier then runs the hardware features).
+ */
+type ViewerRenderer = Readonly<{ backend: ResolvedGraphicsBackend; rasterizer: RenderTier['rasterizer'] | 'unknown' }>;
 
 /**
  * One viewer event, as a host receives it.
@@ -25,8 +28,9 @@ type ViewerRenderer = Pick<RenderTier, 'backend' | 'rasterizer'>;
 export type ViewerTelemetryEvent = Readonly<{
   /**
    * `upload-start` marks the moment the viewer starts preparing received geometry for the GPU. It is a local
-   * phase marker for a host's crash record, not a counted event. `renderer-created` is sent once per page, for the
-   * first renderer a host sees, so a count of it is a count of viewer sessions.
+   * phase marker for a host's crash record, not a counted event. `renderer-created` names the page's first renderer
+   * and reaches each subscriber exactly once, also one that subscribes after it, so a host's count of it is a count of
+   * viewer sessions.
    */
   event:
     | 'renderer-created'
@@ -37,8 +41,11 @@ export type ViewerTelemetryEvent = Readonly<{
     | 'download'
     | 'upload-start';
   backend: ResolvedGraphicsBackend;
-  /** Whether the renderer rasterizes on the GPU or the CPU; absent before the page created a renderer. */
-  rasterizer?: RenderTier['rasterizer'];
+  /**
+   * Whether the renderer rasterizes on the GPU or the CPU, or `unknown` when its adapter does not say; absent before
+   * the page created a renderer.
+   */
+  rasterizer?: ViewerRenderer['rasterizer'];
   /** Milliseconds: receipt to first frame, or the burst's total frame time. */
   duration?: number;
   /** Delivered triangles of the presented model. */
@@ -49,8 +56,12 @@ export type ViewerTelemetryEvent = Readonly<{
 
 /* A host handler that throws never reaches the frame path. */
 const topic = new Topic<ViewerTelemetryEvent>({ name: 'viewer-telemetry', onError: () => undefined });
+/*
+ * The page's renderers, module-global: events are labelled with the latest one, so on a page whose canvases run on
+ * different backends an older canvas's event carries the newer canvas's backend.
+ */
 let lastRenderer: ViewerRenderer | undefined;
-let rendererCreatedSent = false;
+let firstRenderer: ViewerRenderer | undefined;
 /** The live renderer's `info.memory`, read on demand; absent until a canvas creates a renderer. */
 let readMemory: (() => Readonly<{ geometries: number; textures: number }>) | undefined;
 let contextLostPending = false;
@@ -70,8 +81,18 @@ let longFrameTimer: ReturnType<typeof setTimeout> | undefined;
  * @param handler - Called once per event.
  * @returns The unsubscribe.
  */
-export const subscribeViewerEvents = (handler: (event: ViewerTelemetryEvent) => void): (() => void) =>
-  topic.subscribe(handler);
+export const subscribeViewerEvents = (handler: (event: ViewerTelemetryEvent) => void): (() => void) => {
+  const unsubscribe = topic.subscribe(handler);
+  // A host that subscribes after the page's first renderer still counts its session once.
+  if (firstRenderer !== undefined) {
+    try {
+      handler({ event: 'renderer-created', ...firstRenderer });
+    } catch {
+      // A host handler that throws is contained, as the topic contains it.
+    }
+  }
+  return unsubscribe;
+};
 
 /**
  * Emit one event, without building anything when no host listens.
@@ -89,29 +110,24 @@ const emit = (build: () => ViewerTelemetryEvent | undefined): void => {
 };
 
 /**
- * The remembered renderer's rasterizer, as an optional event field.
- *
- * @returns The field, or nothing before a renderer exists.
- */
-const optionalRasterizer = (): Pick<ViewerTelemetryEvent, 'rasterizer'> =>
-  lastRenderer === undefined ? {} : { rasterizer: lastRenderer.rasterizer };
-
-/**
- * A canvas initialised its renderer. The first one a host sees is reported once, for a per-session count; after a
+ * A canvas initialised its renderer. The page's first one is `renderer-created`, for a per-session count; after a
  * context loss on this page, a later one is the restore.
  *
- * @param renderer - The backend and rasterizer of the renderer's tier.
+ * @param tier - The renderer's tier: its backend, rasterizer and whether the adapter named the rasterizer.
  * @param memory - Reads the renderer's `info.memory` counts; kept for {@link readViewerRendererMemory}.
  */
 export const viewerRendererCreated = (
-  renderer: ViewerRenderer,
+  tier: Pick<RenderTier, 'backend' | 'rasterizer'> & Partial<Pick<RenderTier, 'rasterizerReported'>>,
   memory?: () => Readonly<{ geometries: number; textures: number }>,
 ): void => {
-  const created: ViewerRenderer = { backend: renderer.backend, rasterizer: renderer.rasterizer };
+  const created: ViewerRenderer = {
+    backend: tier.backend,
+    rasterizer: tier.rasterizerReported === false ? 'unknown' : tier.rasterizer,
+  };
   lastRenderer = created;
   readMemory = memory;
-  if (!rendererCreatedSent && topic.size > 0) {
-    rendererCreatedSent = true;
+  if (firstRenderer === undefined) {
+    firstRenderer = created;
     emit(() => ({ event: 'renderer-created', ...created }));
   }
   if (contextLostPending) {
@@ -121,14 +137,20 @@ export const viewerRendererCreated = (
 };
 
 /**
- * The renderer lost its GPU device or WebGL context.
- *
- * @param backend - The backend that lost it.
+ * The renderer lost its GPU device or WebGL context. It is labelled with the renderer's tier: the node renderer reports
+ * a lost WebGL 2 context through its device-loss callback too.
  */
-export const viewerContextLost = (backend: ResolvedGraphicsBackend): void => {
+export const viewerContextLost = (): void => {
   contextLostPending = true;
-  emit(() => ({ event: 'context-lost', backend, ...optionalRasterizer() }));
+  emit(() => (lastRenderer === undefined ? undefined : { event: 'context-lost', ...lastRenderer }));
 };
+
+/**
+ * The backend of the page's latest renderer.
+ *
+ * @returns The backend, or `undefined` before a renderer exists.
+ */
+export const readViewerRendererBackend = (): ResolvedGraphicsBackend | undefined => lastRenderer?.backend;
 
 /**
  * A model reached its first presented frame. It is labelled with the renderer the page created, not by the caller:
@@ -207,7 +229,7 @@ export const readViewerRendererMemory = (): Readonly<{ geometries: number; textu
   }
 };
 
-/** Test seam: forget the remembered renderer, the sent renderer event, any pending context loss and unsent long frames. */
+/** Test seam: forget the page's renderers, any pending context loss and any unsent long frames. */
 export const resetViewerEvents = (): void => {
   if (longFrameTimer !== undefined) {
     clearTimeout(longFrameTimer);
@@ -215,7 +237,7 @@ export const resetViewerEvents = (): void => {
   }
   pendingLongFrames = undefined;
   lastRenderer = undefined;
-  rendererCreatedSent = false;
+  firstRenderer = undefined;
   readMemory = undefined;
   contextLostPending = false;
 };

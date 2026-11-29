@@ -131,8 +131,11 @@ export const killPhases = [
 export const killClasses = ['foreground', 'background', 'unknown'] as const;
 /** Viewer graphics backends. @public */
 export const viewerBackends = ['webgl', 'webgpu'] as const;
-/** Whether the viewer's renderer rasterizes on the GPU or the CPU (SwiftShader, llvmpipe, WARP, a fallback adapter). @public */
-export const viewerRasterizers = ['hardware', 'software'] as const;
+/**
+ * Whether the viewer's renderer rasterizes on the GPU or the CPU (SwiftShader, llvmpipe, WARP, a fallback adapter), or
+ * `unknown` when its adapter does not say. @public
+ */
+export const viewerRasterizers = ['hardware', 'software', 'unknown'] as const;
 /**
  * Limit ids that keep their numbers on the wire; any other id is sent as `_OTHER` alone. Each id has a producer:
  * Electron main's resident-memory kill, PicoVoxel's SDF tape refusal and GeoSpec's work-unit budget. @public

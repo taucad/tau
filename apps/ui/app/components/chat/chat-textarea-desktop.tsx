@@ -51,6 +51,7 @@ import type { ChatDragEvent } from '#components/chat/chat-drop-zone.js';
 import type { DraftAttachment, PendingDraftImage } from '@taucad/chat-ui/hooks/draft.machine';
 import { queuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
+import { useProjectOpenMark } from '#hooks/use-project-open-mark.js';
 import { useAgentHostPlacements } from '#hooks/use-cad-agent-config.js';
 import { noteBrowserComposerFocused } from '#services/agent-host-client.js';
 import { ChatEditor } from '@taucad/chat-ui/components/tiptap/chat-editor';
@@ -907,6 +908,8 @@ export const ChatTextareaDesktop = memo(function ({
       containerReference.current?.focus({ preventScroll: true });
     }
   }, [editor, isEditorLocked, containerReference]);
+  /* STO-25 E0: composer usable, the open mark, is the first commit in which the box takes typing and Send would go. */
+  useProjectOpenMark('composer.usable', Boolean(editor) && !isEditorLocked && isQueuedSubmitPermitted);
 
   const handleComposerFocus = useCallback((): void => {
     handleTextareaFocus?.();

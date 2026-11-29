@@ -62,7 +62,7 @@ describe('useMarkUpCopy', () => {
       await result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
     });
     render(<div>{result.current.dialog}</div>);
-    expect(await screen.findByTestId('markup')).toHaveTextContent(/^2 /u);
+    expect(await screen.findByTestId('markup')).toMatchTextContent(/^2 /u);
     state.queue = [];
   });
 

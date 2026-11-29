@@ -938,7 +938,7 @@ describe('Revisions pane closeout', () => {
     const base = screen.getByRole('button', { name: /^Autosave · /u });
     await user.click(base);
     /* A5: the base cut's fact is the open row's fact line. */
-    expect(base.closest('li')!.querySelector('[data-slot="row-facts"]')).toHaveTextContent(
+    expect(base.closest('li')!.querySelector('[data-slot="row-facts"]')).toMatchTextContent(
       /^Your edits, saved before the agent started/u,
     );
     expect(screen.queryByText(/Agent turn/u)).not.toBeInTheDocument();

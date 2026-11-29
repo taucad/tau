@@ -765,7 +765,7 @@ describe('KinematicsPane', () => {
     });
 
     expect(alertRegion()).toBe(alert);
-    expect(alert).toHaveTextContent(/^Pose not applied: .*The last valid pose is kept\.$/);
+    expect(alert).toMatchTextContent(/^Pose not applied: .*The last valid pose is kept\.$/);
     expect(statusRegion()).toBe(status);
     expect(status).toHaveTextContent('Ready');
   });

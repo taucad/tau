@@ -333,7 +333,7 @@ describe('ChatViewerControls', () => {
 
       // Caps are never refused, so the row has nothing to say about the model.
       expect(within(sectionRow()).queryByRole('status')).not.toBeInTheDocument();
-      expect(sectionRow()).not.toHaveTextContent(/unavailable/i);
+      expect(sectionRow()).not.toMatchTextContent(/unavailable/i);
     });
   });
 

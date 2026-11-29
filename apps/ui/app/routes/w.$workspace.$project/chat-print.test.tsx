@@ -1081,7 +1081,7 @@ describe('Print pane prepare and send', () => {
     await findMachine('Ready');
     // Start options fold, summarised by what is on.
     const startOptions = screen.getByRole('button', { name: /^Start options/u });
-    expect(startOptions).toHaveTextContent(/^Start options\s*Levelling, flow$/u);
+    expect(startOptions).toMatchTextContent(/^Start options\s*Levelling, flow$/u);
     openDisclosure(/^Start options/u);
     await openAdvancedSettings(user);
     const mapping = await screen.findByLabelText('Machine mapping');
@@ -1116,7 +1116,7 @@ describe('Print pane prepare and send', () => {
     await user.click(timelapse);
 
     expect(timelapse).toBeChecked();
-    expect(screen.getByRole('button', { name: /^Start options/u })).toHaveTextContent(/timelapse/u);
+    expect(screen.getByRole('button', { name: /^Start options/u })).toMatchTextContent(/timelapse/u);
   });
 
   it('leaves a start option the provider does not declare as on/off in Advanced, with its own control', async () => {
@@ -1173,7 +1173,7 @@ describe('Print pane prepare and send', () => {
     const bed = screen.getByRole('switch', { name: 'Toggle for Bed levelling' });
     await user.click(bed);
     expect(bed).not.toBeChecked();
-    expect(screen.getByRole('button', { name: /^Start options/u })).toHaveTextContent(/^Start options\s*Flow$/u);
+    expect(screen.getByRole('button', { name: /^Start options/u })).toMatchTextContent(/^Start options\s*Flow$/u);
     // A stale slice is never offered for sending: Slice again takes Send's place.
     expect(prepareActions().queryByRole('button', { name: 'Review print' })).not.toBeInTheDocument();
     await user.click(prepareActions().getByRole('button', { name: 'Slice again' }));
@@ -1361,7 +1361,7 @@ describe('Print pane external spool', () => {
     renderPane(createFixture({ entries: [machine] }).client);
     const slots = await screen.findByRole('list', { name: 'Material slots' });
     const external = within(slots).getByText('Ext').closest('li');
-    expect(external).toHaveTextContent(/^ExtPETG.*In use/u);
+    expect(external).toMatchTextContent(/^ExtPETG.*In use/u);
   });
 });
 
@@ -1705,7 +1705,7 @@ describe('Print pane monitor and controls', () => {
 
     await findMachine('Printing');
     const run = screen.getByRole('region', { name: 'Run' });
-    expect(run).toHaveTextContent(/^pyramid\.gcode\.3mf · /u);
+    expect(run).toMatchTextContent(/^pyramid\.gcode\.3mf · /u);
     expect(within(run).getByRole('progressbar', { name: 'Workshop X1C run progress' })).toHaveAttribute(
       'aria-valuenow',
       '42',
@@ -2013,7 +2013,7 @@ describe('Print pane monitor and controls', () => {
       );
       await findMachine('Ready');
       const ended = await screen.findByRole('region', { name: 'Run' });
-      expect(ended).toHaveTextContent(new RegExp(`^${line}$`, 'u'));
+      expect(ended).toMatchTextContent(new RegExp(`^${line}$`, 'u'));
       expect(within(ended).queryByRole('progressbar')).not.toBeInTheDocument();
       expect(within(ended).queryByRole('button')).not.toBeInTheDocument();
     },
@@ -2048,7 +2048,7 @@ describe('Print pane monitor and controls', () => {
     );
     await findMachine('Printing');
     await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Run' })).toHaveTextContent(/^pyramid\.gcode\.3mf · /u);
+      expect(screen.getByRole('region', { name: 'Run' })).toMatchTextContent(/^pyramid\.gcode\.3mf · /u);
     });
     expect(screen.getByRole('region', { name: 'Run' })).not.toHaveTextContent('tau-3f2a9c');
   });
@@ -2424,7 +2424,7 @@ describe('Print pane Bambu Studio mode', () => {
     expect(screen.queryByText('(changed)')).not.toBeInTheDocument();
     expect(within(settings).queryByRole('button', { name: 'Reset all' })).not.toBeInTheDocument();
     expect(within(settings).getByRole('button', { name: 'Group: Strength' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Advanced settings/u })).toHaveTextContent(/^Advanced settings$/u);
+    expect(screen.getByRole('button', { name: /^Advanced settings/u })).toMatchTextContent(/^Advanced settings$/u);
     await user.click(screen.getByRole('button', { name: 'Reset Wall loops' }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Reset Wall loops' })).not.toBeInTheDocument();
@@ -3137,7 +3137,7 @@ describe('Print pane print settings file', () => {
     renderPane(createFixture().client);
     await findMachine('Ready');
 
-    expect(await within(prepareRegion()).findByRole('alert')).toHaveTextContent(/newer|unsupported/iu);
+    expect(await within(prepareRegion()).findByRole('alert')).toMatchTextContent(/newer|unsupported/iu);
     expect(within(prepareRegion()).getByRole('combobox', { name: 'Profile' })).toBeDisabled();
     const slice = prepareActions().getByRole('button', { name: 'Slice and preview' });
     expect(slice).toBeDisabled();
@@ -3175,7 +3175,7 @@ describe('Print pane print settings file', () => {
     await expectPreferences({ plate: 'cool', preset: 'fine' });
     projectFiles.race(preferencesBytes({ plate: 'cool', preset: 'standard' }));
     await chooseOption(user, quality(), 'Fast');
-    expect(await within(prepareRegion()).findByRole('alert')).toHaveTextContent(/changed|conflict/iu);
+    expect(await within(prepareRegion()).findByRole('alert')).toMatchTextContent(/changed|conflict/iu);
     await user.click(
       within(prepareRegion()).getByRole('button', {
         name: 'Use latest saved settings',

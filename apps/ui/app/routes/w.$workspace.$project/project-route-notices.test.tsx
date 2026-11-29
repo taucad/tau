@@ -280,7 +280,7 @@ describe('ProjectRouteNotice', () => {
      * read "The download didn’t finish", but the session's regions are local startup and no open of it downloads. */
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { level: 3, name: 'Couldn’t open this project' })).toBeInTheDocument();
-    expect(alert).not.toHaveTextContent(/download|device|network|sync/iu);
+    expect(alert).not.toMatchTextContent(/download|device|network|sync/iu);
     expect(screen.getAllByRole('button')).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reload).toHaveBeenCalledOnce();

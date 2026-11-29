@@ -1596,7 +1596,7 @@ describe('ProjectSharePanel', () => {
     renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
     const section = await screen.findByRole('region', { name: 'Link' });
-    expect(section).toHaveTextContent(/Shows V2 · Shared Jan 2, published .*2026\./u);
+    expect(section).toMatchTextContent(/Shows V2 · Shared Jan 2, published .*2026\./u);
     expect(within(section).getByRole('textbox', { name: 'Share link' })).toHaveValue(
       'https://tau.example/s/tau~shr_ui',
     );

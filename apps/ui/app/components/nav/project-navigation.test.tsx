@@ -563,7 +563,7 @@ describe('ProjectNavigation', () => {
     const expandedToggle = screen.getByRole('button', { name: 'Collapse One' });
     expect(expandedToggle.querySelector('[data-glyph]')).toBeNull();
     const expandedLink = screen.getByRole('link', { name: 'One' });
-    expect(descriptionOf(expandedLink)).toHaveTextContent(/^Live, busy$/u);
+    expect(descriptionOf(expandedLink)).toMatchTextContent(/^Live, busy$/u);
   });
 
   /* D13, D15: the name dissolves at the row's edge rather than clipping, and the actions sit over its tail. */
@@ -723,7 +723,7 @@ describe('ProjectNavigation', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'One' });
     expect(descriptionOf(link)).toHaveTextContent('Closed to save memory · 30 min idle');
-    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toHaveTextContent(/^Closed$/u);
+    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toMatchTextContent(/^Closed$/u);
   });
 
   it('folds what is no longer live under Earlier', () => {

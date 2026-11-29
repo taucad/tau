@@ -142,7 +142,7 @@ describe('viewer kernel settings', () => {
     fireEvent.click(row);
 
     expect(screen.getByRole('group', { name: 'Kernel settings' })).toBeVisible();
-    expect(screen.getByRole('menuitem', { name: 'Back to Options' })).toHaveTextContent(/^Back$/u);
+    expect(screen.getByRole('menuitem', { name: 'Back to Options' })).toMatchTextContent(/^Back$/u);
     expect(screen.getByRole('group', { name: 'Tessellation' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Linear tolerance, 0.02mm' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Angular tolerance, 20°' })).toBeInTheDocument();

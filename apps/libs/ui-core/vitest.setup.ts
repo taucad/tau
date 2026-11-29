@@ -3,6 +3,11 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, expect } from 'vitest';
 
 expect.extend(matchers);
+
+// This project resolves its own copy of Vitest, which the matcher types other packages declare do not reach.
+declare module 'vitest' {
+  interface Assertion<R, T> extends matchers.TestingLibraryMatchers<T, R> {}
+}
 // Testing Library only unmounts on its own when Vitest globals are on; this suite keeps them off.
 afterEach(cleanup);
 

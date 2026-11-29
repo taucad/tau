@@ -2050,18 +2050,6 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       if (!tool || tool.executionMode === 'sequential') {
         return;
       }
-      /* Nor does a call written after a sequential one start early: the batch runs in call order, so starting it now
-       * would let its effect land before the sequential call it follows has run. */
-      const followsSequential = partial.content
-        .slice(0, contentIndex)
-        .some(
-          (block) =>
-            block.type === 'toolCall' &&
-            baseTools.find((candidate) => candidate.name === block.name)?.executionMode === 'sequential',
-        );
-      if (followsSequential) {
-        return;
-      }
       let input: Parameters<typeof tool.execute>[1];
       try {
         const prepared = {

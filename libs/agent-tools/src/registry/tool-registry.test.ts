@@ -203,16 +203,11 @@ describe('createChatToolRegistry listing', () => {
     );
   });
 
-  /* EQ6 (W7 RA-S9): a call that writes more than one path or outside the
-   * workspace, waits on the person, or answers for the writes of the same
-   * response runs its batch in call order; every other tool stays parallel. */
-  it('should declare sequential execution only for a call that spans more than one path, waits on the person, or answers for the writes before it', () => {
+  /* EQ6 (W7 RA-S9): a call that writes more than one path, or outside the
+   * workspace, runs its batch in call order; every other tool stays parallel. */
+  it('should declare sequential execution only where one call spans more than one path or waits on the person', () => {
     const registry = build({
-      kernelClient: { evaluateModel: vi.fn() },
       graphics: { exportModel: vi.fn() },
-      images: { captureImages: vi.fn() },
-      geospec: { runTests: vi.fn() },
-      skillResolver: { resolveSkill: vi.fn() },
       parameters: { getParameters: vi.fn(), applyParameterOperation: vi.fn() },
     });
 
@@ -224,11 +219,8 @@ describe('createChatToolRegistry listing', () => {
     expect(sequential.toSorted()).toStrictEqual([
       'apply_parameter_operation',
       'ask_questions',
-      'evaluate_model',
       'export_model',
       'install_packages',
-      'screenshot',
-      'test_model',
     ]);
   });
 

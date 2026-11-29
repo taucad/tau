@@ -6,6 +6,7 @@ expect.extend(matchers);
 
 // This project resolves its own copy of Vitest, which the matcher types other packages declare do not reach.
 declare module 'vitest' {
+  // oxlint-disable-next-line @typescript-eslint/consistent-type-definitions, @typescript-eslint/no-empty-object-type -- module augmentation
   interface Assertion<R, T> extends matchers.TestingLibraryMatchers<T, R> {}
 }
 // Testing Library only unmounts on its own when Vitest globals are on; this suite keeps them off.

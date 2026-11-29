@@ -1110,6 +1110,13 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const pendingPaths = new Map<WatchKey, Set<string>>();
   /* The barriers waiting on a cookie, by the cookie's name. */
   const cookies = new Map<string, () => void>();
+  /*
+   * The watches no cookie has come back through yet. macOS starts a watch's FSEvents
+   * stream some time after `fs.watch` returns and drops what lands before it (under
+   * load, about one write in six made just after the start), so until a cookie
+   * returns nothing shows the watch saw those writes.
+   */
+  const unconfirmed = new Set<WatchKey>();
   let coalescing: ReturnType<typeof setTimeout> | undefined;
   let watchedCheckouts: readonly CheckoutRecord[] | undefined;
   let stopWatchingCheckouts = (): void => undefined;
@@ -1189,6 +1196,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           await writeFile(join(root, name), '');
           if (!(await seen.promise)) {
             lose(key);
+          } else if (unconfirmed.delete(key)) {
+            /* Live now, but what landed before it went live may be missing: read everything once. */
+            lose(key);
           }
         } catch {
           lose(key);
@@ -1207,6 +1217,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   };
   const watchRoot = (key: WatchKey, root: string): void => {
     watchedRoots.set(key, root);
+    unconfirmed.add(key);
     try {
       /* Windows: libuv aborts the whole process (`Assertion failed: !_wcsnicmp(filename, dir, dirlen)`, fs-event.c)
        * on the first event under a root spelled with an 8.3 short name, such as a `%TEMP%` of `C:\Users\RUNNER~1`,
@@ -1260,6 +1271,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         watchers.delete(key);
         watchedRoots.delete(key);
         pendingPaths.delete(key);
+        unconfirmed.delete(key);
       }
     }
     for (const [id, root] of linked) {

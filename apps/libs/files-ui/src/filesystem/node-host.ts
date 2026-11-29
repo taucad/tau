@@ -48,6 +48,11 @@ export type NodeHostDirectories = {
   readonly readMarker?: ((path: string) => Promise<string | undefined>) | undefined;
   /** Forget a root without deleting files. Absent where the host, not the person, chose the roots. */
   readonly disconnect?: ((path: string) => Promise<void>) | undefined;
+  /**
+   * Set where the host, not the person, chose the roots: the folder a daemon was started on. Such a root is a fact
+   * of the host and never only of this browser's storage, so it gets its workspace row back whenever it has none.
+   */
+  readonly hostDeclared?: boolean | undefined;
   /** The node roots the host admits for this page, Home excluded. */
   list(): Promise<readonly string[]>;
   /** Hear a change to that list. A host whose list cannot change never calls back. */
@@ -169,6 +174,7 @@ const originNodeHost: NodeHost = {
     connect: async () => connectNodeHostSocket(),
   },
   directories: {
+    hostDeclared: true,
     list: async () => {
       try {
         const workspace = await servedWorkspace();

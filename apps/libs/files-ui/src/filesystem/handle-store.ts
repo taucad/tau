@@ -1565,10 +1565,15 @@ async function readGrantedFolderMarker(path: string): Promise<WorkspaceMarker | 
  * adopting it adds nothing they did not choose. Runs once per created database: the pending row is cleared in the
  * same transaction that writes the rows.
  *
+ * A root the host itself declared (the folder a `tau serve` daemon serves to its own page) is adopted on every read
+ * that finds it without a row, not only into a created database: no fact about it lives only in this browser's
+ * storage, so a database that predates the daemon, or a row removed here, gets the row back from the host.
+ *
  * @param grants - The grant file's folders, Home excluded.
+ * @param hostDeclared - Whether the host chose these roots, so a missing row is always restored.
  * @returns The rows it wrote.
  */
-async function adoptGrantedFolders(grants: readonly string[]): Promise<Workspace[]> {
+async function adoptGrantedFolders(grants: readonly string[], hostDeclared = false): Promise<Workspace[]> {
   return withWorkspaceMintLock(async () =>
     withDb(async (db) => {
       const pending = await new Promise<unknown>((resolve, reject) => {
@@ -1580,7 +1585,7 @@ async function adoptGrantedFolders(grants: readonly string[]): Promise<Workspace
           reject(request.error ?? new Error('Failed to read the grant adoption marker'));
         });
       });
-      if (pending === undefined) {
+      if (pending === undefined && !hostDeclared) {
         return [];
       }
       const existing = await readAllWorkspaces(db);
@@ -1588,6 +1593,10 @@ async function adoptGrantedFolders(grants: readonly string[]): Promise<Workspace
       const paths = [...new Set(grants.map((grant) => normalizeHostPath(grant)))].filter(
         (path) => path !== home && !existing.some((workspace) => workspace.path === path),
       );
+      if (paths.length === 0 && pending === undefined) {
+        /* A host-declared root that already has its row: nothing to write, on any read after the first. */
+        return [];
+      }
       const markers = await Promise.all(paths.map(async (path) => readGrantedFolderMarker(path)));
       const taken = new Set(existing.map((workspace) => workspace.workspaceId));
       const adopted: Workspace[] = [];
@@ -2471,12 +2480,14 @@ export async function getProjectRootConfigs(
   // Keep metadata and project bindings for reconnect, but never scan a
   // disconnected directory at boot.
   let grantList: readonly string[] | undefined;
+  const directories = nodeHost()?.directories;
   try {
-    grantList = await nodeHost()?.directories?.list();
+    grantList = await directories?.list();
   } catch (error) {
     throw new GrantListUnreadableError('The granted folder list could not be read', { cause: error });
   }
-  const adopted = grantList === undefined ? [] : await adoptGrantedFolders(grantList);
+  const adopted =
+    grantList === undefined ? [] : await adoptGrantedFolders(grantList, directories?.hostDeclared === true);
   const grantedPaths = new Set(grantList);
   const nodeRoots = new Map(
     [...workspaces, ...adopted]

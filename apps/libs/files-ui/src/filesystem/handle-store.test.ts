@@ -2563,6 +2563,43 @@ describe('node roots from the daemon that served the page', () => {
     await expect(isNodeWorkspaceConnected({ ...workspace!, path: '/Users/tester/elsewhere' })).resolves.toBe(false);
   });
 
+  /* TS-3: the served root is a fact of the daemon, never only of this browser's storage. */
+  it('should adopt the daemon’s root into a database that already existed', async () => {
+    /* An earlier visit found no folder to adopt (the daemon did not name one), which spends the new database's one
+     * adoption of granted folders. */
+    installServedPage(() => new Response(undefined, { status: 401 }));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { getProjectRootConfigs, listWorkspaces } = await loadStore();
+    await getProjectRootConfigs();
+    await expect(listWorkspaces()).resolves.toEqual([]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => workspaceAnswer()),
+    );
+    vi.resetModules();
+    const reloaded = await import('#filesystem/handle-store.js');
+
+    const configuration = await reloaded.getProjectRootConfigs();
+
+    await expect(reloaded.listWorkspaces()).resolves.toEqual([expect.objectContaining({ path: servedRoot })]);
+    expect(configuration.roots).toContainEqual({ backend: 'node', path: servedRoot });
+  });
+
+  it('should give the daemon’s root its row back after it was removed here, and keep one row across reads', async () => {
+    installServedPage(workspaceAnswer);
+    const store = await loadStore();
+    await store.getProjectRootConfigs();
+    const [first] = await store.listWorkspaces();
+    await store.getProjectRootConfigs();
+    await expect(store.listWorkspaces()).resolves.toEqual([first]);
+
+    await store.removeWorkspace(first!.workspaceId);
+    const configuration = await store.getProjectRootConfigs();
+
+    await expect(store.listWorkspaces()).resolves.toEqual([expect.objectContaining({ path: servedRoot })]);
+    expect(configuration.roots).toContainEqual({ backend: 'node', path: servedRoot });
+  });
+
   it('should open Home with no node root when the daemon does not name its folder', async () => {
     installServedPage(() => new Response(undefined, { status: 401 }));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);

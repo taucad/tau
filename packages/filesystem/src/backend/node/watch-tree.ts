@@ -20,7 +20,7 @@
 
 import { lstatSync, readdirSync, realpathSync, watch } from 'node:fs';
 import type { Dirent, FSWatcher } from 'node:fs';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 
 /**
  * A running tree watch.
@@ -89,6 +89,7 @@ export const watchTree = (root: string, listener: TreeWatchListener, options: Tr
  * @returns The running watch.
  */
 const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent: boolean): TreeWatcher => {
+  const rootName = basename(root);
   let closed = false;
   const fail = (error: Error): void => {
     if (!closed) {
@@ -106,7 +107,14 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
       fail(rootGone(root));
       return;
     }
-    const path = filename?.split(sep).join('/');
+    /*
+     * FSEvents names a change to the root itself (its contents listed anew, its removal) by the root's own
+     * name, as if it were an entry inside it; it is the root, `''`, unless an entry of that name stands there.
+     * ponytail: a removed entry named like its root reads as the root; consumers treat both as a change here.
+     */
+    const named = filename?.split(sep).join('/');
+    const path =
+      process.platform === 'darwin' && named === rootName && lookAt(join(root, rootName)) === undefined ? '' : named;
     listener.change(path);
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch.
     if (closed) {

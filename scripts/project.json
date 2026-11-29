@@ -22,6 +22,7 @@
     "generate-ui-components": {
       "executor": "nx:run-commands",
       "cache": false,
+      "inputs": ["{workspaceRoot}/docs/architecture/ui-components.md"],
       "metadata": {
         "description": "Writes docs/architecture/ui-components.md, the catalogue of @taucad/ui and @taucad/ui-kit components, from their package exports and doc comments. generate-ui-components.test.ts (validate-workspace-tests) fails while the committed file is stale."
       },

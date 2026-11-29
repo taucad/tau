@@ -99,6 +99,8 @@ let paymentCancelPosts = 0;
 let failNextTaxTransaction = false;
 /** Hosted Checkout Sessions the fixture created, keyed by id. */
 const checkoutSessions = new Map<string, Record<string, unknown>>();
+/** The form of the last Checkout Session create, as Stripe received it. */
+let latestCheckoutCreate: URLSearchParams | undefined;
 let checkoutExpirePosts = 0;
 let paymentCreatePosts = 0;
 let rejectPaymentCreate = false;
@@ -211,6 +213,7 @@ const server = createServer((request, response) => {
     request.on('data', (chunk: string) => chunks.push(chunk));
     request.on('end', () => {
       const form = new URLSearchParams(chunks.join(''));
+      latestCheckoutCreate = form;
       const id = `cs_foundation_${randomUUID().replaceAll('-', '')}`;
       const session = {
         id,
@@ -3233,6 +3236,22 @@ describe('billing payments PostgreSQL foundation', () => {
         outcome: 'idle',
         stripeStatus: 'canceled',
         outcomeEvidence: { reason: 'superseded_attempt' },
+      });
+    });
+
+    it('should stamp this environment on the subscription a Pro Checkout creates', async () => {
+      const pro = await openHostedPro('Hosted Pro Stamped');
+
+      expect({
+        subscription: latestCheckoutCreate?.get('subscription_data[metadata][tau_subscription_id]'),
+        environment: latestCheckoutCreate?.get('subscription_data[metadata][tau_environment]'),
+        session: latestCheckoutCreate?.get('metadata[tau_subscription_id]'),
+        sessionEnvironment: latestCheckoutCreate?.get('metadata[tau_environment]'),
+      }).toEqual({
+        subscription: pro.action.actionId,
+        environment: 'development',
+        session: pro.action.actionId,
+        sessionEnvironment: null,
       });
     });
 

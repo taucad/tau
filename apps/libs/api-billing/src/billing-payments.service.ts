@@ -1324,7 +1324,9 @@ export class BillingPaymentsService {
       cancel_url: returnUrl,
       line_items: [{ price: snapshot.stripePriceId, quantity: 1 }],
       metadata: { tau_subscription_id: actionId },
-      subscription_data: { metadata: { tau_subscription_id: actionId } },
+      // The environment stamp rides on the Subscription, and Stripe snapshots it onto each of its invoices, so an
+      // object that names another environment is recognisable without reading its Customer.
+      subscription_data: { metadata: { tau_subscription_id: actionId, tau_environment: this.config.environment } },
       automatic_tax: { enabled: true },
       billing_address_collection: 'required',
       customer_update: { address: 'auto', name: 'auto' },

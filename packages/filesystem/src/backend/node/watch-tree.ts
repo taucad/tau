@@ -101,7 +101,8 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
     if (closed) {
       return;
     }
-    if (event === 'rename' && lookAt(root)?.directory !== true) {
+    /* macOS reports its root's removal as a `change` naming the root itself, so every event looks. */
+    if (lookAt(root)?.directory !== true) {
       fail(rootGone(root));
       return;
     }

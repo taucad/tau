@@ -360,6 +360,9 @@ const jsonLength = (value: unknown): number => {
   }
 };
 
+/** The most characters of one free-form detail object a trimmed verdict carries to the model. */
+const modelDetailBound = 6000;
+
 const trimKernelIssueDetails = (code: unknown, details: unknown): unknown => {
   if (jsonLength(details) <= 6000) {
     return details;
@@ -380,7 +383,59 @@ const trimKernelIssueDetails = (code: unknown, details: unknown): unknown => {
     ...(details['producer'] === undefined ? {} : { producer: details['producer'] }),
     ...(geometry === undefined ? {} : { geometry }),
   };
-  return jsonLength(compact) <= 6000 ? compact : { _trimmed: true, reason: 'details exceeded 6000 characters' };
+  return jsonLength(compact) <= modelDetailBound
+    ? compact
+    : { _trimmed: true, reason: `details exceeded ${modelDetailBound} characters` };
+};
+
+/**
+ * EV-1: a `test_model` run that passed is read for its verdict, counts and provenance. Its lineage and each test's
+ * claims explain a failure, and there is none; `fullResult` still names the whole record. A failed, undecided or
+ * unqualified run is returned as it is.
+ */
+const passedRunVerdict = (summary: Record<string, unknown>): Record<string, unknown> => {
+  if (summary['runStatus'] !== 'passed' || !Array.isArray(summary['failures']) || summary['failures'].length > 0) {
+    return summary;
+  }
+  const { lineage: _lineage, tests, ...verdict } = summary;
+  if (!Array.isArray(tests)) {
+    return verdict;
+  }
+  return {
+    ...verdict,
+    tests: tests.map((test: unknown) => {
+      if (!zodUtility.isObject(test)) {
+        return test;
+      }
+      const { assertions: _assertions, ...row } = test;
+      return row;
+    }),
+  };
+};
+
+/**
+ * EV-1: the `evaluate_model` facts the tool description promises and the prompt relies on: the offered views, the
+ * export map, bounds and part count in `summary`, and `mechanism`. `capabilities` is present only when the call asked
+ * for it, and is bounded like a kernel issue's details. `build`, `tessellation`, `instances` and `projectRoot` stay
+ * out of the request.
+ */
+const evaluatedModelFacts = (value: Record<string, unknown>): Record<string, unknown> => {
+  const { capabilities } = value;
+  const facts = Object.fromEntries(
+    ['views', 'exports', 'summary', 'mechanism']
+      .filter((key) => value[key] !== undefined)
+      .map((key) => [key, value[key]]),
+  );
+  if (capabilities === undefined) {
+    return facts;
+  }
+  return {
+    ...facts,
+    capabilities:
+      jsonLength(capabilities) <= modelDetailBound
+        ? capabilities
+        : { _trimmed: true, reason: `capabilities exceeded ${modelDetailBound} characters` },
+  };
 };
 
 const trimStructuredResult = (toolName: string, value: unknown): unknown => {
@@ -397,7 +452,7 @@ const trimStructuredResult = (toolName: string, value: unknown): unknown => {
   if (toolName === 'test_model' && Array.isArray(value['failures']) && typeof value['total'] === 'number') {
     // The record owner already bounded evidence; qualification and artifact references must survive replay.
     const { passes: _passes, ...summary } = value;
-    return summary;
+    return passedRunVerdict(summary);
   }
   if (
     (toolName === 'create_file' || toolName === 'edit_file' || toolName === 'delete_file') &&
@@ -425,6 +480,7 @@ const trimStructuredResult = (toolName: string, value: unknown): unknown => {
     return {
       status: value['status'],
       ...provenance,
+      ...evaluatedModelFacts(value),
       ...(kernelIssues
         ? {
             kernelIssues: kernelIssues.map((issue) => {

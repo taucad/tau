@@ -26,14 +26,10 @@ import type {
   ProjectRouteVerification,
   StorageRootConfig,
 } from '@taucad/filesystem';
-import {
-  assumeProjectId,
-  migratedWorkingCopyId,
-  parseProjectManifestBytes,
-  projectToManifest,
-  serializeProjectManifest,
-} from '@taucad/types';
-import type { ProjectId, ProjectManifest, WorkingCopyId } from '@taucad/types';
+import { parseProjectManifestBytes, projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
+import type { ProjectManifest } from '@taucad/types';
+import { assumeProjectId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateWorkingCopyId } from '@taucad/utils/working-copy-id';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
@@ -78,14 +74,15 @@ const listItemFixture = (
 
 /**
  * A listed row with a freshly minted working-copy key, distinct from every other row's, its project's other copies
- * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails.
+ * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails. The project id must
+ * pass `projectIdSchema`, as a discovered one does.
  *
  * @param input - The row's project id, name and any other field.
  * @returns The row.
  * @public
  */
 export const createProjectListItemFixture = (input: ProjectListItemFixtureInput): ProjectListItem =>
-  listItemFixture(generateWorkingCopyId(), assumeProjectId(input.projectId), input);
+  listItemFixture(generateWorkingCopyId(), assumeProjectId(projectIdSchema.parse(input.projectId)), input);
 
 const migratedProjectId = assumeProjectId('proj_migratedfixture000000');
 

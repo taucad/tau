@@ -91,8 +91,8 @@ describe('ProjectChatList registration probe', () => {
     }));
     mockUseChats.mockReturnValue({ updateChatName: vi.fn(), deleteChat: vi.fn() });
 
-    const home = project('proj_home');
-    const workspace = project('proj_workspace');
+    const home = project('proj_home00000000000000000');
+    const workspace = project('proj_workspace000000000000');
     render(
       <>
         <ProjectChatList project={home} isProjectActive={false} isExpanded={false} />

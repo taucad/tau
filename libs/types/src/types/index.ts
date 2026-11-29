@@ -16,13 +16,10 @@ export type * from '#types/project.types.js';
 export type * from '#types/publication.types.js';
 export type * from '#types/schema.types.js';
 export {
-  assumeProjectId,
   checkProjectManifestReplacement,
   convertLegacyProjectManifestBytes,
   describeProjectManifestIssue,
-  migratedWorkingCopyId,
   parseProjectManifestBytes,
-  parseWorkingCopyId,
   projectIdSchema,
   projectManifestMaxBytes,
   projectManifestSchema,

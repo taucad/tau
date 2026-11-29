@@ -12,7 +12,7 @@ const projects = [
     lastActivityAt: 2,
     slugs: { workspaceSlug: 'home', projectSlug: 'Bracket Assembly' },
   }),
-  createProjectListItemFixture({ projectId: 'proj_unresolved0000000000', name: 'Unresolved', lastActivityAt: 3 }),
+  createProjectListItemFixture({ projectId: 'proj_unresolved00000000000', name: 'Unresolved', lastActivityAt: 3 }),
 ];
 const chats = [
   {

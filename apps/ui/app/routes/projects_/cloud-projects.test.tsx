@@ -95,11 +95,22 @@ describe('toLibraryRows', () => {
   });
 
   it('should keep an unmaterialized stub in the cloud presentation and deduplicate its catalog row', () => {
+    /* The pending open is this copy's own intent, so it is keyed by the row (the W5 target), not by the project id. */
     tauCloudIntent.set(held.id, 'open');
     try {
       const rows = toLibraryRows({ projects: [held], held: [held], cloud, includeCloudOnly: true });
       expect(rows.filter((row) => row.id === held.projectId)).toHaveLength(1);
       expect(rows.find((row) => row.id === held.projectId)).toMatchObject({ cloudOnly: true, name: held.name });
+    } finally {
+      tauCloudIntent.set(held.id, undefined);
+    }
+  });
+
+  it('should name a stub with no catalog entry by its project id, never by the row key', () => {
+    tauCloudIntent.set(held.id, 'open');
+    try {
+      const rows = toLibraryRows({ projects: [held], held: [held], cloud: [], includeCloudOnly: true });
+      expect(rows).toEqual([expect.objectContaining({ id: held.projectId, cloudOnly: true, name: held.name })]);
     } finally {
       tauCloudIntent.set(held.id, undefined);
     }

@@ -177,6 +177,8 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
           }
           // Creation can fail after persisting its root. Preserve the pending marker
           // so the next open never treats that partial stub as a usable checkout.
+          // Left for W7: read the route by the created row's key once `createProject` returns it; until then a
+          // created row is keyed by its project id.
           const mayBeMaterialized = await getProjectFileSystemConfig(entry.id).then(
             (config) => config !== undefined,
             () => true,
@@ -191,6 +193,8 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
          open starts the project's client and its Tau remote on the shared
          worker its session uses, so the session takes the same connection
          (STO-25 SP6) instead of a second root. */
+      // Left for W7: open ahead by the created row's key, as the held path does with `held.id`, once
+      // `createProject` returns it.
       await navigateWithOpenAhead({
         runtime,
         projectId: entry.id,

@@ -21,6 +21,10 @@ describe('createProjectListItemFixture', () => {
     expect(projectIdSchema.safeParse(row.id).success).toBe(false);
   });
 
+  it('should refuse a project id that projectIdSchema refuses', () => {
+    expect(() => createProjectListItemFixture({ projectId: 'project-1', name: 'One' })).toThrow();
+  });
+
   it('should keep what the test gives it', () => {
     const locator = { backend: 'opfs', storageRootKey: 'opfs:tau', relativeDirectory: '/one' } as const;
     const row = createProjectListItemFixture({ projectId, name: 'One', lastActivityAt: 7, deletedAt: 9, locator });

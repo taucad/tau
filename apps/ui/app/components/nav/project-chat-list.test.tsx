@@ -165,14 +165,14 @@ const status = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 
 const chat = (index: number, updatedAt = index): ChatRecord => ({
   id: `chat_${index}`,
-  resourceId: 'proj_one',
+  resourceId: 'proj_one000000000000000000',
   name: `Chat ${index}`,
   createdAt: index,
   updatedAt,
 });
 
 const project: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_one',
+  projectId: 'proj_one000000000000000000',
   name: 'Project one',
   description: 'Project one',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/project-one' },
@@ -327,7 +327,7 @@ describe('ProjectChatList', () => {
     const { rerender, unmount } = render(
       <ProjectChatList project={project} isProjectActive={false} isExpanded={false} />,
     );
-    const replacement = createProjectListItemFixture({ ...project, projectId: 'proj_replacement' });
+    const replacement = createProjectListItemFixture({ ...project, projectId: 'proj_replacement0000000000' });
     rerender(<ProjectChatList project={replacement} isProjectActive={false} isExpanded={false} />);
     expect(mockRelease).toHaveBeenCalledTimes(5);
     expect(Math.max(...mockRelease.mock.invocationCallOrder)).toBeLessThan(mockObserve.mock.invocationCallOrder[5]!);

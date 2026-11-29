@@ -64,6 +64,15 @@ Private Tau consumers forward these exports to this authority rather than defini
 Parsing validates the supplied manifest bytes. It does not obtain source files, establish export or
 provider identity, generate IDs, or execute geometry.
 
+`@taucad/project-core/project-id` names a project directory's two keys as distinct branded types:
+
+| Exports                      | Purpose                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ProjectId`, `WorkingCopyId` | A project's id, and a device's own key for one project directory; neither assigns to the other.          |
+| `parseWorkingCopyId`         | Validate and brand a minted `wc_` key; a project id is refused.                                          |
+| `migratedWorkingCopyId`      | The one named conversion: a row carried over from before working copies keeps its project id as its key. |
+| `assumeProjectId`            | Brand an id an identity read already produced, without checking it again.                                |
+
 ## Generated identity
 
 The authored manifest uses `https://tau.new/schemas/tau-v1.json` and rejects `id`.

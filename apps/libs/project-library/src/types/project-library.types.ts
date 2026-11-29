@@ -1,5 +1,6 @@
-import { assumeProjectId, migratedWorkingCopyId } from '@taucad/types';
-import type { Project, ProjectId, ProjectManifest, ProjectManifestParseIssue, WorkingCopyId } from '@taucad/types';
+import { assumeProjectId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 

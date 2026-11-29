@@ -51,7 +51,9 @@ export function ProjectNavigationCommandItems(): undefined {
         .sort((left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id)),
     [projects],
   );
-  /* A chat record names its project by project id (`resourceId`), not by the row's working-copy key. */
+  /* A chat record names its project by project id (`resourceId`), not by the row's working-copy key.
+   * Left for W3 and W8: this keeps one row per project, so a chat of a project with two copies opens in whichever copy came
+   * last; chats scoped by working copy (W3) and rows per copy (W8) decide which copy it belongs to. */
   const projectsByProjectId = useMemo(
     () => new Map<string, NavigableProject>(navigableProjects.map((project) => [project.projectId, project])),
     [navigableProjects],

@@ -1143,9 +1143,13 @@ const composeProjectHost = async (
   let evidence: HostEvidence | undefined;
   const launcher: AgentLauncher = createAgentLauncher({
     admitting: () => {
-      /* A turn being admitted warms the runtime its first tool call uses (WP-12 step 7). */
+      /* A turn being admitted warms the runtime its first tool call uses (WP-12 step 7), and the GeoSpec runner, whose
+       * start (its own worker, runtime client and engine) otherwise sits inside the turn's first `test_model` and has
+       * run past its bound there (GS-1). The registry lists `test_model` whatever the chat's testing switch says, so
+       * every admitted turn may call it; a runner no test uses is released after its idle window. */
       if (!draining) {
         warmRuntime();
+        geoSpecClient.warm();
       }
       return !draining;
     },

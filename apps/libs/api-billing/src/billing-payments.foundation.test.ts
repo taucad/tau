@@ -43,6 +43,7 @@ import {
   stripeApiVersion,
 } from '#billing-stripe.js';
 import { qualifySubscriptionInvoice } from '#billing-payments.recovery.js';
+import { createOperationsGaugeSource } from '#cli/billing-command.operations.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
@@ -2423,7 +2424,7 @@ describe('billing payments PostgreSQL foundation', () => {
       expect(await inboxStates(remoteSubscriptionId)).toEqual(['pending']);
     });
 
-    it('should park a source waiting since 72 h ago in attention and never claim it again', async () => {
+    it('should park a source waiting since 72 h ago in attention, never claim it again and count it', async () => {
       const { remoteSubscriptionId } = unownedSubscription(undefined);
       await enqueue({
         sourceType: 'subscription',
@@ -2449,6 +2450,11 @@ describe('billing payments PostgreSQL foundation', () => {
       const later = await pass();
       expect([...later.processed, ...later.pending, ...later.failed]).not.toContain(sourceId);
       expect(requests.slice(before).filter((request) => request.includes(remoteSubscriptionId))).toEqual([]);
+
+      const gauge = await createOperationsGaugeSource(client, 'development').stripeSourceAttention();
+      const row = gauge.find((entry) => entry.sourceType === 'subscription' && entry.outcome === 'waiting');
+      expect(row?.sources).toBeGreaterThanOrEqual(1);
+      expect(row?.oldestAgeSeconds).toBeGreaterThanOrEqual(73 * 60 * 60);
     });
 
     it('should surface a paid invoice that does not match its offer in attention at once', async () => {

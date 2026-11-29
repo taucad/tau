@@ -86,8 +86,7 @@ export function assertRootedPath(input: string): string {
  * `Main.ts` and `main.ts` are one file on a case-insensitive checkout (macOS, Windows), so two spellings must take one
  * claim. Folding costs only overlap between two files that differ by case; not folding loses an edit there.
  *
- * Operator decision Q6 of the parallel tool calls blueprint, working answer A (fold). To flip to exact strings,
- * return `resolveRootedPath(input)` here; every claim and queue key is built through this function.
+ * Every claim and queue key is built through this function.
  *
  * @param input - Candidate capability-local path.
  * @returns The folded key of the canonical root-relative path.

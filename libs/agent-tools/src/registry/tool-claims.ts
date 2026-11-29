@@ -123,10 +123,8 @@ export const toolSchedules = {
   readsProject: early(() => [sharedProjectClaim]),
   /**
    * A verdict: `evaluate_model` and `test_model` read the project and overlap each other, captures and reads.
-   *
-   * Operator decision Q4 of the parallel tool calls blueprint, working answer A: shared, not exclusive. To flip to
-   * the exclusive interim (B), return `[projectClaim]` here. The entry-less project's extra claim on `tau.json` is
-   * added by {@link withEntryAdoptionClaims}, not here.
+   * Verdicts only read, so their claim is shared: they wait for writes written before them and never for each other.
+   * The entry-less project's extra claim on `tau.json` is added by {@link withEntryAdoptionClaims}, not here.
    */
   verdict: early(() => [sharedProjectClaim]),
   /** A capture reads the project and, when it names one, the saved workbench view `arrange_workbench` wrote. */

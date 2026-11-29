@@ -40,9 +40,8 @@ export type HostToolClaim = {
  * The claim of a call whose tool declares nothing, or whose claim function throws: every key, exclusively. The call
  * runs alone, at its place in the order the model wrote the calls.
  *
- * Operator decision Q2 of the parallel tool calls blueprint, working answer A: no declaration means an exclusive
- * claim on the whole project. It is written as every key (which contains the project) so that such a call also waits
- * for the tools that claim a key of their own. To flip to "overlap freely", make this an empty list.
+ * A tool that says nothing about what it touches is never assumed safe to overlap. The claim is written as every key
+ * (which contains the project) so that such a call also waits for the tools that claim a key of their own.
  *
  * @public
  */

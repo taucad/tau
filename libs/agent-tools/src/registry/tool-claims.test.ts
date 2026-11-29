@@ -128,7 +128,7 @@ describe('calls that overlap', () => {
     },
     { name: 'two reads of one file', first: readMain, second: readMain },
     { name: 'a read and an edit of another file', first: readMain, second: file('edit_file', 'part.ts') },
-    { name: 'evaluate_model and test_model (Q4)', first: ['evaluate_model'], second: ['test_model'] },
+    { name: 'evaluate_model and test_model', first: ['evaluate_model'], second: ['test_model'] },
     { name: 'evaluate_model and screenshot (A19)', first: ['evaluate_model'], second: file('screenshot', 'main.ts') },
     { name: 'evaluate_model and a read', first: ['evaluate_model'], second: readMain },
     { name: 'get_parameters and grep', first: ['get_parameters'], second: ['grep'] },

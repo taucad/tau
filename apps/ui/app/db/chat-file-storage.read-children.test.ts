@@ -24,9 +24,10 @@ const createStoreWithFiles = (
   options: Readonly<{
     /**
      * Whether the client serves `readChildren`: `'served'` answers it as the host derives it, `'fails'` refuses every
-     * call with `EIO`. A client without it is a peer that predates the call.
+     * call with `EIO`, and `'unknown'` is a host that predates the call, which answers each one `Unknown method` (the
+     * connection's proxy offers every name). A client without it is a peer whose client predates the call.
      */
-    readChildren?: 'served' | 'fails';
+    readChildren?: 'served' | 'fails' | 'unknown';
   }> = {},
 ) => {
   const mutex = new KeyedMutex<string>();
@@ -89,6 +90,9 @@ const createStoreWithFiles = (
     call('readChildren', path, async () => {
       if (options.readChildren === 'fails') {
         throw Object.assign(new Error('The authority could not read.'), { code: 'EIO' });
+      }
+      if (options.readChildren === 'unknown') {
+        throw new Error('Unknown method: readChildren');
       }
       const provided = await provider();
       if (!(await provided.exists(rooted(path)))) {
@@ -338,5 +342,31 @@ describe('chat file store — one bridge call per project', () => {
 
     /* The record is gone, so no host is answered from what the first listing read. */
     await expect(store.adoptLegacyChatPlacement?.('chat_pinned', projectId, async () => true)).resolves.toBeUndefined();
+  });
+
+  it('should ask a host that does not know readChildren once, then read file by file', async () => {
+    const files = createStoreWithFiles({ readChildren: 'unknown' });
+    await seed(files, projectId, 'readable-only');
+    const store = files.reopen(async () => [projectId, otherProjectId]);
+    const batchedCalls = () => files.calls.filter((entry) => entry.startsWith('readChildren '));
+
+    const first = await listings(store, projectId);
+    await store.getAllChatRecords();
+    const second = await listings(store, projectId);
+
+    expect(batchedCalls()).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(first).toEqual(await listings(perFileStore(files), projectId));
+  });
+
+  it('should ask again after a call that failed for another reason', async () => {
+    const files = createStoreWithFiles({ readChildren: 'fails' });
+    await seed(files, projectId, 'readable-only');
+    const store = files.reopen(async () => [projectId]);
+
+    await store.getChatRecordsForResource(projectId);
+    await store.getChatRecordsForResource(projectId);
+
+    expect(files.calls.filter((entry) => entry.startsWith('readChildren '))).toHaveLength(2);
   });
 });

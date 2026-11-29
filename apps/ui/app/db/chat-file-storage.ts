@@ -84,6 +84,11 @@ const chatChildren = { read: [chatRecordFileName], probe: [chatLogFileName, 'eve
 
 const recordDecoder = new TextDecoder();
 
+/** Whether a host refused a call it does not serve, rather than failing one it does. */
+const isUnsupported = (error: unknown): boolean =>
+  error instanceof Error &&
+  ((error as { code?: unknown }).code === 'ENOTSUP' || error.message.includes('Unknown method'));
+
 /** The directories a chat holds: other devices' segments, and attachments. Every other entry is a file. */
 const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']);
 
@@ -345,14 +350,23 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       return rows.filter((row): row is Row => row !== undefined && row.purgedAt === undefined);
     };
 
+    /*
+     * A host that predates `readChildren` refuses it (`Unknown method`, or `ENOTSUP` from a client that knows), and
+     * keeps refusing it: asked once, it is not asked again through this client.
+     */
+    let batchedRefused = false;
+
     /** One project's chat directories in one call, or `undefined` where the connection serves none or it fails. */
     const readChatChildren = async (projectId: string) => {
-      if (client.readChildren === undefined) {
+      if (client.readChildren === undefined || batchedRefused) {
         return undefined;
       }
       try {
         return await client.readChildren(chatsDirectory(projectId), chatChildren);
-      } catch {
+      } catch (error) {
+        if (isUnsupported(error)) {
+          batchedRefused = true;
+        }
         return undefined;
       }
     };

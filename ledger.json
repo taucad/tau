@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-29T22:28:29.162Z",
+  "updatedAt": "2026-11-29T22:31:28.417Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -8490,6 +8490,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46317454418,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3042",
+      "sha": "a8b17953f20a8e12b41d87bc5547be21f8ebdd83",
+      "at": "2026-11-29T22:31:18Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 1759,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -9928,25 +9941,25 @@
       }
     },
     "scripts:test": {
-      "executions": 281,
-      "tests": 411502,
+      "executions": 282,
+      "tests": 413035,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T22:23:26Z",
+      "lastSeen": "2026-11-29T22:31:18Z",
       "targets": {
-        "test linux-x64": 235
+        "test linux-x64": 236
       }
     },
     "scripts:test:e2e": {
-      "executions": 293,
-      "tests": 16994,
+      "executions": 294,
+      "tests": 17052,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T22:23:26Z",
+      "lastSeen": "2026-11-29T22:31:18Z",
       "targets": {
-        "test:e2e linux-x64": 248
+        "test:e2e linux-x64": 249
       }
     },
     "settings-ui:test": {
@@ -10702,25 +10715,25 @@
       }
     },
     "www:test": {
-      "executions": 63,
-      "tests": 6745,
+      "executions": 64,
+      "tests": 6882,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T22:23:26Z",
+      "lastSeen": "2026-11-29T22:31:18Z",
       "targets": {
-        "test linux-x64 project=www": 54
+        "test linux-x64 project=www": 55
       }
     },
     "www:test-download-browser": {
-      "executions": 63,
-      "tests": 1193,
+      "executions": 64,
+      "tests": 1224,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T22:23:26Z",
+      "lastSeen": "2026-11-29T22:31:18Z",
       "targets": {
-        "test-download-browser linux-x64 project=www-download-browser": 54
+        "test-download-browser linux-x64 project=www-download-browser": 55
       }
     },
     "xstate-testing:test": {
@@ -13250,18 +13263,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-11-29T22:23:26Z",
+      "lastSeen": "2026-11-29T22:31:18Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 241,
+      "executions": 242,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 236,
+      "passStreak": 237,
       "variants": {
         "linux-x64": {
-          "executions": 241,
+          "executions": 242,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-11-29T22:23:26Z"
+          "lastSeen": "2026-11-29T22:31:18Z"
         }
       },
       "events": [],
@@ -13304,14 +13317,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 8908942826366577869",
         "linux-x64 14422338985219646255",
         "linux-x64 14763583615815466193",
         "linux-x64 7039546120423574930",
         "linux-x64 16444380766940917040",
         "linux-x64 536596811614765660",
         "linux-x64 9562896900857489339",
-        "linux-x64 6889158350879249150"
+        "linux-x64 6889158350879249150",
+        "linux-x64 9068107514416923749"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",

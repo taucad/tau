@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-29T23:53:47.345Z",
+  "updatedAt": "2026-11-29T23:54:51.235Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -8895,6 +8895,19 @@
       "rejected": 0
     },
     {
+      "run": 46324307577,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3055",
+      "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+      "at": "2026-11-29T23:54:26Z",
+      "conclusion": "success",
+      "artifacts": 50,
+      "counted": 26001,
+      "replayed": 1480,
+      "rejected": 0
+    },
+    {
       "run": 46324308961,
       "attempt": 1,
       "event": "merge_group",
@@ -8910,14 +8923,14 @@
   ],
   "tasks": {
     "agent-host-ui:test": {
-      "executions": 140,
-      "tests": 4572,
+      "executions": 141,
+      "tests": 4605,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 126
+        "test linux-x64": 127
       }
     },
     "agent-host:test": {
@@ -8976,36 +8989,36 @@
       }
     },
     "agent-plugin:test:e2e": {
-      "executions": 86,
-      "tests": 2322,
+      "executions": 87,
+      "tests": 2349,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e linux-x64": 68
+        "test:e2e linux-x64": 69
       }
     },
     "agent-tools:test": {
-      "executions": 114,
-      "tests": 72535,
+      "executions": 115,
+      "tests": 73180,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 105
+        "test linux-x64": 106
       }
     },
     "api-agent-observability:test": {
-      "executions": 288,
-      "tests": 40561,
+      "executions": 290,
+      "tests": 40843,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 268
+        "test linux-x64": 270
       }
     },
     "api-auth:test": {
@@ -9020,36 +9033,36 @@
       }
     },
     "api-billing:test": {
-      "executions": 286,
-      "tests": 67247,
+      "executions": 288,
+      "tests": 67723,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 266
+        "test linux-x64": 268
       }
     },
     "api-chat:test": {
-      "executions": 283,
-      "tests": 19679,
+      "executions": 285,
+      "tests": 19817,
       "failures": 10,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 261
+        "test linux-x64": 263
       }
     },
     "api-contracts:test": {
-      "executions": 149,
-      "tests": 298,
+      "executions": 150,
+      "tests": 300,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 137
+        "test linux-x64": 138
       }
     },
     "api-core:test": {
@@ -9075,25 +9088,25 @@
       }
     },
     "api-e2e:test:git": {
-      "executions": 195,
-      "tests": 4680,
+      "executions": 196,
+      "tests": 4704,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:git linux-x64": 176
+        "test:git linux-x64": 177
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 199,
-      "tests": 398,
+      "executions": 200,
+      "tests": 400,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:server-modes linux-x64": 179
+        "test:server-modes linux-x64": 180
       }
     },
     "api-email:test": {
@@ -9108,36 +9121,36 @@
       }
     },
     "api-extractor:test": {
-      "executions": 121,
-      "tests": 50578,
+      "executions": 122,
+      "tests": 50996,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 110
+        "test linux-x64": 111
       }
     },
     "api-git-core:test": {
-      "executions": 282,
-      "tests": 69090,
+      "executions": 284,
+      "tests": 69580,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 262
+        "test linux-x64": 264
       }
     },
     "api-git-mirror:test": {
-      "executions": 279,
-      "tests": 26784,
+      "executions": 281,
+      "tests": 26976,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 259
+        "test linux-x64": 261
       }
     },
     "api-hosts:test": {
@@ -9163,25 +9176,25 @@
       }
     },
     "api-llm-gateway:test": {
-      "executions": 263,
-      "tests": 49452,
+      "executions": 265,
+      "tests": 49834,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 243
+        "test linux-x64": 245
       }
     },
     "api-object-storage:test": {
-      "executions": 280,
-      "tests": 18074,
+      "executions": 282,
+      "tests": 18203,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 260
+        "test linux-x64": 262
       }
     },
     "api-observability:test": {
@@ -9196,14 +9209,14 @@
       }
     },
     "api-projects:test": {
-      "executions": 281,
-      "tests": 45780,
+      "executions": 283,
+      "tests": 46106,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 261
+        "test linux-x64": 263
       }
     },
     "api-redis:test": {
@@ -9229,25 +9242,25 @@
       }
     },
     "api:test": {
-      "executions": 298,
-      "tests": 186250,
+      "executions": 300,
+      "tests": 187506,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 276
+        "test linux-x64": 278
       }
     },
     "api:test:models": {
-      "executions": 197,
-      "tests": 999,
+      "executions": 198,
+      "tests": 1004,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:models linux-x64": 178
+        "test:models linux-x64": 179
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -9295,14 +9308,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 258,
-      "tests": 13158,
+      "executions": 259,
+      "tests": 13209,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 229
+        "test linux-x64": 230
       }
     },
     "billing-ui:test": {
@@ -9339,26 +9352,26 @@
       }
     },
     "build123d:test": {
-      "executions": 361,
-      "tests": 34477,
+      "executions": 364,
+      "tests": 34768,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 214,
-        "test linux-arm64": 110
+        "test linux-x64": 216,
+        "test linux-arm64": 111
       }
     },
     "build123d:test:native-darwin": {
-      "executions": 130,
-      "tests": 1820,
+      "executions": 131,
+      "tests": 1834,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:native-darwin darwin-arm64": 118
+        "test:native-darwin darwin-arm64": 119
       }
     },
     "bundler-core:test": {
@@ -9417,25 +9430,25 @@
       }
     },
     "chat-surfaces:test": {
-      "executions": 161,
-      "tests": 10143,
+      "executions": 162,
+      "tests": 10206,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 141
+        "test linux-x64": 142
       }
     },
     "chat-ui:test": {
-      "executions": 142,
-      "tests": 109214,
+      "executions": 143,
+      "tests": 109989,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 124
+        "test linux-x64": 125
       }
     },
     "chat:test": {
@@ -9451,36 +9464,36 @@
       }
     },
     "cli-e2e:test:native-darwin": {
-      "executions": 147,
-      "tests": 1470,
+      "executions": 148,
+      "tests": 1480,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:native-darwin darwin-arm64": 130
+        "test:native-darwin darwin-arm64": 131
       }
     },
     "cli-e2e:test:scenarios": {
-      "executions": 361,
-      "tests": 15668,
+      "executions": 363,
+      "tests": 15755,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:scenarios linux-x64": 325
+        "test:scenarios linux-x64": 327
       }
     },
     "cli:test": {
-      "executions": 123,
-      "tests": 55596,
+      "executions": 124,
+      "tests": 56048,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 112
+        "test linux-x64": 113
       }
     },
     "consent:test": {
@@ -9517,47 +9530,47 @@
       }
     },
     "desktop-e2e:test:e2e:chat": {
-      "executions": 127,
-      "tests": 1143,
+      "executions": 128,
+      "tests": 1152,
       "failures": 124,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:chat linux-x64": 127
+        "test:e2e:chat linux-x64": 128
       }
     },
     "desktop-e2e:test:e2e:onboarding": {
-      "executions": 155,
-      "tests": 1705,
+      "executions": 156,
+      "tests": 1716,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:onboarding linux-x64": 155
+        "test:e2e:onboarding linux-x64": 156
       }
     },
     "desktop-e2e:test:e2e:project": {
-      "executions": 139,
-      "tests": 1529,
+      "executions": 140,
+      "tests": 1540,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:43:27Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:project linux-x64": 139
+        "test:e2e:project linux-x64": 140
       }
     },
     "desktop-services-host:test": {
-      "executions": 128,
-      "tests": 29675,
+      "executions": 129,
+      "tests": 29910,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 118
+        "test linux-x64": 119
       }
     },
     "desktop-services-host:test:terminal-conformance": {
@@ -9594,14 +9607,14 @@
       }
     },
     "desktop:test": {
-      "executions": 146,
-      "tests": 164064,
+      "executions": 147,
+      "tests": 165197,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 131
+        "test linux-x64": 132
       }
     },
     "docs:test": {
@@ -9627,14 +9640,14 @@
       }
     },
     "editor-ui:test": {
-      "executions": 142,
-      "tests": 102850,
+      "executions": 143,
+      "tests": 103577,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 127
+        "test linux-x64": 128
       }
     },
     "esbuild:test": {
@@ -9792,14 +9805,14 @@
       }
     },
     "host:test": {
-      "executions": 120,
-      "tests": 166999,
+      "executions": 121,
+      "tests": 168403,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 110
+        "test linux-x64": 111
       }
     },
     "host:test:shell-conformance": {
@@ -10133,14 +10146,14 @@
       }
     },
     "project-library:test": {
-      "executions": 150,
-      "tests": 36610,
+      "executions": 151,
+      "tests": 36871,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 128
+        "test linux-x64": 129
       }
     },
     "project-workspace:test": {
@@ -10242,14 +10255,14 @@
       }
     },
     "revisions-ui:test": {
-      "executions": 141,
-      "tests": 15510,
+      "executions": 142,
+      "tests": 15620,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 126
+        "test linux-x64": 127
       }
     },
     "revisions:test": {
@@ -10344,25 +10357,25 @@
       }
     },
     "scripts:test": {
-      "executions": 289,
-      "tests": 423766,
+      "executions": 290,
+      "tests": 425300,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 243
+        "test linux-x64": 244
       }
     },
     "scripts:test:e2e": {
-      "executions": 308,
-      "tests": 17864,
+      "executions": 309,
+      "tests": 17922,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e linux-x64": 263
+        "test:e2e linux-x64": 264
       }
     },
     "settings-ui:test": {
@@ -10410,14 +10423,14 @@
       }
     },
     "skills:test": {
-      "executions": 114,
-      "tests": 1368,
+      "executions": 115,
+      "tests": 1380,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 104
+        "test linux-x64": 105
       }
     },
     "slicer:test": {
@@ -10465,14 +10478,14 @@
       }
     },
     "tau-examples:test": {
-      "executions": 160,
-      "tests": 16000,
+      "executions": 161,
+      "tests": 16100,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 140
+        "test linux-x64": 141
       }
     },
     "taucad-ui:test": {
@@ -10542,331 +10555,331 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 281,
-      "tests": 27819,
+      "executions": 282,
+      "tests": 27918,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 281
+        "test linux-x64": 282
       }
     },
     "ui-e2e:test:e2e:adaptive": {
-      "executions": 267,
-      "tests": 4005,
+      "executions": 268,
+      "tests": 4020,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T08:23:55Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:adaptive linux-x64 browser=chromium": 232
+        "test:e2e:adaptive linux-x64 browser=chromium": 233
       }
     },
     "ui-e2e:test:e2e:browser-host-chat": {
-      "executions": 208,
-      "tests": 624,
-      "failures": 208,
+      "executions": 209,
+      "tests": 627,
+      "failures": 209,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:browser-host-chat linux-x64 browser=chromium": 208
+        "test:e2e:browser-host-chat linux-x64 browser=chromium": 209
       }
     },
     "ui-e2e:test:e2e:daemon-host": {
-      "executions": 528,
-      "tests": 1900,
+      "executions": 530,
+      "tests": 1908,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:daemon-host linux-x64 browser=chromium": 235,
-        "test:e2e:daemon-host linux-x64": 256
+        "test:e2e:daemon-host linux-x64 browser=chromium": 236,
+        "test:e2e:daemon-host linux-x64": 257
       }
     },
     "ui-e2e:test:e2e:deploy-skew": {
-      "executions": 214,
-      "tests": 7490,
+      "executions": 215,
+      "tests": 7525,
       "failures": 8,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:deploy-skew linux-x64": 214
+        "test:e2e:deploy-skew linux-x64": 215
       }
     },
     "ui-e2e:test:e2e:development": {
-      "executions": 260,
-      "tests": 2600,
+      "executions": 261,
+      "tests": 2610,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:development linux-x64 browser=chromium": 224
+        "test:e2e:development linux-x64 browser=chromium": 225
       }
     },
     "ui-e2e:test:e2e:filesystem-scenarios": {
-      "executions": 543,
-      "tests": 20277,
+      "executions": 545,
+      "tests": 20351,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:filesystem-scenarios linux-x64 browser=chromium": 248,
-        "test:e2e:filesystem-scenarios linux-x64": 256
+        "test:e2e:filesystem-scenarios linux-x64 browser=chromium": 249,
+        "test:e2e:filesystem-scenarios linux-x64": 257
       }
     },
     "ui-e2e:test:e2e:journey-chat-1": {
-      "executions": 184,
-      "tests": 3227,
-      "failures": 184,
+      "executions": 185,
+      "tests": 3247,
+      "failures": 185,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-chat-1 linux-x64 browser=chromium": 183
+        "test:e2e:journey-chat-1 linux-x64 browser=chromium": 184
       }
     },
     "ui-e2e:test:e2e:journey-chat-2": {
-      "executions": 406,
-      "tests": 3451,
+      "executions": 408,
+      "tests": 3468,
       "failures": 44,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-chat-2 linux-x64 browser=chromium": 202,
-        "test:e2e:journey-chat-2 linux-x64 project=chromium-no-webgpu browser=chromium": 202
+        "test:e2e:journey-chat-2 linux-x64 browser=chromium": 203,
+        "test:e2e:journey-chat-2 linux-x64 project=chromium-no-webgpu browser=chromium": 203
       }
     },
     "ui-e2e:test:e2e:journey-chat-3": {
-      "executions": 185,
-      "tests": 740,
-      "failures": 61,
+      "executions": 186,
+      "tests": 744,
+      "failures": 62,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-chat-3 linux-x64 browser=chromium": 184
+        "test:e2e:journey-chat-3 linux-x64 browser=chromium": 185
       }
     },
     "ui-e2e:test:e2e:journey-chat-4": {
-      "executions": 199,
-      "tests": 2189,
+      "executions": 200,
+      "tests": 2200,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:01:52Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-chat-4 linux-x64 browser=chromium": 199
+        "test:e2e:journey-chat-4 linux-x64 browser=chromium": 200
       }
     },
     "ui-e2e:test:e2e:journey-chat-5": {
-      "executions": 203,
-      "tests": 2030,
+      "executions": 204,
+      "tests": 2040,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:01:52Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-chat-5 linux-x64 browser=chromium": 203
+        "test:e2e:journey-chat-5 linux-x64 browser=chromium": 204
       }
     },
     "ui-e2e:test:e2e:journey-mobile-1": {
-      "executions": 189,
-      "tests": 1890,
+      "executions": 190,
+      "tests": 1900,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-mobile-1 linux-x64 browser=chromium": 188
+        "test:e2e:journey-mobile-1 linux-x64 browser=chromium": 189
       }
     },
     "ui-e2e:test:e2e:journey-mobile-2": {
-      "executions": 195,
-      "tests": 4095,
+      "executions": 196,
+      "tests": 4116,
       "failures": 26,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-mobile-2 linux-x64 browser=chromium": 194
+        "test:e2e:journey-mobile-2 linux-x64 browser=chromium": 195
       }
     },
     "ui-e2e:test:e2e:journey-mobile-3": {
-      "executions": 199,
-      "tests": 4577,
+      "executions": 200,
+      "tests": 4600,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-mobile-3 linux-x64 browser=chromium": 198
+        "test:e2e:journey-mobile-3 linux-x64 browser=chromium": 199
       }
     },
     "ui-e2e:test:e2e:journey-project-1": {
-      "executions": 199,
-      "tests": 2786,
+      "executions": 200,
+      "tests": 2800,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-project-1 linux-x64 browser=chromium": 198
+        "test:e2e:journey-project-1 linux-x64 browser=chromium": 199
       }
     },
     "ui-e2e:test:e2e:journey-project-2": {
-      "executions": 200,
-      "tests": 2000,
+      "executions": 201,
+      "tests": 2010,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-project-2 linux-x64 browser=chromium": 199
+        "test:e2e:journey-project-2 linux-x64 browser=chromium": 200
       }
     },
     "ui-e2e:test:e2e:journey-project-3": {
-      "executions": 196,
-      "tests": 3920,
-      "failures": 285,
+      "executions": 197,
+      "tests": 3940,
+      "failures": 287,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-project-3 linux-x64 browser=chromium": 195
+        "test:e2e:journey-project-3 linux-x64 browser=chromium": 196
       }
     },
     "ui-e2e:test:e2e:journey-project-4": {
-      "executions": 195,
-      "tests": 4485,
-      "failures": 161,
+      "executions": 196,
+      "tests": 4508,
+      "failures": 163,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-project-4 linux-x64 browser=chromium": 194
+        "test:e2e:journey-project-4 linux-x64 browser=chromium": 195
       }
     },
     "ui-e2e:test:e2e:journey-shell-1": {
-      "executions": 154,
-      "tests": 5544,
-      "failures": 462,
+      "executions": 155,
+      "tests": 5580,
+      "failures": 465,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-shell-1 linux-x64 browser=chromium": 153
+        "test:e2e:journey-shell-1 linux-x64 browser=chromium": 154
       }
     },
     "ui-e2e:test:e2e:journey-shell-2": {
-      "executions": 212,
-      "tests": 6996,
+      "executions": 213,
+      "tests": 7029,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-shell-2 linux-x64 browser=chromium": 211
+        "test:e2e:journey-shell-2 linux-x64 browser=chromium": 212
       }
     },
     "ui-e2e:test:e2e:journey-viewer-1": {
-      "executions": 346,
-      "tests": 2768,
-      "failures": 143,
+      "executions": 348,
+      "tests": 2784,
+      "failures": 144,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-1 linux-x64 browser=chromium": 172,
-        "test:e2e:journey-viewer-1 linux-x64 project=webkit-smoke browser=webkit": 172
+        "test:e2e:journey-viewer-1 linux-x64 browser=chromium": 173,
+        "test:e2e:journey-viewer-1 linux-x64 project=webkit-smoke browser=webkit": 173
       }
     },
     "ui-e2e:test:e2e:journey-viewer-2": {
-      "executions": 169,
-      "tests": 3380,
+      "executions": 170,
+      "tests": 3400,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-2 linux-x64 browser=chromium": 168
+        "test:e2e:journey-viewer-2 linux-x64 browser=chromium": 169
       }
     },
     "ui-e2e:test:e2e:journey-viewer-3": {
-      "executions": 183,
-      "tests": 4575,
+      "executions": 184,
+      "tests": 4600,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-3 linux-x64 browser=chromium": 182
+        "test:e2e:journey-viewer-3 linux-x64 browser=chromium": 183
       }
     },
     "ui-e2e:test:e2e:journey-viewer-4": {
-      "executions": 585,
-      "tests": 2145,
+      "executions": 588,
+      "tests": 2156,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-4 linux-x64 browser=chromium": 194,
-        "test:e2e:journey-viewer-4 linux-x64 browser=firefox": 194,
-        "test:e2e:journey-viewer-4 linux-x64 project=webkit-smoke browser=webkit": 194
+        "test:e2e:journey-viewer-4 linux-x64 browser=chromium": 195,
+        "test:e2e:journey-viewer-4 linux-x64 browser=firefox": 195,
+        "test:e2e:journey-viewer-4 linux-x64 project=webkit-smoke browser=webkit": 195
       }
     },
     "ui-e2e:test:e2e:journey-viewer-5": {
-      "executions": 191,
-      "tests": 2865,
+      "executions": 192,
+      "tests": 2880,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-5 linux-x64 browser=chromium": 190
+        "test:e2e:journey-viewer-5 linux-x64 browser=chromium": 191
       }
     },
     "ui-e2e:test:e2e:journey-viewer-6": {
-      "executions": 654,
-      "tests": 3270,
+      "executions": 657,
+      "tests": 3285,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T10:48:06Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:journey-viewer-6 linux-x64 browser=chromium": 218,
-        "test:e2e:journey-viewer-6 linux-x64 browser=firefox": 218,
-        "test:e2e:journey-viewer-6 linux-x64 project=webkit-smoke browser=webkit": 218
+        "test:e2e:journey-viewer-6 linux-x64 browser=chromium": 219,
+        "test:e2e:journey-viewer-6 linux-x64 browser=firefox": 219,
+        "test:e2e:journey-viewer-6 linux-x64 project=webkit-smoke browser=webkit": 219
       }
     },
     "ui-e2e:test:e2e:non-isolated": {
-      "executions": 587,
-      "tests": 587,
+      "executions": 589,
+      "tests": 589,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:non-isolated linux-x64 browser=chromium": 256,
-        "test:e2e:non-isolated linux-x64 browser=firefox": 252
+        "test:e2e:non-isolated linux-x64 browser=chromium": 257,
+        "test:e2e:non-isolated linux-x64 browser=firefox": 253
       }
     },
     "ui-e2e:test:e2e:service-worker": {
-      "executions": 228,
-      "tests": 1824,
+      "executions": 229,
+      "tests": 1832,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:service-worker linux-x64": 228
+        "test:e2e:service-worker linux-x64": 229
       }
     },
     "ui-kit:test": {
@@ -10881,141 +10894,141 @@
       }
     },
     "ui:test": {
-      "executions": 1531,
-      "tests": 3143629,
+      "executions": 1537,
+      "tests": 3156292,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:shard-6 linux-x64": 226,
-        "test:shard-2 linux-x64": 225,
-        "test:shard-4 linux-x64": 229,
-        "test:shard-3 linux-x64": 221,
-        "test:shard-1 linux-x64": 232,
-        "test:shard-5 linux-x64": 223
+        "test:shard-6 linux-x64": 227,
+        "test:shard-2 linux-x64": 226,
+        "test:shard-4 linux-x64": 230,
+        "test:shard-3 linux-x64": 222,
+        "test:shard-1 linux-x64": 233,
+        "test:shard-5 linux-x64": 224
       }
     },
     "ui:test:e2e:agent-host": {
-      "executions": 211,
-      "tests": 15407,
+      "executions": 212,
+      "tests": 15481,
       "failures": 8,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:agent-host linux-x64 browser=chromium": 210
+        "test:e2e:agent-host linux-x64 browser=chromium": 211
       }
     },
     "ui:test:e2e:attachment-image-engines": {
-      "executions": 564,
-      "tests": 34404,
+      "executions": 566,
+      "tests": 34526,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:attachment-image-engines linux-x64 browser=webkit": 247,
-        "test:e2e:attachment-image-engines linux-x64 browser=firefox": 247
+        "test:e2e:attachment-image-engines linux-x64 browser=webkit": 248,
+        "test:e2e:attachment-image-engines linux-x64 browser=firefox": 248
       }
     },
     "ui:test:e2e:chat-message-queue": {
-      "executions": 208,
-      "tests": 8736,
+      "executions": 209,
+      "tests": 8778,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:chat-message-queue linux-x64 browser=chromium": 207
+        "test:e2e:chat-message-queue linux-x64 browser=chromium": 208
       }
     },
     "ui:test:e2e:chat-print": {
-      "executions": 196,
-      "tests": 14892,
+      "executions": 197,
+      "tests": 14968,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:chat-print linux-x64 browser=chromium": 195
+        "test:e2e:chat-print linux-x64 browser=chromium": 196
       }
     },
     "ui:test:e2e:chat-viewer": {
-      "executions": 257,
-      "tests": 3598,
+      "executions": 258,
+      "tests": 3612,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:chat-viewer linux-x64 browser=chromium": 256
+        "test:e2e:chat-viewer linux-x64 browser=chromium": 257
       }
     },
     "ui:test:e2e:editor-layout": {
-      "executions": 211,
-      "tests": 2110,
+      "executions": 212,
+      "tests": 2120,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:editor-layout linux-x64 browser=chromium": 210
+        "test:e2e:editor-layout linux-x64 browser=chromium": 211
       }
     },
     "ui:test:e2e:follow-latest-output": {
-      "executions": 196,
-      "tests": 392,
+      "executions": 197,
+      "tests": 394,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:follow-latest-output linux-x64 browser=chromium": 195
+        "test:e2e:follow-latest-output linux-x64 browser=chromium": 196
       }
     },
     "ui:test:e2e:history-lanes": {
-      "executions": 188,
-      "tests": 8272,
+      "executions": 189,
+      "tests": 8316,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:history-lanes linux-x64 browser=chromium": 187
+        "test:e2e:history-lanes linux-x64 browser=chromium": 188
       }
     },
     "ui:test:e2e:terminal-renderer": {
-      "executions": 194,
-      "tests": 4656,
+      "executions": 195,
+      "tests": 4680,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:terminal-renderer linux-x64 browser=chromium": 193
+        "test:e2e:terminal-renderer linux-x64 browser=chromium": 194
       }
     },
     "ui:test:e2e:viewer-resize": {
-      "executions": 204,
-      "tests": 816,
+      "executions": 205,
+      "tests": 820,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T08:47:22Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test:e2e:viewer-resize linux-x64 browser=chromium": 203
+        "test:e2e:viewer-resize linux-x64 browser=chromium": 204
       }
     },
     "ui:verify-browser": {
-      "executions": 308,
-      "tests": 40751,
+      "executions": 309,
+      "tests": 40884,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "verify-browser linux-x64 browser=chromium": 271
+        "verify-browser linux-x64 browser=chromium": 272
       }
     },
     "units:test": {
@@ -11074,14 +11087,14 @@
       }
     },
     "warehouse:test": {
-      "executions": 124,
-      "tests": 1240,
+      "executions": 125,
+      "tests": 1250,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "targets": {
-        "test linux-x64": 112
+        "test linux-x64": 113
       }
     },
     "workbench-panes:test": {
@@ -11269,18 +11282,18 @@
       "targetKey": "test",
       "file": "app/api/telemetry/runtime-ingest.controller.test.ts",
       "firstSeen": "2026-11-27T13:46:46Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T13:46:46Z",
-      "executions": 41,
+      "executions": 42,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 40,
+      "passStreak": 41,
       "variants": {
         "linux-x64": {
-          "executions": 41,
+          "executions": 42,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 196
         }
       },
@@ -11301,14 +11314,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 15636895974919642367",
         "linux-x64 991540480686419183",
         "linux-x64 16954180395391685775",
         "linux-x64 633424027121074393",
         "linux-x64 9629301209042197402",
         "linux-x64 16105665842803226431",
         "linux-x64 9069104808981835364",
-        "linux-x64 16691984604987071574"
+        "linux-x64 16691984604987071574",
+        "linux-x64 5110964587647913585"
       ],
       "failureShas": [],
       "aliases": [],
@@ -11319,32 +11332,32 @@
       "targetKey": "test",
       "file": "src/gateway-invocation.drift.test.ts",
       "firstSeen": "2026-11-26T22:38:32Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-26T22:47:23Z",
-      "executions": 113,
+      "executions": 114,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 111,
+      "passStreak": 112,
       "variants": {
         "linux-x64": {
-          "executions": 113,
+          "executions": 114,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 40
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 13094586520688271643",
         "linux-x64 794001639357405326",
         "linux-x64 14951422311654523812",
         "linux-x64 590148723325920155",
         "linux-x64 17284476489250468252",
         "linux-x64 4775838010267047813",
         "linux-x64 11688124201020652472",
-        "linux-x64 12293509455214810994"
+        "linux-x64 12293509455214810994",
+        "linux-x64 6706318486127011493"
       ],
       "failureShas": [
         "10c5cf90120b7ecf54fed04d88e098c7a415ad40",
@@ -11358,18 +11371,18 @@
       "targetKey": "test",
       "file": "src/chat.controller.json-schema.test.ts",
       "firstSeen": "2026-11-27T00:00:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T01:00:02Z",
-      "executions": 108,
+      "executions": 109,
       "failures": 10,
       "retriedPasses": 0,
-      "passStreak": 96,
+      "passStreak": 97,
       "variants": {
         "linux-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 10,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 48
         }
       },
@@ -11403,14 +11416,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 940993259317373354",
         "linux-x64 14888280906391631946",
         "linux-x64 15983448093525857006",
         "linux-x64 1194861295405375272",
         "linux-x64 4504225108816842749",
         "linux-x64 236888416276249575",
         "linux-x64 17667103787647848283",
-        "linux-x64 12162492437214022596"
+        "linux-x64 12162492437214022596",
+        "linux-x64 13517663951398308767"
       ],
       "failureShas": [
         "88f2461fdca542b047df4992a1c08a6f71180b84",
@@ -11432,31 +11445,31 @@
       "targetKey": "test:git",
       "file": "src/git/tau-publish.spec.ts",
       "firstSeen": "2026-11-25T23:08:01Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-25T23:08:01Z",
-      "executions": 184,
+      "executions": 185,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 183,
+      "passStreak": 184,
       "variants": {
         "linux-x64": {
-          "executions": 184,
+          "executions": 185,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 6978504289034846614",
         "linux-x64 9984282171771714148",
         "linux-x64 767244272711098169",
         "linux-x64 15092004435546605478",
         "linux-x64 7083215269809085009",
         "linux-x64 3375803310390840406",
         "linux-x64 2140478820282994862",
-        "linux-x64 17623666491823525670"
+        "linux-x64 17623666491823525670",
+        "linux-x64 1035431524665446538"
       ],
       "failureShas": [
         "ad6a2532d452cea0cafe2e483aa7b341f6f5c576"
@@ -11469,18 +11482,18 @@
       "targetKey": "test:native-darwin",
       "file": "src/commands/serve.integration.test.ts",
       "firstSeen": "2026-11-25T18:53:36Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T18:09:01Z",
-      "executions": 143,
+      "executions": 144,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 48,
+      "passStreak": 49,
       "variants": {
         "darwin-arm64": {
-          "executions": 143,
+          "executions": 144,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [
@@ -11512,14 +11525,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 9402434832165846524",
         "darwin-arm64 13259584776977077852",
         "darwin-arm64 1750664849737520850",
         "darwin-arm64 10070103694682636248",
         "darwin-arm64 7272947816010952409",
         "darwin-arm64 10397431088434856857",
         "darwin-arm64 1861361341942035427",
-        "darwin-arm64 1705764760171887777"
+        "darwin-arm64 1705764760171887777",
+        "darwin-arm64 13778866256678764513"
       ],
       "failureShas": [
         "2d3d44bb0966bbbd1ecddf20c9e65a58a12c165d"
@@ -11532,18 +11545,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-in-project.spec.ts",
       "firstSeen": "2026-11-27T19:11:02Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T20:25:48Z",
-      "executions": 55,
+      "executions": 56,
       "failures": 0,
       "retriedPasses": 3,
-      "passStreak": 47,
+      "passStreak": 48,
       "variants": {
         "linux-x64": {
-          "executions": 55,
+          "executions": 56,
           "failures": 0,
           "events": 3,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 72
         }
       },
@@ -11593,14 +11606,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
         "linux-x64 4200557978556631386",
         "linux-x64 6470558892533002698",
         "linux-x64 612772668206917255",
         "linux-x64 13225894496578828066",
         "linux-x64 6724403718340117624",
-        "linux-x64 17238317332093170438"
+        "linux-x64 17238317332093170438",
+        "linux-x64 18405590290692550764"
       ],
       "failureShas": [],
       "aliases": [],
@@ -11611,18 +11624,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-26T22:44:41Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-26T22:44:41Z",
-      "executions": 121,
+      "executions": 122,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 120,
+      "passStreak": 121,
       "variants": {
         "linux-x64": {
-          "executions": 121,
+          "executions": 122,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 6
         }
       },
@@ -11644,14 +11657,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
         "linux-x64 4200557978556631386",
         "linux-x64 6470558892533002698",
         "linux-x64 612772668206917255",
         "linux-x64 13225894496578828066",
         "linux-x64 6724403718340117624",
-        "linux-x64 17238317332093170438"
+        "linux-x64 17238317332093170438",
+        "linux-x64 18405590290692550764"
       ],
       "failureShas": [],
       "aliases": [],
@@ -11662,18 +11675,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-27T18:50:38Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T20:09:52Z",
-      "executions": 58,
+      "executions": 59,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 51,
+      "passStreak": 52,
       "variants": {
         "linux-x64": {
-          "executions": 58,
+          "executions": 59,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 69
         }
       },
@@ -11709,14 +11722,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12471700872787531032",
         "linux-x64 625137227429914018",
         "linux-x64 4200557978556631386",
         "linux-x64 6470558892533002698",
         "linux-x64 612772668206917255",
         "linux-x64 13225894496578828066",
         "linux-x64 6724403718340117624",
-        "linux-x64 17238317332093170438"
+        "linux-x64 17238317332093170438",
+        "linux-x64 18405590290692550764"
       ],
       "failureShas": [
         "c83ee7158eb3f94c5ad8eaa6000aa87b2009a6de"
@@ -11729,18 +11742,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-mcp-fixture.spec.ts",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:30:22Z",
-      "executions": 127,
+      "executions": 128,
       "failures": 123,
       "retriedPasses": 0,
-      "passStreak": 3,
+      "passStreak": 4,
       "variants": {
         "linux-x64": {
-          "executions": 127,
+          "executions": 128,
           "failures": 123,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 0
         }
       },
@@ -13347,7 +13360,8 @@
         "linux-x64 6470558892533002698",
         "linux-x64 13225894496578828066",
         "linux-x64 6724403718340117624",
-        "linux-x64 17238317332093170438"
+        "linux-x64 17238317332093170438",
+        "linux-x64 18405590290692550764"
       ],
       "failureShas": [
         "f4014f5dc281c7c8b6772772fd35f19423eaf354",
@@ -13379,18 +13393,18 @@
       "targetKey": "test:e2e:project",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-11-27T11:33:51Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:36:30Z",
-      "executions": 91,
+      "executions": 92,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 10,
+      "passStreak": 11,
       "variants": {
         "linux-x64": {
-          "executions": 91,
+          "executions": 92,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 48
         }
       },
@@ -13454,14 +13468,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12643325400975441066",
         "linux-x64 8333501762363928041",
         "linux-x64 17575316042229753743",
         "linux-x64 647853754195692800",
         "linux-x64 10325841305670735240",
         "linux-x64 11829594610841536175",
         "linux-x64 16070172300638869014",
-        "linux-x64 4998702769532533151"
+        "linux-x64 4998702769532533151",
+        "linux-x64 9316756662372685104"
       ],
       "failureShas": [],
       "aliases": [],
@@ -13530,18 +13544,18 @@
       "targetKey": "test",
       "file": "src/acp/run.interrupts.integration.test.ts",
       "firstSeen": "2026-11-27T00:00:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T16:59:34Z",
-      "executions": 94,
+      "executions": 95,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 36,
+      "passStreak": 37,
       "variants": {
         "linux-x64": {
-          "executions": 94,
+          "executions": 95,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 16
         }
       },
@@ -13601,14 +13615,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 11764615342384112138",
         "linux-x64 15814776886387088339",
         "linux-x64 7408890938164051812",
         "linux-x64 9026147438419675593",
         "linux-x64 9602411171461420914",
         "linux-x64 10135684319935725303",
         "linux-x64 12424511047562752299",
-        "linux-x64 14245089751988762886"
+        "linux-x64 14245089751988762886",
+        "linux-x64 10682496326855536642"
       ],
       "failureShas": [],
       "aliases": [],
@@ -13671,18 +13685,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 249,
+      "executions": 250,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 244,
+      "passStreak": 245,
       "variants": {
         "linux-x64": {
-          "executions": 249,
+          "executions": 250,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -13725,14 +13739,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 9068107514416923749",
         "linux-x64 18231161418608036407",
         "linux-x64 2688485012164678724",
         "linux-x64 11833146952861546505",
         "linux-x64 8370893374375674650",
         "linux-x64 2134421294643948729",
         "linux-x64 9052449133567402036",
-        "linux-x64 11766396089763043481"
+        "linux-x64 11766396089763043481",
+        "linux-x64 7021052200459288621"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -13749,18 +13763,18 @@
       "targetKey": "test",
       "file": "app/lib/project-workspace-warmup.test.ts",
       "firstSeen": "2026-11-27T05:28:48Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T21:25:17Z",
-      "executions": 140,
+      "executions": 141,
       "failures": 0,
       "retriedPasses": 12,
-      "passStreak": 36,
+      "passStreak": 37,
       "variants": {
         "linux-x64": {
-          "executions": 140,
+          "executions": 141,
           "failures": 0,
           "events": 12,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 90
         }
       },
@@ -13924,14 +13938,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 3345645656036155048",
         "linux-x64 2033261866819274131",
         "linux-x64 16127737472921131993",
         "linux-x64 11625127735484776426",
         "linux-x64 8006380406782469431",
         "linux-x64 1375521505283235339",
         "linux-x64 5075080430878021128",
-        "linux-x64 15182845749962072677"
+        "linux-x64 15182845749962072677",
+        "linux-x64 11234748325165900954"
       ],
       "failureShas": [],
       "aliases": [],
@@ -13942,18 +13956,18 @@
       "targetKey": "test",
       "file": "app/machines/file-manager.worker.revisions.test.ts",
       "firstSeen": "2026-11-27T01:42:08Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T09:02:40Z",
-      "executions": 156,
+      "executions": 157,
       "failures": 0,
       "retriedPasses": 2,
-      "passStreak": 131,
+      "passStreak": 132,
       "variants": {
         "linux-x64": {
-          "executions": 156,
+          "executions": 157,
           "failures": 0,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 67
         }
       },
@@ -13987,14 +14001,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 11713535118336598309",
         "linux-x64 17303296769071515472",
         "linux-x64 17394864614427674022",
         "linux-x64 8784160567499303594",
         "linux-x64 12161775612909118679",
         "linux-x64 4211331631051202251",
         "linux-x64 2879537135061286425",
-        "linux-x64 2815164485407065272"
+        "linux-x64 2815164485407065272",
+        "linux-x64 18300199292834091403"
       ],
       "failureShas": [],
       "aliases": [],
@@ -14054,31 +14068,31 @@
       "targetKey": "test",
       "file": "app/routes/w.$workspace.$project/chat-workbench-dockview.test.tsx",
       "firstSeen": "2026-11-26T00:03:34Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T19:44:00Z",
-      "executions": 231,
+      "executions": 232,
       "failures": 0,
       "retriedPasses": 0,
-      "passStreak": 46,
+      "passStreak": 47,
       "variants": {
         "linux-x64": {
-          "executions": 231,
+          "executions": 232,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 11713535118336598309",
         "linux-x64 17303296769071515472",
         "linux-x64 17394864614427674022",
         "linux-x64 8784160567499303594",
         "linux-x64 12161775612909118679",
         "linux-x64 4211331631051202251",
         "linux-x64 2879537135061286425",
-        "linux-x64 2815164485407065272"
+        "linux-x64 2815164485407065272",
+        "linux-x64 18300199292834091403"
       ],
       "failureShas": [],
       "aliases": [],
@@ -14089,32 +14103,32 @@
       "targetKey": "test:e2e:agent-host",
       "file": "app/workers/seam.browser.test.ts",
       "firstSeen": "2026-11-27T11:00:00Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T11:33:51Z",
-      "executions": 123,
+      "executions": 124,
       "failures": 8,
       "retriedPasses": 0,
-      "passStreak": 114,
+      "passStreak": 115,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 123,
+          "executions": 124,
           "failures": 8,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 87
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 3713134222245174658",
         "linux-x64 browser=chromium 15953831985768533752",
         "linux-x64 browser=chromium 5365202100288149718",
         "linux-x64 browser=chromium 1258687759034547814",
         "linux-x64 browser=chromium 7125903118761046289",
         "linux-x64 browser=chromium 8003997962410781451",
         "linux-x64 browser=chromium 3234794436336281745",
-        "linux-x64 browser=chromium 11444945220505813679"
+        "linux-x64 browser=chromium 11444945220505813679",
+        "linux-x64 browser=chromium 1497633621537773976"
       ],
       "failureShas": [
         "2fbb2665368609e7ff77010a5aeab73272781b38",
@@ -14134,18 +14148,18 @@
       "targetKey": "test:e2e:journey-shell-1",
       "file": "src/analytics-consent.spec.ts",
       "firstSeen": "2026-11-26T11:28:14Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-26T11:28:14Z",
-      "executions": 153,
+      "executions": 154,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 152,
+      "passStreak": 153,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 153,
+          "executions": 154,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 0
         }
       },
@@ -14167,14 +14181,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 1913673750708119708",
         "linux-x64 browser=chromium 4263816282414884444",
         "linux-x64 browser=chromium 16728238844129432020",
         "linux-x64 browser=chromium 13568547251742948525",
         "linux-x64 browser=chromium 14150675505377603497",
         "linux-x64 browser=chromium 12860122677427455832",
         "linux-x64 browser=chromium 1424213667406130626",
-        "linux-x64 browser=chromium 14577033353122552074"
+        "linux-x64 browser=chromium 14577033353122552074",
+        "linux-x64 browser=chromium 13860711231236692495"
       ],
       "failureShas": [],
       "aliases": [],
@@ -14185,18 +14199,18 @@
       "targetKey": "test:e2e:journey-project-2",
       "file": "src/arrange-workbench.spec.ts",
       "firstSeen": "2026-11-26T21:34:14Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:41:54Z",
-      "executions": 182,
+      "executions": 183,
       "failures": 1,
       "retriedPasses": 5,
-      "passStreak": 1,
+      "passStreak": 2,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 182,
+          "executions": 183,
           "failures": 1,
           "events": 5,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 17
         }
       },
@@ -14289,14 +14303,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 14148994561995810365",
         "linux-x64 browser=chromium 10501212879713117508",
         "linux-x64 browser=chromium 12371814096425681859",
         "linux-x64 browser=chromium 7120696821725099554",
         "linux-x64 browser=chromium 5718416138697990002",
         "linux-x64 browser=chromium 4491969071025719727",
         "linux-x64 browser=chromium 15512472338106953214",
-        "linux-x64 browser=chromium 2483515487313818315"
+        "linux-x64 browser=chromium 2483515487313818315",
+        "linux-x64 browser=chromium 11434457252090760319"
       ],
       "failureShas": [
         "4dbf5f342b1aec9aeff1e685df14ddf0fd2e9901"
@@ -14309,18 +14323,18 @@
       "targetKey": "test:e2e:journey-chat-1",
       "file": "src/chat-compaction.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 184,
-      "failures": 184,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 185,
+      "failures": 185,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 184,
-          "failures": 184,
+          "executions": 185,
+          "failures": 185,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -16898,11 +16912,24 @@
           "variantExecution": 184,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "1804404771357860381",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 185,
+          "variantExecution": 185,
+          "error": "AssertionError: expected false to be true // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "802fe42912923daafd3f45b7b3018eb2bee6cf55",
         "170442c70b89a15d7408acb3409e6bdfd7962f9f",
         "57dedb501e7f02a94e104a34a9d0798694453a10",
         "2ff04782b2cbdae14275b298cb8a2d5c750605d1",
@@ -16921,7 +16948,8 @@
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "25433c0c7afb8876ffed56b695f348bfe8eee183",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -16931,18 +16959,18 @@
       "targetKey": "test:e2e:journey-chat-2",
       "file": "src/chat-drafts.spec.ts",
       "firstSeen": "2026-11-27T00:47:35Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:06:49Z",
-      "executions": 171,
+      "executions": 172,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 22,
+      "passStreak": 23,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 171,
+          "executions": 172,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 31
         }
       },
@@ -17006,14 +17034,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 7268545115992458920",
         "linux-x64 browser=chromium 8715455490015502737",
         "linux-x64 browser=chromium 7371730795487426599",
         "linux-x64 browser=chromium 817281504963804939",
         "linux-x64 browser=chromium 13415283777935897506",
         "linux-x64 browser=chromium 5543499485635278961",
         "linux-x64 browser=chromium 8470088696546317596",
-        "linux-x64 browser=chromium 7440181904517603221"
+        "linux-x64 browser=chromium 7440181904517603221",
+        "linux-x64 browser=chromium 1143373091530222612"
       ],
       "failureShas": [],
       "aliases": [],
@@ -17024,18 +17052,18 @@
       "targetKey": "test:e2e:journey-chat-5",
       "file": "src/chat-multi-turn-resume.spec.ts",
       "firstSeen": "2026-11-27T19:09:07Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T22:22:27Z",
-      "executions": 69,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 70,
       "failures": 0,
-      "retriedPasses": 3,
-      "passStreak": 20,
+      "retriedPasses": 4,
+      "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 69,
+          "executions": 70,
           "failures": 0,
-          "events": 3,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "events": 4,
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 134
         }
       },
@@ -17081,18 +17109,32 @@
           "variantExecution": 49,
           "error": "AssertionError: expected false to be true // Object.is equality",
           "shadow": true
+        },
+        {
+          "kind": "retry",
+          "at": "2026-11-29T23:54:26Z",
+          "run": 46324307577,
+          "attempt": 1,
+          "failedRun": 46324307577,
+          "failedAttempt": 1,
+          "variant": "linux-x64 browser=chromium",
+          "hash": "2317367947737898719",
+          "execution": 70,
+          "variantExecution": 70,
+          "error": "AssertionError: expected false to be true // Object.is equality",
+          "shadow": true
         }
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 2756130223893833815",
         "linux-x64 browser=chromium 7699316996379908592",
         "linux-x64 browser=chromium 815091794365409897",
         "linux-x64 browser=chromium 3727170345352928454",
         "linux-x64 browser=chromium 14613139677133854834",
         "linux-x64 browser=chromium 732801089361290115",
         "linux-x64 browser=chromium 2375553209924994995",
-        "linux-x64 browser=chromium 5866399189835156433"
+        "linux-x64 browser=chromium 5866399189835156433",
+        "linux-x64 browser=chromium 2317367947737898719"
       ],
       "failureShas": [],
       "aliases": [],
@@ -17103,18 +17145,18 @@
       "targetKey": "test:e2e:journey-chat-4",
       "file": "src/chat-multi-turn.spec.ts",
       "firstSeen": "2026-11-26T20:58:08Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T18:29:57Z",
-      "executions": 192,
+      "executions": 193,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 72,
+      "passStreak": 73,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 192,
+          "executions": 193,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 7
         }
       },
@@ -17178,14 +17220,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 16745323616469368936",
         "linux-x64 browser=chromium 4114558525716079442",
         "linux-x64 browser=chromium 4739460379879793995",
         "linux-x64 browser=chromium 1910667677766192522",
         "linux-x64 browser=chromium 7546858446932486414",
         "linux-x64 browser=chromium 5595974127864501007",
         "linux-x64 browser=chromium 14701922229278415074",
-        "linux-x64 browser=chromium 17967495574739632845"
+        "linux-x64 browser=chromium 17967495574739632845",
+        "linux-x64 browser=chromium 5155847413811516670"
       ],
       "failureShas": [],
       "aliases": [],
@@ -17196,18 +17238,18 @@
       "targetKey": "test:e2e:browser-host-chat",
       "file": "src/chat-questions.spec.ts",
       "firstSeen": "2026-11-27T17:26:27Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T17:26:27Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 83,
+          "executions": 84,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 125
         }
       },
@@ -17229,14 +17271,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 1772679420613238310",
         "linux-x64 browser=chromium 5784625947456234372",
         "linux-x64 browser=chromium 6935539407452354611",
         "linux-x64 browser=chromium 10644283516067057115",
         "linux-x64 browser=chromium 3830863397579869257",
         "linux-x64 browser=chromium 7263753622382492694",
         "linux-x64 browser=chromium 12492010855715024507",
-        "linux-x64 browser=chromium 17425204573936662622"
+        "linux-x64 browser=chromium 17425204573936662622",
+        "linux-x64 browser=chromium 1777907202555500973"
       ],
       "failureShas": [],
       "aliases": [],
@@ -17247,18 +17289,18 @@
       "targetKey": "test:e2e:browser-host-chat",
       "file": "src/chat-todo-list.spec.ts",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 208,
-      "failures": 208,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 209,
+      "failures": 209,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 208,
-          "failures": 208,
+          "executions": 209,
+          "failures": 209,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 0
         }
       },
@@ -20175,11 +20217,24 @@
           "variantExecution": 208,
           "error": "AssertionError: expected +0 to be 1 // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "1777907202555500973",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 209,
+          "variantExecution": 209,
+          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "2ff04782b2cbdae14275b298cb8a2d5c750605d1",
         "e1eebb6dd60ca38e693e81ab464f14d6e17ad0ae",
         "8d935b38df0dd4820ed418068e27985210abca5f",
         "b151828f56e91eef1756b1de49bfb0ae0a7d9ff6",
@@ -20198,7 +20253,8 @@
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "25433c0c7afb8876ffed56b695f348bfe8eee183",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -20208,31 +20264,31 @@
       "targetKey": "test:e2e:daemon-host",
       "file": "src/daemon-agent-host.spec.ts",
       "firstSeen": "2026-11-25T23:43:08Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-25T23:43:08Z",
-      "executions": 246,
+      "executions": 247,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 245,
+      "passStreak": 246,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 246,
+          "executions": 247,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 2825471284322205840",
         "linux-x64 browser=chromium 4510819815330884951",
         "linux-x64 browser=chromium 3625376123322567480",
         "linux-x64 browser=chromium 2423346505024951699",
         "linux-x64 browser=chromium 1454163734632844616",
         "linux-x64 browser=chromium 6123292521810440425",
         "linux-x64 browser=chromium 2381675807688120752",
-        "linux-x64 browser=chromium 13626624645943062416"
+        "linux-x64 browser=chromium 13626624645943062416",
+        "linux-x64 browser=chromium 15893110757921748463"
       ],
       "failureShas": [
         "9cbd73c836f0bf6a394e6526ff1220a80bc8569a"
@@ -20245,18 +20301,18 @@
       "targetKey": "test:e2e:journey-project-4",
       "file": "src/filesystem-projection-metadata.spec.ts",
       "firstSeen": "2026-11-26T16:11:43Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 186,
+      "executions": 187,
       "failures": 3,
       "retriedPasses": 15,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 186,
+          "executions": 187,
           "failures": 3,
           "events": 16,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 8
         }
       },
@@ -20503,14 +20559,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 1455205178582752234",
         "linux-x64 browser=chromium 9794572009465396980",
         "linux-x64 browser=chromium 18021967655886511330",
         "linux-x64 browser=chromium 5794437890101351876",
         "linux-x64 browser=chromium 10025939941241005178",
         "linux-x64 browser=chromium 12232774944716201035",
         "linux-x64 browser=chromium 4870529877710864907",
-        "linux-x64 browser=chromium 13218137296868541373"
+        "linux-x64 browser=chromium 13218137296868541373",
+        "linux-x64 browser=chromium 3633648128848192832"
       ],
       "failureShas": [
         "a591c949836b14edb16b06b632796f1004f97c6c",
@@ -20525,18 +20581,18 @@
       "targetKey": "test:e2e:journey-project-4",
       "file": "src/filesystem-projection-retained.spec.ts",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:00:39Z",
-      "executions": 184,
+      "executions": 185,
       "failures": 0,
       "retriedPasses": 10,
-      "passStreak": 22,
+      "passStreak": 23,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 184,
+          "executions": 185,
           "failures": 0,
           "events": 10,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 10
         }
       },
@@ -20684,14 +20740,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 1455205178582752234",
         "linux-x64 browser=chromium 9794572009465396980",
         "linux-x64 browser=chromium 18021967655886511330",
         "linux-x64 browser=chromium 5794437890101351876",
         "linux-x64 browser=chromium 10025939941241005178",
         "linux-x64 browser=chromium 12232774944716201035",
         "linux-x64 browser=chromium 4870529877710864907",
-        "linux-x64 browser=chromium 13218137296868541373"
+        "linux-x64 browser=chromium 13218137296868541373",
+        "linux-x64 browser=chromium 3633648128848192832"
       ],
       "failureShas": [],
       "aliases": [],
@@ -20699,21 +20755,21 @@
     },
     "ui-e2e › src/home-hydration.spec.ts > keeps a Home draft with an image and a PDF across a reload and hands both to the new project": {
       "project": "ui-e2e",
-      "targetKey": "test:e2e:journey-shell-1",
+      "targetKey": "test:e2e:development",
       "file": "src/home-hydration.spec.ts",
       "firstSeen": "2026-11-28T01:19:54Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:41:54Z",
-      "executions": 66,
+      "executions": 68,
       "failures": 0,
       "retriedPasses": 2,
-      "passStreak": 3,
+      "passStreak": 5,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 66,
+          "executions": 68,
           "failures": 0,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 129
         }
       },
@@ -20749,14 +20805,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 14150675505377603497",
-        "linux-x64 browser=chromium 4588970437676259260",
         "linux-x64 browser=chromium 12860122677427455832",
         "linux-x64 browser=chromium 3993750491108083352",
         "linux-x64 browser=chromium 1424213667406130626",
         "linux-x64 browser=chromium 4988984441169621438",
         "linux-x64 browser=chromium 1101590522362401812",
-        "linux-x64 browser=chromium 14577033353122552074"
+        "linux-x64 browser=chromium 14577033353122552074",
+        "linux-x64 browser=chromium 13860711231236692495",
+        "linux-x64 browser=chromium 13528736903326930217"
       ],
       "failureShas": [],
       "aliases": [],
@@ -20767,18 +20823,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/home-storage.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 196,
-      "failures": 196,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 197,
+      "failures": 197,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 196,
-          "failures": 196,
+          "executions": 197,
+          "failures": 197,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -23524,11 +23580,24 @@
           "variantExecution": 196,
           "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "81355273485225107",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 197,
+          "variantExecution": 197,
+          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "170442c70b89a15d7408acb3409e6bdfd7962f9f",
         "57dedb501e7f02a94e104a34a9d0798694453a10",
         "2ff04782b2cbdae14275b298cb8a2d5c750605d1",
         "e1eebb6dd60ca38e693e81ab464f14d6e17ad0ae",
@@ -23547,7 +23616,8 @@
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "25433c0c7afb8876ffed56b695f348bfe8eee183",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -23557,18 +23627,18 @@
       "targetKey": "test:e2e:journey-chat-1",
       "file": "src/homepage-first-turn-admission.spec.ts",
       "firstSeen": "2026-11-27T10:37:36Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T20:48:08Z",
-      "executions": 110,
+      "executions": 111,
       "failures": 0,
       "retriedPasses": 2,
-      "passStreak": 28,
+      "passStreak": 29,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 110,
+          "executions": 111,
           "failures": 0,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 73
         }
       },
@@ -23604,14 +23674,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 6091332855114138188",
         "linux-x64 browser=chromium 11432247632501024081",
         "linux-x64 browser=chromium 3022299945031888963",
         "linux-x64 browser=chromium 8083657394025261830",
         "linux-x64 browser=chromium 5949229052577656152",
         "linux-x64 browser=chromium 8204962554424554710",
         "linux-x64 browser=chromium 1621003526442492153",
-        "linux-x64 browser=chromium 11533451785297289711"
+        "linux-x64 browser=chromium 11533451785297289711",
+        "linux-x64 browser=chromium 1804404771357860381"
       ],
       "failureShas": [],
       "aliases": [],
@@ -23622,18 +23692,18 @@
       "targetKey": "test:e2e:journey-chat-2",
       "file": "src/homepage-first-turn-route-paused.spec.ts",
       "firstSeen": "2026-11-26T20:58:08Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:30:22Z",
-      "executions": 185,
+      "executions": 186,
       "failures": 44,
       "retriedPasses": 2,
-      "passStreak": 5,
+      "passStreak": 6,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 185,
+          "executions": 186,
           "failures": 44,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 17
         }
       },
@@ -24118,14 +24188,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 11618215512069475628",
         "linux-x64 browser=chromium 10351980648927607381",
         "linux-x64 browser=chromium 8715455490015502737",
         "linux-x64 browser=chromium 817281504963804939",
         "linux-x64 browser=chromium 13415283777935897506",
         "linux-x64 browser=chromium 5543499485635278961",
         "linux-x64 browser=chromium 8470088696546317596",
-        "linux-x64 browser=chromium 7440181904517603221"
+        "linux-x64 browser=chromium 7440181904517603221",
+        "linux-x64 browser=chromium 1143373091530222612"
       ],
       "failureShas": [
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
@@ -24157,18 +24227,18 @@
       "targetKey": "test:e2e:journey-viewer-2",
       "file": "src/kinematics-pane.spec.ts",
       "firstSeen": "2026-11-26T19:58:13Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-27T18:50:38Z",
-      "executions": 160,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 161,
       "failures": 2,
-      "retriedPasses": 3,
-      "passStreak": 54,
+      "retriedPasses": 4,
+      "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 160,
+          "executions": 161,
           "failures": 2,
-          "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "events": 5,
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 8
         }
       },
@@ -24228,6 +24298,20 @@
           "variantExecution": 106,
           "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
           "shadow": true
+        },
+        {
+          "kind": "retry",
+          "at": "2026-11-29T23:54:26Z",
+          "run": 46324307577,
+          "attempt": 1,
+          "failedRun": 46324307577,
+          "failedAttempt": 1,
+          "variant": "linux-x64 browser=chromium",
+          "hash": "5091608278710252136",
+          "execution": 161,
+          "variantExecution": 161,
+          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
+          "shadow": true
         }
       ],
       "openFailures": [
@@ -24247,14 +24331,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 8885778631048192511",
         "linux-x64 browser=chromium 1716550340071302445",
         "linux-x64 browser=chromium 426069490882498758",
         "linux-x64 browser=chromium 13535355194848307334",
         "linux-x64 browser=chromium 13439131497989198397",
         "linux-x64 browser=chromium 8696372999376855043",
         "linux-x64 browser=chromium 13214966916980091558",
-        "linux-x64 browser=chromium 13550686245960046785"
+        "linux-x64 browser=chromium 13550686245960046785",
+        "linux-x64 browser=chromium 5091608278710252136"
       ],
       "failureShas": [
         "66ca9bb224d5e79c14cc26bf41bf97c4981a29aa",
@@ -24268,18 +24352,18 @@
       "targetKey": "test:e2e:journey-mobile-2",
       "file": "src/mobile-project-top-bar.spec.ts",
       "firstSeen": "2026-11-26T11:31:44Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:41:54Z",
-      "executions": 193,
+      "executions": 194,
       "failures": 1,
       "retriedPasses": 4,
-      "passStreak": 1,
+      "passStreak": 2,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 193,
+          "executions": 194,
           "failures": 1,
           "events": 5,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 1
         }
       },
@@ -24357,14 +24441,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 16508431008438229912",
         "linux-x64 browser=chromium 11034857077083625586",
         "linux-x64 browser=chromium 13356909073345971634",
         "linux-x64 browser=chromium 2905224134572075343",
         "linux-x64 browser=chromium 13244790118280206947",
         "linux-x64 browser=chromium 7446295845563477415",
         "linux-x64 browser=chromium 16197915055465551116",
-        "linux-x64 browser=chromium 17947636941482186707"
+        "linux-x64 browser=chromium 17947636941482186707",
+        "linux-x64 browser=chromium 10944911675971963695"
       ],
       "failureShas": [
         "18c9338230caf60bafa78ac9f96b13aaeeeb4666"
@@ -24377,18 +24461,18 @@
       "targetKey": "test:e2e:journey-mobile-2",
       "file": "src/mobile-project-top-bar.spec.ts",
       "firstSeen": "2026-11-26T16:11:43Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:36:03Z",
-      "executions": 188,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 189,
       "failures": 15,
-      "retriedPasses": 27,
-      "passStreak": 3,
+      "retriedPasses": 28,
+      "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 188,
+          "executions": 189,
           "failures": 15,
-          "events": 33,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "events": 34,
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 6
         }
       },
@@ -24854,6 +24938,20 @@
           "variantExecution": 185,
           "error": "TimeoutError: locator.tap: Timeout 10000ms exceeded.",
           "shadow": true
+        },
+        {
+          "kind": "retry",
+          "at": "2026-11-29T23:54:26Z",
+          "run": 46324307577,
+          "attempt": 1,
+          "failedRun": 46324307577,
+          "failedAttempt": 1,
+          "variant": "linux-x64 browser=chromium",
+          "hash": "10944911675971963695",
+          "execution": 189,
+          "variantExecution": 189,
+          "error": "TimeoutError: locator.tap: Timeout 10000ms exceeded.",
+          "shadow": true
         }
       ],
       "openFailures": [
@@ -24985,14 +25083,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 16508431008438229912",
         "linux-x64 browser=chromium 11034857077083625586",
         "linux-x64 browser=chromium 13356909073345971634",
         "linux-x64 browser=chromium 2905224134572075343",
         "linux-x64 browser=chromium 13244790118280206947",
         "linux-x64 browser=chromium 7446295845563477415",
         "linux-x64 browser=chromium 16197915055465551116",
-        "linux-x64 browser=chromium 17947636941482186707"
+        "linux-x64 browser=chromium 17947636941482186707",
+        "linux-x64 browser=chromium 10944911675971963695"
       ],
       "failureShas": [
         "a591c949836b14edb16b06b632796f1004f97c6c",
@@ -25019,18 +25117,18 @@
       "targetKey": "test:e2e:journey-mobile-2",
       "file": "src/mobile-project-top-bar.spec.ts",
       "firstSeen": "2026-11-26T12:12:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:23:26Z",
-      "executions": 192,
+      "executions": 193,
       "failures": 10,
       "retriedPasses": 13,
-      "passStreak": 16,
+      "passStreak": 17,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 192,
+          "executions": 193,
           "failures": 10,
           "events": 20,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 2
         }
       },
@@ -25361,14 +25459,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 16508431008438229912",
         "linux-x64 browser=chromium 11034857077083625586",
         "linux-x64 browser=chromium 13356909073345971634",
         "linux-x64 browser=chromium 2905224134572075343",
         "linux-x64 browser=chromium 13244790118280206947",
         "linux-x64 browser=chromium 7446295845563477415",
         "linux-x64 browser=chromium 16197915055465551116",
-        "linux-x64 browser=chromium 17947636941482186707"
+        "linux-x64 browser=chromium 17947636941482186707",
+        "linux-x64 browser=chromium 10944911675971963695"
       ],
       "failureShas": [
         "6fc9cb54b1fa57ec21b127043d7c1ad73c8623c7",
@@ -25387,33 +25485,33 @@
     },
     "ui-e2e › src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB": {
       "project": "ui-e2e",
-      "targetKey": "test:e2e:journey-viewer-4",
+      "targetKey": "test:e2e:non-isolated",
       "file": "src/picovoxel-multi.spec.ts",
       "firstSeen": "2026-11-25T13:44:58Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:36:30Z",
-      "executions": 1413,
+      "executions": 1419,
       "failures": 1,
       "retriedPasses": 8,
-      "passStreak": 100,
+      "passStreak": 106,
       "variants": {
         "linux-x64 browser=firefox": {
-          "executions": 480,
+          "executions": 482,
           "failures": 1,
           "events": 8,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         },
         "linux-x64 browser=chromium": {
-          "executions": 738,
+          "executions": 741,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         },
         "linux-x64 project=webkit-smoke browser=webkit": {
-          "executions": 195,
+          "executions": 196,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [
@@ -25537,14 +25635,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 13708340268230547962",
-        "linux-x64 browser=chromium 4988984441169621438",
-        "linux-x64 browser=chromium 1101590522362401812",
-        "linux-x64 browser=chromium 17665737033363057778",
-        "linux-x64 browser=firefox 17665737033363057778",
-        "linux-x64 browser=firefox 13510086962548430737",
         "linux-x64 project=webkit-smoke browser=webkit 13510086962548430737",
-        "linux-x64 browser=chromium 13510086962548430737"
+        "linux-x64 browser=chromium 13510086962548430737",
+        "linux-x64 browser=chromium 13528736903326930217",
+        "linux-x64 browser=firefox 17709981108231540689",
+        "linux-x64 project=webkit-smoke browser=webkit 17709981108231540689",
+        "linux-x64 browser=chromium 17709981108231540689",
+        "linux-x64 browser=chromium 6716071577128669683",
+        "linux-x64 browser=firefox 6716071577128669683"
       ],
       "failureShas": [
         "488ba11526e700d7f7d5f8cf3cd76c7c005cb72f"
@@ -25557,18 +25655,18 @@
       "targetKey": "test:e2e:journey-project-4",
       "file": "src/project-creation-location.spec.ts",
       "firstSeen": "2026-11-27T10:35:38Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 120,
-      "failures": 79,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 121,
+      "failures": 80,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 120,
-          "failures": 79,
+          "executions": 121,
+          "failures": 80,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 74
         }
       },
@@ -26665,6 +26763,20 @@
           "variantExecution": 120,
           "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "3633648128848192832",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 121,
+          "variantExecution": 121,
+          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -26678,7 +26790,6 @@
         "linux-x64 browser=chromium 6696759081203998048"
       ],
       "failureShas": [
-        "802fe42912923daafd3f45b7b3018eb2bee6cf55",
         "170442c70b89a15d7408acb3409e6bdfd7962f9f",
         "57dedb501e7f02a94e104a34a9d0798694453a10",
         "2ff04782b2cbdae14275b298cb8a2d5c750605d1",
@@ -26697,7 +26808,8 @@
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "25433c0c7afb8876ffed56b695f348bfe8eee183",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -26707,18 +26819,18 @@
       "targetKey": "test:e2e:journey-project-4",
       "file": "src/project-creation-location.spec.ts",
       "firstSeen": "2026-11-27T10:35:38Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 120,
-      "failures": 79,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 121,
+      "failures": 80,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 120,
-          "failures": 79,
+          "executions": 121,
+          "failures": 80,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 74
         }
       },
@@ -27815,6 +27927,20 @@
           "variantExecution": 120,
           "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "3633648128848192832",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 121,
+          "variantExecution": 121,
+          "error": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -27828,7 +27954,6 @@
         "linux-x64 browser=chromium 6696759081203998048"
       ],
       "failureShas": [
-        "802fe42912923daafd3f45b7b3018eb2bee6cf55",
         "170442c70b89a15d7408acb3409e6bdfd7962f9f",
         "57dedb501e7f02a94e104a34a9d0798694453a10",
         "2ff04782b2cbdae14275b298cb8a2d5c750605d1",
@@ -27847,7 +27972,8 @@
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "25433c0c7afb8876ffed56b695f348bfe8eee183",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -27857,18 +27983,18 @@
       "targetKey": "test:e2e:journey-project-2",
       "file": "src/project-lifecycle.spec.ts",
       "firstSeen": "2026-11-26T18:43:27Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:00:39Z",
-      "executions": 190,
+      "executions": 191,
       "failures": 1,
       "retriedPasses": 14,
-      "passStreak": 24,
+      "passStreak": 25,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 190,
+          "executions": 191,
           "failures": 1,
           "events": 15,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 9
         }
       },
@@ -28086,14 +28212,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 14148994561995810365",
         "linux-x64 browser=chromium 10501212879713117508",
         "linux-x64 browser=chromium 12371814096425681859",
         "linux-x64 browser=chromium 7120696821725099554",
         "linux-x64 browser=chromium 5718416138697990002",
         "linux-x64 browser=chromium 4491969071025719727",
         "linux-x64 browser=chromium 15512472338106953214",
-        "linux-x64 browser=chromium 2483515487313818315"
+        "linux-x64 browser=chromium 2483515487313818315",
+        "linux-x64 browser=chromium 11434457252090760319"
       ],
       "failureShas": [
         "f9810cf03ccd6afdd15fdb149119befed2a93616"
@@ -28106,18 +28232,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/project-navigation.spec.ts",
       "firstSeen": "2026-11-26T21:24:38Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 181,
+      "executions": 182,
       "failures": 19,
       "retriedPasses": 32,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 181,
+          "executions": 182,
           "failures": 19,
           "events": 44,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 14
         }
       },
@@ -28826,14 +28952,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 9638994719629367672",
         "linux-x64 browser=chromium 16735708080919661002",
         "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 16196177320467978778",
-        "linux-x64 browser=chromium 10458731685565403778"
+        "linux-x64 browser=chromium 10458731685565403778",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "749d503377a932577c31f9cc55090e7f4ece52c2",
@@ -28857,25 +28983,25 @@
         "a977c26bb8512663d599cca800deb55f6c53d17f"
       ],
       "aliases": [],
-      "lastOutcome": "failed"
+      "lastOutcome": "passed"
     },
     "ui-e2e › src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets": {
       "project": "ui-e2e",
-      "targetKey": "test:e2e:journey-project-1",
+      "targetKey": "test:e2e:development",
       "file": "src/project-open-first-paint.spec.ts",
       "firstSeen": "2026-11-27T14:32:46Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:16:03Z",
-      "executions": 183,
+      "executions": 185,
       "failures": 0,
       "retriedPasses": 2,
-      "passStreak": 41,
+      "passStreak": 43,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 183,
+          "executions": 185,
           "failures": 0,
           "events": 2,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 129
         }
       },
@@ -28909,14 +29035,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 17364426718837668794",
-        "linux-x64 browser=chromium 4588970437676259260",
         "linux-x64 browser=chromium 628508419520392490",
         "linux-x64 browser=chromium 3993750491108083352",
         "linux-x64 browser=chromium 17665643865203663276",
         "linux-x64 browser=chromium 4988984441169621438",
         "linux-x64 browser=chromium 1101590522362401812",
-        "linux-x64 browser=chromium 3288151861230053259"
+        "linux-x64 browser=chromium 3288151861230053259",
+        "linux-x64 browser=chromium 15558128134121402001",
+        "linux-x64 browser=chromium 13528736903326930217"
       ],
       "failureShas": [],
       "aliases": [],
@@ -28927,18 +29053,18 @@
       "targetKey": "test:e2e:service-worker",
       "file": "src/service-worker-deploy.test.ts",
       "firstSeen": "2026-11-26T20:58:08Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 212,
+      "executions": 213,
       "failures": 0,
       "retriedPasses": 20,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 212,
+          "executions": 213,
           "failures": 0,
           "events": 20,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 16
         }
       },
@@ -29226,14 +29352,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 1474967189915838449",
         "linux-x64 2343891296526024132",
         "linux-x64 12032864984379563395",
         "linux-x64 18176065211765710811",
         "linux-x64 10107142348115199211",
         "linux-x64 6669268678322032012",
         "linux-x64 6590044277764032622",
-        "linux-x64 11715320887425808676"
+        "linux-x64 11715320887425808676",
+        "linux-x64 15652156929684986308"
       ],
       "failureShas": [],
       "aliases": [],
@@ -29244,18 +29370,18 @@
       "targetKey": "test:e2e:service-worker",
       "file": "src/service-worker.test.ts",
       "firstSeen": "2026-11-26T22:12:31Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-26T22:12:31Z",
-      "executions": 206,
+      "executions": 207,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 205,
+      "passStreak": 206,
       "variants": {
         "linux-x64": {
-          "executions": 206,
+          "executions": 207,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 22
         }
       },
@@ -29277,14 +29403,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 1474967189915838449",
         "linux-x64 2343891296526024132",
         "linux-x64 12032864984379563395",
         "linux-x64 18176065211765710811",
         "linux-x64 10107142348115199211",
         "linux-x64 6669268678322032012",
         "linux-x64 6590044277764032622",
-        "linux-x64 11715320887425808676"
+        "linux-x64 11715320887425808676",
+        "linux-x64 15652156929684986308"
       ],
       "failureShas": [],
       "aliases": [],
@@ -29295,18 +29421,18 @@
       "targetKey": "test:e2e:journey-chat-3",
       "file": "src/sessions-liveness.spec.ts",
       "firstSeen": "2026-11-27T10:37:20Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T10:37:20Z",
-      "executions": 107,
+      "executions": 108,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 106,
+      "passStreak": 107,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 107,
+          "executions": 108,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 77
         }
       },
@@ -29328,14 +29454,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 17520406326553036492",
         "linux-x64 browser=chromium 14078460541159196843",
         "linux-x64 browser=chromium 15319272766975152760",
         "linux-x64 browser=chromium 14633791691625005550",
         "linux-x64 browser=chromium 12948463374466465687",
         "linux-x64 browser=chromium 17511019278267698540",
         "linux-x64 browser=chromium 9331883667328107143",
-        "linux-x64 browser=chromium 4648383542910040192"
+        "linux-x64 browser=chromium 4648383542910040192",
+        "linux-x64 browser=chromium 14324857122161118509"
       ],
       "failureShas": [],
       "aliases": [],
@@ -29346,18 +29472,18 @@
       "targetKey": "test:e2e:journey-chat-3",
       "file": "src/sessions-liveness.spec.ts",
       "firstSeen": "2026-11-27T09:51:25Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 111,
-      "failures": 61,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 112,
+      "failures": 62,
       "retriedPasses": 1,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 111,
-          "failures": 61,
+          "executions": 112,
+          "failures": 62,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 73
         }
       },
@@ -30231,6 +30357,20 @@
           "variantExecution": 111,
           "error": "AssertionError: expected 4 to be 2 // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "14324857122161118509",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 112,
+          "variantExecution": 112,
+          "error": "AssertionError: expected 4 to be 2 // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -30244,7 +30384,6 @@
         "linux-x64 browser=chromium 3704661508184296141"
       ],
       "failureShas": [
-        "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
         "e37ee67b15e59a5e27d8fce439f60140f9189cbb",
         "0292c1b9a2e547c054a4fa953dc8b1d6be068d12",
@@ -30263,7 +30402,8 @@
         "eea024ebd5a50f5d49697ea160f7a3a997e3e736",
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -30273,32 +30413,32 @@
       "targetKey": "test:e2e:deploy-skew",
       "file": "src/stale-deploy-recovery.test.ts",
       "firstSeen": "2026-11-26T12:50:51Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T10:42:48Z",
-      "executions": 211,
+      "executions": 212,
       "failures": 4,
       "retriedPasses": 0,
-      "passStreak": 125,
+      "passStreak": 126,
       "variants": {
         "linux-x64": {
-          "executions": 211,
+          "executions": 212,
           "failures": 4,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 3
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 16132123248309226462",
         "linux-x64 1351431486771590046",
         "linux-x64 13392805336943055376",
         "linux-x64 1752713468739722255",
         "linux-x64 13907657416002500407",
         "linux-x64 6607676417442336442",
         "linux-x64 18397712931928761267",
-        "linux-x64 11495362476363790527"
+        "linux-x64 11495362476363790527",
+        "linux-x64 14249713167962467456"
       ],
       "failureShas": [
         "3cd7b3696de2e937cf67305f9026e125d553b352",
@@ -30314,18 +30454,18 @@
       "targetKey": "test:e2e:deploy-skew",
       "file": "src/stale-deploy-recovery.test.ts",
       "firstSeen": "2026-11-27T01:07:45Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T10:42:48Z",
-      "executions": 174,
+      "executions": 175,
       "failures": 2,
       "retriedPasses": 1,
-      "passStreak": 125,
+      "passStreak": 126,
       "variants": {
         "linux-x64": {
-          "executions": 174,
+          "executions": 175,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 40
         }
       },
@@ -30346,14 +30486,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 16132123248309226462",
         "linux-x64 1351431486771590046",
         "linux-x64 13392805336943055376",
         "linux-x64 1752713468739722255",
         "linux-x64 13907657416002500407",
         "linux-x64 6607676417442336442",
         "linux-x64 18397712931928761267",
-        "linux-x64 11495362476363790527"
+        "linux-x64 11495362476363790527",
+        "linux-x64 14249713167962467456"
       ],
       "failureShas": [
         "6a6c61b1fc15e38f4e4859f1f8d791fe1ea2b09f",
@@ -30367,32 +30507,32 @@
       "targetKey": "test:e2e:deploy-skew",
       "file": "src/stale-deploy-recovery.test.ts",
       "firstSeen": "2026-11-27T10:35:38Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T10:42:48Z",
-      "executions": 130,
+      "executions": 131,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 125,
+      "passStreak": 126,
       "variants": {
         "linux-x64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 84
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 16132123248309226462",
         "linux-x64 1351431486771590046",
         "linux-x64 13392805336943055376",
         "linux-x64 1752713468739722255",
         "linux-x64 13907657416002500407",
         "linux-x64 6607676417442336442",
         "linux-x64 18397712931928761267",
-        "linux-x64 11495362476363790527"
+        "linux-x64 11495362476363790527",
+        "linux-x64 14249713167962467456"
       ],
       "failureShas": [
         "6a6c61b1fc15e38f4e4859f1f8d791fe1ea2b09f",
@@ -30406,18 +30546,18 @@
       "targetKey": "test:e2e:journey-shell-1",
       "file": "src/usage-offline.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 154,
-      "failures": 154,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 155,
+      "failures": 155,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 154,
-          "failures": 154,
+          "executions": 155,
+          "failures": 155,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -32575,11 +32715,24 @@
           "variantExecution": 154,
           "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "13860711231236692495",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 155,
+          "variantExecution": 155,
+          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "69f619582bae55d55c8fcc5152b17fd9e3418ea6",
         "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
         "e37ee67b15e59a5e27d8fce439f60140f9189cbb",
@@ -32598,7 +32751,8 @@
         "eea024ebd5a50f5d49697ea160f7a3a997e3e736",
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -32608,18 +32762,18 @@
       "targetKey": "test:e2e:journey-shell-1",
       "file": "src/usage-offline.spec.ts",
       "firstSeen": "2026-11-27T03:08:11Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T22:42:08Z",
-      "executions": 114,
+      "executions": 115,
       "failures": 0,
       "retriedPasses": 7,
-      "passStreak": 9,
+      "passStreak": 10,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 114,
+          "executions": 115,
           "failures": 0,
           "events": 7,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 39
         }
       },
@@ -32725,14 +32879,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 1913673750708119708",
         "linux-x64 browser=chromium 4263816282414884444",
         "linux-x64 browser=chromium 16728238844129432020",
         "linux-x64 browser=chromium 13568547251742948525",
         "linux-x64 browser=chromium 14150675505377603497",
         "linux-x64 browser=chromium 12860122677427455832",
         "linux-x64 browser=chromium 1424213667406130626",
-        "linux-x64 browser=chromium 14577033353122552074"
+        "linux-x64 browser=chromium 14577033353122552074",
+        "linux-x64 browser=chromium 13860711231236692495"
       ],
       "failureShas": [],
       "aliases": [],
@@ -32743,18 +32897,18 @@
       "targetKey": "test:e2e:journey-shell-1",
       "file": "src/usage-offline.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 154,
-      "failures": 154,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 155,
+      "failures": 155,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 154,
-          "failures": 154,
+          "executions": 155,
+          "failures": 155,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -34912,11 +35066,24 @@
           "variantExecution": 154,
           "error": "AssertionError: expected 'No saved usage for this viewRetry' to be 'Sign in to see your Tau usage.' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "13860711231236692495",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 155,
+          "variantExecution": 155,
+          "error": "AssertionError: expected 'No saved usage for this viewRetry' to be 'Sign in to see your Tau usage.' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "69f619582bae55d55c8fcc5152b17fd9e3418ea6",
         "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
         "e37ee67b15e59a5e27d8fce439f60140f9189cbb",
@@ -34935,7 +35102,8 @@
         "eea024ebd5a50f5d49697ea160f7a3a997e3e736",
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -34945,18 +35113,18 @@
       "targetKey": "test:e2e:journey-shell-1",
       "file": "src/usage-offline.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 154,
-      "failures": 154,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 155,
+      "failures": 155,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 154,
-          "failures": 154,
+          "executions": 155,
+          "failures": 155,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [],
@@ -37114,11 +37282,24 @@
           "variantExecution": 154,
           "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "13860711231236692495",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 155,
+          "variantExecution": 155,
+          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "69f619582bae55d55c8fcc5152b17fd9e3418ea6",
         "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
         "e37ee67b15e59a5e27d8fce439f60140f9189cbb",
@@ -37137,7 +37318,8 @@
         "eea024ebd5a50f5d49697ea160f7a3a997e3e736",
         "0aedb33702669f492a56e792a808fe49e7036e1b",
         "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -37147,18 +37329,18 @@
       "targetKey": "test:e2e:journey-viewer-1",
       "file": "src/viewer-camera-persistence.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 173,
-      "failures": 143,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 174,
+      "failures": 144,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 173,
-          "failures": 143,
+          "executions": 174,
+          "failures": 144,
           "events": 4,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [
@@ -39065,6 +39247,20 @@
           "variantExecution": 173,
           "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":4174,\"secondDragMilliseconds\":4824,\"gapMilliseconds\":909,\"longestPauseMilliseconds\":303}},{\"requestedGapMilliseconds\":0,\"timeline\":{\"firstDragMil…",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "17847512508079814454",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 174,
+          "variantExecution": 174,
+          "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":4158,\"secondDragMilliseconds\":4766,\"gapMilliseconds\":1023,\"longestPauseMilliseconds\":304}},{\"requestedGapMilliseconds\":0,\"timeline\":{\"firstDragMi…",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -39078,7 +39274,6 @@
         "linux-x64 browser=chromium 12980788527028896913"
       ],
       "failureShas": [
-        "69f619582bae55d55c8fcc5152b17fd9e3418ea6",
         "f4014f5dc281c7c8b6772772fd35f19423eaf354",
         "c84e948a9de4ee364ddaf5162ebda13a90be6a9b",
         "369efbbb02e3b1e7d2f85c96b4ff9a628ecd119b",
@@ -39097,7 +39292,8 @@
         "da98acd7158a2249fcb5acfe82ca961821124da7",
         "eea024ebd5a50f5d49697ea160f7a3a997e3e736",
         "0aedb33702669f492a56e792a808fe49e7036e1b",
-        "a977c26bb8512663d599cca800deb55f6c53d17f"
+        "a977c26bb8512663d599cca800deb55f6c53d17f",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
       "lastOutcome": "failed"
@@ -39107,18 +39303,18 @@
       "targetKey": "test:e2e:journey-viewer-1",
       "file": "src/viewer-camera-persistence.spec.ts",
       "firstSeen": "2026-11-27T19:11:02Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T21:27:36Z",
-      "executions": 53,
+      "executions": 54,
       "failures": 0,
       "retriedPasses": 5,
-      "passStreak": 22,
+      "passStreak": 23,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 53,
+          "executions": 54,
           "failures": 0,
           "events": 5,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 119
         }
       },
@@ -39196,14 +39392,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=chromium 8917663604752834530",
         "linux-x64 browser=chromium 17706798723556258561",
         "linux-x64 browser=chromium 15940481865228436076",
         "linux-x64 browser=chromium 4415991975962982317",
         "linux-x64 browser=chromium 3796246160472345294",
         "linux-x64 browser=chromium 17684569169694650252",
         "linux-x64 browser=chromium 12980788527028896913",
-        "linux-x64 browser=chromium 9617420852320084161"
+        "linux-x64 browser=chromium 9617420852320084161",
+        "linux-x64 browser=chromium 17847512508079814454"
       ],
       "failureShas": [],
       "aliases": [],
@@ -39214,32 +39410,32 @@
       "targetKey": "test:e2e:journey-viewer-6",
       "file": "src/viewer-trackpad-pinch.spec.ts",
       "firstSeen": "2026-11-27T03:56:33Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T03:56:33Z",
-      "executions": 469,
+      "executions": 472,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 468,
+      "passStreak": 471,
       "variants": {
         "linux-x64 browser=firefox": {
-          "executions": 157,
+          "executions": 158,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 61
         },
         "linux-x64 browser=chromium": {
-          "executions": 156,
+          "executions": 157,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 62
         },
         "linux-x64 project=webkit-smoke browser=webkit": {
-          "executions": 156,
+          "executions": 157,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 62
         }
       },
@@ -39261,14 +39457,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=firefox 6298784540116821711",
-        "linux-x64 project=webkit-smoke browser=webkit 6298784540116821711",
-        "linux-x64 browser=chromium 6648938230722925708",
         "linux-x64 browser=firefox 6648938230722925708",
         "linux-x64 project=webkit-smoke browser=webkit 6648938230722925708",
         "linux-x64 browser=chromium 3995565096797098155",
         "linux-x64 browser=firefox 3995565096797098155",
-        "linux-x64 project=webkit-smoke browser=webkit 3995565096797098155"
+        "linux-x64 project=webkit-smoke browser=webkit 3995565096797098155",
+        "linux-x64 browser=chromium 6021780630828860946",
+        "linux-x64 browser=firefox 6021780630828860946",
+        "linux-x64 project=webkit-smoke browser=webkit 6021780630828860946"
       ],
       "failureShas": [],
       "aliases": [],
@@ -39279,32 +39475,32 @@
       "targetKey": "test:e2e:journey-viewer-6",
       "file": "src/viewer-trackpad-pinch.spec.ts",
       "firstSeen": "2026-11-27T13:46:46Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-27T13:46:46Z",
-      "executions": 298,
+      "executions": 301,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 297,
+      "passStreak": 300,
       "variants": {
         "linux-x64 browser=firefox": {
-          "executions": 100,
+          "executions": 101,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 118
         },
         "linux-x64 browser=chromium": {
-          "executions": 99,
+          "executions": 100,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 119
         },
         "linux-x64 project=webkit-smoke browser=webkit": {
-          "executions": 99,
+          "executions": 100,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 119
         }
       },
@@ -39326,14 +39522,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=firefox 6298784540116821711",
-        "linux-x64 project=webkit-smoke browser=webkit 6298784540116821711",
-        "linux-x64 browser=chromium 6648938230722925708",
         "linux-x64 browser=firefox 6648938230722925708",
         "linux-x64 project=webkit-smoke browser=webkit 6648938230722925708",
         "linux-x64 browser=chromium 3995565096797098155",
         "linux-x64 browser=firefox 3995565096797098155",
-        "linux-x64 project=webkit-smoke browser=webkit 3995565096797098155"
+        "linux-x64 project=webkit-smoke browser=webkit 3995565096797098155",
+        "linux-x64 browser=chromium 6021780630828860946",
+        "linux-x64 browser=firefox 6021780630828860946",
+        "linux-x64 project=webkit-smoke browser=webkit 6021780630828860946"
       ],
       "failureShas": [],
       "aliases": [],
@@ -39344,18 +39540,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-pane-files.spec.ts",
       "firstSeen": "2026-11-27T03:08:11Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:37:30Z",
-      "executions": 148,
+      "executions": 149,
       "failures": 14,
       "retriedPasses": 12,
-      "passStreak": 2,
+      "passStreak": 3,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 148,
+          "executions": 149,
           "failures": 14,
           "events": 14,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 47
         }
       },
@@ -39700,14 +39896,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 61894095565458976",
         "linux-x64 browser=chromium 16196177320467978778",
         "linux-x64 browser=chromium 10458731685565403778",
-        "linux-x64 browser=chromium 17595563793190207537"
+        "linux-x64 browser=chromium 17595563793190207537",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "c9560cba4701a47baa8c2297e6bac77278e2478e",
@@ -39733,18 +39929,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-records.spec.ts",
       "firstSeen": "2026-11-26T11:28:14Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "lastFailure": "2026-11-29T23:30:22Z",
-      "executions": 195,
-      "failures": 12,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "lastFailure": "2026-11-29T23:54:26Z",
+      "executions": 196,
+      "failures": 13,
       "retriedPasses": 29,
-      "passStreak": 5,
+      "passStreak": 0,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 195,
-          "failures": 12,
+          "executions": 196,
+          "failures": 13,
           "events": 33,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 0
         }
       },
@@ -40324,6 +40520,20 @@
           "variantExecution": 160,
           "error": "Error: page.evaluate: NotFoundError: A requested file or directory could not be found at the time an operation was processed.",
           "shadow": true
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "hash": "81355273485225107",
+          "variant": "linux-x64 browser=chromium",
+          "sha": "b51be3314a5b253678b58ea1fa67c171d458e715",
+          "lineage": "pr-3055",
+          "base": "9d4c3434d8c515d4845f4940c7787dcca9b225a7",
+          "execution": 196,
+          "variantExecution": 196,
+          "error": "Error: page.evaluate: NotFoundError: A requested file or directory could not be found at the time an operation was processed.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -40348,28 +40558,29 @@
         "60b11599cd8fbbc78b03fb49e88eeb4c7c04efd9",
         "1781e8aed69339dd6f139dac6e839cf5e8748cec",
         "a842131445d63da8170bc12c7da1100a1988439e",
-        "e4635ad20dedf815098af64f228717d7045caf94"
+        "e4635ad20dedf815098af64f228717d7045caf94",
+        "b51be3314a5b253678b58ea1fa67c171d458e715"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "failed"
     },
     "ui-e2e › src/workbench-records.spec.ts > deletes a view record when the person closes its tab": {
       "project": "ui-e2e",
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-records.spec.ts",
       "firstSeen": "2026-11-26T11:28:14Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:37:30Z",
-      "executions": 195,
+      "executions": 196,
       "failures": 26,
       "retriedPasses": 47,
-      "passStreak": 2,
+      "passStreak": 3,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 195,
+          "executions": 196,
           "failures": 26,
           "events": 54,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 0
         }
       },
@@ -41400,14 +41611,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 61894095565458976",
         "linux-x64 browser=chromium 16196177320467978778",
         "linux-x64 browser=chromium 10458731685565403778",
-        "linux-x64 browser=chromium 17595563793190207537"
+        "linux-x64 browser=chromium 17595563793190207537",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "f480fbc95479796d54a4e47b3877988cd3c58d05",
@@ -41439,18 +41650,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-records.spec.ts",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:53:37Z",
-      "executions": 196,
+      "executions": 197,
       "failures": 11,
       "retriedPasses": 28,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 196,
+          "executions": 197,
           "failures": 11,
           "events": 35,
-          "lastSeen": "2026-11-29T23:53:37Z"
+          "lastSeen": "2026-11-29T23:54:26Z"
         }
       },
       "events": [
@@ -41988,14 +42199,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 61894095565458976",
         "linux-x64 browser=chromium 16196177320467978778",
         "linux-x64 browser=chromium 10458731685565403778",
-        "linux-x64 browser=chromium 17595563793190207537"
+        "linux-x64 browser=chromium 17595563793190207537",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "66ca9bb224d5e79c14cc26bf41bf97c4981a29aa",
@@ -42018,18 +42229,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-records.spec.ts",
       "firstSeen": "2026-11-26T22:07:13Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:36:03Z",
-      "executions": 178,
+      "executions": 179,
       "failures": 6,
       "retriedPasses": 21,
-      "passStreak": 3,
+      "passStreak": 4,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 178,
+          "executions": 179,
           "failures": 6,
           "events": 21,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 17
         }
       },
@@ -42416,14 +42627,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 16735708080919661002",
         "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 16196177320467978778",
         "linux-x64 browser=chromium 10458731685565403778",
-        "linux-x64 browser=chromium 17595563793190207537"
+        "linux-x64 browser=chromium 17595563793190207537",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "1877b8bf929add91b0af0c664164d46962b1f175",
@@ -42441,18 +42652,18 @@
       "targetKey": "test:e2e:journey-project-3",
       "file": "src/workbench-records.spec.ts",
       "firstSeen": "2026-11-26T12:12:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
+      "lastSeen": "2026-11-29T23:54:26Z",
       "lastFailure": "2026-11-29T23:27:43Z",
-      "executions": 193,
+      "executions": 194,
       "failures": 1,
       "retriedPasses": 22,
-      "passStreak": 7,
+      "passStreak": 8,
       "variants": {
         "linux-x64 browser=chromium": {
-          "executions": 193,
+          "executions": 194,
           "failures": 1,
           "events": 22,
-          "lastSeen": "2026-11-29T23:53:37Z",
+          "lastSeen": "2026-11-29T23:54:26Z",
           "stableBefore": 2
         }
       },
@@ -42783,14 +42994,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 browser=chromium 8955150686391467733",
         "linux-x64 browser=chromium 17920893556080854192",
         "linux-x64 browser=chromium 8108192061734461466",
         "linux-x64 browser=chromium 7224881856668261610",
         "linux-x64 browser=chromium 61894095565458976",
         "linux-x64 browser=chromium 16196177320467978778",
         "linux-x64 browser=chromium 10458731685565403778",
-        "linux-x64 browser=chromium 17595563793190207537"
+        "linux-x64 browser=chromium 17595563793190207537",
+        "linux-x64 browser=chromium 81355273485225107"
       ],
       "failureShas": [
         "77007d9e0b08b317e247a6bd01ed24e4f02af24b"
@@ -42834,22 +43045,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:chat",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 127,
-      "streak": 3,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 128,
+      "streak": 4,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45908778679,
-          "attempt": 1,
-          "at": "2026-11-26T23:25:14Z",
-          "passed": false,
-          "tests": 9,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned"
-          ]
-        },
         {
           "run": 45909493802,
           "attempt": 1,
@@ -44151,6 +44351,15 @@
           "tests": 9,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 9,
+          "retried": 0,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -44169,20 +44378,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:onboarding",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 155,
-      "streak": 155,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 156,
+      "streak": 156,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45931060985,
-          "attempt": 1,
-          "at": "2026-11-27T03:08:11Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45939394765,
           "attempt": 1,
@@ -45253,6 +45453,15 @@
           "tests": 11,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -45260,20 +45469,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:project",
       "firstSeen": "2026-11-26T18:43:27Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 139,
-      "streak": 139,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 140,
+      "streak": 140,
       "streakRetried": 4,
       "history": [
-        {
-          "run": 45920692538,
-          "attempt": 1,
-          "at": "2026-11-27T01:42:08Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45922945363,
           "attempt": 1,
@@ -46344,6 +46544,15 @@
           "tests": 11,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -46351,22 +46560,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:browser-host-chat",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 208,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 209,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45991503589,
-          "attempt": 1,
-          "at": "2026-11-27T11:53:18Z",
-          "passed": false,
-          "tests": 3,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos"
-          ]
-        },
         {
           "run": 45991506622,
           "attempt": 1,
@@ -47675,12 +47873,23 @@
           "failed": [
             "ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 3,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 3,
         "retried": 0,
@@ -47693,22 +47902,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-chat-1",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 184,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 185,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45968503062,
-          "attempt": 1,
-          "at": "2026-11-27T09:03:36Z",
-          "passed": false,
-          "tests": 17,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/chat-compaction.spec.ts > compacts a turn in flight, is summarized over the same gateway, and finishes the turn"
-          ]
-        },
         {
           "run": 45970436885,
           "attempt": 1,
@@ -49017,12 +49215,23 @@
           "failed": [
             "ui-e2e › src/chat-compaction.spec.ts > compacts a turn in flight, is summarized over the same gateway, and finishes the turn"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 20,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/chat-compaction.spec.ts > compacts a turn in flight, is summarized over the same gateway, and finishes the turn"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 20,
         "retried": 0,
@@ -49035,20 +49244,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-chat-2",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 203,
-      "streak": 5,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 204,
+      "streak": 6,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45982511123,
-          "attempt": 1,
-          "at": "2026-11-27T10:42:48Z",
-          "passed": true,
-          "tests": 17,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45984726272,
           "attempt": 1,
@@ -50207,6 +50407,15 @@
           "tests": 17,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 17,
+          "retried": 0,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -50225,20 +50434,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-chat-3",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 185,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 186,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45951186722,
-          "attempt": 1,
-          "at": "2026-11-27T06:35:50Z",
-          "passed": true,
-          "tests": 4,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45953137120,
           "attempt": 1,
@@ -51431,12 +51631,23 @@
           "failed": [
             "ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 4,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 4,
         "retried": 0,
@@ -51449,20 +51660,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-chat-4",
       "firstSeen": "2026-11-26T18:01:52Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 199,
-      "streak": 199,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 200,
+      "streak": 200,
       "streakRetried": 4,
       "history": [
-        {
-          "run": 45989101707,
-          "attempt": 1,
-          "at": "2026-11-27T11:31:31Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45989099201,
           "attempt": 1,
@@ -52533,6 +52735,15 @@
           "tests": 11,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -52540,20 +52751,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-chat-5",
       "firstSeen": "2026-11-26T18:01:52Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 203,
-      "streak": 203,
-      "streakRetried": 3,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 204,
+      "streak": 204,
+      "streakRetried": 4,
       "history": [
-        {
-          "run": 45991503589,
-          "attempt": 1,
-          "at": "2026-11-27T11:53:18Z",
-          "passed": true,
-          "tests": 10,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45991506622,
           "attempt": 1,
@@ -53624,6 +53826,15 @@
           "tests": 10,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 10,
+          "retried": 1,
+          "failed": []
         }
       ]
     },
@@ -53631,20 +53842,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-mobile-1",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 189,
-      "streak": 189,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 190,
+      "streak": 190,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45973192231,
-          "attempt": 1,
-          "at": "2026-11-27T09:54:35Z",
-          "passed": true,
-          "tests": 10,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45973248427,
           "attempt": 1,
@@ -54715,6 +54917,15 @@
           "tests": 10,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 10,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -54722,20 +54933,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-mobile-2",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 195,
-      "streak": 16,
-      "streakRetried": 6,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 196,
+      "streak": 17,
+      "streakRetried": 7,
       "history": [
-        {
-          "run": 45974793631,
-          "attempt": 1,
-          "at": "2026-11-27T10:11:37Z",
-          "passed": true,
-          "tests": 21,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45976921160,
           "attempt": 1,
@@ -55832,6 +56034,15 @@
           "tests": 21,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 21,
+          "retried": 1,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -55850,20 +56061,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-mobile-3",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 199,
-      "streak": 199,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 200,
+      "streak": 200,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45980069053,
-          "attempt": 1,
-          "at": "2026-11-27T10:37:36Z",
-          "passed": true,
-          "tests": 23,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45980062548,
           "attempt": 1,
@@ -56934,6 +57136,15 @@
           "tests": 23,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 23,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -56941,20 +57152,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-project-1",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 199,
-      "streak": 199,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 200,
+      "streak": 200,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45980069053,
-          "attempt": 1,
-          "at": "2026-11-27T10:37:36Z",
-          "passed": true,
-          "tests": 14,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45980062548,
           "attempt": 1,
@@ -58025,6 +58227,15 @@
           "tests": 14,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 14,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -58032,20 +58243,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-project-2",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 200,
-      "streak": 24,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 201,
+      "streak": 25,
       "streakRetried": 2,
       "history": [
-        {
-          "run": 45982511123,
-          "attempt": 1,
-          "at": "2026-11-27T10:42:48Z",
-          "passed": true,
-          "tests": 10,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45984726272,
           "attempt": 1,
@@ -59118,6 +59320,15 @@
           "tests": 10,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 10,
+          "retried": 0,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -59136,22 +59347,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-project-3",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 196,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 197,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45980062548,
-          "attempt": 1,
-          "at": "2026-11-27T10:42:09Z",
-          "passed": false,
-          "tests": 20,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine"
-          ]
-        },
         {
           "run": 45984335285,
           "attempt": 1,
@@ -60527,18 +60727,30 @@
             "ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine",
             "ui-e2e › src/project-navigation.spec.ts > chat navigation preserves ordering until an accepted user submit advances recency"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 20,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine",
+            "ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 20,
-        "retried": 1,
+        "retried": 0,
         "failed": [
           "ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine",
-          "ui-e2e › src/project-navigation.spec.ts > chat navigation preserves ordering until an accepted user submit advances recency"
+          "ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload"
         ]
       }
     },
@@ -60546,23 +60758,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-project-4",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 195,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 196,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45981263998,
-          "attempt": 1,
-          "at": "2026-11-27T10:35:38Z",
-          "passed": false,
-          "tests": 23,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/project-creation-location.spec.ts > project creation locations > creates in the selected disk workspace with exact bytes and no Home copy",
-            "ui-e2e › src/project-creation-location.spec.ts > project creation locations > uses Home on first-use homepage creation and writes Home OPFS bytes"
-          ]
-        },
         {
           "run": 45980054499,
           "attempt": 1,
@@ -61869,15 +62069,27 @@
             "ui-e2e › src/project-creation-location.spec.ts > project creation locations > creates in the selected disk workspace with exact bytes and no Home copy",
             "ui-e2e › src/project-creation-location.spec.ts > project creation locations > uses Home on first-use homepage creation and writes Home OPFS bytes"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 23,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/project-creation-location.spec.ts > project creation locations > creates in the selected disk workspace with exact bytes and no Home copy",
+            "ui-e2e › src/project-creation-location.spec.ts > project creation locations > uses Home on first-use homepage creation and writes Home OPFS bytes"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 23,
-        "retried": 1,
+        "retried": 0,
         "failed": [
           "ui-e2e › src/project-creation-location.spec.ts > project creation locations > creates in the selected disk workspace with exact bytes and no Home copy",
           "ui-e2e › src/project-creation-location.spec.ts > project creation locations > uses Home on first-use homepage creation and writes Home OPFS bytes"
@@ -61888,24 +62100,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-shell-1",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 154,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 155,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45924035430,
-          "attempt": 1,
-          "at": "2026-11-27T02:13:22Z",
-          "passed": false,
-          "tests": 36,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep serving a saved view and never show an uncached one as zero usage",
-            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should leave no saved usage behind after a sign-out",
-            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should render the saved snapshot with its server instant when a cold page cannot reach the API"
-          ]
-        },
         {
           "run": 45924474691,
           "attempt": 1,
@@ -63452,12 +63651,25 @@
             "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should leave no saved usage behind after a sign-out",
             "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should render the saved snapshot with its server instant when a cold page cannot reach the API"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 36,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep serving a saved view and never show an uncached one as zero usage",
+            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should leave no saved usage behind after a sign-out",
+            "ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should render the saved snapshot with its server instant when a cold page cannot reach the API"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 36,
         "retried": 0,
@@ -63472,20 +63684,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-shell-2",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 212,
-      "streak": 212,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 213,
+      "streak": 213,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45989101707,
-          "attempt": 1,
-          "at": "2026-11-27T11:31:31Z",
-          "passed": true,
-          "tests": 33,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45989099201,
           "attempt": 1,
@@ -64556,6 +64759,15 @@
           "tests": 33,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 33,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -64563,22 +64775,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-1",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 173,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 174,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45947192429,
-          "attempt": 1,
-          "at": "2026-11-27T05:57:27Z",
-          "passed": false,
-          "tests": 16,
-          "retried": 0,
-          "failed": [
-            "ui-e2e › src/viewer-camera-persistence.spec.ts > Viewer camera persistence > keeps the second orbit drag pose with a 400 ms gap requested between the drags"
-          ]
-        },
         {
           "run": 45947108201,
           "attempt": 1,
@@ -65851,12 +66052,23 @@
           "failed": [
             "ui-e2e › src/viewer-camera-persistence.spec.ts > Viewer camera persistence > keeps the second orbit drag pose with a 400 ms gap requested between the drags"
           ]
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": false,
+          "tests": 16,
+          "retried": 0,
+          "failed": [
+            "ui-e2e › src/viewer-camera-persistence.spec.ts > Viewer camera persistence > keeps the second orbit drag pose with a 400 ms gap requested between the drags"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 46324308961,
+        "run": 46324307577,
         "attempt": 1,
-        "at": "2026-11-29T23:53:37Z",
+        "at": "2026-11-29T23:54:26Z",
         "passed": false,
         "tests": 16,
         "retried": 0,
@@ -65869,20 +66081,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-2",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 169,
-      "streak": 54,
-      "streakRetried": 0,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 170,
+      "streak": 55,
+      "streakRetried": 1,
       "history": [
-        {
-          "run": 45942887427,
-          "attempt": 1,
-          "at": "2026-11-27T05:13:40Z",
-          "passed": true,
-          "tests": 20,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45944456425,
           "attempt": 1,
@@ -66955,6 +67158,15 @@
           "tests": 20,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 20,
+          "retried": 1,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -66973,20 +67185,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-3",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 183,
-      "streak": 183,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 184,
+      "streak": 184,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45961682413,
-          "attempt": 1,
-          "at": "2026-11-27T08:12:53Z",
-          "passed": true,
-          "tests": 25,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45962980135,
           "attempt": 1,
@@ -68057,6 +68260,15 @@
           "tests": 25,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 25,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -68064,20 +68276,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-4",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 195,
-      "streak": 93,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 196,
+      "streak": 94,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45980062548,
-          "attempt": 1,
-          "at": "2026-11-27T10:42:09Z",
-          "passed": true,
-          "tests": 11,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45982511123,
           "attempt": 1,
@@ -69150,6 +69353,15 @@
           "tests": 11,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 11,
+          "retried": 0,
+          "failed": []
         }
       ],
       "lastFailure": {
@@ -69168,20 +69380,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-5",
       "firstSeen": "2026-11-26T09:18:47Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 191,
-      "streak": 191,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 192,
+      "streak": 192,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 45973192231,
-          "attempt": 1,
-          "at": "2026-11-27T09:54:35Z",
-          "passed": true,
-          "tests": 15,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45973248427,
           "attempt": 1,
@@ -70252,6 +70455,15 @@
           "tests": 15,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 15,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -70259,20 +70471,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:journey-viewer-6",
       "firstSeen": "2026-11-26T10:48:06Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 218,
-      "streak": 218,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 219,
+      "streak": 219,
       "streakRetried": 2,
       "history": [
-        {
-          "run": 45991503589,
-          "attempt": 1,
-          "at": "2026-11-27T11:53:18Z",
-          "passed": true,
-          "tests": 15,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 45991506622,
           "attempt": 1,
@@ -71343,6 +71546,15 @@
           "tests": 15,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 15,
+          "retried": 0,
+          "failed": []
         }
       ]
     },
@@ -71350,20 +71562,11 @@
       "project": "ui-e2e",
       "target": "test:e2e:service-worker",
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-11-29T23:53:37Z",
-      "runs": 228,
-      "streak": 228,
+      "lastSeen": "2026-11-29T23:54:26Z",
+      "runs": 229,
+      "streak": 229,
       "streakRetried": 21,
       "history": [
-        {
-          "run": 45994342311,
-          "attempt": 1,
-          "at": "2026-11-27T12:14:38Z",
-          "passed": true,
-          "tests": 8,
-          "retried": 1,
-          "failed": []
-        },
         {
           "run": 45994345123,
           "attempt": 1,
@@ -72434,6 +72637,15 @@
           "tests": 8,
           "retried": 1,
           "failed": []
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:54:26Z",
+          "passed": true,
+          "tests": 8,
+          "retried": 0,
+          "failed": []
         }
       ]
     }
@@ -72443,9 +72655,9 @@
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB",
       "since": "2026-11-26T14:59:37.936Z",
-      "executions": 241,
+      "executions": 242,
       "failures": 4,
-      "streak": 15,
+      "streak": 16,
       "streakRuns": [
         {
           "run": 46318213612,
@@ -72532,6 +72744,12 @@
           "passes": 1
         },
         {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:37:17Z",
+          "passes": 1
+        },
+        {
           "run": 46324308961,
           "attempt": 1,
           "at": "2026-11-29T23:37:18Z",
@@ -72548,9 +72766,9 @@
       "path": "apps/ui/quarantine.json",
       "id": "ui › app/lib/project-workspace-warmup.test.ts > openProjectWorkspace > warms the layout through the shell once it loads, while link intent warms only the shell",
       "since": "2026-11-29T22:23:47.522Z",
-      "executions": 8,
+      "executions": 9,
       "failures": 0,
-      "streak": 8,
+      "streak": 9,
       "streakRuns": [
         {
           "run": 46320829687,
@@ -72595,6 +72813,12 @@
           "passes": 1
         },
         {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:37:17Z",
+          "passes": 1
+        },
+        {
           "run": 46324308961,
           "attempt": 1,
           "at": "2026-11-29T23:37:18Z",
@@ -72606,9 +72830,9 @@
       "path": "packages/host/quarantine.json",
       "id": "host › src/acp/run.interrupts.integration.test.ts > an approval nobody answers > settles the interrupt an external run left outstanding when it died",
       "since": "2026-11-29T22:23:47.522Z",
-      "executions": 6,
+      "executions": 7,
       "failures": 0,
-      "streak": 6,
+      "streak": 7,
       "streakRuns": [
         {
           "run": 46320828292,
@@ -72638,6 +72862,12 @@
           "run": 46323639366,
           "attempt": 1,
           "at": "2026-11-29T23:30:04Z",
+          "passes": 1
+        },
+        {
+          "run": 46324307577,
+          "attempt": 1,
+          "at": "2026-11-29T23:37:17Z",
           "passes": 1
         },
         {

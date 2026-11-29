@@ -10,6 +10,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,6 +18,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import parcelWatcher from '@parcel/watcher';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NodeFsProvider, drainNodeFsProviderWatchClosures, nodeEntryObserver } from '#backend/node/provider.js';
@@ -50,6 +52,7 @@ const confined = (parent: string): NodeFsProvider => {
 };
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const provider of providers.splice(0)) {
     provider.dispose();
     // oxlint-disable-next-line no-await-in-loop -- Native watcher closures settle before their directory is removed.
@@ -285,5 +288,52 @@ describe('NodeFsProvider confined to one child', () => {
       { timeout: 10_000 },
     );
     expect(events).toEqual([]);
+  });
+
+  it.each([
+    [
+      'deleted',
+      (parent: string): void => {
+        rmSync(join(parent, 'served'), { recursive: true });
+      },
+    ],
+    [
+      'moved',
+      (parent: string): void => {
+        renameSync(join(parent, 'served'), join(parent, 'moved-away'));
+      },
+    ],
+  ])('should never watch above the served folder once it is %s under an open watch', async (_case, remove) => {
+    const parent = createParent();
+    const provider = confined(parent);
+    const subscribe = vi.spyOn(parcelWatcher, 'subscribe');
+    const events: NodeFsWatchEvent[] = [];
+    await provider.watch({ paths: [''], recursive: true }, (event) => events.push(event));
+    await provider.watch({ paths: ['served/src/main.ts'], recursive: false }, (event) => events.push(event));
+
+    remove(parent);
+    await vi.waitFor(
+      () => {
+        expect(events).toContainEqual({ type: 'reset' });
+      },
+      { timeout: 10_000 },
+    );
+    events.length = 0;
+    writeFileSync(join(parent, 'notes.txt'), 'parent change');
+
+    /* The folder comes back; the watch finds it again and reports what happens inside it. */
+    mkdirSync(join(parent, 'served', 'src'), { recursive: true });
+    await vi.waitFor(
+      () => {
+        writeFileSync(join(parent, 'served', 'src', 'again.ts'), String(Date.now()));
+        expect(events).toContainEqual({ type: 'change', path: 'served/src/again.ts', kind: 'file' });
+      },
+      { timeout: 10_000, interval: 250 },
+    );
+
+    const served = join(parent, 'served');
+    expect(
+      subscribe.mock.calls.map(([directory]) => directory).filter((directory) => !directory.startsWith(served)),
+    ).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { resolveAuthToken } from '#auth.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 
@@ -11,6 +11,7 @@ import {
   defaultMachineProviders,
   defaultDependencyStore,
   handOffMintPath,
+  servedFolderOf,
   startHostDaemon,
 } from '@taucad/host';
 import { startNativeWorker } from '@taucad/native-process-core';
@@ -185,6 +186,41 @@ const workspaceRefusal = (error: unknown): unknown =>
     : error;
 
 /**
+ * Refuse a folder the served page cannot name as a project.
+ *
+ * The page's storage model names a project as a non-dot directory under a storage root, so `tau serve` hands its
+ * page the folder's parent as the root and the folder's name as the project. A filesystem root has no parent, and
+ * a dot-named directory is never discovered as a project: serving either would run the agent on a folder the page
+ * can never show. Both the folder as spelled and the folder it resolves to are checked, since the daemon serves
+ * the resolved one.
+ *
+ * @param root - The absolute workspace root.
+ * @returns The same root.
+ * @throws {CliError} `WORKSPACE_UNSERVABLE` for a filesystem root or a dot-named folder.
+ */
+const servableWorkspaceRoot = (root: string): string => {
+  let canonical = root;
+  try {
+    canonical = realpathSync.native(root);
+  } catch {
+    /* Not there yet, or not readable: the daemon reports that itself. The spelled path is still checked. */
+  }
+  for (const folder of new Set([root, canonical])) {
+    const served = servedFolderOf(folder);
+    if ('refused' in served) {
+      throw cliError(
+        'WORKSPACE_UNSERVABLE',
+        served.refused === 'filesystem-root'
+          ? `tau serve will not serve ${folder}: it is a filesystem root, and a served project is a folder inside one. Pass --workspace=<directory> to serve a project folder.`
+          : `tau serve will not serve ${folder}: its name starts with a dot, and Tau does not open a dot-named folder as a project. Pass --workspace=<directory> to serve a folder with another name.`,
+        exitCodes.usage,
+      );
+    }
+  }
+  return root;
+};
+
+/**
  * The agent workspace: the one named, or the current directory when it is safe to default to.
  *
  * The workspace is a revision store. Named explicitly, a Git checkout's root is
@@ -197,14 +233,15 @@ const workspaceRefusal = (error: unknown): unknown =>
  * @param cwd - The current directory.
  * @returns The absolute workspace root.
  * @throws {CliError} `WORKSPACE_REQUIRED` when defaulting would adopt or nest inside a Git checkout.
+ * @throws {CliError} `WORKSPACE_UNSERVABLE` when the folder is a filesystem root or dot-named.
  */
 export const agentWorkspaceRoot = (workspace: string | undefined, cwd: string): string => {
   if (workspace !== undefined) {
-    return resolve(workspace);
+    return servableWorkspaceRoot(resolve(workspace));
   }
   const root = resolve(cwd);
   if (existsSync(join(root, 'tau.json'))) {
-    return root;
+    return servableWorkspaceRoot(root);
   }
   for (let current = root; ; current = dirname(current)) {
     if (existsSync(join(current, '.git'))) {
@@ -215,7 +252,7 @@ export const agentWorkspaceRoot = (workspace: string | undefined, cwd: string): 
       );
     }
     if (dirname(current) === current) {
-      return root;
+      return servableWorkspaceRoot(root);
     }
   }
 };

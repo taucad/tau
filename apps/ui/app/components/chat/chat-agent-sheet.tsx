@@ -1190,6 +1190,8 @@ function Sheet({
   const [hasNavigated, setHasNavigated] = useState(false);
   /* Back, or a choice, returns focus to the row the person left from (E5). */
   const returnTo = useRef<'agent' | 'model' | 'effort' | 'options'>('model');
+  /* A navigation the focus effect has not answered yet: only that moves focus unasked. */
+  const isReturnPending = useRef(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const agentRowRef = useRef<HTMLButtonElement>(null);
   const modelRowRef = useRef<HTMLButtonElement>(null);
@@ -1205,13 +1207,19 @@ function Sheet({
       return;
     }
     /* A choice can remove the row it was made from (the sole effort, once the agent takes it): the model row takes
-     * focus then. */
-    const row = returnTo.current === 'effort' && !isEffortRowShown ? 'model' : returnTo.current;
+     * focus then, but only while the removal left focus nowhere; a person who has moved on keeps their place. */
+    const isRowGone = returnTo.current === 'effort' && !isEffortRowShown;
+    if (!isReturnPending.current && !(isRowGone && document.activeElement === document.body)) {
+      return;
+    }
+    isReturnPending.current = false;
+    const row = isRowGone ? 'model' : returnTo.current;
     (({ agent: agentRowRef, model: modelRowRef, effort: effortRowRef, options: optionsRowRef }) as const)[
       row
     ].current?.focus();
   }, [hasNavigated, view, isEffortRowShown]);
   const go = (next: SheetView): void => {
+    isReturnPending.current = true;
     setHasNavigated(true);
     setView(next);
   };

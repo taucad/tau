@@ -601,6 +601,47 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('button', { name: /^Model: .*\. Change$/u })).toHaveFocus();
   });
 
+  it('leaves focus where the person moved it when the sole level is taken later', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    let current = 'default';
+    const config = (): AgentConfig => ({
+      options: [
+        {
+          type: 'select',
+          id: 'thought_level',
+          name: 'Thinking',
+          category: 'thought_level',
+          currentValue: current,
+          options: [
+            { value: 'default', name: 'Default' },
+            { value: 'high', name: 'High' },
+          ],
+        },
+      ],
+      valueOf: (option) => option.currentValue,
+      select: vi.fn(),
+    });
+    const { rerender } = renderSheet(vi.fn(), config());
+    await userEvent.click(screen.getByRole('button', { name: /^Agent and model: Codex/u }));
+    await userEvent.click(screen.getByRole('button', { name: /^Effort for Codex.*not set/u }));
+    await userEvent.click(screen.getByRole('option', { name: 'High' }));
+    /* Shift+Tab from the effort row reaches the agent row before the agent answers. */
+    const agentRow = screen.getByRole('button', { name: /^Agent: Codex\. Change$/u });
+    act(() => {
+      agentRow.focus();
+    });
+    expect(agentRow).toHaveFocus();
+    current = 'high';
+    rerender(
+      <TooltipProvider>
+        <ChatAgentSheet agentConfig={config()} placements={state.placements} focusEditor={vi.fn()} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /^Effort for Codex/u })).toBeNull();
+    expect(agentRow).toHaveFocus();
+  });
+
   it('shows and changes a discovered ACP reasoning option before the first session', async () => {
     state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     state.placements = [codex()];

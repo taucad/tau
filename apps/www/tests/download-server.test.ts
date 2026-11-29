@@ -17,7 +17,7 @@ const origin = (answers: Record<string, number | unknown>) => {
   return { asked, fetcher };
 };
 
-describe('download page server read (decision D6)', () => {
+describe('download page server read', () => {
   afterEach(() => {
     clearDownloadChannelCache();
   });
@@ -51,7 +51,7 @@ describe('download page server read (decision D6)', () => {
   });
 
   it('prints the APT commands only once the staging source file answers', async () => {
-    const { fetcher } = origin({ 'https://downloads.taucad.dev/apt/tau-staging.sources': 200 });
+    const { fetcher } = origin({ 'https://downloads.taucad.dev/apt/tau-staging.sources': 'Types: deb\n' });
     const state = await readDownloadChannel({ channel: 'staging', isEnabled: true, fetcher, now: 0 });
     expect(state).toMatchObject({
       catalog: 'failed',
@@ -72,6 +72,23 @@ describe('download page server read (decision D6)', () => {
     });
     const state = await readDownloadChannel({ channel: 'staging', isEnabled: true, fetcher, now: 0 });
     expect(state).toMatchObject({ hasAptSources: true, aptFingerprint: fingerprint });
+  });
+
+  it('takes only a 200 within the size limit as the published source file', async () => {
+    const answers = async (sources: () => Response): Promise<boolean> => {
+      const state = await readDownloadChannel({
+        channel: 'staging',
+        isEnabled: true,
+        fetcher: async (url) =>
+          url.endsWith('/apt/tau-staging.sources') ? sources() : new Response(undefined, { status: 404 }),
+        now: 0,
+      });
+      clearDownloadChannelCache();
+      return state.hasAptSources;
+    };
+    expect(await answers(() => new Response('Types: deb\n'))).toBe(true);
+    expect(await answers(() => new Response(undefined, { status: 204 }))).toBe(false);
+    expect(await answers(() => new Response(`Types: deb\n${'#'.repeat(70_000)}`))).toBe(false);
   });
 
   it('reads nothing but the Intel DMG while the catalog is switched off', async () => {

@@ -8,6 +8,14 @@ import type { Result } from 'lighthouse';
 import { checkServerBundle } from '#tools/server-bundle.js';
 
 const run = promisify(execFile);
+// The browser check describes the download page with the installer catalog off, the mode a build has unless
+// `WWW_INSTALLER_CATALOG=true` is compiled in (`vite.config.ts`). The catalog-on page has its own suite,
+// `test-download-browser`, with controlled catalogs; a catalog-on build is refused here rather than half-checked.
+assert.notEqual(
+  process.env['WWW_INSTALLER_CATALOG'],
+  'true',
+  'verify-browser checks the catalog-off build; unset WWW_INSTALLER_CATALOG (test-download-browser covers catalog-on)',
+);
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(process.env['WWW_REPORT_DIR'] ?? 'out/reports/www');
 await mkdir(output, { recursive: true });

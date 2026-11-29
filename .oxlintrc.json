@@ -1442,6 +1442,16 @@
       }
     },
     {
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): every
+      // product surface uses the Input and Textarea primitives, and a raw field names its exception in a disable comment.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/require-coarse-pointer-field-text": "error"
+      }
+    },
+    {
       "files": ["packages/runtime/**/*.test-d.ts"],
       "rules": {
         "@typescript-eslint/no-deprecated": "off",
@@ -2086,8 +2096,6 @@
         "tau-lint/no-arbitrary-pixel-size": "error",
         "tau-lint/no-accent-hover": "warn",
         "tau-lint/no-button-size-override": "warn",
-        // iOS Safari zooms on focus into a field under 16px (UI Policy, "Editable text on a touch screen").
-        "tau-lint/require-coarse-pointer-field-text": "error",
         // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
         // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
         // no-autofocus (UX Policy inline editors), control-has-associated-label and

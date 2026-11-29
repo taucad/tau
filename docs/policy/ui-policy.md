@@ -129,23 +129,30 @@ INCORRECT:
 
 ### Editable text on a touch screen
 
-Every field a person types into renders its text at 16px or more on a coarse pointer. iOS Safari zooms the page when a field under 16px takes focus and leaves it zoomed after, so the layout spills past the screen edge. Desktop keeps its smaller size: add `pointer-coarse:text-base` beside it. The `Input`, `Textarea`, `SliderInput` and chat composer classes already do; a raw `<input>` or `<textarea>` that sets its own size must too. Never stop the zoom with `maximum-scale` or `user-scalable=no` in the viewport, which also blocks the reader's own pinch zoom on Android (WCAG 1.4.4).
+Every field a person types into renders its text at 16px or more on a coarse pointer. iOS Safari zooms the page when a field under 16px takes focus and leaves it zoomed after, so the layout spills past the screen edge. Never stop the zoom with `maximum-scale` or `user-scalable=no` in the viewport, which also blocks the reader's own pinch zoom on Android (WCAG 1.4.4).
 
-**Why**: a comment pin's textarea at `text-sm` zoomed the page on an iPhone and pushed its card's buttons off screen (2026-11-29).
+The size is owned in three layers, so no field depends on its author remembering it:
+
+1. **The primitives own it.** `Input` and `Textarea` from `@taucad/ui` set `pointer-coarse:text-base` beside their desktop size. A typed field is one of them; style it through `className`, never by lowering the coarse size.
+2. **Raw fields are exceptions.** A raw `<textarea>` or text-taking `<input>` exists only where no primitive can render (the primitives themselves, the composer served before any bundle, an inline editor inside a row that draws its own focus outline). Each names its reason in a disable comment and still sets `pointer-coarse:text-base`.
+3. **A floor catches inheritance.** `@taucad/ui/styles/base.css` sets every typed field and editable region to at least 16px on a coarse pointer, so a field with no size class of its own never inherits a small one.
+
+**Why**: a comment pin's hand-built textarea at `text-sm` zoomed the page on an iPhone and pushed its card's buttons off screen (2026-11-29).
 
 CORRECT:
 
 ```tsx
-<textarea className='p-2 text-sm pointer-coarse:text-base' />
+<Textarea className='resize-none p-2' />
 ```
 
 INCORRECT:
 
 ```tsx
 <textarea className='p-2 text-sm' />
+<Input className='pointer-coarse:text-sm' />
 ```
 
-**Enforced by**: `tau-lint/require-coarse-pointer-field-text` (error): a text size under 16px on a raw `<textarea>` or text-taking `<input>` without a coarse-pointer size of 16px or more. A field that inherits a small size from its parent is not caught; set the size on the field.
+**Enforced by**: `tau-lint/no-raw-text-field` (error): a raw `<textarea>` or text-taking `<input>` outside a named exception. `tau-lint/require-coarse-pointer-field-text` (error): a raw field under 16px without a coarse-pointer size of 16px or more, and a primitive lowered below it.
 
 ## 4. Spacing
 

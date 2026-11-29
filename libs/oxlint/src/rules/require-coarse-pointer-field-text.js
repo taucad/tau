@@ -17,6 +17,9 @@ const LARGE_SIZE = /^text-(?:base|lg|[2-9]?xl)$/u;
 /** The most class combinations one `className` is expanded into before its branches are merged. */
 const MAX_ALTERNATIVES = 64;
 
+/** The field primitives, which set `pointer-coarse:text-base` themselves. */
+const PRIMITIVES = new Set(['Input', 'Textarea']);
+
 /** Input types that hold no typed text, so iOS never zooms for them. */
 const UNTYPED_INPUTS = new Set([
   'button',
@@ -101,6 +104,25 @@ const classAlternatives = (node) => {
   }
 };
 
+/** The class tokens of one branch, each with its variant prefix and its utility. */
+const classTokens = (strings) =>
+  strings
+    .join(' ')
+    .split(/\s+/u)
+    .map((token) => {
+      const index = token.lastIndexOf(':');
+      return { token, variants: token.slice(0, Math.max(index, 0)), utility: token.slice(index + 1) };
+    });
+
+/**
+ * A small size set for coarse pointers, which is always wrong.
+ *
+ * @param {readonly string[]} strings - One branch's class strings.
+ * @returns {string | undefined} The offending token.
+ */
+const coarseSmallOf = (strings) =>
+  classTokens(strings).find((item) => item.variants === 'pointer-coarse' && SMALL_SIZE.test(item.utility))?.token;
+
 /**
  * The first class token that leaves the field under 16px on a coarse pointer, or `undefined`.
  *
@@ -108,15 +130,11 @@ const classAlternatives = (node) => {
  * @returns {string | undefined} The offending token.
  */
 const smallOnCoarsePointer = (strings) => {
-  const tokens = strings.join(' ').split(/\s+/u);
-  const split = tokens.map((token) => {
-    const index = token.lastIndexOf(':');
-    return { token, variants: token.slice(0, Math.max(index, 0)), utility: token.slice(index + 1) };
-  });
+  const split = classTokens(strings);
   /* A small size set for coarse pointers is always wrong. */
-  const coarseSmall = split.find((item) => item.variants === 'pointer-coarse' && SMALL_SIZE.test(item.utility));
+  const coarseSmall = coarseSmallOf(strings);
   if (coarseSmall !== undefined) {
-    return coarseSmall.token;
+    return coarseSmall;
   }
   /* Only an unconditional small size reaches every phone; `md:text-sm` and the like are left alone. */
   const small = split.find((item) => item.variants === '' && SMALL_SIZE.test(item.utility));
@@ -130,7 +148,7 @@ const attribute = (node, name) =>
   );
 
 /** Whether an `<input>` takes typed text: no `type`, or a `type` that may be a text type. */
-const takesText = (node) => {
+export const takesText = (node) => {
   const hidden = attribute(node, 'hidden');
   /* A bare `hidden` or `hidden={true}` hides it; `hidden={false}` does not; a value the rule cannot read is left alone. */
   if (hidden !== undefined) {
@@ -168,11 +186,13 @@ export const requireCoarsePointerFieldTextRule = {
           return;
         }
         const element = node.name.name;
-        if (element !== 'textarea' && !(element === 'input' && takesText(node))) {
+        /* The primitives own the coarse pointer size; only a class that lowers it again can break them. */
+        const isPrimitive = PRIMITIVES.has(element);
+        if (!isPrimitive && element !== 'textarea' && !(element === 'input' && takesText(node))) {
           return;
         }
         for (const strings of classAlternatives(attribute(node, 'className')?.value)) {
-          const found = smallOnCoarsePointer(strings);
+          const found = isPrimitive ? coarseSmallOf(strings) : smallOnCoarsePointer(strings);
           if (found !== undefined) {
             context.report({ node, messageId: 'violation', data: { found, element } });
             return;

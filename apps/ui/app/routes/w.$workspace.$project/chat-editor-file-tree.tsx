@@ -2340,6 +2340,7 @@ function TreeItem({
           ) : (
             <FileExtensionIcon filename={item.getItemName()} className='size-3.5 shrink-0 text-muted-foreground' />
           )}
+          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
           <input
             className='h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-sm outline-hidden pointer-coarse:text-base'
             autoCorrect='off'
@@ -2728,6 +2729,7 @@ function PendingFolderInput({
       >
         <div className='flex min-w-0 flex-1 items-center gap-2'>
           <Folder className='size-3.5 shrink-0 text-muted-foreground' />
+          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
           <input
             autoFocus
             value={value}
@@ -2859,6 +2861,7 @@ function PendingFileInput({
             filename={`file.${currentExtension}`}
             className='size-3.5 shrink-0 text-muted-foreground'
           />
+          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
           <input
             ref={inputRef}
             value={value}

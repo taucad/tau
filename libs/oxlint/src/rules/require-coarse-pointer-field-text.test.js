@@ -28,6 +28,7 @@ describe('require-coarse-pointer-field-text', () => {
         { name: 'hidden attribute', code: "<input hidden className='text-sm' />" },
         { name: 'unknown type', code: "<input type={type} className='text-sm' />" },
         { name: 'primitive owns it', code: "<Input className='text-sm' />" },
+        { name: 'primitive raised further', code: "<Textarea className='pointer-coarse:text-lg' />" },
         { name: 'not a field', code: "<div className='text-sm' />" },
         { name: '16px arbitrary', code: "<input className='text-[16px]' />" },
         { name: 'hidden true', code: "<input hidden={true} className='text-sm' />" },
@@ -78,6 +79,11 @@ describe('require-coarse-pointer-field-text', () => {
           name: 'an && branch without the raise',
           code: "<textarea className={cn(isCompact && 'text-sm', isRaised && 'pointer-coarse:text-base')} />",
           errors: [violation('text-sm', 'textarea')],
+        },
+        {
+          name: 'a primitive lowered on coarse pointers',
+          code: "<Input className='pointer-coarse:text-sm' />",
+          errors: [violation('pointer-coarse:text-sm', 'Input')],
         },
         {
           name: 'hidden false',

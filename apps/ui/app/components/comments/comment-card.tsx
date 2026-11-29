@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import { annotationLimits } from '@taucad/chat/annotations';
 import type { AnnotationComment } from '@taucad/chat/annotations';
 import { Button } from '@taucad/ui/components/button';
+import { Textarea } from '@taucad/ui/components/textarea';
 import { partLabelOf } from '#components/comments/draft-comments.js';
 import { DictationControl, DictationFeedback } from '#components/dictation/dictation-controls.js';
 import { useDictation } from '#components/dictation/use-dictation.js';
@@ -108,7 +109,7 @@ export function CommentCard({
           Remove
         </Button>
       </div>
-      <textarea
+      <Textarea
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the card opens from the person's own click, to be typed in.
         autoFocus
         rows={3}
@@ -116,7 +117,7 @@ export function CommentCard({
         value={comment.text}
         aria-label={`Comment ${comment.number}`}
         placeholder='What should change here?'
-        className='w-full resize-none rounded-md border border-border bg-background p-2 text-sm outline-none focus-visible:focus-outline pointer-coarse:text-base'
+        className='min-h-0 resize-none p-2'
         onChange={(event) => {
           onText(event.target.value);
         }}

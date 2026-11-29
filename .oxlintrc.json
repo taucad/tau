@@ -1452,6 +1452,24 @@
       }
     },
     {
+      // A control, label or table in product code is a shared @taucad/ui component (docs/architecture/ui-components.md).
+      // Same scope as no-raw-text-field, which owns text-taking inputs; the primitives under packages/ui/src/components
+      // render the raw element and are the one exempt path. Existing sites are held per file by each project's
+      // raw-ui-element.ceiling.json, which only goes down. `exceptions` is the in-place escape hatch: "named" accepts a
+      // per-element disable comment with a reason, "none" rejects every such comment.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-raw-ui-element": ["error", { "exceptions": "named" }]
+      }
+    },
+    {
       "files": ["packages/runtime/**/*.test-d.ts"],
       "rules": {
         "@typescript-eslint/no-deprecated": "off",

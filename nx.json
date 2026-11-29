@@ -221,6 +221,7 @@
       "!{projectRoot}/**/*.md",
       "!{projectRoot}/specs/**/*",
       "!{projectRoot}/**/react-event-layer.ceiling.json",
+      "!{projectRoot}/**/raw-ui-element.ceiling.json",
       "!{projectRoot}/quarantine.json"
     ]
   },
@@ -233,7 +234,8 @@
         "**/*.test.ts",
         "**/*.md",
         "packages/plugins/picogk/browser-host.pin.json",
-        "**/react-event-layer.ceiling.json"
+        "**/react-event-layer.ceiling.json",
+        "**/raw-ui-element.ceiling.json"
       ]
     },
     "version": {

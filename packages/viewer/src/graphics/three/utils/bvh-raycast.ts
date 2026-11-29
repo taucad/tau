@@ -98,7 +98,15 @@ export type MeshPick = Readonly<{
   hit: THREE.Intersection<THREE.Mesh> | undefined;
   pending: boolean;
   whenReady: Promise<void> | undefined;
+  /**
+   * Set when `hit` is on a section cap: the fill a cut draws where it opens a solid. The hit's `object` is the solid,
+   * its `face` carries the cap's normal toward the viewer, and it has no `faceIndex`.
+   */
+  cap?: SectionCapPick;
 }>;
+
+/** The cut whose cap a pick landed on. */
+export type SectionCapPick = Readonly<{ cutId: string }>;
 
 /**
  * Raycasts the surface meshes for the nearest visible hit that clipping keeps, through each geometry's tree; fat lines
@@ -111,12 +119,16 @@ export function raycastFirstVisibleMeshHit({
   raycaster,
   meshes,
   clipping,
+  caps = false,
 }: {
   readonly raycaster: THREE.Raycaster;
   readonly meshes: readonly THREE.Mesh[];
   readonly clipping?: RaycastClipState;
+  /** Also stop on section caps, which the stencil draws but no mesh holds. */
+  readonly caps?: boolean;
 }): MeshPick {
   let nearest: THREE.Intersection<THREE.Mesh> | undefined;
+  const solids: THREE.Mesh[] = [];
   let pendingDistance = Number.POSITIVE_INFINITY;
   const waits: Array<Promise<unknown>> = [];
   const isKept = createRaycastClipTest(clipping);
@@ -143,6 +155,9 @@ export function raycastFirstVisibleMeshHit({
     }
 
     const bvh = getBvh(mesh.geometry);
+    if (bvh && caps) {
+      solids.push(mesh);
+    }
     if (!bvh) {
       if (getBvhStatus(mesh.geometry).status !== 'failed') {
         waits.push(ensureBvh(mesh.geometry));
@@ -182,10 +197,140 @@ export function raycastFirstVisibleMeshHit({
     }
   }
 
-  const pending = pendingDistance < (nearest?.distance ?? Number.POSITIVE_INFINITY);
+  const capHit =
+    caps && isKept && clipping
+      ? raycastSectionCap({
+          raycaster,
+          solids,
+          pieces: clipping.pieces,
+          isKept,
+          before: Math.min(nearest?.distance ?? Number.POSITIVE_INFINITY, raycaster.far),
+        })
+      : undefined;
+  const first = capHit?.hit ?? nearest;
+  const pending = pendingDistance < (first?.distance ?? Number.POSITIVE_INFINITY);
   return {
-    hit: pending ? undefined : nearest,
+    hit: pending ? undefined : first,
     pending,
     whenReady: pending ? settleAll(waits) : undefined,
+    ...(capHit === undefined || pending ? {} : { cap: { cutId: capHit.cutId } }),
   };
 }
+
+const capPoint = new THREE.Vector3();
+const capProbe = new THREE.Vector3();
+const capNormal = new THREE.Vector3();
+const capInverse = new THREE.Matrix4();
+const capLocalRay = new THREE.Ray();
+const capLocalPoint = new THREE.Vector3();
+
+const capBounds = new THREE.Box3();
+
+/**
+ * What the ray meets of `mesh` past `distance`, in one pass over its tree: the winding number about the ray's point
+ * there (how many more times the ray leaves the surface than it enters it, as the stencil counts it to draw a cap;
+ * positive inside a closed, outward-facing solid), and the distance to the nearest surface past it.
+ */
+const surfacePast = (mesh: THREE.Mesh, ray: THREE.Ray, distance: number): { winding: number; exit: number } => {
+  const bvh = getBvh(mesh.geometry);
+  if (!bvh) {
+    return { winding: 0, exit: Number.POSITIVE_INFINITY };
+  }
+  capInverse.copy(mesh.matrixWorld).invert();
+  capLocalRay.copy(ray).applyMatrix4(capInverse);
+  /* A mirroring transform turns faces inside out; the count follows the world, not the local frame. */
+  const handedness = mesh.matrixWorld.determinant() < 0 ? -1 : 1;
+  let winding = 0;
+  let exit = Number.POSITIVE_INFINITY;
+  for (const hit of bvh.raycast(capLocalRay, THREE.DoubleSide, 0, Number.POSITIVE_INFINITY)) {
+    if (!hit.face) {
+      continue;
+    }
+    const world = capLocalPoint.copy(hit.point).applyMatrix4(mesh.matrixWorld).distanceTo(ray.origin);
+    if (world <= distance) {
+      continue;
+    }
+    winding += Math.sign(hit.face.normal.dot(capLocalRay.direction)) * handedness;
+    exit = Math.min(exit, world);
+  }
+  return { winding, exit };
+};
+
+/**
+ * The nearest section cap along the ray before `before`: where the ray passes a cut face from removed space into kept
+ * space inside a solid. The solid is the one whose next surface along the ray is nearest, the innermost when parts
+ * nest. A cap on an open surface is found where its winding still counts it inside.
+ */
+const raycastSectionCap = ({
+  raycaster,
+  solids,
+  pieces,
+  isKept,
+  before,
+}: {
+  readonly raycaster: THREE.Raycaster;
+  readonly solids: readonly THREE.Mesh[];
+  readonly pieces: readonly SectionPiece[];
+  readonly isKept: (point: THREE.Vector3) => boolean;
+  readonly before: number;
+}): { hit: THREE.Intersection<THREE.Mesh>; cutId: string } | undefined => {
+  const { ray } = raycaster;
+  let best: { hit: THREE.Intersection<THREE.Mesh>; cutId: string } | undefined;
+  for (const piece of pieces) {
+    for (const face of piece.faces) {
+      const [nx, ny, nz] = face.plane.normal;
+      capNormal.set(nx, ny, nz);
+      const facing = capNormal.dot(ray.direction);
+      if (facing === 0) {
+        continue;
+      }
+      const distance = (face.plane.constant - capNormal.dot(ray.origin)) / facing;
+      if (
+        !(distance > raycaster.near) ||
+        distance >= before ||
+        distance >= (best?.hit.distance ?? Number.POSITIVE_INFINITY)
+      ) {
+        continue;
+      }
+      ray.at(distance, capPoint);
+      const step = 1e-6 * Math.max(1, distance, capPoint.length());
+      /* Visible cap: removed just before the face along the ray, kept just past it. */
+      if (isKept(ray.at(distance - step, capProbe)) || !isKept(ray.at(distance + step, capProbe))) {
+        continue;
+      }
+      let solid: THREE.Mesh | undefined;
+      let solidExit = Number.POSITIVE_INFINITY;
+      for (const mesh of solids) {
+        if (
+          !capBounds.copy(getBvhGeometryBounds(mesh.geometry)).applyMatrix4(mesh.matrixWorld).containsPoint(capPoint)
+        ) {
+          continue;
+        }
+        const { winding, exit } = surfacePast(mesh, ray, distance);
+        if (winding > 0 && exit < solidExit) {
+          solid = mesh;
+          solidExit = exit;
+        }
+      }
+      if (solid === undefined) {
+        continue;
+      }
+      /* The cap faces the viewer, against the ray; the face normal is in the solid's frame like a mesh hit's. */
+      const worldNormal = capNormal.clone().multiplyScalar(facing > 0 ? -1 : 1);
+      const localNormal = worldNormal
+        .clone()
+        .transformDirection(capInverse.copy(solid.matrixWorld).invert())
+        .normalize();
+      best = {
+        cutId: face.cutId,
+        hit: {
+          distance,
+          point: capPoint.clone(),
+          object: solid,
+          face: { a: 0, b: 0, c: 0, normal: localNormal, materialIndex: 0 },
+        },
+      };
+    }
+  }
+  return best;
+};

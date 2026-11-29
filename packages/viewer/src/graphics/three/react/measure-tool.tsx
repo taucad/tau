@@ -110,7 +110,8 @@ function isSupportVisible(pick: MeshPick, ray: THREE.Ray, support: THREE.Vector3
     return true;
   }
   const distance = ray.origin.distanceTo(support);
-  const tolerance = 1e-9 * Math.max(1, distance, ray.origin.length(), support.length());
+  /* A point on a cut's outline sits on the cap's own plane: the cap hides only what lies clearly past it. */
+  const tolerance = (pick.cap ? 1e-6 : 1e-9) * Math.max(1, distance, ray.origin.length(), support.length());
   return hit.distance + tolerance >= distance;
 }
 
@@ -714,6 +715,7 @@ export function MeasureTool(): React.JSX.Element {
               raycaster: raycasterRef.current,
               meshes: getCachedMeshes(),
               clipping,
+              caps: true,
             });
             replayWhenReady(visiblePick);
             if (visiblePick.whenReady) {
@@ -1309,6 +1311,7 @@ export function MeasureTool(): React.JSX.Element {
               raycaster: catalogRaycaster,
               meshes: getCachedMeshes(),
               clipping,
+              caps: true,
             });
             waitFor ??= pick.whenReady;
             return isSupportVisible(pick, catalogRaycaster.ray, support);

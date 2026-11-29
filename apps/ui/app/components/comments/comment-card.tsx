@@ -14,6 +14,23 @@ import { useDictation } from '#components/dictation/use-dictation.js';
 const outdatedNote = 'The model has changed since this comment.';
 
 /**
+ * The note under a pin on a section cap whose cut is not showing, with the action that shows it again.
+ *
+ * @param props - What turning the section on does.
+ * @returns The note.
+ */
+function SectionOffNote({ onShowSection }: { readonly onShowSection: () => void }): React.JSX.Element {
+  return (
+    <div className='flex items-center gap-2'>
+      <p className='min-w-0 flex-1 text-xs text-muted-foreground'>This pin is on a section cut that is not showing.</p>
+      <Button variant='outline' size='xs' onClick={onShowSection}>
+        Turn section on
+      </Button>
+    </div>
+  );
+}
+
+/**
  * A sent or edited comment's card: its words, to read.
  *
  * @param props - The comment, and whether its model has changed since.
@@ -22,9 +39,12 @@ const outdatedNote = 'The model has changed since this comment.';
 export function ReadOnlyCommentCard({
   comment,
   isOutdated,
+  onShowSection,
 }: {
   readonly comment: AnnotationComment;
   readonly isOutdated: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
 }): React.JSX.Element {
   return (
     <div className='flex flex-col gap-2' data-comment-ui=''>
@@ -38,6 +58,7 @@ export function ReadOnlyCommentCard({
       </div>
       <p className='text-sm break-words whitespace-pre-wrap'>{comment.text}</p>
       {isOutdated ? <p className='text-xs text-muted-foreground'>{outdatedNote}</p> : null}
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
     </div>
   );
 }
@@ -55,6 +76,7 @@ export function CommentCard({
   onDone,
   onMove,
   isOutdated,
+  onShowSection,
   hasDoneButton = false,
 }: {
   readonly comment: AnnotationComment;
@@ -64,6 +86,8 @@ export function CommentCard({
   /** Starts a move without a drag; a pin that cannot move has none. */
   readonly onMove?: () => void;
   readonly isOutdated: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
   /** A Done button beside the microphone, for a phone, whose keyboard's return key is not always Enter. */
   readonly hasDoneButton?: boolean;
 }): React.JSX.Element {
@@ -129,6 +153,7 @@ export function CommentCard({
         }}
       />
       <DictationFeedback transcript={dictation.transcript} />
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
       <div className='flex items-center gap-2'>
         <p className='min-w-0 flex-1 text-xs text-muted-foreground'>
           {isOutdated ? `${outdatedNote} ` : ''}Sent with your next message. Enter to finish.

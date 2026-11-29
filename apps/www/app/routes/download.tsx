@@ -1,169 +1,36 @@
-import { SiteLink } from '#www/site-link.js';
-import { appHref } from '#www/environment.js';
-import { Badge } from '@taucad/ui/components/badge';
-import {
-  archiveDownloads,
-  betaDownloadHref,
-  betaDownloads,
-  desktopDownloadHref,
-  desktopDownloadLabel,
-  desktopFileLabel,
-} from '#www/downloads.js';
-import { sourceUrl } from '#www/content.js';
-import { out, down, intro } from '#www/page-components.js';
+import { data, useLoaderData } from 'react-router';
+import type { LoaderFunctionArgs } from 'react-router';
+import { catalogOff, DownloadContent } from '#www/download-page.js';
+import type { DownloadChannelState } from '#www/installer-catalog.js';
 import { MarketingPage } from '#app/marketing-page.js';
+import { siteConfiguration } from '#app/config.server.js';
+import { channelOf, readDownloadChannel } from '#app/download.server.js';
 import { loader as loadMarketingPage } from '#app/route-loader.server.js';
-export const loader: typeof loadMarketingPage = loadMarketingPage;
 
 /**
- * The icon and label are the link's own children, as the client relabels them, so a button's icon padding applies.
- * @param platform - A platform published as a channel archive.
- * @returns Inner HTML from checked-in brand SVGs and product constants only.
+ * The marketing page's data, plus what the channel's downloads origin publishes: the installer catalog,
+ * whether the Intel beta DMG is there, and whether the APT source file is. Read with a short cache; a failure renders
+ * the page's failure state.
  */
-const downloadLabel = (platform: keyof typeof archiveDownloads): { __html: string } => ({
-  __html: desktopFileLabel(platform),
-});
+// oxlint-disable-next-line typescript/explicit-module-boundary-types -- React Router derives serialized route data from the loader.
+export async function loader(args: LoaderFunctionArgs) {
+  const page = loadMarketingPage(args);
+  const downloads = await readDownloadChannel({
+    channel: channelOf(args.url),
+    isEnabled: siteConfiguration().installerCatalog,
+  });
+  return data({ ...page.data, downloads }, page.init ?? undefined);
+}
 
 /**
- * A Mac entry renders hidden with its platform label and no file URL; only the installer catalog reveals it, with the
- * qualified DMG's link and label.
- * @param platform - A Mac architecture.
- * @returns Inner HTML from checked-in brand SVGs and product constants only.
+ * @param state - What the server read from the channel; without it, the catalog is switched off.
+ * @returns The download page's content.
  */
-const macPlaceholderLabel = (platform: 'mac' | 'macIntel'): { __html: string } => ({
-  __html: desktopDownloadLabel(platform),
-});
-
-/**
- * Mac entries are unlisted until a qualified catalog publishes that architecture's DMG.
- * @param platform - A Mac architecture.
- * @returns The hidden entry the catalog reveals.
- */
-const macRoute = (platform: 'mac' | 'macIntel'): React.JSX.Element => (
-  <div data-mac-route={platform} hidden>
-    <SiteLink
-      className='text-link'
-      href='#downloads'
-      data-download-platform={platform}
-      data-event='download'
-      data-placement='download'
-      // oxlint-disable-next-line react/no-danger -- Only checked-in brand SVGs and product constants form this markup.
-      dangerouslySetInnerHTML={macPlaceholderLabel(platform)}
-    />
-    <p className='fine' data-download-detail={platform} />
-  </div>
+export const content = (state: DownloadChannelState = catalogOff): React.JSX.Element => (
+  <DownloadContent state={state} />
 );
 
-export const content = (): React.JSX.Element => (
-  <section className='band'>
-    {intro({
-      eyebrow: 'Tau Desktop',
-      title: 'Download Tau',
-      body: 'Tau Desktop is available for macOS, Windows and Linux. Work with local files, native CAD kernels and your own coding agents.',
-      aside: (
-        <div className='actions download-actions'>
-          <div>
-            <SiteLink
-              className='button primary'
-              href='#downloads'
-              data-host-download='direct'
-              data-event='download'
-              data-placement='download'
-            >
-              Choose your download {down}
-            </SiteLink>
-            <p className='fine' data-download-detail='host'>
-              macOS · Windows · Linux
-            </p>
-          </div>
-          <div data-mac-route='macIntel' data-mac-hero hidden>
-            <SiteLink
-              className='button'
-              href='#downloads'
-              data-event='download'
-              data-placement='download'
-              data-download-platform='macIntel'
-              // oxlint-disable-next-line react/no-danger -- Only checked-in brand SVGs and product constants form this markup.
-              dangerouslySetInnerHTML={macPlaceholderLabel('macIntel')}
-            />
-            <p className='fine' data-download-detail='macIntel' />
-          </div>
-        </div>
-      ),
-    })}
-    <div className='download-grid'>
-      <article className='cell' data-platform-card='desktop'>
-        <p className='kicker'>Installation</p>
-        <h2>Install Tau</h2>
-        <p data-install-instructions>Download the build for your computer, then open Tau and sign in.</p>
-        <p data-platform-note>
-          Mac builds update automatically. On Windows and Linux, download new versions from this page.
-        </p>
-        <SiteLink className='text-link' href={`${sourceUrl}/releases`}>
-          Release notes {out}
-        </SiteLink>
-      </article>
-      <article className='cell' id='downloads'>
-        <p className='kicker'>All downloads</p>
-        <h2>Choose your platform</h2>
-        <div className='download-options'>
-          <p className='fine'>
-            Not sure which Mac you have? Open Apple menu → About This Mac and check the Chip or Processor line.
-          </p>
-          <div className='actions'>
-            <div>
-              {macRoute('mac')}
-              {/* Intel is one quiet beta line under the Apple silicon entry, until the catalog admits an Intel DMG. */}
-              <p className='fine download-variant' data-beta-route='macIntel'>
-                {betaDownloads.macIntel.prompt}{' '}
-                <SiteLink
-                  className='text-link'
-                  href={betaDownloadHref('macIntel')}
-                  data-download-beta='macIntel'
-                  data-event='download'
-                  data-placement='download'
-                >
-                  {betaDownloads.macIntel.label}
-                </SiteLink>{' '}
-                <Badge variant='secondary'>Beta</Badge>
-              </p>
-            </div>
-            {macRoute('macIntel')}
-            {(['windows', 'linux'] as const).map((platform) => (
-              <div key={platform}>
-                <div className='download-title'>
-                  <SiteLink
-                    className='text-link'
-                    href={desktopDownloadHref(platform)}
-                    data-download-platform={platform}
-                    data-event='download'
-                    data-placement='download'
-                    // oxlint-disable-next-line react/no-danger -- Only checked-in brand SVGs and product constants form this markup.
-                    dangerouslySetInnerHTML={downloadLabel(platform)}
-                  />
-                  {archiveDownloads[platform].beta ? <Badge variant='secondary'>Beta</Badge> : undefined}
-                </div>
-                <p className='fine' data-download-detail={platform}>
-                  {archiveDownloads[platform].detail}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <SiteLink
-          className='text-link'
-          href={appHref('/projects')}
-          isAppLink
-          data-event='cta'
-          data-placement='download-web'
-        >
-          Use Tau in your browser instead {out}
-        </SiteLink>
-      </article>
-    </div>
-    <div className='cell installer-guide' data-qualified-downloads hidden />
-  </section>
-);
 export default function Page(): React.JSX.Element {
-  return <MarketingPage>{content()}</MarketingPage>;
+  const { downloads } = useLoaderData<typeof loader>();
+  return <MarketingPage>{content(downloads)}</MarketingPage>;
 }

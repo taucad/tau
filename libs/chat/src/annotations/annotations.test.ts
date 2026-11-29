@@ -134,6 +134,45 @@ describe('the agent block', () => {
     });
   });
 
+  it('should say which section face a pin on a cut sits on, in millimetres', () => {
+    const onCap = annotations();
+    const [comment] = onCap.comments;
+    const cut = {
+      kind: 'plane',
+      plane: 'xy',
+      offset: 0.022,
+      isFlipped: false,
+    } as const;
+    const record: MessageAnnotations = {
+      ...onCap,
+      comments: [
+        {
+          ...comment!,
+          model: {
+            ...comment!.model!,
+            section: { normal: [0, 0, 1], offset: 0.022, cut },
+          },
+        },
+      ],
+    };
+    expect(messageAnnotationsSchema.safeParse(record).success).toBe(true);
+    expect(agentAnnotationsOf(record, ['attachments/a.webp'])?.comments[0]?.section).toEqual({
+      normal: [0, 0, 1],
+      offset: 22,
+    });
+  });
+
+  it('should refuse a pin section whose cut it cannot read', () => {
+    const [comment] = annotations().comments;
+    const section = {
+      normal: [0, 0, 1],
+      offset: 0,
+      cut: { kind: 'plane', plane: 'xw', offset: 0, isFlipped: false },
+    };
+    const record: unknown = { ...annotations(), comments: [{ ...comment!, model: { ...comment!.model!, section } }] };
+    expect(messageAnnotationsSchema.safeParse(record).success).toBe(false);
+  });
+
   it('should say nothing for a message with no comment and no lifted mark', () => {
     const plain = annotations({
       comments: [],

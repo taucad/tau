@@ -6,6 +6,7 @@
  */
 import { createContext, useContext, useMemo, useState } from 'react';
 import type { CameraState } from '@taucad/camera';
+import type { SectionCut } from '#graphics/section-cuts.js';
 
 /** A point or direction in the Tau root frame. @public */
 export type CommentPinVector = readonly [number, number, number];
@@ -32,6 +33,8 @@ export type CommentSurfacePick = Readonly<{
   /** The presented geometry the point is on. */
   geometryKey: string;
   camera: CameraState;
+  /** The cut whose cap the point is on, in the Tau root frame: the point is inside a solid this cut opened. */
+  section?: SectionCut;
 }>;
 
 /** Where a pin's head is on the viewer surface this frame, in CSS pixels from its top left. @public */

@@ -1672,7 +1672,7 @@ describe('live and automatic', () => {
     }
   }, 120_000);
 
-  /* The connect half of the setup is a row, not `beforeAll`: vitest 4 refuses
+  /* The connect half of the setup is a row, not `beforeAll`: Vitest refuses
    * `expect.poll` outside a test, and every wait below is one. The rows after it
    * need its two connected devices, so it runs first. */
   it('should back up one project from the browser and open it live on the desktop', async () => {

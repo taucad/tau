@@ -574,6 +574,8 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
   const { createContext, useContext } = await import('react');
   /* The provider's graphics actor, `undefined` while the view has none yet, as the real provider presents it. */
   const ProvidedGraphics = createContext<unknown>(undefined);
+  /* One array, so a selector over the committed cuts reads a stable snapshot. */
+  const noCommittedCuts: never[] = [];
   const useMockGraphicsSelector = (
     selector: (state: { context: Record<string, unknown> }) => unknown,
     isPresent = true,
@@ -591,6 +593,7 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
               enableMatcap: false,
               upDirection: 'z',
               isSectionViewActive: mockAreToolsRunning,
+              committedSectionCuts: noCommittedCuts,
               isMeasureActive: mockAreToolsRunning,
               measurements: [],
               artifact: mockGraphicsProjection.artifact,

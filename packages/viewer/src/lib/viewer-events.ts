@@ -1,7 +1,8 @@
 /**
- * The viewer's closed events (runtime observability FR-17): context loss and restore, the first frame of a presented
- * model, a burst of long animation frames, and a geometry download into the renderer. Nothing about the scene leaves:
- * an event carries its kind, the graphics backend, and at most a duration, a triangle count and a format.
+ * The viewer's closed events (runtime observability FR-17): the page's first renderer, context loss and restore, the
+ * first frame of a presented model, a burst of long animation frames, and a geometry download into the renderer.
+ * Nothing about the scene leaves: an event carries its kind, the graphics backend, whether it rasterizes in hardware or
+ * software, and at most a duration, a triangle count and a format.
  *
  * The viewer emits; it never reports. A host subscribes through `onViewerEvent` (`#lib/renderer-telemetry.js`) and
  * decides whether anything is sent, so the package has no telemetry dependency and a standalone viewer sends nothing.
@@ -11,6 +12,10 @@
 
 import { Topic } from '@taucad/events';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
+import type { RenderTier } from '#graphics/three/render-tier.js';
+
+/** The renderer an event is about: its graphics API and its rasterizer. */
+type ViewerRenderer = Pick<RenderTier, 'backend' | 'rasterizer'>;
 
 /**
  * One viewer event, as a host receives it.
@@ -20,10 +25,20 @@ import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 export type ViewerTelemetryEvent = Readonly<{
   /**
    * `upload-start` marks the moment the viewer starts preparing received geometry for the GPU. It is a local
-   * phase marker for a host's crash record, not a counted event.
+   * phase marker for a host's crash record, not a counted event. `renderer-created` is sent once per page, for the
+   * first renderer a host sees, so a count of it is a count of viewer sessions.
    */
-  event: 'context-lost' | 'context-restored' | 'first-frame' | 'long-frame-burst' | 'download' | 'upload-start';
+  event:
+    | 'renderer-created'
+    | 'context-lost'
+    | 'context-restored'
+    | 'first-frame'
+    | 'long-frame-burst'
+    | 'download'
+    | 'upload-start';
   backend: ResolvedGraphicsBackend;
+  /** Whether the renderer rasterizes on the GPU or the CPU; absent before the page created a renderer. */
+  rasterizer?: RenderTier['rasterizer'];
   /** Milliseconds: receipt to first frame, or the burst's total frame time. */
   duration?: number;
   /** Delivered triangles of the presented model. */
@@ -34,7 +49,8 @@ export type ViewerTelemetryEvent = Readonly<{
 
 /* A host handler that throws never reaches the frame path. */
 const topic = new Topic<ViewerTelemetryEvent>({ name: 'viewer-telemetry', onError: () => undefined });
-let lastBackend: ResolvedGraphicsBackend | undefined;
+let lastRenderer: ViewerRenderer | undefined;
+let rendererCreatedSent = false;
 /** The live renderer's `info.memory`, read on demand; absent until a canvas creates a renderer. */
 let readMemory: (() => Readonly<{ geometries: number; textures: number }>) | undefined;
 let contextLostPending = false;
@@ -45,7 +61,7 @@ let contextLostPending = false;
  * Milliseconds.
  */
 export const longFrameWindow = 30_000;
-let pendingLongFrames: { backend: ResolvedGraphicsBackend; duration: number } | undefined;
+let pendingLongFrames: (ViewerRenderer & { duration: number }) | undefined;
 let longFrameTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -73,20 +89,34 @@ const emit = (build: () => ViewerTelemetryEvent | undefined): void => {
 };
 
 /**
- * A canvas initialised its renderer. After a context loss on this page, this is the restore.
+ * The remembered renderer's rasterizer, as an optional event field.
  *
- * @param backend - The backend the renderer resolved.
+ * @returns The field, or nothing before a renderer exists.
+ */
+const optionalRasterizer = (): Pick<ViewerTelemetryEvent, 'rasterizer'> =>
+  lastRenderer === undefined ? {} : { rasterizer: lastRenderer.rasterizer };
+
+/**
+ * A canvas initialised its renderer. The first one a host sees is reported once, for a per-session count; after a
+ * context loss on this page, a later one is the restore.
+ *
+ * @param renderer - The backend and rasterizer of the renderer's tier.
  * @param memory - Reads the renderer's `info.memory` counts; kept for {@link readViewerRendererMemory}.
  */
 export const viewerRendererCreated = (
-  backend: ResolvedGraphicsBackend,
+  renderer: ViewerRenderer,
   memory?: () => Readonly<{ geometries: number; textures: number }>,
 ): void => {
-  lastBackend = backend;
+  const created: ViewerRenderer = { backend: renderer.backend, rasterizer: renderer.rasterizer };
+  lastRenderer = created;
   readMemory = memory;
+  if (!rendererCreatedSent && topic.size > 0) {
+    rendererCreatedSent = true;
+    emit(() => ({ event: 'renderer-created', ...created }));
+  }
   if (contextLostPending) {
     contextLostPending = false;
-    emit(() => ({ event: 'context-restored', backend }));
+    emit(() => ({ event: 'context-restored', ...created }));
   }
 };
 
@@ -97,18 +127,17 @@ export const viewerRendererCreated = (
  */
 export const viewerContextLost = (backend: ResolvedGraphicsBackend): void => {
   contextLostPending = true;
-  emit(() => ({ event: 'context-lost', backend }));
+  emit(() => ({ event: 'context-lost', backend, ...optionalRasterizer() }));
 };
 
 /**
- * A model reached its first presented frame.
+ * A model reached its first presented frame. It is labelled with the renderer the page created, not by the caller:
+ * the mesh knows only its material family, which is `webgpu` on the node renderer's WebGL 2 backend too.
  *
- * @param input - The backend, receipt-to-frame milliseconds and delivered triangles.
+ * @param input - Receipt-to-frame milliseconds and delivered triangles.
  */
-export const viewerFirstFrame = (
-  input: Readonly<{ backend: ResolvedGraphicsBackend; duration: number; triangles: number }>,
-): void => {
-  emit(() => ({ event: 'first-frame', ...input }));
+export const viewerFirstFrame = (input: Readonly<{ duration: number; triangles: number }>): void => {
+  emit(() => (lastRenderer === undefined ? undefined : { event: 'first-frame', ...lastRenderer, ...input }));
 };
 
 /**
@@ -134,14 +163,17 @@ export const flushViewerLongFrames = (): void => {
  * @param duration - The batch's total frame milliseconds.
  */
 export const viewerLongFrameBurst = (duration: number): void => {
-  const backend = lastBackend;
-  if (backend === undefined || topic.size === 0) {
+  const renderer = lastRenderer;
+  if (renderer === undefined || topic.size === 0) {
     return;
   }
-  if (pendingLongFrames !== undefined && pendingLongFrames.backend !== backend) {
+  if (
+    pendingLongFrames !== undefined &&
+    (pendingLongFrames.backend !== renderer.backend || pendingLongFrames.rasterizer !== renderer.rasterizer)
+  ) {
     flushViewerLongFrames();
   }
-  pendingLongFrames = { backend, duration: (pendingLongFrames?.duration ?? 0) + duration };
+  pendingLongFrames = { ...renderer, duration: (pendingLongFrames?.duration ?? 0) + duration };
   longFrameTimer ??= setTimeout(flushViewerLongFrames, longFrameWindow);
 };
 
@@ -151,7 +183,7 @@ export const viewerLongFrameBurst = (duration: number): void => {
  * @param format - The geometry's format.
  */
 export const viewerGeometryDownloaded = (format: string): void => {
-  emit(() => (lastBackend === undefined ? undefined : { event: 'download', backend: lastBackend, format }));
+  emit(() => (lastRenderer === undefined ? undefined : { event: 'download', ...lastRenderer, format }));
 };
 
 /**
@@ -159,7 +191,7 @@ export const viewerGeometryDownloaded = (format: string): void => {
  * work, so a host can record it first.
  */
 export const viewerUploadStarted = (): void => {
-  emit(() => (lastBackend === undefined ? undefined : { event: 'upload-start', backend: lastBackend }));
+  emit(() => (lastRenderer === undefined ? undefined : { event: 'upload-start', ...lastRenderer }));
 };
 
 /**
@@ -175,14 +207,15 @@ export const readViewerRendererMemory = (): Readonly<{ geometries: number; textu
   }
 };
 
-/** Test seam: forget the remembered backend, any pending context loss and any unsent long frames. */
+/** Test seam: forget the remembered renderer, the sent renderer event, any pending context loss and unsent long frames. */
 export const resetViewerEvents = (): void => {
   if (longFrameTimer !== undefined) {
     clearTimeout(longFrameTimer);
     longFrameTimer = undefined;
   }
   pendingLongFrames = undefined;
-  lastBackend = undefined;
+  lastRenderer = undefined;
+  rendererCreatedSent = false;
   readMemory = undefined;
   contextLostPending = false;
 };

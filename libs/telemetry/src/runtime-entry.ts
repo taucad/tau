@@ -181,6 +181,7 @@ export const runtimeViewerEntrySchema = z
     detail: z.strictObject({
       event: v.viewerEvent,
       backend: v.viewerBackend,
+      rasterizer: v.viewerRasterizer.optional(),
       route: v.route,
       release,
       device: v.device.optional(),

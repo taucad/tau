@@ -498,13 +498,14 @@ export const toKillEntry = (input: PageKillInput, context: RuntimeEntryContext):
 export type ViewerEventInput = Readonly<{
   event: RuntimeViewerEntry['detail']['event'];
   backend: string;
+  rasterizer?: string;
   duration?: number;
   triangles?: number;
   format?: string;
 }>;
 
 /**
- * Map one viewer event to its `runtime.viewer` entry: closed backend and format, clamped duration and triangle count,
+ * Map one viewer event to its `runtime.viewer` entry: closed backend, rasterizer and format, clamped duration and triangle count,
  * and the format only on `download`. Nothing about the scene leaves.
  *
  * @param input - The event.
@@ -518,6 +519,10 @@ export const toViewerEntry = (input: ViewerEventInput, context: RuntimeEntryCont
   detail: {
     event: input.event,
     backend: closedValue(v.viewerBackend, input.backend),
+    ...optional(
+      'rasterizer',
+      input.rasterizer === undefined ? undefined : closedValue(v.viewerRasterizer, input.rasterizer),
+    ),
     ...contextFields(context),
     ...optional('triangles', input.triangles === undefined ? undefined : clampCount(input.triangles, 1e9)),
     ...optional(

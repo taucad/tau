@@ -426,6 +426,16 @@ describe('toViewerEntry', () => {
       toViewerEntry({ event: 'context-lost', backend: 'webgl', format: 'glb' }, context).detail,
     ).not.toHaveProperty('format');
   });
+
+  it('should carry the rasterizer closed to hardware or software, and admit the once-per-page renderer event', () => {
+    const entry = toViewerEntry({ event: 'renderer-created', backend: 'webgl', rasterizer: 'software' }, context);
+    expect(entry.detail).toMatchObject({ event: 'renderer-created', backend: 'webgl', rasterizer: 'software' });
+    expect(() => parseRuntimeEntry(entry)).not.toThrow();
+    expect(
+      toViewerEntry({ event: 'download', backend: 'webgl', rasterizer: 'llvmpipe' }, context).detail.rasterizer,
+    ).toBe('_OTHER');
+    expect(toViewerEntry({ event: 'download', backend: 'webgl' }, context).detail).not.toHaveProperty('rasterizer');
+  });
 });
 
 describe('verifyEntry', () => {

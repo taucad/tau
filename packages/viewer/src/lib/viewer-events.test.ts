@@ -16,6 +16,8 @@ import {
   viewerUploadStarted,
 } from '#lib/viewer-events.js';
 
+const webgl = { backend: 'webgl', rasterizer: 'hardware' } as const;
+const webgpu = { backend: 'webgpu', rasterizer: 'hardware' } as const;
 const unsubscribes: Array<() => void> = [];
 const listen = (): ViewerTelemetryEvent[] => {
   const seen: ViewerTelemetryEvent[] = [];
@@ -35,20 +37,34 @@ afterEach(() => {
 describe('viewer events (FR-17)', () => {
   it('should report a context loss and its restore on the next renderer, once', () => {
     const seen = listen();
-    viewerRendererCreated('webgpu');
+    viewerRendererCreated(webgpu);
     viewerContextLost('webgpu');
-    viewerRendererCreated('webgl');
-    viewerRendererCreated('webgl');
+    viewerRendererCreated(webgl);
+    viewerRendererCreated(webgl);
     expect(seen).toEqual([
-      { event: 'context-lost', backend: 'webgpu' },
-      { event: 'context-restored', backend: 'webgl' },
+      { event: 'renderer-created', backend: 'webgpu', rasterizer: 'hardware' },
+      { event: 'context-lost', backend: 'webgpu', rasterizer: 'hardware' },
+      { event: 'context-restored', backend: 'webgl', rasterizer: 'hardware' },
     ]);
   });
 
-  it('should carry only the closed first-frame facts', () => {
+  it('should report the first renderer once per page, with its backend and rasterizer, for a session count', () => {
+    viewerRendererCreated(webgpu);
     const seen = listen();
-    viewerFirstFrame({ backend: 'webgl', duration: 40, triangles: 1200 });
-    expect(seen).toEqual([{ event: 'first-frame', backend: 'webgl', duration: 40, triangles: 1200 }]);
+    viewerRendererCreated({ backend: 'webgl', rasterizer: 'software' });
+    viewerRendererCreated(webgl);
+    expect(seen).toEqual([{ event: 'renderer-created', backend: 'webgl', rasterizer: 'software' }]);
+  });
+
+  it('should label the first frame with the renderer the page created, not the caller', () => {
+    const seen = listen();
+    viewerFirstFrame({ duration: 1, triangles: 1 });
+    viewerRendererCreated({ backend: 'webgl', rasterizer: 'software' });
+    seen.length = 0;
+    viewerFirstFrame({ duration: 40, triangles: 1200 });
+    expect(seen).toEqual([
+      { event: 'first-frame', backend: 'webgl', rasterizer: 'software', duration: 40, triangles: 1200 },
+    ]);
   });
 
   it('should report a geometry download and one burst per long-frame batch once a renderer exists', () => {
@@ -69,7 +85,7 @@ describe('viewer events (FR-17)', () => {
     deliver?.({ getEntries: () => [{ startTime: 0, duration: 60 }] });
     expect(seen).toEqual([]);
 
-    viewerRendererCreated('webgl');
+    viewerRendererCreated(webgl);
     markGeometryReceipt(new Uint8Array(4));
     deliver?.({
       getEntries: () => [
@@ -79,50 +95,52 @@ describe('viewer events (FR-17)', () => {
     });
     stop();
     expect(seen).toEqual([
-      { event: 'download', backend: 'webgl', format: 'glb' },
-      { event: 'long-frame-burst', backend: 'webgl', duration: 140 },
+      { event: 'renderer-created', backend: 'webgl', rasterizer: 'hardware' },
+      { event: 'download', backend: 'webgl', rasterizer: 'hardware', format: 'glb' },
+      { event: 'long-frame-burst', backend: 'webgl', rasterizer: 'hardware', duration: 140 },
     ]);
   });
 
   it('should sum long-frame batches into one event per window, never one per batch', () => {
     vi.useFakeTimers();
+    viewerRendererCreated(webgl);
     const seen = listen();
-    viewerRendererCreated('webgl');
     for (let batch = 0; batch < 200; batch++) {
       viewerLongFrameBurst(60);
     }
     expect(seen).toEqual([]);
 
     vi.advanceTimersByTime(longFrameWindow);
-    expect(seen).toEqual([{ event: 'long-frame-burst', backend: 'webgl', duration: 12_000 }]);
+    expect(seen).toEqual([{ event: 'long-frame-burst', backend: 'webgl', rasterizer: 'hardware', duration: 12_000 }]);
 
     viewerLongFrameBurst(70);
     vi.advanceTimersByTime(longFrameWindow - 1);
     expect(seen).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(seen).toEqual([
-      { event: 'long-frame-burst', backend: 'webgl', duration: 12_000 },
-      { event: 'long-frame-burst', backend: 'webgl', duration: 70 },
+      { event: 'long-frame-burst', backend: 'webgl', rasterizer: 'hardware', duration: 12_000 },
+      { event: 'long-frame-burst', backend: 'webgl', rasterizer: 'hardware', duration: 70 },
     ]);
   });
 
   it('should send the summed long frames before the backend changes', () => {
     vi.useFakeTimers();
     const seen = listen();
-    viewerRendererCreated('webgpu');
+    viewerRendererCreated(webgpu);
     viewerLongFrameBurst(50);
-    viewerRendererCreated('webgl');
+    viewerRendererCreated(webgl);
     viewerLongFrameBurst(80);
     vi.advanceTimersByTime(longFrameWindow);
     expect(seen).toEqual([
-      { event: 'long-frame-burst', backend: 'webgpu', duration: 50 },
-      { event: 'long-frame-burst', backend: 'webgl', duration: 80 },
+      { event: 'renderer-created', backend: 'webgpu', rasterizer: 'hardware' },
+      { event: 'long-frame-burst', backend: 'webgpu', rasterizer: 'hardware', duration: 50 },
+      { event: 'long-frame-burst', backend: 'webgl', rasterizer: 'hardware', duration: 80 },
     ]);
   });
 
   it('should hold no long frames when no host listens', () => {
     vi.useFakeTimers();
-    viewerRendererCreated('webgl');
+    viewerRendererCreated(webgl);
     viewerLongFrameBurst(60);
     const seen = listen();
     vi.advanceTimersByTime(longFrameWindow);
@@ -145,17 +163,20 @@ describe('viewer events (FR-17)', () => {
   it('should mark the start of a GPU upload on the current backend, and nothing before a renderer exists', () => {
     const seen = listen();
     viewerUploadStarted();
-    viewerRendererCreated('webgl');
+    viewerRendererCreated(webgl);
     viewerUploadStarted();
 
-    expect(seen).toEqual([{ event: 'upload-start', backend: 'webgl' }]);
+    expect(seen).toEqual([
+      { event: 'renderer-created', backend: 'webgl', rasterizer: 'hardware' },
+      { event: 'upload-start', backend: 'webgl', rasterizer: 'hardware' },
+    ]);
   });
 
   it('should read the live renderer counts on demand, and contain a failing read', () => {
     expect(readRendererMemory()).toBeUndefined();
-    viewerRendererCreated('webgl', () => ({ geometries: 4, textures: 2 }));
+    viewerRendererCreated(webgl, () => ({ geometries: 4, textures: 2 }));
     expect(readRendererMemory()).toEqual({ geometries: 4, textures: 2 });
-    viewerRendererCreated('webgl', () => {
+    viewerRendererCreated(webgl, () => {
       throw new Error('lost');
     });
     expect(readRendererMemory()).toBeUndefined();

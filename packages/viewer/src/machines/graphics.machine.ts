@@ -2399,8 +2399,8 @@ const graphicsMachineDefinition = setup({
               attributes: { ...attributes, ...durations },
             });
             if (attributes.outcome === 'presented' && durations.receiptToFirstFrame !== undefined) {
+              // The event takes the page's renderer backend: `attributes.backend` is the mesh's material family.
               viewerFirstFrame({
-                backend: attributes.backend,
                 duration: durations.receiptToFirstFrame,
                 triangles: attributes.triangleCount,
               });

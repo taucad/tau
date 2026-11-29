@@ -1,7 +1,7 @@
 /**
  * Calls the bridge answers on the host's side of the wire when the handler set
- * does not bring its own: `hashFiles`, `readMany`, `readRange`, `readFileWithDigest`, `glob`, `grep`
- * and `indexStats` — and the wire form of `apply`'s receipt.
+ * does not bring its own: `hashFiles`, `readMany`, `readChildren`, `readRange`, `readFileWithDigest`, `glob`,
+ * `grep` and `indexStats` — and the wire form of `apply`'s receipt.
  *
  * Each is derived from the connection's own `readFile` (and `readFileStream`
  * for ranges, `statTree` for the index queries), so the view's mask applies,
@@ -26,6 +26,8 @@ import type {
   IndexChangedSinceOptions,
   IndexStats,
   LongCall,
+  ReadChildrenOptions,
+  ReadChildrenRow,
   ReadManyWireRows,
 } from '#filesystem-bridge-protocol.js';
 import {
@@ -34,6 +36,7 @@ import {
   fileSystemLongCalls,
   maxGrepLineCharacters,
   maxReadManyBytes,
+  maxReadManyPaths,
 } from '#filesystem-bridge-protocol.js';
 import { ownedForTransfer } from '#filesystem-bridge-crossings.js';
 import { boundedLineMatcher, literalLineMatcher } from '#filesystem-bridge-grep-matcher.js';
@@ -46,6 +49,8 @@ const readManyConcurrency = 8;
 const progressInterval = 100;
 
 type ReadBytes = (path: string) => Promise<Uint8Array<ArrayBuffer>>;
+type ReadDirectory = (path: string) => Promise<string[]>;
+type Exists = (path: string) => Promise<boolean>;
 type StatTree = (path: string) => Promise<FileStatEntry[]>;
 type Apply = (changeset: Changeset) => Promise<ChangesetReceipt>;
 type Facts = (
@@ -181,6 +186,71 @@ const hostReadMany =
         throw error;
       }
     });
+    return rows;
+  };
+
+const joinChild = (directory: string, name: string): string => (directory === '' ? name : `${directory}/${name}`);
+
+/**
+ * Whether one `readChildren` probe is there: `<directory>/*<suffix>` asks that directory's listing for an entry with
+ * the suffix, any other name asks `exists`. An absent directory has no such entry.
+ */
+const probed = async (readdir: ReadDirectory, exists: Exists, probe: string): Promise<boolean> => {
+  const star = probe.lastIndexOf('/*');
+  if (star === -1) {
+    return exists(probe);
+  }
+  try {
+    const names = await readdir(probe.slice(0, star));
+    return names.some((name) => name.endsWith(probe.slice(star + 2)));
+  } catch (error) {
+    if (isAbsence(error)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/**
+ * One directory's children and a few named files in each, answered where the bytes live (project-library fast path
+ * FW6): the call a chat list makes once per project instead of one read per chat and two probes per record-less chat.
+ * The files are one {@link hostReadMany}, with its bounds; a missing directory answers no rows, so the caller never
+ * sees `ENOENT`.
+ */
+const hostReadChildren =
+  (read: ReadBytes, readdir: ReadDirectory, exists: Exists) =>
+  async (path: string, options: ReadChildrenOptions & LongCall): Promise<ReadChildrenRow[]> => {
+    let names: string[];
+    try {
+      names = await readdir(path);
+    } catch (error) {
+      if (isAbsence(error)) {
+        return [];
+      }
+      throw error;
+    }
+    const width = options.read.length;
+    if (names.length * width > maxReadManyPaths) {
+      throw codedError(`readChildren would read more than ${String(maxReadManyPaths)} files under '${path}'.`, 'EFBIG');
+    }
+    const files = await hostReadMany(read)(
+      names.flatMap((name) => options.read.map((file) => joinChild(joinChild(path, name), file))),
+      options,
+    );
+    const rows: ReadChildrenRow[] = [];
+    for (const [index, name] of names.entries()) {
+      const own = files.slice(index * width, index * width + width).map(([, data]) => data);
+      const present: string[] = [];
+      for (const probe of own.every((data) => data === 'missing') ? (options.probe ?? []) : []) {
+        // oxlint-disable-next-line no-await-in-loop -- probes run only for a child with none of its files, in order.
+        if (await probed(readdir, exists, joinChild(joinChild(path, name), probe))) {
+          present.push(probe);
+        }
+      }
+      if (present.length > 0 || own.some((data) => data !== 'missing')) {
+        rows.push([name, own, present]);
+      }
+    }
     return rows;
   };
 
@@ -610,7 +680,7 @@ export const withBoundedReadFile = <Handlers extends StringKeyedObject>(handlers
  * Serve the derived calls beside a handler set that reads files, each only
  * where the handlers do not bring their own, and `readFile` itself under its
  * deadline ({@link hostBoundedReadFile}): `hashFiles`, `readMany` and
- * `readRange` from `readFile`; `glob`, `grep` and `indexStats` from
+ * `readRange` from `readFile`; `readChildren` from `readdir`, `readFile` and `exists`; `glob`, `grep` and `indexStats` from
  * `statTree`; `apply` with its receipt's errors as wire data, or refused
  * with `ENOTSUP` where the view serves no changeset; and the index queries
  * `facts` and `changedSince` as wire data, or refused with `ENOTSUP` where the
@@ -637,6 +707,17 @@ export const withHostContentCalls = <Handlers extends StringKeyedObject>(
     readFile: boundedReadFileOf(handlers),
     ...(typeof own['hashFiles'] === 'function' ? {} : { hashFiles: hostHashFiles(read) }),
     ...(typeof own['readMany'] === 'function' ? {} : { readMany: hostReadMany(read) }),
+    ...(typeof own['readChildren'] === 'function' ||
+    typeof own['readdir'] !== 'function' ||
+    typeof own['exists'] !== 'function'
+      ? {}
+      : {
+          readChildren: hostReadChildren(
+            read,
+            (own['readdir'] as ReadDirectory).bind(handlers),
+            (own['exists'] as Exists).bind(handlers),
+          ),
+        }),
     ...(typeof own['readRange'] === 'function' ? {} : { readRange: hostReadRange(read, stream) }),
     ...(typeof own['readFileWithDigest'] === 'function' ? {} : { readFileWithDigest: hostReadFileWithDigest(read) }),
     ...derivedIndexCalls(own, handlers, { read, worker: options?.grepMatcherWorker }),

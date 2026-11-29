@@ -7863,6 +7863,24 @@ describe('ChatSessionStore', () => {
       }
     });
 
+    it('forgets a deleted chat created empty even when it has no projection (I21)', async () => {
+      const projectId = 'project_created_empty_deleted';
+      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+      const deps = createStubDeps();
+      deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
+      store.setDependencies(deps);
+      store.noteCreatedEmpty('chat_created_empty');
+      // Deleted before it was ever opened, so no projection holds it.
+      await store.removeChat('chat_created_empty');
+
+      const reopened = store.acquire('chat_created_empty', projectId);
+      try {
+        expect(reopened.transcript).toBe('loading');
+      } finally {
+        store.release('chat_created_empty');
+      }
+    });
+
     it('keeps a chat loading, and its remembered tray, while the history from other devices is still read (I21, U10)', async () => {
       const projectId = 'project_foreign_pending';
       const client = createMemoryClient();

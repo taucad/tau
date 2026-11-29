@@ -7016,12 +7016,13 @@ export class ChatSessionStore {
   }
 
   #invalidateDeletedProjection(chatId: string): void {
+    // A deleted chat's created-empty fact goes with it, projection or not (its projection may already be evicted).
+    this.#createdEmpty.delete(chatId);
     const actor = this.#projections.get(chatId);
     if (actor === undefined) {
       return;
     }
     this.#deletedProjections.add(actor);
-    this.#createdEmpty.delete(chatId);
     const observed = this.#observed.get(chatId);
     if (observed !== undefined) {
       observed.status = 'lost';

@@ -1442,6 +1442,16 @@
       }
     },
     {
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): every
+      // product surface uses the Input and Textarea primitives, and a raw field names its exception in a disable comment.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/require-coarse-pointer-field-text": "error"
+      }
+    },
+    {
       "files": ["packages/runtime/**/*.test-d.ts"],
       "rules": {
         "@typescript-eslint/no-deprecated": "off",

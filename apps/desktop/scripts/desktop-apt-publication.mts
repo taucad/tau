@@ -6,8 +6,8 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { linuxDebKinds } from '#shared/linux-installation.js';
-import { parseDesktopArtifactManifest } from '#shared/desktop-release.js';
+import { linuxDebKinds, linuxInstallation } from '#shared/linux-installation.js';
+import { desktopDownloadOrigin, parseDesktopArtifactManifest } from '#shared/desktop-release.js';
 // oxlint-disable-next-line no-restricted-imports -- Adjacent packaging script is not an application module alias.
 import { buildLinuxAptRepository } from './linux-apt-repository.mjs';
 /* oxlint-disable no-restricted-imports -- Adjacent packaging scripts have no application module alias. */
@@ -96,6 +96,92 @@ const verifySignature = (options: { scratch: string; keyring: string; fingerprin
   const status = command('gpgv', ['--homedir', scratch, '--keyring', keyring, '--status-fd', '1', ...paths]);
   if (!status.split('\n').some((line) => line.startsWith(`[GNUPG:] VALIDSIG ${fingerprint} `))) {
     throw new Error('APT snapshot signature does not match the exact configured key');
+  }
+};
+/**
+ * The channel's deb822 source file, published at `apt/<name>` beside `dists/`: `tau.sources` for production,
+ * `tau-staging.sources` for staging. A visitor downloads it into `/etc/apt/sources.list.d/` under the same name, which is
+ * the path `configure-linux-apt.sh` owns.
+ */
+export const desktopAptSourcesName = (channel: 'production' | 'staging'): string =>
+  `${linuxInstallation(channel).name}.sources`;
+/** The first line `configure-linux-apt.sh` recognises as its own, so it can later replace or remove the file. */
+const enrollmentMarker = '# Managed by Tau APT enrollment v1';
+
+/**
+ * Write the channel's source file with the repository's public key embedded in `Signed-By` (apt 2.4 or later), so
+ * installing needs no separate keyring download. The key is the exported public keyblock holding the signing key, and
+ * it must verify the InRelease written beside it in `outputDirectory`.
+ */
+export const writeDesktopAptSources = async (options: {
+  channel: 'production' | 'staging';
+  gnupgHome: string;
+  signingFingerprint: string;
+  outputDirectory: string;
+}): Promise<LinuxAptPublicationObject> => {
+  const { channel, gnupgHome, signingFingerprint, outputDirectory } = options;
+  const armored = command('gpg', [
+    '--homedir',
+    gnupgHome,
+    '--batch',
+    '--armor',
+    '--export-options',
+    'export-minimal',
+    '--export',
+    signingFingerprint,
+  ]);
+  const scratch = await mkdtemp(join(tmpdir(), 'tau-apt-sources-'));
+  try {
+    const exported = join(scratch, 'public.asc');
+    await writeFile(exported, armored);
+    const records = command('gpg', ['--homedir', scratch, '--batch', '--with-colons', '--show-keys', exported])
+      .split('\n')
+      .map((line) => line.split(':'));
+    const primaries = records.filter((record) => record[0] === 'pub');
+    const primaryFingerprint = records[records.findIndex((record) => record[0] === 'pub') + 1];
+    if (
+      !armored.startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----\n') ||
+      !armored.trimEnd().endsWith('-----END PGP PUBLIC KEY BLOCK-----') ||
+      primaries.length !== 1 ||
+      records.some((record) => record[0] === 'sec' || record[0] === 'ssb') ||
+      primaryFingerprint?.[0] !== 'fpr' ||
+      !records.some((record) => record[0] === 'fpr' && record[9] === signingFingerprint)
+    ) {
+      throw new Error('APT source key export is not exactly one public keyblock holding the signing key');
+    }
+    const suite = channel === 'production' ? 'stable' : 'staging';
+    const keyring = join(scratch, 'public.gpg');
+    execFileSync('gpg', ['--homedir', scratch, '--batch', '--output', keyring, '--dearmor', exported], {
+      timeout: 120_000,
+    });
+    // The file is only useful if the key it carries verifies the suite it names.
+    verifySignature({ scratch, keyring, fingerprint: signingFingerprint }, [
+      join(outputDirectory, `dists/${suite}/InRelease`),
+    ]);
+    // A deb822 multi-line value has every line indented one space, an empty line written as ` .`.
+    const signedBy = armored
+      .trimEnd()
+      .split('\n')
+      .map((line) => (line.trim() === '' ? ' .' : ` ${line}`))
+      .join('\n');
+    const text = [
+      enrollmentMarker,
+      `# Tau ${channel} APT repository. Signed-By holds its public key, primary fingerprint ${primaryFingerprint[9]}.`,
+      'Types: deb',
+      `URIs: ${desktopDownloadOrigin(channel)}/apt`,
+      `Suites: ${suite}`,
+      'Components: main',
+      'Architectures: amd64',
+      'Signed-By:',
+      signedBy,
+      '',
+    ].join('\n');
+    const path = desktopAptSourcesName(channel);
+    await writeFile(join(outputDirectory, path), text, { flag: 'wx' });
+    const bytes = await regularBytes(join(outputDirectory, path));
+    return { path, sha256: sha256(bytes), size: bytes.byteLength, immutable: false };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
   }
 };
 /** Derive sidecar keys from the current signed pointer; no independently mutable inventory pointer exists. */
@@ -250,9 +336,12 @@ export const prepareDesktopAptPublication = async (
     { path: inventoryPath, sha256: sha256(signedInventory), size: signedInventory.byteLength, immutable: true },
     { path: signaturePath, sha256: sha256(signature), size: signature.byteLength, immutable: true },
   ];
+  const sources = await writeDesktopAptSources(options);
   const publication = [
     ...built.publication.filter((item) => item.immutable),
     ...sidecars,
+    // Mutable, like the suite metadata: it changes only when the signing key does, and precedes the InRelease commit.
+    sources,
     ...built.publication.filter((item) => !item.immutable),
   ];
   return {

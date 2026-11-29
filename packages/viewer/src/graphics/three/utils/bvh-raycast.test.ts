@@ -390,3 +390,127 @@ describe('raycastFirstVisibleMeshHit', () => {
     });
   });
 });
+
+describe('section caps', () => {
+  /** A closed unit cube around `center`, single-sided like a model surface. */
+  const cube = (center: readonly [number, number, number], size = 1): THREE.Mesh => {
+    const geometry = new THREE.BoxGeometry(size, size, size).toNonIndexed();
+    geometry.translate(...center);
+    return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+  };
+  /** A single-sided floor facing +z at z = -3. */
+  const floor = (): THREE.Mesh => {
+    const geometry = new THREE.PlaneGeometry(10, 10).toNonIndexed();
+    geometry.translate(0, 0, -3);
+    return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+  };
+  /** Removes z > 0: the cube's top half. */
+  const topOff: SectionCut = {
+    id: 'cut-xy',
+    kind: 'plane',
+    plane: 'xy',
+    offset: 0,
+    isFlipped: false,
+  };
+  const down = (x = 0): THREE.Raycaster => new THREE.Raycaster(new THREE.Vector3(x, 0, 5), new THREE.Vector3(0, 0, -1));
+
+  it('should pass through the cut solid to the surface behind without caps', () => {
+    const solid = cube([0, 0, 0]);
+    const ground = floor();
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [solid, ground],
+      clipping: clipOf(topOff),
+    });
+    expect(pick.hit?.object).toBe(ground);
+    expect(pick.cap).toBeUndefined();
+  });
+
+  it('should stop on the cap of the cut solid, facing the viewer, and name its cut', () => {
+    const solid = cube([0, 0, 0]);
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [solid, floor()],
+      clipping: clipOf(topOff),
+      caps: true,
+    });
+    expect(pick.hit?.object).toBe(solid);
+    expect(pick.hit?.distance).toBeCloseTo(5);
+    expect(pick.hit?.point.z).toBeCloseTo(0);
+    expect(pick.hit?.faceIndex).toBeUndefined();
+    expect(pick.hit?.face?.normal.z).toBeCloseTo(1);
+    expect(pick.cap).toEqual({ cutId: 'cut-xy' });
+  });
+
+  it('should miss the cap beside the solid', () => {
+    const ground = floor();
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(2),
+      meshes: [cube([0, 0, 0]), ground],
+      clipping: clipOf(topOff),
+      caps: true,
+    });
+    expect(pick.hit?.object).toBe(ground);
+    expect(pick.cap).toBeUndefined();
+  });
+
+  it('should name the innermost part where the cap crosses nested parts', () => {
+    const insert = cube([0, 0, -0.1], 0.2);
+    const housing = cube([0, 0, -1], 3);
+    /* Removes z > -0.1, which cuts both: the insert's next surface along the ray is nearer than the housing's. */
+    const cut: SectionCut = {
+      id: 'low',
+      kind: 'plane',
+      plane: 'xy',
+      offset: -0.1,
+      isFlipped: false,
+    };
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [housing, insert],
+      clipping: clipOf(cut),
+      caps: true,
+    });
+    expect(pick.hit?.point.z).toBeCloseTo(-0.1);
+    expect(pick.hit?.object).toBe(insert);
+  });
+
+  it('should stop on a cap below a removed part, and on the part itself without the cut', () => {
+    const shelf = cube([0, 0, -1], 0.2);
+    const solid = cube([0, 0, -2], 1);
+    /* Removes z > -1.6: the shelf is gone, and the solid's cap at -1.6 is the first thing the ray meets. */
+    const cut: SectionCut = {
+      id: 'mid',
+      kind: 'plane',
+      plane: 'xy',
+      offset: -1.6,
+      isFlipped: false,
+    };
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [shelf, solid],
+      clipping: clipOf(cut),
+      caps: true,
+    });
+    expect(pick.hit?.point.z).toBeCloseTo(-1.6);
+    expect(pick.hit?.object).toBe(solid);
+    const uncut = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [shelf, solid],
+      caps: true,
+    });
+    expect(uncut.hit?.object).toBe(shelf);
+    expect(uncut.cap).toBeUndefined();
+  });
+
+  it('should find no cap when the section is off', () => {
+    const solid = cube([0, 0, 0]);
+    const pick = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [solid],
+      caps: true,
+    });
+    expect(pick.hit?.point.z).toBeCloseTo(0.5);
+    expect(pick.cap).toBeUndefined();
+  });
+});

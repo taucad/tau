@@ -512,10 +512,11 @@ const revisionRegistry = createWorkerRevisionRegistry({
       isDesktop: isDesktopTarget,
     });
     const openTimer = createProjectOpenTimer({
-      report: ({ durationMilliseconds, ...detail }) => {
+      /* A held page mark is sent after it was reached: its span window still starts at the open's start. */
+      report: ({ durationMilliseconds, heldMilliseconds = 0, ...detail }) => {
         reportLoad('observability.projectOpen', durationMilliseconds, {
           ...detail,
-          spans: workerSpanTotals(summarizeLast(durationMilliseconds)),
+          spans: workerSpanTotals(summarizeLast(durationMilliseconds + heldMilliseconds)),
         });
       },
     });

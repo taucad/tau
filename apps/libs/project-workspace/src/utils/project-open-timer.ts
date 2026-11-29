@@ -20,6 +20,11 @@ export type ProjectOpenMark = Readonly<{
    * measured it. `fully_fetched`: from the timer's creation. Milliseconds.
    */
   durationMilliseconds: number;
+  /**
+   * A page mark held until the cache was known: how long after it was reached it was sent, in milliseconds. A host
+   * that sums spans over the mark's window adds it, so the window starts at the open's start. Absent when sent at once.
+   */
+  heldMilliseconds?: number;
 }>;
 
 /** One project's open, timed once. @public */
@@ -75,13 +80,17 @@ export const createProjectOpenTimer = (
   let fetched = false;
   let transport: LfsTransport | undefined;
   /* Each page mark's duration once reached, and whether it was sent. */
-  const held = new Map<'first_view' | 'model_rendered', Readonly<{ durationMilliseconds: number; sent: boolean }>>();
-  const mark = (phase: ProjectOpenPhase, durationMilliseconds: number): void => {
+  const held = new Map<
+    'first_view' | 'model_rendered',
+    Readonly<{ durationMilliseconds: number; reachedAt: number; sent: boolean }>
+  >();
+  const mark = (phase: ProjectOpenPhase, durationMilliseconds: number, heldMilliseconds = 0): void => {
     options.report({
       phase,
       cache: cold ? 'cold' : 'warm',
       ...(cold && transport !== undefined ? { transport } : {}),
       durationMilliseconds,
+      ...(heldMilliseconds > 0 ? { heldMilliseconds } : {}),
     });
   };
   /* Held page marks go out once the cache is known, in the order they were reached, with the time each was reached. */
@@ -92,7 +101,7 @@ export const createProjectOpenTimer = (
     for (const [phase, entry] of held) {
       if (!entry.sent) {
         held.set(phase, { ...entry, sent: true });
-        mark(phase, entry.durationMilliseconds);
+        mark(phase, entry.durationMilliseconds, Math.max(0, now() - entry.reachedAt));
       }
     }
   };
@@ -104,7 +113,7 @@ export const createProjectOpenTimer = (
     (phase: 'first_view' | 'model_rendered') =>
     (durationMilliseconds: number): void => {
       if (!held.has(phase)) {
-        held.set(phase, { durationMilliseconds: Math.max(0, durationMilliseconds), sent: false });
+        held.set(phase, { durationMilliseconds: Math.max(0, durationMilliseconds), reachedAt: now(), sent: false });
         sendHeld();
       }
     };

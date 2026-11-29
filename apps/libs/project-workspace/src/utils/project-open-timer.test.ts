@@ -109,16 +109,19 @@ describe('createProjectOpenTimer', () => {
     ]);
   });
 
-  it('should hold the page marks until the cache is known, with the times they were reached', () => {
-    const { marks, timer } = harness();
+  it('should hold the page marks until the cache is known, with the times they were reached and how long held', () => {
+    const { marks, advance, timer } = harness();
     timer.firstView(800);
+    advance(300);
     timer.modelRendered(1900);
     expect(marks).toEqual([]);
+    advance(200);
     timer.fetchedFromNetwork('files');
 
+    /* The span window of each starts at the open's start: its duration plus the time it was held. */
     expect(marks).toEqual([
-      { phase: 'first_view', cache: 'cold', transport: 'files', durationMilliseconds: 800 },
-      { phase: 'model_rendered', cache: 'cold', transport: 'files', durationMilliseconds: 1900 },
+      { phase: 'first_view', cache: 'cold', transport: 'files', durationMilliseconds: 800, heldMilliseconds: 500 },
+      { phase: 'model_rendered', cache: 'cold', transport: 'files', durationMilliseconds: 1900, heldMilliseconds: 200 },
     ]);
   });
 
@@ -221,7 +224,7 @@ describe('markProjectOpen', () => {
     advance(1000);
     markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
     expect(marks).toStrictEqual([
-      { phase: 'first_view', cache: 'warm', durationMilliseconds: 300 },
+      { phase: 'first_view', cache: 'warm', durationMilliseconds: 300, heldMilliseconds: 1000 },
       { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 1000 },
     ]);
   });
@@ -236,7 +239,9 @@ describe('markProjectOpen', () => {
       ...status({ hasAppliedRemote: true, readiness: 'entryReady' }),
       largeObjects: downloading,
     });
-    expect(marks).toStrictEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 300 }]);
+    expect(marks).toStrictEqual([
+      { phase: 'first_view', cache: 'cold', durationMilliseconds: 300, heldMilliseconds: 11_000 },
+    ]);
     advance(20_000);
     markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
     expect(marks.at(-1)).toStrictEqual({ phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 31_000 });

@@ -15,6 +15,7 @@
  * @module
  */
 import { ObservationService } from '@taucad/fs-client/observation-service';
+import type { ObservationLease } from '@taucad/fs-client/observation-service';
 import type { QueryClient } from '@tanstack/react-query';
 import { createCallbackLogic } from 'xstate';
 import type { WatchEvent } from '@taucad/filesystem';
@@ -563,6 +564,27 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
             };
             const home = channel.watchReady(chatMetadataWatchRequest, onEvent);
             let listing = queryClient.getQueryData<ProjectListing>(['projects']);
+            /*
+             * Each mounted reader of a listed project holds its project's watch from the moment it joins until it
+             * leaves. The read below only observes the same watches for their health: a reader that joins while a read
+             * is running, or waiting on another project's registration, is not left without a watch until the next
+             * read.
+             */
+            const readerLeases = new Map<string, ObservationLease<void>>();
+            const holdReaders = (): void => {
+              const listed = new Set(listing?.projects.map(({ projectId }) => projectId));
+              for (const [id, lease] of readerLeases) {
+                if (!readers.has(id) || !listed.has(id)) {
+                  readerLeases.delete(id);
+                  lease.release();
+                }
+              }
+              for (const id of readers) {
+                if (listed.has(id) && !readerLeases.has(id)) {
+                  readerLeases.set(id, projectSource(id).acquire());
+                }
+              }
+            };
             const synchronize = (): void => {
               const next = queryClient.getQueryData<ProjectListing>(['projects']);
               if (next === listing) {
@@ -570,6 +592,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
               }
               const previous = listing;
               listing = next;
+              holdReaders();
               if (previous === undefined || next === undefined) {
                 membership = true;
                 invalidate();
@@ -596,11 +619,13 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
              * taken as current (`isKnownChatId`).
              */
             readers = mountedReaders();
+            holdReaders();
             const followReaders = (): void => {
               const next = mountedReaders();
               const left = [...readers].filter((id) => !next.has(id));
               const joined = [...next].some((id) => !readers.has(id));
               readers = next;
+              holdReaders();
               for (const id of left) {
                 void queryClient.invalidateQueries({ queryKey: ['chats', id] }, { cancelRefetch: false });
               }
@@ -626,6 +651,10 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
               dispose: () => {
                 unsubscribe();
                 home.dispose();
+                for (const lease of readerLeases.values()) {
+                  lease.release();
+                }
+                readerLeases.clear();
               },
             };
           },

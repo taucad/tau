@@ -107,11 +107,22 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
     }
     const path = filename?.split(sep).join('/');
     listener.change(path);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch.
+    if (closed) {
+      return;
+    }
     /* Windows reports a directory moved in from elsewhere as that one name, never the entries it brings with it
      * (windows-2025, job 140661874260: `moved` without `moved/nested` or `moved/nested/a.ts`), so each is reported
      * here, as the Linux watch reports a directory it finds. */
     if (process.platform === 'win32' && event === 'rename' && path !== undefined && path !== '') {
-      reportEntries(root, path, listener);
+      reportEntries(root, path, (child) => {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch.
+        if (!closed) {
+          listener.change(child);
+        }
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- as above.
+        return !closed;
+      });
     }
   });
   watcher.on('error', fail);
@@ -129,9 +140,9 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent
  *
  * @param root - The watched root.
  * @param relative - The directory, relative to the root and `/`-separated.
- * @param listener - Told of each entry.
+ * @param report - Told of each entry; `false` once the watch has closed, and nothing more is read.
  */
-const reportEntries = (root: string, relative: string, listener: TreeWatchListener): void => {
+const reportEntries = (root: string, relative: string, report: (path: string) => boolean): void => {
   if (lookAt(join(root, ...relative.split('/')))?.directory !== true) {
     return;
   }
@@ -145,7 +156,9 @@ const reportEntries = (root: string, relative: string, listener: TreeWatchListen
     }
     for (const entry of entries) {
       const child = `${next}/${entry.name}`;
-      listener.change(child);
+      if (!report(child)) {
+        return;
+      }
       if (entry.isDirectory()) {
         pending.push(child);
       }
@@ -256,6 +269,10 @@ const watchTreeByDirectory = (root: string, listener: TreeWatchListener, persist
       return;
     }
     for (const entry of entries) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- a callback in a nested `add` may have closed the watch.
+      if (closed) {
+        return;
+      }
       const child = childOf(relative, entry.name);
       if (announce) {
         listener.change(child);

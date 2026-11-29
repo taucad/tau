@@ -185,9 +185,42 @@ describe('watchTree', () => {
     await control.barrier();
     control.watcher.close();
 
-    /* Linux would otherwise go on to name `moved/nested` and `moved/nested/a.ts` from a watch it opened after the close. */
+    /* Linux and Windows would otherwise go on to name `moved/nested` and `moved/nested/a.ts` after the close. */
     expect(changes).toHaveLength(1);
   });
+
+  /* Linux and Windows report a moved-in directory's entries themselves; macOS reports the move alone. */
+  it.runIf(process.platform === 'linux' || process.platform === 'win32')(
+    'should report nothing more once a callback closes it inside a nested directory found after the watch started',
+    async () => {
+      const changes: string[] = [];
+      const closedAt = Promise.withResolvers<number>();
+      const watcher: TreeWatcher = watchTree(root, {
+        change: (path) => {
+          changes.push(path ?? '');
+          if (path?.startsWith('moved/nested/') === true) {
+            watcher.close();
+            closedAt.resolve(changes.length);
+          }
+        },
+        error: () => undefined,
+      });
+      const staged = await mkdtemp(join(tmpdir(), 'tau-watch-tree-nested-'));
+      mkdirSync(join(staged, 'nested'));
+      writeFileSync(join(staged, 'nested', 'a.ts'), '');
+      /* Siblings the parent's discovery would still name after the nested close. */
+      for (let index = 0; index < 20; index += 1) {
+        writeFileSync(join(staged, `sibling-${String(index)}.ts`), '');
+      }
+      renameSync(staged, join(root, 'moved'));
+      const count = await closedAt.promise;
+      const control = watched(root);
+      await control.barrier();
+      control.watcher.close();
+
+      expect(changes).toHaveLength(count);
+    },
+  );
 
   it('should throw when its root cannot be watched', () => {
     expect(() => watchTree(join(root, 'missing'), { change: () => undefined, error: () => undefined })).toThrow();

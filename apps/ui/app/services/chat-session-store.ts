@@ -52,6 +52,8 @@ import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 import { waitUnlessGone } from '@taucad/ui-core/lib/xstate.lib';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
 import { chatReadReporter } from '#lib/chat-read-reporting.js';
+import { settleQueuedSend } from '#lib/queued-send-outcome.js';
+import type { QueuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import type {
   ChatRequest,
@@ -184,7 +186,17 @@ export const isDocumentActive = (): boolean =>
  *
  * @public
  */
-export type StopOrigin = 'stop-button' | 'stop-shortcut' | 'close-chat' | 'new-turn' | 'project-close';
+export type StopOrigin =
+  | 'stop-button'
+  | 'stop-shortcut'
+  | 'close-chat'
+  | 'new-turn'
+  | 'project-close'
+  /* The composer cancelled a send it replays (Escape or an edit) after the send reached the outbox. */
+  | 'composer-cancel';
+
+/** What a send taken back becomes: offered back to the composer (Stop), or dropped, since the composer holds it. */
+type WithdrawalDisposition = 'offer' | 'drop';
 
 /* Renderer console reaches the desktop log, where it lines up with the ledger's cancel row by command id. */
 const logStop = (command: HostCommand, origin: StopOrigin | undefined): void => {
@@ -1037,8 +1049,11 @@ type ObservedChat = {
    * host carries only the live overlay ({@link ObservedChat.subscribed}).
    */
   status: 'unknown' | 'attached' | 'lost' | 'refused';
-  /** D17's backoff before the host read is attached again: the remote branch only (HA2 deleted the local one). */
-  retry?: ReturnType<typeof setTimeout>;
+  /**
+   * The remote read's last loss was residual R6 (a revoked or no longer paired computer), until a read attaches again.
+   * The attachment keeps retrying it (D17 lives there since HA3); this is only what the chat can say.
+   */
+  residual?: 'R6';
   /**
    * A local placement's live overlay is subscribed (`true`), or was and is now waiting (`false`); `undefined` before
    * its first subscription. The next own read past {@link ObservedChat.overlayRedialAt} starts a waiting one again.
@@ -1058,7 +1073,6 @@ type ObservedChat = {
   cue?: boolean;
   /** Armed by a loss that is not a leadership handoff; reports it if it outlasts {@link chatReadLossBoundMilliseconds}. */
   lossReport?: ReturnType<typeof setTimeout>;
-  attempts: number;
   /**
    * The agent host's code failed to load past the page's worker bound when this chat's read last met it (FP10). It
    * stays failed for the page's life, so the chat shows it whenever its session can ({@link ChatSessionStore}).
@@ -1483,7 +1497,7 @@ export class ChatSessionStore {
     if (existing !== undefined && existing.projectId !== projectId) {
       throw new Error(`Chat ${chatId} is already observed in project ${existing.projectId}.`);
     }
-    const observed: ObservedChat = existing ?? { projectId, refs: 0, attempts: 0, status: 'unknown' };
+    const observed: ObservedChat = existing ?? { projectId, refs: 0, status: 'unknown' };
     observed.refs += 1;
     if (existing === undefined) {
       this.#observed.set(chatId, observed);
@@ -1560,7 +1574,6 @@ export class ChatSessionStore {
       }
       this.#stopObservedAttachment(chatId, observed);
       this.#projectionTopics.get(chatId)?.emit();
-      observed.attempts = 0;
       this.#startObservedAttachment(chatId, observed);
     }
     for (const session of this.#sessions.values()) {
@@ -2158,6 +2171,16 @@ export class ChatSessionStore {
   }
 
   /**
+   * Residual R6 on a remote placement: its computer was revoked (4003) or is no longer paired (`HOST_NOT_PAIRED`),
+   * so only pairing it again lets the chat go on. Held from that loss until a read attaches; the read keeps retrying.
+   *
+   * @public
+   */
+  public getRemoteResidual(chatId: string): 'R6' | undefined {
+    return this.#observed.get(chatId)?.residual;
+  }
+
+  /**
    * The host this chat's connection reaches: where its runs ran and its refusals came from, whatever the composer is
    * set to since, as the stored records route it (HA-I7). `undefined` before a connection, while a remote read is not
    * attached, or on this page's own host. ponytail: approvals and cancels route through the connector by those records,
@@ -2214,9 +2237,15 @@ export class ChatSessionStore {
    *
    * @param chatId - The chat the person acted on.
    * @param gesture - What they did.
+   * @param options - `signal` aborts a send until it is in the chat's queue: once aborted, it is not queued, or is
+   *   taken out again under the queue's lock before anything is woken to deliver it, and the draft is left as it is.
    * @public
    */
-  public async requestTurn(chatId: string, gesture: ChatTurnGesture): Promise<void> {
+  public async requestTurn(
+    chatId: string,
+    gesture: ChatTurnGesture,
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ): Promise<void> {
     const session = this.#sessions.get(chatId);
     if (!session) {
       return;
@@ -2234,14 +2263,45 @@ export class ChatSessionStore {
       ...(afterTerminalRunId === undefined ? {} : { afterTerminalRunId }),
       ...(execution === undefined ? {} : { execution }),
     };
-    const record = await session.messageQueueStore.update((current) => {
+    /* Read anew at each step: the person can cancel while any of the awaits below is pending. */
+    const isCancelled = (): boolean => options?.signal?.aborted === true;
+    if (isCancelled()) {
+      settleQueuedSend(options?.signal, 'cancelled');
+      return;
+    }
+    /* Set by the write when it queued this send (a holder: the write's callback runs inside the await). */
+    const queuedHere = { value: false };
+    let record = await session.messageQueueStore.update((current) => {
       if (this.#sessions.get(chatId) !== session || session.messageQueueRef.getSnapshot().status !== 'active') {
         throw new Error('This chat is no longer open. Your message has not been sent.');
       }
-      return current.items.some((entry) => entry.id === item.id)
-        ? current
-        : { ...current, items: [...current.items, item] };
+      /* Under the queue's lock: a send cancelled while it waited for the lock is never queued. */
+      if (isCancelled() || current.items.some((entry) => entry.id === item.id)) {
+        return current;
+      }
+      queuedHere.value = true;
+      return { ...current, items: [...current.items, item] };
     });
+    if (isCancelled()) {
+      if (!queuedHere.value) {
+        settleQueuedSend(options?.signal, 'cancelled');
+        return;
+      }
+      /* Cancelled after its write. The write is the outbox's as soon as it lands (its watcher wakes delivery before this
+       * await returns), so the entry is taken back as Stop takes back a send no host has been handed, or under the
+       * delivery lock while it is still unsent; a plain removal raced a delivery already under way (staging
+       * re-check 7). Past that, it went: the page never says it was cancelled. */
+      this.#loadOutbox(session, record);
+      const outcome = await this.#takeBackWrittenSend(session, item.id);
+      settleQueuedSend(options?.signal, outcome);
+      if (outcome === 'cancelled') {
+        return;
+      }
+      record = session.outboxRecord ?? record;
+    } else {
+      /* Past here a cancel no longer reaches the send. */
+      settleQueuedSend(options?.signal, 'sent');
+    }
     /* The thread or the strip shows it from the write on, even while a delivery elsewhere holds the outbox. */
     this.#loadOutbox(session, record);
     const draft = session.draftActorRef.getSnapshot().context;
@@ -2567,8 +2627,12 @@ export class ChatSessionStore {
     }
     /* Only the person's own Stop takes a send back; closing a chat or a project, or a new turn, lets it go out. */
     const personal = origin === 'stop-button' || origin === 'stop-shortcut';
-    if (personal && !session.commandInFlight && this.#withdrawDepartingSend(session, origin)) {
-      return;
+    if (personal && !session.commandInFlight) {
+      const withdrawal = this.#withdrawDepartingSend(session, origin);
+      if (withdrawal !== undefined) {
+        void withdrawal;
+        return;
+      }
     }
     /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
     if (personal && !session.commandInFlight && session.hostWait !== undefined) {
@@ -3380,7 +3444,9 @@ export class ChatSessionStore {
     return {
       items: current.items,
       status: 'blocked',
-      error: reason === undefined ? 'This message wasn’t sent. Try again.' : `This message wasn’t sent: ${reason}`,
+      /* The chat's failure region says why (with the parsed failure, once): the strip names only what did not happen.
+       * The reason is the failure as recorded, a coded one as raw JSON (staging re-check 7). */
+      error: reason === undefined ? 'This message wasn’t sent. Try again.' : 'This message wasn’t sent.',
     };
   }
 
@@ -3633,12 +3699,20 @@ export class ChatSessionStore {
    * started instead, so the request is never both sent and back in the composer. A send whose command is already
    * prepared or in flight is not this: it is stopped like any run.
    *
-   * @returns `true` when the Stop was this, so no run is cancelled now.
+   * @param session - The chat.
+   * @param origin - The gesture that asked.
+   * @param disposition - Whether the send goes back to the composer (Stop) or is dropped (the composer holds it).
+   * @returns The withdrawal, settling to what became of the send, or `undefined` when the Stop was not this, so a run
+   *   is cancelled instead.
    */
-  #withdrawDepartingSend(session: InternalSession, origin: StopOrigin): boolean {
+  #withdrawDepartingSend(
+    session: InternalSession,
+    origin: StopOrigin,
+    disposition: WithdrawalDisposition = 'offer',
+  ): Promise<QueuedSendOutcome> | undefined {
     const { departing } = session;
     if (departing === undefined || departing.command !== undefined || session.stop?.withdrawing !== undefined) {
-      return false;
+      return undefined;
     }
     const snapshot = session.stateActorRef.getSnapshot();
     const held = snapshot.context.pendingGesture;
@@ -3648,7 +3722,7 @@ export class ChatSessionStore {
       (held.queueId ?? held.message.id) === departing.id;
     /* Past admission the command is being prepared: only a cancel can stop it now. */
     if (!admitting && (isLive(snapshot) || session.commandInFlight)) {
-      return false;
+      return undefined;
     }
     logFacts('info', '[ChatSessionStore] queued send withdrawn', {
       chatId: session.chatId,
@@ -3667,8 +3741,47 @@ export class ChatSessionStore {
     }
     this.#refreshDeparting(session);
     this.#chatTopics.get(session.chatId)?.emit();
-    void this.#finishWithdrawal(session, departing);
-    return true;
+    return this.#finishWithdrawal(session, departing, { disposition });
+  }
+
+  /**
+   * Take back a send the composer cancelled after its queue write: as Stop takes back the departing send, or, for one
+   * still queued behind other work, by removing it under the delivery lock while it is unsent. The composer kept its
+   * text, so nothing is offered back.
+   *
+   * @returns `cancelled` when no host was handed it, else `sent`.
+   */
+  async #takeBackWrittenSend(session: InternalSession, id: string): Promise<QueuedSendOutcome> {
+    this.#refreshDeparting(session);
+    if (session.departing?.id === id) {
+      return (await this.#withdrawDepartingSend(session, 'composer-cancel', 'drop')) ?? 'sent';
+    }
+    /* A holder: the write's callback runs inside the await. */
+    const taken = { removed: false };
+    try {
+      const after = await session.messageQueueStore.exclusive(async () =>
+        session.messageQueueStore.update((current) => {
+          const entry = current.items.find((candidate) => candidate.id === id);
+          if (entry === undefined || entry.command !== undefined || entry.steer !== undefined) {
+            return current;
+          }
+          taken.removed = true;
+          return { ...current, items: current.items.filter((candidate) => candidate.id !== id) };
+        }),
+      );
+      if (this.#sessions.get(session.chatId) === session) {
+        this.#loadOutbox(session, after);
+      }
+    } catch (error) {
+      console.warn('[ChatSessionStore] a cancelled send could not be taken back', session.chatId, error);
+      return 'sent';
+    }
+    logFacts('info', '[ChatSessionStore] queued send cancelled', {
+      chatId: session.chatId,
+      messageId: id,
+      removed: taken.removed,
+    });
+    return taken.removed ? 'cancelled' : 'sent';
   }
 
   /**
@@ -3722,7 +3835,7 @@ export class ChatSessionStore {
     session.stop = { origin, withdrawing: entry.id, target: wait.runId, sent: undefined, cancelId: undefined };
     this.#refreshDeparting(session);
     this.#chatTopics.get(session.chatId)?.emit();
-    await this.#finishWithdrawal(session, entry, wait);
+    await this.#finishWithdrawal(session, entry, { waited: wait });
   }
 
   /**
@@ -3730,55 +3843,79 @@ export class ChatSessionStore {
    * stays at the head of the outbox, held, and so does the work queued behind it: as behind a stopped run, that goes
    * out only with Send now. Then the composer is offered it ({@link ChatSessionStore.#offerToComposer}).
    */
-  async #finishWithdrawal(session: InternalSession, departing: QueuedChatMessage, waited?: HostWait): Promise<void> {
+  async #finishWithdrawal(
+    session: InternalSession,
+    departing: QueuedChatMessage,
+    {
+      waited,
+      disposition = 'offer',
+    }: { readonly waited?: HostWait; readonly disposition?: WithdrawalDisposition } = {},
+  ): Promise<QueuedSendOutcome> {
     let record: ChatMessageQueueRecord;
     try {
       record = await session.messageQueueStore.exclusive(async () =>
-        session.messageQueueStore.update((current) =>
-          current.items.some((item) => item.id === departing.id && this.#unsent(session, item, waited))
-            ? {
-                ...current,
-                items: current.items.map((item) =>
-                  item.id === departing.id
-                    ? parkSend(unprepared(item))
-                    : item.command === undefined && item.steer === undefined
-                      ? parkSend(item)
-                      : item,
-                ),
-              }
-            : current,
-        ),
+        session.messageQueueStore.update((current) => {
+          if (!current.items.some((item) => item.id === departing.id && this.#unsent(session, item, waited))) {
+            return current;
+          }
+          /* Dropped: the composer kept the text, and the work queued behind it goes on as it would have. */
+          if (disposition === 'drop') {
+            return { ...current, items: current.items.filter((item) => item.id !== departing.id) };
+          }
+          return {
+            ...current,
+            items: current.items.map((item) =>
+              item.id === departing.id
+                ? parkSend(unprepared(item))
+                : item.command === undefined && item.steer === undefined
+                  ? parkSend(item)
+                  : item,
+            ),
+          };
+        }),
       );
     } catch (error) {
       /* Nothing changed: the Stop did not land, so it is let go and offered again, and the send goes on as it was. */
       console.warn('[ChatSessionStore] a withdrawn send could not be held', session.chatId, error);
       this.#releaseStop(session);
       this.#refreshDeparting(session);
-      return;
+      return 'sent';
     }
     if (this.#sessions.get(session.chatId) === session) {
       this.#loadOutbox(session, record);
     }
     const kept = record.items.find((item) => item.id === departing.id);
-    if (kept?.held === true && kept.command === undefined) {
+    let outcome: QueuedSendOutcome = 'sent';
+    if (disposition === 'drop' && kept === undefined && record.afterRunId !== departing.requestId) {
+      /* Taken out under the delivery lock before any host was handed it. */
+      if (waited !== undefined) {
+        this.#letGoOfWaitingTurn(session, waited);
+      }
+      this.#releaseStop(session);
+      outcome = 'cancelled';
+    } else if (disposition === 'offer' && kept?.held === true && kept.command === undefined) {
       if (waited !== undefined) {
         this.#letGoOfWaitingTurn(session, waited);
       }
       await this.#offerToComposer(session, kept);
       this.#releaseStop(session);
-    } else if (kept !== undefined || record.afterRunId === departing.requestId) {
+      outcome = 'cancelled';
+    } else if (disposition === 'offer' && (kept !== undefined || record.afterRunId === departing.requestId)) {
       /* Another page prepared or handed it over first: its run is the one to stop, whenever the log has it. */
       if (session.stop?.withdrawing === departing.id) {
         session.stop = { ...session.stop, withdrawing: undefined };
       }
       void this.#cancelSessionRun(session, departing.requestId);
     } else {
-      /* Removed from another page: nothing is left to stop. */
+      /* Removed from another page, or (dropped) already handed over: nothing is left to stop here. The composer's
+       * cancel says nothing then, and Stop stays the person's. */
       this.#releaseStop(session);
     }
+    this.#refreshDeparting(session);
     if (session.messageQueueRef.getSnapshot().status === 'active') {
       session.messageQueueRef.send({ type: 'refresh' });
     }
+    return outcome;
   }
 
   /**
@@ -4465,10 +4602,6 @@ export class ChatSessionStore {
       session.seedLocalLogEmpty = false;
       session.seedLocalLogCheck = undefined;
     }
-    if (observed.retry !== undefined) {
-      clearTimeout(observed.retry);
-    }
-    observed.retry = undefined;
     observed.attachment?.stop();
     observed.attachment = undefined;
     observed.placement = undefined;
@@ -4626,7 +4759,6 @@ export class ChatSessionStore {
     if (
       this.#observed.get(chatId) === observed &&
       observed.attachment === undefined &&
-      observed.retry === undefined &&
       observed.hostLoadFailure === undefined &&
       performance.now() >= (observed.overlayRedialAt ?? -Infinity)
     ) {
@@ -4634,7 +4766,7 @@ export class ChatSessionStore {
     }
   }
 
-  /** The chat is not local after all: its overlay is the remote host read, whose retry is D17's, not this backoff. */
+  /** The chat is not local after all: its overlay is the remote host read, whose retry is the attachment's (D17). */
   #overlayIsRemote(chatId: string, observed: ObservedChat): void {
     observed.overlayLosses = undefined;
     observed.subscribedAt = undefined;
@@ -4761,12 +4893,20 @@ export class ChatSessionStore {
           },
         },
         onStatus: (event) => {
-          if (observed.attachment !== attachment || this.#deletedProjections.has(this.#projectionOf(chatId))) {
+          if (observed.attachment !== attachment) {
             return;
           }
-          if (observed.retry !== undefined) {
-            clearTimeout(observed.retry);
-            observed.retry = undefined;
+          if (this.#deletedProjections.has(this.#projectionOf(chatId))) {
+            /* A deleted chat is read no more: its attachment stops rather than retry its loss. */
+            if (event.type !== 'attachment.attached') {
+              queueMicrotask(() => {
+                if (observed.attachment === attachment) {
+                  attachment.stop();
+                  observed.attachment = undefined;
+                }
+              });
+            }
+            return;
           }
           /* An own source running or deciding: the chat is (or may be) local, so this is the live overlay alone. */
           if (observed.ownStart !== undefined) {
@@ -4782,11 +4922,14 @@ export class ChatSessionStore {
           if (event.type !== 'attachment.attached') {
             this.#answeredLogReads.delete(chatId);
           }
+          if (event.residual !== undefined) {
+            observed.residual = event.residual;
+          }
           this.#projectionTopics.get(chatId)?.emit();
           if (event.type === 'attachment.attached') {
             clearTimeout(observed.lossReport);
             observed.lossReport = undefined;
-            observed.attempts = 0;
+            observed.residual = undefined;
             observed.hostLoadFailure = undefined;
             this.#syncProjection(chatId, 'none');
             return;
@@ -4818,37 +4961,8 @@ export class ChatSessionStore {
                 observed.client = undefined;
               }
             });
-            return;
           }
-          const retryDelayMilliseconds = Math.min(250 * 2 ** observed.attempts, 30_000);
-          observed.attempts += 1;
-          queueMicrotask(() => {
-            if (observed.attachment !== attachment) {
-              return;
-            }
-            const readerOnly = event.reason === 'owner-fenced';
-            if (!readerOnly) {
-              attachment.stop();
-              observed.attachment = undefined;
-              observed.client = undefined;
-            }
-            const retry = setTimeout(() => {
-              if (observed.retry !== retry) {
-                return;
-              }
-              observed.retry = undefined;
-              if (this.#observed.get(chatId) === observed) {
-                if (readerOnly) {
-                  if (observed.attachment === attachment) {
-                    attachment.send({ type: 'retry-read' });
-                  }
-                } else if (observed.attachment === undefined) {
-                  this.#startObservedAttachment(chatId, observed);
-                }
-              }
-            }, retryDelayMilliseconds);
-            observed.retry = retry;
-          });
+          /* A lost remote read retries inside the attachment (D17, `remoteReadRetryMilliseconds`), with no give-up. */
         },
       },
       ...this.#rootOptions,
@@ -5075,7 +5189,7 @@ export class ChatSessionStore {
     const draft = session.draftActorRef.getSnapshot().context;
     session.composerRecordRef.send({
       type: 'patch',
-      fields: { draft: buildDraftMessage(draft.draftText, draft.draftAttachments) },
+      fields: { draft: buildDraftMessage(draft.draftText, draft.draftAttachments, draft.draftAnnotations) },
     });
   }
 
@@ -6528,7 +6642,6 @@ export class ChatSessionStore {
                   observed.overlayRedialAt = undefined;
                   observed.overlayTerminal = undefined;
                   this.#projectionTopics.get(input.chatId)?.emit();
-                  observed.attempts = 0;
                   observed.local = this.#startOwnSource(input.chatId, observed);
                   this.#startObservedAttachment(input.chatId, observed);
                 }

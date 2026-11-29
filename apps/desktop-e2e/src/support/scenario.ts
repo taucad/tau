@@ -97,17 +97,23 @@ export const expectNoDesktopAnalytics = (session: DesktopSession): void => {
   expect(session.analyticsRequests).toEqual([]);
 };
 
-/** Assert the shell resolved the seeded credential into a real session. */
+/**
+ * Assert the shell resolved its credential into a real session.
+ *
+ * Read `/v1/account/session`, the route the desktop renderer's own `useSession` reads (#2981, Principal ruling P2).
+ * A packaged build holds an OAuth access token, which no Better Auth route accepts, so `/v1/auth/get-session`
+ * answers `null` there even when the app is signed in; the account route answers a seeded development token too.
+ */
 export const expectSignedIn = async (page: Page): Promise<void> => {
   const session = await page.evaluate(async () => {
     const environment = (globalThis as unknown as { ENV: Record<string, string> }).ENV;
-    const response = await fetch(`${environment['TAU_API_URL']!}/v1/auth/get-session`);
+    const response = await fetch(`${environment['TAU_API_URL']!}/v1/account/session`);
     const body = await response.text();
     return { body: body.slice(0, 200), ok: response.ok, status: response.status };
   });
   /* `ok` first: a CORS rejection or a 5xx body is neither `'null'` nor a
    * session, and asserting only "not null" passed both. */
-  expect(session.ok, `get-session answered HTTP ${String(session.status)}: ${session.body}`).toBe(true);
+  expect(session.ok, `account session answered HTTP ${String(session.status)}: ${session.body}`).toBe(true);
   expect(session.body, 'the desktop shell is not authenticated').not.toBe('null');
 };
 

@@ -1527,6 +1527,9 @@ describe('ProjectLibrary', () => {
       const idle = opened.getByRole('status');
       expect(idle).toHaveAttribute('data-slot', 'wait-indicator');
       expect(idle).toHaveTextContent('');
+      /* Idle, it is out of the flow, so the phone's stacked footer keeps no blank row under Cancel. */
+      expect(idle).toHaveAttribute('data-state', 'idle');
+      expect(idle).toHaveClass('data-[state=idle]:sr-only');
       await userEvent.click(copyAction(opened));
       const dialog = opened;
 
@@ -1651,6 +1654,35 @@ describe('ProjectLibrary', () => {
       });
       expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Deleted this copy of Relief');
       expect(mockToastError).not.toHaveBeenCalled();
+    });
+
+    it('reopens the running delete for an equal copy the listing rebuilt, and runs it once', async () => {
+      withCopy();
+      const tree = (): React.JSX.Element => (
+        <TestRouter>
+          <TooltipProvider>
+            <ProjectLibrary />
+          </TooltipProvider>
+        </TestRouter>
+      );
+      const view = render(tree());
+      const { dialog } = await confirmPendingCopyDelete();
+      await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      });
+
+      /* A later listing pass hands over an equal copy as a new object. */
+      mockUseProjectsResult = {
+        ...mockUseProjectsResult,
+        conflicts: mockUseProjectsResult.conflicts.map((conflict) => ({ ...conflict })),
+      };
+      view.rerender(tree());
+      const reopened = within(await openCopyDialog());
+
+      expect(copyAction(reopened)).toHaveAttribute('aria-busy', 'true');
+      await userEvent.click(copyAction(reopened));
+      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
     });
 
     it('leaves a newer dialog open and ready when an earlier, closed delete succeeds', async () => {

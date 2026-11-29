@@ -34,15 +34,18 @@ export type DialogCommandControls<T> = Readonly<{
 /**
  * A confirmation dialog's session and command (FW8): the dialog shows the true state of a command that takes a few
  * hundred milliseconds, and never traps the page on a command that does not settle.
+ *
+ * @param keyOf - What the target is, as a string: a listing rebuilds equal targets as new objects, so a running
+ * command is found again by this key, never by identity. Pass a function defined outside render.
  */
-export function useDialogCommand<T>(): DialogCommandControls<T> {
+export function useDialogCommand<T>(keyOf: (target: T) => string): DialogCommandControls<T> {
   const clock = useWaitClockSource();
   const [session, setSession] = useState<DialogSession<T>>();
   /* The session as last written, so a settling command can tell whether its own session is still the open one. */
   const current = useRef<DialogSession<T>>(undefined);
-  /* Commands still running, by target: closing a dialog does not forget its command, so reopening that target shows
+  /* Commands still running, by the key of their target: closing a dialog does not forget its command, so reopening that target shows
      the running command instead of offering to run it again. */
-  const running = useRef(new Map<T, DialogSession<T>>());
+  const running = useRef(new Map<string, DialogSession<T>>());
   /* A command that settles after the library unmounted has no dialog to show its outcome, so it reports by toast. */
   const isMounted = useRef(false);
   useEffect(() => {
@@ -63,9 +66,9 @@ export function useDialogCommand<T>(): DialogCommandControls<T> {
 
   const open = useCallback(
     (target: T): void => {
-      write(running.current.get(target) ?? { target, command: { status: 'idle' } });
+      write(running.current.get(keyOf(target)) ?? { target, command: { status: 'idle' } });
     },
-    [write],
+    [keyOf, write],
   );
   const close = useCallback((): void => {
     write(undefined);
@@ -79,17 +82,18 @@ export function useDialogCommand<T>(): DialogCommandControls<T> {
         return;
       }
       const { target } = opened;
+      const key = keyOf(target);
       const pending: DialogSession<T> = { target, command: { status: 'pending', startedAt: clock.now() } };
-      running.current.set(target, pending);
+      running.current.set(key, pending);
       write(pending);
       try {
         await perform(target);
-        running.current.delete(target);
+        running.current.delete(key);
         if (isShown(pending)) {
           write(undefined);
         }
       } catch (error) {
-        running.current.delete(target);
+        running.current.delete(key);
         const detail = error instanceof Error ? error.message : undefined;
         console.error(failure.log, error);
         if (isShown(pending)) {
@@ -99,7 +103,7 @@ export function useDialogCommand<T>(): DialogCommandControls<T> {
         }
       }
     },
-    [clock, isShown, write],
+    [clock, isShown, keyOf, write],
   );
 
   return { session, open, close, run, isBusy };

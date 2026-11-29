@@ -162,7 +162,9 @@ function DialogCommandFooter({
       <AlertDialogFooter>
         {/* Always there, so its live region exists before the wait and the footer does not move when it starts. */}
         <WaitIndicator
-          className='sm:mr-auto'
+          /* Idle, it is out of the flow, so the phone's stacked footer keeps no blank row; it stays in the
+             accessibility tree, so its words are announced when they arrive. */
+          className='data-[state=idle]:sr-only data-[state=idle]:min-h-0 sm:mr-auto'
           active={isPending}
           startedAt={isPending ? command.startedAt : undefined}
           label={waitLabel}
@@ -190,6 +192,12 @@ function DialogCommandFooter({
     </>
   );
 }
+
+/* What each dialog's target is, so a listing's rebuilt but equal target finds its running command again (FW8). */
+const permanentDeleteKey = (project: ProjectListItem): string => project.id;
+const copyDeleteKey = ({ projectId, locator }: DuplicateCopy): string =>
+  JSON.stringify([projectId, locator.storageRootKey, locator.relativeDirectory]);
+const repairKey = (repair: WorkspaceBindingRepairGroup): string => repair.canonicalWorkspaceId;
 
 /** One folder of a copied project: where it is, its own name, and when its `tau.json` last changed, when known. */
 const copyFolderLabel = (
@@ -339,21 +347,21 @@ export function ProjectLibrary({
     close: closePermanentDelete,
     run: runPermanentDelete,
     isBusy: isPermanentDeleteBusy,
-  } = useDialogCommand<ProjectListItem>();
+  } = useDialogCommand(permanentDeleteKey);
   const {
     session: copyDeleteSession,
     open: openCopyDelete,
     close: closeCopyDelete,
     run: runCopyDelete,
     isBusy: isCopyDeleteBusy,
-  } = useDialogCommand<DuplicateCopy>();
+  } = useDialogCommand(copyDeleteKey);
   const {
     session: repairSession,
     open: openRepair,
     close: closeRepair,
     run: runRepair,
     isBusy: isRepairBusy,
-  } = useDialogCommand<WorkspaceBindingRepairGroup>();
+  } = useDialogCommand(repairKey);
   const shownPermanentDelete = useRetained(permanentDeleteSession);
   const shownCopyDelete = useRetained(copyDeleteSession);
   const shownRepair = useRetained(repairSession);

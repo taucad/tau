@@ -22,6 +22,7 @@ import { createAgentSession } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
 import type { AgentLogEvent, DurableEventLog, JsonValue } from '@taucad/agent-host';
 import { testModelOutputSchema } from '@taucad/chat';
+import { projectManifestSchemaUrl } from '@taucad/types';
 import type { RpcFileSystem, RpcGeoSpecClient, RpcRuntimeClient } from '@taucad/chat/rpc';
 import { ResourceQueue } from '@taucad/filesystem';
 import { MemoryProvider } from '@taucad/filesystem/backend';
@@ -31,6 +32,8 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createProviderRpcFileSystem } from '#registry/provider-file-system.js';
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { scriptedTransport } from '#registry/tau-host.fixture.js';
+import { createEntryAdoptionLatch, withEntryAdoption } from '#runtime/entry-adoption.js';
+import type { EntryAdoptionLatch } from '#runtime/entry-adoption.js';
 
 const digestOf = (content: string): string => `sha256:${createHash('sha256').update(content).digest('hex')}`;
 const closure = (content: string) => ({ entry: 'main.ts', files: { 'main.ts': digestOf(content) } });
@@ -331,5 +334,137 @@ describe('one response through the chat tool registry', () => {
     ]);
     expect(await read('main.ts')).toBe('const roof = 2;\n');
     expect(await read('part.ts')).toBe('const part = 2;\n');
+  });
+
+  /* WP-4: verdicts and the adoption of an entry-less project's first model. */
+  describe('verdicts and entry adoption', () => {
+    type Evaluation = Awaited<ReturnType<RpcRuntimeClient['evaluateModel']>>;
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a hand-built RPC result stands in for the runtime's.
+    const ready = { success: true, status: 'ready', kernelIssues: [] } as unknown as Evaluation;
+    const manifest = (assets: Record<string, unknown>): string =>
+      JSON.stringify({
+        $schema: projectManifestSchemaUrl,
+        name: 'Bracket',
+        description: 'A bracket.',
+        tags: [],
+        assets,
+      });
+    const entryless = manifest({});
+    const mainOf = (manifest: string): unknown =>
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the fixture's own manifest.
+      (JSON.parse(manifest) as { assets: { main?: { entryPath?: string } } }).assets.main?.entryPath;
+
+    /** The registry options of a host that adopts: its kernel client behind the adoption wrapper, and the latch. */
+    const adopting = (
+      fileSystem: RpcFileSystem,
+      latch: EntryAdoptionLatch,
+      evaluateModel: RpcRuntimeClient['evaluateModel'],
+    ): Partial<Parameters<typeof createChatToolRegistry>[0]> => ({
+      ...withEntryAdoption({ kernelClient: { evaluateModel } }, { fileSystem, latch }),
+      entryAdoption: latch,
+    });
+
+    it.each([
+      ['a host that does not adopt', false],
+      ['a host that adopts, on a project whose entry resolves', true],
+    ])('should overlap evaluate_model and screenshot when nothing writes: %s', async (_name, adopts) => {
+      let entered = 0;
+      const both = Promise.withResolvers<void>();
+      /* Neither proceeds until both are running: serialised, the first would wait here for ever. */
+      const together = async (): Promise<void> => {
+        entered += 1;
+        if (entered === 2) {
+          both.resolve();
+        }
+        await both.promise;
+      };
+      const latch = createEntryAdoptionLatch();
+      latch.settle('main.ts');
+      const { outputs } = await drive({
+        files: {
+          'main.ts': 'v1',
+          'tau.json': manifest({ main: { entryPath: 'main.ts' } }),
+        },
+        calls: [
+          { id: 'call-evaluate', name: 'evaluate_model', input: { targetFile: 'main.ts' } },
+          { id: 'call-capture', name: 'screenshot', input: { targetFile: 'main.ts' } },
+        ],
+        clients: (context) => {
+          const evaluateModel: RpcRuntimeClient['evaluateModel'] = async () => {
+            await together();
+            return ready;
+          };
+          return {
+            ...(adopts ? adopting(context.fileSystem, latch, evaluateModel) : { kernelClient: { evaluateModel } }),
+            images: {
+              captureImages: async () => {
+                await together();
+                return {
+                  success: false,
+                  errorCode: 'FILE_NOT_FOUND',
+                  message: 'No renderer in this fixture.',
+                } as const;
+              },
+            },
+          };
+        },
+      });
+
+      expect(entered).toBe(2);
+      expect(outputs.map((output) => output.toolCallId)).toEqual(['call-evaluate', 'call-capture']);
+    });
+
+    it('should adopt the first verdict written on an entry-less project, even when the second finishes first', async () => {
+      const second = Promise.withResolvers<void>();
+      const { read } = await drive({
+        files: { 'tau.json': entryless, 'a.ts': 'a', 'b.ts': 'b' },
+        calls: [
+          { id: 'evaluate-a', name: 'evaluate_model', input: { targetFile: 'a.ts' } },
+          { id: 'evaluate-b', name: 'evaluate_model', input: { targetFile: 'b.ts' } },
+        ],
+        clients: (context) =>
+          adopting(context.fileSystem, createEntryAdoptionLatch(), async (input) => {
+            if (input.targetFile === 'b.ts') {
+              second.resolve();
+              return ready;
+            }
+            /* The first evaluation is the slow one. It gives the second every chance to finish and adopt first:
+             * it waits for it, and gives up only when the second has plainly not been allowed to start. */
+            await Promise.race([
+              second.promise,
+              new Promise((resolve) => {
+                setTimeout(resolve, 100);
+              }),
+            ]);
+            await new Promise((resolve) => {
+              setTimeout(resolve, 20);
+            });
+            return ready;
+          }),
+      });
+
+      expect(mainOf(await read('tau.json'))).toBe('a.ts');
+    });
+
+    it('should hand a read_file of tau.json written after evaluate_model the adopted entry', async () => {
+      const { outputs } = await drive({
+        files: { 'tau.json': entryless, 'a.ts': 'a' },
+        calls: [
+          { id: 'evaluate', name: 'evaluate_model', input: { targetFile: 'a.ts' } },
+          { id: 'read', name: 'read_file', input: { targetFile: 'tau.json' } },
+        ],
+        clients: (context) =>
+          adopting(context.fileSystem, createEntryAdoptionLatch(), async () => {
+            /* Long enough for an unordered read to finish first. */
+            await new Promise((resolve) => {
+              setTimeout(resolve, 50);
+            });
+            return ready;
+          }),
+      });
+
+      expect(outputs.map((output) => output.toolCallId)).toEqual(['evaluate', 'read']);
+      expect(JSON.stringify(outputs[1]?.content)).toContain('a.ts');
+    });
   });
 });

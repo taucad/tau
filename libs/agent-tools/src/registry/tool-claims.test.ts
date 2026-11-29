@@ -8,11 +8,14 @@ import type { HostToolClaim, JsonValue } from '@taucad/agent-host';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createChatToolRegistry } from '#registry/tool-registry.js';
+import { createEntryAdoptionLatch } from '#runtime/entry-adoption.js';
 import type { ChatToolRegistryOptions } from '#registry/tool-registry.js';
 import type { RpcFileSystem } from '@taucad/chat/rpc';
 
 // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- claims never reach a file system.
 const fileSystem = {} as RpcFileSystem;
+
+const isParts = (input: JsonValue): boolean => JSON.stringify(input).includes('"parts"');
 const tools = createChatToolRegistry({
   fileSystemFor: () => fileSystem,
   testingEnabled: true,
@@ -180,5 +183,84 @@ describe('a call whose claims cannot be known', () => {
       ...claimsOf(['arrange_workbench']).filter((claim) => claim.shared !== true),
     ];
     expect(outside.map((claim) => claim.key).filter((key) => key.startsWith('fs:'))).toStrictEqual([]);
+  });
+});
+
+/* WP-4: on a host that adopts an entry-less project's first model, a verdict's claims depend on the adoption latch. */
+describe('claims on a host that adopts', () => {
+  const adoptingTools = () => {
+    const latch = createEntryAdoptionLatch();
+    const registry = createChatToolRegistry({
+      fileSystemFor: () => fileSystem,
+      testingEnabled: true,
+      kernelClient: { evaluateModel: vi.fn() },
+      geospec: { runTests: vi.fn() },
+      images: { captureImages: vi.fn() },
+      entryAdoption: latch,
+    });
+    const claims = (name: string, input: JsonValue = {}): readonly HostToolClaim[] =>
+      registry
+        .list()
+        .find((tool) => tool.name === name)
+        ?.claims?.(input) ?? [];
+    return { latch, registry, claims };
+  };
+  const manifestClaim = { key: 'fs:tau.json' };
+  const shared = [{ key: 'fs:', descendantPrefix: 'fs:', shared: true }];
+
+  it.each(['evaluate_model', 'test_model'])(
+    'adds an exclusive claim on tau.json to %s while the project may be entry-less',
+    (name) => {
+      const { latch, claims } = adoptingTools();
+      expect(claims(name)).toStrictEqual([...shared, manifestClaim]);
+      latch.settle('main.ts');
+      expect(claims(name)).toStrictEqual(shared);
+    },
+  );
+
+  it('leaves every other tool its own claims while the project may be entry-less', () => {
+    const { claims } = adoptingTools();
+    expect(claims('screenshot')).toStrictEqual(shared);
+    expect(claims('read_file', { targetFile: 'tau.json' })).toStrictEqual([{ key: 'fs:tau.json', shared: true }]);
+  });
+
+  it.each<[string, string, JsonValue]>([
+    ['an edit of tau.json', 'edit_file', { targetFile: 'tau.json', oldString: 'a', newString: 'b' }],
+    ['a delete of the entry', 'delete_file', { targetFile: 'main.ts' }],
+    ['a delete of a directory that holds the entry', 'delete_file', { targetFile: 'parts' }],
+    ['a call whose input does not resolve', 'edit_file', { targetFile: '../outside.ts' }],
+  ])('unsettles the latch when %s is admitted', (_name, tool, input) => {
+    const { latch, claims } = adoptingTools();
+    latch.settle(tool === 'delete_file' && isParts(input) ? 'parts/main.ts' : 'main.ts');
+    claims(tool, input);
+    expect(latch.mayAdopt()).toBe(true);
+    expect(claims('evaluate_model')).toContainEqual(manifestClaim);
+  });
+
+  it.each<[string, string, JsonValue]>([
+    ['an edit of the entry', 'edit_file', { targetFile: 'main.ts', oldString: 'a', newString: 'b' }],
+    ['a write of another file', 'create_file', { targetFile: 'part.ts', content: '' }],
+    ['a read of tau.json', 'read_file', { targetFile: 'tau.json' }],
+    ['a verdict', 'evaluate_model', { targetFile: 'main.ts' }],
+  ])('keeps the latch settled when %s is admitted', (_name, tool, input) => {
+    const { latch, claims } = adoptingTools();
+    latch.settle('main.ts');
+    claims(tool, input);
+    expect(latch.mayAdopt()).toBe(false);
+  });
+
+  it('unsettles the latch again when a call that can take the entry away has finished', async () => {
+    const { latch, registry } = adoptingTools();
+    /* A verdict written before the delete settles the latch while the delete still waits for it. */
+    latch.settle('main.ts');
+    await registry
+      .invoke({
+        toolCallId: 'call-1',
+        toolName: 'delete_file',
+        input: { targetFile: 'main.ts' },
+        signal: AbortSignal.abort(),
+      })
+      .catch(() => undefined);
+    expect(latch.mayAdopt()).toBe(true);
   });
 });

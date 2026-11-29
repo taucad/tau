@@ -36,7 +36,55 @@ export type WithEntryAdoptionOptions = Readonly<{
   packageFiles?: EntryAdoptionPackageFiles;
   /** Told after each adoption, so a host can refresh what it shows. */
   onAdopted?: (entryPath: string) => void;
+  /** Told what adoption learns about the project's entry, so the host's tool registry can order verdicts by it. */
+  latch?: EntryAdoptionLatch;
 }>;
+
+/**
+ * Whether a verdict may still adopt the project's main entry, as a fact that can be read without waiting.
+ *
+ * A tool call's claims are worked out synchronously when the call is admitted, and whether a project has an entry
+ * is a file read. So the answer is remembered here: the adoption wrapper settles it when it has seen an entry that
+ * resolves or has written one, and the tool registry unsettles it when it admits a call that can take the entry
+ * away. Unsettled is the safe answer. It costs overlap, never a write.
+ *
+ * A person who edits `tau.json` outside the tools can leave it settled when the project is entry-less again. The
+ * next verdicts then adopt as they did before the latch existed: once, by whichever finishes first.
+ * @public
+ */
+export type EntryAdoptionLatch = Readonly<{
+  /** True until adoption has seen that no verdict can adopt, and again after {@link EntryAdoptionLatch.unsettle}. */
+  mayAdopt: () => boolean;
+  /** The entry adoption last saw resolve or wrote, while settled and the project has one. */
+  entryPath: () => string | undefined;
+  /** Adoption saw that the project's main resolves to `entryPath`, or that it has no manifest to adopt into. */
+  settle: (entryPath: string | undefined) => void;
+  /** A call that can remove the entry or rewrite the manifest was admitted, or has finished. */
+  unsettle: () => void;
+}>;
+
+/**
+ * A latch that starts unsettled: until adoption has looked, the project may be entry-less.
+ *
+ * One latch serves every registry and adoption wrapper of a host, because the host lists its tools from one
+ * registry and may run a call through another.
+ *
+ * @returns The latch.
+ * @public
+ */
+export const createEntryAdoptionLatch = (): EntryAdoptionLatch => {
+  let settled: Readonly<{ entryPath: string | undefined }> | undefined;
+  return {
+    mayAdopt: () => settled === undefined,
+    entryPath: () => settled?.entryPath,
+    settle(entryPath) {
+      settled = { entryPath };
+    },
+    unsettle() {
+      settled = undefined;
+    },
+  };
+};
 
 const manifestPath = 'tau.json';
 
@@ -90,7 +138,7 @@ export const withEntryAdoption = <
   clients: Clients,
   options: WithEntryAdoptionOptions,
 ): Clients => {
-  const { fileSystem, packageFiles, onAdopted } = options;
+  const { fileSystem, packageFiles, onAdopted, latch } = options;
   /* One adoption at a time, so two evaluations finishing together never both write main. */
   let queue: Promise<unknown> = Promise.resolve();
   const serially = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -111,9 +159,15 @@ export const withEntryAdoption = <
     try {
       const manifest = await readManifest(fileSystem);
       if (manifest === undefined) {
+        /* Nothing to adopt into, until a call writes a manifest; that call unsettles the latch. */
+        latch?.settle(undefined);
         return undefined;
       }
-      return manifest.main === undefined || !(await fileSystem.exists(manifest.main)) ? manifest : undefined;
+      if (manifest.main === undefined || !(await fileSystem.exists(manifest.main))) {
+        return manifest;
+      }
+      latch?.settle(withoutLeadingSlash(manifest.main));
+      return undefined;
     } catch {
       return undefined;
     }
@@ -140,6 +194,7 @@ export const withEntryAdoption = <
         }
         return refusal;
       }
+      latch?.settle(entryPath);
       onAdopted?.(entryPath);
       return undefined;
     });
@@ -180,8 +235,17 @@ export const withEntryAdoption = <
     }
   };
 
+  /* A verdict that cannot adopt (it fails, or loads nothing) still says whether the project has an entry, so the
+   * verdicts after it stop waiting for one another. */
+  const look = async (): Promise<void> => {
+    if (latch?.mayAdopt() === true) {
+      await entryless();
+    }
+  };
+
   const kernelClient: RpcRuntimeClient = {
     async evaluateModel(input, context) {
+      await look();
       await quietly(async () => provision(input.targetFile, context));
       const result = await clients.kernelClient.evaluateModel(input, context);
       if (!result.success || result.status !== 'ready') {
@@ -205,6 +269,7 @@ export const withEntryAdoption = <
       ? undefined
       : {
           async runTests(args, context) {
+            await look();
             const result = await clients.geospec!.runTests(args, context);
             const [loaded] = result.success ? testModelLoadedModels(result) : [];
             if (!result.success || loaded === undefined) {

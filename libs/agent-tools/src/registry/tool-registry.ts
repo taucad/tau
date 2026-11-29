@@ -46,6 +46,7 @@ import type {
   JsonValue,
   ToolRegistry,
 } from '@taucad/agent-host';
+import { undeclaredToolClaims } from '@taucad/agent-host';
 import { createMachinePrintPlanner } from '#registry/machine-print-planner.js';
 import type { MachineSettingsService } from '@taucad/types';
 import type { MachinePrintPlannerDependencies } from '#registry/machine-print-planner.js';
@@ -53,11 +54,15 @@ import { createMachineToolRegistry, isMachineToolName } from '#registry/machine-
 import { createRuntimeWorkbenchClient } from '#registry/workbench-client.js';
 import { createShellSource, invokeShell } from '#registry/shell-tool.js';
 import type { ShellSource } from '#registry/shell-tool.js';
-import { toolSchedules } from '#registry/tool-claims.js';
+import { entryAdoptionUnsettledBy, toolSchedules, withEntryAdoptionClaims } from '#registry/tool-claims.js';
 import type { ToolSchedule } from '#registry/tool-claims.js';
 import { withToolResultOffload } from '#registry/tool-result-offload.js';
 import { invokeWebTool, webToolDefinitions, webToolNames } from '#registry/web-tools.js';
 import type { WebResearchClient } from '#registry/web-tools.js';
+import type { EntryAdoptionLatch } from '#runtime/entry-adoption.js';
+
+/** The tools whose success can adopt an entry-less project's main entry (`withEntryAdoption`). */
+const verdictToolNames: ReadonlySet<string> = new Set([toolName.evaluateModel, toolName.testModel]);
 
 /** The optional dispatcher client one tool needs beyond the filesystem. */
 type ToolClientKey =
@@ -352,6 +357,12 @@ export type ChatToolRegistryOptions = {
    * listed iff one is supplied.
    */
   readonly web?: WebResearchClient | undefined;
+  /**
+   * The latch of the entry adoption wrapper this host put around `kernelClient` and `geospec`
+   * (`withEntryAdoption`). With it, verdicts on a project that may be entry-less run in call order, so the first
+   * one written adopts the main entry. A host that does not adopt omits it.
+   */
+  readonly entryAdoption?: EntryAdoptionLatch | undefined;
 };
 
 /**
@@ -751,15 +762,48 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
     return invokeRpcTool(invocation);
   };
 
+  /* On a host that adopts an entry-less project's first model, every tool's claims pass through the adoption latch
+   * (WP-4 of the parallel tool calls blueprint). */
+  const { entryAdoption } = options;
+  const ownClaims = (definition: HostToolDefinition): NonNullable<HostToolDefinition['claims']> =>
+    definition.claims ?? (() => undeclaredToolClaims);
+  const adopting = (definition: HostToolDefinition): HostToolDefinition =>
+    entryAdoption === undefined
+      ? definition
+      : {
+          ...definition,
+          claims: withEntryAdoptionClaims(entryAdoption, ownClaims(definition), verdictToolNames.has(definition.name)),
+        };
+  const listed = definitions.map((definition) => adopting(definition));
+  const list = (): readonly HostToolDefinition[] => {
+    const shell = shellOf();
+    return shell === undefined ? listed : [...listed, adopting(shell.definition)];
+  };
+  const invoke = withToolResultOffload(dispatch, {
+    fileSystemFor: (signal) => (options.recordFileSystemFor ?? options.fileSystemFor)(signal),
+  });
+
   return {
-    list: () => {
-      const shell = shellOf();
-      return shell === undefined ? definitions : [...definitions, shell.definition];
-    },
+    list,
     /* Only the machine tools ask for approvals (D5). */
     answerApproval: async (answer) => machineRegistry?.answerApproval?.(answer),
-    invoke: withToolResultOffload(dispatch, {
-      fileSystemFor: (signal) => (options.recordFileSystemFor ?? options.fileSystemFor)(signal),
-    }),
+    invoke:
+      entryAdoption === undefined
+        ? invoke
+        : async (invocation) => {
+            try {
+              return await invoke(invocation);
+            } finally {
+              /* A call that could take the entry away has finished: a verdict written before it may have settled
+               * the latch while it waited. */
+              const definition = definitions.find(({ name }) => name === invocation.toolName) ?? shellOf()?.definition;
+              entryAdoptionUnsettledBy(
+                entryAdoption,
+                definition?.name === invocation.toolName
+                  ? ownClaims(definition)(invocation.input)
+                  : undeclaredToolClaims,
+              );
+            }
+          },
   };
 };

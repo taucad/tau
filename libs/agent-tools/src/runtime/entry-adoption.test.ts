@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RpcGeoSpecClient, RpcRuntimeClient } from '@taucad/chat/rpc';
 import { checkProjectManifestReplacement, projectManifestSchemaUrl } from '@taucad/types';
-import { withEntryAdoption } from '#runtime/entry-adoption.js';
+import { createEntryAdoptionLatch, withEntryAdoption } from '#runtime/entry-adoption.js';
 import type { EntryAdoptionFileSystem } from '#runtime/entry-adoption.js';
 
 /* Blueprint D3: while main does not resolve, the first model a host renders becomes main. */
@@ -186,5 +186,67 @@ describe('withEntryAdoption', () => {
     for (const fileSystem of systems) {
       expect(fileSystem.writeFile).not.toHaveBeenCalled();
     }
+  });
+
+  /* WP-4 of the parallel tool calls blueprint: what adoption knows, readable without waiting. */
+  describe('the adoption latch', () => {
+    it('starts unsettled, and is settled by the adoption that writes main', async () => {
+      const latch = createEntryAdoptionLatch();
+      const { fileSystem } = memoryFiles({ 'tau.json': entryless, 'bracket.ts': 'x' });
+      expect(latch.mayAdopt()).toBe(true);
+
+      await withEntryAdoption({ kernelClient: ready() }, { fileSystem, latch }).kernelClient.evaluateModel({
+        targetFile: 'bracket.ts',
+      });
+
+      expect(latch.mayAdopt()).toBe(false);
+      expect(latch.entryPath()).toBe('bracket.ts');
+    });
+
+    it('is settled by a verdict that fails on a project whose main resolves', async () => {
+      const latch = createEntryAdoptionLatch();
+      const manifest = JSON.stringify({ name: 'P', assets: { main: { entryPath: 'main.ts' } } });
+      const { fileSystem } = memoryFiles({ 'tau.json': manifest, 'main.ts': 'x' });
+      const failing: RpcRuntimeClient = { evaluateModel: async () => evaluation('error') };
+
+      await withEntryAdoption({ kernelClient: failing }, { fileSystem, latch }).kernelClient.evaluateModel({
+        targetFile: 'main.ts',
+      });
+
+      expect(latch.mayAdopt()).toBe(false);
+      expect(latch.entryPath()).toBe('main.ts');
+    });
+
+    it('stays unsettled while the project is entry-less and no verdict has succeeded', async () => {
+      const latch = createEntryAdoptionLatch();
+      const { fileSystem } = memoryFiles({ 'tau.json': entryless, 'a.ts': 'x' });
+      const failing: RpcRuntimeClient = { evaluateModel: async () => evaluation('error') };
+
+      await withEntryAdoption({ kernelClient: failing }, { fileSystem, latch }).kernelClient.evaluateModel({
+        targetFile: 'a.ts',
+      });
+
+      expect(latch.mayAdopt()).toBe(true);
+    });
+
+    it('is settled with no entry on a project that has no manifest to adopt into', async () => {
+      const latch = createEntryAdoptionLatch();
+      const { fileSystem } = memoryFiles({ 'a.ts': 'x' });
+
+      await withEntryAdoption({ kernelClient: ready() }, { fileSystem, latch }).kernelClient.evaluateModel({
+        targetFile: 'a.ts',
+      });
+
+      expect(latch.mayAdopt()).toBe(false);
+      expect(latch.entryPath()).toBeUndefined();
+    });
+
+    it('may adopt again once unsettled', () => {
+      const latch = createEntryAdoptionLatch();
+      latch.settle('main.ts');
+      latch.unsettle();
+      expect(latch.mayAdopt()).toBe(true);
+      expect(latch.entryPath()).toBeUndefined();
+    });
   });
 });

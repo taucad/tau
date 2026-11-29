@@ -27,6 +27,8 @@ import { undeclaredToolClaims } from '@taucad/agent-host';
 import type { HostToolClaim, HostToolDefinition, JsonObject, JsonValue } from '@taucad/agent-host';
 import { foldedPathKey } from '@taucad/utils/path';
 
+import type { EntryAdoptionLatch } from '#runtime/entry-adoption.js';
+
 /** What a first-party tool must declare to be listed. @internal */
 export type ToolSchedule = {
   /** What one call touches, from its validated input. */
@@ -124,7 +126,7 @@ export const toolSchedules = {
    *
    * Operator decision Q4 of the parallel tool calls blueprint, working answer A: shared, not exclusive. To flip to
    * the exclusive interim (B), return `[projectClaim]` here. The entry-less project's extra claim on `tau.json` is
-   * added by the entry adoption wrapper (`withEntryAdoptionClaims`), not here.
+   * added by {@link withEntryAdoptionClaims}, not here.
    */
   verdict: early(() => [sharedProjectClaim]),
   /** A capture reads the project and, when it names one, the saved workbench view `arrange_workbench` wrote. */
@@ -185,3 +187,77 @@ export const earlySchedule = early;
  * @internal
  */
 export const afterResponseSchedule = afterResponse;
+
+const manifestClaimKey = fileClaimKey('tau.json');
+
+const coversKey = (claim: HostToolClaim, key: string): boolean =>
+  claim.key === key || (claim.descendantPrefix !== undefined && key.startsWith(claim.descendantPrefix));
+
+/**
+ * Whether a call with these claims can make a settled project entry-less again: it may rewrite `tau.json`, or
+ * remove the entry file.
+ *
+ * Only a subtree claim counts against the entry file. An exact exclusive claim on it is an edit or an overwrite,
+ * and the file is still there afterwards, so the common "edit the entry, then build and capture it" response keeps
+ * its overlap. The blueprint's wording is wider (any exclusive claim that covers the entry path); to follow it to
+ * the letter, drop the `descendantPrefix` condition below.
+ *
+ * @param claims - The call's claims.
+ * @param entryPath - The entry the latch knows, if any.
+ * @returns Whether the latch must be unsettled.
+ */
+const unsettlesEntryAdoption = (claims: readonly HostToolClaim[], entryPath: string | undefined): boolean => {
+  let entryKey: string | undefined;
+  try {
+    entryKey = entryPath === undefined ? undefined : fileClaimKey(entryPath);
+  } catch {
+    return true;
+  }
+  return claims.some(
+    (claim) =>
+      claim.shared !== true &&
+      (coversKey(claim, manifestClaimKey) ||
+        (entryKey !== undefined && claim.descendantPrefix !== undefined && coversKey(claim, entryKey))),
+  );
+};
+
+/**
+ * Order verdicts on a project that may be entry-less (parallel tool calls blueprint, WP-4).
+ *
+ * The first verdict to succeed on such a project writes its file into `tau.json` as the main entry. While that can
+ * still happen, a verdict also claims `tau.json` exclusively. The first verdict written is then the one that
+ * adopts, whichever finishes first, and a read of `tau.json` written after it sees the adopted entry. Once the
+ * latch is settled a verdict keeps only its shared claim and overlaps other verdicts, captures and reads again.
+ *
+ * Claims are worked out once per call, in call order, so this is where the latch is read and where a call that
+ * can take the entry away unsettles it. {@link entryAdoptionUnsettledBy} unsettles it a second time when such a
+ * call has finished, because a verdict written before it may have settled the latch in between.
+ *
+ * @param latch - The host's latch, shared with its adoption wrapper.
+ * @param claims - The tool's own claims.
+ * @param verdict - Whether the tool is one whose success can adopt.
+ * @returns The tool's claims on this project.
+ * @internal
+ */
+export const withEntryAdoptionClaims =
+  (latch: EntryAdoptionLatch, claims: ToolSchedule['claims'], verdict: boolean): ToolSchedule['claims'] =>
+  (input) => {
+    const own = claims(input);
+    if (unsettlesEntryAdoption(own, latch.entryPath())) {
+      latch.unsettle();
+    }
+    return verdict && latch.mayAdopt() ? [...own, { key: manifestClaimKey }] : own;
+  };
+
+/**
+ * Unsettle the latch when a finished call could have taken the entry away.
+ *
+ * @param latch - The host's latch.
+ * @param claims - The claims the finished call held.
+ * @internal
+ */
+export const entryAdoptionUnsettledBy = (latch: EntryAdoptionLatch, claims: readonly HostToolClaim[]): void => {
+  if (unsettlesEntryAdoption(claims, latch.entryPath())) {
+    latch.unsettle();
+  }
+};

@@ -59,6 +59,7 @@ import type { ReadSkillResource } from '@taucad/agent-tools/registry';
 import { createSkillResolver } from '@taucad/agent-tools/skills';
 import {
   createRuntimeAgentClients,
+  createEntryAdoptionLatch,
   createRuntimeParameterAgentClient,
   withEntryAdoption,
 } from '@taucad/agent-tools/runtime';
@@ -904,6 +905,10 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
   const liveWorkbenchView = composeView({ filesystem: liveProvider }, { consumer: 'user', policy: tauPathPolicy });
   /* One queue per physical root, owned by whoever builds the registries (the project host), never by one registry. */
   const mutationsFor = options.mutations ?? createHostRootMutationQueues();
+  /* One adoption latch for every root this host serves: the tools are listed from one registry and a call may run
+   * through another root's, so a latch per root would never be settled where the claims are read. A root that is
+   * entry-less while another has settled the latch adopts as it did before the latch: once, by finish order. */
+  const entryAdoption = createEntryAdoptionLatch();
   const liveMutations = mutationsFor(options.workspaceRoot);
   const skillRegistry =
     options.systemSkillBundles === undefined ? undefined : createSkillBundleRegistry(options.systemSkillBundles);
@@ -1153,9 +1158,10 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
     /* An entry-less project adopts its first model as main (blueprint D3), on every surface this host serves. */
     const adopted = withEntryAdoption(
       { kernelClient, ...(geospec === undefined ? {} : { geospec }) },
-      { fileSystem: createProviderRpcFileSystem({ provider: recordView, mutations }) },
+      { fileSystem: createProviderRpcFileSystem({ provider: recordView, mutations }), latch: entryAdoption },
     );
     const registry = createChatToolRegistry({
+      entryAdoption,
       machineSettings: {
         readMachineSettings: async (typeId: MachineTypeId) => settingsOwner.read({ typeId }),
       },

@@ -23,6 +23,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { materializeCaptureCamera } from '@taucad/agent-tools/capture';
 import {
   createRuntimeAgentClients,
+  createEntryAdoptionLatch,
   createRuntimeParameterAgentClient,
   withEntryAdoption,
 } from '@taucad/agent-tools/runtime';
@@ -995,6 +996,9 @@ const composeProjectHost = async (
     parameterActorFor,
   });
   const webResearch = createGatewayWebResearchClient({ baseUrl: provide.gatewayBaseUrl });
+  /* One adoption latch for the project's registry and every placed one: the tools are listed from the project's
+   * registry, and a placed call runs through its own. */
+  const entryAdoption = createEntryAdoptionLatch();
   /* The registry over one filesystem: the project's own, or an attempt's checkout its placement granted (W8 G09). */
   const toolRegistryOver = (
     provider: FileSystemProvider & Pick<ComposedView, 'pendingPaths'>,
@@ -1006,6 +1010,7 @@ const composeProjectHost = async (
     );
     const record = composeView({ filesystem: provider }, { consumer: 'user', policy: tauPathPolicy });
     return createChatToolRegistry({
+      entryAdoption,
       /* A file still downloading is never read as its pointer or written over (open first, model waits). */
       fileSystemFor: (signal) =>
         guardLargeObjectFiles(createProviderRpcFileSystem({ provider: view, mutations: fileSystemMutations, signal })),
@@ -1026,6 +1031,7 @@ const composeProjectHost = async (
           { ...runtimeRpc, geospec: geoSpecClient },
           {
             fileSystem: createProviderRpcFileSystem({ provider: record, mutations: fileSystemMutations }),
+            latch: entryAdoption,
             async packageFiles({ targetFile, projectName, signal }) {
               const { kernelId } = await runtimeClient.describe({ source: { path: targetFile }, signal });
               const kernel = kernelId === undefined ? undefined : catalogKernelOfRuntimeKernel(kernelId);

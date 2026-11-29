@@ -104,7 +104,12 @@ const classAlternatives = (node) => {
   }
 };
 
-/** The class tokens of one branch, each with its variant prefix and its utility. */
+/**
+ * The class tokens of one branch, each with its variant prefix and its utility.
+ *
+ * @param {readonly string[]} strings - One branch's class strings.
+ * @returns {Array<{ token: string, variants: string, utility: string }>} The tokens.
+ */
 const classTokens = (strings) =>
   strings
     .join(' ')

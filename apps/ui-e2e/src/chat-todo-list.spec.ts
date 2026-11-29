@@ -124,9 +124,27 @@ test('keeps the task list above the composer in step with update_todos', async (
   expect(await target.getAttribute(summary, 'aria-expanded')).toBe('true');
   await target.expectCount(rows, 3);
 
-  /* Transcript: one folded card per write, each naming its own summary. */
+  /* Transcript: the finished turn rests folded behind its "Worked …" line (#2860), with both writes and the commentary
+   * between them inside it and the answer in view. */
   const firstCard = selectors.getByRole('button', { name: 'Tasks · 0 of 3 done · Model the pyramid' });
   const latestCard = selectors.getByRole('button', { name: 'Tasks · 1 of 3 done · Slice for the X1C' });
+  const workedFold = selectors.getByRole('button', { name: /^Worked\b.*updated tasks/u });
+  await target.expectCount(workedFold, 1);
+  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('false');
+  await target.expectCount(firstCard, 0);
+  await target.expectCount(latestCard, 0);
+  await target.expectCount(selectors.getByText(openingText, { exact: true }), 0);
+  await target.expectCount(selectors.getByText(advancingText, { exact: true }), 0);
+  await target.expectVisible(selectors.getByText(finalText, { exact: true }));
+  await target.click(workedFold);
+  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('true');
+  const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true });
+  await target.expectVisible(narrative.getByText(openingText, { exact: true }));
+  await target.expectVisible(narrative.getByText(advancingText, { exact: true }));
+
+  /* Opened: one folded card per write, each naming its own summary. */
+  await target.expectCount(narrative.getByRole('button', { name: 'Tasks · 0 of 3 done · Model the pyramid' }), 1);
+  await target.expectCount(narrative.getByRole('button', { name: 'Tasks · 1 of 3 done · Slice for the X1C' }), 1);
   await target.expectCount(firstCard, 1);
   await target.expectCount(latestCard, 1);
   expect(await target.getAttribute(latestCard, 'aria-expanded')).toBe('false');

@@ -420,14 +420,24 @@ describe('adaptive root boundary', () => {
     setMode({ state: 'unfunded', basis: 'confirmed' });
     expect(seen.at(-1)).toEqual({ apiBaseUrl: undefined, environment: undefined, userId: undefined });
     setMode(funded);
-    expect(seen.at(-1)).toEqual({ apiBaseUrl: 'http://localhost:4000', environment: 'staging', userId: 'a' });
+    expect(seen.at(-1)).toEqual({
+      apiBaseUrl: 'http://localhost:4000',
+      environment: 'staging',
+      userId: 'a',
+      isOwnerVerified: true,
+    });
     expect(view.container.textContent).toBe('shell');
   });
 
   it('should keep the session signed out with no owner, even when funded (T-BA22)', () => {
     harness.mode = funded;
     mount();
-    expect(seen.at(-1)).toEqual({ apiBaseUrl: 'http://localhost:4000', environment: 'staging', userId: undefined });
+    expect(seen.at(-1)).toEqual({
+      apiBaseUrl: 'http://localhost:4000',
+      environment: 'staging',
+      userId: undefined,
+      isOwnerVerified: false,
+    });
     expect(
       fundedIdentity({ apiBaseUrl: 'http://x', state: 'funded', environment: 'staging', ownerId: undefined }),
     ).toBeUndefined();
@@ -501,10 +511,12 @@ describe('adaptive root boundary', () => {
 
     it('should bind the recorded owner, keep its saved usage and tell no window to purge it', async () => {
       const { posted } = await launchOffline();
+      // Bound, but as the last-known owner: the session has not confirmed it (the usage page reads it as saved).
       expect(seen.at(-1)).toEqual({
         apiBaseUrl: 'http://localhost:4000',
         environment: 'staging',
         userId: 'a',
+        isOwnerVerified: false,
       });
       expect(
         harness.purgeSavedUsage.mock.calls.every(([keep]) => JSON.stringify(keep) === JSON.stringify(keepsA)),
@@ -526,6 +538,7 @@ describe('adaptive root boundary', () => {
         apiBaseUrl: 'http://localhost:4000',
         environment: 'staging',
         userId: 'a',
+        isOwnerVerified: true,
       });
       expect(mounts.count).toBe(1);
       expect(harness.purgeSavedUsage).not.toHaveBeenCalled();

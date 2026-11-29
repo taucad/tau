@@ -63,7 +63,7 @@ function AdaptiveBillingSession({ children }: { readonly children: ReactNode }):
   /* The owner is the identity owner's (W9 R1): an offline launch keeps the last-known owner bound, so an
    * offline-induced "no owner" never purges or remounts (D17), and a verified answer for the same owner changes
    * nothing. */
-  const { user: owner } = useIdentity();
+  const { user: owner, state: ownerState } = useIdentity();
   const ownerId = owner?.id;
   const mode = useDeploymentMode();
   // Desktop SPA prerender runs before preload supplies the runtime API configuration.
@@ -88,7 +88,7 @@ function AdaptiveBillingSession({ children }: { readonly children: ReactNode }):
       <BillingSessionProvider
         value={
           funded
-            ? { apiBaseUrl, environment, userId: ownerId }
+            ? { apiBaseUrl, environment, userId: ownerId, isOwnerVerified: ownerState === 'verified' }
             : { apiBaseUrl: undefined, environment: undefined, userId: undefined }
         }
       >

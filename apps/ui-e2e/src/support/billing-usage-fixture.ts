@@ -47,7 +47,11 @@ export const accountB: StubbedAccount = {
 export const stubSessionToken = 'usage-e2e-session-token-3f9c';
 
 /** {@link BillingApiStub} plus the values the serialized script cannot close over. */
-type BillingApiStubPayload = BillingApiStub & { readonly sessionToken: string };
+type BillingApiStubPayload = BillingApiStub & {
+  readonly sessionToken: string;
+  /** When this stub was armed: a sign-out after it ends the session it answers with. */
+  readonly armedAt: number;
+};
 
 /** `subjectId` is the account label the offline freshness line falls back to (C10-U4 §7). */
 export const subjectIdFor = (account: StubbedAccount): string => `${account.userId}-account`;
@@ -158,6 +162,17 @@ const billingApiStubScript = (stub: BillingApiStubPayload): void => {
   const fetchFromNetwork = globalThis.fetch.bind(globalThis);
   const json = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  /* A real API ends the session on sign-out: every later session check, in this page or another of the origin, answers
+   * signed out. Kept in the origin's storage so the next document sees it, and scoped to stubs armed before it, so
+   * arming an account afterwards is a new sign-in. */
+  const signedOutKey = 'tau-e2e-billing-stub:signed-out-at';
+  const isSignedOut = (): boolean => {
+    try {
+      return Number(localStorage.getItem(signedOutKey) ?? Number.NEGATIVE_INFINITY) >= stub.armedAt;
+    } catch {
+      return false;
+    }
+  };
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const requestUrl = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (!requestUrl.pathname.startsWith('/v1/')) {
@@ -167,7 +182,7 @@ const billingApiStubScript = (stub: BillingApiStubPayload): void => {
       throw new TypeError('Failed to fetch');
     }
     if (requestUrl.pathname === '/v1/auth/get-session') {
-      return stub.account === null
+      return stub.account === null || isSignedOut()
         ? json(null)
         : json({
             session: {
@@ -199,10 +214,15 @@ const billingApiStubScript = (stub: BillingApiStubPayload): void => {
       });
     }
     if (requestUrl.pathname === '/v1/auth/sign-out') {
+      try {
+        localStorage.setItem(signedOutKey, String(Date.now()));
+      } catch {
+        /* Storage refused: this page's later checks still read the re-armed stub. */
+      }
       return json({ success: true });
     }
     if (requestUrl.pathname === '/v1/billing/usage') {
-      return stub.snapshot === null ? json({ message: 'Unauthorized' }, 401) : json(stub.snapshot);
+      return stub.snapshot === null || isSignedOut() ? json({ message: 'Unauthorized' }, 401) : json(stub.snapshot);
     }
     // Everything else fails fast rather than hanging on a port nothing listens on.
     return json({ message: 'Not stubbed' }, 503);
@@ -214,7 +234,9 @@ const billingApiStubScript = (stub: BillingApiStubPayload): void => {
  * on, including pages created later.
  *
  * Calling it again re-arms it: the newest script wraps the previous one, so the
- * latest answer wins. That is how an account switch and a sign-out are staged.
+ * latest answer wins. That is how an account switch and a sign-out are staged. A
+ * sign-out through `/v1/auth/sign-out` also ends the session of every stub armed
+ * before it, as the real API does, so the page that follows it reads signed out.
  *
  * @param stub - What the next document's API should answer.
  * @returns Resolves once the script is registered on the context.
@@ -223,6 +245,7 @@ export const installBillingApiStub = async (stub: BillingApiStub): Promise<void>
   await target.commands.uiAddContextInitScript(billingApiStubScript.toString(), {
     ...stub,
     sessionToken: stubSessionToken,
+    armedAt: Date.now(),
   });
 };
 

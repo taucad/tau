@@ -114,7 +114,8 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
   return useCallback(
     async (entry: CloudProject): Promise<void> => {
       const account = getRevisionSessionUser()?.id;
-      const held = projects.find((project) => project.id === entry.id);
+      /* Held on this device: the cloud names a project, so a row holds it by its project id. */
+      const held = projects.find((project) => project.projectId === entry.id);
       if (held?.deletedAt !== undefined) {
         toast.info(`${entry.name} is in Trash on this device`, {
           description: 'Restore it from Trash to open it.',
@@ -131,7 +132,7 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
         const { slugs } = held;
         await navigateWithOpenAhead({
           runtime,
-          projectId: entry.id,
+          projectId: held.id,
           slugs,
           asserted: false,
           navigate: async () => navigate(projectUrl(slugs)),

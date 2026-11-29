@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 
 const projects = [
-  {
-    id: 'project-one',
+  createProjectListItemFixture({
+    projectId: 'proj_projectone00000000000',
     name: 'Bracket Assembly',
     description: '  Wall bracket with gussets ',
     lastActivityAt: 2,
     slugs: { workspaceSlug: 'home', projectSlug: 'Bracket Assembly' },
-  },
-  { id: 'project-unresolved', name: 'Unresolved', description: '', lastActivityAt: 3 },
+  }),
+  createProjectListItemFixture({ projectId: 'proj_unresolved0000000000', name: 'Unresolved', lastActivityAt: 3 }),
 ];
 const chats = [
   {
     id: 'chat/one',
-    resourceId: 'project-one',
+    resourceId: 'proj_projectone00000000000',
     name: 'Refine gusset',
     messages: [],
     createdAt: 1,
@@ -25,7 +26,7 @@ const chats = [
   },
   {
     id: 'chat/two',
-    resourceId: 'project-one',
+    resourceId: 'proj_projectone00000000000',
     name: 'Latest activity',
     messages: [],
     createdAt: 2,
@@ -56,7 +57,7 @@ describe('ProjectNavigationCommandItems', () => {
 
     expect(registered).toHaveLength(3);
     expect(registered[0]).toMatchObject({
-      id: 'project-project-one',
+      id: `project-${projects[0]!.id}`,
       searchValue: 'Bracket Assembly   Wall bracket with gussets ',
       detail: 'home/Bracket Assembly · just now',
       link: '/w/home/Bracket%20Assembly',

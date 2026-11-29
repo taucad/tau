@@ -640,7 +640,7 @@ export function ProjectLibrary({
    * person is looking, with the Trash as the way on. */
   const moveCancelledToTrash = useCallback(
     async (cancellation: SoleCopyCancellation): Promise<void> => {
-      const project = heldProjects.find((candidate) => candidate.id === cancellation.projectId);
+      const project = heldProjects.find((candidate) => candidate.projectId === cancellation.projectId);
       projectManager.dismissCancelledDelete(cancellation.operationId);
       if (project !== undefined) {
         await trashProject(project);
@@ -958,7 +958,7 @@ export function ProjectLibrary({
                   {conflict.status === 'duplicate-id' ? (
                     <CopyFolders
                       copy={conflict}
-                      bound={heldProjects.find((project) => project.id === conflict.projectId)}
+                      bound={heldProjects.find((project) => project.projectId === conflict.projectId)}
                     />
                   ) : null}
                   {/* A missing manifest has nothing to add to its summary. */}
@@ -1033,7 +1033,8 @@ export function ProjectLibrary({
       {projectManager.cancelledDeletes.length > 0 && (
         <div role='group' className='mb-6 space-y-2' aria-label='Deletes not finished'>
           {projectManager.cancelledDeletes.map((cancellation) => {
-            const name = heldProjects.find((project) => project.id === cancellation.projectId)?.name ?? 'this project';
+            const name =
+              heldProjects.find((project) => project.projectId === cancellation.projectId)?.name ?? 'this project';
             const notice = soleCopyNotice(name, cancellation.reason, unavailableFolderOf(cancellation));
             return (
               <div key={cancellation.operationId} className='flex items-center gap-3 rounded-md border p-3'>

@@ -10,9 +10,9 @@ import { projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.u
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 
-const hasSlugs = (
-  project: ProjectListItem,
-): project is ProjectListItem & { slugs: NonNullable<ProjectListItem['slugs']> } => project.slugs !== undefined;
+type NavigableProject = ProjectListItem & { slugs: NonNullable<ProjectListItem['slugs']> };
+
+const hasSlugs = (project: ProjectListItem): project is NavigableProject => project.slugs !== undefined;
 
 function ProjectThumbnail({ projectId }: { readonly projectId: string }): React.JSX.Element {
   const thumbnail = useProjectThumbnail(projectId);
@@ -51,8 +51,9 @@ export function ProjectNavigationCommandItems(): undefined {
         .sort((left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id)),
     [projects],
   );
-  const projectsById = useMemo(
-    () => new Map(navigableProjects.map((project) => [project.id, project] as const)),
+  /* A chat record names its project by project id (`resourceId`), not by the row's working-copy key. */
+  const projectsByProjectId = useMemo(
+    () => new Map<string, NavigableProject>(navigableProjects.map((project) => [project.projectId, project])),
     [navigableProjects],
   );
 
@@ -98,7 +99,7 @@ export function ProjectNavigationCommandItems(): undefined {
         link: projectUrl(project.slugs),
       })),
       ...[...chats].sort(compareChatsByRecency).flatMap((chat): CommandPaletteItem[] => {
-        const project = projectsById.get(chat.resourceId);
+        const project = projectsByProjectId.get(chat.resourceId);
         if (!project?.slugs) {
           return [];
         }
@@ -114,7 +115,7 @@ export function ProjectNavigationCommandItems(): undefined {
         ];
       }),
     ],
-    [chats, navigableProjects, projectsById, projectError, chatError, retryProjects, retryChats],
+    [chats, navigableProjects, projectsByProjectId, projectError, chatError, retryProjects, retryChats],
   );
 
   return undefined;

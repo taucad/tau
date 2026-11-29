@@ -15,6 +15,7 @@ import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { PhoneTopBarContext } from '#components/layout/page-header.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { PendingProjectRecovery } from '@taucad/project-library/types/pending-project-operation.types';
 import type { PermanentDeleteOutcome } from '@taucad/project-library/runtime/project-library-commands';
@@ -46,17 +47,13 @@ function TestRouter({
   );
 }
 
-const makeProject = (id: string, name: string, directory = `/${id}`): ProjectListItem => ({
-  ...createProjectFixture({
-    id,
+const makeProject = (projectId: string, name: string, directory = `/${projectId}`): ProjectListItem =>
+  createProjectListItemFixture({
+    projectId,
     name,
     description: `${name} description`,
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
-  locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: directory },
-});
+    locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: directory },
+  });
 
 const mockProjects = [
   makeProject('proj_aaaaaaaaaaaaaaaaaaaaa', 'Gearbox Alpha', '/gearbox-alpha'),
@@ -1236,9 +1233,10 @@ describe('ProjectLibrary', () => {
         tags: [],
         assets: { main: { entryPath: 'main.cs' } },
       });
+      const relief = makeProject(manifest.id, 'Relief', 'relief');
       mockUseProjectsResult = {
         ...createUseProjectsResult(),
-        projects: [makeProject(manifest.id, 'Relief', 'relief')],
+        projects: [relief],
         conflicts: [
           {
             status: 'duplicate-id',
@@ -1274,7 +1272,7 @@ describe('ProjectLibrary', () => {
       const [, { action }] = mockToastInfo.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
       action.onClick();
       await vi.waitFor(() => {
-        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(manifest.id);
+        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(relief.id);
       });
     });
 
@@ -1324,7 +1322,7 @@ describe('ProjectLibrary', () => {
       expect(mockDismissCancelledDelete).toHaveBeenCalledWith(cancellation.operationId);
       await userEvent.click(group.getByRole('button', { name: 'Move to Trash' }));
       await vi.waitFor(() => {
-        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(cancellation.projectId);
+        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(mockProjects[0]!.id);
       });
     });
   });

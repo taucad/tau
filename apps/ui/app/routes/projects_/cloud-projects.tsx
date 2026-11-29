@@ -71,21 +71,23 @@ export const toLibraryRows = ({
   cloud: readonly CloudProject[];
   includeCloudOnly: boolean;
 }>): LibraryRow[] => {
-  const onCloud = new Set(cloud.map((entry) => entry.id));
-  const held = new Set([...heldProjects, ...projects].map((project) => project.id));
+  /* The cloud names projects, so a row meets its cloud entry, and counts as held, by its project id; the pending open
+   * is this copy's own intent, keyed by the row. */
+  const onCloud = new Set<string>(cloud.map((entry) => entry.id));
+  const held = new Set<string>([...heldProjects, ...projects].map((project) => project.projectId));
   return [
     ...projects.map((project): LibraryRow => {
       if (includeCloudOnly && isCloudProjectPending(project.id)) {
-        const entry = cloud.find((candidate) => candidate.id === project.id);
+        const entry = cloud.find((candidate) => candidate.id === project.projectId);
         return {
-          ...(entry ?? { id: project.id, name: project.name, role: 'owner' }),
+          ...(entry ?? { id: project.projectId, name: project.name, role: 'owner' }),
           cloudOnly: true,
           lastActivityAt: entry?.updatedAt ?? project.lastActivityAt,
           description: '',
         };
       }
-      return onCloud.has(project.id)
-        ? { ...project, onCloud: true, cloud: cloud.find((entry) => entry.id === project.id) }
+      return onCloud.has(project.projectId)
+        ? { ...project, onCloud: true, cloud: cloud.find((entry) => entry.id === project.projectId) }
         : project;
     }),
     ...(includeCloudOnly

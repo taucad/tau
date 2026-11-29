@@ -8,7 +8,7 @@ import { act, render } from '@testing-library/react';
 import type { LargeObjectsFacet, ProjectReadiness } from '@taucad/revisions';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
 import { openWaitContext } from '#hooks/use-wait-start.js';
-import { ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import { ProjectOpenMarks, ProjectSyncAnnouncement } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 
 /** The remote's or the sync's facet, as far as the watch reads it. */
 type Facet = Readonly<{ phase?: string; state?: string; reason: string | undefined; error: string | undefined }>;
@@ -302,7 +302,7 @@ describe('model wait reporting', () => {
   it('tells the revision host the open marks its timeline measures from the open start', () => {
     render(
       <openWaitContext.Provider value={projectOpen}>
-        <ProjectSyncAnnouncement />
+        <ProjectOpenMarks />
       </openWaitContext.Provider>,
     );
     expect(mocks.marks.map(({ openStart }) => openStart)).toEqual([1250]);
@@ -313,7 +313,7 @@ describe('model wait reporting', () => {
   });
 
   it('watches nothing outside a project open', () => {
-    render(<ProjectSyncAnnouncement />);
+    render(<ProjectOpenMarks />);
     expect(mocks.marks).toEqual([]);
   });
 });

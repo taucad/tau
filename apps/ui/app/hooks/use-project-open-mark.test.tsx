@@ -23,11 +23,14 @@ const opens = new Map([
   [2000, { startedAt: 2000, isRevealed: false }],
 ]);
 
-const opened = (startedAt: number | undefined, isReached: boolean): React.JSX.Element => (
-  <openWaitContext.Provider value={startedAt === undefined ? undefined : opens.get(startedAt)}>
-    <Mark isReached={isReached} />
-  </openWaitContext.Provider>
-);
+const opened = (startedAt: number | undefined, isReached: boolean): React.JSX.Element => {
+  const open = startedAt === undefined ? undefined : opens.get(startedAt);
+  return (
+    <openWaitContext.Provider value={open}>
+      <Mark isReached={isReached} />
+    </openWaitContext.Provider>
+  );
+};
 
 afterEach(() => {
   recorded.length = 0;

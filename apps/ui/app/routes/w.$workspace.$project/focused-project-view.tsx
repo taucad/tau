@@ -33,6 +33,7 @@ import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-c
 import { RevisionOutcomes } from '#routes/w.$workspace.$project/revision-outcomes.js';
 import { RevisionSaveShortcut } from '#routes/w.$workspace.$project/revision-save-shortcut.js';
 import { ProjectCommandPaletteItems } from '#routes/w.$workspace.$project/project-command-items.js';
+import { ProjectOpenMarks } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 
 /**
  * The palette registration of the focused project's items: one view is mounted at a time. The palette lists deeper
@@ -83,6 +84,8 @@ export function FocusedProjectView({
                 <WorkbenchCheckoutRoot />
                 {/* A4: the two outcomes that record no revision are not silent. */}
                 <RevisionOutcomes />
+                {/* STO-25 E0: the open's marks, under the frame whose open start they count from. */}
+                <ProjectOpenMarks />
                 <ProjectCommandPaletteItems paletteId={focusedProjectPaletteId} />
                 {children}
               </ProjectWorkspaceProvider>

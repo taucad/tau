@@ -229,30 +229,44 @@ function useModelWaitReporting(): void {
 }
 
 /**
+ * Tell the focused project's revision host the open's marks (STO-25 E0): its first view, the later of composer usable
+ * and canvas, and its model rendered, each from the open's start (the click, or navigation start) as the page's
+ * timeline measures them. Rendered under the workspace frame, whose open start it reads; it watches every open, and a
+ * project with no revision host (a local one) is told nothing, though its first view is still measured.
+ *
+ * @returns Nothing visible.
+ */
+export function ProjectOpenMarks(): React.ReactNode {
+  const client = useRevisionClient();
+  const openStartedAt = useContext(openWaitContext)?.startedAt;
+  /* The client as it stands when a mark is reached, so a client that arrives late does not start a second watch. */
+  const clientRef = useRef(client);
+  useEffect(() => {
+    clientRef.current = client;
+  }, [client]);
+  useEffect(() => {
+    if (openStartedAt === undefined) {
+      return undefined;
+    }
+    return observeProjectOpenMarks(openStartedAt, {
+      firstView: (milliseconds) => clientRef.current?.firstViewShown?.(milliseconds),
+      modelRendered: (milliseconds) => clientRef.current?.modelRendered?.(milliseconds),
+    });
+  }, [openStartedAt]);
+  return undefined;
+}
+
+/**
  * The project open's one live region (Progressive Loading Policy rule 22), rather than one competing announcement per
  * pane: no pane, pill or failure card inside the open is live. It says the open's one label once, since every running
  * step reads the same words, and the failure if there is one; never a step, a percentage or a detail line. It speaks
  * for the first view the panes show (the tree, the editor and the chats open on readiness during a Tau Cloud open,
- * STO-25), so it goes quiet when they open rather than when the whole apply ends. It also tells the project's revision
- * host the open's marks (STO-25 E0): its first view, the later of composer usable and canvas, and its model rendered,
- * each from the open's start (the click, or navigation start), as the page's timeline measures them.
+ * STO-25), so it goes quiet when they open rather than when the whole apply ends.
  */
 export function ProjectSyncAnnouncement(): React.JSX.Element {
   const state = useProjectAvailability('chats');
   const status = useRevisionStatus();
-  const client = useRevisionClient();
-  const openStartedAt = useContext(openWaitContext)?.startedAt;
   useModelWaitReporting();
-  /* STO-25 E0: the open's marks are facts of this tab's timeline, which this tab alone knows. */
-  useEffect(() => {
-    if (client === undefined || openStartedAt === undefined) {
-      return undefined;
-    }
-    return observeProjectOpenMarks(openStartedAt, {
-      firstView: (milliseconds) => client.firstViewShown?.(milliseconds),
-      modelRendered: (milliseconds) => client.modelRendered?.(milliseconds),
-    });
-  }, [client, openStartedAt]);
   return (
     <div className='sr-only' role='status' aria-live='polite' aria-atomic='true'>
       {state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status))}

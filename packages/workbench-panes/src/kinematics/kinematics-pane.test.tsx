@@ -267,7 +267,7 @@ describe('KinematicsPane', () => {
         },
       },
     });
-    expect(field('Slide')).toHaveAccessibleDescription(expect.stringContaining('Range 0 mm to unbounded'));
+    expect(field('Slide')).toHaveAccessibleDescription(/Range 0 mm to unbounded/u);
     for (const slider of screen.queryAllByRole('slider')) {
       expect(slider.getAttribute('aria-valuemin')).not.toBe('-Infinity');
       expect(slider.getAttribute('aria-valuemax')).not.toBe('Infinity');
@@ -355,7 +355,7 @@ describe('KinematicsPane', () => {
       loaded: { ...mechanism, joints: { ...mechanism.joints, arm: { ...mechanism.joints['arm']!, name: 'Shoulder' } } },
     });
 
-    expect(field('Shoulder')).toHaveAccessibleDescription(expect.stringContaining('Revolute joint · driver · arm'));
+    expect(field('Shoulder')).toHaveAccessibleDescription(/Revolute joint · driver · arm/u);
     expect(screen.queryByRole('spinbutton', { name: 'Arm' })).not.toBeInTheDocument();
   });
 
@@ -765,7 +765,7 @@ describe('KinematicsPane', () => {
     });
 
     expect(alertRegion()).toBe(alert);
-    expect(alert).toHaveTextContent(/^Pose not applied: .*The last valid pose is kept\.$/);
+    expect(alert).toMatchTextContent(/^Pose not applied: .*The last valid pose is kept\.$/);
     expect(statusRegion()).toBe(status);
     expect(status).toHaveTextContent('Ready');
   });

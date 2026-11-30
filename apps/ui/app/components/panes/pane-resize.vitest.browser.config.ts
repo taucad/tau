@@ -23,6 +23,7 @@ export default defineConfig({
     include: ['app/components/panes/pane-resize.browser.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: fileURLToPath(new URL('../../../../../out/test-results/pane-resize', import.meta.url)),

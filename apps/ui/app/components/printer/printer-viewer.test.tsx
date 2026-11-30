@@ -149,7 +149,7 @@ describe('PrinterViewer', () => {
     // The preview opens on the finished print: the last layer, with nothing left to run.
     expect(within(hud).getByText('Layer').nextElementSibling).toHaveTextContent('3 / 3');
     expect(within(hud).getByText('Remaining').nextElementSibling).toHaveTextContent('0:00:00');
-    expect(within(hud).getByText('Filament').nextElementSibling).toHaveTextContent(/^\d+ mm \/ \d+ mm$/u);
+    expect(within(hud).getByText('Filament').nextElementSibling).toMatchTextContent(/^\d+ mm \/ \d+ mm$/u);
     expect(within(hud).queryByText('Preview shows known motion only')).not.toBeInTheDocument();
 
     expect(props.store.getSnapshot()).toMatchObject({ isPlaying: false, speed: 1, isLive: false });

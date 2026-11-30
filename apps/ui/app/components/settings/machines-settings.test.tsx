@@ -436,7 +436,7 @@ describe('MachinesSettings', () => {
 
     fireEvent.submit(screen.getByRole('form', { name: 'Connect a Bambu Lab printer' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^The printer refused the code\.$/u);
+    expect(await screen.findByRole('alert')).toMatchTextContent(/^The printer refused the code\.$/u);
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 

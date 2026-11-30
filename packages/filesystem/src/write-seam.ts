@@ -10,7 +10,9 @@
  * On a provider bound to the trust table ({@link bindTrust}), the seam also runs the writer protocol's mark and record
  * (sub-lane 2): before the write it opens one mark per root naming the scope's versioned paths and prefixes, and after
  * the scope closes it stats each path and records its row, which removes the mark. A mark the table refuses, or does
- * not answer before its deadline, leaves the write unmarked: it is written all the same and counted. A write that
+ * not answer before its deadline, leaves the write unmarked: it is written all the same and counted, under the
+ * unmarked lock held shared and with every canary removed (sub-lane 3), so trust is void until the realm's next
+ * successful table transaction lets the lock go and a reset raises the epoch. A write that
  * throws is not recorded, and a record that fails is not retried: either leaves its mark open, as the realm's debt.
  * Nothing is trusted from the rows yet (E1b).
  *
@@ -25,6 +27,8 @@ import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
 import { keyedPath, readRootId, TrustDeadlineError, withinTrustDeadline } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, RowChange, TrustMark, TrustTable, WriteOrigin } from '#backend/trust-table.js';
+import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
+import type { CanaryStore } from '#backend/canary.js';
 
 /**
  * What one lock set is about to write on one provider, in that provider's paths.
@@ -73,7 +77,11 @@ export type ScopeMarks = Readonly<{
  *
  * @internal
  */
-export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }> & { marked?: ScopeMarks };
+export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }> & {
+  marked?: ScopeMarks;
+  /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
+  unmarked?: boolean;
+};
 
 type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
 
@@ -101,7 +109,10 @@ export type TrustBinding = Readonly<{
   storageRootKey: string;
 }>;
 
-type Bound = TrustBinding & { provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'> };
+/** A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. */
+type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> & CanaryStore;
+
+type Bound = TrustBinding & { provider: BoundProvider };
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
@@ -207,10 +218,7 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param provider - The provider instance.
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
-export const bindTrust = (
-  provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'>,
-  binding: TrustBinding,
-): void => {
+export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
   (provider as ScopeSlot)[trustSlot] = { ...binding, provider };
 };
 
@@ -238,15 +246,24 @@ const originName = (origin: WriteOrigin | undefined): string =>
   origin === undefined ? 'edit' : typeof origin === 'string' ? origin : origin.treeWrite;
 
 /**
- * A write to a versioned path that no mark names: counted, and written all the same. A realm that cannot use the table
- * (it could not register, or its key is untrusted) and a mark the table refused or did not answer in time both end
- * here.
+ * A write to a versioned path that no mark names: counted, and written all the same, under the unmarked lock held
+ * shared and with every canary removed, so the writer voids trust where the table cannot see it. A realm that cannot
+ * use the table (it could not register, or its key is untrusted) and a mark the table refused or did not answer in
+ * time both end here. A canary that cannot be removed refuses the write, typed, naming its first versioned path.
  *
- * ponytail: the count is the whole of it today. Sub-lane 3 takes the unmarked lock shared here and removes the
- * canaries, so a writer the table cannot see voids trust instead of only being counted.
+ * @param open - The scope.
+ * @param bound - Its provider's binding.
+ * @param named - Per root, the versioned paths and prefixes the scope names.
  */
-const writeUnmarked = (): void => {
+const writeUnmarked = async (
+  open: OpenWriteScope,
+  bound: Bound,
+  named: ReadonlyMap<string, Readonly<{ paths: readonly string[]; prefixes: readonly string[] }>>,
+): Promise<void> => {
   workerTimings.count('trust.unmarked');
+  const [path] = [...named.values()].flatMap(({ paths, prefixes }) => [...paths, ...prefixes]);
+  await enterUnmarked(bound.realm, bound.provider, path!);
+  open.unmarked = true;
 };
 
 /** A mark that missed its deadline and still commits is the realm's debt: counted once, when it lands. */
@@ -269,7 +286,8 @@ const insideRemoval = (slot: ScopeSlot, root: string): boolean =>
  * Open a scope's marks: one per root its versioned paths and prefixes fall in. Each root's id is read afresh for the
  * scope, never cached across scopes, so a root another realm removed and made again is marked under its new id. A
  * root with no id has no row to guard, so it is covered without a mark; a scope that removes a whole root, or runs
- * inside such a removal, never makes it one. Never throws: a write the table does not mark is written unmarked.
+ * inside such a removal, never makes it one. A write the table does not mark is written unmarked; it throws only when
+ * that write must be refused, because a canary could not be removed.
  */
 const markScope = async (open: OpenWriteScope): Promise<void> => {
   const slot = open.provider as ScopeSlot;
@@ -301,7 +319,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   }
   const { table } = bound;
   if (table === undefined) {
-    writeUnmarked();
+    await writeUnmarked(open, bound, named);
     return;
   }
   let marking: Promise<TrustMark[]> | undefined;
@@ -343,8 +361,12 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
     if (error instanceof TrustDeadlineError && marking !== undefined) {
       void countLateMark(marking);
     }
-    writeUnmarked();
     console.warn('[filesystem] A write is unmarked: the trust table did not open its mark.', error);
+    await writeUnmarked(open, bound, named);
+    return;
+  }
+  if (marking !== undefined) {
+    tableAnswered(bound.realm, bound.provider, table);
   }
 };
 
@@ -361,18 +383,21 @@ const countUnlessCommitted = async (recording: Promise<void>): Promise<void> => 
 /**
  * Run one record transaction under the table's deadline. A failure throws; a deadline that passes first returns at
  * once, and the record is counted as debt only if it then fails to commit.
+ *
+ * @returns Whether it committed before the deadline.
  */
-const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<void>): Promise<boolean> => {
   let recording: Promise<void> | undefined;
   try {
     await withinTrustDeadline(async (signal) => {
       recording = record(signal);
       await recording;
     });
+    return true;
   } catch (error) {
     if (error instanceof TrustDeadlineError && recording !== undefined) {
       void countUnlessCommitted(recording);
-      return;
+      return false;
     }
     throw error;
   }
@@ -428,7 +453,9 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
       }
     }
-    await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }));
+    if (await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }))) {
+      tableAnswered(bound.realm, bound.provider, table);
+    }
   } catch (error) {
     workerTimings.count('trust.debt');
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
@@ -442,6 +469,9 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
  */
 const settleScope = async (open: OpenWriteScope, succeeded: boolean): Promise<void> => {
   const bound = (open.provider as ScopeSlot)[trustSlot];
+  if (open.unmarked === true) {
+    leaveUnmarked(bound!.realm);
+  }
   const table = bound?.table;
   if (bound === undefined || table === undefined || open.marked === undefined || open.marked.marks.length === 0) {
     return;
@@ -483,7 +513,12 @@ export const withWriteScopes = async <Result>(
       closers.push(() => open.delete(handle));
       opened.push(handle);
     }
-    await Promise.all(opened.map(async (handle) => markScope(handle)));
+    /* Every scope settles its mark before any refusal is thrown, so no unmarked hold is entered after the finally. */
+    const marking = await Promise.allSettled(opened.map(async (handle) => markScope(handle)));
+    const refused = marking.find((outcome) => outcome.status === 'rejected');
+    if (refused !== undefined) {
+      throw refused.reason as Error;
+    }
     const result = await write(opened);
     succeeded = true;
     return result;

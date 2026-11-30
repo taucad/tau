@@ -13,8 +13,8 @@
  * - `origin`, one record: the epoch, the table's protocol and the row key chosen at registration.
  * - `roots`, keyed by root id: the root's version counter, raised by each record.
  *
- * Nothing here is trusted yet: E1b reads the rows. The canary, the unmarked lock and the reset (which raises the epoch)
- * belong to later sub-lanes; until then the epoch is the one the origin record was made with.
+ * Nothing here is trusted yet: E1b reads the rows. The canary, the unmarked lock and the reset, which raises the epoch,
+ * are `backend/canary.ts` (sub-lane 3).
  *
  * A root's id is `<root>/.tau/index/root-id`, made once. OPFS has no exclusive create, so a realm that finds none makes
  * it under the Web Lock `tau-fs-root-id:<storage root>/<root>`.
@@ -125,8 +125,17 @@ export type KeyChoice = Readonly<{
 export type TrustTable = Readonly<{
   /** Write the realm's `realms` row. */
   register: (realm: string) => Promise<void>;
-  /** Record the probe's key in `origin` when none is, and say what the realm uses. */
-  chooseKey: (probed: PathKey | undefined) => Promise<KeyChoice>;
+  /**
+   * Record the probe's key in `origin` when none is, and say what the realm uses. A new `origin` starts at epoch
+   * `floor` (0 by default).
+   */
+  chooseKey: (probed: PathKey | undefined, floor?: number) => Promise<KeyChoice>;
+  /** The origin's epoch; rejects when the table has no `origin` record. */
+  epoch: () => Promise<number>;
+  /** Raise the epoch from `from` by one, only if it is still `from` and the table speaks this build's protocol. */
+  raiseEpoch: (from: number, signal?: AbortSignal) => Promise<boolean>;
+  /** Whether every owner has a `realms` row at the table's protocol. */
+  registered: (owners: readonly string[], signal?: AbortSignal) => Promise<boolean>;
   /**
    * Open one mark per request, in one transaction, for `realm` and its write's `origin`; refused when the table's
    * protocol is newer. It never writes `origin`: only {@link TrustTable.chooseKey} does, with a probed key.
@@ -283,15 +292,17 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       run(['realms'], { mode: 'readwrite' }, async (transaction) => {
         transaction.objectStore('realms').put({ owner: realm, protocol: trustProtocol });
       }),
-    chooseKey: async (probed) =>
+    chooseKey: async (probed, floor = 0) =>
       run(['origin'], { mode: 'readwrite' }, async (transaction) => {
         const store = transaction.objectStore('origin');
         const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
         const recorded = stored?.key;
         if (recorded === undefined && probed !== undefined) {
-          /* ponytail: a new table starts at epoch 0. Sub-lane 3 (the canary and the reset) chooses an initial epoch
-           * that no canary an older table left can match, as "no canary matches a new table's epoch" requires. */
-          store.put({ epoch: stored?.epoch ?? 0, protocol: stored?.protocol ?? trustProtocol, key: probed }, 'origin');
+          /* A new table starts at `floor`, above every canary an older table left, so none matches its epoch. */
+          store.put(
+            { epoch: stored?.epoch ?? floor, protocol: stored?.protocol ?? trustProtocol, key: probed },
+            'origin',
+          );
         }
         return {
           key: recorded ?? probed ?? { case: 'folded', normalization: 'folded' },
@@ -301,6 +312,38 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           },
           trusted: probed === undefined ? recorded !== undefined : recorded === undefined || sameKey(recorded, probed),
         };
+      }),
+    epoch: async () =>
+      run(['origin'], { mode: 'readonly' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        if (stored === undefined) {
+          throw new Error('The trust table has no origin record.');
+        }
+        return stored.epoch;
+      }),
+    raiseEpoch: async (from, signal) =>
+      run(['origin'], { mode: 'readwrite', signal }, async (transaction) => {
+        const store = transaction.objectStore('origin');
+        const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
+        /* Compare and set: a reset raises the epoch it read, once, and only on a table at this build's protocol. */
+        if (stored?.epoch !== from || stored.protocol !== trustProtocol) {
+          return false;
+        }
+        store.put({ ...stored, epoch: from + 1 }, 'origin');
+        return true;
+      }),
+    registered: async (owners, signal) =>
+      run(['origin', 'realms'], { mode: 'readonly', signal }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        const realms = transaction.objectStore('realms');
+        for (const owner of owners) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const row = (await settle(realms.get(owner))) as { protocol: number } | undefined;
+          if (stored === undefined || row?.protocol !== stored.protocol) {
+            return false;
+          }
+        }
+        return true;
       }),
     mark: async ({ realm, requests, origin }) =>
       run(['origin', 'realms', 'roots', 'marks'], { mode: 'readwrite' }, async (transaction) => {
@@ -464,8 +507,8 @@ export const setPathTokenFold = (fold: PathKey | undefined): void => {
  * and recorded in `origin`.
  *
  * @internal
- * @param input - The table; this realm's owner id; what takes the realm's owner lock; and the probe, which reads the
- *   key from the engine, or `undefined` when it cannot run.
+ * @param input - The table; this realm's owner id; what takes the realm's owner lock; the probe, which reads the
+ *   key from the engine, or `undefined` when it cannot run; and the epoch a new table starts at.
  * @returns What registration chose, or `undefined` when the realm could not register.
  */
 export const registerRealm = async ({
@@ -473,11 +516,14 @@ export const registerRealm = async ({
   realm,
   holdOwner,
   probe,
+  epochFloor,
 }: Readonly<{
   table: TrustTable;
   realm: string;
   holdOwner: () => Promise<void>;
   probe: () => Promise<PathKey | undefined>;
+  /** The lowest epoch no canary in either staging directory names, for a table that has none yet. */
+  epochFloor?: () => Promise<number>;
 }>): Promise<KeyChoice | undefined> => {
   let registered = true;
   try {
@@ -492,7 +538,9 @@ export const registerRealm = async ({
   }
   try {
     const probed = await probe();
-    const choice = await withinTrustDeadline(async () => table.chooseKey(probed));
+    /* Listed before the table is read: no other table plants a canary between, so the floor still holds then. */
+    const floor = await epochFloor?.();
+    const choice = await withinTrustDeadline(async () => table.chooseKey(probed, floor));
     setPathTokenFold(choice.tokens);
     return choice;
   } catch (error) {

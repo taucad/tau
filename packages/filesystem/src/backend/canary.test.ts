@@ -424,7 +424,9 @@ describe('the reset and its interleavings', () => {
     const older = await olderBuild(storage, '.tau/staging');
     await older.exit();
     planted.open();
-    await resetting;
+    /* The older build was gone by the lock read: the reset committed, and its canary is what the sweep removed. */
+    expect(await resetting).toBe(true);
+    expect(await table.epoch()).toBe(1);
     await save(bound(storage, 'realm-marked', table), 'proj/a.ts', 'a');
     const row = await rowOf(table, storage, 'proj/a.ts');
 
@@ -842,6 +844,64 @@ describe('fix round 2', () => {
 
     expect(await allCanaries(storage)).toEqual([]);
   });
+
+  it('final 1: a reset whose cleanup outlives its deadline keeps the canary it committed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    const stalled = gate();
+    const slowCleanup = new Proxy(storage, {
+      get: (target, property) => {
+        if (property === 'readdir') {
+          return async (path: string): Promise<string[]> => {
+            await stalled.wait;
+            return target.readdir(path);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? (value as (...arguments_: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    await resetEpoch({ table, store: slowCleanup });
+    await pause(20);
+    const committed = await committedCanary(table);
+    stalled.open();
+
+    expect(await table.epoch()).toBe(1);
+    expect(await canaryPresent(storage, committed)).toBe(true);
+  }, 5000);
+
+  it('final 2: a reset whose removal of its own plant never settles does not stop later reads from resetting', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    const never = gate();
+    vi.spyOn(table, 'raiseEpoch').mockImplementationOnce(async () => {
+      await never.wait;
+      return true;
+    });
+    const stuck = new Proxy(storage, {
+      get: (target, property) => {
+        if (property === 'unlink') {
+          return async (): Promise<void> => never.wait;
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? (value as (...arguments_: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    expect(await noUnmarkedWriter({ table, store: stuck })).toBe(false);
+    await pause(trustDeadlineMilliseconds + 100);
+
+    await vi.waitFor(
+      async () => {
+        expect(await noUnmarkedWriter({ table, store: storage })).toBe(true);
+      },
+      { timeout: trustDeadlineMilliseconds * 2 },
+    );
+    expect(await table.epoch()).toBe(1);
+  }, 6000);
 
   it('fix 4: a record with no rows and no prefixes removes its marks without raising the root version', async () => {
     const table = await newTable();

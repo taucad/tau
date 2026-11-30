@@ -404,7 +404,8 @@ export const resetEpoch = async ({ table, store }: Reset): Promise<boolean> => {
   if (locks === undefined) {
     return false;
   }
-  let planted: string | undefined;
+  let planted: Readonly<{ name: string; nonce: string }> | undefined;
+  const progress: { committed: boolean } = { committed: false };
   try {
     return await locks.request(unmarkedLockName, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
       if (lock === null) {
@@ -416,25 +417,50 @@ export const resetEpoch = async ({ table, store }: Reset): Promise<boolean> => {
         }
         const epoch = await table.epoch();
         const nonce = randomUuid();
-        planted = canaryName(epoch + 1, nonce);
-        await plantCanary(store, planted, { signal });
+        const name = canaryName(epoch + 1, nonce);
+        planted = { name, nonce };
+        await plantCanary(store, name, { signal });
         signal.throwIfAborted();
         if (!(await ownersRegistered(table, signal)) || !(await table.raiseEpoch(epoch, nonce, signal))) {
-          await removeOwnPlant(store, planted);
+          await removeOwnPlant(store, name);
           return false;
         }
+        progress.committed = true;
         if (!signal.aborted) {
-          await removeCanaries(store, planted, epoch + 1);
+          await removeCanaries(store, name, epoch + 1);
         }
         return true;
       });
     });
   } catch (error) {
     console.warn('[filesystem] The epoch was not raised: nothing is trusted until a reset completes.', error);
-    if (planted !== undefined) {
-      await removeOwnPlant(store, planted);
+    /* Not awaited: a removal that never settles must not hold the caller, nor `resetLater`'s one-at-a-time flag. */
+    if (planted !== undefined && !progress.committed) {
+      void removeUncommittedPlant(table, store, planted);
     }
     return false;
+  }
+};
+
+/**
+ * Remove a reset's plant unless the table committed its nonce after all (a commit that raced the deadline).
+ *
+ * @param table - The table.
+ * @param store - The OPFS root.
+ * @param planted - The plant's name and nonce.
+ */
+const removeUncommittedPlant = async (
+  table: TrustTable,
+  store: CanaryStore,
+  planted: Readonly<{ name: string; nonce: string }>,
+): Promise<void> => {
+  try {
+    const origin = await table.origin();
+    if (origin?.nonce !== planted.nonce) {
+      await removeOwnPlant(store, planted.name);
+    }
+  } catch (error) {
+    console.warn('[filesystem] A reset could not remove its own uncommitted canary.', error);
   }
 };
 

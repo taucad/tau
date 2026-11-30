@@ -37,7 +37,8 @@ type KernelOptions = { artifact?: 'serial' | 'multi'; heap?: number };
 const evaluateKey = async (input: {
   kernelOptions: KernelOptions;
   lane: 'fast' | 'exact';
-  identity: boolean;
+  /** `lane-aware`: the exact lane reads no option. `lane-blind`: both lanes read `artifact` alone. */
+  identity: 'lane-aware' | 'lane-blind' | false;
 }): Promise<string> => {
   const keys: string[] = [];
   const kernel = defineKernel({
@@ -50,12 +51,15 @@ const evaluateKey = async (input: {
       artifact: z.enum(['serial', 'multi']).default('serial'),
       heap: z.number().default(1536),
     }),
-    ...(input.identity
+    ...(input.identity === 'lane-aware'
       ? {
           // The exact lane always runs the serial artifact, and no byte reads the heap policy.
           identityOptions: ({ artifact }: { artifact: 'serial' | 'multi' }, build?: { lane: 'fast' | 'exact' }) =>
             build?.lane === 'exact' ? {} : { artifact },
         }
+      : {}),
+    ...(input.identity === 'lane-blind'
+      ? { identityOptions: ({ artifact }: { artifact: 'serial' | 'multi' }) => ({ artifact }) }
       : {}),
     evaluateOptionsSchema: z.object({ lane: z.enum(['fast', 'exact']).default('fast') }),
     views: { display: { title: 'Display', mimeType: 'image/svg+xml' } },
@@ -112,7 +116,7 @@ const evaluateKey = async (input: {
 /** Each configuration's key in turn: the workers share the test filesystem. */
 const keysFor = async (
   configurations: readonly KernelOptions[],
-  input: { lane: 'fast' | 'exact'; identity: boolean },
+  input: { lane: 'fast' | 'exact'; identity: 'lane-aware' | 'lane-blind' | false },
 ): Promise<string[]> => {
   const keys: string[] = [];
   for (const kernelOptions of configurations) {
@@ -130,7 +134,7 @@ describe('KernelWorker identityOptions', () => {
         { artifact: 'multi', heap: 1536 },
         { artifact: 'multi', heap: 512 },
       ],
-      { lane: 'exact', identity: true },
+      { lane: 'exact', identity: 'lane-aware' },
     );
     expect(new Set(exact).size).toBe(1);
 
@@ -140,11 +144,25 @@ describe('KernelWorker identityOptions', () => {
         { artifact: 'serial', heap: 512 },
         { artifact: 'multi', heap: 512 },
       ],
-      { lane: 'fast', identity: true },
+      { lane: 'fast', identity: 'lane-aware' },
     );
     expect(fast[1]).toBe(fast[0]);
     expect(fast[2]).not.toBe(fast[0]);
     expect(fast[0]).not.toBe(exact[0]);
+  });
+
+  it('should key the lane itself when both lanes read the same options', async () => {
+    const configurations = [
+      { artifact: 'serial', heap: 1536 },
+      { artifact: 'serial', heap: 512 },
+    ] as const;
+    const fast = await keysFor(configurations, { lane: 'fast', identity: 'lane-blind' });
+    const exact = await keysFor(configurations, { lane: 'exact', identity: 'lane-blind' });
+    // Same projection in each lane: the heap enters neither key ...
+    expect(fast[1]).toBe(fast[0]);
+    expect(exact[1]).toBe(exact[0]);
+    // ... so only the lane separates them.
+    expect(exact[0]).not.toBe(fast[0]);
   });
 
   it('should key every option for a kernel that declares no identityOptions', async () => {

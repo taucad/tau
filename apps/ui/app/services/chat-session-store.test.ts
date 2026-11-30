@@ -6326,7 +6326,7 @@ describe('ChatSessionStore', () => {
             expect(session.draftActorRef.getSnapshot().context.draftText).toBe('refused_host');
             expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({ items: [] });
           });
-          expect(session.stateActorRef.getSnapshot().context.failureReason).toContain('HOST_NOT_PAIRED');
+          expect(session.stateActorRef.getSnapshot().context.failureReason).toBe('This host is not paired.');
           expect(store.hostWaitOf(chatId)).toBeUndefined();
           expect(hostCommand).toHaveBeenCalledOnce();
         } finally {

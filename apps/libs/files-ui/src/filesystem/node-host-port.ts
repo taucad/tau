@@ -9,6 +9,7 @@
  * that message as `close`. A port that never carries it (desktop's) behaves as before.
  */
 
+import { Topic } from '@taucad/events';
 import type { NodeFsPort } from '@taucad/filesystem/backend/node';
 
 type NodeFsPortEvent = Parameters<NodeFsPort['addEventListener']>[0];
@@ -36,7 +37,8 @@ type PortListener = (event: { data: unknown }) => void;
  * @public
  */
 export const watchNodeHostGone = (port: MessagePort): NodeFsPort => {
-  const closeListeners = new Set<PortListener>();
+  const closed = new Topic<{ data: unknown }>({ name: 'NodeHostPort.closed' });
+  const closeSubscriptions = new Map<PortListener, () => void>();
   const messageListeners = new Map<PortListener, PortListener>();
   let gone = false;
   const reportGone = (): void => {
@@ -44,9 +46,7 @@ export const watchNodeHostGone = (port: MessagePort): NodeFsPort => {
       return;
     }
     gone = true;
-    for (const listener of closeListeners) {
-      listener({ data: undefined });
-    }
+    closed.emit({ data: undefined });
   };
   port.addEventListener('message', (event) => {
     if (isNodeHostGone(event.data)) {
@@ -60,7 +60,9 @@ export const watchNodeHostGone = (port: MessagePort): NodeFsPort => {
     },
     addEventListener: (type: NodeFsPortEvent, listener: PortListener) => {
       if (type === 'close') {
-        closeListeners.add(listener);
+        if (!closeSubscriptions.has(listener)) {
+          closeSubscriptions.set(listener, closed.subscribe(listener));
+        }
         return;
       }
       if (type === 'message') {
@@ -77,7 +79,8 @@ export const watchNodeHostGone = (port: MessagePort): NodeFsPort => {
     },
     removeEventListener: (type: NodeFsPortEvent, listener: PortListener) => {
       if (type === 'close') {
-        closeListeners.delete(listener);
+        closeSubscriptions.get(listener)?.();
+        closeSubscriptions.delete(listener);
         return;
       }
       if (type === 'message') {

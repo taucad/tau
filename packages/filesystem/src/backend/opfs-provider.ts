@@ -217,9 +217,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * is kept. The caller is recovery by owner lock: it holds the path's token
    * and has found `owner`'s lock free.
    *
-   * Every engine stages its replaces, so sub-lane 5 recovers every replace
-   * mark this way and needs no engine check: each replace mark carries a
-   * digest, and the sweep keeps owner directories that open marks name.
+   * Recovery needs no engine check: sub-lane 5 can take a digest on every
+   * replace mark. Until it recovers before it removes, the next start's sweep
+   * keeps every dead owner directory that still holds a staged file.
    *
    * @internal
    * @param replace - The owner realm and staged name, the target's path, and the new length and SHA-256 the replace's
@@ -648,10 +648,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
-   * Recover what owner realms that are gone left behind: staging directories
-   * of large writes that never reached their move, and create changesets
-   * recorded but never settled, whose files are checked for the crash shape
-   * (I1). An owner whose lock is still held is writing, so its leftovers stay.
+   * Recover what owner realms that are gone left behind: their empty staging
+   * directories, and create changesets recorded but never settled, whose files
+   * are checked for the crash shape (I1). An owner whose lock is still held is
+   * writing, so its leftovers stay.
+   *
+   * ponytail: a dead owner's directory that still holds a staged file is kept
+   * whole. On Firefox a kill inside `move()` can leave the target empty and its
+   * staged sibling the only whole copy, which
+   * {@link OPFSProvider.completeReplaceFromSibling} restores. Kept siblings cost
+   * quota until recovery by owner lock (sub-lane 5) recovers each dead owner's
+   * open marks before it removes what is left.
    */
   private async _recoverDeadOwners(): Promise<void> {
     let staging: FileSystemDirectoryHandle | undefined;
@@ -694,7 +701,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
             !owner.startsWith(importStagingPrefix) &&
             !(this._trustPolicy !== undefined && owner.startsWith(canaryPrefix)),
         )
-        .map(async (owner) => staging?.removeEntry(owner, { recursive: true }).catch(() => undefined)),
+        /* Not recursive: a directory that still holds a staged file refuses, and is kept. */
+        .map(async (owner) => staging?.removeEntry(owner).catch(() => undefined)),
     );
     await this._verifyUncommitted(live, records);
   }

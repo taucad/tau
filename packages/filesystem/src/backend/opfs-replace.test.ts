@@ -447,3 +447,47 @@ describe('completing a replace from its staged sibling', () => {
     await expect(check(provider, grown)).resolves.toBe('absent');
   });
 });
+
+describe('the next start’s sweep of a dead realm', () => {
+  /** Mount with Web Locks that hold nothing, so every other owner is dead and the sweep runs. */
+  const mountSweeping = async (root: Root): Promise<OPFSProvider> => {
+    vi.stubGlobal('navigator', {
+      storage: { getDirectory: vi.fn().mockResolvedValue(root) },
+      locks: {
+        request: async (_name: string, _options: unknown, callback: () => Promise<unknown>) => callback(),
+        query: async () => ({ held: [] }),
+      },
+    });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+    return provider;
+  };
+
+  it('keeps a dead realm’s staged sibling, so a Firefox replace killed inside move is completed after it (D1)', async () => {
+    const root = createMockRootHandle({ nativeMove: true });
+    await write(root, 'doc.bin', new Uint8Array(0));
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+
+    const provider = await mountSweeping(root);
+
+    await expect(
+      provider.completeReplaceFromSibling({
+        owner: 'dead-realm',
+        stagedName: 'sibling',
+        path: 'doc.bin',
+        size: grown.byteLength,
+        sha256: await sha256Bytes(grown),
+      }),
+    ).resolves.toBe('completed');
+    expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+  });
+
+  it('removes a dead realm’s empty staging directory', async () => {
+    const root = createMockRootHandle({ nativeMove: true });
+    await ownerDirectory(root, 'dead-realm', true);
+
+    await mountSweeping(root);
+
+    await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+});

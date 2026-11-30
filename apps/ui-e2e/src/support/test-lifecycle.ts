@@ -1,4 +1,5 @@
 import { aroundEach } from 'vitest';
+import './poll-measure.ts';
 import { commands } from '#support/external-target.js';
 
 aroundEach(async (runTest, { annotate }) => {

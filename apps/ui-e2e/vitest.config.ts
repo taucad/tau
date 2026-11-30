@@ -160,6 +160,7 @@ export default defineConfig({
     exclude: ['src/global-setup-preflight.spec.ts'],
     globalSetup: [resolve(import.meta.dirname, 'global-setup.ts')],
     setupFiles: [resolve(import.meta.dirname, 'src/support/test-lifecycle.ts')],
+    silent: false, // MEASUREMENT ONLY (#3117): print the [poll-measure] lines of passing tests
     testTimeout: 300_000,
     hookTimeout: 300_000,
     retry: testRetry(),

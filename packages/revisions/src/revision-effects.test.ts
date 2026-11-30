@@ -3159,7 +3159,7 @@ for (const actorSet of actorSets) {
       let failWrite = true;
       const wrapped = Object.assign(Object.create(context.filesystem) as RevisionFileSystem, primitiveBatch, {
         writeFile: async (path: string, content: Parameters<RevisionFileSystem['writeFile']>[1]) => {
-          if (path === 'main.ts' && failWrite) {
+          if (path.includes('.main.ts.') && path.endsWith('.tmp') && failWrite) {
             failWrite = false;
             throw new Error('injected write failure');
           }
@@ -3321,22 +3321,20 @@ for (const actorSet of actorSets) {
     it('preserves a write that lands during replacement and rejects the stale fast-forward', async () => {
       const context = await synchronized();
       let injected = false;
-      /* The edit lands after the capture, while the target tree is read: before the changeset's precondition (E1a). */
-      const racingPort: RevisionPort = {
-        ...context.port,
-        readTree: async (id) => {
-          if (id === context.remote && !injected) {
+      const wrapped = Object.assign(Object.create(context.filesystem) as RevisionFileSystem, {
+        rename: async (from: string, to: string) => {
+          if (from === 'main.ts' && to.includes('.main.ts.') && !injected) {
             injected = true;
             await context.filesystem.writeFile('main.ts', 'user edit after validation\n');
           }
-          return context.port.readTree(id);
+          return context.filesystem.rename(from, to);
         },
-      };
+      });
       const actors = createRevisionActors({
         identity: testIdentity,
-        port: racingPort,
+        port: context.port,
         projectId: 'project-1',
-        filesystem: () => context.filesystem,
+        filesystem: () => wrapped,
       });
 
       await expect(run(actors.sync.fastForward, { remote: 'tau', branch: 'main' })).rejects.toMatchObject({

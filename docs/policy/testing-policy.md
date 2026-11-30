@@ -403,7 +403,6 @@ The held-out files now:
 
 | Project                                 | Held out                                                      | Owner issues |
 | --------------------------------------- | ------------------------------------------------------------- | ------------ |
-| `desktop-e2e`                           | desktop-adaptive-mode                                         | #2891        |
 | `desktop-e2e`                           | desktop-share-link-copy, sync-refusals, desktop-print-dry-run | #2754        |
 | `desktop-e2e` (two-client rows)         | two-client's "a project on the browser client" block          | #3068, #3072 |
 | `ui-e2e` (`test:e2e:browser-host-chat`) | browser-agent-host                                            | #2890, #2297 |

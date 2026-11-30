@@ -781,6 +781,120 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
 };
 
 /**
+ * Run NW09: the app's order. A launch denying the user-data tree starts first (the services probe's shell); while its
+ * denial holds, the parent creates and fills a closure and grants it, writable, to a worker beside a readable staging
+ * folder (`grant-during-denial`), or the worker is granted the empty closure first and the parent fills it during the
+ * denial (`files-during-denial`). The denying launch then ends and restores, and only after that does the worker read
+ * and load from the closure: the same worker once, then a fresh worker over the same folders each round. Every read
+ * and load must succeed. The closure root's and one file's `icacls` lines are recorded at each phase.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ * @param order - Whether the grant or only the closure's files come during the denial.
+ */
+export const grantInsideDenialWindowConformance = async (
+  context: NativeWorkerContext,
+  order: 'grant-during-denial' | 'files-during-denial',
+): Promise<void> => {
+  const { systemRoot, recordHelperDiagnostic } = context;
+  const setup = concurrencySetup(context, `nw09-${order}`);
+  const madeA = setup.folders('a');
+  const userDataPath = join(setup.base, 'user-data');
+  for (let index = 0; index < 2000; index += 1) {
+    const folder = join(userDataPath, 'bulk', String(index % 20));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
+  }
+  mkdirSync(join(userDataPath, 'dependencies', 'tmp'), { recursive: true });
+  const userData = realpathSync.native(userDataPath);
+  const attempt = join(userData, 'dependencies', 'tmp', 'attempt');
+  const closurePath = join(attempt, '0');
+  const stagingPath = join(attempt, 'seal-x', 'compile');
+  const sources = Array.from({ length: 120 }, (_, index) =>
+    join(closurePath, 'python', 'Lib', index % 2 === 0 ? 'encodings' : '', `${String(index)}.py`),
+  );
+  const libraries = Array.from({ length: 6 }, (_, index) =>
+    join(closurePath, 'python', `library-${String(index)}.dll`),
+  );
+  const makeFolders = (): void => {
+    mkdirSync(join(closurePath, 'python', 'Lib', 'encodings'), { recursive: true });
+    mkdirSync(stagingPath, { recursive: true });
+  };
+  const fill = (): void => {
+    for (const file of sources) {
+      writeFileSync(file, file);
+    }
+    for (const library of libraries) {
+      copyFileSync(join(systemRoot, 'System32', 'version.dll'), library);
+    }
+    copyFileSync(join(systemRoot, 'System32', 'version.dll'), join(stagingPath, 'staged.dll'));
+  };
+  const record = (phase: string): void => {
+    for (const path of [closurePath, sources[0]!]) {
+      const lines = spawnSync('icacls', [path], { encoding: 'utf8' })
+        .stdout.split(/\r?\n/u)
+        .map((line) => line.trim())
+        .filter((line) => line !== '' && !line.startsWith('Successfully'));
+      recordHelperDiagnostic(`NW09 ${order} ${phase} ${path === closurePath ? 'root' : 'file'}: ${lines.join(' | ')}`);
+    }
+  };
+  const worker = async (name: string): Promise<Worker> => {
+    const made = {
+      own: realpathSync.native(stagingPath),
+      artifacts: realpathSync.native(closurePath),
+      secret: join(stagingPath, 'staged.dll'),
+      nonce: randomUUID(),
+    };
+    return setup.start(name, made);
+  };
+  const failed: string[] = [];
+  const readAll = async (target: Worker, round: string): Promise<void> => {
+    const requests = [
+      ...sources.map((path) => ({ op: 'read', path })),
+      ...libraries.map((path) => ({ op: 'load', path })),
+      { op: 'load', path: join(stagingPath, 'staged.dll') },
+    ];
+    const answers = await setup.ask(target, requests);
+    for (const [index, answer] of answers.entries()) {
+      if (answer['ok'] !== true) {
+        failed.push(`${round} ${requests[index]!.op} ${requests[index]!.path}: ${JSON.stringify(answer)}`);
+      }
+    }
+  };
+
+  let first: Worker;
+  if (order === 'grant-during-denial') {
+    const denying = await setup.start('l1', madeA, { denied: [userData] });
+    makeFolders();
+    fill();
+    record('filled-under-denial');
+    first = await worker('l2');
+    record('granted-under-denial');
+    await setup.finish(denying);
+  } else {
+    makeFolders();
+    first = await worker('l2');
+    const denying = await setup.start('l1', madeA, { denied: [userData] });
+    fill();
+    record('filled-under-denial');
+    await setup.finish(denying);
+  }
+  record('denial-restored');
+  await readAll(first, 'first worker');
+  await setup.finish(first);
+  record('first-worker-restored');
+  for (let round = 0; round < 3; round += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one fresh worker per round, as each seal retry is.
+    const fresh = await worker(`l2-${String(round)}`);
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await readAll(fresh, `fresh worker ${String(round)}`);
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await setup.finish(fresh);
+  }
+
+  assert.deepEqual(failed.slice(0, 8), []);
+};
+
+/**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
  * @param context - Builds the suite's context when a row runs (its root exists only then).
@@ -833,6 +947,16 @@ export const nativeWorkerRows = (
     'NW08',
     "a worker's reads, library loads and process starts in its parent-filled writable closure succeed while another launch denies and restores the user-data tree above it",
     async () => writableGrantDuringDenialConformance(context()),
+  ],
+  [
+    'NW09',
+    "a closure filled and granted during another launch's denial of the tree above it reads and loads once that launch has restored",
+    async () => grantInsideDenialWindowConformance(context(), 'grant-during-denial'),
+  ],
+  [
+    'NW09b',
+    "a closure granted before another launch's denial and filled during it reads and loads once that launch has restored",
+    async () => grantInsideDenialWindowConformance(context(), 'files-during-denial'),
   ],
 ];
 

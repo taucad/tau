@@ -1,5 +1,6 @@
 import { copyFile, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { runInNativeSandbox } from '@taucad/native-process-core';
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
@@ -179,6 +180,20 @@ const shippedBytecodeSources = (files: SealClosureInput['files']): string[] =>
 const tailOf = (text: string): string => text.trim().slice(-reportedOutput);
 
 /**
+ * A file the sandboxed compile could not open on Windows: `PermissionError: [Errno 13]` is how CPython reports both an
+ * access check that failed and a sharing violation (another process, such as a scanner, holding the freshly unpacked
+ * file). Route qualification run 46377868240 failed a first-use Build123d prepare on one such file out of about 24,000.
+ */
+const windowsTransientDenial = /PermissionError: \[Errno 13\]/u;
+
+/** The waits before each retried compile on Windows, each in a fresh sandbox launch that grants the closure again. */
+const windowsCompileRetryDelays = [2000, 5000] as const;
+
+const wait = async (milliseconds: number, signal: AbortSignal): Promise<void> => {
+  await sleep(milliseconds, undefined, { signal });
+};
+
+/**
  * The files compileall may add are bytecode under `__pycache__`; anything else would make the tree depend on the run.
  * @param input - The closure being sealed, with its real root.
  */
@@ -228,8 +243,8 @@ const stageWindowsCompiler = async (
  * proves the kernel's libraries import, refusing with `missing-system-library` when the host lacks a library the
  * closure links against.
  *
- * @param options - The kernel's worker, the modules its self-test imports and whether to compile bytecode (default
- *   `true`).
+ * @param options - The kernel's worker, the modules its self-test imports, whether to compile bytecode (default
+ *   `true`) and the wait before a retried Windows compile (tests replace it).
  * @param run - The sandboxed command runner; tests replace it.
  * @param platform - The host platform, which lays out the closure; tests replace it.
  * @returns The seal step a preparation host runs; it throws `PreparationError` `EXTRACTION_REFUSED` when compilation
@@ -242,6 +257,7 @@ export const createPythonSeal =
       readonly worker: Pick<PythonKernelWorker, 'kernelId' | 'kernelName'>;
       readonly selfTestImports: readonly [string, ...string[]];
       readonly compileall?: boolean;
+      readonly compileRetryPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
     },
     run: PythonSandboxRunner = runInNativeSandbox,
     platform: NodeJS.Platform = process.platform,
@@ -268,46 +284,69 @@ export const createPythonSeal =
       // (python-build-standalone's three `encodings` files), which a seal step may not rewrite.
       const shipped = shippedBytecodeSources(input.files);
       const dataTrees = interpreterDataTrees(platform);
-      const compiler = platform === 'win32' ? await stageWindowsCompiler(root, scratch, kernelId) : undefined;
-      const compiled = await run({
-        executablePath: compiler?.executablePath ?? python,
-        executableSha256,
-        arguments: [
-          '-I',
-          '-B',
-          '-m',
-          'compileall',
-          '-q',
-          '-f',
-          '-j',
-          '1',
-          '-o',
-          '0',
-          '--invalidation-mode',
-          'unchecked-hash',
-          '-s',
-          root,
-          '-e',
-          root,
-          ...(shipped.length === 0 && dataTrees.length === 0
-            ? []
-            : ['-x', shippedBytecodeExclusion(root, shipped, dataTrees)]),
-          root,
-        ],
-        readablePaths: compiler === undefined ? [root] : [compiler.directory],
-        writablePath: root,
-        workingDirectory: root,
-        commandId: `${kernelName} compileall#${input.dependency}`,
-        signal: input.signal,
-      }).finally(async () => {
-        if (compiler !== undefined) {
-          await rm(compiler.directory, { recursive: true, force: true });
+      const compile = async (): Promise<NativeSandboxCommandResult> => {
+        const compiler = platform === 'win32' ? await stageWindowsCompiler(root, scratch, kernelId) : undefined;
+        return run({
+          executablePath: compiler?.executablePath ?? python,
+          executableSha256,
+          arguments: [
+            '-I',
+            '-B',
+            '-m',
+            'compileall',
+            '-q',
+            '-f',
+            '-j',
+            '1',
+            '-o',
+            '0',
+            '--invalidation-mode',
+            'unchecked-hash',
+            '-s',
+            root,
+            '-e',
+            root,
+            ...(shipped.length === 0 && dataTrees.length === 0
+              ? []
+              : ['-x', shippedBytecodeExclusion(root, shipped, dataTrees)]),
+            root,
+          ],
+          readablePaths: compiler === undefined ? [root] : [compiler.directory],
+          writablePath: root,
+          workingDirectory: root,
+          commandId: `${kernelName} compileall#${input.dependency}`,
+          signal: input.signal,
+        }).finally(async () => {
+          if (compiler !== undefined) {
+            await rm(compiler.directory, { recursive: true, force: true });
+          }
+        });
+      };
+      let compiled = await compile();
+      const deniedAttempts: string[] = [];
+      for (const retryDelayMilliseconds of platform === 'win32' ? windowsCompileRetryDelays : []) {
+        if (compiled.exitCode === 0 || !windowsTransientDenial.test(compiled.stdout + compiled.stderr)) {
+          break;
         }
-      });
+        const cause = tailOf(compiled.stdout + compiled.stderr);
+        deniedAttempts.push(cause);
+        process.emitWarning(
+          `Compiling the ${input.package} closure's bytecode was denied a file on attempt ${String(deniedAttempts.length)}; compiling again in a fresh sandbox launch in ${String(retryDelayMilliseconds)} ms: ${cause}`,
+          { code: 'TAU_PYTHON_SEAL_COMPILE_RETRY' },
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one bounded retry at a time, after its own wait
+        await (options.compileRetryPause ?? wait)(retryDelayMilliseconds, input.signal);
+        // oxlint-disable-next-line no-await-in-loop -- ditto
+        compiled = await compile();
+      }
       if (compiled.exitCode !== 0) {
+        const retried =
+          deniedAttempts.length === 0
+            ? ''
+            : ` (after ${String(deniedAttempts.length)} retried file denials; the first: ${deniedAttempts[0]!})`;
         throw new PreparationError(
           'EXTRACTION_REFUSED',
-          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}`,
+          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}${retried}`,
         );
       }
       await assertOnlyBytecodeAdded({ ...input, root });

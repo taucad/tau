@@ -7,7 +7,8 @@
  *     <campaign dir> [--pins apps/runtime-e2e/src/compute-baseline/qualification-baselines.json] [--writePins <file>] [--json <file>]
  *
  * --pins       compare `off` hashes and every arm's counts against the pinned baselines and report drift
- *              (PicoVoxel models: `picovoxelModels`, the `edits` and `matrix` scenarios on the serial artifact)
+ *              (PicoVoxel models: `picovoxelModels`, the `edits`, `matrix` and `scrub` scenarios on the serial
+ *              artifact, and the `edits` scenario on the auto artifact as `autoCounts`)
  * --writePins  write the campaign's `off` hashes and per-arm counts as a pins file. Only for a deliberate
  *              baseline change: a pin is never regenerated to turn a failing gate green.
  */
@@ -107,6 +108,13 @@ for (const model of models) {
 }
 out();
 
+// PicoVoxel history runs are read against the serial reuse-off matrix (CI's Q12 gate).
+for (const model of picovoxelModels) {
+  offHash[model] = {};
+  for (const step of of(model, 'matrix', 'off', 'serial')[0]?.report.steps ?? [])
+    offHash[model][step.geometry] ??= step.output.sha256;
+}
+
 // ---- history independence gate
 out('## History-independence gate');
 out();
@@ -116,7 +124,7 @@ out(
 out();
 out('| model | arm | histories | targets | mismatches | distinct hashes per geometry |');
 out('| --- | --- | --- | --- | --- | --- |');
-for (const model of models) {
+for (const model of [...models, ...picovoxelModels]) {
   for (const arm of arms) {
     for (const run of of(model, 'history', arm)) {
       const targets = run.report.steps.filter((step: any) => step.phase === 'target');
@@ -279,21 +287,26 @@ if (loads.length)
   );
 
 // ---- PicoVoxel: the edit scripts and the matrix, from the kernel's own spans
-/** One step's deterministic signature: the builds' calls, parts meshed, store writes and the output's hash. */
+/**
+ * One step's deterministic signature: the builds' calls, parts meshed, store writes, the operation tier's
+ * `hits/misses/missesSeenBefore/opaque` per build and the output's hash.
+ */
 const picovoxelSignature = (step: any) =>
-  `${step.work.calls.join(',') || '0'}/${step.work.meshed}/${step.counts.storeWrites}/${step.output?.sha256?.slice(0, 12) ?? '—'}`;
+  `${step.work.calls.join(',') || '0'}/${step.work.meshed}/${step.counts.storeWrites}/[${(step.work.tier ?? []).join(',')}]/${step.output?.sha256?.slice(0, 12) ?? '—'}`;
 const picovoxelRecord = (step: any) => ({ counts: step.counts, work: step.work });
+/** The PicoVoxel scenarios the summary pins; history runs are read by their bytes alone (CI's Q12 gate). */
+const picovoxelScenarios = ['edits', 'matrix', 'scrub'];
 if (picovoxelModels.length > 0) {
   out('## PicoVoxel edit scripts and matrix (deterministic; asserted in CI)');
   out();
   out(
-    'Per step as `calls/meshed/storeWrites/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`). `auto` and `multi` must equal `serial` step for step, and every arm must render the off bytes; either miss is a parity failure.',
+    'Per step as `calls/meshed/storeWrites/[tier]/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`), `[tier]` the operation tier per delivered build as `lane:hits/misses/missesSeenBefore/opaque`. `auto` and `multi` must equal `serial` step for step (with reuse on, on the steps without an exact build: on a multi host each exact build starts on a fresh serial runtime, D-RT-18, so its tier misses), and every arm must render the off bytes; either miss is a parity failure.',
   );
   out();
   out('| model | scenario | arm | wasm | per step | off bytes | = serial |');
   out('| --- | --- | --- | --- | --- | --- | --- |');
   for (const model of picovoxelModels) {
-    for (const scenario of ['edits', 'matrix']) {
+    for (const scenario of picovoxelScenarios) {
       const reference = of(model, scenario, 'off', 'serial')[0]?.report.steps ?? [];
       for (const arm of arms) {
         for (const wasm of ['serial', 'auto', 'multi']) {
@@ -305,11 +318,13 @@ if (picovoxelModels.length > 0) {
             // `auto` and `multi` must do the serial artifact's work step for step; a campaign without the serial run has
             // nothing to compare them with.
             const serial = of(model, scenario, arm, 'serial')[0]?.report.steps;
+            const comparable = (step: any) => arm === 'off' || wasm === 'serial' || step.work.builds.exact === 0;
             const sameAsSerial =
               serial === undefined ||
               (steps.length === serial.length &&
                 steps.every(
                   (step: any, index: number) =>
+                    !comparable(step) ||
                     JSON.stringify(picovoxelRecord(step)) === JSON.stringify(picovoxelRecord(serial[index])),
                 ));
             if (!bytes) parityFailures += 1;
@@ -337,7 +352,7 @@ const picovoxelPinsOf = () =>
       model,
       {
         off: Object.fromEntries(
-          ['edits', 'matrix'].flatMap((scenario) => {
+          picovoxelScenarios.flatMap((scenario) => {
             const run = of(model, scenario, 'off', 'serial')[0];
             return run
               ? [[scenario, run.report.steps.map((step: any) => ({ token: step.token, sha256: step.output.sha256 }))]]
@@ -348,12 +363,20 @@ const picovoxelPinsOf = () =>
           arms.map((arm) => [
             arm,
             Object.fromEntries(
-              ['edits', 'matrix'].flatMap((scenario) => {
+              picovoxelScenarios.flatMap((scenario) => {
                 const run = of(model, scenario, arm, 'serial')[0];
                 return run ? [[scenario, run.report.steps.map(picovoxelRecord)]] : [];
               }),
             ),
           ]),
+        ),
+        // The auto artifact's edit scripts: on a multi host each exact build starts on a fresh serial runtime
+        // (D-RT-18), so its tier misses what the serial artifact's resident exact session answers.
+        autoCounts: Object.fromEntries(
+          arms.flatMap((arm) => {
+            const run = of(model, 'edits', arm, 'auto')[0];
+            return run ? [[arm, { edits: run.report.steps.map(picovoxelRecord) }]] : [];
+          }),
         ),
       },
     ]),
@@ -427,10 +450,13 @@ if (values.pins) {
     for (const scenario of Object.keys(have.off))
       if (JSON.stringify(have.off[scenario]) !== JSON.stringify(want.off?.[scenario]))
         drift.push(`${model}: off ${scenario} hashes differ from the pins`);
-    for (const arm of Object.keys(have.counts))
-      for (const scenario of Object.keys(have.counts[arm]))
-        if (JSON.stringify(have.counts[arm][scenario]) !== JSON.stringify(want.counts?.[arm]?.[scenario]))
-          drift.push(`${model}: ${arm} ${scenario} counts differ from the pins`);
+    for (const key of ['counts', 'autoCounts'])
+      for (const arm of Object.keys(have[key]))
+        for (const scenario of Object.keys(have[key][arm]))
+          if (JSON.stringify(have[key][arm][scenario]) !== JSON.stringify(want[key]?.[arm]?.[scenario]))
+            drift.push(
+              `${model}: ${arm} ${scenario} ${key === 'counts' ? 'serial' : 'auto'} counts differ from the pins`,
+            );
   }
   for (const line of drift.length ? drift : ['none']) out(`- ${line}`);
   summary.drift = drift;

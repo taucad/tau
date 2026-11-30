@@ -15,7 +15,7 @@ import { defineRuntime } from '@taucad/runtime/worker';
 export const qualifyPhaseChannel = 'tau-qualify-phase';
 
 export type QualifyRuntimeOptions = {
-  /** `off` switches the Replicad live tier off (`computeReuse: false`, the reuse-off reference). */
+  /** `off` switches each kernel's live tier off (`computeReuse: false`, the reuse-off reference). */
   readonly arm: string;
   /**
    * The WASM build. `single` is Replicad's single-thread build and PicoVoxel's `serial` artifact; `multi` and `auto`
@@ -29,9 +29,13 @@ export type QualifyRuntimeOptions = {
 export const qualifyRuntime = async (options: QualifyRuntimeOptions) => {
   const middleware = [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()];
   if (options.kernel === 'picovoxel') {
-    // No PicoVoxel reuse option exists yet (BP-4 adds `computeReuse`): the off arm is the runtime's compute mode off.
+    // The off arm switches the PicoVoxel operation tier off too (`computeReuse: false`), as it does Replicad's.
     const wasm = options.wasm === 'single' ? 'serial' : options.wasm;
-    return defineRuntime({ plugins: [picovoxel({ kernels: { default: { wasm } } }), esbuild()], middleware } as any);
+    const reuse = options.arm === 'off' ? { computeReuse: false } : {};
+    return defineRuntime({
+      plugins: [picovoxel({ kernels: { default: { wasm, ...reuse } } }), esbuild()],
+      middleware,
+    } as any);
   }
   return defineRuntime({
     plugins: [esbuild()],

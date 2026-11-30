@@ -19,10 +19,8 @@ export {
   type ModelPoseRequest,
 } from '#runtime/model-pose.js';
 export {
-  createEntryAdoptionLatch,
   withEntryAdoption,
   type EntryAdoptionFileSystem,
-  type EntryAdoptionLatch,
   type EntryAdoptionPackageFiles,
   type WithEntryAdoptionOptions,
 } from '#runtime/entry-adoption.js';

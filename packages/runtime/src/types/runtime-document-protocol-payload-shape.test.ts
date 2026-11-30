@@ -148,6 +148,7 @@ describe('document protocol payload-shape coverage (C18)', () => {
           middleware: { total: 0.5, slowestId: 'GeometryCache', slowest: 0.5, ran: ['GeometryCache'] },
         },
       },
+      interruptWords: { buffer: new SharedArrayBuffer(16), index: 2, slot: new SharedArrayBuffer(8) },
     } as const;
     for (const name of Object.keys(events) as Array<keyof typeof events>) {
       expect(wire.notifies[name].safeParse(events[name]).success, name).toBe(true);

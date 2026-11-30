@@ -21,6 +21,7 @@ import {
   runtimeIssueSchema,
   runtimeSourceRevisionSchema,
   transportHelloPayloadSchema,
+  sharedArrayBufferSchema,
 } from '#types/runtime-wire-common.schemas.js';
 
 /**
@@ -444,6 +445,13 @@ export const runtimeDocumentProtocolSchemas = {
     telemetry: runtimeTelemetryArgsSchema,
     capabilitiesUpdated: runtimeCapabilitiesUpdatedArgsSchema,
     operationFacts: z.object({ operationId: id, facts: workerOperationFactsSchema }).strip(),
+    interruptWords: z
+      .object({
+        buffer: sharedArrayBufferSchema,
+        index: z.number().int().nonnegative(),
+        slot: sharedArrayBufferSchema.refine((slot) => slot.byteLength === 8),
+      })
+      .strip(),
   },
   listens: {},
 } as const satisfies WireProtocolSchemas;

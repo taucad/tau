@@ -735,11 +735,13 @@ export class RootedViews {
       : undefined;
     const setFileMode = captured.provider.setFileMode
       ? async (path: string, mode: '100644' | '100755') => {
-          const { resolution } = resolveLocal(path);
+          const { authorityPath, resolution } = resolveLocal(path);
           const { provider } = resolution;
-          /* Off the pipeline, so it holds no path token: through the seam, unscoped (E1a). */
-          await withWriteScope(provider, { paths: [resolution.path], unscoped: true }, async () =>
-            provider.setFileMode!(resolution.path, mode),
+          /* Off the changesets, so it takes the path's token itself (the writer table), then marks it through the seam. */
+          await this._pipeline.withPathLocks([{ path: authorityPath, resolution }], async () =>
+            withWriteScope(provider, { paths: [resolution.path] }, async () =>
+              provider.setFileMode!(resolution.path, mode),
+            ),
           );
         }
       : undefined;

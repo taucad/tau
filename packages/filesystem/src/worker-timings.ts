@@ -112,6 +112,9 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  *
  * - `io.background.stalled`: background provider calls still in flight after the stall deadline, whose slots the I/O
  *   lanes released (FW4): a hung mount shows here.
+ * - `trust.unmarked`: writes the trust table did not mark (STO-25 E1a): it refused or did not answer in time. Each is
+ *   written all the same.
+ * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
  *
  * The discovery index (fast-path blueprint FW2) moves the sweep, audit, cold and unretained counters.
  *
@@ -156,6 +159,8 @@ export const workerTimingCounters = [
   'discovery.rootCold.notice',
   'discovery.rootCold.bound',
   'io.background.stalled',
+  'trust.unmarked',
+  'trust.debt',
 ] as const;
 
 /** One counter's name. @public */

@@ -152,21 +152,30 @@ export const queueChain = async (compares: Compares, base: string): Promise<stri
   }
   const fetchChain = async (): Promise<string[]> => {
     const chain: string[] = [];
+    // Page 1 compares against `branch`; later pages against the merge base it returned, so every page reads one
+    // history even if `branch` moves between the requests.
+    let left = encodeURIComponent(branch);
     for (let page = 1; page <= maximumChainPages; page += 1) {
-      let commits: Array<{ sha: string }>;
+      let body: { commits?: Array<{ sha: string }>; merge_base_commit?: { sha: string } };
       try {
-        // `commits` is the history reachable from `base` and not from `branch`, oldest first.
+        // `commits` is the history reachable from `base` and not from the left side, oldest first.
         // oxlint-disable-next-line no-await-in-loop -- pages are read in order until a short one
-        const body = await github.get<{ commits?: Array<{ sha: string }> }>(
-          `/repos/${github.repository}/compare/${encodeURIComponent(branch)}...${base}?per_page=${chainPageSize}&page=${page}`,
+        body = await github.get<typeof body>(
+          `/repos/${github.repository}/compare/${left}...${base}?per_page=${chainPageSize}&page=${page}`,
         );
-        commits = body.commits ?? [];
       } catch {
         return chain;
       }
+      const commits = body.commits ?? [];
       chain.push(...commits.map((commit) => commit.sha));
       if (commits.length < chainPageSize) {
         return chain;
+      }
+      if (page === 1) {
+        if (!body.merge_base_commit) {
+          return chain;
+        }
+        left = body.merge_base_commit.sha;
       }
     }
     return chain;

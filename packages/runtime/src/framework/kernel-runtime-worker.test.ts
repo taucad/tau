@@ -3818,6 +3818,38 @@ describe('KernelRuntimeWorker idle publication (D1, D3)', () => {
       await worker.cleanup();
     }
   });
+
+  it.each([
+    ['stored under', 1024 * 1024, [{ label: 'live-1' }]],
+    ['dropped over', 65 * 1024 * 1024, []],
+  ] as const)(
+    'should charge a queued build its reported handle size, so the build is %s the 64 MiB guard',
+    async (_outcome, nativeHandleBytes, expected) => {
+      const serializeHandle = vi.fn(({ handle }: { handle: unknown }) => ({ label: handleLabel(handle) }));
+      const reuse = createSnapshotReuse();
+      await seedTestFileSystem({ 'model.mock': '' });
+      const kernel = createMockKernelDefinition('sized-snapshot-kernel', {
+        evaluate: async () => ({ handle: { label: 'live-1' }, nativeHandleBytes }),
+        serializeHandle: serializeHandle as AnyKernelDefinitionV2['serializeHandle'],
+        deserializeHandle: ({ serialized }: { serialized: unknown }) => serialized,
+      } as Partial<AnyKernelDefinitionV2>);
+      const worker = await createMultiKernelWorker(
+        [{ id: 'sized-snapshot-kernel', extensions: ['mock'], definition: kernel }],
+        [],
+        [reuse.plugin],
+      );
+      worker.setComputeBinding({ mode: 'memory' });
+      try {
+        await openWorkerDocument(worker, 'sized-document', 'model.mock');
+        worker.permitComputePublication();
+      } finally {
+        // The drain runs every delivered publication the guard kept; a dropped build is never snapshotted.
+        await worker.cleanup();
+      }
+      expect(reuse.encodes).toEqual(expected);
+      expect(serializeHandle).toHaveBeenCalledTimes(expected.length);
+    },
+  );
 });
 
 describe('KernelRuntimeWorker projection release', () => {

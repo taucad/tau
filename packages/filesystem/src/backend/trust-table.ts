@@ -135,7 +135,8 @@ export type TrustTable = Readonly<{
   /**
    * In one transaction: raise each root's version, write and remove rows, remove the rows under each prefix, remove
    * the writer's marks, and remove the recorded paths from every other mark of those roots. Once `signal` aborts
-   * (the deadline passed, and the writer's locks may be gone) the transaction is not opened, or not committed.
+   * (the deadline passed, and the writer's locks may be gone) the transaction is not opened, and one still open is
+   * aborted; one that committed before the abort stays committed.
    */
   record: (
     input: Readonly<{
@@ -145,7 +146,7 @@ export type TrustTable = Readonly<{
       signal?: AbortSignal;
     }>,
   ) => Promise<void>;
-  /** Remove a root's rows, marks and version; not opened, or not committed, once `signal` aborts. */
+  /** Remove a root's rows, marks and version; not opened, and aborted while still open, once `signal` aborts. */
   dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
   /** Every row of a root. */
   rows: (root: string) => Promise<TrustRow[]>;
@@ -242,6 +243,15 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
     signal?.throwIfAborted();
     const transaction = connection.transaction(stores, mode);
     const done = committed(transaction);
+    /* While the transaction is open, an abort of `signal` aborts it, so nothing commits after it. */
+    const abort = (): void => {
+      try {
+        transaction.abort();
+      } catch {
+        // Already committed or aborted.
+      }
+    };
+    signal?.addEventListener('abort', abort, { once: true });
     try {
       const result = await body(transaction);
       signal?.throwIfAborted();
@@ -259,6 +269,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         // The abort this caused.
       }
       throw error;
+    } finally {
+      signal?.removeEventListener('abort', abort);
     }
   };
   let sequence = 0;
@@ -497,8 +509,8 @@ const rootIdPath = '.tau/index/root-id';
  * `tau-fs-root-id:` Web Lock and read again under it.
  *
  * @internal
- * @param input - The root's provider; its `tau-fs-root-id:` lock; its provider path; and whether to make an id it
- *   lacks.
+ * @param input - The root's provider; its `tau-fs-root-id:` lock; its provider path; whether to make an id it lacks;
+ *   and the deadline's signal.
  * @returns The id, or `undefined` when the root has none and none was made.
  */
 export const readRootId = async ({
@@ -506,11 +518,14 @@ export const readRootId = async ({
   lockName,
   root,
   create,
+  signal,
 }: Readonly<{
   provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir'>;
   lockName: string;
   root: string;
   create: boolean;
+  /** The table's deadline: once it aborts, no lock is waited for and nothing more is written. */
+  signal?: AbortSignal;
 }>): Promise<string | undefined> => {
   const path = joinRelativePath(root, rootIdPath);
   const read = async (): Promise<string | undefined> => {
@@ -534,11 +549,16 @@ export const readRootId = async ({
     if (again !== undefined) {
       return again;
     }
+    /* Abandoned at the deadline, the writer's locks may be gone: a late id would bring back a removed root. */
+    signal?.throwIfAborted();
     const id = randomUuid();
     await provider.mkdir(joinRelativePath(root, '.tau/index'), { recursive: true });
+    signal?.throwIfAborted();
     await provider.writeFile(path, id);
     return id;
   };
   const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
-  return locks === undefined ? make() : locks.request(lockName, { mode: 'exclusive' }, make);
+  return locks === undefined
+    ? make()
+    : locks.request(lockName, { mode: 'exclusive', ...(signal === undefined ? {} : { signal }) }, make);
 };

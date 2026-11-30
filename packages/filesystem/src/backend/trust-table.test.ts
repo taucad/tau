@@ -894,3 +894,121 @@ describe('fix round 1', () => {
     expect(counted('trust.unmarked')).toBe(0);
   });
 });
+
+/**
+ * The second review's fixes (STO-25 E1a sub-lane 2, fix round 2), one scenario each, red before the fix.
+ */
+describe('fix round 2', () => {
+  it('fix 1 (R2): a root id whose making outlives its deadline is not written after the root is removed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const provider = new MemoryProvider();
+    bindDirectories(provider, { table: newTable() });
+    const mkdir = provider.mkdir.bind(provider);
+    let release: (() => void) | undefined;
+    vi.spyOn(provider, 'mkdir').mockImplementation(async (path, options) => {
+      if (path === 'proj/.tau/index') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return mkdir(path, options);
+    });
+    const counted = countsFrom();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const saved = write(provider, 'proj/main.ts', 'saved');
+    await vi.advanceTimersByTimeAsync(trustDeadlineMilliseconds);
+    await saved;
+    expect(counted('trust.unmarked')).toBe(1);
+    await removeRoot(provider, 'proj');
+    release?.();
+    await vi.runAllTimersAsync();
+
+    expect(await provider.exists('proj/main.ts')).toBe(false);
+    expect(await provider.exists('proj/.tau/index/root-id')).toBe(false);
+  });
+
+  it('fix 2: a record whose signal aborts while its transaction is still open does not commit', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.ts', 'a');
+    await write(provider, 'b.ts', 'b');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: ['a.ts', 'b.ts'], prefixes: [] });
+    const own = await table.mark({
+      realm: 'realm-a',
+      requests: [{ root, paths: ['a.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    const deadline = new AbortController();
+    const { put } = IDBObjectStore.prototype;
+    /* The record's last request lands after its body returned: the deadline passes while it commits. */
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...input: Parameters<IDBObjectStore['put']>
+    ) {
+      const request = put.apply(this, input);
+      if ((input[0] as Partial<TrustMark>).realm === 'realm-dead') {
+        request.addEventListener('success', () => {
+          deadline.abort();
+        });
+      }
+      return request;
+    });
+
+    await expect(
+      table.record({
+        own,
+        rows: [{ root, path: 'a.ts', stat: { size: 9, mtimeMs: 9 } }],
+        prefixes: [],
+        signal: deadline.signal,
+      }),
+    ).rejects.toThrow();
+
+    vi.restoreAllMocks();
+    const rows = await table.rows(root);
+    expect(rows.find(({ path }) => path === 'a.ts')?.size).toBe(1);
+    const marks = await table.marks(root);
+    expect(marks.map(({ realm, paths }) => [realm, paths])).toEqual([
+      ['realm-a', ['a.ts']],
+      ['realm-dead', ['a.ts', 'b.ts']],
+    ]);
+  });
+
+  it('fix 2: a record that commits after its deadline passed is not counted as debt', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const provider = new MemoryProvider();
+    let gate: (() => void) | undefined;
+    let committed = false;
+    const table = {
+      ...newTable(),
+      mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
+        requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
+      record: async (): Promise<void> => {
+        await new Promise<void>((resolve) => {
+          gate = resolve;
+        });
+        committed = true;
+      },
+    } satisfies TrustTable;
+    await provider.writeFile('.tau/index/root-id', 'root');
+    bindTrust(provider, {
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project',
+      policy: tauPathPolicy,
+      storageRootKey: 'memory:test',
+    });
+    const counted = countsFrom();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const saved = write(provider, 'main.ts', 'saved');
+    await vi.advanceTimersByTimeAsync(trustDeadlineMilliseconds);
+    await saved;
+    gate?.();
+    await vi.runAllTimersAsync();
+
+    expect(committed).toBe(true);
+    expect(counted('trust.debt')).toBe(0);
+  });
+});

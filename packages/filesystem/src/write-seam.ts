@@ -307,7 +307,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   let marking: Promise<TrustMark[]> | undefined;
   try {
     const roots = [...named.keys()];
-    const ids = await withinTrustDeadline(async () =>
+    const ids = await withinTrustDeadline(async (signal) =>
       Promise.all(
         roots.map(async (root) =>
           readRootId({
@@ -315,6 +315,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
             lockName: `tau-fs-root-id:${bound.storageRootKey}/${root}`,
             root,
             create: !named.get(root)!.prefixes.includes(root) && !insideRemoval(slot, root),
+            signal,
           }),
         ),
       ),
@@ -347,6 +348,36 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   }
 };
 
+/** A record that missed its deadline is debt only if it did not commit after all: counted once, when it settles. */
+const countUnlessCommitted = async (recording: Promise<void>): Promise<void> => {
+  try {
+    await recording;
+  } catch (error) {
+    workerTimings.count('trust.debt');
+    console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
+  }
+};
+
+/**
+ * Run one record transaction under the table's deadline. A failure throws; a deadline that passes first returns at
+ * once, and the record is counted as debt only if it then fails to commit.
+ */
+const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+  let recording: Promise<void> | undefined;
+  try {
+    await withinTrustDeadline(async (signal) => {
+      recording = record(signal);
+      await recording;
+    });
+  } catch (error) {
+    if (error instanceof TrustDeadlineError && recording !== undefined) {
+      void countUnlessCommitted(recording);
+      return;
+    }
+    throw error;
+  }
+};
+
 /**
  * Record a scope's rows once its write succeeded: stat each path it named and write its row, or remove the row of a
  * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
@@ -364,7 +395,7 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       for (const { id } of marked.named.values()) {
         if (id !== undefined) {
           // oxlint-disable-next-line no-await-in-loop -- one root at a time; a removal names one.
-          await withinTrustDeadline(async (signal) => table.dropRoot(id, signal));
+          await recordWithinDeadline(async (signal) => table.dropRoot(id, signal));
         }
       }
       return;
@@ -397,7 +428,7 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
       }
     }
-    await withinTrustDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }));
+    await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }));
   } catch (error) {
     workerTimings.count('trust.debt');
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);

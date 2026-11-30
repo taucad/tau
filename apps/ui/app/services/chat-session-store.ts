@@ -2639,9 +2639,11 @@ export class ChatSessionStore {
                   steer: {
                     type: 'cancel',
                     commandId: generatePrefixedId(idPrefix.request),
+                    /* Send now hands the turn to this message: the host records a handoff, never the person's Stop. */
                     payload: {
                       chatId,
                       runId: run?.runId ?? entry.requestId,
+                      supersede: true,
                     },
                   },
                 }
@@ -3474,13 +3476,18 @@ export class ChatSessionStore {
       if (gate.kind === 'steer' && item.steer !== undefined) {
         signal.throwIfAborted();
         const { steer } = item;
-        const answer = await this.#sendHostCommand(
-          async () => this.#connectForCommand(session.chatId, connector),
-          steer,
-          {
-            signal,
-          },
-        );
+        const connect = async (): Promise<ConnectedHostClient> => this.#connectForCommand(session.chatId, connector);
+        let answer = await this.#sendHostCommand(connect, steer, { signal });
+        if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'supersede' in steer.payload) {
+          /* A host older than `supersede` refuses the field and applies nothing: the same cancel without it still
+           * hands over, though that host records the old run as a Stop. */
+          signal.throwIfAborted();
+          answer = await this.#sendHostCommand(
+            connect,
+            { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
+            { signal },
+          );
+        }
         if (answer.status === 'refused') {
           throw new Error(`Could not steer: ${answer.message}`);
         }

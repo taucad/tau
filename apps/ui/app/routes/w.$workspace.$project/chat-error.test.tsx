@@ -208,6 +208,43 @@ describe('ChatError', () => {
     projection.stop();
   });
 
+  /* Send now hands a running turn to the queued message: the old run ends as a handoff, never as the person's Stop. */
+  it('shows no stopped card for a turn Send now handed over', () => {
+    const projection = createActor(chatProjectionLogic).start();
+    projection.send({
+      type: 'batch',
+      answer: {
+        status: 'batch',
+        cursor: 0,
+        nextCursor: 4,
+        endCursor: 4,
+        events: [
+          lifecycleRow(0, 'admitted'),
+          lifecycleRow(1, 'running'),
+          logRow(2, {
+            type: 'turn.history-projection-committed',
+            retainedMessageIds: [],
+            message: { id: 'user_1', role: 'user', content: 'Work' },
+            context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
+          }),
+          logRow(3, {
+            type: 'run.lifecycle',
+            state: 'cancelled',
+            detail: { code: 'TURN_SUPERSEDED', message: 'Your next message took over this turn.' },
+          }),
+        ],
+      },
+    });
+    vi.mocked(useChatSelector).mockImplementation((selector) =>
+      selector({ projection: projection.getSnapshot().context, attachmentStatus: 'attached' } as CombinedChatState),
+    );
+    const { container } = render(<ChatErrorBanner />);
+    expect(screen.queryByText('You stopped this turn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+    projection.stop();
+  });
+
   /* PL7 staging defects FP10: the agent host's own code failed to load in every worker the page would start; sending
    * again meets the same failure, so the card offers Reload and never Try again. */
   it.each([

@@ -5,7 +5,16 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyState, ingestRun, parseOutcomes, parseState, serializeState } from '#ci-flake-ledger-state.js';
 import type { IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
-import { promotionBody, promotionBranch, promotionTitle, readyRows } from '#ci-shadow-rows-promote-cli.js';
+import { stateBranch } from '#ci-flake-ledger-store.js';
+import { entryBranchPrefix } from '#ci-flake-quarantine-entry.js';
+import { expiryBranchPrefix, releaseBranchPrefix } from '#ci-flake-quarantine-release.js';
+import {
+  promotionBody,
+  promotionBranch,
+  promotionBranchPrefix,
+  promotionTitle,
+  readyRows,
+} from '#ci-shadow-rows-promote-cli.js';
 import {
   countShadowRun,
   maximumHistory,
@@ -342,6 +351,41 @@ describe('the promotion pull request', () => {
     );
   });
 
+  it('should name a proposal branch that no existing branch can block', () => {
+    // Git cannot create `refs/heads/a/b` while `refs/heads/a` exists (or the reverse): a ref is a file or a
+    // directory, not both. A proposal branch under `flake-ledger/` failed every `POST git/refs` with 422.
+    const branches = [stateBranch, 'main', 'production'];
+    const prefixes = [promotionBranchPrefix, entryBranchPrefix, releaseBranchPrefix, expiryBranchPrefix];
+    const ancestors = (name: string): string[] =>
+      name
+        .split('/')
+        .slice(0, -1)
+        .map((_, index, parts) => parts.slice(0, index + 1).join('/'));
+    for (const prefix of prefixes) {
+      expect(prefix, prefix).toMatch(/^[\w.-]+\/$/u);
+      for (const branch of branches) {
+        expect(ancestors(`${prefix}x`), prefix).not.toContain(branch);
+        expect(branch.startsWith(prefix), branch).toBe(false);
+      }
+      for (const other of prefixes.filter((entry) => entry !== prefix)) {
+        expect(other.startsWith(prefix), `${other} under ${prefix}`).toBe(false);
+      }
+    }
+    // The row's name is one path segment below the prefix, whatever the target holds.
+    for (const row of [
+      journeyA,
+      { project: 'ui-e2e', target: 'test:e2e:a/b' },
+      { project: 'flake-ledger', target: 'x' },
+    ]) {
+      const branch = promotionBranch(row);
+      expect(branch.startsWith(promotionBranchPrefix), branch).toBe(true);
+      expect(branch.slice(promotionBranchPrefix.length), branch).toMatch(/^[\w.-]+$/u);
+      for (const existing of branches) {
+        expect(ancestors(branch), branch).not.toContain(existing);
+      }
+    }
+  });
+
   it('should refuse a suite that is not a shadow row', () => {
     expect(() => promoteProjectJson(project, 'test:e2e:adaptive')).toThrow(
       'test:e2e:adaptive is not in test:e2e:shadow',
@@ -356,7 +400,7 @@ describe('the promotion pull request', () => {
     if (!first) {
       throw new Error('no row is ready');
     }
-    expect(promotionBranch(first.row)).toBe('flake-ledger/promote-ui-e2e-test-e2e-journey-a');
+    expect(promotionBranch(first.row)).toBe('shadow-promote/ui-e2e-test-e2e-journey-a');
     expect(promotionTitle(first.row)).toBe('test(ui-e2e): Gate test:e2e:journey-a in the merge queue');
     expect(promotionTitle({ project: 'ui-e2e', target: `test:e2e:${'x'.repeat(40)}` }).length).toBeLessThanOrEqual(72);
     const body = promotionBody(first.row, first.state, { repository: 'taucad/tau' });

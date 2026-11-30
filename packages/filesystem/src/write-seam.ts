@@ -139,6 +139,9 @@ type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
     completeReplaceFromSibling?: (
       replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
     ) => Promise<SiblingOutcome>;
+    truncateUnfinishedAppend?: (
+      append: Readonly<{ owner: string; path: string; prior: number; size: number }>,
+    ) => Promise<void>;
   };
 
 /** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
@@ -557,6 +560,40 @@ const rowSince = async (
 type PathRecovery = Readonly<{ row?: RowChange; decided: boolean; keep: boolean }>;
 
 /**
+ * Recover one path of a dead writer's append (P28), under its token: a row or tombstone newer than the mark leaves it
+ * as it is. An append that left the file shorter than its noted length did not finish, and is cut back to its prior
+ * length; one at least that long finished, whatever its writer acknowledged, and is left as it is. A file the provider
+ * cannot cut back, or one already shorter than its prior length, holds neither version: it is flagged, never recorded
+ * silently.
+ */
+const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
+  const { prior = 0, size } = mark.notes![path]!;
+  const since = await rowSince(table, mark, path);
+  if (since.newer) {
+    return { decided: true, keep: false };
+  }
+  let stat = await fileStat(bound.provider, path);
+  if (stat !== undefined && stat.size < size && stat.size >= prior) {
+    await bound.provider.truncateUnfinishedAppend?.({ owner: mark.realm, path, prior, size });
+    stat = await fileStat(bound.provider, path);
+  }
+  const whole = stat === undefined || stat.size >= size || stat.size === prior;
+  if (!whole) {
+    workerTimings.count('trust.flagged');
+  }
+  return {
+    row: {
+      root: mark.root,
+      path,
+      ...(stat === undefined ? {} : { stat }),
+      ...(whole ? {} : { flag: { reason: 'possibly-incomplete' } }),
+    },
+    decided: true,
+    keep: false,
+  };
+};
+
+/**
  * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row or
  * tombstone newer than the mark leaves the path as it is; a noted staged replace over an empty or absent target is
  * completed from its sibling, or else the target is compared with its row; a noted write in place that changed the
@@ -657,7 +694,11 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
     let keep = false;
     for (const path of current.paths) {
       // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
-      const outcome = await recoverPath(reader, current, path);
+      const outcome = await (current.notes?.[path]?.prior === undefined ? recoverPath : recoverAppend)(
+        reader,
+        current,
+        path,
+      );
       keep ||= outcome.keep;
       if (outcome.row !== undefined) {
         rows.push(outcome.row);
@@ -806,22 +847,23 @@ export const noteWrite = async (
 };
 
 /**
- * Whether an open mark of `owner` says this staged file is what its replace of `path` was to write: its note names the
- * sibling, the length and the digest, and no row of the path is newer than the mark.
+ * Whether an open mark of `owner` notes `path`'s write as `matches` says, and no row of the path is newer than the
+ * mark: what a provider asks before it acts on a dead writer's note (a staged sibling moved, an append cut back).
  *
  * @internal
  * @param provider - A bound provider.
- * @param replace - The owner realm, the staged name, the target's path, and the new length and SHA-256.
- * @returns Whether the mark says so; `false` on a provider bound to no table.
+ * @param intended - The realm whose mark it must be, the provider path, and whether the mark's note for the path is
+ *   the one meant.
+ * @returns Whether such a mark is open; `false` on a provider bound to no table.
  */
-export const intendedReplace = async (
+export const intendedNote = async (
   provider: WriteTarget,
-  replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
+  { owner, path, matches }: Readonly<{ owner: string; path: string; matches: (note: MarkNote) => boolean }>,
 ): Promise<boolean> => {
   const bound = (provider as ScopeSlot)[trustSlot];
   const table = bound?.table;
-  const path = trimmed(replace.path);
-  const root = bound === undefined ? undefined : rootOf(bound.layout, path);
+  const trimmedPath = trimmed(path);
+  const root = bound === undefined ? undefined : rootOf(bound.layout, trimmedPath);
   if (bound === undefined || table === undefined || root === undefined) {
     return false;
   }
@@ -836,16 +878,11 @@ export const intendedReplace = async (
     if (id === undefined) {
       return false;
     }
-    const keyed = keyedPath(bound.key, path);
+    const keyed = keyedPath(bound.key, trimmedPath);
     const marks = await table.marks(id);
     const mark = marks.find(({ realm, notes }) => {
       const note = notes?.[keyed];
-      return (
-        realm === replace.owner &&
-        note?.staged === replace.stagedName &&
-        note.size === replace.size &&
-        note.sha256 === replace.sha256
-      );
+      return realm === owner && note !== undefined && matches(note);
     });
     if (mark === undefined) {
       return false;
@@ -854,6 +891,26 @@ export const intendedReplace = async (
     return !newer;
   });
 };
+
+/**
+ * Whether an open mark of `owner` says this staged file is what its replace of `path` was to write: its note names the
+ * sibling, the length and the digest, and no row of the path is newer than the mark.
+ *
+ * @internal
+ * @param provider - A bound provider.
+ * @param replace - The owner realm, the staged name, the target's path, and the new length and SHA-256.
+ * @returns Whether the mark says so; `false` on a provider bound to no table.
+ */
+export const intendedReplace = async (
+  provider: WriteTarget,
+  replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
+): Promise<boolean> =>
+  intendedNote(provider, {
+    owner: replace.owner,
+    path: replace.path,
+    matches: (note) =>
+      note.staged === replace.stagedName && note.size === replace.size && note.sha256 === replace.sha256,
+  });
 
 /**
  * Record a scope's rows once its write succeeded: stat each path it named and write its row, or a tombstone for a

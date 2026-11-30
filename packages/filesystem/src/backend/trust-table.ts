@@ -114,11 +114,12 @@ export type TrustRow = Readonly<{
 /**
  * What a mark says of one path's write beyond its name (sub-lane 5), so recovery can tell what a dead writer left: a
  * staged replace's sibling, by its name in the realm's staging directory, with the new length and SHA-256 it was to
- * hold; or a write in place, which may leave the file torn, with its new length.
+ * hold; a write in place, which may leave the file torn, with its new length; or an append (P28), with the length the
+ * file held before it (`prior`) and the length it holds once the append finished (`size`).
  *
  * @internal
  */
-export type MarkNote = Readonly<{ size: number; staged?: string; sha256?: string; inPlace?: true }>;
+export type MarkNote = Readonly<{ size: number; staged?: string; sha256?: string; inPlace?: true; prior?: number }>;
 
 /** One open mark. @internal */
 export type TrustMark = Readonly<{
@@ -553,7 +554,11 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             }
             /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it; a mark
              * whose notes name staged siblings stays, naming nothing, until a sweep removes what they name. */
-            if (paths.length === 0 && mark.prefixes.length === 0 && mark.notes === undefined) {
+            if (
+              paths.length === 0 &&
+              mark.prefixes.length === 0 &&
+              !Object.values(mark.notes ?? {}).some(({ staged }) => staged !== undefined)
+            ) {
               markStore.delete(markId(mark));
             } else {
               markStore.put({ ...mark, paths });

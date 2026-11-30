@@ -236,13 +236,15 @@ jobs:
           # quarantined from the test lanes, and it is affected by most of the workspace, so the selector's project is
           # kept only when a project the qualification measures is affected (COMPUTE_QUALIFY_LANE_PROJECTS) or a file it
           # reads outside the graph changed (COMPUTE_QUALIFY_LANE_PATHS: the harness and the pinned example models).
-          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "runtime", "middleware", "occt-core", "esbuild"]'
+          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "picovoxel", "runtime", "middleware", "occt-core", "esbuild"]'
           COMPUTE_QUALIFY_LANE_PATHS: >-
             ["apps/runtime-e2e/src/compute-baseline",
              "apps/runtime-e2e/project.json",
              "libs/tau-examples/src/kernels/replicad/gridfinity-box",
              "libs/tau-examples/src/kernels/replicad/six-axis-arm",
-             "libs/tau-examples/src/kernels/replicad/spur-gearbox"]
+             "libs/tau-examples/src/kernels/replicad/spur-gearbox",
+             "libs/tau-examples/src/kernels/picovoxel/sphere-minus-beams",
+             "libs/tau-examples/src/kernels/picovoxel/lead-screw-stage"]
           NATIVE_DARWIN_LANE_PATHS: >-
             [".github/workflows/native-darwin.yml",
              "scripts/src/check-standalone-project.ts",

@@ -200,6 +200,8 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
 /* The origin daemon as the page's node host; unset, the host is the desktop shell's when that is present. */
 let mockOriginNodeHost: { kind: 'origin'; nodeFs: { connect: () => Promise<MessagePort> } } | undefined;
 vi.mock('@taucad/files-ui/filesystem/node-host', () => ({
+  /* A served page is one whose node host is the origin daemon. */
+  isServedPage: () => mockOriginNodeHost !== undefined,
   nodeHost: () => {
     const bridge = mockDesktopBridge as { nodeFs: unknown } | undefined;
     return mockOriginNodeHost ?? (bridge ? { kind: 'desktop', nodeFs: bridge.nodeFs } : undefined);

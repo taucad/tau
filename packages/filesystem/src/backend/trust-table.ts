@@ -241,7 +241,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
   ): Promise<Result> => {
     const connection = await database();
     signal?.throwIfAborted();
-    const transaction = connection.transaction(stores, mode);
+    const transaction = connection.transaction([...stores], mode);
     const done = committed(transaction);
     /* While the transaction is open, an abort of `signal` aborts it, so nothing commits after it. */
     const abort = (): void => {

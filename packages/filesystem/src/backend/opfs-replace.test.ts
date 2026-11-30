@@ -34,6 +34,7 @@ const engines: readonly Engine[] = [
 const fill = (length: number, value: number): Uint8Array<ArrayBuffer> => new Uint8Array(length).fill(value);
 const before = fill(4096, 1);
 const grown = fill(6144, 2);
+const large = fill(opfsLargeWriteBytes, 6);
 const shrunk = fill(1024, 3);
 
 const directoryProto = Object.getPrototypeOf(createMockRootHandle()) as Directory;
@@ -173,9 +174,13 @@ afterEach(() => {
 
 describe('a replace killed at each step', () => {
   describe.each(engines)('$name', (engine) => {
-    it.each(steps.flatMap((step) => [true, false].map((existed) => ({ step, existed }))))(
-      'leaves the target old or new and whole, or recoverable from its sibling: killed at $step, file existed $existed',
-      async ({ step, existed }) => {
+    it.each(
+      steps.flatMap((step) =>
+        [true, false].flatMap((existed) => (['edit', 'batch'] as const).map((via) => ({ step, existed, via }))),
+      ),
+    )(
+      'leaves the target old or new and whole, or recoverable from its sibling: $via killed at $step, file existed $existed',
+      async ({ step, existed, via }) => {
         const { root, provider } = await mount();
         if (existed) {
           await write(root, 'doc.bin', before);
@@ -184,7 +189,9 @@ describe('a replace killed at each step', () => {
 
         const writer = async (): Promise<void> => {
           try {
-            await provider.writeFile('doc.bin', grown);
+            await (via === 'edit'
+              ? provider.writeFile('doc.bin', grown)
+              : provider.applyBatch([{ op: 'write', path: 'doc.bin', data: large }]));
           } catch {
             // Killed.
           }
@@ -197,7 +204,10 @@ describe('a replace killed at each step', () => {
         vi.restoreAllMocks();
 
         const target = await read(root, 'doc.bin');
-        if (equal(target, grown) || (existed ? equal(target, before) : target === undefined)) {
+        /* A batch makes a new file empty before it writes it: an empty new file is an owed state a resumer accepts. */
+        const absentBefore = target === undefined || (via === 'batch' && target.byteLength === 0);
+        const next = via === 'edit' ? grown : large;
+        if (equal(target, next) || (existed ? equal(target, before) : absentBefore)) {
           return;
         }
         /* Not whole: only an engine whose move is not whole after a kill, inside the move, with the sibling whole. */
@@ -206,17 +216,17 @@ describe('a replace killed at each step', () => {
         expect(target === undefined || target.byteLength === 0).toBe(true);
         const siblings = await staged(root);
         const [stagedName] = [...siblings.keys()];
-        expect(equal(siblings.get(stagedName!), grown)).toBe(true);
+        expect(equal(siblings.get(stagedName!), next)).toBe(true);
         await expect(
           provider.completeReplaceFromSibling({
             owner: realmOwnerId,
             stagedName: stagedName!,
             path: 'doc.bin',
-            size: grown.byteLength,
-            sha256: await sha256Bytes(grown),
+            size: next.byteLength,
+            sha256: await sha256Bytes(next),
           }),
         ).resolves.toBe('completed');
-        expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+        expect(equal(await read(root, 'doc.bin'), next)).toBe(true);
         expect(await stagedCount(root)).toBe(0);
       },
     );
@@ -322,15 +332,52 @@ describe('a replace whose staged write finds no space', () => {
     expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
   });
 
-  it('refuses a large batch write typed, with the file untouched', async () => {
+  it('refuses a batch write that grows the file as a refusal, naming its path, with the file untouched', async () => {
     const { root, provider } = await mount();
-    await write(root, 'big.bin', before);
+    await root.getDirectoryHandle('nested', { create: true });
+    await write(await root.getDirectoryHandle('nested'), 'doc.bin', before);
     injectAtStaged('write', quota, { kill: false });
 
-    const [receipt] = await provider.applyBatch([{ op: 'write', path: 'big.bin', data: fill(opfsLargeWriteBytes, 4) }]);
+    const [receipt] = await provider.applyBatch([{ op: 'write', path: 'nested/doc.bin', data: large }]);
 
-    expect(receipt).toMatchObject({ error: { code: 'ENOSPC' } });
-    expect(equal(await read(root, 'big.bin'), before)).toBe(true);
+    expect(receipt).toMatchObject({ outcome: 'failed', error: { code: 'ENOSPC' } });
+    expect((receipt as { error: Error }).error.message).toContain("'nested/doc.bin'");
+    expect(equal(await read(await root.getDirectoryHandle('nested'), 'doc.bin'), before)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('writes a large batch edit that does not grow the file in place', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', fill(opfsLargeWriteBytes + 1, 1));
+    injectAtStaged('write', quota, { kill: false });
+
+    const [receipt] = await provider.applyBatch([{ op: 'write', path: 'doc.bin', data: large }]);
+
+    expect(receipt).toMatchObject({ outcome: 'applied' });
+    expect(equal(await read(root, 'doc.bin'), large)).toBe(true);
+  });
+
+  it('refuses a tree write batch that would shrink the file, untouched', async () => {
+    const { root, provider } = await mount();
+    const before = fill(opfsLargeWriteBytes + 1, 1);
+    await write(root, 'doc.bin', before);
+    injectAtStaged('write', quota, { kill: false });
+
+    const [receipt] = await withWriteScope(
+      provider,
+      { paths: ['doc.bin'], origin: { treeWrite: 'pull', generation: 1 } },
+      async () => provider.applyBatch([{ op: 'write', path: 'doc.bin', data: large }]),
+    );
+
+    expect(receipt).toMatchObject({ outcome: 'failed', error: { code: 'ENOSPC' } });
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+  });
+
+  it('names an edit’s full path in its refusal', async () => {
+    const { provider } = await mount();
+    injectAtStaged('write', quota, { kill: false });
+
+    await expect(provider.writeFile('nested/new.bin', grown)).rejects.toThrow("'nested/new.bin'");
   });
 });
 

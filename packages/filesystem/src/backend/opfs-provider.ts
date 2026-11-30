@@ -73,9 +73,6 @@ const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offs
   }
 };
 
-/** Batch writes at or above this size stage through a sync handle and move into place (I1). */
-export const opfsLargeWriteBytes = 8 * 1024 * 1024;
-
 /** The root directory large writes stage in: the storage root's own `.tau/`, so never a project directory. */
 export const opfsStagingDirectory = '.tau/staging';
 
@@ -95,6 +92,9 @@ const stagingHandle = async (root: FileSystemDirectoryHandle, create: boolean): 
   }
   return handle;
 };
+
+/** Batch writes at or above this size stage through a sync handle and move into place (I1). */
+export const opfsLargeWriteBytes = 8 * 1024 * 1024;
 
 const readChunkBytes = 4 * 1024 * 1024;
 
@@ -217,6 +217,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * is kept. The caller is recovery by owner lock: it holds the path's token
    * and has found `owner`'s lock free.
    *
+   * Every engine stages its replaces, so sub-lane 5 recovers every replace
+   * mark this way and needs no engine check: each replace mark carries a
+   * digest, and the sweep keeps owner directories that open marks name.
+   *
    * @internal
    * @param replace - The owner realm and staged name, the target's path, and the new length and SHA-256 the replace's
    *   mark recorded.
@@ -258,29 +262,36 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
-   * Stage a large batch write through a sync access handle and move it over
-   * the target natively, so the target holds its old bytes or its new ones and
-   * never a torn file (I1). A crash leaves only the staged file, which the next
-   * {@link initialize} in any realm removes once its owner's lock is gone.
-   * Smaller writes take the writable stream's atomic swap.
+   * Stage a large batch write through a sync access handle and move it over the target natively, with an edit's
+   * full-disk fallback ({@link OPFSProvider._stageReplace}): the target holds its old bytes or its new ones, or on
+   * Firefox an empty or absent target whose staged sibling holds the new bytes (I1). Smaller writes take the writable
+   * stream's swap, as today.
    *
-   * @param fileHandle - Handle for the target.
+   * ponytail: staging every batch file, which would need no engine check, cost about twice the writable stream on
+   * Chromium (a 16 KiB x 200 batch: 196-233 ms against 96-107 ms, medians, 2026-12-01). WebKit's batches, whose
+   * writable stream tore under a kill, wait on the coordinator's ruling.
+   *
+   * @param fileHandle - Handle for the target, created empty if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory and name, and its path where the batch knows it.
    */
   protected override async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
   ): Promise<void> {
     const size = data instanceof Blob ? data.size : data.byteLength;
-    if (size < opfsLargeWriteBytes || this.capabilities.durability !== 'exclusive-append') {
-      await super._writeBatchData(fileHandle, data, destination);
-      return;
+    if (this._stagesReplace && size >= opfsLargeWriteBytes) {
+      try {
+        if (await this._stageAndMove(data, destination, destination.path)) {
+          return;
+        }
+      } catch (error) {
+        await this._writeInPlaceAfterNoSpace(error, { existing: fileHandle, data, path: destination.path });
+        return;
+      }
     }
-    if (!(await this._stageAndMove(data, destination))) {
-      await super._writeBatchData(fileHandle, data, destination);
-    }
+    await super._writeBatchData(fileHandle, data, destination);
   }
 
   /**
@@ -322,20 +333,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
         }
       }
       try {
-        return await this._stageAndMove(bytes, { directory, name });
+        return await this._stageAndMove(bytes, { directory, name }, path);
       } catch (error) {
-        if (
-          existing === undefined ||
-          (error as { code?: unknown }).code !== 'ENOSPC' ||
-          !this._isEdit([...segments, name].join('/')) ||
-          bytes.byteLength > (await this._sizeOf(existing))
-        ) {
-          throw error;
-        }
-        /* ponytail: the spec writes this under the same mark, flagged in place, so recovery flags a kill here rather
-         * than recording a torn file. Flagging the mark is the write seam's (it owns marks); until it lands no reader
-         * trusts rows (E1b), so nothing records the file silently. */
-        await this._writeBytes(existing, bytes);
+        await this._writeInPlaceAfterNoSpace(error, { existing, data: bytes, path });
         return true;
       }
     } catch (error) {
@@ -508,6 +508,37 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * After a staged write found no space: write an edit that does not grow the file in place, as today; rethrow
+   * anything else, so a growing edit, a new file and a tree write are refused with the file untouched.
+   *
+   * @param error - What the staged write threw.
+   * @param write - The target, if it exists; the new bytes; the target's path, whose absence refuses.
+   */
+  private async _writeInPlaceAfterNoSpace(
+    error: unknown,
+    {
+      existing,
+      data,
+      path,
+    }: Readonly<{ existing: FileSystemFileHandle | undefined; data: Uint8Array<ArrayBuffer> | Blob; path?: string }>,
+  ): Promise<void> {
+    const size = data instanceof Blob ? data.size : data.byteLength;
+    if (
+      existing === undefined ||
+      path === undefined ||
+      (error as { code?: unknown }).code !== 'ENOSPC' ||
+      !this._isEdit(this._splitPath(path).join('/')) ||
+      size > (await this._sizeOf(existing))
+    ) {
+      throw error;
+    }
+    /* ponytail: the spec writes this under the same mark, flagged in place, so recovery flags a kill here rather than
+     * recording a torn file. Flagging the mark is the write seam's (it owns marks); until it lands no reader trusts
+     * rows (E1b), so nothing records the file silently. */
+    await this._writeBytes(existing, data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data);
+  }
+
+  /**
    * The size a file holds now.
    *
    * @param handle - The file.
@@ -674,17 +705,19 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *
    * @param data - The bytes, in hand or staged.
    * @param destination - The target's directory and name.
+   * @param path - The target's path, for an `ENOSPC` refusal; its name when unknown.
    * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles.
    */
   private async _stageAndMove(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
     destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    path = destination.name,
   ): Promise<boolean> {
     try {
       return await this._stageAndMoveUnmapped(data, destination);
     } catch (error) {
       throw isNoSpace(error)
-        ? Object.assign(this._errno('ENOSPC', 'no space left on device', destination.name), { cause: error })
+        ? Object.assign(this._errno('ENOSPC', 'no space left on device', path), { cause: error })
         : error;
     }
   }

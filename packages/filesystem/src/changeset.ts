@@ -217,7 +217,18 @@ export type BatchReceipt = Readonly<{
 export type BatchOptions = Readonly<{ signal?: AbortSignal }>;
 
 /** Errno codes a provider raises when it refuses an entry before mutating anything. */
-const refusalCodes = new Set(['EEXIST', 'ENOENT', 'EISDIR', 'ENOTDIR', 'ENOTEMPTY', 'EINVAL', 'EPERM', 'EBUSY']);
+const refusalCodes = new Set([
+  'EEXIST',
+  'ENOENT',
+  'EISDIR',
+  'ENOTDIR',
+  'ENOTEMPTY',
+  'EINVAL',
+  'EPERM',
+  'EBUSY',
+  /* An OPFS staged write that found no space removed its staged file and left the target untouched. */
+  'ENOSPC',
+]);
 
 /**
  * Whether a provider error is a refusal that changed nothing.

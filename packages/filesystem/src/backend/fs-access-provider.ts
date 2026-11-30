@@ -875,12 +875,13 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    *
    * @param fileHandle - Handle for the target, created if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param _destination - The target's directory and name, for a provider that stages and moves.
+   * @param _destination - The target's directory and name, and its path where the batch knows it, for a provider that
+   *   stages and moves.
    */
   protected async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
   ): Promise<void> {
     let writable: FileSystemWritableFileStream | undefined;
     try {
@@ -1739,7 +1740,11 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    */
   private async _writeOpenedFile(entry: BatchWrite, opened: OpenedFile): Promise<BatchReceipt> {
     try {
-      await this._writeBatchData(opened.fileHandle, entry.data, { directory: opened.directory, name: opened.name });
+      await this._writeBatchData(opened.fileHandle, entry.data, {
+        directory: opened.directory,
+        name: opened.name,
+        path: entry.path,
+      });
       return { outcome: 'applied', kind: 'file', ...(entry.create === true ? { created: true } : {}) };
     } catch (error) {
       if (opened.createdFile) {

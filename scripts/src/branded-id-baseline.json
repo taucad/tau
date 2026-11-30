@@ -1,0 +1,548 @@
+{
+  "projects": {
+    "apps/api": {
+      "branded-id-signature": 231,
+      "branded-id-field": 32
+    },
+    "apps/desktop": {
+      "branded-id-signature": 19,
+      "branded-id-field": 3
+    },
+    "apps/libs/agent-host-ui": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability": {
+      "branded-id-signature": 38,
+      "branded-id-field": 2
+    },
+    "apps/libs/api-auth": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/api-billing": {
+      "branded-id-signature": 410,
+      "branded-id-field": 56
+    },
+    "apps/libs/api-chat": {
+      "branded-id-signature": 10
+    },
+    "apps/libs/api-database": {
+      "branded-id-signature": 12,
+      "branded-id-field": 34
+    },
+    "apps/libs/api-email": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-core": {
+      "branded-id-signature": 72,
+      "branded-id-field": 1
+    },
+    "apps/libs/api-git-mirror": {
+      "branded-id-signature": 89
+    },
+    "apps/libs/api-hosts": {
+      "branded-id-signature": 66,
+      "branded-id-field": 19
+    },
+    "apps/libs/api-llm-gateway": {
+      "branded-id-signature": 28,
+      "branded-id-field": 6
+    },
+    "apps/libs/api-object-storage": {
+      "branded-id-signature": 16
+    },
+    "apps/libs/api-observability": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-projects": {
+      "branded-id-signature": 134,
+      "branded-id-field": 16
+    },
+    "apps/libs/api-redis": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-testing": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/billing": {
+      "branded-id-field": 23,
+      "branded-id-signature": 3
+    },
+    "apps/libs/billing-ui": {
+      "branded-id-signature": 34,
+      "branded-id-field": 1
+    },
+    "apps/libs/chat-surfaces": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui": {
+      "branded-id-signature": 94,
+      "branded-id-field": 24
+    },
+    "apps/libs/desktop-services-host": {
+      "branded-id-signature": 25
+    },
+    "apps/libs/editor-ui": {
+      "branded-id-signature": 27
+    },
+    "apps/libs/files-ui": {
+      "branded-id-signature": 73,
+      "branded-id-field": 2
+    },
+    "apps/libs/fs-client": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/lsp-fs": {
+      "branded-id-field": 1
+    },
+    "apps/libs/project-library": {
+      "branded-id-signature": 249
+    },
+    "apps/libs/project-workspace": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/publish-ui": {
+      "branded-id-signature": 14
+    },
+    "apps/libs/revisions-ui": {
+      "branded-id-signature": 110
+    },
+    "apps/libs/settings-ui": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/share": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/ui-core": {
+      "branded-id-signature": 49,
+      "branded-id-field": 16
+    },
+    "apps/libs/ui-kit": {
+      "branded-id-signature": 3
+    },
+    "apps/r2-audit": {
+      "branded-id-signature": 6
+    },
+    "apps/ui": {
+      "branded-id-signature": 1121,
+      "branded-id-field": 66
+    },
+    "libs/agent-observability": {
+      "branded-id-signature": 14,
+      "branded-id-field": 3
+    },
+    "libs/agent-tools": {
+      "branded-id-signature": 22,
+      "branded-id-field": 4
+    },
+    "libs/api-extractor": {
+      "branded-id-signature": 6
+    },
+    "libs/chat": {
+      "branded-id-signature": 42,
+      "branded-id-field": 91
+    },
+    "libs/file-links": {
+      "branded-id-signature": 5
+    },
+    "libs/fs-bridge": {
+      "branded-id-field": 11
+    },
+    "libs/sandbox": {
+      "branded-id-signature": 14,
+      "branded-id-field": 4
+    },
+    "libs/shell-service": {
+      "branded-id-signature": 8
+    },
+    "libs/tau-examples": {
+      "branded-id-signature": 16
+    },
+    "libs/telemetry": {
+      "branded-id-signature": 4,
+      "branded-id-field": 3
+    },
+    "libs/types": {
+      "branded-id-signature": 41,
+      "branded-id-field": 14
+    },
+    "libs/vite": {
+      "branded-id-signature": 2
+    },
+    "libs/xstate-testing": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host": {
+      "branded-id-signature": 316,
+      "branded-id-field": 92
+    },
+    "packages/agent-plugin": {
+      "branded-id-signature": 6
+    },
+    "packages/camera": {
+      "branded-id-signature": 3
+    },
+    "packages/cli": {
+      "branded-id-signature": 9,
+      "branded-id-field": 1
+    },
+    "packages/core/bundler": {
+      "branded-id-signature": 3
+    },
+    "packages/core/cache": {
+      "branded-id-signature": 4
+    },
+    "packages/core/dotnet-kernel": {
+      "branded-id-signature": 1
+    },
+    "packages/core/geometry": {
+      "branded-id-signature": 8
+    },
+    "packages/core/native-process": {
+      "branded-id-signature": 7
+    },
+    "packages/core/project": {
+      "branded-id-signature": 8
+    },
+    "packages/core/python-kernel": {
+      "branded-id-signature": 4,
+      "branded-id-field": 1
+    },
+    "packages/filesystem": {
+      "branded-id-signature": 76,
+      "branded-id-field": 3
+    },
+    "packages/host": {
+      "branded-id-signature": 125,
+      "branded-id-field": 61
+    },
+    "packages/jobs": {
+      "branded-id-signature": 19
+    },
+    "packages/kinematics": {
+      "branded-id-signature": 5
+    },
+    "packages/mcp": {
+      "branded-id-signature": 18,
+      "branded-id-field": 9
+    },
+    "packages/parameters": {
+      "branded-id-signature": 14
+    },
+    "packages/plugins/bambu": {
+      "branded-id-signature": 7
+    },
+    "packages/plugins/build123d": {
+      "branded-id-signature": 1,
+      "branded-id-field": 3
+    },
+    "packages/plugins/cadmpeg": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/carvera": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/grbl": {
+      "branded-id-signature": 15
+    },
+    "packages/plugins/image": {
+      "branded-id-signature": 1,
+      "branded-id-field": 1
+    },
+    "packages/plugins/middleware": {
+      "branded-id-field": 1
+    },
+    "packages/plugins/picogk": {
+      "branded-id-field": 5,
+      "branded-id-signature": 1
+    },
+    "packages/plugins/replicad": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/slicer": {
+      "branded-id-signature": 6,
+      "branded-id-field": 1
+    },
+    "packages/plugins/smlib": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/smlibpy": {
+      "branded-id-signature": 1,
+      "branded-id-field": 5
+    },
+    "packages/plugins/tscircuit": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/zoo": {
+      "branded-id-signature": 84
+    },
+    "packages/revisions": {
+      "branded-id-signature": 463,
+      "branded-id-field": 15
+    },
+    "packages/rpc": {
+      "branded-id-signature": 2
+    },
+    "packages/runtime": {
+      "branded-id-field": 165,
+      "branded-id-signature": 299
+    },
+    "packages/runtime-testing": {
+      "branded-id-signature": 3
+    },
+    "packages/spatial": {
+      "branded-id-signature": 1
+    },
+    "packages/ui": {
+      "branded-id-signature": 6
+    },
+    "packages/viewer": {
+      "branded-id-signature": 96
+    },
+    "packages/warehouse": {
+      "branded-id-signature": 1
+    },
+    "packages/workbench": {
+      "branded-id-signature": 2,
+      "branded-id-field": 3
+    },
+    "packages/workbench-panes": {
+      "branded-id-signature": 18
+    }
+  },
+  "files": {
+    "apps/api/app/api/telemetry/runtime-ingest.service.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/api-billing/src/billing-payment-contract.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/api-git-mirror/src/mirror/snapshots.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/billing/src/financial-wire.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/fs-client/src/composed-view-client.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts": {
+      "id-declaration": 1
+    },
+    "apps/libs/ui-kit/src/icons/svg-icon.tsx": {
+      "id-declaration": 2
+    },
+    "apps/runtime-e2e/src/parameter-authority-conflict.test.ts": {
+      "id-declaration": 2
+    },
+    "apps/ui-e2e/src/support/chat-attachments.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/machines/machine-send.tsx": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/onboarding/setup-copy.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/onboarding/setup-model.ts": {
+      "id-declaration": 2
+    },
+    "apps/ui/app/components/tour/tour-anchors.tsx": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/runtime/project-runtime.layout.ts": {
+      "id-declaration": 2
+    },
+    "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/workbench-records/workbench-layout.machine.ts": {
+      "id-declaration": 1
+    },
+    "libs/chat/src/model-catalog/provider.schema.ts": {
+      "id-declaration": 1
+    },
+    "libs/chat/src/schemas/agent-config.schema.ts": {
+      "id-declaration": 1
+    },
+    "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts": {
+      "id-declaration": 1
+    },
+    "libs/chat/src/schemas/tools/pose-model.tool.schema.ts": {
+      "id-declaration": 1
+    },
+    "libs/chat/src/schemas/tools/source-revision.schema.ts": {
+      "id-declaration": 2
+    },
+    "libs/fs-bridge/src/filesystem-bridge-protocol.ts": {
+      "id-declaration": 2
+    },
+    "libs/tau-examples/src/kernel-binding.test.ts": {
+      "id-declaration": 1
+    },
+    "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts": {
+      "id-declaration": 1
+    },
+    "libs/telemetry/src/ingest.ts": {
+      "id-declaration": 1
+    },
+    "libs/types/src/constants/kernel.constants.ts": {
+      "id-declaration": 1
+    },
+    "libs/types/src/desktop-agent-sign-in.ts": {
+      "id-declaration": 1
+    },
+    "libs/types/src/schemas/workspace-marker.schema.ts": {
+      "id-declaration": 1
+    },
+    "libs/types/src/types/machine-settings.types.ts": {
+      "id-declaration": 2
+    },
+    "libs/types/src/types/publication.types.ts": {
+      "id-declaration": 1
+    },
+    "packages/agent-host/src/wire/commands.schema.ts": {
+      "id-declaration": 1
+    },
+    "packages/cli/src/serve-engines.ts": {
+      "id-declaration": 1
+    },
+    "packages/core/cache/src/digest.ts": {
+      "id-declaration": 6
+    },
+    "packages/core/cache/src/testing.ts": {
+      "id-declaration": 1
+    },
+    "packages/core/cache/src/types.ts": {
+      "id-declaration": 3
+    },
+    "packages/core/project/src/project-manifest.ts": {
+      "id-declaration": 1
+    },
+    "packages/core/project/src/revision-id.ts": {
+      "id-declaration": 2
+    },
+    "packages/host/src/mcp-viewer-export.ts": {
+      "id-declaration": 1
+    },
+    "packages/host/src/rtsps-still.test.ts": {
+      "id-declaration": 2
+    },
+    "packages/jobs/src/job-artifact-store.ts": {
+      "id-declaration": 1
+    },
+    "packages/parameters/src/manifest.ts": {
+      "id-declaration": 1
+    },
+    "packages/plugins/bambu/models/x1c/plate.ts": {
+      "id-declaration": 1
+    },
+    "packages/plugins/build123d/src/build123d.kernel.test.ts": {
+      "id-declaration": 1
+    },
+    "packages/plugins/build123d/src/build123d.protocol.ts": {
+      "id-declaration": 3
+    },
+    "packages/plugins/cadmpeg/src/cadmpeg-engines.ts": {
+      "id-declaration": 1
+    },
+    "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts": {
+      "id-declaration": 1
+    },
+    "packages/plugins/smlibpy/src/smlibpy.protocol.ts": {
+      "id-declaration": 3
+    },
+    "packages/revisions/src/native-git-adapter.ts": {
+      "id-declaration": 2
+    },
+    "packages/revisions/src/native-git.types.ts": {
+      "id-declaration": 1
+    },
+    "packages/revisions/src/object-hash.ts": {
+      "id-declaration": 1
+    },
+    "packages/revisions/src/revision-log-order.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/cache/compute-engine-conformance.test.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/cache/kernel-compute-runtime.test.ts": {
+      "id-declaration": 3
+    },
+    "packages/runtime/src/cache/project-compute-store.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/client/runtime-document-client-core.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/client/runtime-document.types.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/host/node-machine-store.test.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/host/node.test.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/jobs/job-contract.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/machines/machine-channel.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/machines/machine-directory.test.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/machines/settings.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/plugins/plugin-types.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/transport/_internal/node-worker-id.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/transport/_internal/web-socket-wire.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/transport/_internal/web-worker-id.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/transport/transport-projections.ts": {
+      "id-declaration": 2
+    },
+    "packages/runtime/src/types/runtime-wire-common.schemas.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/types/runtime.types.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/worker/runtime-definition.ts": {
+      "id-declaration": 1
+    },
+    "packages/viewer/src/graphics/section-cuts.ts": {
+      "id-declaration": 1
+    },
+    "packages/workbench/src/records.schema.ts": {
+      "id-declaration": 2
+    },
+    "packages/workbench/src/records.ts": {
+      "id-declaration": 1
+    }
+  }
+}

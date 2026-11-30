@@ -128,6 +128,11 @@
     "tau-lint/no-scene-override-material": "error",
     "tau-lint/no-impl-in-index": "error",
     "tau-lint/no-test-bridge-redeclaration": "error",
+    // TypeScript policy § 14: an id that crosses a boundary is a branded kind declared once with `@taucad/ids`.
+    // The projects not yet migrated are held at "warn" by the first overrides below, with a count baseline.
+    "tau-lint/branded-id-field": "error",
+    "tau-lint/branded-id-signature": "error",
+    "tau-lint/id-declaration": "error",
     // A suite passes in any order; `shuffle: false` is never the fix. See docs/policy/testing-policy.md.
     "tau-lint/no-pinned-test-order": "error",
     "tau-lint/plugin-capability-filename": "error",
@@ -1044,6 +1049,294 @@
     "@typescript-eslint/no-unnecessary-condition": "error"
   },
   "overrides": [
+    {
+      // Debt: branded-ids (TypeScript policy § 14). The casts and hand-written kinds that predate
+      // `tau-lint/id-declaration`. A file leaves this list when the work package that owns its kind (ID1 to ID9)
+      // parses instead of casting or declares the kind with `@taucad/ids`. `branded-id-baseline.json` holds the count.
+      "files": [
+        "apps/api/app/api/telemetry/runtime-ingest.service.ts",
+        "apps/libs/api-billing/src/billing-payment-contract.ts",
+        "apps/libs/api-git-mirror/src/mirror/snapshots.ts",
+        "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
+        "apps/libs/billing/src/financial-wire.ts",
+        "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
+        "apps/libs/fs-client/src/composed-view-client.ts",
+        "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts",
+        "apps/libs/ui-kit/src/icons/svg-icon.tsx",
+        "apps/runtime-e2e/src/parameter-authority-conflict.test.ts",
+        "apps/ui-e2e/src/support/chat-attachments.ts",
+        "apps/ui/app/components/machines/machine-send.tsx",
+        "apps/ui/app/components/onboarding/setup-copy.ts",
+        "apps/ui/app/components/onboarding/setup-model.ts",
+        "apps/ui/app/components/tour/tour-anchors.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
+        "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
+        "apps/ui/app/runtime/project-runtime.layout.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.ts",
+        "libs/chat/src/model-catalog/provider.schema.ts",
+        "libs/chat/src/schemas/agent-config.schema.ts",
+        "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
+        "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
+        "libs/chat/src/schemas/tools/source-revision.schema.ts",
+        "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
+        "libs/tau-examples/src/kernel-binding.test.ts",
+        "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts",
+        "libs/telemetry/src/ingest.ts",
+        "libs/types/src/constants/kernel.constants.ts",
+        "libs/types/src/desktop-agent-sign-in.ts",
+        "libs/types/src/schemas/workspace-marker.schema.ts",
+        "libs/types/src/types/machine-settings.types.ts",
+        "libs/types/src/types/publication.types.ts",
+        "packages/agent-host/src/wire/commands.schema.ts",
+        "packages/cli/src/serve-engines.ts",
+        "packages/core/cache/src/digest.ts",
+        "packages/core/cache/src/testing.ts",
+        "packages/core/cache/src/types.ts",
+        "packages/core/project/src/project-manifest.ts",
+        "packages/core/project/src/revision-id.ts",
+        "packages/host/src/mcp-viewer-export.ts",
+        "packages/host/src/rtsps-still.test.ts",
+        "packages/jobs/src/job-artifact-store.ts",
+        "packages/parameters/src/manifest.ts",
+        "packages/plugins/bambu/models/x1c/plate.ts",
+        "packages/plugins/build123d/src/build123d.kernel.test.ts",
+        "packages/plugins/build123d/src/build123d.protocol.ts",
+        "packages/plugins/cadmpeg/src/cadmpeg-engines.ts",
+        "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts",
+        "packages/plugins/smlibpy/src/smlibpy.protocol.ts",
+        "packages/revisions/src/native-git-adapter.ts",
+        "packages/revisions/src/native-git.types.ts",
+        "packages/revisions/src/object-hash.ts",
+        "packages/revisions/src/revision-log-order.ts",
+        "packages/runtime/src/cache/compute-engine-conformance.test.ts",
+        "packages/runtime/src/cache/kernel-compute-runtime.test.ts",
+        "packages/runtime/src/cache/project-compute-store.ts",
+        "packages/runtime/src/client/runtime-document-client-core.ts",
+        "packages/runtime/src/client/runtime-document.types.ts",
+        "packages/runtime/src/host/node-machine-store.test.ts",
+        "packages/runtime/src/host/node.test.ts",
+        "packages/runtime/src/jobs/job-contract.ts",
+        "packages/runtime/src/machines/machine-channel.ts",
+        "packages/runtime/src/machines/machine-directory.test.ts",
+        "packages/runtime/src/machines/settings.ts",
+        "packages/runtime/src/plugins/plugin-types.ts",
+        "packages/runtime/src/transport/_internal/node-worker-id.ts",
+        "packages/runtime/src/transport/_internal/web-socket-wire.ts",
+        "packages/runtime/src/transport/_internal/web-worker-id.ts",
+        "packages/runtime/src/transport/transport-projections.ts",
+        "packages/runtime/src/types/runtime-wire-common.schemas.ts",
+        "packages/runtime/src/types/runtime.types.ts",
+        "packages/runtime/src/worker/runtime-definition.ts",
+        "packages/viewer/src/graphics/section-cuts.ts",
+        "packages/workbench/src/records.schema.ts",
+        "packages/workbench/src/records.ts"
+      ],
+      "rules": {
+        "tau-lint/id-declaration": "warn"
+      }
+    },
+    // Debt: branded-ids (TypeScript policy § 14). One entry per project whose ids are not yet kinds, at "warn" so the
+    // debt stays visible in editors; `scripts/src/branded-id-baseline.test.ts` holds each project's count, which may
+    // only go down. Each domain work package (W2 to W9, ID1 to ID9) deletes the entries of the projects it migrates;
+    // the last one deletes the list. A project not listed here is held at "error".
+    {
+      "files": ["apps/api/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["apps/desktop/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-chat/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-database/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-email/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-git-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-git-mirror/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-hosts/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["apps/libs/api-llm-gateway/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/api-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/api-projects/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/api-redis/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/api-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["apps/libs/billing-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/chat-surfaces/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/chat-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/desktop-services-host/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/editor-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/files-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/fs-client/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/lsp-fs/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/project-workspace/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/publish-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/revisions-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/settings-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/libs/ui-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["apps/libs/ui-kit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["apps/r2-audit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["apps/ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["libs/agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["libs/agent-tools/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["libs/api-extractor/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["libs/chat/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["libs/file-links/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["libs/fs-bridge/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    {
+      "files": ["libs/sandbox/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["libs/shell-service/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["libs/tau-examples/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["libs/telemetry/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["libs/types/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["libs/vite/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["libs/xstate-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/agent-host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/agent-plugin/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/camera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/cli/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/core/bundler/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/core/cache/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/core/dotnet-kernel/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/core/geometry/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/core/native-process/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/core/project/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/core/python-kernel/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["packages/filesystem/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    {
+      "files": ["packages/host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/jobs/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/kinematics/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/mcp/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/parameters/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/plugins/bambu/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/plugins/build123d/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/plugins/cadmpeg/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/plugins/carvera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/plugins/grbl/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/plugins/image/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/plugins/middleware/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    {
+      "files": ["packages/plugins/picogk/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/plugins/replicad/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/plugins/slicer/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/plugins/smlib/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/plugins/smlibpy/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/plugins/tscircuit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/plugins/zoo/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/revisions/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/rpc/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/runtime/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/runtime-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/spatial/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/viewer/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    { "files": ["packages/warehouse/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      "files": ["packages/workbench/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    { "files": ["packages/workbench-panes/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     {
       // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
       // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.

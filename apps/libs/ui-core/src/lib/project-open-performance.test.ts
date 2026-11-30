@@ -372,6 +372,15 @@ describe('open marks (STO-25 E0)', () => {
     expect(marks).toEqual({ composerUsable: 600, canvas: 800, modelRendered: 2100 });
   });
 
+  /* A, then B before A's model draws: A's tree stays mounted under B's loader, and A's mesh draws after B's start. */
+  it('should not take a model rendered measured from an earlier open start', () => {
+    let marks = {};
+    marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [40, 2100]), 100);
+    expect(marks).toEqual({});
+    marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [100, 2400]), 100);
+    expect(marks).toEqual({ modelRendered: 2400 });
+  });
+
   it('should report the first view and the model rendered once each, from the open start, and write first.view', async () => {
     vi.stubGlobal('location', { origin: 'https://taucad.dev' });
     vi.stubGlobal('document', {});

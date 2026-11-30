@@ -576,7 +576,8 @@ const markOfMeasure = new Map<string, keyof ProjectOpenMarks>([
 ]);
 
 /**
- * Fold one timeline entry into an open's marks: the first `ok` measure of a mark that ends at or after the open's start.
+ * Fold one timeline entry into an open's marks: the first `ok` measure of a mark that ends at or after the open's start,
+ * and for the model rendered one that also starts there.
  *
  * @param marks - The marks so far.
  * @param entry - A `measure` entry of the page's timeline.
@@ -594,6 +595,11 @@ export const foldProjectOpenMark = (
   const { detail } = entry;
   const outcome: unknown = typeof detail === 'object' && detail !== null ? Reflect.get(detail, 'outcome') : undefined;
   if (mark === undefined || marks[mark] !== undefined || outcome !== 'ok' || end < openStart) {
+    return marks;
+  }
+  /* Every mark is measured from its open's start, so a model rendered from another start is an earlier open's: its tree
+   * stays mounted under this open's loader, and its mesh can draw after this open started. */
+  if (mark === 'modelRendered' && entry.startTime !== openStart) {
     return marks;
   }
   return { ...marks, [mark]: end };

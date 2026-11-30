@@ -219,7 +219,7 @@ const releaseProjectFile = async (path: string): Promise<void> =>
  *
  * @param path - The held project-relative path.
  */
-const releaseProjectFileAndRetrySave = async (path: string): Promise<void> =>
+const releaseProjectFileAndPressSaveInSheet = async (path: string): Promise<void> =>
   target.evaluate(async (held) => {
     const release = (globalThis as typeof globalThis & { __tauE2eReleaseProjectFile?: (path: string) => Promise<void> })
       .__tauE2eReleaseProjectFile;
@@ -227,13 +227,13 @@ const releaseProjectFileAndRetrySave = async (path: string): Promise<void> =>
       throw new Error('The project-file-tree fixture did not install its release.');
     }
     await release(held);
-    const retry = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="project-sheet"] button')].find(
+    const saveButton = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="project-sheet"] button')].find(
       (button) => button.textContent.trim() === 'Retry save',
     );
-    if (!retry) {
+    if (!saveButton) {
       throw new Error('The project sheet offers no Retry save once the file is released.');
     }
-    retry.click();
+    saveButton.click();
   }, path);
 
 const openTouchPhone = async (viewport: { width: number; height: number }, route: string): Promise<void> => {
@@ -340,7 +340,7 @@ test.each([
     await target.expectVisible(retry, 30_000);
     await target.screenshot(undefined, `mobile-project-sheet-retry-save-${String(viewport.width)}.png`);
 
-    await releaseProjectFileAndRetrySave(viewRecord);
+    await releaseProjectFileAndPressSaveInSheet(viewRecord);
     await expectStatusWithout('Couldn’t confirm the save');
     await expectStatusWithout('issue');
     await target.expectCount(projectSheet().getByRole('button', { name: 'Retry save', exact: true }), 0);

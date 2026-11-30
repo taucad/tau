@@ -37,7 +37,8 @@ export const sha256DigestFormat = (input: { readonly noun: string }): z.ZodStrin
 
 /**
  * The format of an id whose shape Tau does not control: a correlation id a client chose, or an id another system
- * minted. It refuses empty, over-long and path-like values; the kind's brand keeps it apart from every other kind.
+ * minted. It refuses empty, over-long and path-like values (a `/`, or a whole `.` or `..`); the kind's brand keeps it
+ * apart from every other kind.
  *
  * @param input - The noun the failure messages name, and the most characters the id may have.
  * @returns A string schema that refuses an empty value with `too_small`, a longer one with `too_big` and other
@@ -50,4 +51,4 @@ export const opaqueIdFormat = (input: { readonly noun: string; readonly maxLengt
     .string()
     .min(1, `Expected a ${input.noun}.`)
     .max(input.maxLength, `A ${input.noun} has at most ${String(input.maxLength)} characters.`)
-    .regex(/^[\w.:-]+$/u, `A ${input.noun} holds letters, digits and . _ : - only.`);
+    .regex(/^(?!\.{1,2}$)[\w.:-]+$/u, `A ${input.noun} holds letters, digits and . _ : - only.`);

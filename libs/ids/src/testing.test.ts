@@ -8,9 +8,12 @@ describe('examplePrefixedId', () => {
     expect(examplePrefixedId(idPrefix.project, 'a')).toBe('proj_a00000000000000000000');
   });
 
-  it('should drop characters an id cannot hold and cut a long seed', () => {
-    expect(examplePrefixedId(idPrefix.chat, 'parent-chat_1')).toBe('chat_parentchat10000000000');
-    expect(examplePrefixedId(idPrefix.chat, 'x'.repeat(30))).toBe(`chat_${'x'.repeat(21)}`);
+  it('should refuse a seed an id cannot hold, so two seeds never give one id', () => {
+    expect(() => examplePrefixedId(idPrefix.chat, 'a-b')).toThrow(RangeError);
+    expect(() => examplePrefixedId(idPrefix.chat, 'x'.repeat(22))).toThrow(
+      'A fixture id seed holds at most 21 letters or digits',
+    );
+    expect(examplePrefixedId(idPrefix.chat, 'x'.repeat(21))).toBe(`chat_${'x'.repeat(21)}`);
   });
 
   it('should give the same id for the same seed and different ids for different seeds', () => {
@@ -19,7 +22,7 @@ describe('examplePrefixedId', () => {
   });
 
   it("should produce an id the kind's format accepts", () => {
-    for (const seed of ['', 'a', 'Z9', '-', 'a long seed with spaces and punctuation!']) {
+    for (const seed of ['', 'a', 'Z9', 'aLongSeedOf21Letters0']) {
       expect(
         prefixedIdFormat({ prefix: idPrefix.stream, noun: 'stream id' }).parse(
           examplePrefixedId(idPrefix.stream, seed),

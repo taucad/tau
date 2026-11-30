@@ -70,6 +70,19 @@ describe('opaqueIdFormat', () => {
   });
 
   it.each([
+    ['a lone dot', '.'],
+    ['a parent directory', '..'],
+  ])('should refuse %s, which names a directory in a path', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+    ]);
+  });
+
+  it('should accept dots inside an id', () => {
+    expect(format.parse('a.b..c')).toBe('a.b..c');
+  });
+
+  it.each([
     ['a path', '../acct'],
     ['a space', 'acct 1'],
     ['a slash', 'a/b'],

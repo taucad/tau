@@ -1932,6 +1932,12 @@ describe('picovoxel kernel', () => {
         'tier.misses': 4,
         'tier.missesSeenBefore': 0,
         'tier.opaque': 0,
+        // A fast build serves nothing: sharing runs from fast sessions to exact builds.
+        'tier.served': 0,
+        'tier.declined': 0,
+        'tier.copied': 0,
+        'tier.copiedBytes': 0,
+        'tier.refusedTainted': 0,
         'tier.entries': 4,
         'tier.residentBytes': 5_084_480,
         'tier.evictions': 0,

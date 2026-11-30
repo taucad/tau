@@ -5,9 +5,11 @@
  * edit executes only the operations no earlier build in the worker produced.
  *
  * - **Key.** Operation name, canonical arguments (IEEE-exact numbers, `-0` kept apart, typed arrays hashed, `consume`
- *   removed), operand keys, the effective per-operation options, and the session's environment: kernel version,
- *   artifact, lane and voxel size. Provenance is a function of lineage, since every value-changing option is in an
- *   ancestor's key.
+ *   removed), operand keys, the effective per-operation options, and the session's environment: kernel version and
+ *   voxel size. Lane and artifact stay out (BP-6): the lane changes bytes only through the offset family's
+ *   `fastRenorm` default, which is keyed as the effective option, and the artifact changes none (the determinism
+ *   gate in `picovoxel.sharing.test.ts`). Provenance is a function of lineage, since every value-changing option is
+ *   in an ancestor's key.
  * - **Builders by content.** `createMesh` is keyed by its arrays; a lattice's key advances with every `addBeam` and
  *   `addSphere`.
  * - **Effect table, default opaque.** {@link operationEffects} classifies every facade method. A method it does not
@@ -15,6 +17,12 @@
  * - **Residency.** One session per (artifact, lane, voxel size) stays open between builds. A hit returns the cached
  *   wrapper itself, an entry's `dispose` is a no-op while it is resident, `consume` on an entry runs the pure path, and
  *   every other facade object a build created is disposed when the build ends.
+ * - **Fast-to-exact sharing (BP-6).** An exact-lane miss whose key a fast session holds with exact provenance is
+ *   served from it: the call returns a stand-in at once, and the grid is materialized only when a call that runs
+ *   consumes it or code reads it (the kernel reads every grid `main()` returns). Materializing copies the grid as VDB
+ *   bytes when its recorded native time, with the deferred ancestors it stands for, exceeds the copy estimate
+ *   (`memUsage` ÷ {@link copyThroughput}); otherwise it recomputes the call in the exact session and counts it
+ *   as declined. VDB is the carrier only, never an identity: its bytes carry a fresh UUID.
  *
  * Builds in one worker never overlap (the runtime serializes kernel operations), so the tier holds one build at a
  * time.
@@ -148,6 +156,14 @@ const offsetFamily = new Set([
 ]);
 /** The offset family's engine flags, keyed through `effectiveOptions` instead of as written. */
 const offsetEngineFlags = new Set(['fastRenorm', 'fastSweeping']);
+
+/**
+ * The pinned copy throughput of fast-to-exact sharing: `memUsage` bytes per millisecond for one grid's VDB encode in
+ * the donor session plus its decode in the exact session, the slower end of 176–329 thousand measured on spheres and
+ * beams at voxel sizes 0.25–0.75, serial and multi donors (BP-6 evidence). A grid is copied only when the native time
+ * it stands for exceeds `memUsage / copyThroughput` milliseconds.
+ */
+export const copyThroughput = 200_000;
 
 // =============================================================================
 // Hashing (synchronous: facade calls are synchronous)
@@ -375,12 +391,17 @@ type LiveEntry = {
   readonly key: string;
   readonly voxels: Facade;
   readonly bytes: number;
+  /** Native milliseconds the entry stands for: its call's own time, or what a copy into this session replaced. */
+  readonly ms: number;
   readonly dispose: () => void;
   lastBuild: number;
 };
 
 type ResidentSession = {
   readonly pico: Pico;
+  /** The lane and the voxel size spelled as in the session key: a fast session donates to an exact one of its size. */
+  readonly lane: string;
+  readonly voxelSize: string;
   /** The session's own `dispose`, which the tier calls when it drops the session. */
   readonly release: () => void;
   /** Entries by key, least recently used first. */
@@ -392,6 +413,28 @@ type ResidentSession = {
 
 const noop = (): void => undefined;
 
+/**
+ * An exact-lane call a fast session's entry answered: its stand-in, which every caller holds, and what materializing
+ * it needs.
+ */
+type Deferred = {
+  readonly key: string;
+  /** The fast session's entry and that session. */
+  readonly donor: { readonly session: ResidentSession; readonly entry: LiveEntry };
+  /** Stand-ins among the call's receiver and operands: what a recompute would materialize first. */
+  readonly operands: readonly Deferred[];
+  /** Run the call in the exact session (the pure path), materializing any stand-in it receives. */
+  readonly recompute: () => unknown;
+  /** The object the author holds in place of the grid. */
+  readonly stand: Facade;
+  /** The exact session's grid, once materialized. */
+  real: Facade | undefined;
+  /** A mutation or a raw handle read reached it: its grid is never an entry. */
+  tainted: boolean;
+  /** Its build ended before anything materialized it. */
+  retired: boolean;
+};
+
 /** What one build did through the tier, reported on its `picovoxel.run-main` span. */
 export type OperationTierReport = {
   /** Voxel-producing calls answered from a resident entry. */
@@ -402,6 +445,19 @@ export type OperationTierReport = {
   readonly missesSeenBefore: number;
   /** Voxel-producing calls without lineage (an opaque operand or argument), always run. */
   readonly opaque: number;
+  /**
+   * Exact-lane misses a fast session held with exact provenance and that ran nowhere in this build: copied, or never
+   * needed because only other served calls read them. `served + declined` is the untainted share of the exact lane.
+   */
+  readonly served: number;
+  /** Exact-lane misses a fast session held, recomputed because a copy would cost more than the time they stand for. */
+  readonly declined: number;
+  /** Served grids copied into the exact session as VDB bytes. */
+  readonly copied: number;
+  /** VDB bytes those copies carried. */
+  readonly copiedBytes: number;
+  /** Keys a fast session held with fast provenance, run instead: always 0, since provenance follows lineage. */
+  readonly refusedTainted: number;
   /** Entries resident in the build's session after it ended. */
   readonly entries: number;
   /** Estimated bytes every resident session's entries hold (`memUsage`), the figure the cap bounds. */
@@ -423,6 +479,13 @@ type BuildState = {
   misses: number;
   missesSeenBefore: number;
   opaque: number;
+  served: number;
+  declined: number;
+  copied: number;
+  copiedBytes: number;
+  refusedTainted: number;
+  /** Stand-ins this build served, by key: a repeat of the key in the build returns the same one. */
+  readonly deferred: Map<string, Deferred>;
   /** True while the author's `main()` runs; the kernel's own calls after it are never keyed. */
   active: boolean;
   /** Tier-internal facade reads (`memUsage`) in progress. */
@@ -445,6 +508,15 @@ export type FacadeCall = {
   /** Runs the real method with the given arguments and wraps its result. */
   readonly invoke: (arguments_: unknown[]) => unknown;
 };
+
+/**
+ * A facade object's own method, before the kernel routed it: a stand-in delegates to its grid's own method, so the
+ * call is counted and routed once, as the stand-in's.
+ */
+export type UnroutedMethod = (
+  facade: Readonly<Record<string, unknown>>,
+  name: string,
+) => (...arguments_: unknown[]) => unknown;
 
 /** The tier's handle for one build, from {@link OperationTier.begin}. */
 export type OperationTierBuild = {
@@ -521,6 +593,13 @@ export type OperationTier = {
    */
   readonly sessions: () => ReadonlyArray<{ readonly key: string; readonly entries: number; readonly bytes: number }>;
   /**
+   * A resident session's entries by operation key, least recently used first: what the determinism gate digests.
+   *
+   * @param key - From {@link residentSessionKey}.
+   * @returns One row per entry; none for a session that is not resident.
+   */
+  readonly entries: (key: string) => ReadonlyArray<{ readonly key: string; readonly voxels: Voxels }>;
+  /**
    * The tier's name for a facade object: its lineage key, which every build that produces the same content in the
    * same environment repeats. A value the tier cannot name (opaque, tainted or not a facade object) has none.
    *
@@ -545,11 +624,19 @@ export const residentSessionKey = (input: {
 /**
  * Create the live operation tier.
  *
- * @param options - `capacity`: the resident bytes the tier keeps across builds.
+ * @param options - `capacity`: the resident bytes the tier keeps across builds. `unrouted`: a facade method as it was
+ *   before the kernel routed it; without one, the method the object carries.
  * @returns An empty tier: no resident session until one is adopted.
  */
-export const createOperationTier = (options: { readonly capacity: number }): OperationTier => {
+export const createOperationTier = (options: {
+  readonly capacity: number;
+  readonly unrouted?: UnroutedMethod;
+}): OperationTier => {
+  const unrouted: UnroutedMethod =
+    options.unrouted ?? ((facade, name) => (facade as Facade)[name] as (...arguments_: unknown[]) => unknown);
   const sessions = new Map<string, ResidentSession>();
+  /** Every stand-in this worker handed out, to its record. */
+  const stands = new WeakMap<WeakKey, Deferred>();
   /** Keys any build in this worker produced: the needed set is the keys no earlier build produced. */
   const seen = new Set<string>();
   /**
@@ -580,6 +667,27 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
     }
   };
 
+  /**
+   * The fast session holding `key` for an exact build at its voxel size, if any.
+   *
+   * @param own - The exact build's session.
+   * @param key - The operation key.
+   * @returns The donor session and its entry.
+   */
+  const findDonor = (
+    own: ResidentSession,
+    key: string,
+  ): { readonly session: ResidentSession; readonly entry: LiveEntry } | undefined => {
+    for (const session of sessions.values()) {
+      const entry =
+        session.lane === 'fast' && session.voxelSize === own.voxelSize ? session.entries.get(key) : undefined;
+      if (entry) {
+        return { session, entry };
+      }
+    }
+    return undefined;
+  };
+
   const begin: OperationTier['begin'] = (input) => {
     const session = sessions.get(input.key);
     if (!session) {
@@ -588,7 +696,7 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
     builds++;
     const state: BuildState = {
       session,
-      environment: `${input.version}|${input.key}`,
+      environment: `${input.version}|${session.voxelSize}`,
       fastLane: input.lane === 'fast',
       id: builds,
       created: new Set(),
@@ -597,6 +705,12 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
       misses: 0,
       missesSeenBefore: 0,
       opaque: 0,
+      served: 0,
+      declined: 0,
+      copied: 0,
+      copiedBytes: 0,
+      refusedTainted: 0,
+      deferred: new Map(),
       active: true,
       internal: 0,
       depth: 0,
@@ -605,7 +719,23 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
     lineage.set(input.pico, 'S');
 
     /**
-     * Drop a facade object's identity; a resident entry is evicted and disposed when the build ends.
+     * Run tier-internal facade work: the kernel neither counts, keys nor routes it.
+     *
+     * @param work - Facade calls the tier makes for itself: a copy, a recompute, a getter read.
+     * @returns What `work` returns.
+     */
+    const internally = <Result>(work: () => Result): Result => {
+      state.internal++;
+      try {
+        return work();
+      } finally {
+        state.internal--;
+      }
+    };
+
+    /**
+     * Drop a facade object's identity; a resident entry is evicted and disposed when the build ends. A stand-in passes
+     * the taint on to its grid, and a grid materialized for it later is never an entry.
      *
      * @param value - Any value a call received or a getter handed out.
      */
@@ -614,6 +744,12 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
         return;
       }
       lineage.delete(value);
+      const stand = stands.get(value);
+      if (stand) {
+        stand.tainted = true;
+        taint(stand.real);
+        return;
+      }
       const key = session.owned.get(value);
       const entry = key === undefined ? undefined : session.entries.get(key);
       if (entry) {
@@ -655,21 +791,208 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
           );
     };
 
-    const admit = (key: string, result: Facade): void => {
-      state.internal++;
-      let bytes: number;
-      try {
-        bytes = (result as unknown as Voxels).memUsage;
-      } finally {
-        state.internal--;
-      }
+    const admit = (key: string, result: Facade, ms: number): void => {
+      const bytes = internally(() => (result as unknown as Voxels).memUsage);
       const dispose = (result['dispose'] as () => void).bind(result);
       result['dispose'] = noop;
       result[Symbol.dispose] = noop;
-      session.entries.set(key, { key, voxels: result, bytes, dispose, lastBuild: state.id });
+      session.entries.set(key, { key, voxels: result, bytes, ms, dispose, lastBuild: state.id });
       session.owned.set(result, key);
       session.bytes += bytes;
       state.created.delete(result);
+    };
+
+    /**
+     * The native milliseconds a stand-in replaces: its own call's and those of every deferred ancestor a recompute
+     * would also have to run, each counted once.
+     *
+     * @param deferred - The stand-in's record.
+     * @returns Milliseconds.
+     */
+    const standsFor = (deferred: Deferred): number => {
+      const counted = new Set<Deferred>();
+      const visit = (node: Deferred): number => {
+        if (counted.has(node) || node.real !== undefined) {
+          return 0;
+        }
+        counted.add(node);
+        return node.operands.reduce((total, operand) => total + visit(operand), node.donor.entry.ms);
+      };
+      return visit(deferred);
+    };
+
+    /**
+     * Copy a fast session's entry into this session as VDB bytes. The donor holds exact provenance, so `toBytes`
+     * needs no `acceptLane`.
+     *
+     * @param deferred - The stand-in's record.
+     * @returns The exact session's grid.
+     */
+    const copy = (deferred: Deferred): Facade => {
+      const file = (deferred.donor.session.pico as unknown as { createVdb: () => Facade }).createVdb();
+      let bytes: Uint8Array<ArrayBuffer>;
+      try {
+        (file['add'] as (voxels: Facade) => number)(deferred.donor.entry.voxels);
+        bytes = (file['toBytes'] as () => Uint8Array<ArrayBuffer>)();
+      } finally {
+        (file['dispose'] as () => void)();
+      }
+      state.copied++;
+      state.copiedBytes += bytes.byteLength;
+      return (input.pico as unknown as { voxelsFromVdb: (data: Uint8Array<ArrayBuffer>) => Facade }).voxelsFromVdb(
+        bytes,
+      );
+    };
+
+    /**
+     * The exact session's grid for a stand-in: copied when the time it stands for exceeds the copy estimate,
+     * recomputed (declined) otherwise. An untainted grid becomes an entry under the stand-in's key.
+     *
+     * @param deferred - The stand-in's record.
+     * @returns The grid.
+     */
+    const materialize = (deferred: Deferred): Facade => {
+      if (deferred.real !== undefined) {
+        return deferred.real;
+      }
+      if (deferred.retired) {
+        throw new Error(
+          'PicoVoxel: a grid the operation tier served was used after its build ended. Keep no grid across builds.',
+        );
+      }
+      const cost = standsFor(deferred);
+      const started = performance.now();
+      const real = internally((): Facade => {
+        if (cost > deferred.donor.entry.bytes / copyThroughput) {
+          return copy(deferred);
+        }
+        state.served--;
+        state.declined++;
+        return deferred.recompute() as Facade;
+      });
+      deferred.real = real;
+      if (deferred.tainted) {
+        track(real);
+      } else {
+        lineage.set(real, deferred.key);
+        admit(deferred.key, real, Math.max(cost, performance.now() - started));
+      }
+      return real;
+    };
+
+    /**
+     * Replace every stand-in among a call's arguments, in arrays and plain records too, by its grid. Values holding
+     * none are returned as they are.
+     *
+     * @param value - An argument.
+     * @param depth - Nesting depth of `value`.
+     * @returns The argument a real call receives.
+     */
+    const substitute = (value: unknown, depth = 0): unknown => {
+      const stand = isFacade(value) ? stands.get(value) : undefined;
+      if (stand) {
+        return materialize(stand);
+      }
+      if (depth > maxDepth || typeof value !== 'object' || value === null || isFacade(value)) {
+        return value;
+      }
+      if (Array.isArray(value)) {
+        const items = value.map((item: unknown) => substitute(item, depth + 1));
+        return items.some((item, index) => item !== value[index]) ? items : value;
+      }
+      if (!isPlainRecord(value)) {
+        return value;
+      }
+      const entries = Object.entries(value).map(([name, item]) => [name, substitute(item, depth + 1)] as const);
+      return entries.some(([name, item]) => item !== value[name]) ? Object.fromEntries(entries) : value;
+    };
+
+    /**
+     * A stand-in shaped like the donor's grid: each method delegates to the materialized grid's own method, each
+     * getter reads the materialized grid, `lane` answers `exact` without materializing, and `dispose` is a no-op.
+     *
+     * @param deferred - The record, which the stand-in completes.
+     * @param template - The donor's grid, whose members the stand-in mirrors.
+     * @returns An object with the grid's members that the author holds in its place.
+     */
+    const standIn = (deferred: Omit<Deferred, 'stand'>, template: Facade): Facade => {
+      const stand: Facade = {};
+      for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(template))) {
+        if (name === 'lane') {
+          Object.defineProperty(stand, name, { configurable: true, enumerable: true, get: () => 'exact' });
+        } else if (descriptor.get) {
+          Object.defineProperty(stand, name, {
+            configurable: true,
+            enumerable: true,
+            get: () => {
+              const real = materialize(deferred as Deferred);
+              return internally(() => real[name]);
+            },
+          });
+        } else if (name !== 'dispose' && typeof descriptor.value === 'function') {
+          stand[name] = (...arguments_: unknown[]): unknown => {
+            const real = materialize(deferred as Deferred);
+            return unrouted(real, name).apply(real, arguments_);
+          };
+        }
+      }
+      stand['dispose'] = noop;
+      stand[Symbol.dispose] = noop;
+      return stand;
+    };
+
+    /**
+     * Serve an exact-lane miss from a fast session's entry with exact provenance: a stand-in now, the grid when
+     * something needs it.
+     *
+     * @param call - The call, its key, the pure arguments, the call's runner and whether the author consumed the
+     *   receiver.
+     * @returns The stand-in, or `undefined` when no fast session holds the key with exact provenance.
+     */
+    const serve = (call: {
+      readonly key: string;
+      readonly receiver: Facade;
+      readonly pure: unknown[];
+      readonly consumed: boolean;
+      readonly invoke: (arguments_: unknown[]) => unknown;
+    }): Facade | undefined => {
+      const repeated = state.deferred.get(call.key);
+      if (repeated && !repeated.tainted) {
+        state.hits++;
+        return repeated.stand;
+      }
+      const donor = findDonor(session, call.key);
+      if (!donor) {
+        return undefined;
+      }
+      if (internally(() => (donor.entry.voxels as unknown as Voxels).lane) !== 'exact') {
+        state.refusedTainted++;
+        return undefined;
+      }
+      donor.entry.lastBuild = state.id;
+      const operands = [call.receiver, ...call.pure]
+        .map((value) => (isFacade(value) ? stands.get(value) : undefined))
+        .filter((value) => value !== undefined);
+      const record: Omit<Deferred, 'stand'> = {
+        key: call.key,
+        donor,
+        operands,
+        recompute: () => call.invoke(call.pure),
+        real: undefined,
+        tainted: false,
+        retired: false,
+      };
+      const deferred: Deferred = Object.assign(record, { stand: standIn(record, donor.entry.voxels) });
+      stands.set(deferred.stand, deferred);
+      lineage.set(deferred.stand, call.key);
+      state.deferred.set(call.key, deferred);
+      state.served++;
+      seen.add(call.key);
+      if (call.consumed && !session.owned.has(call.receiver) && !stands.has(call.receiver)) {
+        // A recompute may still read the consumed receiver: release it with the build instead.
+        state.created.add(call.receiver);
+      }
+      return deferred.stand;
     };
 
     const entryCall = ({ operation, receiver, arguments: arguments_, invoke }: FacadeCall): unknown => {
@@ -687,14 +1010,21 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
         session.entries.delete(key);
         session.entries.set(key, entry);
         state.hits++;
-        if (consumed && !session.owned.has(receiver)) {
+        if (consumed && !session.owned.has(receiver) && !stands.has(receiver)) {
           // The author consumed a receiver that is not an entry: release it as authored.
           (receiver['dispose'] as () => void)();
         }
         return entry.voxels;
       }
+      const served = state.fastLane ? undefined : serve({ key, receiver, pure, consumed, invoke });
+      if (served) {
+        return served;
+      }
       // A shared receiver is never consumed: the pure path writes equal bytes.
-      const result = invoke(session.owned.has(receiver) ? pure : arguments_);
+      const shared = session.owned.has(receiver) || stands.has(receiver);
+      const started = performance.now();
+      const result = invoke(shared ? pure : arguments_);
+      const ms = performance.now() - started;
       state.misses++;
       if (seen.has(key)) {
         state.missesSeenBefore++;
@@ -703,7 +1033,7 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
       }
       if (isFacade(result) && !session.owned.has(result)) {
         lineage.set(result, key);
-        admit(key, result);
+        admit(key, result, ms);
       }
       return result;
     };
@@ -712,10 +1042,12 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
       if (state.depth > 0) {
         return outer(arguments_);
       }
+      // Every call that runs receives grids, never stand-ins; a call the tier answers materializes nothing.
       const invoke = (values: unknown[]): unknown => {
+        const real = values.map((value) => substitute(value));
         state.depth++;
         try {
-          return outer(values);
+          return outer(real);
         } finally {
           state.depth--;
         }
@@ -796,6 +1128,13 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
 
     const end = (): OperationTierReport => {
       state.active = false;
+      for (const deferred of state.deferred.values()) {
+        // A stand-in nothing materialized has no grid in this session to outlive the build.
+        if (deferred.real === undefined) {
+          deferred.retired = true;
+          lineage.delete(deferred.stand);
+        }
+      }
       for (const value of state.created) {
         (value['dispose'] as () => void)();
       }
@@ -822,6 +1161,11 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
         misses: state.misses,
         missesSeenBefore: state.missesSeenBefore,
         opaque: state.opaque,
+        served: state.served,
+        declined: state.declined,
+        copied: state.copied,
+        copiedBytes: state.copiedBytes,
+        refusedTainted: state.refusedTainted,
         entries: session.entries.size,
         residentBytes: total,
         evictions: evictions - startedEvictions,
@@ -843,7 +1187,8 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
       const release = (facade['dispose'] as () => void).bind(pico);
       facade['dispose'] = noop;
       facade[Symbol.dispose] = noop;
-      sessions.set(key, { pico, release, entries: new Map(), owned: new WeakMap(), bytes: 0 });
+      const [, lane = '', voxelSize = ''] = key.split('|');
+      sessions.set(key, { pico, lane, voxelSize, release, entries: new Map(), owned: new WeakMap(), bytes: 0 });
     },
     drop: (artifact) => {
       let clean = true;
@@ -862,6 +1207,11 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
     begin,
     sessions: () =>
       [...sessions].map(([key, session]) => ({ key, entries: session.entries.size, bytes: session.bytes })),
+    entries: (key) =>
+      [...(sessions.get(key)?.entries.values() ?? [])].map((entry) => ({
+        key: entry.key,
+        voxels: entry.voxels as unknown as Voxels,
+      })),
     // A primitive is never a WeakMap key, so it has no name either.
     identity: (value) => lineage.get(value as WeakKey),
   };

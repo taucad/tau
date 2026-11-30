@@ -1,341 +1,1124 @@
 {
-  "projects": {
-    "apps/api": {
-      "branded-id-signature": 231,
-      "branded-id-field": 32
-    },
-    "apps/desktop": {
-      "branded-id-signature": 19,
-      "branded-id-field": 3
-    },
-    "apps/libs/agent-host-ui": {
-      "branded-id-signature": 1
-    },
-    "apps/libs/api-agent-observability": {
-      "branded-id-signature": 38,
-      "branded-id-field": 2
-    },
-    "apps/libs/api-auth": {
-      "branded-id-signature": 7
-    },
-    "apps/libs/api-billing": {
-      "branded-id-signature": 410,
-      "branded-id-field": 56
-    },
-    "apps/libs/api-chat": {
-      "branded-id-signature": 10
-    },
-    "apps/libs/api-database": {
-      "branded-id-signature": 12,
-      "branded-id-field": 34
-    },
-    "apps/libs/api-email": {
-      "branded-id-signature": 3
-    },
-    "apps/libs/api-git-core": {
-      "branded-id-signature": 72,
-      "branded-id-field": 1
-    },
-    "apps/libs/api-git-mirror": {
-      "branded-id-signature": 89
-    },
-    "apps/libs/api-hosts": {
-      "branded-id-signature": 66,
-      "branded-id-field": 19
-    },
-    "apps/libs/api-llm-gateway": {
-      "branded-id-signature": 28,
-      "branded-id-field": 6
-    },
-    "apps/libs/api-object-storage": {
-      "branded-id-signature": 16
-    },
-    "apps/libs/api-observability": {
-      "branded-id-signature": 1
-    },
-    "apps/libs/api-projects": {
-      "branded-id-signature": 134,
-      "branded-id-field": 16
-    },
-    "apps/libs/api-redis": {
-      "branded-id-signature": 2
-    },
-    "apps/libs/api-testing": {
-      "branded-id-signature": 6
-    },
-    "apps/libs/billing": {
-      "branded-id-field": 23,
-      "branded-id-signature": 3
-    },
-    "apps/libs/billing-ui": {
-      "branded-id-signature": 34,
-      "branded-id-field": 1
-    },
-    "apps/libs/chat-surfaces": {
-      "branded-id-signature": 5
-    },
-    "apps/libs/chat-ui": {
-      "branded-id-signature": 94,
-      "branded-id-field": 24
-    },
-    "apps/libs/desktop-services-host": {
-      "branded-id-signature": 25
-    },
-    "apps/libs/editor-ui": {
-      "branded-id-signature": 27
-    },
-    "apps/libs/files-ui": {
-      "branded-id-signature": 73,
-      "branded-id-field": 2
-    },
-    "apps/libs/fs-client": {
-      "branded-id-signature": 3
-    },
-    "apps/libs/lsp-fs": {
-      "branded-id-field": 1
-    },
-    "apps/libs/project-library": {
-      "branded-id-signature": 249
-    },
-    "apps/libs/project-workspace": {
-      "branded-id-signature": 8
-    },
-    "apps/libs/publish-ui": {
-      "branded-id-signature": 14
-    },
-    "apps/libs/revisions-ui": {
-      "branded-id-signature": 110
-    },
-    "apps/libs/settings-ui": {
-      "branded-id-signature": 1
-    },
-    "apps/libs/share": {
-      "branded-id-signature": 6
-    },
-    "apps/libs/ui-core": {
-      "branded-id-signature": 49,
-      "branded-id-field": 16
-    },
-    "apps/libs/ui-kit": {
-      "branded-id-signature": 3
-    },
-    "apps/r2-audit": {
-      "branded-id-signature": 6
-    },
-    "apps/ui": {
-      "branded-id-signature": 1121,
-      "branded-id-field": 66
-    },
-    "libs/agent-observability": {
-      "branded-id-signature": 14,
-      "branded-id-field": 3
-    },
-    "libs/agent-tools": {
-      "branded-id-signature": 22,
-      "branded-id-field": 4
-    },
-    "libs/api-extractor": {
-      "branded-id-signature": 6
-    },
-    "libs/chat": {
-      "branded-id-signature": 42,
-      "branded-id-field": 91
-    },
-    "libs/file-links": {
-      "branded-id-signature": 5
-    },
-    "libs/fs-bridge": {
-      "branded-id-field": 11
-    },
-    "libs/sandbox": {
-      "branded-id-signature": 14,
-      "branded-id-field": 4
-    },
-    "libs/shell-service": {
-      "branded-id-signature": 8
-    },
-    "libs/tau-examples": {
-      "branded-id-signature": 16
-    },
-    "libs/telemetry": {
-      "branded-id-signature": 4,
-      "branded-id-field": 3
-    },
-    "libs/types": {
-      "branded-id-signature": 41,
-      "branded-id-field": 14
-    },
-    "libs/vite": {
-      "branded-id-signature": 2
-    },
-    "libs/xstate-testing": {
-      "branded-id-signature": 8
-    },
-    "packages/agent-host": {
-      "branded-id-signature": 316,
-      "branded-id-field": 92
-    },
-    "packages/agent-plugin": {
-      "branded-id-signature": 6
-    },
-    "packages/camera": {
-      "branded-id-signature": 3
-    },
-    "packages/cli": {
-      "branded-id-signature": 9,
-      "branded-id-field": 1
-    },
-    "packages/core/bundler": {
-      "branded-id-signature": 3
-    },
-    "packages/core/cache": {
-      "branded-id-signature": 4
-    },
-    "packages/core/dotnet-kernel": {
-      "branded-id-signature": 1
-    },
-    "packages/core/geometry": {
-      "branded-id-signature": 8
-    },
-    "packages/core/native-process": {
-      "branded-id-signature": 7
-    },
-    "packages/core/project": {
-      "branded-id-signature": 8
-    },
-    "packages/core/python-kernel": {
-      "branded-id-signature": 4,
-      "branded-id-field": 1
-    },
-    "packages/filesystem": {
-      "branded-id-signature": 76,
-      "branded-id-field": 3
-    },
-    "packages/host": {
-      "branded-id-signature": 125,
-      "branded-id-field": 61
-    },
-    "packages/jobs": {
-      "branded-id-signature": 19
-    },
-    "packages/kinematics": {
-      "branded-id-signature": 5
-    },
-    "packages/mcp": {
-      "branded-id-signature": 18,
-      "branded-id-field": 9
-    },
-    "packages/parameters": {
-      "branded-id-signature": 14
-    },
-    "packages/plugins/bambu": {
-      "branded-id-signature": 7
-    },
-    "packages/plugins/build123d": {
-      "branded-id-signature": 1,
-      "branded-id-field": 3
-    },
-    "packages/plugins/cadmpeg": {
-      "branded-id-signature": 1
-    },
-    "packages/plugins/carvera": {
-      "branded-id-signature": 1
-    },
-    "packages/plugins/grbl": {
-      "branded-id-signature": 15
-    },
-    "packages/plugins/image": {
-      "branded-id-signature": 1,
-      "branded-id-field": 1
-    },
-    "packages/plugins/middleware": {
-      "branded-id-field": 1
-    },
-    "packages/plugins/picogk": {
-      "branded-id-field": 5,
-      "branded-id-signature": 1
-    },
-    "packages/plugins/replicad": {
-      "branded-id-signature": 1
-    },
-    "packages/plugins/slicer": {
-      "branded-id-signature": 6,
-      "branded-id-field": 1
-    },
-    "packages/plugins/smlib": {
-      "branded-id-signature": 1
-    },
-    "packages/plugins/smlibpy": {
-      "branded-id-signature": 1,
-      "branded-id-field": 5
-    },
-    "packages/plugins/tscircuit": {
-      "branded-id-signature": 1
-    },
-    "packages/plugins/zoo": {
-      "branded-id-signature": 84
-    },
-    "packages/revisions": {
-      "branded-id-signature": 463,
-      "branded-id-field": 15
-    },
-    "packages/rpc": {
-      "branded-id-signature": 2
-    },
-    "packages/runtime": {
-      "branded-id-field": 165,
-      "branded-id-signature": 299
-    },
-    "packages/runtime-testing": {
-      "branded-id-signature": 3
-    },
-    "packages/spatial": {
-      "branded-id-signature": 1
-    },
-    "packages/ui": {
-      "branded-id-signature": 6
-    },
-    "packages/viewer": {
-      "branded-id-signature": 96
-    },
-    "packages/warehouse": {
-      "branded-id-signature": 1
-    },
-    "packages/workbench": {
-      "branded-id-signature": 2,
-      "branded-id-field": 3
-    },
-    "packages/workbench-panes": {
-      "branded-id-signature": 18
-    }
+  "owners": {
+    "apps/api": "ID9",
+    "apps/desktop": "ID9",
+    "apps/libs/agent-host-ui": "ID2",
+    "apps/libs/api-agent-observability": "ID2",
+    "apps/libs/api-auth": "ID7",
+    "apps/libs/api-billing": "ID7",
+    "apps/libs/api-chat": "ID2",
+    "apps/libs/api-database": "ID7",
+    "apps/libs/api-email": "ID7",
+    "apps/libs/api-git-core": "ID3",
+    "apps/libs/api-git-mirror": "ID3",
+    "apps/libs/api-hosts": "ID1",
+    "apps/libs/api-llm-gateway": "ID2",
+    "apps/libs/api-object-storage": "ID1",
+    "apps/libs/api-observability": "ID9",
+    "apps/libs/api-projects": "ID1",
+    "apps/libs/api-redis": "ID9",
+    "apps/libs/api-testing": "ID9",
+    "apps/libs/billing": "ID7",
+    "apps/libs/billing-ui": "ID7",
+    "apps/libs/chat-surfaces": "ID2",
+    "apps/libs/chat-ui": "ID2",
+    "apps/libs/desktop-services-host": "ID9",
+    "apps/libs/editor-ui": "ID5",
+    "apps/libs/files-ui": "ID5",
+    "apps/libs/fs-client": "ID5",
+    "apps/libs/lsp-fs": "ID5",
+    "apps/libs/preferences": "ID9",
+    "apps/libs/project-library": "ID1",
+    "apps/libs/project-workspace": "ID1",
+    "apps/libs/publish-ui": "ID1",
+    "apps/libs/revisions-ui": "ID3",
+    "apps/libs/settings-ui": "ID9",
+    "apps/libs/share": "ID1",
+    "apps/libs/ui-core": "ID9",
+    "apps/libs/ui-kit": "ID9",
+    "apps/r2-audit": "ID9",
+    "apps/runtime-e2e": "ID8",
+    "apps/ui": "ID9",
+    "apps/ui-e2e": "ID9",
+    "libs/agent-observability": "ID2",
+    "libs/agent-tools": "ID2",
+    "libs/api-extractor": "ID9",
+    "libs/chat": "ID2",
+    "libs/file-links": "ID9",
+    "libs/fs-bridge": "ID5",
+    "libs/sandbox": "ID9",
+    "libs/shell-service": "ID9",
+    "libs/tau-examples": "ID9",
+    "libs/telemetry": "ID9",
+    "libs/types": "ID9",
+    "libs/vite": "ID9",
+    "libs/xstate-testing": "ID9",
+    "packages/agent-host": "ID2",
+    "packages/agent-plugin": "ID2",
+    "packages/camera": "ID9",
+    "packages/cli": "ID9",
+    "packages/core/bundler": "ID9",
+    "packages/core/cache": "ID4",
+    "packages/core/dotnet-kernel": "ID9",
+    "packages/core/geometry": "ID9",
+    "packages/core/native-process": "ID9",
+    "packages/core/project": "ID1",
+    "packages/core/python-kernel": "ID9",
+    "packages/filesystem": "ID5",
+    "packages/host": "ID9",
+    "packages/jobs": "ID6",
+    "packages/kinematics": "ID9",
+    "packages/mcp": "ID2",
+    "packages/parameters": "ID9",
+    "packages/plugins/bambu": "ID9",
+    "packages/plugins/build123d": "ID9",
+    "packages/plugins/cadmpeg": "ID9",
+    "packages/plugins/carvera": "ID9",
+    "packages/plugins/grbl": "ID9",
+    "packages/plugins/image": "ID9",
+    "packages/plugins/middleware": "ID9",
+    "packages/plugins/picogk": "ID9",
+    "packages/plugins/replicad": "ID9",
+    "packages/plugins/slicer": "ID9",
+    "packages/plugins/smlib": "ID9",
+    "packages/plugins/smlibpy": "ID9",
+    "packages/plugins/tscircuit": "ID9",
+    "packages/plugins/zoo": "ID9",
+    "packages/revisions": "ID3",
+    "packages/rpc": "ID9",
+    "packages/runtime": "ID8",
+    "packages/runtime-testing": "ID8",
+    "packages/spatial": "ID9",
+    "packages/ui": "ID9",
+    "packages/viewer": "ID9",
+    "packages/warehouse": "ID9",
+    "packages/workbench": "ID5",
+    "packages/workbench-panes": "ID5"
   },
   "files": {
-    "apps/api/app/api/telemetry/runtime-ingest.service.ts": {
+    "apps/api/app/api/account/account.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/account/account.service.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/api/app/api/durable-events/durable-events.controller.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/durable-events/durable-events.service.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/api/app/api/durable-events/durable-events.types.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 4
+    },
+    "apps/api/app/api/git/catalogue.controller.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/git/forwarding/derive-scheduler.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/api/app/api/git/git-proxy.controller.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 6
+    },
+    "apps/api/app/api/git/git.controller.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/api/app/api/git/git.service.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/api/app/api/git/lfs-reachability-marks.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/api/app/api/git/lfs-reachability.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/git/lfs-retirement.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/api/app/api/git/pushes.controller.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/git/pushes.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/git/revision-salt.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/git/usage.controller.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/github/github-gist.controller.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 3
+    },
+    "apps/api/app/api/github/github-gist.service.ts": {
+      "branded-id-field": 3,
+      "branded-id-signature": 5
+    },
+    "apps/api/app/api/github/github.controller.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 27
+    },
+    "apps/api/app/api/github/github.service.ts": {
+      "branded-id-field": 11,
+      "branded-id-signature": 38
+    },
+    "apps/api/app/api/jobs/job-artifacts.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/api/app/api/jobs/jobs.controller.ts": {
+      "branded-id-signature": 20
+    },
+    "apps/api/app/api/jobs/jobs.dto.ts": {
+      "branded-id-field": 11
+    },
+    "apps/api/app/api/jobs/jobs.service.ts": {
+      "branded-id-signature": 39
+    },
+    "apps/api/app/api/kernels/kernels.gateway.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/kernels/kernels.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/kernels/zoo-token.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/kernels/zoo-tokens.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/privacy/privacy.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/repositories/repositories.service.ts": {
       "id-declaration": 1
+    },
+    "apps/api/app/api/telemetry/runtime-ingest.service.ts": {
+      "branded-id-signature": 3,
+      "id-declaration": 1
+    },
+    "apps/api/app/api/telemetry/telemetry.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/test-api/test-api.dto.ts": {
+      "branded-id-field": 2
+    },
+    "apps/api/app/api/voice/openai-transcription.provider.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/api/voice/voice.controller.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/api/app/api/voice/voice.types.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/api/app/filters/http-exception.filter.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/main/agent-sign-in.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/main/auth-service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/main/bambu-studio-service.ts": {
+      "branded-id-field": 1
+    },
+    "apps/desktop/src/main/boot-health.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/desktop/src/main/external-agent-discovery.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/main/services-broker.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/desktop/src/main/shutdown.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/desktop/src/main/terminal-relay.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/main/update-identity.ts": {
+      "branded-id-field": 2
+    },
+    "apps/desktop/src/preload/permission-bridge.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/desktop/src/shared/desktop-bootstrap.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/agent-host-ui/src/workers/agent-host-evidence.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability/src/evidence-delivery.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-agent-observability/src/evidence-erasure.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-agent-observability/src/evidence-ingress.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability/src/evidence-ingress.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability/src/langfuse-client.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability/src/langfuse-observation.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/api-agent-observability/src/langfuse-scorecard.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-agent-observability/src/telemetry-purposes/purpose-authority.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-agent-observability/src/telemetry-purposes/telemetry-purpose.schema.ts": {
+      "branded-id-field": 2
+    },
+    "apps/libs/api-agent-observability/src/telemetry-purposes/telemetry-purpose.service.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/api-agent-observability/src/telemetry-purposes/tier-assurance.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-auth/src/auth-extensions.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-auth/src/auth.guard.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-auth/src/auth.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-auth/src/desktop-sign-ins.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billable-model-evidence.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billable-model-invocation.types.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/libs/api-billing/src/billable-model-qualification.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-billing/src/billing-account-closure-stripe.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-account-closure.service.ts": {
+      "branded-id-signature": 19
+    },
+    "apps/libs/api-billing/src/billing-attempt.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-case-list.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-cash-reconciliation.service.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/libs/api-billing/src/billing-cash-stripe.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/api-billing/src/billing-cash.service.ts": {
+      "branded-id-signature": 28
+    },
+    "apps/libs/api-billing/src/billing-collection.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-billing/src/billing-estimates.service.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-billing/src/billing-journal-reconciliation.service.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-billing/src/billing-lifecycle.command.ts": {
+      "branded-id-field": 13,
+      "branded-id-signature": 3
     },
     "apps/libs/api-billing/src/billing-payment-contract.ts": {
+      "branded-id-field": 4,
       "id-declaration": 1
     },
-    "apps/libs/api-git-mirror/src/mirror/snapshots.ts": {
-      "id-declaration": 1
+    "apps/libs/api-billing/src/billing-payments.recovery.ts": {
+      "branded-id-signature": 23
+    },
+    "apps/libs/api-billing/src/billing-payments.service.ts": {
+      "branded-id-signature": 75
+    },
+    "apps/libs/api-billing/src/billing-policy.service.ts": {
+      "branded-id-field": 10,
+      "branded-id-signature": 7
+    },
+    "apps/libs/api-billing/src/billing-policy.sync.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-billing/src/billing-policy.ts": {
+      "branded-id-field": 12,
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-purchase-reconciliation.service.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-billing/src/billing-recovery-notice.transport.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-stripe-source-operations.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-billing/src/billing-stripe.ts": {
+      "branded-id-field": 3,
+      "branded-id-signature": 32
+    },
+    "apps/libs/api-billing/src/billing-supplier-reconciliation.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing-tax.service.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 20
+    },
+    "apps/libs/api-billing/src/billing-usage.service.ts": {
+      "branded-id-signature": 16
+    },
+    "apps/libs/api-billing/src/billing.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-billing/src/billing.dto.ts": {
+      "branded-id-field": 3
+    },
+    "apps/libs/api-billing/src/billing.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-billing/src/credit-ledger.service.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 20
+    },
+    "apps/libs/api-billing/src/credit-ledger.types.ts": {
+      "branded-id-signature": 30
+    },
+    "apps/libs/api-billing/src/resolve-default-card.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-billing/src/turn-step-telemetry.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-chat/src/chat.controller.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-chat/src/chat.service.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-chat/src/utils/chat-abort.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-chat/src/utils/compaction-errors.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-chat/src/utils/error-normalizer.ts": {
+      "branded-id-field": 1
+    },
+    "apps/libs/api-database/src/owner-lock.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-database/src/project-lifecycle.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-database/src/schema/billing-payment.types.ts": {
+      "branded-id-field": 34
+    },
+    "apps/libs/api-database/src/schema/billing.schema.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-database/src/schema/billing.types.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-email/src/email-link-builder.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-email/src/resend-webhook.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-core/src/admission/admitted-lease.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-git-core/src/admission/lease-admission.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-core/src/admission/owner-in-flight.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-git-core/src/forwarding/contract/grant.ts": {
+      "branded-id-field": 1
+    },
+    "apps/libs/api-git-core/src/git.constants.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-git-core/src/hot-projects.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-core/src/lease-host.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-core/src/lfs-keys.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-git-core/src/project-deletion.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-git-core/src/project-preview-key.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-core/src/project-preview-store.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-core/src/routing/in-flight.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/libs/api-git-core/src/routing/route-cache.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-git-core/src/routing/route-guard.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/api-git-core/src/routing/route-table.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/api-git-core/src/routing/route.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-git-core/src/store/locator.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-core/src/store/pack-cache.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-git-core/src/store/port.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-mirror/src/maintenance/lfs-integrity.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-mirror/src/maintenance/lfs-relocation-run.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-git-mirror/src/maintenance/lfs-relocation.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-mirror/src/maintenance/lfs-reservation-scope.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-git-mirror/src/maintenance/project-purge.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/api-git-mirror/src/maintenance/purge.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/api-git-mirror/src/maintenance/restore-copy.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-git-mirror/src/mirror/destination.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/libs/api-git-mirror/src/mirror/drill.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-git-mirror/src/mirror/keys.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-git-mirror/src/mirror/mirror.fixture.ts": {
+      "branded-id-signature": 19
+    },
+    "apps/libs/api-git-mirror/src/mirror/transfer.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-git-mirror/src/mirror/watermark.ts": {
+      "branded-id-signature": 25
+    },
+    "apps/libs/api-hosts/src/cloud-host-evidence.guard.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-hosts/src/cloud-host.provisioner.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-hosts/src/host-frame-relay.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-hosts/src/host-git-credential.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-hosts/src/hosts.controller.ts": {
+      "branded-id-signature": 12
+    },
+    "apps/libs/api-hosts/src/hosts.dto.ts": {
+      "branded-id-field": 11
+    },
+    "apps/libs/api-hosts/src/hosts.gateway.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-hosts/src/hosts.service.ts": {
+      "branded-id-field": 8,
+      "branded-id-signature": 26
+    },
+    "apps/libs/api-llm-gateway/src/billable-model-request.ts": {
+      "branded-id-field": 6
+    },
+    "apps/libs/api-llm-gateway/src/direct-model-invocation.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-llm-gateway/src/llm-gateway.controller.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-llm-gateway/src/llm-gateway.error.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-llm-gateway/src/llm-gateway.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-llm-gateway/src/model-invocation.types.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-llm-gateway/src/models/model.service.ts": {
+      "branded-id-signature": 9
     },
     "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts": {
-      "id-declaration": 1
+      "branded-id-signature": 6,
+      "id-declaration": 2
+    },
+    "apps/libs/api-object-storage/src/object-storage.service.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/libs/api-object-storage/src/storage-accounting/accounting-tasks.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-object-storage/src/storage-accounting/owner-plans.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-object-storage/src/storage-accounting/r2-analytics.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-object-storage/src/storage-accounting/usage.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-observability/src/sentry.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-projects/src/collaboration/collaboration.controller.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/libs/api-projects/src/collaboration/project-access.service.ts": {
+      "branded-id-signature": 14
+    },
+    "apps/libs/api-projects/src/collaboration/project-invite-email.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-projects/src/entitlements/commercial-entitlements.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-projects/src/projects/project-deletion.controller.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-projects/src/projects/project-preview.controller.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-projects/src/projects/project-preview.service.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-projects/src/projects/projects.controller.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/api-projects/src/publications/project-share.controller.ts": {
+      "branded-id-signature": 13
+    },
+    "apps/libs/api-projects/src/publications/publication-deletion.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-projects/src/publications/publication-materializer.ts": {
+      "branded-id-signature": 15
+    },
+    "apps/libs/api-projects/src/publications/publications.controller.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/api-projects/src/publications/publications.dto.ts": {
+      "branded-id-field": 16
+    },
+    "apps/libs/api-projects/src/publications/publications.service.ts": {
+      "branded-id-signature": 37
+    },
+    "apps/libs/api-projects/src/publications/repository-leases.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/api-projects/src/publications/viewer-identity.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-projects/src/publications/viewer-identity.types.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/api-redis/src/publication-rate-limiter.service.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/api-testing/src/project-deletion.fixture.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/billing-ui/src/components/usage/usage-table.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/billing-ui/src/components/usage/use-chat-name.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/billing-ui/src/components/usage/use-usage-filters.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/billing-ui/src/db/billing-snapshot-database.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/billing-ui/src/db/billing-snapshot-store.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/billing-ui/src/hooks/use-auto-reload-enabled.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/billing-ui/src/lib/billing-lifecycle-client.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/billing-ui/src/lib/billing-payment-client.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/libs/billing-ui/src/lib/pending-payment-actions-purge.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/billing-ui/src/lib/pending-payment-actions.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/billing-ui/src/providers/financial-session-provider.tsx": {
+      "branded-id-field": 1,
+      "branded-id-signature": 2
     },
     "apps/libs/billing/src/financial-wire.ts": {
+      "branded-id-field": 17,
       "id-declaration": 1
+    },
+    "apps/libs/billing/src/hooks/billing-session.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/billing/src/hooks/use-credits.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/billing/src/hooks/use-usage-snapshot.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/billing/src/payment-action-wire.ts": {
+      "branded-id-field": 6
+    },
+    "apps/libs/billing/src/payment-lifecycle-wire.ts": {
+      "branded-id-field": 9
+    },
+    "apps/libs/chat-surfaces/src/hooks/use-chat-questions.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui/src/chat-clients/turn-intent.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/chat-ui/src/components/chat-context-insertion.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui/src/components/tiptap/context-suggestion.utils.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/components/tiptap/suggestion-types.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/db/attachment-store.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/chat-ui/src/db/chat-message-queue-store.ts": {
+      "branded-id-field": 6,
+      "branded-id-signature": 14
+    },
+    "apps/libs/chat-ui/src/db/chat-placements.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/chat-ui/src/db/composer-record-store.ts": {
+      "branded-id-signature": 5,
+      "id-declaration": 1
+    },
+    "apps/libs/chat-ui/src/db/pending-sends.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui/src/hooks/chat-persistence.machine.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui/src/hooks/draft.machine.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/chat-ui/src/machines/chat-message-queue.machine.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 4
+    },
+    "apps/libs/chat-ui/src/services/agent-host-event-projection.ts": {
+      "branded-id-field": 16,
+      "branded-id-signature": 11
+    },
+    "apps/libs/chat-ui/src/services/agent-host-transport.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/chat-ui/src/services/chat-composer-trays.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/services/rpc-ledger.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/chat-ui/src/services/ui-message-reducer.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/chat-ui/src/utils/at-reference.utils.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/utils/chat-execution.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/utils/model-groups.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/chat-ui/src/utils/new-chat-execution.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/chat-ui/src/utils/run-auto-resume.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/desktop-services-host/src/kernel-diagnostics.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/desktop-services-host/src/permission-store.ts": {
+      "branded-id-signature": 17
+    },
+    "apps/libs/desktop-services-host/src/services-host-evidence.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/desktop-services-host/src/services-host-shell.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/desktop-services-host/src/services-host.impl.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/editor-ui/src/components/code/code-editor.client.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/editor-ui/src/components/code/editor-documentation.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/editor-ui/src/components/code/editor-language-features.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/editor-ui/src/lib/editor-document-session.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/libs/editor-ui/src/lib/editor-document.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/editor-ui/src/lib/editor-language-runtime.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/editor-ui/src/lib/editor-navigation-service.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/editor-ui/src/lib/editor-syntax.ts": {
+      "branded-id-signature": 1
     },
     "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts": {
       "id-declaration": 1
     },
-    "apps/libs/fs-client/src/composed-view-client.ts": {
+    "apps/libs/files-ui/src/components/files/file-selector.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/components/files/use-export-to-disk.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/components/filesystem/workspace-directory-panel.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/components/magicui/file-tree.tsx": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/files-ui/src/constants/browser.constants.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/filesystem/desktop-bridge.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 21
+    },
+    "apps/libs/files-ui/src/filesystem/desktop-permissions.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/filesystem/desktop-quick-look.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/files-ui/src/filesystem/handle-store.ts": {
+      "branded-id-signature": 24
+    },
+    "apps/libs/files-ui/src/filesystem/observe-home-project-saves.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/machines/workspace-connection.machine.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/libs/files-ui/src/utils/export-formats.utils.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/files-ui/src/utils/file-tree.utils.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/files-ui/src/utils/project-url.utils.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/files-ui/src/utils/workspace-telemetry.utils.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/libs/fs-client/src/file-system-client.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/lsp-fs/src/sync/sync-fs-protocol.ts": {
+      "branded-id-field": 1
+    },
+    "apps/libs/preferences/src/person-field.ts": {
       "id-declaration": 1
+    },
+    "apps/libs/project-library/src/hooks/project-manager-provider.tsx": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/project-library/src/hooks/use-project-manager.ts": {
+      "branded-id-signature": 44
+    },
+    "apps/libs/project-library/src/hooks/use-projects.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/project-library/src/machines/library-access.machine.ts": {
+      "branded-id-signature": 18
+    },
+    "apps/libs/project-library/src/machines/library-discovery.machine.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/project-library/src/machines/library-recovery.machine.ts": {
+      "branded-id-signature": 31
+    },
+    "apps/libs/project-library/src/runtime/project-library-chat-logs.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/project-library/src/runtime/project-library-commands.ts": {
+      "branded-id-signature": 27
+    },
+    "apps/libs/project-library/src/runtime/project-library-observations.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/project-library/src/runtime/project-library-storage.ts": {
+      "branded-id-signature": 17
+    },
+    "apps/libs/project-library/src/runtime/project-library-workspace.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/libs/project-library/src/runtime/project-library.fixture.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/project-library/src/runtime/project-library.ts": {
+      "branded-id-signature": 26
+    },
+    "apps/libs/project-library/src/types/chat-storage.types.ts": {
+      "branded-id-signature": 22
+    },
+    "apps/libs/project-library/src/types/pending-project-operation.types.ts": {
+      "branded-id-signature": 13
+    },
+    "apps/libs/project-library/src/types/project-library-io.types.ts": {
+      "branded-id-signature": 18
+    },
+    "apps/libs/project-library/src/types/project-library.types.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/project-workspace/src/utils/chat-kernel-types.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/project-workspace/src/utils/file-tree-targets.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/project-workspace/src/utils/revision-reveal.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/publish/project-share-services.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/publish/publication-access-panel.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/publish-ui/src/components/publish/publication-email-tags.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/share/github-gist-services.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/share/parsed-publication.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/publish-ui/src/components/share/publication-viewer-services.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/share/tau-publication.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/components/share/use-view-ping.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/publish-ui/src/hooks/use-publish-cloud-project-preview.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/publish-ui/src/machines/import-disk.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/publish-ui/src/machines/import-github.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/revisions-ui/src/components/revisions/revision-graph-layout.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/components/revisions/revision-region.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/hooks/use-revision-status.ts": {
+      "branded-id-signature": 23
+    },
+    "apps/libs/revisions-ui/src/hooks/use-revisions.ts": {
+      "branded-id-signature": 17
+    },
+    "apps/libs/revisions-ui/src/lib/chat-turn-revision-state.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/revisions-ui/src/lib/history-lanes.test-harness.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/lib/history-lanes.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/lib/revision-actor.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/revisions-ui/src/lib/revision-pane-requests.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/revisions-ui/src/lib/revision-push-records.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/lib/revision-pushes.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/revisions-ui/src/lib/revision-ref-removal.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/lib/revision-who.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/revisions-ui/src/services/revision-client-registry.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/revisions-ui/src/types/revision-client.types.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/revisions-ui/src/types/revision-push.types.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/revisions-ui/src/types/revision-worker-protocol.ts": {
+      "branded-id-signature": 32
     },
     "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 1
     },
-    "apps/libs/ui-kit/src/icons/svg-icon.tsx": {
-      "id-declaration": 2
+    "apps/libs/share/src/provider.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/share/src/registry.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-core/src/constants/chat-prompt-examples.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-core/src/contexts/project-context.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-core/src/filesystem/workspace-errors.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/libs/ui-core/src/lib/chat-observation-guard.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/libs/ui-core/src/lib/cloud-open-lock.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/libs/ui-core/src/lib/geospec-candidate-consent.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/ui-core/src/lib/geospec-candidate-git.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/ui-core/src/lib/github-project-binding.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 3
+    },
+    "apps/libs/ui-core/src/lib/jobs-projection.ts": {
+      "branded-id-field": 14,
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-core/src/lib/project-open-performance.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/libs/ui-core/src/lib/remote-compute-placement.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/libs/ui-core/src/machines/import-linked.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-core/src/machines/import-staging.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/libs/ui-core/src/types/editor.types.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/libs/ui-core/src/types/project-creation-location.types.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-kit/src/components/input-tags.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-kit/src/components/plan-cards.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/libs/ui-kit/src/icons/svg-sprite-append.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/r2-audit/src/environment.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/r2-audit/src/log.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/r2-audit/src/poll.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/r2-audit/src/worker.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/r2-audit/src/writers.ts": {
+      "branded-id-signature": 1
     },
     "apps/runtime-e2e/src/parameter-authority-conflict.test.ts": {
       "id-declaration": 2
@@ -343,205 +1126,2330 @@
     "apps/ui-e2e/src/support/chat-attachments.ts": {
       "id-declaration": 1
     },
-    "apps/ui/app/components/machines/machine-send.tsx": {
+    "apps/ui-e2e/src/support/serve-ui-build.test.ts": {
       "id-declaration": 1
     },
-    "apps/ui/app/components/onboarding/setup-copy.ts": {
+    "apps/ui/app/chat-clients/_internal/agent-usage-telemetry.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/chat-clients/_internal/chat-host-binding.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/chat-clients/_internal/external-agent-prewarm.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/chat-clients/_internal/host-attachment.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/chat-clients/_internal/kernel-selection-telemetry.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/chat-clients/_internal/name-generator-client.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/chat-clients/_internal/turn-body.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/ui/app/chat-clients/use-cad-chat-client.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/chat-clients/use-project-name-client.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/cloud/cloud-model-groups.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/cloud/cloud-port.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/cloud/payment-return.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/cloud/root-billing.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/animate-ui/effects/motion-highlight.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/auth/settings/security/desktop-sign-ins.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/browser/browser-pane.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/browser/browser-surface.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/browser/browser-workbench.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/attachment-preview.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/chat/chat-approval-banner.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/chat/chat-execution-selector.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/chat-model-selector.funded.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/chat-model-selector.unfunded.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/chat-questions-context.tsx": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/components/chat/chat-textarea-desktop.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/chat/chat-textarea-image-strip.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/question-card.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/tiptap/use-chat-editor.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/use-agent-config.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/chat/use-project-name-ahead.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/comments/comment-list.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/comments/draft-comments.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/comments/markup-marks.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/comments/shown-comments.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/comments/viewer-comments.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/community-card-live-preview.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/geometry/debug/section-view-test-bridge-api.ts": {
+      "branded-id-signature": 15
+    },
+    "apps/ui/app/components/geometry/loader/glass-prism-controller.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/geometry/loader/metal-morph-shapes.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/github/github-repository-write-settings.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/hand-off/hand-off.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/kernel/trace-condition-picker.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/layout/command-palette.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/machines/machine-controls.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/machines/machine-monitor.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/machines/machine-project-link.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/machines/machine-send.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/components/machines/machine-workbench.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/components/nav/chat-list-shape.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/nav/project-close-dialogs.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/nav/sidebar-notices.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/nav/sidebar-row.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/onboarding/setup-kernel-languages.ts": {
       "id-declaration": 1
     },
     "apps/ui/app/components/onboarding/setup-model.ts": {
+      "id-declaration": 4
+    },
+    "apps/ui/app/components/onboarding/setup-question-steps.tsx": {
       "id-declaration": 2
+    },
+    "apps/ui/app/components/onboarding/setup-viewer-step.tsx": {
+      "id-declaration": 3
+    },
+    "apps/ui/app/components/print/machine-action-approval.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/components/print/machine-facts.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/print/machine-settings-store.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/components/printer/printer-manifest.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/printer/printer-plates.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/components/printer/use-printer-live.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/project-card-live-preview.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/project-library/cloud-project-preview.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/project-library/project-library.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/runtime-telemetry-identity.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/settings/machine-details.fixture.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/settings/machine-details.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/components/share/fork-action.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/share/shared-project-workbench.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/terminal/agent-sign-in-tab.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/components/terminal/agent-sign-in-workbench.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/components/terminal/agent-sign-ins.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/ui/app/components/terminal/terminal-availability.ts": {
+      "branded-id-signature": 1
     },
     "apps/ui/app/components/tour/tour-anchors.tsx": {
       "id-declaration": 1
     },
+    "apps/ui/app/components/tour/tour-signals.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/components/ui/image-carousel-dialog.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/constants/available-kernel-configurations.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/constants/desktop-kernel-options.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/constants/kernel-worker.constants.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/constants/local-kernel-options.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/constants/project-examples.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/db/channel-diagnostics.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/db/indexeddb-storage.ts": {
+      "branded-id-signature": 12
+    },
+    "apps/ui/app/hooks/active-chat-provider.tsx": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/hooks/credit-preflight-refusal.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/object-store.worker.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/project-provider.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/rpc-handlers.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/run-elsewhere-clock.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-agent-projections.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/hooks/use-app-ui-preferences.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-cad-agent-config.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-cad-preview.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-chat-records.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-chat-session.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-chat.tsx": {
+      "branded-id-signature": 12
+    },
+    "apps/ui/app/hooks/use-chats.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-cloud-project-preview.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-cloud-projects.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 7
+    },
+    "apps/ui/app/hooks/use-credit-preflight.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-credit-standing.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-file-manager.tsx": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/hooks/use-identity.ts": {
+      "branded-id-field": 1
+    },
+    "apps/ui/app/hooks/use-jobs.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/ui/app/hooks/use-machines-approvals.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-machines-jobs.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-machines-selection.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-models.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-native-file-manager.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-permission-mode.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/hooks/use-project-kernel-options.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-project-kernel-owner.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-project-slug-route.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/hooks/use-project-thumbnail.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-project.tsx": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/hooks/use-publish-cloud-project-preview.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-restore-to-point.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-revision-status.test-harness.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/ui/app/hooks/use-revision-status.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-sessions.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/hooks/use-sidebar-status.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/ui/app/hooks/use-skills-catalog.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/hooks/use-telemetry-purposes.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/agent-host-placement.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/lib/browser-reports.server.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/lib/chat-read-reporting.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/first-turn-backup-gate.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/lib/frame-hint-draft.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/lib/github-connections.ts": {
+      "branded-id-field": 8,
+      "branded-id-signature": 13
+    },
+    "apps/ui/app/lib/interactive-view-content.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/lib/manifest-reconciliation.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/lib/memory-kill-signal.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/lib/model-wait-reporting.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/remote-host-client.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/lib/route-classes.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/runtime-failure-reporting.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/lib/sentry-context.lib.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/sentry-event.lib.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/lib/sentry.server.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/lib/share-providers.ts": {
+      "branded-id-field": 1
+    },
+    "apps/ui/app/lib/tau-cloud-intent.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/lib/warm-next-step.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/machines/cad-preview.machine.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/machines/cad.machine.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/machines/chat-projection.fixture.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/machines/chat-projection.logic.ts": {
+      "branded-id-signature": 13
+    },
+    "apps/ui/app/machines/chat-session.machine.ts": {
+      "branded-id-signature": 18
+    },
+    "apps/ui/app/machines/editor.machine.ts": {
+      "branded-id-signature": 12
+    },
+    "apps/ui/app/machines/file-manager.machine.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/ui/app/machines/file-manager.worker.revisions.ts": {
+      "branded-id-signature": 21
+    },
+    "apps/ui/app/machines/focus.machine.test.fixture.ts": {
+      "branded-id-signature": 15
+    },
+    "apps/ui/app/machines/focus.machine.ts": {
+      "branded-id-field": 14,
+      "branded-id-signature": 48
+    },
+    "apps/ui/app/machines/focus.route-state.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/machines/machine-observation.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/machines/project-session.machine.ts": {
+      "branded-id-signature": 21
+    },
+    "apps/ui/app/machines/project.machine.ts": {
+      "branded-id-signature": 12
+    },
+    "apps/ui/app/machines/revisions-opfs.fixture.worker.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/machines/sessions.machine.ts": {
+      "branded-id-signature": 22
+    },
+    "apps/ui/app/providers/chat-workspace-authority-provider.tsx": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/routes/[__e2e].onshape-render-profile/ablation-transform.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/[__e2e].onshape-render-profile/benchmark-playback.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/[__e2e].onshape-render-profile/route.tsx": {
+      "branded-id-field": 1
+    },
+    "apps/ui/app/routes/api.reports/route.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/import.$/branch-selector.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-converter.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-details-usage-table.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-editor-markdown-viewer.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-editor-viewer.types.ts": {
+      "branded-id-signature": 1
+    },
     "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx": {
       "id-declaration": 1
     },
+    "apps/ui/app/routes/w.$workspace.$project/chat-jobs.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-kernel-traces.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-kernel-utils.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-message-data-usage.unfunded.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-message-rating.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-message.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-navigation.utils.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-print.fixture.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-receipt-credits.tsx": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-residual.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-revision-marker.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-revisions.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-turn-groups.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-viewer-dockview.tsx": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-viewer-kernel-settings.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-viewer-projection-picker.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-viewer.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/chat-workbench-dockview.tsx": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/routes/w.$workspace.$project/file-viewers/create-viewer.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/file-viewers/file-viewer.types.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/ui/app/routes/w.$workspace.$project/focused-project-view.session.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/focused-project-view.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/project-command-items.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/project-live-sessions.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/project-route-intent.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/project-route-notices.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/project-route.tsx": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/routes/w.$workspace.$project/revision-branches.tsx": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/routes/w.$workspace.$project/revision-collaborators.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project/revision-marker.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/revision-outcomes.tsx": {
+      "branded-id-signature": 8
+    },
+    "apps/ui/app/routes/w.$workspace.$project/revision-sync-region.tsx": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/routes/w.$workspace.$project/unsaved-parameter-drafts-dialog.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project/use-active-chat-naming.ts": {
+      "branded-id-signature": 1
+    },
     "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 1
     },
     "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts": {
       "id-declaration": 1
     },
+    "apps/ui/app/routes/w.$workspace.$project/workspace-unavailable-recovery.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project_.preview/preview-project-context.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/w.$workspace.$project_.preview/preview-route.tsx": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/routes/w.$workspace.$project_.preview/preview-workbench.tsx": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/routes/welcome/route.tsx": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/runtime/app-runtime-focus.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/runtime/choices-kernel-selection.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/runtime/environment.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/runtime/file-manager-host.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/runtime/host-connector.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/runtime/project-runtime.helpers.ts": {
+      "branded-id-signature": 10
+    },
     "apps/ui/app/runtime/project-runtime.layout.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 2
+    },
+    "apps/ui/app/runtime/project-runtime.outbox.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/runtime/project-runtime.session.fixture.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/runtime/project-runtime.session.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/runtime/project-runtime.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/runtime/project-runtime.view-records.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/runtime/session-file-manager.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/runtime/session-file-manager.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/runtime/session-revisions.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/runtime/session-revisions.ts": {
+      "branded-id-signature": 14
+    },
+    "apps/ui/app/runtime/standalone-project-port.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/agent-host-client.ts": {
+      "branded-id-signature": 18
+    },
+    "apps/ui/app/services/chat-own-segment-source.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/chat-presentation-diagnostics.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/chat-session-store-composer.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/chat-session-store.ts": {
+      "branded-id-signature": 135
+    },
+    "apps/ui/app/services/focused-project.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/headless-capture.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/services/headless-image.service.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/machine-observation.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/services/outbox-gate.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/services/part-thumbnail.service.ts": {
+      "branded-id-signature": 8
+    },
+    "apps/ui/app/services/project-agent-host-registration.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/services/project-sessions.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/services/sessions-store.ts": {
+      "branded-id-signature": 15
+    },
+    "apps/ui/app/telemetry/page-telemetry.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/types/project-route-state.types.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/ui/app/types/storage.types.ts": {
+      "branded-id-signature": 10
+    },
+    "apps/ui/app/utils/chat.utils.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/utils/machine-url.utils.ts": {
+      "branded-id-signature": 3
+    },
+    "apps/ui/app/utils/run-auto-resume-plan.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/workbench-records/converters.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/workbench-records/entries-record-session.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/workbench-records/live-view-options.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/workbench-records/local-instance.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/workbench-records/pane-intents.ts": {
+      "branded-id-signature": 4
+    },
+    "apps/ui/app/workbench-records/pane-titles.ts": {
+      "id-declaration": 1
+    },
+    "apps/ui/app/workbench-records/record-issues.ts": {
+      "branded-id-signature": 7
+    },
+    "apps/ui/app/workbench-records/record-sync.machine.ts": {
+      "branded-id-signature": 12
+    },
+    "apps/ui/app/workbench-records/record-sync.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/workbench-records/surface-availability.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/workbench-records/view-actions.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/workbench-records/view-exceptions.ts": {
+      "branded-id-signature": 18
+    },
+    "apps/ui/app/workbench-records/view-field-commands.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/workbench-records/view-fields-set.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/workbench-records/view-levels.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/workbench-records/view-record-binding.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "apps/ui/app/workbench-records/view-record-session.ts": {
+      "branded-id-signature": 5
+    },
+    "apps/ui/app/workbench-records/view-store.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/app/workbench-records/viewer-adapter.ts": {
+      "branded-id-signature": 11
+    },
+    "apps/ui/app/workbench-records/workbench-adapter.ts": {
+      "branded-id-signature": 12
     },
     "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts": {
       "id-declaration": 1
     },
     "apps/ui/app/workbench-records/workbench-layout.machine.ts": {
+      "branded-id-signature": 17,
       "id-declaration": 1
     },
-    "libs/chat/src/model-catalog/provider.schema.ts": {
-      "id-declaration": 1
+    "apps/ui/app/workers/agent-host-projects.ts": {
+      "branded-id-signature": 6
+    },
+    "apps/ui/app/workers/agent-host.contract.ts": {
+      "branded-id-field": 34,
+      "branded-id-signature": 28
+    },
+    "apps/ui/app/workers/agent-host.impl.ts": {
+      "branded-id-signature": 9
+    },
+    "apps/ui/app/workers/geospec-runner.types.ts": {
+      "branded-id-signature": 17
+    },
+    "apps/ui/app/workers/test/agent-host-resident.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/depth-ownership.vitest.browser.config.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/netlify/edge-functions/marketing-events.ts": {
+      "branded-id-signature": 1
+    },
+    "apps/ui/surface-aa.vitest.browser.config.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-observability/src/cloud-host-observer.ts": {
+      "branded-id-signature": 3
+    },
+    "libs/agent-observability/src/contract.ts": {
+      "branded-id-field": 3
+    },
+    "libs/agent-observability/src/host-evidence.ts": {
+      "branded-id-signature": 6
+    },
+    "libs/agent-observability/src/projection.ts": {
+      "branded-id-signature": 4
+    },
+    "libs/agent-observability/src/reporter.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/geospec/result.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/geospec/tau-client-exporter.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/agent-tools/src/geospec/tau-export-intent.ts": {
+      "branded-id-signature": 4
+    },
+    "libs/agent-tools/src/registry/machine-print-planner.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/agent-tools/src/registry/machine-tool-registry.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/registry/machine.fixture.ts": {
+      "branded-id-signature": 4
+    },
+    "libs/agent-tools/src/registry/print-profiles.ts": {
+      "branded-id-signature": 3
+    },
+    "libs/agent-tools/src/registry/shell-tool.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/registry/tau-host.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/registry/tool-result-offload.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/runtime/model-pose.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/agent-tools/src/runtime/runtime-agent-clients.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/api-extractor/src/model/api-corpus.types.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/api-extractor/src/render/render-core.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/api-extractor/src/usage/collect-usage.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/chat/src/annotations/annotations.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/annotations/annotations.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/chat/src/constants/tool-result.constants.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/chat/src/model-catalog/model.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/prompts/cad-agent.prompt.ts": {
+      "branded-id-signature": 3
+    },
+    "libs/chat/src/prompts/kernel-binding.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/chat/src/rpc/handlers/handle-ask-questions.ts": {
+      "branded-id-signature": 6
+    },
+    "libs/chat/src/rpc/handlers/write-artifact.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/chat/src/rpc/rpc-dependencies.ts": {
+      "branded-id-signature": 6
     },
     "libs/chat/src/schemas/agent-config.schema.ts": {
+      "branded-id-field": 3,
       "id-declaration": 1
+    },
+    "libs/chat/src/schemas/chat-record.schema.ts": {
+      "branded-id-field": 3
+    },
+    "libs/chat/src/schemas/chat-turn-request.schema.ts": {
+      "branded-id-field": 5
+    },
+    "libs/chat/src/schemas/message-data.schema.ts": {
+      "branded-id-field": 24
+    },
+    "libs/chat/src/schemas/questions.schema.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 5
+    },
+    "libs/chat/src/schemas/rpc.schema.ts": {
+      "branded-id-field": 2
+    },
+    "libs/chat/src/schemas/todo-list.schema.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 1
+    },
+    "libs/chat/src/schemas/tool-error.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/schemas/tools/arrange-workbench.parts.ts": {
+      "branded-id-field": 2
     },
     "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts": {
       "id-declaration": 1
     },
+    "libs/chat/src/schemas/tools/ask-questions.tool.schema.ts": {
+      "branded-id-field": 3
+    },
+    "libs/chat/src/schemas/tools/evaluate-model.tool.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/schemas/tools/export-model.tool.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/schemas/tools/machine.tool.schema.ts": {
+      "branded-id-field": 13
+    },
+    "libs/chat/src/schemas/tools/parameter.tool.schema.ts": {
+      "branded-id-field": 11
+    },
     "libs/chat/src/schemas/tools/pose-model.tool.schema.ts": {
       "id-declaration": 1
+    },
+    "libs/chat/src/schemas/tools/revisions.tool.schema.ts": {
+      "branded-id-field": 6
+    },
+    "libs/chat/src/schemas/tools/shell.tool.schema.ts": {
+      "branded-id-field": 2
     },
     "libs/chat/src/schemas/tools/source-revision.schema.ts": {
       "id-declaration": 2
     },
+    "libs/chat/src/schemas/tools/test-model-summary.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/chat/src/schemas/tools/test-model.tool.schema.ts": {
+      "branded-id-field": 8
+    },
+    "libs/chat/src/schemas/tools/update-todos.tool.schema.ts": {
+      "branded-id-field": 1
+    },
+    "libs/chat/src/types/chat.types.ts": {
+      "branded-id-signature": 5
+    },
+    "libs/chat/src/types/websocket.types.ts": {
+      "branded-id-signature": 7
+    },
+    "libs/chat/src/utils/tool-error.utils.ts": {
+      "branded-id-signature": 3
+    },
+    "libs/file-links/src/path.ts": {
+      "branded-id-signature": 5
+    },
     "libs/fs-bridge/src/filesystem-bridge-protocol.ts": {
-      "id-declaration": 2
+      "branded-id-field": 11,
+      "id-declaration": 1
+    },
+    "libs/sandbox/src/native-sandbox-windows.ts": {
+      "branded-id-field": 2
+    },
+    "libs/sandbox/src/native-sandbox.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/sandbox/src/shell/shell-custody.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 4
+    },
+    "libs/sandbox/src/shell/shell-provider.ts": {
+      "branded-id-signature": 4
+    },
+    "libs/sandbox/src/shell/srt-supervisor.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/sandbox/src/shell/windows-shell-custody.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 4
+    },
+    "libs/shell-service/src/shell/shell-contract.ts": {
+      "branded-id-signature": 3
+    },
+    "libs/shell-service/src/shell/shell-git-view.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/shell-service/src/shell/shell-service.ts": {
+      "branded-id-signature": 4
     },
     "libs/tau-examples/src/kernel-binding.test.ts": {
       "id-declaration": 1
     },
+    "libs/tau-examples/src/kernels/manifold/manifold-logo/generate-logo.ts": {
+      "branded-id-signature": 1
+    },
     "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts": {
       "id-declaration": 1
+    },
+    "libs/tau-examples/src/kernels/replicad/turbofan/layout.ts": {
+      "branded-id-signature": 1
+    },
+    "libs/tau-examples/src/kernels/replicad/v8-engine-rev2/spec/contract-base.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/tau-examples/src/kernels/replicad/v8-engine-rev2/spec/deferrals.ts": {
+      "branded-id-signature": 5
+    },
+    "libs/tau-examples/src/kernels/replicad/v8-engine-rev2/spec/fits.ts": {
+      "branded-id-signature": 5
+    },
+    "libs/tau-examples/src/kernels/replicad/v8-engine-rev2/spec/requirements.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/telemetry/src/client.ts": {
+      "branded-id-signature": 4
     },
     "libs/telemetry/src/ingest.ts": {
       "id-declaration": 1
     },
-    "libs/types/src/constants/kernel.constants.ts": {
+    "libs/telemetry/src/registry.ts": {
+      "branded-id-field": 1
+    },
+    "libs/telemetry/src/runtime-entry.ts": {
+      "branded-id-field": 2
+    },
+    "libs/telemetry/src/runtime-ingest.ts": {
       "id-declaration": 1
     },
+    "libs/types/src/browser.ts": {
+      "branded-id-field": 11,
+      "branded-id-signature": 4
+    },
+    "libs/types/src/constants/kernel.constants.ts": {
+      "branded-id-signature": 3,
+      "id-declaration": 4
+    },
     "libs/types/src/desktop-agent-sign-in.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 1
+    },
+    "libs/types/src/desktop-terminal.ts": {
+      "branded-id-field": 3,
+      "branded-id-signature": 1
+    },
+    "libs/types/src/desktop.ts": {
+      "branded-id-signature": 10
     },
     "libs/types/src/schemas/workspace-marker.schema.ts": {
       "id-declaration": 1
     },
+    "libs/types/src/types/api.types.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/types/src/types/geometry-component.types.ts": {
+      "branded-id-signature": 4
+    },
+    "libs/types/src/types/logger.types.ts": {
+      "branded-id-signature": 1
+    },
     "libs/types/src/types/machine-settings.types.ts": {
+      "branded-id-signature": 2,
       "id-declaration": 2
     },
+    "libs/types/src/types/project.types.ts": {
+      "branded-id-signature": 1
+    },
     "libs/types/src/types/publication.types.ts": {
+      "branded-id-signature": 12,
       "id-declaration": 1
+    },
+    "libs/vite/src/module-id-manifest.vite-plugin.ts": {
+      "branded-id-signature": 2
+    },
+    "libs/xstate-testing/src/inspect.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/browser.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/agent-host/src/browser/leadership.fixture.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/browser/leadership.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/browser/test/leadership.binding.fixture.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/channel/agent-channel-client.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/channel/command-owner.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/channel/turn-placement-channel.ts": {
+      "branded-id-field": 15,
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/channel/wire-v1.ts": {
+      "branded-id-field": 24,
+      "branded-id-signature": 4
+    },
+    "packages/agent-host/src/harness/cad-middleware.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/agent-host/src/harness/harness.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/harness/interrupt-recovery.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/harness/output-limit-recovery.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/harness/read-dedup.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/harness/safeguard-pattern.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/harness/session-record.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/agent-host/src/harness/session.ts": {
+      "branded-id-signature": 12
+    },
+    "packages/agent-host/src/harness/tools.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/harness/turn-labels.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/host/chat-run-effects.ts": {
+      "branded-id-signature": 11
+    },
+    "packages/agent-host/src/host/chat-run-events.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 22
+    },
+    "packages/agent-host/src/host/chat-run-registry.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/host/chat-run.fixture.ts": {
+      "branded-id-signature": 7
+    },
+    "packages/agent-host/src/host/chat-run.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/host/external-agent.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/host/run-history.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/agent-host/src/host/scripted-model.fixture.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/host/tau-agent-host.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/host/tau-agent-host.ts": {
+      "branded-id-signature": 30
+    },
+    "packages/agent-host/src/launchers/agent-launcher.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/agent-host/src/launchers/chat-store.ts": {
+      "branded-id-signature": 21
+    },
+    "packages/agent-host/src/launchers/leadership/frames.ts": {
+      "branded-id-field": 3,
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/launchers/leadership/leadership.machine.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/launchers/leadership/names.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/launchers/replay-view.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/log/chat-ledger.ts": {
+      "branded-id-signature": 13
+    },
+    "packages/agent-host/src/log/compact-rows.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/log/event-log-appender.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/log/event-schema.ts": {
+      "branded-id-field": 46
+    },
+    "packages/agent-host/src/log/event-types.ts": {
+      "branded-id-signature": 46
+    },
+    "packages/agent-host/src/log/follow-chat.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/log/foreign-runs.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/log/projection-facts.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/log/reducer.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/log/segments.ts": {
+      "branded-id-signature": 6
+    },
+    "packages/agent-host/src/log/turn-observation.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/agent-host/src/log/unsettled-run.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/transport/gateway-model-transport.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/transport/model-telemetry.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/agent-host/src/transport/prefix-stamp.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/waist/ports.ts": {
+      "branded-id-signature": 39
+    },
+    "packages/agent-host/src/wire/admission.schema.ts": {
+      "branded-id-field": 3
     },
     "packages/agent-host/src/wire/commands.schema.ts": {
+      "branded-id-field": 12,
+      "branded-id-signature": 2,
       "id-declaration": 1
     },
-    "packages/cli/src/serve-engines.ts": {
+    "packages/agent-host/src/wire/external-agent.schema.ts": {
+      "branded-id-field": 7
+    },
+    "packages/agent-host/src/wire/frames.schema.ts": {
+      "branded-id-field": 9,
+      "branded-id-signature": 2
+    },
+    "packages/agent-host/src/wire/gateway.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 1
+    },
+    "packages/agent-host/src/wire/provider-permission.schema.ts": {
+      "branded-id-field": 1
+    },
+    "packages/agent-host/src/wire/settlement.schema.ts": {
+      "branded-id-field": 13
+    },
+    "packages/agent-plugin/app/host-bridge.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/agent-plugin/app/lane-store.ts": {
       "id-declaration": 1
+    },
+    "packages/agent-plugin/app/live-link.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/agent-plugin/app/part-previews.tsx": {
+      "branded-id-signature": 3
+    },
+    "packages/camera/src/camera.machine.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/cli/src/auth.ts": {
+      "branded-id-field": 1
+    },
+    "packages/cli/src/commands/agent/client.ts": {
+      "branded-id-signature": 7
+    },
+    "packages/cli/src/commands/export-profile.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/cli/src/serve-engines.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/cli/src/tui/app.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/core/bundler/src/bundler-source-host.ts": {
+      "branded-id-signature": 4
     },
     "packages/core/cache/src/digest.ts": {
       "id-declaration": 6
+    },
+    "packages/core/cache/src/store.ts": {
+      "branded-id-signature": 1
     },
     "packages/core/cache/src/testing.ts": {
       "id-declaration": 1
     },
     "packages/core/cache/src/types.ts": {
+      "branded-id-signature": 3,
       "id-declaration": 3
     },
+    "packages/core/dotnet-kernel/src/dotnet-session.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/geometry/src/extensions/mechanism-intent.types.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/core/geometry/src/extensions/tau-cad-topology.types.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/core/geometry/src/utils/component-names.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/geometry/src/utils/mechanism-export.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/core/native-process/src/native-kernel-adopter.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/core/native-process/src/native-process-session.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/core/native-process/src/store.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/core/project/src/identity-conversion.machine.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/project/src/identity.machine.ts": {
+      "branded-id-signature": 5
+    },
     "packages/core/project/src/project-manifest.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 1
     },
     "packages/core/project/src/revision-id.ts": {
       "id-declaration": 2
     },
+    "packages/core/project/src/share-locator.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/python-kernel/src/python-kernel.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/python-kernel/src/python-project.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/python-kernel/src/python-protocol.ts": {
+      "branded-id-field": 1
+    },
+    "packages/core/python-kernel/src/python-session.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/core/python-kernel/src/template.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/abstract-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/direct-idb-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/fs-access-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/memory-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/node/client.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/node/protocol.ts": {
+      "branded-id-field": 1
+    },
+    "packages/filesystem/src/backend/node/provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/opfs-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/trust-table.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/backend/uncommitted-changesets.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/composed-view.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/cross-tab-coordinator.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 3
+    },
+    "packages/filesystem/src/event-origin-registry.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/importer/facts.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/importer/staging.ts": {
+      "branded-id-signature": 11
+    },
+    "packages/filesystem/src/mount-table.ts": {
+      "branded-id-signature": 17
+    },
+    "packages/filesystem/src/project-directories.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 15
+    },
+    "packages/filesystem/src/project-index/project-indexes.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/filesystem/src/project-routes.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/filesystem/src/storage-root-key.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/filesystem/src/types.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/filesystem/src/workspace-errors.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/filesystem/src/workspace-file-service.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/filesystem/src/write-seam.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/acp/acp-machine-schemas.ts": {
+      "branded-id-field": 20
+    },
+    "packages/host/src/acp/acp-modes.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/acp/acp-session-logic.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/host/src/acp/acp-session.machine.ts": {
+      "branded-id-signature": 14
+    },
+    "packages/host/src/acp/acp-sessions.machine.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/host/src/acp/elicitation-questions.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/acp/elicitation-request.ts": {
+      "branded-id-field": 3
+    },
+    "packages/host/src/acp/grok-controls.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/host/src/acp/grok-models.ts": {
+      "branded-id-field": 2
+    },
+    "packages/host/src/acp/grok-notifications.ts": {
+      "branded-id-field": 2
+    },
+    "packages/host/src/acp/grok-plan.ts": {
+      "branded-id-field": 2
+    },
+    "packages/host/src/acp/grok-presentation.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/host/src/acp/grok-questions.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 1
+    },
+    "packages/host/src/acp/media.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/acp/registry.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/acp/run.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/host/src/acp/session.ts": {
+      "branded-id-signature": 14
+    },
+    "packages/host/src/acp/test/acp-sessions.adapter.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/agent-server.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/agent-tools.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/credential-store.ts": {
+      "branded-id-field": 2
+    },
+    "packages/host/src/host-daemon.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/host/src/host.schemas.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 5
+    },
+    "packages/host/src/job-attempt-host.ts": {
+      "branded-id-signature": 6
+    },
+    "packages/host/src/local-machines.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/machine-binding-ceremony.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/machine-host.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 2
+    },
+    "packages/host/src/mcp-entry-sessions.fixture.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/mcp-entry-sessions.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/host/src/mcp-server.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 4
+    },
+    "packages/host/src/mcp-viewer-chrome.ts": {
+      "branded-id-field": 2
+    },
     "packages/host/src/mcp-viewer-export.ts": {
+      "branded-id-signature": 6,
       "id-declaration": 1
+    },
+    "packages/host/src/mcp-viewer-pose.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/mcp-viewer-sessions.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/mcp-viewer-thumbnails.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 1
+    },
+    "packages/host/src/project-host.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/host/src/project-host.schemas.ts": {
+      "branded-id-field": 7
+    },
+    "packages/host/src/project-host.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/host/src/project-identity.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/revision-actor.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 2
+    },
+    "packages/host/src/revisions.ts": {
+      "branded-id-signature": 10
     },
     "packages/host/src/rtsps-still.test.ts": {
       "id-declaration": 2
     },
+    "packages/host/src/run-reporter.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/runtime-child-supervisor.ts": {
+      "branded-id-field": 8,
+      "branded-id-signature": 1
+    },
+    "packages/host/src/shell/tau-host.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/host/src/test/attach-generation.adapter.ts": {
+      "branded-id-signature": 2
+    },
     "packages/jobs/src/job-artifact-store.ts": {
       "id-declaration": 1
     },
+    "packages/jobs/src/job-client.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/jobs/src/job-coordinator.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/jobs/src/job-event-store.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/jobs/src/job-provider.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/jobs/src/job.types.ts": {
+      "branded-id-signature": 7
+    },
+    "packages/kinematics/src/mechanism.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/kinematics/src/types.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/mcp/src/tau-mcp-viewer.ts": {
+      "branded-id-field": 9,
+      "branded-id-signature": 3
+    },
+    "packages/mcp/src/tau-mcp.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/mcp/src/viewer-protocol.ts": {
+      "branded-id-signature": 13
+    },
+    "packages/parameters/src/json-schema-adapter.ts": {
+      "branded-id-signature": 1
+    },
     "packages/parameters/src/manifest.ts": {
-      "id-declaration": 1
+      "branded-id-signature": 3,
+      "id-declaration": 2
+    },
+    "packages/parameters/src/parameter-set.machine.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/parameters/src/projection.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/parameters/src/types.ts": {
+      "branded-id-signature": 6
     },
     "packages/plugins/bambu/models/x1c/plate.ts": {
       "id-declaration": 1
     },
+    "packages/plugins/bambu/src/bambu.commands.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/bambu/src/bambu.protocol.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/plugins/bambu/src/bambu.session.ts": {
+      "branded-id-signature": 1
+    },
     "packages/plugins/build123d/src/build123d.kernel.test.ts": {
       "id-declaration": 1
     },
+    "packages/plugins/build123d/src/build123d.kernel.ts": {
+      "branded-id-signature": 1
+    },
     "packages/plugins/build123d/src/build123d.protocol.ts": {
+      "branded-id-field": 3,
       "id-declaration": 3
     },
     "packages/plugins/cadmpeg/src/cadmpeg-engines.ts": {
-      "id-declaration": 1
+      "branded-id-signature": 1
+    },
+    "packages/plugins/carvera/src/carvera.session.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/grbl/src/grbl.session.ts": {
+      "branded-id-signature": 11
+    },
+    "packages/plugins/grbl/src/grbl.stream.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/image/src/image-export-options.ts": {
+      "branded-id-field": 1
+    },
+    "packages/plugins/image/src/raster/raster-codecs.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/middleware/src/geometry-cache.middleware.ts": {
+      "branded-id-field": 1
+    },
+    "packages/plugins/picogk/src/picogk-browser-session.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/picogk/src/picogk-compute-contract.ts": {
+      "branded-id-field": 1
+    },
+    "packages/plugins/picogk/src/picogk.protocol.ts": {
+      "branded-id-field": 4
+    },
+    "packages/plugins/replicad/src/replicad.kernel.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/slicer/src/bambu-studio/options/catalog.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/slicer/src/bambu-studio/types.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/slicer/src/service-engine.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/slicer/src/slicer-options.ts": {
+      "branded-id-field": 1
+    },
+    "packages/plugins/slicer/src/toolpath.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/smlib/src/smlib.kernel.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/smlibpy/src/smlibpy-bundle.ts": {
+      "branded-id-field": 2
     },
     "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts": {
       "id-declaration": 1
     },
+    "packages/plugins/smlibpy/src/smlibpy.kernel.ts": {
+      "branded-id-signature": 1
+    },
     "packages/plugins/smlibpy/src/smlibpy.protocol.ts": {
+      "branded-id-field": 3,
       "id-declaration": 3
     },
+    "packages/plugins/tscircuit/src/engine/generic-body.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/zoo/src/bridge/zoo-engine-bridge.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/plugins/zoo/src/engine-connection.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/zoo/src/kcl-utils.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/zoo/src/offline/offline-engine-booleans.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/plugins/zoo/src/offline/offline-engine-bridge.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/zoo/src/offline/offline-engine-curves.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/plugins/zoo/src/offline/offline-engine-patterns.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/plugins/zoo/src/offline/offline-engine-queries.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/plugins/zoo/src/offline/offline-engine.ts": {
+      "branded-id-signature": 14
+    },
+    "packages/plugins/zoo/src/offline/offline-import.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/plugins/zoo/src/offline/offline-scene.ts": {
+      "branded-id-signature": 20
+    },
+    "packages/plugins/zoo/src/offline/offline-sketch.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/plugins/zoo/src/offline/offline-sweeps.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/plugins/zoo/src/offline/offline-topology.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/plugins/zoo/src/offline/offline-transform.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/algorithms/revision-metadata.ts": {
+      "branded-id-field": 7
+    },
+    "packages/revisions/src/apply-tree.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/branch.machine.ts": {
+      "branded-id-signature": 39
+    },
+    "packages/revisions/src/chat-effects.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/chat-ref.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/revisions/src/checkout.machine.ts": {
+      "branded-id-signature": 29
+    },
+    "packages/revisions/src/checkouts.machine.ts": {
+      "branded-id-signature": 13
+    },
+    "packages/revisions/src/compare-record.ts": {
+      "branded-id-signature": 6
+    },
+    "packages/revisions/src/git-objects.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/handle-table.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/revisions/src/isomorphic-git-adapter.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/large-object-adoption.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/revisions/src/large-object-fill.ts": {
+      "branded-id-signature": 6
+    },
     "packages/revisions/src/native-git-adapter.ts": {
+      "branded-id-field": 4,
       "id-declaration": 2
     },
+    "packages/revisions/src/native-git-port.ts": {
+      "branded-id-signature": 1
+    },
     "packages/revisions/src/native-git.types.ts": {
+      "branded-id-signature": 3,
       "id-declaration": 1
     },
-    "packages/revisions/src/object-hash.ts": {
-      "id-declaration": 1
+    "packages/revisions/src/open/content-reads.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/revisions/src/project-manifest-conversion.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/project-revisions.machine.ts": {
+      "branded-id-signature": 81
+    },
+    "packages/revisions/src/project-revisions.types.ts": {
+      "branded-id-signature": 8
+    },
+    "packages/revisions/src/publish.machine.ts": {
+      "branded-id-signature": 15
+    },
+    "packages/revisions/src/publish.types.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/revisions/src/remote-bootstrap.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/revisions/src/remote.machine.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/revisions/src/remote.types.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/remotes.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/revisions/src/resolution.machine.ts": {
+      "branded-id-signature": 17
+    },
+    "packages/revisions/src/restore.machine.ts": {
+      "branded-id-signature": 33
+    },
+    "packages/revisions/src/revision-authority.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/revisions/src/revision-conflict.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/revision-effects.ts": {
+      "branded-id-signature": 36
+    },
+    "packages/revisions/src/revision-effects.types.ts": {
+      "branded-id-signature": 12
+    },
+    "packages/revisions/src/revision-headers.ts": {
+      "branded-id-field": 4,
+      "branded-id-signature": 3
     },
     "packages/revisions/src/revision-log-order.ts": {
       "id-declaration": 2
     },
+    "packages/revisions/src/revision-port.ts": {
+      "branded-id-signature": 18
+    },
+    "packages/revisions/src/revision-stream.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/revision-verbs.ts": {
+      "branded-id-signature": 7
+    },
+    "packages/revisions/src/sync.machine.ts": {
+      "branded-id-signature": 23
+    },
+    "packages/revisions/src/test/conformance/turn-adapter.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/revisions/src/test/identity.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/revisions/src/test/native-git-harness.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/revisions/src/turn-placement.ts": {
+      "branded-id-signature": 20
+    },
+    "packages/revisions/src/turn.machine.ts": {
+      "branded-id-signature": 38
+    },
+    "packages/revisions/src/turn.types.ts": {
+      "branded-id-signature": 9
+    },
+    "packages/revisions/src/version-numbers.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/rpc/src/bridge/bridge-server.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/runtime-testing/src/kernel-testing.utils.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime-testing/src/roster/kernel-roster-coverage.ts": {
+      "branded-id-signature": 2
+    },
     "packages/runtime/src/cache/compute-engine-conformance.test.ts": {
       "id-declaration": 2
+    },
+    "packages/runtime/src/cache/indexeddb-compute-engine.ts": {
+      "id-declaration": 1
     },
     "packages/runtime/src/cache/kernel-compute-runtime.test.ts": {
       "id-declaration": 3
     },
-    "packages/runtime/src/cache/project-compute-store.ts": {
-      "id-declaration": 2
+    "packages/runtime/src/cache/kernel-compute-runtime.ts": {
+      "branded-id-signature": 3
     },
-    "packages/runtime/src/client/runtime-document-client-core.ts": {
+    "packages/runtime/src/cache/project-compute-store.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 2,
+      "id-declaration": 4
+    },
+    "packages/runtime/src/cache/sqlite-compute-engine.ts": {
       "id-declaration": 1
     },
+    "packages/runtime/src/client/runtime-document-client-core.ts": {
+      "branded-id-signature": 1,
+      "id-declaration": 1
+    },
+    "packages/runtime/src/client/runtime-document-session.ts": {
+      "branded-id-signature": 12
+    },
     "packages/runtime/src/client/runtime-document.types.ts": {
-      "id-declaration": 2
+      "branded-id-signature": 6,
+      "id-declaration": 1
+    },
+    "packages/runtime/src/client/runtime-operation-observer.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/runtime/src/configuration/configuration.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/runtime/src/electron/main.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/runtime/src/electron/preload.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/runtime/src/electron/renderer.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/runtime/src/framework/kernel-runtime-worker.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/runtime/src/framework/kernel-worker.ts": {
+      "branded-id-signature": 30
+    },
+    "packages/runtime/src/framework/operation-facts.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/framework/operation-root.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/runtime/src/framework/render-artifact.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/runtime/src/framework/worker-operation-observer.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/runtime/src/host/host-admission.ts": {
+      "branded-id-signature": 15
+    },
+    "packages/runtime/src/host/host-manifest.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/host/machine-settings-owner.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/host/node-machine-actions.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/runtime/src/host/node-machine-bindings.ts": {
+      "branded-id-field": 2,
+      "branded-id-signature": 2
+    },
+    "packages/runtime/src/host/node-machine-context.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/runtime/src/host/node-machine-jobs.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/host/node-machine-operations.ts": {
+      "branded-id-field": 7,
+      "branded-id-signature": 2,
+      "id-declaration": 1
+    },
+    "packages/runtime/src/host/node-machine-serial.ts": {
+      "branded-id-signature": 2
     },
     "packages/runtime/src/host/node-machine-store.test.ts": {
+      "id-declaration": 1
+    },
+    "packages/runtime/src/host/node-machine-store.ts": {
+      "branded-id-field": 19,
+      "branded-id-signature": 7,
       "id-declaration": 1
     },
     "packages/runtime/src/host/node.test.ts": {
       "id-declaration": 2
     },
+    "packages/runtime/src/host/node.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/runtime/src/host/runtime-host.types.ts": {
+      "branded-id-signature": 1
+    },
     "packages/runtime/src/jobs/job-contract.ts": {
+      "branded-id-signature": 5,
       "id-declaration": 1
     },
+    "packages/runtime/src/jobs/job-provider.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/runtime/src/kernels/kernel-module-helpers.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/machines/machine-actions.ts": {
+      "branded-id-field": 9,
+      "branded-id-signature": 3
+    },
     "packages/runtime/src/machines/machine-channel.ts": {
-      "id-declaration": 1
+      "branded-id-field": 48,
+      "branded-id-signature": 3,
+      "id-declaration": 2
+    },
+    "packages/runtime/src/machines/machine-check.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/runtime/src/machines/machine-client.ts": {
+      "branded-id-signature": 23
+    },
+    "packages/runtime/src/machines/machine-credential.ts": {
+      "branded-id-signature": 2
     },
     "packages/runtime/src/machines/machine-directory.test.ts": {
       "id-declaration": 1
     },
+    "packages/runtime/src/machines/machine-directory.ts": {
+      "branded-id-field": 7,
+      "branded-id-signature": 12
+    },
+    "packages/runtime/src/machines/machine-jobs.ts": {
+      "branded-id-field": 10,
+      "branded-id-signature": 30,
+      "id-declaration": 1
+    },
+    "packages/runtime/src/machines/machine-manifest.ts": {
+      "branded-id-field": 16
+    },
+    "packages/runtime/src/machines/machine-observation.ts": {
+      "branded-id-field": 19,
+      "branded-id-signature": 18
+    },
+    "packages/runtime/src/machines/machine-session.fixture.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/machines/machine.ts": {
+      "branded-id-field": 1,
+      "branded-id-signature": 26
+    },
     "packages/runtime/src/machines/settings.ts": {
-      "id-declaration": 2
+      "branded-id-signature": 1,
+      "id-declaration": 4
     },
-    "packages/runtime/src/plugins/plugin-types.ts": {
-      "id-declaration": 2
+    "packages/runtime/src/plugins/plugin-runtime-definition.ts": {
+      "branded-id-signature": 1
     },
-    "packages/runtime/src/transport/_internal/node-worker-id.ts": {
-      "id-declaration": 1
+    "packages/runtime/src/preparation/preparation-host.types.ts": {
+      "branded-id-signature": 5
     },
-    "packages/runtime/src/transport/_internal/web-socket-wire.ts": {
-      "id-declaration": 1
+    "packages/runtime/src/preparation/preparation-store.ts": {
+      "branded-id-signature": 2
     },
-    "packages/runtime/src/transport/_internal/web-worker-id.ts": {
-      "id-declaration": 1
+    "packages/runtime/src/preparation/system-library.ts": {
+      "branded-id-signature": 1
     },
-    "packages/runtime/src/transport/transport-projections.ts": {
-      "id-declaration": 2
+    "packages/runtime/src/transport/_internal/abort-channel.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/transport/_internal/transport-hello.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/transport/runtime-transport.types.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/runtime/src/types/runtime-capabilities.schemas.ts": {
+      "branded-id-field": 4
+    },
+    "packages/runtime/src/types/runtime-compute.types.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/types/runtime-content.types.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/types/runtime-dependency.types.ts": {
+      "branded-id-signature": 7
+    },
+    "packages/runtime/src/types/runtime-document-protocol.schemas.ts": {
+      "branded-id-field": 29
+    },
+    "packages/runtime/src/types/runtime-kernel-v2.types.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/types/runtime-kernel.types.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/types/runtime-middleware-v2.types.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/runtime/src/types/runtime-observation.types.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/runtime/src/types/runtime-transcoder.types.ts": {
+      "branded-id-signature": 1
     },
     "packages/runtime/src/types/runtime-wire-common.schemas.ts": {
-      "id-declaration": 1
+      "branded-id-field": 5,
+      "id-declaration": 2
+    },
+    "packages/runtime/src/types/runtime-wire.types.ts": {
+      "branded-id-signature": 4
     },
     "packages/runtime/src/types/runtime.types.ts": {
+      "branded-id-signature": 1,
       "id-declaration": 1
     },
-    "packages/runtime/src/worker/runtime-definition.ts": {
-      "id-declaration": 1
+    "packages/runtime/test/support/kernel-worker.fixture.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/spatial/src/spatial-domain.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/chart.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/combobox-responsive.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/pane-search.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/slider-input.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/string-color-picker.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/ui/src/components/switch-row-label.tsx": {
+      "branded-id-signature": 2
+    },
+    "packages/viewer/src/cad/comment-pins.tsx": {
+      "branded-id-signature": 4
+    },
+    "packages/viewer/src/constants/measurement.types.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/viewer/src/graphics/graphics-settings.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/viewer/src/graphics/metadata/gltf-component-manifest.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/viewer/src/graphics/metadata/gltf-component-visibility.ts": {
+      "branded-id-signature": 6
     },
     "packages/viewer/src/graphics/section-cuts.ts": {
-      "id-declaration": 1
+      "branded-id-signature": 6
+    },
+    "packages/viewer/src/graphics/three/controls/section-handles.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/viewer/src/graphics/three/react/gltf-mesh.tsx": {
+      "branded-id-signature": 10
+    },
+    "packages/viewer/src/graphics/three/react/kinematics-viewer.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/graphics/three/utils/bvh-raycast.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/graphics/three/utils/measurement-features.ts": {
+      "branded-id-signature": 12
+    },
+    "packages/viewer/src/machines/framing.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/viewer/src/machines/graphics.machine.ts": {
+      "branded-id-signature": 34
+    },
+    "packages/viewer/src/machines/kinematics.machine.ts": {
+      "branded-id-signature": 4
+    },
+    "packages/viewer/src/machines/measure-session.machine.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/machines/model-interaction.machine.ts": {
+      "branded-id-signature": 5
+    },
+    "packages/viewer/src/machines/presentation.machine.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/viewer/src/machines/section-input.machine.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/viewer/src/machines/webgl-context.machine.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/viewer/src/parameters/parameter-edit.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/viewer/src/parameters/parameter-select.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/parameters/parameters-number-field.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/parameters/parameters-number.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/viewer/src/parameters/rjsf-field-path.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/warehouse/src/definition.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/workbench-panes/src/kinematics/kinematics-format.ts": {
+      "branded-id-signature": 1
+    },
+    "packages/workbench-panes/src/model/component-row.tsx": {
+      "branded-id-signature": 6
+    },
+    "packages/workbench-panes/src/model/model-source.ts": {
+      "branded-id-signature": 2
+    },
+    "packages/workbench-panes/src/model/model.test-utils.tsx": {
+      "branded-id-signature": 4
+    },
+    "packages/workbench-panes/src/share/share-method-picker.tsx": {
+      "branded-id-signature": 1
+    },
+    "packages/workbench-panes/src/share/share-source.ts": {
+      "branded-id-signature": 3
+    },
+    "packages/workbench-panes/src/shell/viewer-stage.tsx": {
+      "branded-id-signature": 1
     },
     "packages/workbench/src/records.schema.ts": {
+      "branded-id-field": 3,
       "id-declaration": 2
     },
     "packages/workbench/src/records.ts": {
+      "branded-id-signature": 2,
       "id-declaration": 1
     }
   }

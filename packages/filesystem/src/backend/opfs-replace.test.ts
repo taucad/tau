@@ -993,6 +993,25 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
   });
 
+  it('B2: never completes a replace from its sibling once the epoch moved since its note, flagging the path', async () => {
+    const { root, table, id } = await killedInMove(grown);
+    /* A writer the table could not see removed the path after the kill; a reset since raised the epoch. */
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await table.raiseEpoch(await table.epoch(), 'nonce-after-unmarked');
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await read(await root.getDirectoryHandle('proj'), 'doc.bin')).toBeUndefined();
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({
+        path: 'proj/doc.bin',
+        flag: { reason: 'possibly-incomplete', owner: 'dead-realm', staged: 'sibling' },
+      }),
+    ]);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
   it('flags the path and keeps a sibling that fails its check, until a later write records the path (b)', async () => {
     const { root, table, id } = await killedInMove(fill(100, 2));
 

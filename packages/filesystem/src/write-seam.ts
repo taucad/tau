@@ -560,6 +560,13 @@ const rowSince = async (
 type PathRecovery = Readonly<{ row?: RowChange; decided: boolean; keep: boolean }>;
 
 /**
+ * Whether a note was written at the table's epoch now: a reset since then means a writer the table could not see may
+ * have written the path after the noted write, so recovery must not act on the note (cut, or complete from a sibling).
+ */
+const noteIsCurrent = async (table: TrustTable, note: MarkNote): Promise<boolean> =>
+  note.epoch !== undefined && note.epoch === (await withinTrustDeadline(async () => table.epoch()));
+
+/**
  * Recover one path of a dead writer's append (P28), under its token: a row or tombstone newer than the mark leaves it
  * as it is. An append that left the file shorter than its noted length did not finish, and is cut back to its prior
  * length; one at least that long finished, whatever its writer acknowledged, and is left as it is. A file the provider
@@ -567,13 +574,15 @@ type PathRecovery = Readonly<{ row?: RowChange; decided: boolean; keep: boolean 
  * silently.
  */
 const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
-  const { prior, size } = mark.notes![path]!;
+  const note = mark.notes![path]!;
+  const { prior, size } = note;
   const since = await rowSince(table, mark, path);
   if (since.newer) {
     return { decided: true, keep: false };
   }
   /* Another realm's open mark, or a later one of this realm, may name a write made after this append, acknowledged and
-   * not recorded: what the file holds may be that write's, so it is neither cut back nor recorded as whole. */
+   * not recorded, and so may a writer the table could not see once the epoch has moved since the note: what the file
+   * holds may be that write's, so it is neither cut back nor recorded as whole. */
   const marks = await withinTrustDeadline(async () => table.marks(mark.root));
   const overtaken = marks.some(
     (other) =>
@@ -582,7 +591,7 @@ const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: st
         other.prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))),
   );
   let stat = await fileStat(bound.provider, path);
-  if (overtaken) {
+  if (overtaken || !(await noteIsCurrent(table, note))) {
     workerTimings.count('trust.flagged');
     return {
       row: { root: mark.root, path, ...(stat === undefined ? {} : { stat }), flag: { reason: 'possibly-incomplete' } },
@@ -609,6 +618,27 @@ const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: st
     keep: false,
   };
 };
+
+/**
+ * Complete a dead writer's noted replace from its staged sibling, unless the epoch moved since the note: after a reset
+ * a writer the table could not see may have removed or emptied the path since, so the sibling is kept, not moved.
+ *
+ * @returns The provider's outcome; `undefined` when it was not asked, or cannot complete a replace.
+ */
+const completeFromSibling = async (
+  bound: Bound,
+  table: TrustTable,
+  { mark, path, note }: Readonly<{ mark: TrustMark; path: string; note: MarkNote }>,
+): Promise<SiblingOutcome | undefined> =>
+  (await noteIsCurrent(table, note))
+    ? bound.provider.completeReplaceFromSibling?.({
+        owner: mark.realm,
+        stagedName: note.staged!,
+        path,
+        size: note.size,
+        sha256: note.sha256!,
+      })
+    : undefined;
 
 /**
  * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row or
@@ -639,13 +669,7 @@ const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, p
     ...(flag === undefined ? {} : { flag }),
   });
   if (note?.staged !== undefined && note.sha256 !== undefined && emptied) {
-    const outcome = await bound.provider.completeReplaceFromSibling?.({
-      owner: mark.realm,
-      stagedName: note.staged,
-      path,
-      size: note.size,
-      sha256: note.sha256,
-    });
+    const outcome = await completeFromSibling(bound, table, { mark, path, note });
     stat = await fileStat(bound.provider, path);
     if (outcome === 'completed' || outcome === 'parent-gone' || outcome === 'target-written' || unchanged(row, stat)) {
       return { row: measured(), decided: true, keep: false };
@@ -865,8 +889,8 @@ export const noteWrite = async (
 };
 
 /**
- * Whether an open mark of `owner` notes `path`'s write as `matches` says, and no row of the path is newer than the
- * mark: what a provider asks before it acts on a dead writer's note (a staged sibling moved, an append cut back).
+ * Whether an open mark of `owner` notes `path`'s write as `matches` says, at the table's epoch now, and no row of the
+ * path is newer than the mark: what a provider asks before it acts on a dead writer's note (a staged sibling moved, an append cut back).
  *
  * @internal
  * @param provider - A bound provider.
@@ -898,9 +922,10 @@ export const intendedNote = async (
     }
     const keyed = keyedPath(bound.key, trimmedPath);
     const marks = await table.marks(id);
+    const epoch = await table.epoch();
     const mark = marks.find(({ realm, notes }) => {
       const note = notes?.[keyed];
-      return realm === owner && note !== undefined && matches(note);
+      return realm === owner && note?.epoch === epoch && matches(note);
     });
     if (mark === undefined) {
       return false;

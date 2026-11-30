@@ -322,6 +322,28 @@ describe('the append rule (P28)', () => {
     ]);
   });
 
+  it('B2: never cuts back a write the table could not see once a reset raised the epoch since the append’s note', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await scopedAppend(provider, 'proj/doc.bin', appended);
+    vi.restoreAllMocks();
+    /* An unmarked writer (an older tab) leaves the file between the prior and the noted length; a reset follows. */
+    const unmarked = fill(5000, 9);
+    await write(root, unmarked);
+    await table.raiseEpoch(await table.epoch(), 'nonce-after-unmarked');
+
+    await recoverOwner(provider, realmOwnerId, new Set());
+
+    expect(equal(await read(root), unmarked)).toBe(true);
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', size: 5000, flag: { reason: 'possibly-incomplete' } }),
+    ]);
+    expect(await table.marks(id)).toEqual([]);
+  });
+
   it('never cuts back appends a live writer made after its record failed (P6)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

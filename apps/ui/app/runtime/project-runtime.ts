@@ -284,8 +284,16 @@ const admissionLoader: AdmissionLoaderLogic = createCallbackLogic<{ type: 'never
 );
 
 /**
+ * How long the fold's chunk may take to load before every gate opens as with the flag off (E2c). The app's one
+ * `loadCode` deadline: the agent host worker's `implementationLoadDeadline` (chat performance plan WP-03; launch audit
+ * PERF-9). Milliseconds.
+ */
+const admissionLoadDeadline = 30_000;
+
+/**
  * The admission fold's child (E2c): it loads the fold's own chunk, starts the fold and its facts there, and hands the
- * root the kit, or `undefined` when the chunk could not load. Only the `admissionOrder` flag spawns it, so the fold is
+ * root the kit, or `undefined` when the chunk did not load in time. The code is optional: a failed load never reloads
+ * the page. Only the `admissionOrder` flag spawns it, so the fold is
  * on no critical path. Its stop stops the fold.
  */
 const createAdmissionLoaderLogic = (ports: ProjectAdmissionPorts | undefined): AdmissionLoaderLogic =>
@@ -297,7 +305,10 @@ const createAdmissionLoaderLogic = (ports: ProjectAdmissionPorts | undefined): A
     // async-iife: bootstrap -- the chunk's arrival starts the fold; its failure leaves the panes to mount as before.
     void (async () => {
       try {
-        const { startAdmission } = await loadCode(async () => import('#runtime/project-runtime.admission.js'));
+        const { startAdmission } = await loadCode(async () => import('#runtime/project-runtime.admission.js'), {
+          optional: true,
+          deadline: admissionLoadDeadline,
+        });
         if (!run.stopped) {
           run.stop = startAdmission(ports, input, (kit) => {
             sendBack({ type: 'admissionStarted', kit });

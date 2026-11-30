@@ -33,8 +33,8 @@ import type { TargetSurface } from '#support/external-target.js';
  *   with a reverted #1602 gives the snap back. The window is a gap above 500 ms with drag 1's write
  *   reaching the record after drag 2's first move and before its last (drag 2's own write comes
  *   500 ms after its last move, so a change inside drag 2 is drag 1's write), and no pause of 500 ms
- *   (`isInSnapWindow`). The write's own latency bounds the gap from above, so the page measures when
- *   drag 1's pose reaches the record rather than assuming it.
+ *   (`isInSnapWindow`). The write's own latency bounds the gap from above, so rather than assume it the
+ *   page reads the record at every pointer event and orders drag 1's write against drag 2's moves.
  */
 
 type Vector3 = readonly [number, number, number];
@@ -47,8 +47,8 @@ type CameraPose = Readonly<{
   lastChangeSource?: string;
 }>;
 
-/** A pointer event, or `saved`: the view record's camera changed. */
-type PointerMark = Readonly<{ type: string; at: number; pose?: CameraPose }>;
+/** A pointer event, with how many times the view record's camera had changed when it came. */
+type PointerMark = Readonly<{ type: string; at: number; saves: number; pose?: CameraPose }>;
 
 type CameraBridgeWindow = Window & {
   __TAU_E2E_POINTER_MARKS__?: PointerMark[];
@@ -62,7 +62,10 @@ type DragTimeline = Readonly<{
   gapMilliseconds: number;
   /** The longest wait between two moves of one drag; 500 ms of it would write a pose mid-drag. */
   longestPauseMilliseconds: number;
-  /** From drag 1's last move to the record's next camera change; absent when none came before the read. */
+  /**
+   * From drag 1's last move to the first pointer event that found the record's camera changed since;
+   * absent when none did. The change landed before that event and after the one before it.
+   */
   firstSaveMilliseconds?: number;
 }>;
 
@@ -131,49 +134,44 @@ async function canvasCenter(surface?: TargetSurface): Promise<{ x: number; y: nu
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** How often the page looks at the view record's camera, to time when a write reaches it. */
-const savePollMilliseconds = 5;
-
 /**
  * Records every pointer event the page receives, before camera-controls handles it, and the pose at
  * each press. Reading drag 1's end pose at drag 2's press keeps a command round trip out of the gap.
- * It also marks `saved` each time the view record's camera changes, on the same clock.
+ * Each event also counts the view record's camera changes so far, so the timeline orders drag 1's
+ * write against drag 2's moves; the event comes before its own move reaches the camera.
  */
 async function recordPointerMarks(): Promise<void> {
-  await target.evaluate((pollMilliseconds: number) => {
+  await target.evaluate(() => {
     const page = globalThis as unknown as CameraBridgeWindow;
     const marks: PointerMark[] = [];
     page.__TAU_E2E_POINTER_MARKS__ = marks;
-    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
-      page.addEventListener(
-        type,
-        () => {
-          const pose = type === 'pointerdown' ? globalThis.__TAU_SECTION_VIEW_TEST__?.getCamera() : undefined;
-          marks.push({
-            type,
-            at: performance.now(),
-            pose: pose && {
-              position: pose.position,
-              target: pose.target,
-              quaternion: pose.quaternion,
-              revision: pose.revision,
-            },
-          });
-        },
-        { capture: true },
-      );
-    }
     const savedCamera = (): string =>
       JSON.stringify(globalThis.__TAU_SECTION_VIEW_TEST__?.getViewSettings()?.cameraView ?? null);
     let lastSaved = savedCamera();
-    setInterval(() => {
+    let saves = 0;
+    const mark = ({ type }: Event): void => {
       const saved = savedCamera();
       if (saved !== lastSaved) {
         lastSaved = saved;
-        marks.push({ type: 'saved', at: performance.now() });
+        saves += 1;
       }
-    }, pollMilliseconds);
-  }, savePollMilliseconds);
+      const pose = type === 'pointerdown' ? globalThis.__TAU_SECTION_VIEW_TEST__?.getCamera() : undefined;
+      marks.push({
+        type,
+        at: performance.now(),
+        saves,
+        pose: pose && {
+          position: pose.position,
+          target: pose.target,
+          quaternion: pose.quaternion,
+          revision: pose.revision,
+        },
+      });
+    };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+      page.addEventListener(type, mark, { capture: true });
+    }
+  });
 }
 
 async function clearPointerMarks(): Promise<void> {
@@ -188,14 +186,9 @@ async function readDragTimeline(): Promise<{ timeline: DragTimeline; secondPress
   );
   const drags: PointerMark[][] = [];
   const presses: PointerMark[] = [];
-  const saves: number[] = [];
   let current: PointerMark[] | undefined;
   for (const mark of marks) {
     switch (mark.type) {
-      case 'saved': {
-        saves.push(mark.at);
-        break;
-      }
       case 'pointerdown': {
         presses.push(mark);
         current = [];
@@ -219,15 +212,15 @@ async function readDragTimeline(): Promise<{ timeline: DragTimeline; secondPress
   }
 
   const pauses = [first, second].flatMap((moves) => moves.slice(1).map((move, index) => move.at - moves[index]!.at));
-  const firstDragEnd = first.at(-1)!.at;
-  const firstSave = saves.find((at) => at > firstDragEnd);
+  const firstDragEnd = first.at(-1)!;
+  const firstSave = marks.find((mark) => mark.at > firstDragEnd.at && mark.saves > firstDragEnd.saves)?.at;
   return {
     timeline: {
       firstDragMilliseconds: Math.round(first.at(-1)!.at - first[0]!.at),
       secondDragMilliseconds: Math.round(second.at(-1)!.at - second[0]!.at),
       gapMilliseconds: Math.round(second[0]!.at - first.at(-1)!.at),
       longestPauseMilliseconds: Math.round(Math.max(0, ...pauses)),
-      ...(firstSave !== undefined && { firstSaveMilliseconds: Math.round(firstSave - firstDragEnd) }),
+      ...(firstSave !== undefined && { firstSaveMilliseconds: Math.round(firstSave - firstDragEnd.at) }),
     },
     secondPressPose,
   };
@@ -247,7 +240,7 @@ function isInSnapWindow(timeline: DragTimeline): boolean {
     gapMilliseconds > editDebounceMilliseconds &&
     firstSaveMilliseconds !== undefined &&
     firstSaveMilliseconds > gapMilliseconds &&
-    firstSaveMilliseconds < gapMilliseconds + secondDragMilliseconds &&
+    firstSaveMilliseconds <= gapMilliseconds + secondDragMilliseconds &&
     timeline.longestPauseMilliseconds < editDebounceMilliseconds
   );
 }

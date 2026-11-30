@@ -520,6 +520,14 @@ export type OperationTier = {
    * @returns One row per resident session.
    */
   readonly sessions: () => ReadonlyArray<{ readonly key: string; readonly entries: number; readonly bytes: number }>;
+  /**
+   * The tier's name for a facade object: its lineage key, which every build that produces the same content in the
+   * same environment repeats. A value the tier cannot name (opaque, tainted or not a facade object) has none.
+   *
+   * @param value - A value `main()` delivered.
+   * @returns The lineage key, or `undefined`.
+   */
+  readonly identity: (value: unknown) => string | undefined;
 };
 
 /**
@@ -854,5 +862,7 @@ export const createOperationTier = (options: { readonly capacity: number }): Ope
     begin,
     sessions: () =>
       [...sessions].map(([key, session]) => ({ key, entries: session.entries.size, bytes: session.bytes })),
+    // A primitive is never a WeakMap key, so it has no name either.
+    identity: (value) => lineage.get(value as WeakKey),
   };
 };

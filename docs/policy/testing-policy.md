@@ -402,13 +402,12 @@ A shadow row is an end-to-end suite on probation for the merge-queue gate. It ru
 
 The held-out files now:
 
-| Project                                 | Held out                                                      | Owner issues |
-| --------------------------------------- | ------------------------------------------------------------- | ------------ |
-| `desktop-e2e`                           | desktop-share-link-copy, sync-refusals, desktop-print-dry-run | #2754        |
-| `desktop-e2e` (two-client rows)         | two-client's "a project on the browser client" block          | #3068, #3072 |
-| `ui-e2e` (`test:e2e:browser-host-chat`) | browser-agent-host                                            | #2890, #2297 |
+| Project                                 | Held out                                             | Owner issues |
+| --------------------------------------- | ---------------------------------------------------- | ------------ |
+| `desktop-e2e` (two-client rows)         | two-client's "a project on the browser client" block | #3068, #3072 |
+| `ui-e2e` (`test:e2e:browser-host-chat`) | browser-agent-host                                   | #2890, #2297 |
 
-A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969). A file over the bound on its own is split into rows by its top-level `describe` blocks, each row selecting its blocks with Vitest's `-t`; a red block is then held out as a file is (two-client, `test:e2e:two-client-live` and `test:e2e:two-client-continue`, #2285). The project's `metadata.description` is the source of truth, and this table follows it.
+A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969; the print dry run and sync-refusals, `test:e2e:print` and `test:e2e:sync-refusals`, #2754). A file over the bound on its own is split into rows by its top-level `describe` blocks, each row selecting its blocks with Vitest's `-t`; a red block is then held out as a file is (two-client, `test:e2e:two-client-live` and `test:e2e:two-client-continue`, #2285). The project's `metadata.description` is the source of truth, and this table follows it.
 
 ### 16.7 Order Independence
 

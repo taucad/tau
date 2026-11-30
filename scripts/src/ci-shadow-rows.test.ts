@@ -311,7 +311,9 @@ describe('the shadow-row registry', () => {
     for (const target of [
       'test:e2e:chat',
       'test:e2e:onboarding',
+      'test:e2e:print',
       'test:e2e:project',
+      'test:e2e:sync-refusals',
       'test:e2e:two-client-continue',
       'test:e2e:two-client-live',
     ]) {

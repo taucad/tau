@@ -91,9 +91,9 @@ if (!['matrix', 'scrub', 'agent', 'history', 'abort', 'edits'].includes(scenario
 if (scenario === 'edits' && !model.edits) throw new Error(`${model.name} has no edit scripts`);
 // The abort scenario's phases are Replicad spans.
 if (scenario === 'abort' && picovoxelModel) throw new Error('the abort scenario runs Replicad models only');
-// qualify-summarize reads PicoVoxel runs of these two scenarios only; any other would run and then go unreported.
-if (picovoxelModel && scenario !== 'edits' && scenario !== 'matrix')
-  throw new Error(`PicoVoxel models run the edits and matrix scenarios only, not ${scenario}`);
+// qualify-summarize reads PicoVoxel runs of these scenarios only; any other would run and then go unreported.
+if (picovoxelModel && !['edits', 'matrix', 'scrub', 'history'].includes(scenario))
+  throw new Error(`PicoVoxel models run the edits, matrix, scrub and history scenarios only, not ${scenario}`);
 if (!['single', 'serial', 'multi', 'auto'].includes(values.wasm!)) throw new Error(`unknown wasm ${values.wasm}`);
 const transport = scenario === 'abort' ? 'worker' : (values.transport as 'in-process' | 'worker');
 if (transport === 'worker' && arm === 'durable')
@@ -234,7 +234,13 @@ const publications = (telemetry: any[]) => {
  *   recompute set;
  * - meshed: Voxels parts the delivered builds meshed (`picovoxel.render-output` `partsMeshed`); reused: parts they
  *   took from an earlier build (`partsReused`);
- * - superseded: builds a newer edit stopped, which report no counts.
+ * - superseded: builds a newer edit stopped, which report no counts;
+ * - tier: per delivered build the operation tier served (BP-4), `lane:hits/misses/missesSeenBefore/opaque`: the
+ *   voxel-producing calls answered from a resident entry, those that ran, those that ran although an earlier build in
+ *   the worker produced their key, and those without lineage;
+ * - evictions: entries the step's builds evicted.
+ * The resident byte estimate is not work: `tierResidentOf` reads it beside the step's work, since grid memory is an
+ * allocator figure rather than a count.
  */
 const picovoxelWorkOf = (telemetry: any[]) => {
   const builds = { fast: 0, exact: 0 };
@@ -243,6 +249,8 @@ const picovoxelWorkOf = (telemetry: any[]) => {
   let meshed = 0;
   let reused = 0;
   let superseded = 0;
+  const tier: string[] = [];
+  let evictions = 0;
   for (const entry of telemetry) {
     const detail = entry.detail ?? entry.attributes ?? {};
     if (entry.name === 'picovoxel.run-main') {
@@ -250,6 +258,12 @@ const picovoxelWorkOf = (telemetry: any[]) => {
       if (detail.outcome === 'superseded') superseded += 1;
       if (detail.outcome !== 'delivered') continue;
       calls.push(`${detail.lane}:${detail['main.calls']}+${detail['kernel.calls']}`);
+      if (detail['tier.hits'] !== undefined) {
+        tier.push(
+          `${detail.lane}:${detail['tier.hits']}/${detail['tier.misses']}/${detail['tier.missesSeenBefore']}/${detail['tier.opaque']}`,
+        );
+        evictions += detail['tier.evictions'];
+      }
       main.push(
         Object.entries(detail)
           .filter(([key]) => key.startsWith('main.') && key !== 'main.calls')
@@ -263,8 +277,17 @@ const picovoxelWorkOf = (telemetry: any[]) => {
       reused += detail.partsReused;
     }
   }
-  return { builds, calls, main, meshed, reused, superseded };
+  return { builds, calls, main, meshed, reused, superseded, tier, evictions };
 };
+
+/** The largest resident byte estimate (`tier.residentBytes`) a delivered build in the step ended with; 0 without one. */
+const tierResidentOf = (telemetry: any[]): number =>
+  Math.max(
+    0,
+    ...telemetry
+      .filter((entry) => entry.name === 'picovoxel.run-main')
+      .map((entry) => (entry.detail ?? entry.attributes ?? {})['tier.residentBytes'] ?? 0),
+  );
 
 /**
  * storeWrites: compute publications that settled `stored` (a write of the build or mesh to the compute store).
@@ -392,7 +415,9 @@ const measure = async (
     wallMs,
     load,
     counts: countsOf(state.telemetry, spans, published),
-    ...(picovoxelModel ? { work: picovoxelWorkOf(state.telemetry) } : {}),
+    ...(picovoxelModel
+      ? { work: picovoxelWorkOf(state.telemetry), tierResident: tierResidentOf(state.telemetry) }
+      : {}),
     output,
     publications: published,
     spans,

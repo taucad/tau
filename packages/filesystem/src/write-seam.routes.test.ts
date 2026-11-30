@@ -31,6 +31,8 @@ let databaseSequence = 0;
  */
 const bound = (provider: FileSystemProvider, layout: 'project' | 'project-directories'): TrustTable => {
   const table = openTrustTable(`tau-fs-trust-routes-${databaseSequence++}`)!;
+  /* Its `origin` record, as registration makes it; opened first on the connection, so it commits before any record. */
+  void table.chooseKey(exactPathKey);
   bindTrust(provider, {
     table,
     realm: 'realm-routes',

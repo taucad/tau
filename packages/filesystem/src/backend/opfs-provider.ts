@@ -15,6 +15,7 @@ import { importStagingPrefix } from '#importer/staging.js';
 import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
 import { bindTrust } from '#write-seam.js';
+import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
 
 /**
  * Subset of `FileSystemSyncAccessHandle` this provider uses. Declared locally
@@ -419,6 +420,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
         realm: realmOwnerId,
         holdOwner: holdRealmOwner,
         probe: async () => this._probeKey(),
+        epochFloor: async () => canaryEpochFloor(this),
       });
     }
     const choice = await realmRegistration;
@@ -434,6 +436,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
       policy: this._trustPolicy,
       storageRootKey: this._storageRoot,
     });
+    /* A realm on the protocol that finds no canary for the table's epoch raises it (End state A, the reset). */
+    if (trusted) {
+      await resetUnlessCanary({ table: table!, store: this });
+    }
   }
 
   /**
@@ -500,8 +506,15 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     await Promise.all(
       owners
-        /* An import's staging is its journal, kept until its operation commits or is discarded (D12). */
-        .filter((owner) => owner !== realmOwnerId && !live.has(owner) && !owner.startsWith(importStagingPrefix))
+        /* An import's staging is its journal, kept until its operation commits or is discarded (D12). A realm on the
+         * protocol keeps the canary: only a writer the table cannot see removes it. */
+        .filter(
+          (owner) =>
+            owner !== realmOwnerId &&
+            !live.has(owner) &&
+            !owner.startsWith(importStagingPrefix) &&
+            !(this._trustPolicy !== undefined && owner.startsWith(canaryPrefix)),
+        )
         .map(async (owner) => staging?.removeEntry(owner, { recursive: true }).catch(() => undefined)),
     );
     await this._verifyUncommitted(live, records);

@@ -957,7 +957,8 @@ describe('the viewer menu from the keyboard (VUI-6)', () => {
             isOpen={isOpen}
             point={{ clientX: 120, clientY: 160 }}
             data={data}
-            returnFocusTo={() => screen.getByRole('region', { name: 'Model viewer' })}
+            /* Unmounting the menu hands focus back after the region has gone; the contract allows none. */
+            returnFocusTo={() => screen.queryByRole('region', { name: 'Model viewer' }) ?? undefined}
             onOpenChange={setIsOpen}
           />
         </>

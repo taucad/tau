@@ -318,7 +318,9 @@ describe('NodeFsProvider confined to one child', () => {
     if (removal === 'moved' && process.platform === 'win32') {
       /* Windows refuses to rename a directory that has an open watch handle, so the folder cannot move out from
        * under the watch there. */
-      expect(() => remove(parent)).toThrow(expect.objectContaining({ code: 'EPERM' }));
+      expect(() => {
+        remove(parent);
+      }).toThrow(expect.objectContaining({ code: 'EPERM' }));
       expect(outsideServed()).toEqual([]);
       return;
     }

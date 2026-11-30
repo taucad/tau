@@ -5,13 +5,34 @@ import type { TargetSurface } from '#support/external-target.js';
 
 /*
  * The orbit snap-back regression (incident 2026-11-06-viewer-orbit-snap-back, fixed by #1602).
- * Once the camera has been quiet for 250 ms the view record saves its pose, and the store writes it
- * 500 ms later. Before #1602 the store published that write back as a foreign edit, and the sync
- * hook adopted it after the next 250 ms of camera quiet. On an idle camera that re-applies the pose
- * already shown, which is invisible. It shows only when drag 2's first camera change comes after
- * drag 1's pose is saved and before the echo lands, at least 750 ms after drag 1's last camera
- * change: the echo then snaps the camera back to where drag 1 ended, 250 ms after drag 2 stops.
+ * Before #1602 the store published the view's own camera write back as a foreign edit, and the
+ * sync hook applied it after the next 250 ms of camera quiet: when that write held drag 1's pose and
+ * landed during drag 2, the camera snapped back to drag 1's pose 250 ms after drag 2 stopped.
  * The rows mirror the bisect harness, `viewer-orbit-snap-back-regression/repro.cjs` in Tau Brain.
+ *
+ * The save model since G6b, which the witness window below is derived from (ruling of 2026-11-30
+ * on taucad/tau#2889, option (a)):
+ * - Every orbit move is one camera change with the source `input`: the controls are undamped
+ *   (`camera-controls-feel.ts:76-77`) and each `update` is one `poseObserved` (`controls-adapter.ts:489-505`).
+ *   The session hands each change to the binding at once (`view-record-session.ts:448-463`), and
+ *   the binding writes every person change into the record (`view-record-binding.machine.ts:228`, `:330-356`).
+ * - The write waits in `recordSync`'s trailing debounce, 500 ms (`viewRecordEditDebounce`,
+ *   `view-record-session.ts:53`, `:344`), which every edit re-enters (`record-sync.machine.ts:787-801`).
+ *   Drag 1's pose is therefore written on its own only when drag 2's first move comes more than 500 ms
+ *   after drag 1's last: a shorter gap folds both drags into one write of drag 2's pose, and no
+ *   drag-1 pose ever reaches the file. For the same reason a pause of 500 ms inside a held drag writes
+ *   a mid-drag pose, so no drag may pause that long.
+ * - The camera applies a foreign pose only in `input.idle`, and drops it while `dragging` (from a held
+ *   gesture's first move until its release) or `settling` (250 ms after it, `cameraPoseSettleMilliseconds`)
+ *   (`camera.machine.ts:200`, `:531-533`, `:674-692`); the binding then saves the person's pose again
+ *   (D15, `view-record-binding.machine.ts:664-695`).
+ * - So drag 1's write, if published back as foreign, is visible only when it lands while drag 2 holds
+ *   the camera: landing earlier, the idle camera re-applies the pose it already shows; landing later
+ *   would need a write that outlasts drag 2. Inside that window the drop and the re-save are all that
+ *   keep drag 2's pose, and reverting either with #1602 gives the snap back. The window is
+ *   gap > 500 ms and drag 1's write landing after drag 2's first move, before drag 2's release
+ *   (`isInSnapWindow`). The write's own latency bounds the gap from above, so the page measures when
+ *   drag 1's pose reaches the record rather than assuming it.
  */
 
 type Vector3 = readonly [number, number, number];
@@ -24,6 +45,7 @@ type CameraPose = Readonly<{
   lastChangeSource?: string;
 }>;
 
+/** A pointer event, or `saved`: the view record's camera changed. */
 type PointerMark = Readonly<{ type: string; at: number; pose?: CameraPose }>;
 
 type CameraBridgeWindow = Window & {
@@ -36,8 +58,10 @@ type DragTimeline = Readonly<{
   secondDragMilliseconds: number;
   /** From drag 1's last move to drag 2's first move. */
   gapMilliseconds: number;
-  /** The longest wait between two moves of one drag; 250 ms of it would save a pose mid-drag. */
+  /** The longest wait between two moves of one drag; 500 ms of it would write a pose mid-drag. */
   longestPauseMilliseconds: number;
+  /** From drag 1's last move to the record's next camera change; absent when none came before the read. */
+  firstSaveMilliseconds?: number;
 }>;
 
 type DragPair = Readonly<{
@@ -54,18 +78,15 @@ const dragDistancePixels = 120;
 const dragSteps = 20;
 /** The camera's `cameraPoseSettleMilliseconds`: the quiet after a release before an adoption applies again. */
 const poseSettleMilliseconds = 250;
-/** `viewRecordEditDebounce` in `view-record-session.ts`: the wait between a save and its write. */
+/** `viewRecordEditDebounce` in `view-record-session.ts`: the trailing wait after a camera change before its write. */
 const editDebounceMilliseconds = 500;
 /**
- * The witness row: the shortest requested gap inside the snap window (more than `poseSettle`, less
- * than `poseSettle` plus `editDebounce`). The other rows assert the pose is kept but need not land
- * in the window: 200 ms is shorter than the settle, and 700 and 900 ms gain round trips past it.
+ * The witness row: it steers its pairs into the snap window (see the comment at the top). The other
+ * rows assert the pose is kept but need not land in the window.
  */
 const witnessRowMilliseconds = 400;
-/** Drag 2's last move must come more than this after drag 1's, measured from drag 1's last move. */
-const secondDragEndAfterFirstMilliseconds = editDebounceMilliseconds;
-/** A witness retry aims its achieved gap at the middle of the snap window, 250 to 750 ms. */
-const witnessTargetGapMilliseconds = poseSettleMilliseconds + editDebounceMilliseconds / 2;
+/** Past `editDebounce`, the gap a witness retry aims at before it has measured drag 1's write. */
+const witnessGapMarginMilliseconds = 25;
 /** How many pairs a witness row may run to land one inside the window, as the harness's three reps. */
 const witnessAttempts = 3;
 /** Lets the page finish loading, or the previous pair's save and echo land, before a pair starts. */
@@ -108,12 +129,16 @@ async function canvasCenter(surface?: TargetSurface): Promise<{ x: number; y: nu
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** How often the page looks at the view record's camera, to time when a write reaches it. */
+const savePollMilliseconds = 5;
+
 /**
  * Records every pointer event the page receives, before camera-controls handles it, and the pose at
  * each press. Reading drag 1's end pose at drag 2's press keeps a command round trip out of the gap.
+ * It also marks `saved` each time the view record's camera changes, on the same clock.
  */
 async function recordPointerMarks(): Promise<void> {
-  await target.evaluate(() => {
+  await target.evaluate((pollMilliseconds: number) => {
     const page = globalThis as unknown as CameraBridgeWindow;
     const marks: PointerMark[] = [];
     page.__TAU_E2E_POINTER_MARKS__ = marks;
@@ -136,7 +161,17 @@ async function recordPointerMarks(): Promise<void> {
         { capture: true },
       );
     }
-  });
+    const savedCamera = (): string =>
+      JSON.stringify(globalThis.__TAU_SECTION_VIEW_TEST__?.getViewSettings()?.cameraView ?? null);
+    let lastSaved = savedCamera();
+    setInterval(() => {
+      const saved = savedCamera();
+      if (saved !== lastSaved) {
+        lastSaved = saved;
+        marks.push({ type: 'saved', at: performance.now() });
+      }
+    }, pollMilliseconds);
+  }, savePollMilliseconds);
 }
 
 async function clearPointerMarks(): Promise<void> {
@@ -151,16 +186,27 @@ async function readDragTimeline(): Promise<{ timeline: DragTimeline; secondPress
   );
   const drags: PointerMark[][] = [];
   const presses: PointerMark[] = [];
+  const saves: number[] = [];
   let current: PointerMark[] | undefined;
   for (const mark of marks) {
-    if (mark.type === 'pointerdown') {
-      presses.push(mark);
-      current = [];
-      drags.push(current);
-    } else if (mark.type === 'pointerup') {
-      current = undefined;
-    } else if (current) {
-      current.push(mark);
+    switch (mark.type) {
+      case 'saved': {
+        saves.push(mark.at);
+        break;
+      }
+      case 'pointerdown': {
+        presses.push(mark);
+        current = [];
+        drags.push(current);
+        break;
+      }
+      case 'pointerup': {
+        current = undefined;
+        break;
+      }
+      default: {
+        current?.push(mark);
+      }
     }
   }
 
@@ -171,29 +217,36 @@ async function readDragTimeline(): Promise<{ timeline: DragTimeline; secondPress
   }
 
   const pauses = [first, second].flatMap((moves) => moves.slice(1).map((move, index) => move.at - moves[index]!.at));
+  const firstDragEnd = first.at(-1)!.at;
+  const firstSave = saves.find((at) => at > firstDragEnd);
   return {
     timeline: {
       firstDragMilliseconds: Math.round(first.at(-1)!.at - first[0]!.at),
       secondDragMilliseconds: Math.round(second.at(-1)!.at - second[0]!.at),
       gapMilliseconds: Math.round(second[0]!.at - first.at(-1)!.at),
       longestPauseMilliseconds: Math.round(Math.max(0, ...pauses)),
+      ...(firstSave !== undefined && { firstSaveMilliseconds: Math.round(firstSave - firstDragEnd) }),
     },
     secondPressPose,
   };
 }
 
 /**
- * Whether a pair could have shown the snap with #1602 reverted: drag 2 started after drag 1's pose
- * was saved and before its echo could land; drag 2's last move came more than 500 ms after drag 1's,
- * so drag 2's own save (250 ms later) lands after drag 1's write was due and cannot replace it; and
- * no drag paused long enough to save a pose mid-drag.
+ * Whether a pair could have shown the snap with #1602 reverted, in the G6b save model (the comment at
+ * the top derives it): drag 2's first move came more than `editDebounce` after drag 1's last, so drag 1's
+ * pose was written on its own; the record's next camera change, which is that write, landed after drag
+ * 2's first move and before its last, while drag 2 held the camera; and no drag paused for
+ * `editDebounce`, so no mid-drag pose was written. Drag 2's own write comes `editDebounce` after its
+ * last move, so a change inside drag 2 is drag 1's write.
  */
 function isInSnapWindow(timeline: DragTimeline): boolean {
+  const { gapMilliseconds, secondDragMilliseconds, firstSaveMilliseconds } = timeline;
   return (
-    timeline.gapMilliseconds > poseSettleMilliseconds &&
-    timeline.gapMilliseconds < poseSettleMilliseconds + editDebounceMilliseconds &&
-    timeline.gapMilliseconds + timeline.secondDragMilliseconds > secondDragEndAfterFirstMilliseconds &&
-    timeline.longestPauseMilliseconds < poseSettleMilliseconds
+    gapMilliseconds > editDebounceMilliseconds &&
+    firstSaveMilliseconds !== undefined &&
+    firstSaveMilliseconds > gapMilliseconds &&
+    firstSaveMilliseconds < gapMilliseconds + secondDragMilliseconds &&
+    timeline.longestPauseMilliseconds < editDebounceMilliseconds
   );
 }
 
@@ -284,14 +337,19 @@ test.describe('Viewer camera persistence', () => {
             break;
           }
 
-          /* Steer the next pair's achieved gap toward the middle of the window. Raising it fixes a fast
-           * host's short gap, or a drag 2 under 50 ms that would end the drags too close together.
-           * Lowering it removes only requested delay above the release round trip: when the release and
-           * press round trips alone reach 750 ms, every pair misses and the row fails as proving nothing. */
-          const targetGapMilliseconds = Math.max(
-            witnessTargetGapMilliseconds,
-            secondDragEndAfterFirstMilliseconds + 50 - pair.timeline.secondDragMilliseconds,
-          );
+          /* Steer the next pair's achieved gap into the window: past `editDebounce`, and halfway to
+           * when drag 1's write reached the record if this pair measured it before drag 2 began.
+           * Raising it fixes a fast host's short gap, whose drags were written as one. Lowering it
+           * removes only requested delay above the release and press round trips: when those alone
+           * outlast drag 1's write, every pair misses and the row fails as proving nothing. */
+          const { firstSaveMilliseconds } = pair.timeline;
+          const firstWriteLanded =
+            firstSaveMilliseconds !== undefined &&
+            pair.timeline.gapMilliseconds > editDebounceMilliseconds &&
+            firstSaveMilliseconds <= pair.timeline.gapMilliseconds;
+          const targetGapMilliseconds = firstWriteLanded
+            ? (editDebounceMilliseconds + firstSaveMilliseconds) / 2
+            : editDebounceMilliseconds + witnessGapMarginMilliseconds;
           requestedGapMilliseconds = Math.max(
             0,
             requestedGapMilliseconds + targetGapMilliseconds - pair.timeline.gapMilliseconds,

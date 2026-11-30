@@ -13,9 +13,9 @@ import type { TargetSurface } from '#support/external-target.js';
  * The save model since G6b, which the witness window below is derived from (ruling of 2026-11-30
  * on taucad/tau#2889, option (a)):
  * - Every orbit move is one camera change with the source `input`: the controls are undamped
- *   (`camera-controls-feel.ts:76-77`) and each `update` is one `poseObserved` (`controls-adapter.ts:489-505`).
+ *   (`camera-controls-feel.ts:76-77`) and each `update` is one `poseObserved` (`controls-adapter.ts:489-508`).
  *   The session hands each change to the binding at once (`view-record-session.ts:448-463`), and
- *   the binding writes every person change into the record (`view-record-binding.machine.ts:228`, `:330-356`).
+ *   the binding writes every person change into the record (`view-record-binding.machine.ts:228`, `:330-358`).
  * - The write waits in `recordSync`'s trailing debounce, 500 ms (`viewRecordEditDebounce`,
  *   `view-record-session.ts:53`, `:344`), which every edit re-enters (`record-sync.machine.ts:787-801`).
  *   Drag 1's pose is therefore written on its own only when drag 2's first move comes more than 500 ms
@@ -28,9 +28,11 @@ import type { TargetSurface } from '#support/external-target.js';
  *   (D15, `view-record-binding.machine.ts:664-695`).
  * - So drag 1's write, if published back as foreign, is visible only when it lands while drag 2 holds
  *   the camera: landing earlier, the idle camera re-applies the pose it already shows; landing later
- *   would need a write that outlasts drag 2. Inside that window the drop and the re-save are all that
- *   keep drag 2's pose, and reverting either with #1602 gives the snap back. The window is
- *   gap > 500 ms and drag 1's write landing after drag 2's first move, before drag 2's release
+ *   would need a write that outlasts drag 2. Inside that window the drop is all that keeps drag 2's
+ *   pose: a camera that applied the pose after quiet instead (D15's rejected alternative) together
+ *   with a reverted #1602 gives the snap back. The window is a gap above 500 ms with drag 1's write
+ *   reaching the record after drag 2's first move and before its last (drag 2's own write comes
+ *   500 ms after its last move, so a change inside drag 2 is drag 1's write), and no pause of 500 ms
  *   (`isInSnapWindow`). The write's own latency bounds the gap from above, so the page measures when
  *   drag 1's pose reaches the record rather than assuming it.
  */

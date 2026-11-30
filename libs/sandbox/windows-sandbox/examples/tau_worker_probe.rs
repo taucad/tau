@@ -3,7 +3,8 @@
 //! can and cannot do. At end of input it prints `{"op":"eof","lines":n}` and exits 0.
 //!
 //! Requests: `{"op":"echo","value":…}`; `{"op":"read","path":…}`; `{"op":"write","path":…,"text":…}`;
-//! `{"op":"load","path":…}` (`LoadLibraryW`, answering the loaded module's own file name); and
+//! `{"op":"load","path":…}` (`LoadLibraryW`, answering the loaded module's own file name);
+//! `{"op":"spawn","path":…}` (starts that executable with no input and waits for it, answering its exit code); and
 //! `{"op":"connect","address":"ip:port"}` (TCP, three seconds); `{"op":"environment"}` (every variable the
 //! worker sees, as an object); and `{"op":"session"}` (the DACLs of the process's window station and thread desktop
 //! as SDDL, whether it can create a window there, what a Chromium-style restricted, Low-integrity child on an
@@ -595,6 +596,15 @@ fn answer(request: &Value) -> Value {
             Err(err) => Err(err),
         },
         "connect" => connect(&text(request, "address")),
+        "spawn" => match std::process::Command::new(text(request, "path"))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+        {
+            Ok(status) => return json!({ "op": op, "ok": true, "code": status.code() }),
+            Err(err) => Err(err.to_string()),
+        },
         "session" => match session() {
             Ok(value) => return json!({ "op": op, "ok": true, "value": value }),
             Err(err) => Err(err),

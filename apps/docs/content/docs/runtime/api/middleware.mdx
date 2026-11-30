@@ -33,7 +33,7 @@ icon: lucide:layers
 
 Calling its `MiddlewarePluginFactory` yields serializable registration metadata and a private executable definition. `WrapDescribeHook`, `WrapEvaluateHook`, `WrapRenderHook`, and `WrapExportHook` receive `(input, next, services)`. Await `next(input)` to continue; return the corresponding hook result.
 
-Evaluation is independent of views. Render requests identify a view, MIME type, and optional instance. Export requests identify an export, extension, and MIME type. State and options schemas infer parsed output on services; do not forward unparsed caller options.
+Evaluation is independent of views. State and options schemas infer parsed output on services; do not forward unparsed caller options.
 
 Middleware participates in cache identity. A pure telemetry tap may declare `mutates: false`, return successful results unchanged, and declare no dependencies. Other middleware is assumed to mutate results.
 
@@ -43,7 +43,9 @@ Middleware participates in cache identity. A pure telemetry tap may declare `mut
 
 ## Dependencies and Cancellation
 
-`MiddlewareResolveHook` returns `MiddlewareDependency` records with canonical root-relative paths and explicit `affects` operations. Missing files remain unresolved dependencies so their creation can heal the model. Other filesystem failures propagate. Middleware never registers watchers imperatively.
+`MiddlewareResolveHook` returns `MiddlewareDependency` records with canonical root-relative paths and explicit `affects` operations. Missing files stay unresolved so creating them heals the model; other filesystem failures propagate. Middleware never registers watchers imperatively.
+
+`ResolveParametersHook` returns the kernel's parameters before `wrapEvaluate`; keys read them. Files it reads declare `keyedBy: 'parameters'`.
 
 Each hook receives a fresh operation-scoped `signal`; pass it to cancellable APIs and release operation state on settlement.
 

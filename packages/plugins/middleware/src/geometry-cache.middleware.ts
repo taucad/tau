@@ -393,6 +393,8 @@ export const geometryCache = defineMiddleware({
   name: 'GeometryCache',
   version: '4.0.0',
 
+  // A hit returns the build stored under the key; parameters pass through untouched.
+  preservesParameters: true,
   async wrapEvaluate(input, handler, { compute, dependencyHash, logger, tracer }) {
     if (compute.status !== 'on') {
       return handler(input);

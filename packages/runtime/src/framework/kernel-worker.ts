@@ -900,6 +900,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    * so the failure mode is a miss, never a false hit.
    */
   private readonly bundleCoveredFiles = new WeakSet<FileDependency>();
+  /** Files a middleware declared `keyedBy: 'parameters'`: a build key keys them by path (materializeRender). */
+  private readonly parameterKeyedFiles = new WeakSet<FileDependency>();
 
   /** The output digest of each bundle result, hashed once per bundle. */
   private readonly bundleCodeHashes = new WeakMap<BundleResult, Promise<string>>();
@@ -2236,6 +2238,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
               parameters: artifact.identity.parameters,
               renderOptions: view.options,
               content: keyedContent,
+              buildOptions: artifact.identity.nativeBuildInput?.options,
               resolvedMiddleware: this.mergeExecutionLists(
                 this.getCreateExecutionList(artifact.owner, artifact.identity.content, false),
                 meshMiddleware,
@@ -3843,6 +3846,61 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     }
   }
 
+  /**
+   * The parameters an evaluation is keyed on and the ones its chain receives, computed before any key.
+   * `chain`: the caller's parameters after every `resolveParameters` hook (outermost first). `keyed`: when
+   * every evaluate wrapper preserves parameters, what the handler will pass the kernel (schema filter, unit
+   * resolution, default merge), so equal kernel inputs share keys; otherwise `chain`, as a wrapper may read
+   * an omission. A value the handler would refuse is keyed as `chain`; the handler reports the issue.
+   */
+  private async resolveKeyedParameters(
+    entry: {
+      parameters: Record<string, unknown>;
+      parameterDefaults: Record<string, unknown>;
+      parameterManifest: ParameterManifest;
+      parameterSchema: JSONSchema7;
+    },
+    middleware: readonly ResolvedMiddleware[],
+    entryPath: string,
+  ): Promise<{ keyed: Record<string, unknown>; chain: Record<string, unknown> }> {
+    let { parameters } = entry;
+    for (const { middleware: definition, options, enabled, id } of middleware) {
+      if (enabled && definition.resolveParameters) {
+        // oxlint-disable-next-line no-await-in-loop -- middleware order is resolution order.
+        parameters = await definition.resolveParameters(
+          { entryPath, parameters },
+          {
+            signal: this.operationSignal ?? neverAbortedSignal,
+            logger: this.getMiddlewareLogger(id, definition.name),
+            filesystem: this.filesystem,
+            options,
+          },
+        );
+      }
+    }
+    const chain = parameters;
+    const transparent = middleware.every(
+      ({ middleware: definition, enabled }) =>
+        !enabled || !definition.wrapEvaluate || definition.preservesParameters === true,
+    );
+    const filtered = mergeParameterDefaults({}, chain, entry.parameterSchema);
+    if (!transparent || unitlessTextParameter(entry.parameterManifest, entry.parameterSchema, filtered)) {
+      return { keyed: chain, chain };
+    }
+    try {
+      return {
+        keyed: mergeParameterDefaults(
+          entry.parameterDefaults,
+          { ...resolveParameterInputValues(entry.parameterManifest, filtered) },
+          entry.parameterSchema,
+        ),
+        chain,
+      };
+    } catch {
+      return { keyed: chain, chain };
+    }
+  }
+
   protected async materializeRender(
     entry: {
       file: RuntimeFileLocator;
@@ -3867,42 +3925,35 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const ownerFilePath = assertRootedPath(joinRelativePath(owner.file.path, owner.file.filename));
     const start = performance.now();
 
+    /** An admitted failure before any key: no build, and only the files it read, so they stay watched. */
+    const refused = (
+      issues: KernelIssue[],
+      renderOptions: Record<string, unknown>,
+      dependencies: Dependency[] = [],
+    ): { artifact: MaterializedRender } => ({
+      artifact: {
+        identity: this.createRenderIdentity({
+          file: entry.file,
+          parameters: entry.parameters,
+          renderOptions,
+          content: {},
+          dependencies,
+          dependencyHash: '',
+          owner,
+        }),
+        owner,
+        result: createKernelError(issues),
+      },
+    });
+
     const renderOptionsResult = this.validateRenderOptions(entry.options, owner);
     if (!renderOptionsResult.success) {
-      return {
-        artifact: {
-          identity: this.createRenderIdentity({
-            file: entry.file,
-            parameters: entry.parameters,
-            renderOptions: entry.options ?? {},
-            content: {},
-            dependencies: [],
-            dependencyHash: '',
-            owner,
-          }),
-          owner,
-          result: createKernelError(renderOptionsResult.issues),
-        },
-      };
+      return refused(renderOptionsResult.issues, entry.options ?? {});
     }
 
     const createOptionsResult = this.resolveCreateOptions(renderOptionsResult.options, entry.export?.options, owner);
     if (!createOptionsResult.success) {
-      return {
-        artifact: {
-          identity: this.createRenderIdentity({
-            file: entry.file,
-            parameters: entry.parameters,
-            renderOptions: renderOptionsResult.options,
-            content: {},
-            dependencies: [],
-            dependencyHash: '',
-            owner,
-          }),
-          owner,
-          result: createKernelError(createOptionsResult.issues),
-        },
-      };
+      return refused(createOptionsResult.issues, renderOptionsResult.options);
     }
 
     const renderContentResult:
@@ -3911,52 +3962,74 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       ? { success: true, content: entry.content ?? {} }
       : this.validateRuntimeContent('render', this.getRenderContentKeys(owner), entry.content);
     if (!renderContentResult.success) {
-      return {
-        artifact: {
-          identity: this.createRenderIdentity({
-            file: entry.file,
-            parameters: entry.parameters,
-            renderOptions: renderOptionsResult.options,
-            content: {},
-            dependencies: [],
-            dependencyHash: '',
-            owner,
-          }),
-          owner,
-          result: createKernelError(renderContentResult.issues),
-        },
-      };
+      return refused(renderContentResult.issues, renderOptionsResult.options);
+    }
+
+    const createMiddleware = this.getCreateExecutionList(owner, renderContentResult.content, Boolean(entry.export));
+    const resolvedArray = createMiddleware;
+    let keyedParameters: Record<string, unknown>;
+    let chainParameters: Record<string, unknown>;
+    let readByResolvers: Dependency[] = [];
+    try {
+      const allMiddleware = this.getMiddleware();
+      if (allMiddleware.some(({ enabled, middleware }) => enabled && middleware.resolveParameters)) {
+        /* Hash the declared files before any resolver reads them: a write between that read and the hash
+         * then shows as a change against this baseline, never as the baseline itself. */
+        const declared = await this.computeMiddlewareDependencies(owner, createMiddleware, ['evaluate']);
+        readByResolvers = declared.dependencies.filter((dependency) => dependency.type === 'file');
+      }
+      ({ keyed: keyedParameters, chain: chainParameters } = await this.resolveKeyedParameters(
+        entry,
+        allMiddleware,
+        ownerFilePath,
+      ));
+    } catch (error) {
+      if (this.operationSignal?.aborted) {
+        throw error;
+      }
+      return refused(
+        carriedKernelIssues(error) ?? [
+          {
+            message: `Middleware error: ${error instanceof Error ? error.message : String(error)}`,
+            code: 'MIDDLEWARE_FAILED',
+            type: 'kernel',
+            severity: 'error',
+          },
+        ],
+        renderOptionsResult.options,
+        readByResolvers,
+      );
     }
 
     const input: NativeBuildInput = {
       entryPath: ownerFilePath,
-      parameters: entry.parameters,
+      parameters: chainParameters,
       ...createOptionsResult.input,
     };
-
-    const createMiddleware = this.getCreateExecutionList(owner, renderContentResult.content, Boolean(entry.export));
-    const resolvedArray = createMiddleware;
 
     const geoDepsSpan = this.tracer.startSpan('kernel.resolve-deps', {
       phase: 'resolvingDeps',
     });
+    const buildOptions = 'options' in createOptionsResult.input ? createOptionsResult.input.options : undefined;
     const dependencies = await this.computeDependencies({
       operations: ['evaluate', ...(entry.export ? (['export'] as const) : [])],
-      parameters: entry.parameters,
+      parameters: keyedParameters,
       renderOptions: renderOptionsResult.options,
       content: renderContentResult.content,
       exportDependency: entry.export?.dependency,
       resolvedMiddleware: resolvedArray,
       dependencyContext: options.dependencyContext,
       owner,
+      buildOptions,
     });
     const dependencyHash = await this.computeDependencyHash(dependencies);
     const nativeHandleDependencies = await this.computeDependencies({
       operations: ['evaluate'],
-      parameters: entry.parameters,
+      parameters: keyedParameters,
       resolvedMiddleware: createMiddleware,
       dependencyContext: options.dependencyContext,
       owner,
+      buildOptions,
     });
     if ('options' in createOptionsResult.input) {
       nativeHandleDependencies.push({
@@ -4260,7 +4333,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const nativeBuildInput = evaluated[nativeBuildInputSymbol];
     const identity = this.createRenderIdentity({
       file: entry.file,
-      parameters: entry.parameters,
+      parameters: keyedParameters,
       renderOptions: renderOptionsResult.options,
       content: renderContentResult.content,
       dependencies,
@@ -5928,6 +6001,24 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         owner: options.plan.owner,
       });
     }
+    /* The export runs on the build its own construction options select (an exact replay), not on the view's
+     * build. Key the kernel options that build reads, and key its construction options in place of the view's
+     * render options, which never reach an export: one export key serves every view of the same build. */
+    const exportRoute = options.plan.route;
+    const exportBuild = this.resolveCreateOptions(
+      options.renderIdentity.renderOptions,
+      exportRoute.kind === 'direct' ? exportRoute.options : exportRoute.sourceOptions,
+      options.plan.owner,
+    );
+    const exportBuildOptions =
+      exportBuild.success && 'options' in exportBuild.input ? exportBuild.input.options : undefined;
+    dependencies = this.withIdentityOptions(options.plan.owner, dependencies, exportBuildOptions);
+    if (exportBuildOptions !== undefined) {
+      dependencies = [
+        ...dependencies.filter(({ type }) => type !== 'render-options'),
+        { type: 'option', key: 'native-build-options', value: exportBuildOptions },
+      ];
+    }
     const dependencyHash = await this.computeDependencyHash(dependencies);
     depsSpan.end();
     const exportEditKey = options.renderArtifact?.identity.editKey ?? options.renderIdentity.editKey;
@@ -6956,6 +7047,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         };
         content?: { schema: JSONSchema7; defaults: RuntimeContentInput };
         cancellation?: 'cooperative';
+        evaluateOptions?: { schema: JSONSchema7; defaults: Record<string, unknown> };
       }
     > = {};
     for (const kernelId of this.kernelRenderContentMap.keys()) {
@@ -6972,7 +7064,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         }
       }
       const content = this.buildContentCapability('render', [...keys]);
+      // The evaluate options, so a request-scoped export can open its document as the export's own build.
+      const evaluateSchema = this.kernelCreateOptionsZodSchemaMap.get(kernelId);
       renderCapabilities[kernelId] = {
+        ...(evaluateSchema ? { evaluateOptions: this.deriveJsonSchema(evaluateSchema, `evaluate:${kernelId}`) } : {}),
         renderOptions,
         ...(content ? { content } : {}),
         ...(this.kernelCancellationMap.get(kernelId) ? { cancellation: 'cooperative' } : {}),
@@ -7479,6 +7574,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     resolvedMiddleware?: ResolvedMiddleware[];
     dependencyContext?: DependencyResolutionContext;
     owner: OperationOwner;
+    /** The construction options of the build these dependencies key, for the kernel's `identityOptions`. */
+    buildOptions?: Readonly<Record<string, unknown>>;
   }): Promise<Dependency[]> {
     const executionList = input.resolvedMiddleware ?? this.getMiddleware();
     const commonDependencyKey = canonicalJson({
@@ -7585,7 +7682,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       runtimeDeps.push(input.exportDependency);
     }
 
-    return runtimeDeps;
+    return this.withIdentityOptions(input.owner, runtimeDeps, input.buildOptions);
   }
 
   private async evictRejectedCacheEntry<Value>(options: {
@@ -7785,6 +7882,58 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }
 
   /**
+   * The initialization options one build's keys read, from the kernel's `identityOptions`.
+   *
+   * @param _owner - The operation owner.
+   * @param _options - The kernel's validated initialization options.
+   * @param _build - The build's construction options, when the kernel declares them.
+   * @returns The keyed options, or `undefined` to key every option (the default).
+   */
+  protected kernelIdentityOptionsForOwner(
+    _owner: OperationOwner,
+    _options: Record<string, unknown>,
+    _build: Readonly<Record<string, unknown>> | undefined,
+  ): Readonly<Record<string, unknown>> | undefined {
+    return undefined;
+  }
+
+  /**
+   * Replace the kernel-option dependencies with the ones this build's identity reads.
+   *
+   * The options are re-derived from the kernel's validated options rather than filtered in place, so a list keyed for
+   * another build (an export over its view's identity) gains back an option that build left out.
+   *
+   * @param owner - The operation owner.
+   * @param dependencies - The dependency list, in key order.
+   * @param build - The build's construction options.
+   * @returns The list with this build's keyed options after the framework dependency; unchanged when the kernel keys
+   * every option.
+   */
+  private withIdentityOptions(
+    owner: OperationOwner,
+    dependencies: Dependency[],
+    build: Readonly<Record<string, unknown>> | undefined,
+  ): Dependency[] {
+    const kernelId = owner.binding?.kernelId;
+    const options = kernelId ? this.kernelInitOptionsMap.get(kernelId) : undefined;
+    const identity = options ? this.kernelIdentityOptionsForOwner(owner, options, build) : undefined;
+    if (!options || !identity) {
+      return dependencies;
+    }
+    const kept = dependencies.filter(
+      (dependency) =>
+        dependency.type !== 'option' ||
+        dependency.key === 'native-build-options' ||
+        !Object.hasOwn(options, dependency.key),
+    );
+    const keyed: OptionDependency[] = Object.keys(options)
+      .filter((key) => Object.hasOwn(identity, key))
+      .map((key) => ({ type: 'option', key, value: identity[key] }));
+    const at = kept.findIndex(({ type }) => type === 'framework') + 1;
+    return [...kept.slice(0, at), ...keyed, ...kept.slice(at)];
+  }
+
+  /**
    * Which registered built-in modules an entry's bundle binds as script globals, or `undefined`
    * for all of them. A worker that knows which kernel registered each module narrows it to the
    * entry's kernel, so the bundle (and the key over it) does not depend on what else loaded.
@@ -7858,11 +8007,16 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
           this.fileHashCache.set(declaration.path, 'missing');
         }
       }
-      fileDependencies.push({
+      const dependency: FileDependency = {
         type: 'file',
         path: declaration.path,
         contentHash: this.fileHashCache.get(declaration.path)!,
-      });
+      };
+      if (declaration.keyedBy === 'parameters') {
+        // Watched and revalidated like any file; its effect is keyed through the resolved parameters.
+        this.parameterKeyedFiles.add(dependency);
+      }
+      fileDependencies.push(dependency);
     }
 
     const signatureDependencies: MiddlewareDependency[] = middleware
@@ -8445,8 +8599,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     // Retain the admitted evaluation closure, but still compare parsed
     // construction options before attempting live/serialized handle reuse.
     const dependencies = input.pinnedIdentity
-      ? input.pinnedIdentity.dependencies.filter(
-          ({ type }) => type !== 'render-options' && type !== 'content' && type !== 'export',
+      ? this.withIdentityOptions(
+          input.owner,
+          input.pinnedIdentity.dependencies.filter(
+            ({ type }) => type !== 'render-options' && type !== 'content' && type !== 'export',
+          ),
+          input.createOptions ?? ('options' in createOptions.input ? createOptions.input.options : undefined),
         )
       : await this.computeDependencies({
           operations: ['evaluate'],
@@ -8457,6 +8615,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
             input.exportOptions !== undefined,
           ),
           owner: input.owner,
+          buildOptions:
+            input.createOptions ?? ('options' in createOptions.input ? createOptions.input.options : undefined),
         });
     if ('options' in createOptions.input) {
       dependencies.push({
@@ -8759,7 +8919,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       scope === 'source'
         ? dependencies.filter((dependency) => dependency.type !== 'bundle')
         : dependencies.map((dependency) =>
-            dependency.type === 'file' && this.bundleCoveredFiles.has(dependency)
+            dependency.type === 'file' &&
+            (this.bundleCoveredFiles.has(dependency) || this.parameterKeyedFiles.has(dependency))
               ? { type: dependency.type, path: dependency.path }
               : dependency,
           );

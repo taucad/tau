@@ -5,7 +5,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Linter, RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { noRawTextFieldRule } from './no-raw-text-field.js';
-import { CATALOGUE, noRawUiElementRule, readCeilingManifest, resetRawUiElementCaches } from './no-raw-ui-element.js';
+import { noRawUiElementRule } from './no-raw-ui-element.js';
+import { CATALOGUE, readCeilingManifest, resetRawUiManifestCaches } from '../utils/raw-ui-manifest.utils.js';
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -34,7 +35,17 @@ const project = (name, manifest, files) => {
   return root;
 };
 
+const REASON = 'a third-party library owns the element';
 const held = project('held', JSON.stringify({ 'src/held.tsx': 2 }), ['src/held.tsx']);
+const excepted = project(
+  'excepted',
+  JSON.stringify({
+    'src/both.tsx': { elements: 1, textFields: 1, reason: REASON },
+    'src/elements.tsx': { elements: 2, reason: REASON },
+    'src/fields.tsx': { textFields: 1, reason: REASON },
+  }),
+  ['src/both.tsx', 'src/elements.tsx', 'src/fields.tsx'],
+);
 const stale = project('stale', JSON.stringify({ 'src/gone.tsx': 1 }), ['src/present.tsx']);
 const none = project('none', undefined, ['src/free.tsx']);
 const nested = path.join(workspace, 'nested');
@@ -43,7 +54,7 @@ writeFileSync(path.join(nested, 'raw-ui-element.ceiling.json'), JSON.stringify({
 writeFileSync(path.join(nested, 'inner', 'package.json'), '{}');
 
 beforeEach(() => {
-  resetRawUiElementCaches();
+  resetRawUiManifestCaches();
 });
 
 afterAll(() => {
@@ -179,6 +190,11 @@ describe('no-raw-ui-element', () => {
   it('links the generated catalogue from every report', () => {
     expect(noRawUiElementRule.meta.messages.violation).toContain(CATALOGUE);
     expect(noRawUiElementRule.meta.messages.overCeiling).toContain(CATALOGUE);
+    expect(noRawUiElementRule.meta.messages.overException).toContain(CATALOGUE);
+    expect(noRawUiElementRule.meta.messages.inlineDisable).toContain(CATALOGUE);
+    expect(noRawUiElementRule.meta.messages.violation).toContain('ButtonBase');
+    expect(noRawUiElementRule.meta.messages.violation).toContain('raw-ui-element.ceiling.json');
+    expect(noRawUiElementRule.meta.messages.violation).not.toContain('disable comment');
     expect(CATALOGUE).toBe('docs/architecture/ui-components.md');
   });
 
@@ -219,28 +235,44 @@ describe('no-raw-ui-element', () => {
     expect(owners.filter(({ owners: ruleIds }) => ruleIds.length !== 1)).toEqual([]);
   });
 
-  it('accepts a named in-place exception and rejects a block disable', () => {
+  it('reports every disable comment naming the rule, and still counts the site', () => {
     ruleTester.run('no-raw-ui-element', noRawUiElementRule, {
       valid: [],
       invalid: [
         {
-          name: 'block disable of this rule is not an exception',
-          code: '/* oxlint-disable tau-lint/no-raw-ui-element -- whole file */\n<div />',
-          errors: [{ messageId: 'blockException' }],
+          name: 'a next-line disable with a reason',
+          code: '// oxlint-disable-next-line tau-lint/no-raw-ui-element -- reason\n<button />',
+          errors: [
+            { messageId: 'inlineDisable', line: 1 },
+            { ...violation('button', 'Button', 'button'), line: 2 },
+          ],
         },
         {
-          name: 'a disable comment for another rule is not an exception',
+          name: 'a same-line disable',
+          code: '<button /> // oxlint-disable-line tau-lint/no-raw-ui-element -- reason',
+          errors: [violation('button', 'Button', 'button'), { messageId: 'inlineDisable' }],
+        },
+        {
+          name: 'a disable naming this rule among others',
+          code: '<><Button />{/* oxlint-disable-next-line no-console, tau-lint/no-raw-ui-element -- reason */}</>',
+          errors: [{ messageId: 'inlineDisable' }],
+        },
+        {
+          name: 'a block disable',
+          code: '/* oxlint-disable tau-lint/no-raw-ui-element -- whole file */\n<div />',
+          errors: [{ messageId: 'inlineDisable' }],
+        },
+        {
+          name: 'a disable comment for another rule is not reported',
           code: '// oxlint-disable-next-line tau-lint/no-raw-text-field -- other rule\n<button />',
           errors: [violation('button', 'Button', 'button')],
         },
-        {
-          name: 'exceptions turned off',
-          code: '// oxlint-disable-next-line tau-lint/no-raw-ui-element -- reason\n<button />',
-          options: [{ exceptions: 'none' }],
-          errors: [{ messageId: 'exceptionNotAllowed' }, violation('button', 'Button', 'button')],
-        },
       ],
     });
+  });
+
+  it('has no exception option', () => {
+    expect(noRawUiElementRule.meta.schema).toEqual([]);
   });
 });
 
@@ -263,12 +295,15 @@ describe('no-raw-ui-element ceiling', () => {
       ],
       invalid: [
         {
-          // The excepted site is not counted, so the file stays at its ceiling of 2. It is still reported, so its
-          // `tau-lint/` directive suppresses a real report under oxlint (RuleTester names the rule differently).
-          name: 'an excepted site does not count toward the ceiling',
+          name: 'a site under a disable comment still counts toward the ceiling',
           filename: file,
           code: '<><button /><label />{/* oxlint-disable-next-line tau-lint/no-raw-ui-element -- reason */}\n<button /></>',
-          errors: [{ ...violation('button', 'Button', 'button'), line: 2 }],
+          errors: [
+            { messageId: 'overCeiling', line: 1 },
+            { messageId: 'overCeiling', line: 1 },
+            { messageId: 'inlineDisable', line: 1 },
+            { messageId: 'overCeiling', line: 2 },
+          ],
         },
         {
           name: 'over the ceiling reports every site',
@@ -349,11 +384,13 @@ describe('no-raw-ui-element ceiling', () => {
     const directory = held;
     expect(readCeilingManifest('{"src/held.tsx": 2}', directory).problems).toEqual([]);
     expect(readCeilingManifest('{"src/held.tsx": 0}', directory).problems).toEqual([
-      'src/held.tsx: a ceiling must be a positive integer; delete the line when it reaches 0',
+      'src/held.tsx: a ceiling must be a positive integer (delete the line when it reaches 0), or a technical exception object',
     ]);
     expect(readCeilingManifest('{"src/held.tsx": -1}', directory).problems).toHaveLength(1);
     expect(readCeilingManifest('{"src/held.tsx": 1.5}', directory).problems).toHaveLength(1);
     expect(readCeilingManifest('{"src/held.tsx": "2"}', directory).problems).toHaveLength(1);
+    expect(readCeilingManifest('{"src/held.tsx": null}', directory).problems).toHaveLength(1);
+    expect(readCeilingManifest('{"src/held.tsx": [1]}', directory).problems).toHaveLength(1);
     expect(readCeilingManifest('{"src/missing.tsx": 1}', directory).problems).toEqual([
       'src/missing.tsx: a line whose file does not exist; delete it, or carry it to the moved path',
     ]);
@@ -367,7 +404,110 @@ describe('no-raw-ui-element ceiling', () => {
     expect(readCeilingManifest('{"src/held.tsx": 1, "src/a.tsx": 1}', directory).problems).toEqual([
       'src/a.tsx: lines must be sorted by path',
     ]);
-    expect(readCeilingManifest('[]', directory).problems).toEqual(['must be an object of path to count']);
+    expect(readCeilingManifest('[]', directory).problems).toEqual([
+      'must be an object of path to ceiling or technical exception',
+    ]);
     expect(readCeilingManifest('{', directory).problems[0]).toMatch(/^not valid JSON/u);
+  });
+
+  it('validates technical exception entries', () => {
+    const directory = held;
+    const entry = (value) => JSON.stringify({ 'src/held.tsx': value });
+    expect(readCeilingManifest(entry({ elements: 1, reason: REASON }), directory).problems).toEqual([]);
+    expect(readCeilingManifest(entry({ textFields: 2, reason: REASON }), directory).problems).toEqual([]);
+    expect(readCeilingManifest(entry({ elements: 1, textFields: 1, reason: REASON }), directory).problems).toEqual([]);
+    expect(readCeilingManifest(entry({ elements: 1 }), directory).problems).toEqual([
+      'src/held.tsx: a technical exception needs a reason of at least 20 characters naming the technical constraint',
+    ]);
+    expect(readCeilingManifest(entry({ elements: 1, reason: 'looks' }), directory).problems).toHaveLength(1);
+    expect(
+      readCeilingManifest(entry({ elements: 1, reason: '                         ' }), directory).problems,
+    ).toHaveLength(1);
+    expect(readCeilingManifest(entry({ reason: REASON }), directory).problems).toEqual([
+      'src/held.tsx: a technical exception needs an elements or textFields count',
+    ]);
+    expect(readCeilingManifest(entry({ elements: 0, reason: REASON }), directory).problems).toEqual([
+      'src/held.tsx: elements must be a positive integer; drop it when it reaches 0',
+    ]);
+    expect(readCeilingManifest(entry({ textFields: 1.5, reason: REASON }), directory).problems).toHaveLength(1);
+    expect(readCeilingManifest(entry({ textFields: '1', reason: REASON }), directory).problems).toHaveLength(1);
+    expect(readCeilingManifest(entry({ elements: 1, ceiling: 2, reason: REASON }), directory).problems).toEqual([
+      'src/held.tsx: unknown key `ceiling`; a technical exception holds only elements, textFields and reason',
+    ]);
+    // Keys inside an entry are not top-level duplicates, and object entries keep the sort and stale checks.
+    writeFileSync(path.join(held, 'src', 'b.tsx'), '');
+    expect(
+      readCeilingManifest(
+        JSON.stringify({
+          'src/b.tsx': { elements: 1, reason: REASON },
+          'src/held.tsx': { elements: 1, reason: REASON },
+        }),
+        directory,
+      ).problems,
+    ).toEqual([]);
+    expect(
+      readCeilingManifest(
+        JSON.stringify({
+          'src/held.tsx': { elements: 1, reason: REASON },
+          'src/b.tsx': { elements: 1, reason: REASON },
+        }),
+        directory,
+      ).problems,
+    ).toEqual(['src/b.tsx: lines must be sorted by path']);
+    expect(
+      readCeilingManifest(JSON.stringify({ 'src/gone.tsx': { textFields: 1, reason: REASON } }), directory).problems,
+    ).toEqual(['src/gone.tsx: a line whose file does not exist; delete it, or carry it to the moved path']);
+    expect(
+      readCeilingManifest('{"src/held.tsx": {"elements": 1, "reason": "' + REASON + '"}, "src/held.tsx": 1}', directory)
+        .problems,
+    ).toContain('src/held.tsx: listed more than once');
+  });
+
+  it('holds a technical exception at exactly its elements count', () => {
+    const manifest = path.relative(process.cwd(), path.join(excepted, 'raw-ui-element.ceiling.json'));
+    const elements = path.join(excepted, 'src', 'elements.tsx');
+    ruleTester.run('no-raw-ui-element', noRawUiElementRule, {
+      valid: [
+        { name: 'exact', filename: elements, code: '<><button /><label /></>' },
+        {
+          name: 'text fields belong to the other rule',
+          filename: path.join(excepted, 'src', 'both.tsx'),
+          code: '<><button /><textarea /></>',
+        },
+      ],
+      invalid: [
+        {
+          name: 'over the exception reports every site',
+          filename: elements,
+          code: '<><button /><label /><select /></>',
+          errors: [
+            {
+              messageId: 'overException',
+              data: { element: 'button', component: 'Button', module: 'button', count: '3', allowed: '2', manifest },
+            },
+            { messageId: 'overException' },
+            { messageId: 'overException' },
+          ],
+        },
+        {
+          name: 'under the exception asks to lower it',
+          filename: elements,
+          code: '<button />',
+          errors: [{ messageId: 'lowerException', data: { count: '1', allowed: '2', manifest } }],
+        },
+        {
+          name: 'an entry with no elements count allows none',
+          filename: path.join(excepted, 'src', 'fields.tsx'),
+          code: '<button />',
+          errors: [violation('button', 'Button', 'button')],
+        },
+        {
+          name: 'an exception does not admit a disable comment',
+          filename: elements,
+          code: '<><button />{/* oxlint-disable-next-line tau-lint/no-raw-ui-element -- reason */}\n<label /></>',
+          errors: [{ messageId: 'inlineDisable' }],
+        },
+      ],
+    });
   });
 });

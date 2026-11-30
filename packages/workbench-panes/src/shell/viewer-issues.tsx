@@ -283,8 +283,10 @@ function StackTraceSection({
         />
       ))}
       {hasInternalFrames ? (
-        <button
+        <Button
           type='button'
+          variant='ghost'
+          size='inline'
           className='mt-1 font-mono text-[0.625rem] text-muted-foreground/60 transition-colors hover:text-muted-foreground'
           onClick={() => {
             setShowInternal(!showInternal);
@@ -293,7 +295,7 @@ function StackTraceSection({
           {showInternal
             ? `▾ Hide platform internals (${internalFrames.length} frames)`
             : `▸ Show platform internals (${internalFrames.length} frames)`}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

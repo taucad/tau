@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Check, ChevronDown, FolderOpen, House, Plus, Settings, ShieldAlert, Unplug } from 'lucide-react';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Button } from '@taucad/ui/components/button';
-import { menuItemVariants } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type {
   ProjectCreationLocationOption,
@@ -266,37 +266,29 @@ export function WorkspaceSelector({
           <div className='flex flex-col gap-0.5 p-1'>
             {recovery ? (
               <>
-                <button
-                  type='button'
-                  className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}
+                <MenuItemButton
                   onClick={() => {
                     void recover();
                   }}
                 >
                   {recovery.kind === 'grant' ? <ShieldAlert /> : <Unplug />}
                   {recoveryLabel}
-                </button>
+                </MenuItemButton>
                 <div className='my-1 border-t' />
               </>
             ) : null}
-            <button
-              type='button'
-              className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}
+            <MenuItemButton
               onClick={() => {
                 void connect();
               }}
             >
               <Plus />
               Connect a folder…
-            </button>
-            <button
-              type='button'
-              className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}
-              onClick={manage}
-            >
+            </MenuItemButton>
+            <MenuItemButton onClick={manage}>
               <Settings />
               Manage locations…
-            </button>
+            </MenuItemButton>
           </div>
         </>
       }

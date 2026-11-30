@@ -2,6 +2,7 @@ import { useCallback, useContext } from 'react';
 import { useSelector } from '@xstate/react';
 import { cadReferenceTokenLabel } from '@taucad/chat/references';
 import type { CadReferenceTokenTarget } from '@taucad/chat/references';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ContextChip } from '@taucad/chat-ui/components/context-chip';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 
@@ -29,8 +30,8 @@ export function CadReferenceChip({ target }: { readonly target: CadReferenceToke
     return <ContextChip label={label} chipType='geometry' tooltip={target.path} />;
   }
   return (
-    <button type='button' className='inline align-middle' aria-label={`Select ${label} in the viewer`} onClick={select}>
+    <ButtonBase className='inline align-middle' aria-label={`Select ${label} in the viewer`} onClick={select}>
       <ContextChip label={label} chipType='geometry' isInteractive tooltip={`Select in ${target.path}`} />
-    </button>
+    </ButtonBase>
   );
 }

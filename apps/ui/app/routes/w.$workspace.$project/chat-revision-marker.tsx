@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { messageRole } from '@taucad/chat/constants';
 import { cn } from '@taucad/ui/utils/cn';
 import { ActionButton } from '@taucad/ui/components/actions';
+import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { entryTime, turnRevisionGlyph } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import {
@@ -198,15 +199,17 @@ export const ChatRevisionMarker = memo(function ({
         )}
       >
         {line}
-        <button
+        <Button
           type='button'
-          className='cursor-action text-xs font-medium text-foreground outline-none after:absolute after:inset-0 after:rounded-b-lg focus-visible:outline-none'
+          variant='ghost'
+          size='inline'
+          className='font-medium text-foreground after:absolute after:inset-0 after:rounded-b-lg hover:bg-transparent focus-visible:outline-none dark:hover:bg-transparent'
           onClick={() => {
             openHistory(savedRevision.revisionId);
           }}
         >
           View
-        </button>
+        </Button>
       </div>
     );
   }

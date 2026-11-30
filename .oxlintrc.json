@@ -1451,21 +1451,39 @@
       }
     },
     {
-      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): every
-      // product surface uses the Input and Textarea primitives, and a raw field names its exception in a disable comment.
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): a raw
+      // field under 16px sets a coarse-pointer size of 16px or more, and a primitive is never lowered below it.
       "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
       "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
       "rules": {
-        "tau-lint/no-raw-text-field": "error",
         "tau-lint/require-coarse-pointer-field-text": "error"
       }
     },
     {
-      // A control, label or table in product code is a shared @taucad/ui component (docs/architecture/ui-components.md).
-      // Same scope as no-raw-text-field, which owns text-taking inputs; the primitives under packages/ui/src/components
-      // render the raw element and are the one exempt path. Existing sites are held per file by each project's
-      // raw-ui-element.ceiling.json, which only goes down. `exceptions` is the in-place escape hatch: "named" accepts a
-      // per-element disable comment with a reason, "none" rejects every such comment.
+      // CI always mandates the shared components (UI Policy, "One component per repeated piece"). A control, label or
+      // table in product code is a shared @taucad/ui component (docs/architecture/ui-components.md), and a typed field
+      // is the Input or Textarea primitive; no-raw-text-field owns text-taking inputs and no-raw-ui-element every other
+      // raw element. The primitives under packages/ui/src/components and apps/libs/ui-kit/src/components render the raw
+      // element and are the exempt paths. There is no in-place exception: a disable comment naming either rule is an
+      // error. Each project's raw-ui-element.ceiling.json (reviewed by its owner through CODEOWNERS) holds legacy
+      // ceilings, which only go down, and technical exceptions, each with an exact count and its reason.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**",
+        "apps/libs/ui-kit/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/no-raw-ui-element": "error"
+      }
+    },
+    {
+      // ButtonBase is the unstyled button for a whole surface with its own content; a text label or a single icon is
+      // Button. The primitives under packages/ui/src/components define both and are exempt.
       "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
       "excludeFiles": [
         "**/*.{test,spec}.tsx",
@@ -1475,7 +1493,7 @@
         "packages/ui/src/components/**"
       ],
       "rules": {
-        "tau-lint/no-raw-ui-element": ["error", { "exceptions": "named" }]
+        "tau-lint/no-trivial-button-base": "error"
       }
     },
     {

@@ -11,6 +11,7 @@ import {
 } from '@taucad/preferences';
 import type { CameraPresetId } from '@taucad/viewer/graphics/three/controls/camera-presets';
 import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
+import { Label } from '@taucad/ui/components/label';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import {
   familiarFromText,
@@ -134,9 +135,9 @@ export function SetupViewerStep({
             className='gap-1.5'
           >
             {mousePresetIds.map((option) => (
-              <label
+              <Label
                 key={option}
-                className='flex items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40'
+                className='items-start gap-3 rounded-lg border bg-card px-3 py-2.5 leading-[inherit] font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40'
               >
                 <RadioGroupItem value={option} className='mt-0.5' aria-describedby={`${id}-${option}`} />
                 <span className='flex min-w-0 flex-col gap-0.5'>
@@ -147,7 +148,7 @@ export function SetupViewerStep({
                     {familiarFromText(familiarProducts(option))}
                   </span>
                 </span>
-              </label>
+              </Label>
             ))}
           </RadioGroup>
           <p className='text-xs text-muted-foreground' data-testid='setup-preset-reason'>
@@ -167,9 +168,9 @@ export function SetupViewerStep({
             className='gap-1.5 sm:grid-cols-2'
           >
             {orbitStyleIds.map((option) => (
-              <label
+              <Label
                 key={option}
-                className='flex items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40'
+                className='items-start gap-3 rounded-lg border bg-card px-3 py-2.5 leading-[inherit] font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40'
               >
                 <RadioGroupItem
                   value={option}
@@ -185,7 +186,7 @@ export function SetupViewerStep({
                     {orbitStyleCopy[option].hint}
                   </span>
                 </span>
-              </label>
+              </Label>
             ))}
           </RadioGroup>
         </fieldset>

@@ -3,7 +3,8 @@
 //! can and cannot do. At end of input it prints `{"op":"eof","lines":n}` and exits 0.
 //!
 //! Requests: `{"op":"echo","value":…}`; `{"op":"read","path":…}`; `{"op":"write","path":…,"text":…}`;
-//! `{"op":"load","path":…}` (`LoadLibraryW`, answering the loaded module's own file name); and
+//! `{"op":"load","path":…}` (`LoadLibraryW`, answering the loaded module's own file name, then `FreeLibrary`);
+//! `{"op":"spawn","path":…}` (starts that executable with no input and waits for it, answering its exit code); and
 //! `{"op":"connect","address":"ip:port"}` (TCP, three seconds); `{"op":"environment"}` (every variable the
 //! worker sees, as an object); and `{"op":"session"}` (the DACLs of the process's window station and thread desktop
 //! as SDDL, whether it can create a window there, what a Chromium-style restricted, Low-integrity child on an
@@ -24,6 +25,7 @@ fn load(path: &str) -> Result<String, String> {
     unsafe extern "system" {
         fn LoadLibraryW(name: *const u16) -> *mut std::ffi::c_void;
         fn GetModuleFileNameW(module: *mut std::ffi::c_void, name: *mut u16, size: u32) -> u32;
+        fn FreeLibrary(module: *mut std::ffi::c_void) -> i32;
     }
     let wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain(std::iter::once(0)).collect();
     let module = unsafe { LoadLibraryW(wide.as_ptr()) };
@@ -32,10 +34,10 @@ fn load(path: &str) -> Result<String, String> {
     }
     let mut name = vec![0u16; 32_768];
     let length = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize;
-    if length == 0 {
-        return Err(std::io::Error::last_os_error().to_string());
-    }
-    Ok(String::from_utf16_lossy(&name[..length]))
+    let named = if length == 0 { Err(std::io::Error::last_os_error().to_string()) } else { Ok(()) };
+    // Released every time, so the next load of any path maps its file again rather than finding this module loaded.
+    unsafe { FreeLibrary(module) };
+    named.map(|()| String::from_utf16_lossy(&name[..length]))
 }
 
 #[cfg(not(windows))]
@@ -595,6 +597,15 @@ fn answer(request: &Value) -> Value {
             Err(err) => Err(err),
         },
         "connect" => connect(&text(request, "address")),
+        "spawn" => match std::process::Command::new(text(request, "path"))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+        {
+            Ok(status) => return json!({ "op": op, "ok": true, "code": status.code() }),
+            Err(err) => Err(err.to_string()),
+        },
         "session" => match session() {
             Ok(value) => return json!({ "op": op, "ok": true, "value": value }),
             Err(err) => Err(err),

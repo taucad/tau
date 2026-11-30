@@ -251,11 +251,35 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .filter((command) => /(?:^|\/)vitest run /u.test(command))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
   const families = ['test:e2e:onboarding', 'test:e2e:chat', 'test:e2e:project'];
+  /**
+   * The rows of two-client.spec.ts, split by its top-level describe blocks (re-admitted after #2285): each row's
+   * blocks, in file order.
+   */
+  const twoClientFile = 'src/two-client.spec.ts';
+  const twoClientRows: Record<string, readonly string[]> = {
+    'test:e2e:two-client-live': [
+      'one account, two clients',
+      'live and automatic',
+      'a git remote',
+      'backup by default and one library',
+    ],
+    'test:e2e:two-client-continue': [
+      'close and continue',
+      'chat attachments across two clients',
+      'a terminal as the third client',
+    ],
+  };
+  /** The two-client blocks red on e2e-nightly 46302771008, with their owner issues. */
+  const twoClientHeldOut: Record<string, string> = { 'a project on the browser client': '#3068, #3072' };
+  /** The `-t` pattern of a row's vitest command. */
+  const namePatternOf = (target: Target | undefined): string | undefined =>
+    (target?.options?.commands ?? [])
+      .map((command) => (typeof command === 'string' ? command : command.command))
+      .map((command) => / -t '([^']+)'$/u.exec(command)?.[1])
+      .find((pattern) => pattern !== undefined);
   /** The desktop-e2e test:e2e files red on an e2e-nightly from 11-22 to 11-25, with their owner issues. */
   const heldOut: Record<string, string> = {
     'src/desktop-adaptive-mode.spec.ts': '#2891',
-    'src/desktop-onboarding-offline.spec.ts': '#2285',
-    'src/two-client.spec.ts': '#2285',
     'src/sync-refusals.spec.ts': '#2754',
     'src/desktop-share-link-copy.spec.ts': '#2754',
     'src/desktop-print-dry-run.spec.ts': '#2754',
@@ -266,7 +290,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       | (Target & { readonly metadata?: { readonly lane?: string } })
       | undefined;
     expect(shadowRows?.executor).toBe('nx:noop');
-    expect(shadowRows?.dependsOn).toEqual(families);
+    expect(shadowRows?.dependsOn).toEqual([...families, ...Object.keys(twoClientRows)]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
     expect(desktop[queueTarget]).toBeUndefined();
     // The lane exists and selects the tag:ci:desktop projects.
@@ -275,7 +299,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     expect(selectors['desktop']).toEqual({ tags: ['ci:desktop'] });
   });
 
-  it('should split test:e2e into families and held-out files that together are every file it runs, once', () => {
+  it('should split test:e2e into families, the two-client rows and held-out files that together are every file it runs, once', () => {
     const whole = specsOf(desktop['test:e2e']);
     const split = [...families, 'test:e2e:print'].flatMap((family) => specsOf(desktop[family]));
     expect(split.length).toBe(new Set(split).size);
@@ -286,13 +310,33 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     expect(specsOf(desktop['test:e2e:two-client'])).toEqual(['src/two-client.spec.ts', 'src/sync-refusals.spec.ts']);
     expect(specsOf(desktop['test:e2e:print'])).toEqual(['src/desktop-print-dry-run.spec.ts']);
     const familyFiles = families.flatMap((family) => specsOf(desktop[family]));
-    expect(familyFiles.filter((spec) => spec in heldOut)).toEqual([]);
-    expect([...familyFiles, ...Object.keys(heldOut)].toSorted()).toEqual([...whole].toSorted());
+    expect(familyFiles.filter((spec) => spec in heldOut || spec === twoClientFile)).toEqual([]);
+    expect([...familyFiles, twoClientFile, ...Object.keys(heldOut)].toSorted()).toEqual([...whole].toSorted());
+  });
+
+  it('should split two-client into rows by its top-level describe blocks, each block in one row, and hold out only the red one', () => {
+    // About 7 min of passing specs in one file, over the 6.5-min row bound (e2e-nightly 46302771008).
+    const blocks = [...read(`apps/desktop-e2e/${twoClientFile}`).matchAll(/^describe\('([^']+)'/gmu)].map(
+      (match) => match[1] ?? '',
+    );
+    const rowBlocks = Object.values(twoClientRows).flat();
+    expect(rowBlocks.length).toBe(new Set(rowBlocks).size);
+    expect([...rowBlocks, ...Object.keys(twoClientHeldOut)].toSorted()).toEqual([...blocks].toSorted());
+    for (const [name, selected] of Object.entries(twoClientRows)) {
+      expect(specsOf(desktop[name]), name).toEqual([twoClientFile]);
+      const pattern = new RegExp(namePatternOf(desktop[name]) ?? '(?!)', 'u');
+      // Vitest matches -t against "<describe> > <test>", and runs no hook of a block it selects nothing from.
+      for (const block of blocks) {
+        expect(pattern.test(`${block} > should run`), `${name}: ${block}`).toBe(selected.includes(block));
+      }
+    }
+    // The shared desktop and browser clients are opened by the sign-in block; the blocks that use them share its row.
+    expect(twoClientRows['test:e2e:two-client-live']?.[0]).toBe('one account, two clients');
   });
 
   it('should run each desktop row as test:e2e runs its files', () => {
     const suite = desktop['test:e2e'];
-    for (const name of [...families, 'test:e2e:print']) {
+    for (const name of [...families, ...Object.keys(twoClientRows), 'test:e2e:print']) {
       const target = desktop[name];
       expect(target?.dependsOn, name).toEqual(suite?.dependsOn);
       expect(target?.options?.env, name).toEqual(suite?.options?.env);

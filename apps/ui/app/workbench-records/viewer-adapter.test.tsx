@@ -63,7 +63,7 @@ function mountDock(): DockviewApi {
   let api: DockviewApi | undefined;
   const rendered = render(
     <DockviewReact
-      components={{ viewer: () => <div>Model</div> }}
+      components={{ viewer: () => <div>Model</div>, newTab: () => <div>Launcher</div> }}
       onReady={(event) => {
         api = event.api;
       }}
@@ -217,6 +217,40 @@ describe('viewer adapter (A8d)', () => {
     // The phone's workbench is attached only while its editor tab shows: until then nothing is acknowledged (rule 4).
     expect(selectAppliedLayoutDigest(harness.layout.getSnapshot())).toBeUndefined();
   });
+
+  it.each([
+    ['a view', group('front'), ['front']],
+    ['no view', group(), []],
+  ])(
+    "should report the viewer arranged only once the record's arrangement landed in this dock, with %s (E2c)",
+    async (_name, viewer, shown) => {
+      const harness = mountLayout('desktop');
+      const api = mountDock();
+      const project = mountProject();
+      const facts = createViewerAdapterFactsPort(baseFacts());
+      const changes = vi.fn();
+      harness.controller.subscribe(changes);
+      await act(async () => {
+        startAdapter({
+          api,
+          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        });
+      });
+      /* Attached, but the record has not arranged this dock: its emptiness is the attach's, not the record's. */
+      expect(viewIds(api)).toEqual([]);
+      expect(harness.controller.viewerArranged?.()).toBe(false);
+
+      await act(async () => {
+        harness.publish(viewer);
+      });
+      /* With no view, the arrangement's one group lands its launcher. */
+      expect(api.panels.filter((panel) => isViewerPanelParameters(panel.params)).map((panel) => panel.id)).toEqual(
+        shown,
+      );
+      expect(harness.controller.viewerArranged?.()).toBe(true);
+      expect(changes).toHaveBeenCalled();
+    },
+  );
 
   it("should not report an apply as the person's edit, and report the person's rearrangement once", async () => {
     const harness = mountLayout('desktop');

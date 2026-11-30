@@ -139,6 +139,43 @@ export const useDockShowsViewer = (api: Pick<DockviewApi, 'panels' | 'onDidLayou
 };
 
 /**
+ * Whether the page's layout has landed its first arrangement in the viewer dock (`viewerArranged`). Without a fold (the
+ * flag off) it follows nothing; without a layout actor the dock is arranged at once.
+ */
+const useViewerArranged = (): boolean => {
+  const hasFold = useContext(admissionRefContext) !== undefined;
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- The optional workspace is absent in shared-profile embeds.
+  const layoutController = useProjectWorkspace({ enableNoContext: true })?.layoutController;
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      hasFold ? (layoutController?.subscribe(onChange) ?? (() => undefined)) : () => undefined,
+    [hasFold, layoutController],
+  );
+  const read = (): boolean => !hasFold || (layoutController?.viewerArranged?.() ?? true);
+  return useSyncExternalStore(subscribe, read, read);
+};
+
+/**
+ * The commit report of the viewer dock's empty state or launcher (E2c): it ends the viewer unit when the dock shows no
+ * view, since nothing heavy will mount, but only once the layout has arranged the dock. Before that the dock is empty
+ * because the record's arrangement has not landed, and only a canvas's first frame ends the unit.
+ *
+ * @param api - The viewer dock.
+ * @param source - What reports, for the unit's end mark.
+ * @returns The ref callback for a hidden element, or `undefined` without a fold.
+ * @internal
+ */
+export const useEmptyDockCommitRef = (
+  api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>,
+  source: string,
+  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+): ((element: HTMLElement | null) => void) | undefined => {
+  const isArranged = useViewerArranged();
+  const showsViewer = useDockShowsViewer(api);
+  return useAdmissionCommitRef(isArranged && !showsViewer ? viewerUnit : noUnits, source);
+};
+
+/**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
  * status where the workspace frame drew it, on the open's clock (Progressive Loading Policy rules 16 and 17), so the
  * pill neither leaves nor starts over when the live pane takes the frame's place. A viewer a person opens later shows
@@ -646,8 +683,8 @@ function useLayoutReadSettled(): boolean {
  */
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
-  /* E2c: a dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
-  const commitRef = useAdmissionCommitRef(useDockShowsViewer(containerApi) ? noUnits : viewerUnit, 'dock.empty');
+  /* E2c: an arranged dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
+  const commitRef = useEmptyDockCommitRef(containerApi, 'dock.empty');
   if (!isSettled) {
     return undefined;
   }
@@ -672,10 +709,7 @@ function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.J
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
   /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
-  const commitRef = useAdmissionCommitRef(
-    useDockShowsViewer(properties.containerApi) ? noUnits : viewerUnit,
-    'dock.launcher',
-  );
+  const commitRef = useEmptyDockCommitRef(properties.containerApi, 'dock.launcher');
   return (
     <>
       {commitRef === undefined ? null : <span hidden ref={commitRef} />}

@@ -17,7 +17,10 @@ import {
   ViewerPanel,
   dockShowsViewer,
   useDockShowsViewer,
+  useEmptyDockCommitRef,
 } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer.js', () => ({ ChatViewer: () => <div>Model</div> }));
@@ -80,6 +83,11 @@ const follow = (admission: AdmissionRef) => {
   });
   return trace;
 };
+
+/* The project's workspace, as far as the viewer dock reads it: its layout controller. */
+const workspaceWith = (
+  layoutController: Pick<ProjectWorkspaceContextValue['layoutController'], 'subscribe' | 'viewerArranged'>,
+): ProjectWorkspaceContextValue => ({ layoutController }) as unknown as ProjectWorkspaceContextValue;
 
 const report = (admission: AdmissionRef, facts: Partial<AdmissionFacts>): void => {
   act(() => {
@@ -194,6 +202,57 @@ describe('admission order (E2c)', () => {
     /* Without a fold (the flag off) it follows nothing. */
     renderHook(() => useDockShowsViewer(api));
     expect(listeners.size).toBe(0);
+  });
+
+  it('should end the viewer unit from an empty dock only once the layout arranged that dock', () => {
+    const admission = createActor(admissionLogic).start();
+    report(admission, { route: 'ok', chunk: 'ready', checkout: 'c1', readiness: 'entryReady' });
+    act(() => {
+      admission.send({
+        type: 'admission.urgentCommitted',
+        outputs: urgentKey(selectAdmissionOutputs(admission.getSnapshot().context)),
+      });
+    });
+    expect(admission.getSnapshot().context.units.viewer).toBe('running');
+
+    /* The layout's controller: the record's arrangement has not landed in the dock yet. */
+    let arranged = false;
+    const listeners = new Set<() => void>();
+    const workspace = workspaceWith({
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      viewerArranged: () => arranged,
+    });
+    const emptyDock = {
+      panels: [],
+      onDidLayoutChange: () => ({ dispose: () => undefined }),
+    } as unknown as Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>;
+    function EmptyDock(): React.JSX.Element | undefined {
+      const commitRef = useEmptyDockCommitRef(emptyDock, 'dock.empty');
+      return commitRef === undefined ? undefined : <span hidden ref={commitRef} />;
+    }
+    render(
+      <ProjectWorkspaceContext.Provider value={workspace}>
+        <admissionRefContext.Provider value={admission}>
+          <EmptyDock />
+        </admissionRefContext.Provider>
+      </ProjectWorkspaceContext.Provider>,
+    );
+    /* An empty dock before the layout's apply: the canvas follower alone may end the unit. */
+    expect(admission.getSnapshot().context.units.viewer).toBe('running');
+
+    act(() => {
+      arranged = true;
+      for (const listener of listeners) {
+        listener();
+      }
+    });
+    /* The layout landed an arrangement with no view: the dock's empty state ends the unit. */
+    expect(admission.getSnapshot().context.units.viewer).toBe('committed');
   });
 
   it('should mount every pane at once and report nothing without a fold (the flag off)', async () => {

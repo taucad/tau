@@ -237,7 +237,9 @@ const publications = (telemetry: any[]) => {
  * - superseded: builds a newer edit stopped, which report no counts;
  * - tier: per delivered build the operation tier served (BP-4), `lane:hits/misses/missesSeenBefore/opaque`: the
  *   voxel-producing calls answered from a resident entry, those that ran, those that ran although an earlier build in
- *   the worker produced their key, and those without lineage;
+ *   the worker produced their key, and those without lineage. Since BP-6 `hits` also counts the exact lane's calls a
+ *   fast session held with exact provenance, served or declined: which of those the exact lane later holds itself
+ *   depends on what the cost admission copied, so only the sum is deterministic and the split is in `tierShare`;
  * - evictions: entries the step's builds evicted.
  * The resident byte estimate is not work: `tierResidentOf` reads it beside the step's work, since grid memory is an
  * allocator figure rather than a count.
@@ -260,7 +262,7 @@ const picovoxelWorkOf = (telemetry: any[]) => {
       calls.push(`${detail.lane}:${detail['main.calls']}+${detail['kernel.calls']}`);
       if (detail['tier.hits'] !== undefined) {
         tier.push(
-          `${detail.lane}:${detail['tier.hits']}/${detail['tier.misses']}/${detail['tier.missesSeenBefore']}/${detail['tier.opaque']}`,
+          `${detail.lane}:${detail['tier.hits'] + detail['tier.served'] + detail['tier.declined']}/${detail['tier.misses']}/${detail['tier.missesSeenBefore']}/${detail['tier.opaque']}`,
         );
         evictions += detail['tier.evictions'];
       }
@@ -278,6 +280,29 @@ const picovoxelWorkOf = (telemetry: any[]) => {
     }
   }
   return { builds, calls, main, meshed, reused, superseded, tier, evictions };
+};
+
+/**
+ * How the exact lane's shared calls split (BP-6), as data beside the step's work: the exact lane's own resident hits,
+ * calls served from a fast session (copied or never needed),
+ * declined (recomputed because a copy would cost more), the grids and VDB bytes copied, and refused: fast entries
+ * matched by key that carried fast provenance (always 0, since provenance follows lineage). Kept out of the work so
+ * the reuse-off pins stay byte-identical.
+ */
+const tierShareOf = (telemetry: any[]) => {
+  const share = { hits: 0, served: 0, declined: 0, copied: 0, copiedBytes: 0, refused: 0 };
+  for (const entry of telemetry) {
+    const detail = entry.detail ?? entry.attributes ?? {};
+    if (entry.name === 'picovoxel.run-main' && detail.outcome === 'delivered' && detail['tier.served'] !== undefined) {
+      share.hits += detail['tier.hits'];
+      share.served += detail['tier.served'];
+      share.declined += detail['tier.declined'];
+      share.copied += detail['tier.copied'];
+      share.copiedBytes += detail['tier.copiedBytes'];
+      share.refused += detail['tier.refusedTainted'];
+    }
+  }
+  return share;
 };
 
 /** The largest resident byte estimate (`tier.residentBytes`) a delivered build in the step ended with; 0 without one. */
@@ -416,7 +441,11 @@ const measure = async (
     load,
     counts: countsOf(state.telemetry, spans, published),
     ...(picovoxelModel
-      ? { work: picovoxelWorkOf(state.telemetry), tierResident: tierResidentOf(state.telemetry) }
+      ? {
+          work: picovoxelWorkOf(state.telemetry),
+          tierResident: tierResidentOf(state.telemetry),
+          tierShare: tierShareOf(state.telemetry),
+        }
       : {}),
     output,
     publications: published,

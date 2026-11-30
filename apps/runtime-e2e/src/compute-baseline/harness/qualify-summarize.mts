@@ -300,7 +300,7 @@ if (picovoxelModels.length > 0) {
   out('## PicoVoxel edit scripts and matrix (deterministic; asserted in CI)');
   out();
   out(
-    'Per step as `calls/meshed/storeWrites/[tier]/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`), `[tier]` the operation tier per delivered build as `lane:hits/misses/missesSeenBefore/opaque`. `auto` and `multi` must equal `serial` step for step (with reuse on, on the steps without an exact build: on a multi host each exact build starts on a fresh serial runtime, D-RT-18, so its tier misses), and every arm must render the off bytes; either miss is a parity failure.',
+    'Per step as `calls/meshed/storeWrites/[tier]/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`), `[tier]` the operation tier per delivered build as `lane:hits/misses/missesSeenBefore/opaque` (since BP-6 `hits` includes exact-lane calls served or declined from a fast session; the split is in the sharing table). `auto` and `multi` must equal `serial` step for step (with reuse on, on the steps without an exact build: on a multi host each exact build starts on a fresh serial runtime, D-RT-18, so its tier misses), and every arm must render the off bytes; either miss is a parity failure.',
   );
   out();
   out('| model | scenario | arm | wasm | per step | off bytes | = serial |');
@@ -338,6 +338,29 @@ if (picovoxelModels.length > 0) {
               `| ${model} | ${scenario} | ${arm} | ${wasm} | ${steps.map((step: any) => `${step.token} ${picovoxelSignature(step)}`).join('; ')} | ${bytes ? 'yes' : 'NO'} | ${sameAsSerial ? 'yes' : 'NO'} |`,
             );
           }
+        }
+      }
+    }
+  }
+  out();
+  out('### Fast-to-exact sharing (BP-6; data, not gates)');
+  out();
+  out(
+    'Every exact build of the `edits` scenario: wall ms, then `hits/served/declined/copied (copied MiB)`: hits are resident entries of the exact lane itself. Served calls ran nowhere in the step (a grid copied as VDB bytes, or never needed); declined ones were recomputed because a copy would cost more than the time they stand for. Their sum is the pinned `hits`; the split follows the cost admission and is data.',
+  );
+  out();
+  out('| model | arm | wasm | pair | exact steps |');
+  out('| --- | --- | --- | --- | --- |');
+  for (const model of picovoxelModels) {
+    for (const arm of arms.filter((name: string) => name !== 'off')) {
+      for (const wasm of ['serial', 'auto', 'multi']) {
+        for (const run of of(model, 'edits', arm, wasm)) {
+          const exact = run.report.steps.filter((step: any) => step.work?.builds.exact > 0 && step.tierShare);
+          const cells = exact.map(
+            (step: any) =>
+              `${step.token} ${Math.round(step.wallMs)} ms ${step.tierShare.hits}/${step.tierShare.served}/${step.tierShare.declined}/${step.tierShare.copied} (${(step.tierShare.copiedBytes / 2 ** 20).toFixed(1)})`,
+          );
+          out(`| ${model} | ${arm} | ${wasm} | ${run.pair} | ${cells.join('; ')} |`);
         }
       }
     }

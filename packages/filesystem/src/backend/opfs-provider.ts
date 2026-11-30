@@ -17,6 +17,7 @@ import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
 import { bindTrust } from '#write-seam.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
+import { workerTimings } from '#worker-timings.js';
 
 /**
  * Subset of `FileSystemSyncAccessHandle` this provider uses. Declared locally
@@ -146,7 +147,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
   };
 
   private _initialized = false;
-  /** Whether a file can be staged through a sync handle and moved over its target: both primitives of a replace. */
+  /**
+   * Whether this engine's files have both primitives of a replace: a sync handle and a native `move`. Their presence,
+   * not one acquisition, decides: a staged replace whose handle will not open falls back for that write alone.
+   */
   private _stagesReplace = false;
   private readonly _storageRoot: string;
   private readonly _trustPolicy: PathPolicy | undefined;
@@ -197,7 +201,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     const probed = await this._probeWritePrimitives();
     this.capabilities.durability = probed.sync ? 'exclusive-append' : 'stream-append';
-    this._stagesReplace = probed.sync && probed.move;
+    this._stagesReplace = probed.syncMethod && probed.move;
+    if (!this._stagesReplace) {
+      workerTimings.count('fs.replace.downgraded');
+    }
     this._initialized = true;
     await super.refresh();
     await this._register();
@@ -503,6 +510,19 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * Give up staging for one write, counted, so the caller writes it the way this engine wrote before staging.
+   *
+   * @param reason - Why the write could not stage.
+   * @param cause - What refused, if anything did.
+   * @returns `false`, the staged path's answer for a write it did not make.
+   */
+  private _downgrade(reason: string, cause?: unknown): false {
+    workerTimings.count('fs.replace.downgraded');
+    console.warn(`[filesystem] An OPFS replace did not stage: ${reason}.`, cause);
+    return false;
+  }
+
+  /**
    * Translate a native `move()` refusal into the errno vocabulary of `rename`.
    *
    * @param error - What `move()` rejected with.
@@ -677,17 +697,35 @@ export class OPFSProvider extends FileSystemAccessProvider {
     destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
   ): Promise<boolean> {
     let size = data instanceof Blob ? data.size : data instanceof ReadableStream ? 0 : data.byteLength;
-    const stagingRoot = await stagingHandle(this._rootHandle, true);
-    const staging = await stagingRoot.getDirectoryHandle(realmOwnerId, { create: true });
     const stagedName = randomUuid();
-    const staged = (await staging.getFileHandle(stagedName, { create: true })) as SyncAccessCapableFileHandle &
-      MovableFileHandle;
+    let staging: FileSystemDirectoryHandle;
+    let staged: SyncAccessCapableFileHandle & MovableFileHandle;
+    try {
+      const stagingRoot = await stagingHandle(this._rootHandle, true);
+      staging = await stagingRoot.getDirectoryHandle(realmOwnerId, { create: true });
+      staged = (await staging.getFileHandle(stagedName, { create: true })) as SyncAccessCapableFileHandle &
+        MovableFileHandle;
+    } catch (error) {
+      if (isNoSpace(error)) {
+        throw error;
+      }
+      return this._downgrade('its staging directory could not be opened', error);
+    }
     if (typeof staged.move !== 'function' || typeof staged.createSyncAccessHandle !== 'function') {
-      await staging.removeEntry(stagedName);
-      return false;
+      await staging.removeEntry(stagedName).catch(() => undefined);
+      return this._downgrade('the engine has no sync handle or move');
+    }
+    let handle: SyncAccessHandle;
+    try {
+      handle = await staged.createSyncAccessHandle();
+    } catch (error) {
+      await staging.removeEntry(stagedName).catch(() => undefined);
+      if (isNoSpace(error)) {
+        throw error;
+      }
+      return this._downgrade('its staged file’s sync handle did not open', error);
     }
     try {
-      const handle = await staged.createSyncAccessHandle();
       try {
         if (data instanceof ReadableStream) {
           const reader = data.getReader();
@@ -719,7 +757,11 @@ export class OPFSProvider extends FileSystemAccessProvider {
       } finally {
         handle.close();
       }
-      await staged.move(destination.directory, destination.name);
+      try {
+        await staged.move(destination.directory, destination.name);
+      } catch (error) {
+        throw this._moveError(error, stagedName, destination.name);
+      }
       return true;
     } catch (error) {
       await staging.removeEntry(stagedName).catch(() => undefined);
@@ -728,27 +770,31 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
-   * Which write primitives this realm's files have: a sync access handle that opens, and a native `move()`.
+   * Which write primitives this realm's files have: a sync access handle method, one that opens (asked twice, so a
+   * handle held for a moment does not decide the realm's life), and a native `move()`.
    *
    * @returns Whether each is present.
    */
-  private async _probeWritePrimitives(): Promise<{ sync: boolean; move: boolean }> {
+  private async _probeWritePrimitives(): Promise<{ sync: boolean; syncMethod: boolean; move: boolean }> {
     const probeName = `.tau-opfs-sync-probe-${randomUuid()}`;
     const fileHandle = await this._rootHandle.getFileHandle(probeName, { create: true });
     try {
       const move = typeof (fileHandle as MovableFileHandle).move === 'function';
       const acquire = (fileHandle as SyncAccessCapableFileHandle).createSyncAccessHandle;
       if (typeof acquire !== 'function') {
-        return { sync: false, move };
+        return { sync: false, syncMethod: false, move };
       }
-      let handle: SyncAccessHandle;
-      try {
-        handle = await acquire.call(fileHandle);
-      } catch {
-        return { sync: false, move };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- the second attempt only exists to follow the first.
+          const handle = await acquire.call(fileHandle);
+          handle.close();
+          return { sync: true, syncMethod: true, move };
+        } catch {
+          // Held elsewhere, or refused: ask once more.
+        }
       }
-      handle.close();
-      return { sync: true, move };
+      return { sync: false, syncMethod: true, move };
     } finally {
       await this._rootHandle.removeEntry(probeName);
     }

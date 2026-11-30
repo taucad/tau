@@ -161,6 +161,8 @@ export const workerTimingCounters = [
   'io.background.stalled',
   'trust.unmarked',
   'trust.debt',
+  /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
+  'fs.replace.downgraded',
 ] as const;
 
 /** One counter's name. @public */

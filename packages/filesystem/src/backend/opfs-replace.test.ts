@@ -4,6 +4,7 @@ import { OPFSProvider, opfsLargeWriteBytes } from '#backend/opfs-provider.js';
 import { realmOwnerId } from '#backend/uncommitted-changesets.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { withWriteScope } from '#write-seam.js';
+import { workerTimings } from '#worker-timings.js';
 
 /*
  * STO-25 E1a, the replace primitive: a whole-file replace stages through a sync handle and moves over the target on
@@ -500,5 +501,85 @@ describe('the next start’s sweep of a dead realm', () => {
     await mountSweeping(root);
 
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+});
+
+describe('a replace whose primitives fail for a reason other than space', () => {
+  const downgrades = (): (() => number) => {
+    const total = (): number => workerTimings.summarize(0).counters['fs.replace.downgraded']?.total ?? 0;
+    const start = total();
+    return () => total() - start;
+  };
+
+  it('stages after a sync-handle probe that failed once at start (D4)', async () => {
+    const calls: string[] = [];
+    const root = createMockRootHandle({ nativeMove: true, onAcquireWriteApi: (api) => calls.push(api) });
+    vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+    let failed = false;
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (name.startsWith('.tau-opfs-sync-probe-')) {
+        const acquire = handle.createSyncAccessHandle!;
+        /* Held for a moment by someone else: the first acquisition is refused, the next one opens. */
+        handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+          if (!failed) {
+            failed = true;
+            throw new DOMException('busy', 'NoModificationAllowedError');
+          }
+          return acquire();
+        };
+      }
+      return handle;
+    });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+    vi.restoreAllMocks();
+    await write(root, 'doc.bin', before);
+    calls.length = 0;
+
+    await provider.writeFile('doc.bin', grown);
+
+    expect(provider.capabilities.durability).toBe('exclusive-append');
+    expect(calls).toEqual(['sync']);
+    expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+  });
+
+  it('writes an edit the old way, counted, when the staged file’s sync handle will not open', async () => {
+    const counted = downgrades();
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged('open', () => new DOMException('busy', 'NoModificationAllowedError'), { kill: false });
+
+    await provider.writeFile('doc.bin', grown);
+
+    expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+    expect(counted()).toBe(1);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('writes an edit the old way, counted, when a file named .tau blocks the staging directory (D2)', async () => {
+    const counted = downgrades();
+    const { root, provider } = await mount();
+    await write(root, '.tau', fill(1, 1));
+
+    await provider.writeFile('doc.bin', grown);
+
+    expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+    expect(counted()).toBe(1);
+  });
+
+  it('types a move the engine refuses as EBUSY, the target untouched', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged('move', () => new DOMException('locked', 'NoModificationAllowedError'), { kill: false });
+
+    await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'EBUSY' });
+
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
   });
 });

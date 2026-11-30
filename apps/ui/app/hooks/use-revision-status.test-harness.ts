@@ -298,8 +298,11 @@ export const revisionStatusMock = (): Record<string, unknown> => {
     open: () => undefined,
     close: () => undefined,
   };
+  const useRevisionStatus = () => (revisionStatusHarness.connected ? revisionStatusHarness.status : undefined);
   return {
-    useRevisionStatus: () => (revisionStatusHarness.connected ? revisionStatusHarness.status : undefined),
+    useRevisionStatus,
+    useRevisionStatusFacet: <Facet>(select: (status: ReturnType<typeof useRevisionStatus>) => Facet): Facet =>
+      select(useRevisionStatus()),
     useRevisionCommands: () => revisionStatusHarness.commands,
     useRevisionClient: () => client,
     /* D27's role, from the harness rather than from `GET /v1/projects`: a pane

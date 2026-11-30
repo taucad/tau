@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import type {
   GitRemoteCredential,
@@ -46,6 +47,16 @@ import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } fr
 import { revisionClients } from '#services/revision-client-registry.js';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
+
+/**
+ * A status frame shared against the one stored (U2): a frame is a structured clone, so every facet is a new object
+ * whether it changed or not; this keeps each unchanged facet, and the whole projection when nothing changed, so a
+ * reader that selects a facet re-renders only when that facet does.
+ */
+const shareStatus = (
+  stored: RevisionStatusProjection | undefined,
+  incoming: RevisionStatusProjection,
+): RevisionStatusProjection => replaceEqualDeep(stored, incoming);
 
 /**
  * A client's connection half: everything but the identity commands, which
@@ -415,7 +426,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = value as unknown as RevisionStatusProjection;
+      status = shareStatus(status, value as unknown as RevisionStatusProjection);
       listeners.emit();
     };
     const connect =
@@ -1336,7 +1347,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        status = data.status;
+        status = shareStatus(status, data.status);
         listeners.emit();
         return;
       }

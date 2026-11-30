@@ -65,7 +65,10 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
 }));
 /* The tree reads the scheduler's facet for the open pull's first window (W13
  * P34); this suite is about provenance and renders outside a router. */
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: () => undefined }));
+vi.mock('#hooks/use-revision-status.js', () => ({
+  useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
+}));
 vi.mock('#workbench-records/view-actions.js', () => ({
   useWorkbenchViewCommands: () => ({
     edit: async () => true,

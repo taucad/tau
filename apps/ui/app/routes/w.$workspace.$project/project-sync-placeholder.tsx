@@ -12,7 +12,12 @@ import { useModelAvailability, useProjectAvailability } from '#hooks/use-project
 import { projectOpenStartContext } from '#hooks/use-project-open-mark.js';
 import { observeProjectOpenMarks } from '@taucad/ui-core/lib/project-open-performance';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
-import { useRevisionClient, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
+import {
+  useRevisionClient,
+  useRevisionCommands,
+  useRevisionStatus,
+  useRevisionStatusFacet,
+} from '#hooks/use-revision-status.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { createModelWaitReporter } from '#lib/model-wait-reporting.js';
 import { announcementOf, projectFilesCopy } from '#lib/project-open-copy.js';
@@ -126,7 +131,7 @@ export const modelFilesFailure: ViewerStageStatus = {
  */
 export function useProjectOpenRetry(): () => void {
   const { connectRemote, syncNow } = useRevisionCommands();
-  const remote = useRevisionStatus()?.remote;
+  const remote = useRevisionStatusFacet((status) => status?.remote);
   const client = useRevisionClient();
   return (): void => {
     if (remote?.phase === 'reconnectRequired') {
@@ -187,7 +192,13 @@ export const isProjectFilesFailure = (
 /** The model surfaces' wait on the large objects, reported when it stalls or fails (R7); one watch per focused project. */
 function useModelWaitReporting(): void {
   const model = useModelAvailability();
-  const status = useRevisionStatus();
+  /* Facets (U2): the watch re-renders when what it reports changes, not on every frame. */
+  const projectId = useRevisionStatusFacet((status) => status?.projectId);
+  const checkoutId = useRevisionStatusFacet((status) => status?.checkoutId);
+  const readiness = useRevisionStatusFacet((status) => status?.readiness);
+  const facet = useRevisionStatusFacet((status) => status?.largeObjects);
+  const remote = useRevisionStatusFacet((status) => status?.remote);
+  const sync = useRevisionStatusFacet((status) => status?.sync);
   const reporter = useRef<ReturnType<typeof createModelWaitReporter> | undefined>(undefined);
   useEffect(() => {
     const created = createModelWaitReporter();
@@ -198,34 +209,22 @@ function useModelWaitReporting(): void {
     };
   }, []);
   const gated = model === 'files' || model === 'filesFailed' || model === 'filesChecking';
-  const facet = status?.largeObjects;
   /* The project's own gate failed: the open never reached the model's files, and the open's failure says so. */
   const isOpenFailed = model === 'failed';
-  const reason = status?.remote.reason ?? status?.sync.reason ?? 'unknown';
-  const remotePhase = status?.remote.phase;
-  const syncState = status?.sync.state;
-  const error = status?.remote.error ?? status?.sync.error;
+  const reason = remote?.reason ?? sync?.reason ?? 'unknown';
+  const remotePhase = remote?.phase;
+  const syncState = sync?.state;
+  const error = remote?.error ?? sync?.error;
   useEffect(() => {
     reporter.current?.observe({
       gated,
-      projectId: status?.projectId,
-      checkoutId: status?.checkoutId,
-      readiness: status?.readiness,
+      projectId,
+      checkoutId,
+      readiness,
       facet,
       openFailure: isOpenFailed ? { reason, remotePhase, syncState, error } : undefined,
     });
-  }, [
-    gated,
-    status?.projectId,
-    status?.checkoutId,
-    status?.readiness,
-    facet,
-    isOpenFailed,
-    reason,
-    remotePhase,
-    syncState,
-    error,
-  ]);
+  }, [gated, projectId, checkoutId, readiness, facet, isOpenFailed, reason, remotePhase, syncState, error]);
 }
 
 /** An open mark reached, as milliseconds from the open's start. */
@@ -301,11 +300,14 @@ export function ProjectOpenMarks(): React.ReactNode {
  */
 export function ProjectSyncAnnouncement(): React.JSX.Element {
   const state = useProjectAvailability('chats');
-  const status = useRevisionStatus();
+  /* A facet (U2): the announcement re-renders when its words change, not on every frame. */
+  const announcement = useRevisionStatusFacet((status) =>
+    state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status)),
+  );
   useModelWaitReporting();
   return (
     <div className='sr-only' role='status' aria-live='polite' aria-atomic='true'>
-      {state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status))}
+      {announcement}
     </div>
   );
 }

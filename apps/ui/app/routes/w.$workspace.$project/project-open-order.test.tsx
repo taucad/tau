@@ -382,6 +382,8 @@ vi.mock('#hooks/use-revision-status.js', () => {
     useRevisionClient: () => undefined,
     useRevisionClientStatus: useStatus,
     useRevisionStatus: useStatus,
+    useRevisionStatusFacet: <Facet,>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+      select(useStatus()),
     useProjectRole: () => 'owner',
     useRevisionCommands: () => ({ connectRemote: async () => undefined, syncNow: () => undefined }),
   };

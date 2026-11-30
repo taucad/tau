@@ -424,20 +424,28 @@ vi.mock('#hooks/use-sessions.js', () => ({
 
 const mockSyncNow = vi.fn();
 const mockConnectRemote = vi.fn();
-vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionCommands: () => ({ connectRemote: mockConnectRemote, syncNow: mockSyncNow }),
-  useRevisionClient: () => ({ send: mockRevisionClientSend }),
-  useRevisionStatus: () => ({
-    remote: { phase: 'connected' },
-    ...useSyncExternalStore(
-      (listener) => {
-        mockSyncListeners.add(listener);
-        return () => mockSyncListeners.delete(listener);
-      },
-      () => mockSyncStatus,
-    ),
-  }),
-}));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const mocked = {
+    useRevisionCommands: () => ({ connectRemote: mockConnectRemote, syncNow: mockSyncNow }),
+    useRevisionClient: () => ({ send: mockRevisionClientSend }),
+    useRevisionStatus: () => ({
+      remote: { phase: 'connected' },
+      ...useSyncExternalStore(
+        (listener) => {
+          mockSyncListeners.add(listener);
+          return () => mockSyncListeners.delete(listener);
+        },
+        () => mockSyncStatus,
+      ),
+    }),
+  };
+  return {
+    ...mocked,
+    /* A facet reads the projection the stand-in returns. */
+    useRevisionStatusFacet: <Facet,>(select: (status: ReturnType<typeof mocked.useRevisionStatus>) => Facet): Facet =>
+      select(mocked.useRevisionStatus()),
+  };
+});
 
 // =============================================================================
 // File tree / file content — surface a real file so we don't hit the missing /

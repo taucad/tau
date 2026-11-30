@@ -52,11 +52,19 @@ vi.mock('#hooks/use-sessions.js', () => ({
     subscribe: () => ({ unsubscribe: () => undefined }),
   }),
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionClient: () => ({ send: mocks.send }),
-  useRevisionCommands: () => ({ connectRemote: mocks.connectRemote, syncNow: mocks.syncNow }),
-  useRevisionStatus: () => mocks.status,
-}));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const mocked = {
+    useRevisionClient: () => ({ send: mocks.send }),
+    useRevisionCommands: () => ({ connectRemote: mocks.connectRemote, syncNow: mocks.syncNow }),
+    useRevisionStatus: () => mocks.status,
+  };
+  return {
+    ...mocked,
+    /* A facet reads the projection the stand-in returns. */
+    useRevisionStatusFacet: <Facet,>(select: (status: ReturnType<typeof mocked.useRevisionStatus>) => Facet): Facet =>
+      select(mocked.useRevisionStatus()),
+  };
+});
 
 const clock = { now: (): number => mocks.now };
 

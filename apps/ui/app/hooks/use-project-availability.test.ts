@@ -31,7 +31,16 @@ import { noteManifestReconciled } from '#lib/manifest-reconciliation.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: vi.fn() }));
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: vi.fn(), useRevisionClient: vi.fn() }));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const useRevisionStatus = vi.fn<() => RevisionStatusProjection | undefined>();
+  return {
+    useRevisionStatus,
+    useRevisionClient: vi.fn(),
+    /* A facet reads the projection the test sets. */
+    useRevisionStatusFacet: <Facet>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+      select(useRevisionStatus()),
+  };
+});
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useTauCloudIntent: vi.fn() }));
 vi.mock('#lib/tau-cloud-intent.js', () => ({ canOpenCloudProject: vi.fn() }));
 vi.mock('@taucad/ui-core/lib/cloud-open-lock', () => ({ followCloudOpen: vi.fn(() => () => undefined) }));

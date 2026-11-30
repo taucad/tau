@@ -54,11 +54,19 @@ vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
     return () => undefined;
   },
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionClient: () => currentClient,
-  useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
-  useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
-}));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const mocked = {
+    useRevisionClient: () => currentClient,
+    useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
+    useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
+  };
+  return {
+    ...mocked,
+    /* A facet reads the projection the stand-in returns. */
+    useRevisionStatusFacet: <Facet,>(select: (status: ReturnType<typeof mocked.useRevisionStatus>) => Facet): Facet =>
+      select(mocked.useRevisionStatus()),
+  };
+});
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError: mocks.report }));
 const client = { send: vi.fn(), firstViewShown: mocks.firstViewShown, modelRendered: mocks.modelRendered };
 /* The client the revision host has; `undefined` while it has none. */

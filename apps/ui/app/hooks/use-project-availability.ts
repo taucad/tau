@@ -4,7 +4,7 @@ import { reachesReadiness } from '@taucad/revisions';
 import { useSelector } from '@xstate/react';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
-import { useRevisionClient, useRevisionStatus } from '#hooks/use-revision-status.js';
+import { useRevisionClient, useRevisionStatusFacet } from '#hooks/use-revision-status.js';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import { canOpenCloudProject } from '#lib/tau-cloud-intent.js';
@@ -150,13 +150,15 @@ export function chatsOpen(
 export function useProjectAvailability(surface?: ReadinessSurface): ProjectAvailability {
   const { projectId } = useProject();
   const intent = useTauCloudIntent(projectId);
-  const status = useRevisionStatus();
-  return projectAvailability(intent === 'open', status, {
-    canOpen: canOpenCloudProject(projectId),
-    /* This tab's own reading only: a followed one speaks for the opener's tree write, which this tab's listing does
-       not know, so its arriving rows would be missing here (I7). */
-    firstView: surface === undefined ? undefined : { surface, readiness: ownOpenReadiness(status) },
-  });
+  /* A facet (U2): the reader re-renders when the availability changes, not on every frame. */
+  return useRevisionStatusFacet((status) =>
+    projectAvailability(intent === 'open', status, {
+      canOpen: canOpenCloudProject(projectId),
+      /* This tab's own reading only: a followed one speaks for the opener's tree write, which this tab's listing does
+         not know, so its arriving rows would be missing here (I7). */
+      firstView: surface === undefined ? undefined : { surface, readiness: ownOpenReadiness(status) },
+    }),
+  );
 }
 
 /** What a file pane shows: its project's availability, or `waiting` while the open has yet to land its own file. */
@@ -446,18 +448,21 @@ export function useModelAvailability(surface: ModelSurface = 'viewer'): ModelAva
   const { projectId, mainEntryPath, viewRecords, geometryUnits } = useProject();
   const project = useProjectAvailability();
   const firstView = useProjectAvailability('viewer');
-  const status = useRevisionStatus();
   const reconciled = useReconciledManifest(projectId);
-  const opensEarly = modelFirstViewOpens({ surface, project, firstView, status, reconciled });
   const viewEntryPaths = [
     ...[...viewRecords.values()].map(({ entryPath }) => entryPath),
     ...geometryUnits.keys(),
   ].filter((path): path is string => typeof path === 'string' && path !== '');
-  return modelAvailability(
-    opensEarly ? 'ready' : project,
-    opensEarly ? { largeObjects: status?.largeObjects, readiness: status?.readiness, firstView: true } : status,
-    projectRenderClosure(mainEntryPath, viewEntryPaths),
-  );
+  const closure = projectRenderClosure(mainEntryPath, viewEntryPaths);
+  /* A facet (U2): the reader re-renders when the availability changes, not on every frame. */
+  return useRevisionStatusFacet((status) => {
+    const opensEarly = modelFirstViewOpens({ surface, project, firstView, status, reconciled });
+    return modelAvailability(
+      opensEarly ? 'ready' : project,
+      opensEarly ? { largeObjects: status?.largeObjects, readiness: status?.readiness, firstView: true } : status,
+      closure,
+    );
+  });
 }
 
 /**
@@ -470,7 +475,7 @@ export function useModelAvailability(surface: ModelSurface = 'viewer'): ModelAva
  * @returns `true` until its bytes are written.
  */
 export function useLargeObjectPending(path: string | undefined): boolean {
-  const paths = useRevisionStatus()?.largeObjects?.paths;
+  const paths = useRevisionStatusFacet((status) => status?.largeObjects?.paths);
   return path !== undefined && paths !== undefined && pendingPathSet(paths).has(path);
 }
 
@@ -513,7 +518,7 @@ export function pendingPathSet(paths: readonly string[]): ReadonlySet<string> {
 
 /** The large-object facet itself, for the one surface that draws its progress. */
 export function useLargeObjects(): LargeObjectsFacet | undefined {
-  return useRevisionStatus()?.largeObjects;
+  return useRevisionStatusFacet((status) => status?.largeObjects);
 }
 
 /**
@@ -599,7 +604,6 @@ export function ownOpenReadiness(
 export function useProjectReadiness(): ProjectReadiness | undefined {
   const { projectId } = useProject();
   const pending = useTauCloudIntent(projectId) === 'open';
-  const status = useRevisionStatus();
   const [followed, setFollowed] = useState<Readonly<{ projectId: string; readiness: ProjectReadiness }>>();
   useEffect(
     () =>
@@ -610,9 +614,11 @@ export function useProjectReadiness(): ProjectReadiness | undefined {
         : undefined,
     [pending, projectId],
   );
-  return pending
-    ? pendingOpenReadiness(status, followed?.projectId === projectId ? followed.readiness : undefined)
-    : status?.readiness;
+  const followedReadiness = followed?.projectId === projectId ? followed.readiness : undefined;
+  /* A facet (U2): the reader re-renders when the readiness changes, not on every frame. */
+  return useRevisionStatusFacet((status) =>
+    pending ? pendingOpenReadiness(status, followedReadiness) : status?.readiness,
+  );
 }
 
 /** {@link readyFor} over the published readiness. */

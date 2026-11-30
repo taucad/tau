@@ -92,6 +92,7 @@ vi.mock('#hooks/use-sessions.js', () => ({
 vi.mock('#hooks/use-revision-status.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
   useRevisionClient: () => ({ send: vi.fn() }),
 }));
 vi.mock('#flags/use-feature.js', () => ({

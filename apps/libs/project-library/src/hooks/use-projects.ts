@@ -6,11 +6,12 @@
  * @module
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { Project } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
 import type { CreatedProject, PermanentDeleteOutcome } from '#runtime/project-library-commands.js';
+import type { ProjectListing } from '#runtime/project-library-storage.js';
 import { isInProjectScope, projectLibraryEntryToListItem } from '#types/project-library.types.js';
 import type { ProjectScope } from '#types/project-library.types.js';
 
@@ -46,6 +47,9 @@ export type ProjectsInputs = Readonly<{
   viewExceptions: Readonly<{ dropProject: (projectId: string) => void }>;
 }>;
 
+/* The listing before the first answer: one value, so a reader of it does not re-render for a new empty one (U2). */
+const emptyListing: ProjectListing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] };
+
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- let types be inferred
 export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectScope }) {
   const { projectManager, chatSessions, viewExceptions } = inputs;
@@ -72,7 +76,7 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
   } = projectManager;
 
   const {
-    data: listing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] },
+    data: listing = emptyListing,
     isLoading,
     isSuccess,
     error,
@@ -194,8 +198,14 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     [updateProject],
   );
 
+  /* Kept while the listing is: a new array on every render re-rendered each reader of it (U2). */
+  const projects = useMemo(
+    () => listing.projects.map(projectLibraryEntryToListItem).filter((project) => isInProjectScope(project, scope)),
+    [listing.projects, scope],
+  );
+
   return {
-    projects: listing.projects.map(projectLibraryEntryToListItem).filter((project) => isInProjectScope(project, scope)),
+    projects,
     conflicts: listing.conflicts,
     recoveries: listing.recoveries,
     workspaceBindingRepairs: listing.workspaceBindingRepairs,

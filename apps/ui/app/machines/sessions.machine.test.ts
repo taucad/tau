@@ -1135,6 +1135,31 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     actor.stop();
   });
 
+  it('should keep the status entry and map when a session reports the facts it already has (U2)', async () => {
+    const { actor } = harness();
+    await openIdle(actor, 'projA');
+    const report = {
+      type: 'sessionState',
+      projectId: 'projA',
+      state: 'live',
+      runs: 0,
+      dirty: false,
+      pushed: true,
+      pending: 0,
+      chatReady: true,
+      availability: 'settled',
+    } as const;
+    actor.send(report);
+    const before = actor.getSnapshot().context.status;
+
+    actor.send(report);
+
+    expect(actor.getSnapshot().context.status).toBe(before);
+    actor.send({ ...report, dirty: true });
+    expect(actor.getSnapshot().context.status['projA']).toMatchObject({ dirty: true });
+    actor.stop();
+  });
+
   it('should change nothing on chatRequested for a project that is not live (MC-R18)', async () => {
     const { actor, started, emitted } = harness();
     await openIdle(actor, 'projA');

@@ -140,7 +140,8 @@ const qualification = (
           ...attempt,
           duration: Date.now() - started,
           detail: 'abandoned at the row timeout',
-          measurements,
+          /* A copy: the abandoned body keeps running and would otherwise rewrite what this receipt says it awaited. */
+          measurements: { ...measurements },
         });
       }
       const abandoned = [...openHosts];
@@ -448,31 +449,33 @@ const drive = async (
   }>
 > => {
   const { timed = false, ...hostOptions } = options;
+  /* This row's own measurements, taken before the first await: a timed-out row's late writes never reach the next row. */
+  const timings = measurements;
   const started = Date.now();
   if (timed) {
     /* Written into the row's own measurements as each step ends, so a row abandoned at its timeout keeps them. */
-    measurements['awaiting'] = 'host-open';
+    timings['awaiting'] = 'host-open';
   }
   const driven = await agentHostOver(label, calls, hostOptions);
   try {
     if (timed) {
-      measurements['hostOpenedMs'] = Date.now() - started;
-      measurements['awaiting'] = 'admit';
+      timings['hostOpenedMs'] = Date.now() - started;
+      timings['awaiting'] = 'admit';
     }
     await driven.admit();
     if (timed) {
-      measurements['admittedMs'] = Date.now() - started;
+      timings['admittedMs'] = Date.now() - started;
     }
     const outputs: ShellOutput[] = [];
     const messages = new Map<string, Awaited<ReturnType<typeof driven.toolOutput>>>();
     for (const call of calls) {
       if (timed) {
-        measurements['awaiting'] = call.id;
+        timings['awaiting'] = call.id;
       }
       // oxlint-disable-next-line no-await-in-loop -- outputs are read in call order.
       const message = await driven.toolOutput(call.id);
       if (timed) {
-        measurements[`${call.id}Ms`] = Date.now() - started;
+        timings[`${call.id}Ms`] = Date.now() - started;
       }
       messages.set(call.id, message);
       outputs.push(message?.content as unknown as ShellOutput);
@@ -480,12 +483,12 @@ const drive = async (
     return { outputs, messages, driven };
   } finally {
     if (timed) {
-      measurements['awaiting'] = 'host-close';
+      timings['awaiting'] = 'host-close';
     }
     await driven.host.close();
     if (timed) {
-      measurements['awaiting'] = 'none';
-      measurements['closedMs'] = Date.now() - started;
+      timings['awaiting'] = 'none';
+      timings['closedMs'] = Date.now() - started;
     }
   }
 };

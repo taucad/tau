@@ -264,7 +264,7 @@ describe('model wait reporting', () => {
     mocks.project = 'preparing';
     mocks.firstView = 'ready';
     const view = render(<ProjectSyncAnnouncement />);
-    expect(view.container).toHaveTextContent(/^$/u);
+    expect(view.container).toMatchTextContent(/^$/u);
     expect(mocks.surfaces).toContain('chats');
   });
 
@@ -272,7 +272,7 @@ describe('model wait reporting', () => {
     mocks.project = 'preparing';
     mocks.firstView = 'preparing';
     const view = render(<ProjectSyncAnnouncement />);
-    expect(view.container).toHaveTextContent(/^Opening project…$/u);
+    expect(view.container).toMatchTextContent(/^Opening project…$/u);
   });
 
   /* Progressive Loading Policy rules 18, 19 and 22: one label for the whole open, said once; no step, device sentence,
@@ -283,15 +283,15 @@ describe('model wait reporting', () => {
     mocks.project = 'connecting';
     const view = render(<ProjectSyncAnnouncement />);
     const node = region().firstChild;
-    expect(region()).toHaveTextContent(/^Opening project…$/u);
+    expect(region()).toMatchTextContent(/^Opening project…$/u);
 
     for (const step of ['downloading', 'preparing'] as const) {
       mocks.project = step;
       view.rerender(<ProjectSyncAnnouncement />);
-      expect(region(), step).toHaveTextContent(/^Opening project…$/u);
+      expect(region(), step).toMatchTextContent(/^Opening project…$/u);
       expect(region().firstChild, step).toBe(node);
     }
-    expect(region()).not.toHaveTextContent(/%|device|files|Downloading|Preparing/u);
+    expect(region()).not.toMatchTextContent(/%|device|files|Downloading|Preparing/u);
   });
 
   it('is the one live region of the open, and says a failure in it', () => {

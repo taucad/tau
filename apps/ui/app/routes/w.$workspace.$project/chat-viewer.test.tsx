@@ -1527,10 +1527,9 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(label.className).toContain('pointer-events-none');
     // The badge is placed from custom properties written straight to the
     // layout element, so a pointer move never re-renders the viewer subtree.
-    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle({
-      '--viewer-hover-label-x': '64px',
-      '--viewer-hover-label-y': '72px',
-    });
+    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle(
+      '--viewer-hover-label-x: 64px; --viewer-hover-label-y: 72px',
+    );
     expect(label).toHaveStyle({
       left: 'var(--viewer-hover-label-x, 0px)',
       top: 'var(--viewer-hover-label-y, 0px)',
@@ -1561,10 +1560,9 @@ describe('ChatViewer reopen-renderer overlay', () => {
     fireCanvasPointerMove(canvasRegion, { clientX: 160, clientY: 180 });
 
     expect(onRender.mock.calls.length).toBe(commitsAfterFirstMove);
-    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle({
-      '--viewer-hover-label-x': '150px',
-      '--viewer-hover-label-y': '160px',
-    });
+    expect(screen.getByTestId('chat-viewer-layout')).toHaveStyle(
+      '--viewer-hover-label-x: 150px; --viewer-hover-label-y: 160px',
+    );
   });
 
   it('should flip the hover badge above the pointer as the pointer nears the top of a grown bar', () => {
@@ -1581,10 +1579,10 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const layout = screen.getByTestId('chat-viewer-layout');
 
     fireCanvasPointerMove(canvasRegion, { clientX: 74, clientY: 150 });
-    expect(layout).toHaveStyle({ '--viewer-hover-label-translate-y': 'calc(-100% - 10px)' });
+    expect(layout).toHaveStyle('--viewer-hover-label-translate-y: calc(-100% - 10px)');
 
     fireCanvasPointerMove(canvasRegion, { clientX: 74, clientY: 100 });
-    expect(layout).toHaveStyle({ '--viewer-hover-label-translate-y': '10px' });
+    expect(layout).toHaveStyle('--viewer-hover-label-translate-y: 10px');
   });
 
   it('should hide the hovered component label when the pointer leaves the canvas region', () => {
@@ -2273,7 +2271,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     expect(stage).toHaveAttribute('data-slot', 'viewer-stage');
     expect(pill()).toHaveTextContent('Opening project…');
     /* The pill is timed by the ladder: a fresh open reveals it 1,000 ms in (UI Policy § 6). */
-    expect(pill()).toHaveStyle({ '--wait-reveal-delay': '1000ms' });
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
     expect(screen.getByTestId('cad-viewer-canvas-region')).toHaveAttribute('aria-busy', 'true');
 
     /* One label for the whole open (Progressive Loading Policy rules 18 and 19): no step, device or transport words. */
@@ -2281,12 +2279,12 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     publishSyncStatus(downloading);
     expect(screen.getByTestId('chat-viewer-layout')).toBe(stage);
     expect(pill()).toBe(body);
-    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toHaveTextContent(/^Opening project…$/u);
+    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toMatchTextContent(/^Opening project…$/u);
 
     publishSyncStatus(preparing);
     expect(screen.getByTestId('chat-viewer-layout')).toBe(stage);
-    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toHaveTextContent(/^Opening project…$/u);
-    expect(stage).not.toHaveTextContent(/Downloading|Preparing|device/u);
+    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toMatchTextContent(/^Opening project…$/u);
+    expect(stage).not.toMatchTextContent(/Downloading|Preparing|device/u);
 
     /* No full-pane placeholder at any step, and no empty state before the files are known. */
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
@@ -2329,7 +2327,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
 
     publishSyncStatus(downloadingWithNumbers);
     expect(caption()).toHaveClass('h-4');
-    expect(captionText()).toHaveTextContent(/^189 of 295 files, 44\.8 MB of 70\.0 MB$/u);
+    expect(captionText()).toMatchTextContent(/^189 of 295 files, 44\.8 MB of 70\.0 MB$/u);
 
     publishSyncStatus(preparing);
     expect(caption()).toHaveClass('h-4');
@@ -2370,7 +2368,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     /* A wait the open bore is the open's: it says the open's one label. */
     expect(pill()).toHaveTextContent('Opening project…');
     expect(captionText()).toHaveTextContent('189 of 295 files, 44.8 MB of 70.0 MB');
-    expect(pill()).toHaveStyle({ '--wait-reveal-delay': '0ms' });
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 0ms');
     expect(detailDelay(captionText())).toBe('2000ms');
   });
 
@@ -2382,12 +2380,12 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     publishSyncStatus(downloadingWithNumbers);
     /* The pill keeps its element and its own clock through the step: it does not restart. */
     expect(pill()).toBe(body);
-    expect(pill()).toHaveStyle({ '--wait-reveal-delay': '1000ms' });
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
     /* The download's start is progress: the slow mark is 10 s from it, not from the open's start. */
     expect(slowDelay(pill())).toBe('10000ms');
     const label = document.querySelector('[data-slot="wait-indicator-label"]');
     const slowWords = document.querySelector('[data-slot="wait-indicator-slow"]');
-    expect(label).toHaveTextContent(/^Opening project…$/u);
+    expect(label).toMatchTextContent(/^Opening project…$/u);
     expect(label).toHaveClass('wait-until-slow');
     expect(slowWords).toHaveTextContent('Still opening project…');
     expect(slowWords).toHaveClass('wait-after-slow');
@@ -2454,7 +2452,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
         totalBytes: 17.5 * 1024 * 1024,
       },
     });
-    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toHaveTextContent(/^Opening project…$/u);
+    expect(document.querySelector('[data-slot="wait-indicator-label"]')).toMatchTextContent(/^Opening project…$/u);
     expect(pill()).not.toHaveTextContent('%');
     expect(captionText()).toHaveTextContent('2 of 106 files, 1.0 MB of 17.5 MB');
   });

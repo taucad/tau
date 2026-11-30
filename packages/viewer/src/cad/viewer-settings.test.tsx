@@ -355,7 +355,7 @@ describe('ViewerSettings', () => {
       await openViewerSettings(user);
 
       const row = screen.getByRole('menuitem', { name: 'Grid & units, 50 mm, locked' });
-      expect(row).toHaveTextContent(/Grid & units50 mm$/u);
+      expect(row).toMatchTextContent(/Grid & units50 mm$/u);
       expect(row.querySelector('.lucide-lock')).not.toBeNull();
     });
 
@@ -363,7 +363,7 @@ describe('ViewerSettings', () => {
       const user = userEvent.setup();
       const view = await openGridUnits(user);
 
-      expect(within(view).getByRole('menuitem', { name: 'Back to Viewer settings' })).toHaveTextContent(/^Back$/u);
+      expect(within(view).getByRole('menuitem', { name: 'Back to Viewer settings' })).toMatchTextContent(/^Back$/u);
       expect(within(view).getByText('Unit')).toBeVisible();
       const units = within(view).getByRole('group', { name: 'Unit' });
       expect(
@@ -417,11 +417,11 @@ describe('ViewerSettings', () => {
       const user = userEvent.setup();
       await openViewerSettings(user);
       const row = screen.getByRole('menuitem', { name: 'Timeout, 1 min' });
-      expect(row).toHaveTextContent(/1 min$/u);
+      expect(row).toMatchTextContent(/1 min$/u);
 
       await user.click(row);
       const view = screen.getByRole('group', { name: 'Timeout' });
-      expect(within(view).getByRole('menuitem', { name: 'Back to Viewer settings' })).toHaveTextContent(/^Back$/u);
+      expect(within(view).getByRole('menuitem', { name: 'Back to Viewer settings' })).toMatchTextContent(/^Back$/u);
       expect(within(view).getByText('Timeout')).toBeVisible();
       expect(within(view).getByRole('menuitemradio', { name: '1 min' })).toHaveAttribute('aria-checked', 'true');
     });
@@ -669,7 +669,7 @@ describe('ViewerSettings on a phone', () => {
     expect(within(drawer).getByRole('group', { name: 'Grid & units' })).toBeVisible();
 
     const back = within(view).getByRole('button', { name: 'Back to Viewer settings' });
-    expect(back).toHaveTextContent(/^Back$/u);
+    expect(back).toMatchTextContent(/^Back$/u);
     fireEvent.click(back);
     expect(within(drawer).queryByRole('group', { name: 'Grid & units' })).not.toBeInTheDocument();
     await waitFor(() => {

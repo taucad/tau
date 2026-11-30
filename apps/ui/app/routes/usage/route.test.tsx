@@ -405,7 +405,7 @@ describe('UsagePage', () => {
     useUsageSnapshot.mockReturnValue({ status: 'saved', snapshot, retry: vi.fn() });
     renderPage();
 
-    expect(screen.getByTestId('usage-freshness')).toHaveTextContent(
+    expect(screen.getByTestId('usage-freshness')).toMatchTextContent(
       /Offline — saved usage for a@example.test, last updated .+\. Go online for the latest usage\./u,
     );
     expect(screen.getByTestId('credits-used')).toHaveTextContent('1 credit used');

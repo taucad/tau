@@ -292,7 +292,7 @@ it.each([Theme.LIGHT, Theme.DARK, Theme.BLACK, Theme.HIGH_CONTRAST])(
     expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(390);
     expect(Number.parseFloat(inputStyle.fontSize)).toBeGreaterThanOrEqual(16);
     await page.getByRole('textbox', { name: 'Find', exact: true }).fill('value');
-    await expect.element(page.getByRole('status')).toHaveTextContent('of 1');
+    await expect.element(page.getByRole('status')).toMatchTextContent('of 1');
     await page.getByRole('button', { name: 'Show replace' }).click();
     await page.getByRole('textbox', { name: 'Replace', exact: true }).fill('length');
     await page.getByRole('button', { name: 'Replace all', exact: true }).click();

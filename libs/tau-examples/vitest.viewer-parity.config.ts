@@ -85,6 +85,7 @@ export default defineConfig({
           hookTimeout: 120_000,
           fileParallelism: false,
           browser: {
+            locators: { exact: false },
             enabled: true,
             // The renderer reads its frames back from an offscreen target and never presents, so headless SwiftShader
             // WebGPU keeps its device (the viewer capture, which presents to a canvas, needs a headed browser). The

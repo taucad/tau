@@ -75,7 +75,7 @@ describe('kernel settings for a preset-or-explicit union', () => {
 
   it('is one row reading Defaults, or how many settings are changed', () => {
     renderSettings({});
-    expect(screen.getByRole('menuitem', { name: 'Kernel settings, Defaults' })).toHaveTextContent(
+    expect(screen.getByRole('menuitem', { name: 'Kernel settings, Defaults' })).toMatchTextContent(
       /Kernel settingsDefaults$/u,
     );
     // No disclosure: the options open only as a sub-view.
@@ -90,7 +90,7 @@ describe('kernel settings for a preset-or-explicit union', () => {
   it('opens under a Back row and a Tessellation heading, with one radio list of the presets and Custom', () => {
     renderSettings({ tessellation: 'high' });
     const view = openKernelSettings();
-    expect(within(view).getByRole('menuitem', { name: 'Back to Options' })).toHaveTextContent(/^Back$/u);
+    expect(within(view).getByRole('menuitem', { name: 'Back to Options' })).toMatchTextContent(/^Back$/u);
     expect(within(view).getByText('Tessellation')).toBeVisible();
     expect(
       within(tessellation())
@@ -319,7 +319,7 @@ describe('kernel settings for a string enum', () => {
         .map((item) => item.textContent),
     ).toEqual(['Default', 'Presentation', 'Technical']);
     // One view deeper, under its own Back row and a heading naming the setting.
-    expect(within(style).getByRole('menuitem', { name: 'Back to Kernel settings' })).toHaveTextContent(/^Back$/u);
+    expect(within(style).getByRole('menuitem', { name: 'Back to Kernel settings' })).toMatchTextContent(/^Back$/u);
     expect(within(style).getByText('Style')).toBeVisible();
     expect(within(style).getByRole('menuitemradio', { name: 'Default' })).toHaveAttribute('aria-checked', 'true');
 

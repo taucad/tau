@@ -14,6 +14,7 @@ export default defineConfig({
     include: ['src/**/*.browser.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({

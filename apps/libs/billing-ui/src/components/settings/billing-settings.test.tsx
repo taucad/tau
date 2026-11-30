@@ -106,7 +106,7 @@ describe('BillingSettings', () => {
   it('renders the credits left from the C03 explanation without showing holds', () => {
     renderSettings();
     /* The ledger holds 1 purchased and 2 monthly credits for running work; the page shows what is left, not holds. */
-    expect(screen.getByTestId('credit-balance')).toHaveTextContent(/^5 credits$/u);
+    expect(screen.getByTestId('credit-balance')).toMatchTextContent(/^5 credits$/u);
     expect(screen.getByText('<1% left')).toBeInTheDocument();
     expect(screen.getByText('Purchased credits never expire.')).toBeInTheDocument();
     expect(screen.queryByText(/hold|held|reserved/iu)).not.toBeInTheDocument();

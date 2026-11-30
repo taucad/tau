@@ -109,7 +109,7 @@ describe.each([
     await click(screen.getByRole('option', { name: 'More kernels' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(options()).toEqual(['Back', 'OpenCascade', 'Manifold', 'JSCAD']);
-    expect(screen.getByRole('option', { name: 'Back to Select kernel' })).toHaveTextContent(/^Back$/u);
+    expect(screen.getByRole('option', { name: 'Back to Select kernel' })).toMatchTextContent(/^Back$/u);
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'OpenCascade' })).toHaveAttribute('aria-selected', 'true');
     });

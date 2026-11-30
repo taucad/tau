@@ -96,6 +96,7 @@ export default defineConfig({
     hookTimeout: 120_000,
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: !headed,
       provider: playwright({

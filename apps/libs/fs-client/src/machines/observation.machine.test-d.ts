@@ -1,6 +1,8 @@
-import { expectTypeOf } from 'vitest';
+import { expectTypeOf, test } from 'vitest';
 import type { AnyStateMachine } from 'xstate';
 
 import { observationMachine } from '#machines/observation.machine.js';
 
-expectTypeOf(observationMachine).toExtend<AnyStateMachine>();
+test('observation.machine types', () => {
+  expectTypeOf(observationMachine).toExtend<AnyStateMachine>();
+});

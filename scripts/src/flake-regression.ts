@@ -241,7 +241,7 @@ export type ReproIdentity = {
   readonly target: string;
   /** Workspace-relative. */
   readonly file: string;
-  /** Vitest's JSON-reporter full name: the suite titles and the test title joined by spaces. */
+  /** The test's name: the suite titles and the test title joined by ` > `, as the ledger id carries them. */
   readonly test: string;
 };
 
@@ -249,8 +249,8 @@ const separator = ' > ';
 
 /**
  * The repro inputs of a ledger identity (`<project> › <file> > <suite> > <title>`, the file relative to the project
- * root). Undefined when the id does not have that shape. A title that itself holds ` > ` maps to a name Vitest does
- * not report, and the first probe then finds nothing to run (not reproduced, never a culprit).
+ * root). Undefined when the id does not have that shape. The name after the file is already the form `flake-repro`
+ * takes, so it passes through unchanged.
  */
 export const reproIdentity = (
   id: string,
@@ -268,7 +268,7 @@ export const reproIdentity = (
     project: identity.project,
     target: identity.targetKey,
     file: root === '' || root === '.' ? file : `${root}/${file}`,
-    test: name.split(separator).join(' '),
+    test: name,
   };
 };
 

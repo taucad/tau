@@ -955,7 +955,7 @@ describe('ChatConverter', () => {
 
     selectFormat('glb');
 
-    expect(picker).toHaveTextContent(/glb/i);
+    expect(picker).toMatchTextContent(/glb/i);
 
     const exportButton = screen.getByRole('button', { name: /export glb/i });
     expect(exportButton).toBeDefined();

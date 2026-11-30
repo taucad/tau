@@ -1647,7 +1647,9 @@ describe('project discovery over unavailable roots (T-B13.3)', () => {
         { backend: 'node', path: hung },
       ],
     });
-    /* The other root's admission has reached its watch, which never settles: the configuration has not settled. */
+    /* The other root's admission has reached its watch, which never settles: the configuration has not settled. The
+     * deadline fires 5 s of real time after the configuration began, so this row assumes Home's watch is admitted well
+     * inside that (on Windows its probe budget is also 5 s, spent only when the native watch reports nothing). */
     await hungWatchRequested;
     const getProvider = vi.spyOn(registry, 'getProvider');
 

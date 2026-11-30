@@ -453,6 +453,48 @@ describe('completing a replace from its staged sibling', () => {
     expect(await read(root, 'doc.bin')).toBeUndefined();
   });
 
+  it('keeps a target a newer write filled, and its sibling (D3)', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', new Uint8Array(0));
+    await leaveSibling(root, grown);
+    const newer = fill(2000, 7);
+    await provider.writeFile('doc.bin', newer);
+
+    await expect(check(provider, grown)).resolves.toBe('target-written');
+
+    expect(equal(await read(root, 'doc.bin'), newer)).toBe(true);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
+  it('answers parent-gone, and makes no parent, when the target’s directory was removed', async () => {
+    const { root, provider } = await mount();
+    await leaveSibling(root, grown);
+
+    await expect(
+      provider.completeReplaceFromSibling({
+        owner: 'dead-realm',
+        stagedName: 'sibling',
+        path: 'gone/doc.bin',
+        size: grown.byteLength,
+        sha256: await sha256Bytes(grown),
+      }),
+    ).resolves.toBe('parent-gone');
+
+    await expect(root.getDirectoryHandle('gone')).rejects.toThrow();
+  });
+
+  it('answers unsupported on an engine without move, the sibling kept', async () => {
+    const root = createMockRootHandle();
+    vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+    await leaveSibling(root, grown);
+
+    await expect(check(provider, grown)).resolves.toBe('unsupported');
+
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
   it('answers absent when no sibling is left', async () => {
     const { provider } = await mount();
 

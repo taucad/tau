@@ -234,12 +234,46 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * @returns `completed` when the target now holds the new bytes; `absent` when no sibling is left; `mismatch` when
    *   the sibling is short or its digest differs, and is kept. `absent` says the replace is over only for a mark that
    *   records a staged write: an engine without both primitives, and a batch file under 8 MiB, write with no sibling,
-   *   so recovery must not read `absent` as done for them.
+   *   so recovery must not read `absent` as done for them. `target-written` when the target holds bytes or a
+   *   directory, `parent-gone` when its directory is gone, and `unsupported` without `move`: each keeps the sibling.
    */
   public async completeReplaceFromSibling(
     replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
-  ): Promise<'completed' | 'absent' | 'mismatch'> {
+  ): Promise<'completed' | 'absent' | 'mismatch' | 'target-written' | 'parent-gone' | 'unsupported'> {
     this._assertReady();
+    const segments = this._splitPath(replace.path);
+    const name = segments.pop();
+    if (name === undefined) {
+      throw this._eisdir(replace.path);
+    }
+    /* Never recreates a parent: a directory removed since the replace means the person removed the file too. */
+    let directory: FileSystemDirectoryHandle;
+    try {
+      directory = await this._resolveDirectoryHandle(segments.join('/'));
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return 'parent-gone';
+      }
+      throw error;
+    }
+    /* Only an empty or absent target is what a killed replace leaves; any bytes there were written since.
+     * ponytail: the row and the mark (is a newer write recorded for this path?) are sub-lane 5's to check before it
+     * calls this; this guard only keeps a filled target from being overwritten. */
+    try {
+      const target = await directory.getFileHandle(name);
+      const current = await target.getFile();
+      if (current.size > 0) {
+        return 'target-written';
+      }
+    } catch (error) {
+      if (hasDomName(error, 'TypeMismatchError')) {
+        return 'target-written';
+      }
+      if (!hasDomName(error, 'NotFoundError')) {
+        throw error;
+      }
+    }
     let staged: MovableFileHandle;
     try {
       const staging = await stagingHandle(this._rootHandle, false);
@@ -259,13 +293,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
     ) {
       return 'mismatch';
     }
-    const segments = this._splitPath(replace.path);
-    const name = segments.pop();
-    if (name === undefined) {
-      throw this._eisdir(replace.path);
+    if (typeof staged.move !== 'function') {
+      return 'unsupported';
     }
-    const { directoryHandle } = await this._openDirectoryForWrite(segments.join('/'));
-    await staged.move!(directoryHandle, name);
+    try {
+      await staged.move(directory, name);
+    } catch (error) {
+      if (hasDomName(error, 'NotFoundError')) {
+        return 'parent-gone';
+      }
+      throw this._moveError(error, replace.stagedName, replace.path);
+    }
     this._forgetFileHandlesUnder(replace.path, 'file');
     return 'completed';
   }

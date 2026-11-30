@@ -45,18 +45,18 @@ const treeOf = async (files: Readonly<Record<string, string>>): Promise<NodeFsPr
 type Calls = { writeFile: number; rename: number };
 
 /**
- * A checkout over `tree` that only Tau writes, as OPFS and IndexedDB are: not `externallyEdited`, and, when `modes`
- * is false, keeping no mode. Every write runs through the counted primitives.
+ * A checkout over `tree` that only Tau writes, as OPFS and IndexedDB are: not `externallyEdited` unless `outsideWriters`
+ * says so (a picked folder), and, when `modes` is false, keeping no mode. Every write runs through the counted primitives.
  */
 const browserLike = (
   tree: NodeFsProvider,
-  options: Readonly<{ modes?: boolean }> = {},
+  options: Readonly<{ modes?: boolean; outsideWriters?: boolean }> = {},
 ): Readonly<{ checkout: RevisionFileSystem; calls: Calls }> => {
   const calls: Calls = { writeFile: 0, rename: 0 };
   const checkout = new Proxy(tree, {
     get: (target, property) => {
       if (property === 'capabilities') {
-        return { ...target.capabilities, externallyEdited: false };
+        return { ...target.capabilities, externallyEdited: options.outsideWriters === true };
       }
       if (property === 'getFileMode' && options.modes === false) {
         return undefined;
@@ -199,9 +199,13 @@ describe('a save that lands between a tree write’s capture and its changeset, 
 
 /* Fix round 1, fix 1: OPFS and IndexedDB keep no mode, so the capture reads an executable file's mode as the tree's. */
 describe.runIf(diskKeepsExecutableBit)('an executable file on a checkout that keeps no mode', () => {
-  it('should replace and remove it, never reading the missing mode as a change', async () => {
+  /* Only Tau writes OPFS and IndexedDB; other programs also write a picked folder, which keeps no mode either. */
+  it.each([
+    ['only Tau writes', false],
+    ['other programs also write', true],
+  ])('should replace and remove it where %s, never reading the missing mode as a change', async (_, outsideWriters) => {
     const tree = await treeOf({ 'run.sh': 'echo 1\n', 'tool.sh': 'tool\n', 'kept.ts': 'kept\n' });
-    const { checkout } = browserLike(tree, { modes: false });
+    const { checkout } = browserLike(tree, { modes: false, outsideWriters });
     const before = new ImmutableRevisionTree([
       ['kept.ts', 'kept\n'],
       ['run.sh', 'echo 1\n', '100755'],

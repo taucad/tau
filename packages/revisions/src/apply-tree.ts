@@ -506,6 +506,7 @@ export const createApplyTreeEffects = (
   entryOf: (
     live: RevisionFileSystem,
     path: string,
+    modeless?: FileMode,
   ) => Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined>;
   materializeTree: <Result = void>(
     place: Checkout,
@@ -538,13 +539,15 @@ export const createApplyTreeEffects = (
   ): boolean =>
     left === undefined ? right === undefined : right?.mode === left.mode && equalBytes(left.content, right.content);
 
+  /** `modeless` is the mode read where the checkout keeps none (OPFS, IndexedDB, a picked folder): the expected one. */
   const entryOf = async (
     live: RevisionFileSystem,
     path: string,
+    modeless: FileMode = '100644',
   ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined> => {
     try {
       const content = await live.readFile(path);
-      const mode = (await live.getFileMode?.(path)) ?? '100644';
+      const mode = (await live.getFileMode?.(path)) ?? modeless;
       return { content, mode };
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
@@ -718,7 +721,7 @@ export const createApplyTreeEffects = (
     );
     const moved = moves.filter((_, index) => receipts[index]?.outcome === 'applied');
     const verified = await Promise.all(
-      moved.map(async (move) => equalEntry(await entryOf(live, move.backup), move.expected)),
+      moved.map(async (move) => equalEntry(await entryOf(live, move.backup, move.expected?.mode), move.expected)),
     );
     const changed = moved.find((_, index) => !verified[index]);
     if (changed === undefined && moved.length === moves.length) {

@@ -84,6 +84,7 @@
     "@taucad/native-process-core": "workspace:*",
     "@taucad/parameters": "workspace:*",
     "@taucad/project-core": "workspace:*",
+    "@taucad/rpc": "workspace:*",
     "@taucad/slicer": "workspace:*",
     "@taucad/units": "workspace:*",
     "@taucad/workbench": "workspace:*",

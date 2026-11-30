@@ -39,13 +39,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(waits, [0.25, 0.25])
         self.assertEqual(terminations, [temporary_root])
 
-        with patch.object(protocol.os, "name", "posix"), patch("tau_kernel.protocol.os.kill") as kill:
-            self.assertTrue(protocol._parent_is_alive(42))
-            kill.assert_called_once_with(42, 0)
-        with patch("tau_kernel.protocol.os.kill", side_effect=PermissionError):
-            self.assertTrue(protocol._parent_is_alive(42))
-        with patch("tau_kernel.protocol.os.kill", side_effect=ProcessLookupError):
-            self.assertFalse(protocol._parent_is_alive(42))
+        with patch.object(protocol.os, "name", "posix"):
+            with patch("tau_kernel.protocol.os.kill") as kill:
+                self.assertTrue(protocol._parent_is_alive(42))
+                kill.assert_called_once_with(42, 0)
+            with patch("tau_kernel.protocol.os.kill", side_effect=PermissionError):
+                self.assertTrue(protocol._parent_is_alive(42))
+            with patch("tau_kernel.protocol.os.kill", side_effect=ProcessLookupError):
+                self.assertFalse(protocol._parent_is_alive(42))
 
         with (
             patch("tau_kernel.protocol.os.name", "posix"),

@@ -23,7 +23,20 @@ import { bindTrust, isVersionedRootPath, marksCover, withWriteScope } from '#wri
 const folded: PathKey = { case: 'folded', normalization: 'folded' };
 let databaseSequence = 0;
 
-const newTable = (): TrustTable => openTrustTable(`tau-fs-trust-test-${databaseSequence++}`)!;
+/**
+ * A table with its `origin` record made, as registration makes it: a record is refused without one. The transaction
+ * is opened before any other on the connection, so it commits first.
+ */
+const seeded = (table: TrustTable): TrustTable => {
+  void table.chooseKey(exactPathKey);
+  return table;
+};
+
+/** A fresh table, seeded unless `seed` is false (registration's own tests make the record). */
+const newTable = (seed = true): TrustTable => {
+  const table = openTrustTable(`tau-fs-trust-test-${databaseSequence++}`)!;
+  return seed ? seeded(table) : table;
+};
 
 /** A memory provider that is one project, bound to a fresh table. */
 const boundProject = (
@@ -171,7 +184,7 @@ describe('trust table rows and marks', () => {
 
   it('P8 (mark part): a writer that dies after its mark leaves the mark open, naming its paths', async () => {
     const name = `tau-fs-trust-test-${databaseSequence++}`;
-    const { provider } = boundProject({ table: openTrustTable(name)! });
+    const { provider } = boundProject({ table: seeded(openTrustTable(name)!) });
     await write(provider, 'part.ts', 'old');
     const root = await rootIdOf(provider);
     let marked: (() => void) | undefined;
@@ -409,7 +422,7 @@ describe('root-id', () => {
 
 describe('registration', () => {
   it('should write the realm row before taking the owner lock, then record the probed key', async () => {
-    const table = newTable();
+    const table = newTable(false);
     const steps: string[] = [];
     const { register } = table;
     vi.spyOn(table, 'register').mockImplementation(async (realm) => {
@@ -434,7 +447,7 @@ describe('registration', () => {
   });
 
   it('should keep the recorded key when the probe cannot run, and turn trust off when none was recorded', async () => {
-    const table = newTable();
+    const table = newTable(false);
 
     expect(await table.chooseKey(undefined)).toEqual({ key: folded, tokens: folded, trusted: false });
     expect(await table.chooseKey(exactPathKey)).toEqual({ key: exactPathKey, tokens: exactPathKey, trusted: true });
@@ -442,7 +455,7 @@ describe('registration', () => {
   });
 
   it('should keep the recorded key and turn trust off when the probe disagrees, folding tokens on either reading', async () => {
-    const table = newTable();
+    const table = newTable(false);
     await table.chooseKey({ case: 'folded', normalization: 'exact' });
 
     expect(await table.chooseKey({ case: 'exact', normalization: 'folded' })).toEqual({
@@ -454,7 +467,7 @@ describe('registration', () => {
 
   it('should let a deletion of the database through, and write the realm row again on its next mark', async () => {
     const name = `tau-fs-trust-test-${databaseSequence++}`;
-    const table = openTrustTable(name)!;
+    const table = seeded(openTrustTable(name)!);
     await table.register('realm-a');
     const { provider } = boundProject({ table });
     await write(provider, 'main.ts', 'a');
@@ -481,7 +494,11 @@ describe('registration', () => {
       });
     });
     expect(realms).toEqual([{ owner: 'realm-a', protocol: 1 }]);
-    expect(await rowPaths(table, await rootIdOf(provider))).toEqual(['main.ts']);
+    /* A cleared database has no epoch: the record is refused (sub-lane 3), so the write's mark stays open as debt. */
+    const root = await rootIdOf(provider);
+    expect(await rowPaths(table, root)).toEqual([]);
+    const marks = await table.marks(root);
+    expect(marks.map(({ paths }) => paths)).toEqual([['main.ts']]);
   });
 
   it('should decide case and normalisation separately', () => {
@@ -774,7 +791,7 @@ describe('fix round 1', () => {
   });
 
   it('fix 3: registration that fails after the realm row returns no choice', async () => {
-    const table = newTable();
+    const table = newTable(false);
     vi.spyOn(table, 'chooseKey').mockRejectedValue(new Error('aborted'));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 

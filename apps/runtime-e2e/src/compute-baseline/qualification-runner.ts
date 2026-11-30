@@ -34,7 +34,10 @@ export type PicovoxelWork = {
   readonly reused: number;
   /** Builds a newer edit stopped; they report no counts. */
   readonly superseded: number;
-  /** Per delivered build the operation tier served: `lane:hits/misses/missesSeenBefore/opaque`. */
+  /**
+   * Per delivered build the operation tier served: `lane:hits/misses/missesSeenBefore/opaque`, where `hits` includes
+   * the exact lane's calls a fast session held with exact provenance, served or declined (BP-6; split in `tierShare`).
+   */
   readonly tier: readonly string[];
   /** Entries the step's builds evicted. */
   readonly evictions: number;
@@ -69,6 +72,16 @@ export type QualifyStep = {
   readonly work?: PicovoxelWork;
   /** PicoVoxel: the largest resident byte estimate of the operation tier after a build of the step. */
   readonly tierResident?: number;
+  /** PicoVoxel: how the tier's hits split between resident and shared calls, what was copied and refused (data). */
+  readonly tierShare?: {
+    readonly hits: number;
+    readonly served: number;
+    readonly declined: number;
+    readonly copied: number;
+    readonly copiedBytes: number;
+    /** Fast entries matched by key that carried fast provenance: always 0, since provenance follows lineage. */
+    readonly refused: number;
+  };
   readonly output?: {
     readonly sha256?: string;
     readonly triangles?: number;

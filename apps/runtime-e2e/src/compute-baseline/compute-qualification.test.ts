@@ -22,7 +22,10 @@
  *   tier (BP-4) adds gates Q11 (a back-to-back scrub ends on the off bytes, with the tier's resident bytes under its
  *   cap and no eviction) and Q12 (ten randomized cache histories per store render the off bytes per geometry).
  *   The per-part memo (BP-5) turns the meshed and reused parts of the reuse arms' pins: an edit meshes only the parts
- *   it changed, in both lanes and on both artifacts (the mesh-call clauses of Q2–Q4).
+ *   it changed, in both lanes and on both artifacts (the mesh-call clauses of Q2–Q4). Fast-to-exact sharing (BP-6)
+ *   adds gate Q9: an export after a preview takes every untainted operation from the fast session (served or
+ *   declined, a pinned sum) and runs only the tainted set, on the serial and the auto artifact, and no fast entry
+ *   with fast provenance is ever matched by key.
  *
  * Timings are recorded by the full campaign (`pnpm nx compute-qualify runtime-e2e`) as data, never asserted
  * here. A change that moves a pinned hash or count fails this suite on purpose: it is updated only together
@@ -341,6 +344,15 @@ describe('compute reuse qualification: spur-gearbox matrix parity', () => {
  * a comment-only edit, a one-literal edit, the revert) on the off and memory arms. rover-wheel is campaign only (I3).
  */
 const picovoxelCiModels = ['sphere-minus-beams', 'lead-screw-stage', 'picovoxel-layered'] as const;
+/**
+ * Gate Q9: each CI model's exact lane split into the operations a fast session keys apart (tainted: its `fastRenorm`
+ * default reaches them) and those it keys equally (untainted), as the plugin's determinism gate pins them.
+ */
+const picovoxelExactSplit: Record<(typeof picovoxelCiModels)[number], { tainted: number; untainted: number }> = {
+  'sphere-minus-beams': { tainted: 0, untainted: 5 },
+  'lead-screw-stage': { tainted: 0, untainted: 15 },
+  'picovoxel-layered': { tainted: 4, untainted: 23 },
+};
 const picovoxelArms = ['off', 'memory', 'durable'] as const;
 const picovoxelArtifacts = ['serial', 'auto'] as const;
 
@@ -413,6 +425,23 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
       expect(fastOnly(auto)).toEqual(fastOnly(serial));
       if (arm === 'off') {
         expect(work(auto)).toEqual(work(serial));
+      }
+    },
+  );
+
+  it.each(picovoxelArtifacts)(
+    'should export after a preview on the %s artifact by running only the tainted set (gate Q9)',
+    (wasm) => {
+      const { tainted, untainted } = picovoxelExactSplit[model];
+      for (const arm of ['memory', 'durable']) {
+        const { steps } = reports[`edits.${arm}.${wasm}`]!;
+        // The edit script opens a preview, then exports: the first exact build has nothing of its own resident.
+        const exported = steps.find((step) => step.token === 'd-glb')!;
+        expect(exported.work!.tier, `${arm} ${wasm}`).toEqual([`exact:${untainted}/${tainted}/0/0`]);
+        // Every untainted call came from the fast session, served or declined: none was the exact lane's own.
+        expect(exported.tierShare!.hits, `${arm} ${wasm}`).toBe(0);
+        expect(exported.tierShare!.served + exported.tierShare!.declined, `${arm} ${wasm}`).toBe(untainted);
+        expect(steps.map((step) => step.tierShare!.refused)).toEqual(steps.map(() => 0));
       }
     },
   );

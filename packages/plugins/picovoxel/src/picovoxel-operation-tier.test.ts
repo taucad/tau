@@ -34,6 +34,9 @@ const ownMethods = (value: Facade): string[] =>
 const route: { build?: OperationTierBuild; calls: string[] } = { calls: [] };
 /** Wrapped once for good, like the kernel's facades: an entry a later build hits keeps routing to that build. */
 const wrapped = new WeakSet();
+/** Each wrapped facade's own methods, as the kernel keeps them for the tier's stand-ins. */
+const originals = new WeakMap<Readonly<Record<string, unknown>>, Map<string, (...arguments_: unknown[]) => unknown>>();
+const unrouted = (facade: Readonly<Record<string, unknown>>, name: string) => originals.get(facade)!.get(name)!;
 
 /**
  * Route a facade object through the current tier build the way the kernel's wrapper does: every method through `call`,
@@ -52,9 +55,12 @@ const instrument = (build: OperationTierBuild, calls: string[]) => {
     }
     wrapped.add(facade);
     const kind = kindOf(facade);
+    const own = new Map<string, (...arguments_: unknown[]) => unknown>();
+    originals.set(facade, own);
     for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(facade))) {
       const method: unknown = descriptor.value;
       if (name !== 'dispose' && typeof method === 'function') {
+        own.set(name, method as (...arguments_: unknown[]) => unknown);
         const operation = `${kind}.${name}`;
         facade[name] = (...arguments_: unknown[]): unknown => {
           const current = route.build!;
@@ -62,12 +68,14 @@ const instrument = (build: OperationTierBuild, calls: string[]) => {
             return wrap((method as (...a: unknown[]) => unknown).apply(facade, arguments_));
           }
           route.calls.push(operation);
-          return current.call({
-            operation,
-            receiver: facade,
-            arguments: arguments_,
-            invoke: (args) => wrap((method as (...a: unknown[]) => unknown).apply(facade, args)),
-          });
+          return wrap(
+            current.call({
+              operation,
+              receiver: facade,
+              arguments: arguments_,
+              invoke: (args) => wrap((method as (...a: unknown[]) => unknown).apply(facade, args)),
+            }),
+          );
         };
       } else if ((name === 'metadata' || name === 'handle') && descriptor.get) {
         const getter = descriptor.get;
@@ -483,12 +491,249 @@ describe('live operation tier', () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ key, entries: 1 });
     expect(listed[0]!.bytes).toBeGreaterThan(0);
+    expect(tier.entries(key).map(({ voxels }) => voxels.lane)).toEqual(['exact']);
+    expect(tier.entries('serial|exact|0.5')).toEqual([]);
     tier.drop('multi');
     expect(tier.session(key)).toBe(pico);
     tier.drop('serial');
     expect(tier.session(key)).toBeUndefined();
     expect(() => tier.begin({ key, pico, lane: 'fast', version: 'test' })).toThrow(/no resident session/u);
     pico.dispose();
+  });
+});
+
+describe('fast-to-exact sharing', () => {
+  const exactKey = residentSessionKey({ artifact: 'serial', lane: 'exact', voxelSize: 0.5 });
+
+  /** A tier with a fast and an exact session on one runtime, as a serial host holds them. */
+  const openPair = async (donorRuntime: PicoRuntime = runtime) => {
+    const tier = createOperationTier({ capacity: 2 ** 30, unrouted });
+    const fast = await donorRuntime.createPico({ voxelSize: 0.5, lane: 'fast', memoryWarningBytes: 0 });
+    const exact = await runtime.createPico({ voxelSize: 0.5, lane: 'exact', memoryWarningBytes: 0 });
+    tier.adopt(key, fast);
+    tier.adopt(exactKey, exact);
+    return { tier, fast, exact };
+  };
+
+  /** One exact build on the pair's exact session. */
+  const exactBuild = <Result>(tier: OperationTier, exact: Pico, model: (pico: Pico) => Result) => {
+    const calls: string[] = [];
+    const handle = tier.begin({ key: exactKey, pico: exact, lane: 'exact', version: 'test' });
+    const result = model(instrument(handle, calls)(exact));
+    handle.endMain();
+    return { result, handle, calls };
+  };
+
+  /**
+   * Make every timed call look `step` milliseconds long: a large step makes each recorded entry worth a copy, a zero
+   * step makes every copy cost more than the time it would replace.
+   */
+  const clock = (step: number) => {
+    let now = 0;
+    return vi.spyOn(performance, 'now').mockImplementation(() => {
+      now += step;
+      return now;
+    });
+  };
+
+  /** The reference: the same model built in a fresh exact session. */
+  const reference = async <Result>(model: (pico: Pico) => Result): Promise<Result> => {
+    const fresh = await runtime.createPico({ voxelSize: 0.5, lane: 'exact', memoryWarningBytes: 0 });
+    try {
+      return model(fresh);
+    } finally {
+      fresh.dispose();
+    }
+  };
+
+  const hash = (voxels: Voxels): string => voxels.gridHash().hash;
+
+  it('should serve an exact build from the fast session, copying only the grid it returns', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    build(tier, fast, (session) => holes(session, 3));
+    const { result, handle, calls } = exactBuild(tier, exact, (session) => holes(session, 3));
+    // The author's calls are counted as they were made, as in the fast build.
+    expect([...calls]).toEqual(build(tier, fast, (session) => holes(session, 3)).calls);
+    route.build = handle;
+    // Every call returned a stand-in; nothing ran in the exact session yet.
+    expect(exact.allocated.voxels).toBe(0);
+    expect(result.lane).toBe('exact');
+    expect(exact.allocated.voxels).toBe(0);
+    expect(hash(result)).toBe(await reference((session) => hash(holes(session, 3))));
+    expect(handle.end()).toMatchObject({
+      hits: 0,
+      misses: 0,
+      served: 5,
+      declined: 0,
+      copied: 1,
+      refusedTainted: 0,
+      entries: 1,
+    });
+    // The copied grid is an entry of the exact session: the next exact build hits it without a donor.
+    const again = exactBuild(tier, exact, (session) => holes(session, 3));
+    expect(again.handle.end()).toMatchObject({ hits: 1, served: 4, copied: 0 });
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should recompute a grid whose copy would cost more than the time it stands for, and count it declined', async () => {
+    const timer = clock(0);
+    const { tier, fast, exact } = await openPair();
+    build(tier, fast, (session) => holes(session, 3));
+    const { result, handle } = exactBuild(tier, exact, (session) => hash(holes(session, 3)));
+    expect(result).toBe(await reference((session) => hash(holes(session, 3))));
+    expect(handle.end()).toMatchObject({ misses: 0, served: 0, declined: 5, copied: 0, entries: 5 });
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should copy between runtimes, from a fast session on the multi artifact', async () => {
+    const timer = clock(1e9);
+    const { createPicoRuntime } = await import('picovoxel/multi');
+    const multi = await createPicoRuntime();
+    const { tier, fast, exact } = await openPair(multi);
+    build(tier, fast, (session) => holes(session, 3));
+    const { result, handle } = exactBuild(tier, exact, (session) => hash(holes(session, 3)));
+    expect(result).toBe(await reference((session) => hash(holes(session, 3))));
+    expect(handle.end()).toMatchObject({ served: 5, copied: 1 });
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+    multi.dispose();
+  });
+
+  it('should run the tainted offset family in the exact session and serve what is untainted', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const model = (session: Pico) => {
+      const sphere = session.createVoxels({ shape: 'sphere', radius: 4 });
+      return [sphere.offset({ distance: 0.5 }), sphere.offset({ distance: 1, fastRenorm: false })];
+    };
+    build(tier, fast, model);
+    const { result, handle } = exactBuild(tier, exact, (session) => model(session).map((voxels) => hash(voxels)));
+    expect(result).toEqual(await reference((session) => model(session).map((voxels) => hash(voxels))));
+    // The default offset keys `fastRenorm` on in the fast session and off here, so it runs; the explicit one is shared.
+    expect(handle.end()).toMatchObject({ misses: 1, served: 2, refusedTainted: 0 });
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should hand a repeated key the same stand-in, and serve nothing from another voxel size', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const coarse = await runtime.createPico({ voxelSize: 1, lane: 'fast', memoryWarningBytes: 0 });
+    const coarseKey = residentSessionKey({ artifact: 'serial', lane: 'fast', voxelSize: 1 });
+    tier.adopt(coarseKey, coarse);
+    const sphere = (session: Pico) => session.createVoxels({ shape: 'sphere', radius: 4 });
+    const handle = tier.begin({ key: coarseKey, pico: coarse, lane: 'fast', version: 'test' });
+    sphere(instrument(handle, [])(coarse));
+    handle.endMain();
+    handle.end();
+    const missed = exactBuild(tier, exact, sphere);
+    expect(missed.handle.end()).toMatchObject({ misses: 1, served: 0 });
+    build(tier, fast, (session) => sphere(session).offset({ distance: 1, fastRenorm: false }));
+    const repeated = exactBuild(tier, exact, (session) => {
+      const first = sphere(session).offset({ distance: 1, fastRenorm: false });
+      return first === sphere(session).offset({ distance: 1, fastRenorm: false });
+    });
+    expect(repeated.result).toBe(true);
+    expect(repeated.handle.end()).toMatchObject({ hits: 3, served: 1, copied: 0 });
+    timer.mockRestore();
+    coarse.dispose();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should never make an entry of a served grid whose raw handle or metadata the author reaches', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const sphere = (session: Pico) => session.createVoxels({ shape: 'sphere', radius: 4 });
+    build(tier, fast, sphere);
+    // A handle read after the copy evicts the copied entry.
+    const read = exactBuild(tier, exact, (session) => typeof sphere(session).handle);
+    expect(read.result).toBe('bigint');
+    expect(read.handle.end()).toMatchObject({ served: 1, copied: 1, entries: 0, evictions: 1 });
+    // A metadata write before anything materialized the grid: the copy is the build's own and goes with it.
+    const written = exactBuild(tier, exact, (session) => {
+      const served = sphere(session);
+      const { metadata } = served;
+      metadata.set('note', 'authored');
+      return served.volume > 0;
+    });
+    expect(written.result).toBe(true);
+    expect(written.handle.end()).toMatchObject({ served: 1, entries: 0 });
+    expect(exact.allocated.voxels).toBe(0);
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should mutate a private copy of a served grid and never the entry it came from', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const sphere = (session: Pico) => session.createVoxels({ shape: 'sphere', radius: 4 });
+    build(tier, fast, sphere);
+    const { handle } = exactBuild(tier, exact, (session) => {
+      sphere(session).densifyInterior();
+    });
+    expect(handle.end()).toMatchObject({ served: 1, copied: 1, entries: 0 });
+    expect(exact.allocated.voxels).toBe(0);
+    expect(fast.allocated.voxels).toBe(1);
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should hand a served grid to a call that takes it inside an option object', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const sphere = (session: Pico) => session.createVoxels({ shape: 'sphere', radius: 4 });
+    build(tier, fast, sphere);
+    const { result, handle } = exactBuild(tier, exact, (session) => {
+      const field = session.createScalarField({ from: sphere(session) });
+      return field.bounds().min.length;
+    });
+    expect(result).toBe(3);
+    expect(handle.end()).toMatchObject({ served: 1, copied: 1, entries: 1 });
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should keep a consumed receiver for a recompute and release it with the build', async () => {
+    const timer = clock(0);
+    const { tier, fast, exact } = await openPair();
+    const model = (session: Pico) =>
+      session
+        .createVoxels({ shape: 'sphere', radius: 4 })
+        .clone()
+        .offset({ distance: 1, fastRenorm: false, consume: true });
+    build(tier, fast, model);
+    const { result, handle } = exactBuild(tier, exact, (session) => hash(model(session)));
+    expect(result).toBe(await reference((session) => hash(model(session))));
+    expect(handle.end()).toMatchObject({ declined: 2, served: 0 });
+    expect(exact.allocated.voxels).toBe(2);
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
+  });
+
+  it('should refuse a served grid that outlives its build unmaterialized', async () => {
+    const timer = clock(1e9);
+    const { tier, fast, exact } = await openPair();
+    const sphere = (session: Pico) => session.createVoxels({ shape: 'sphere', radius: 4 });
+    build(tier, fast, sphere);
+    const { result, handle } = exactBuild(tier, exact, sphere);
+    handle.end();
+    expect(tier.identity(result)).toBeUndefined();
+    expect(() => result.bounds()).toThrow(/after its build ended/u);
+    timer.mockRestore();
+    fast.dispose();
+    exact.dispose();
   });
 });
 
@@ -620,6 +865,93 @@ describe('operation keys', () => {
     handle.read(session as unknown as Facade, 'metadata', undefined);
     handle.endMain();
     expect(handle.end()).toMatchObject({ entries: 0 });
+  });
+
+  describe('fast-to-exact sharing', () => {
+    const fastSession = { dispose: vi.fn() } as unknown as Pico;
+    const exactSession = { dispose: vi.fn() } as unknown as Pico;
+    const fastKey = residentSessionKey({ artifact: 'multi', lane: 'fast', voxelSize: 1 });
+    const exactKey = residentSessionKey({ artifact: 'serial', lane: 'exact', voxelSize: 1 });
+    /** A stand-in grid: a facade with a size, a provenance and one method. */
+    const grid = (lane: 'exact' | 'fast'): Facade => ({
+      memUsage: 8,
+      get lane() {
+        return lane;
+      },
+      union: vi.fn(() => 'union'),
+      dispose: vi.fn(),
+    });
+    const pair = (unroutedLookup?: typeof unrouted): OperationTier => {
+      const tier = createOperationTier({ capacity: 2 ** 30, ...(unroutedLookup ? { unrouted: unroutedLookup } : {}) });
+      tier.adopt(fastKey, fastSession);
+      tier.adopt(exactKey, exactSession);
+      return tier;
+    };
+    const create = (receiver: Pico): Omit<FacadeCall, 'invoke'> => ({
+      operation: 'Pico.createVoxels',
+      receiver: receiver as unknown as Facade,
+      arguments: [{ radius: 1 }],
+    });
+    /** Fill the fast session with one grid of the given provenance. */
+    const donate = (tier: OperationTier, lane: 'exact' | 'fast'): void => {
+      const handle = tier.begin({ key: fastKey, pico: fastSession, lane: 'fast', version: 'test' });
+      handle.call({ ...create(fastSession), invoke: () => grid(lane) });
+      handle.endMain();
+      handle.end();
+    };
+
+    it('should run a call whose fast entry carries fast provenance, and count the refusal', () => {
+      const tier = pair();
+      donate(tier, 'fast');
+      const handle = tier.begin({ key: exactKey, pico: exactSession, lane: 'exact', version: 'test' });
+      handle.call({ ...create(exactSession), invoke: () => grid('exact') });
+      handle.endMain();
+      expect(handle.end()).toMatchObject({ misses: 1, served: 0, refusedTainted: 1 });
+    });
+
+    it('should replace stand-ins nested in arrays and option records, and leave everything else as it is', () => {
+      const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
+      const tier = pair();
+      donate(tier, 'exact');
+      const handle = tier.begin({ key: exactKey, pico: exactSession, lane: 'exact', version: 'test' });
+      const recomputed = grid('exact');
+      const stand = handle.call({ ...create(exactSession), invoke: () => recomputed }) as Facade;
+      let deep: unknown = stand;
+      for (let level = 0; level < 10; level++) {
+        deep = [deep];
+      }
+      const plain = { plain: 1 };
+      const numbers = [2];
+      const map = new Map();
+      const query = vi.fn((values: unknown[]) => values);
+      const received = handle.call({
+        operation: 'Voxels.bounds',
+        receiver: grid('exact'),
+        arguments: [[stand, 1], { from: stand }, plain, numbers, map, deep, stand],
+        invoke: query,
+      }) as unknown[];
+      expect(received.slice(0, 6)).toEqual([[recomputed, 1], { from: recomputed }, plain, numbers, map, deep]);
+      expect(received[2]).toBe(plain);
+      expect(received[3]).toBe(numbers);
+      expect(received[6]).toBe(recomputed);
+      handle.endMain();
+      expect(handle.end()).toMatchObject({ served: 0, declined: 1, entries: 1 });
+      timer.mockRestore();
+    });
+
+    it('should delegate a stand-in method to its grid as the grid carries it without an unrouted lookup', () => {
+      const timer = vi.spyOn(performance, 'now').mockReturnValue(0);
+      const tier = pair();
+      donate(tier, 'exact');
+      const handle = tier.begin({ key: exactKey, pico: exactSession, lane: 'exact', version: 'test' });
+      const recomputed = grid('exact');
+      const stand = handle.call({ ...create(exactSession), invoke: () => recomputed }) as Facade;
+      expect((stand['union'] as () => unknown)()).toBe('union');
+      expect(recomputed['union']).toHaveBeenCalledOnce();
+      handle.endMain();
+      handle.end();
+      timer.mockRestore();
+    });
   });
 
   it('should report a resident session whose dispose throws when it drops it', () => {

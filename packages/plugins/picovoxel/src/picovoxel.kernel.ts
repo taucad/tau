@@ -386,6 +386,12 @@ let currentBuild: BuildCalls | undefined;
 /** The operation tier's handle for the build in progress, when the tier serves it. Same single slot as the calls. */
 let currentTier: OperationTierBuild | undefined;
 
+/** Each routed facade object's own methods, by name: a stand-in the tier serves delegates to its grid's own method. */
+const unroutedMethods = new WeakMap<
+  Readonly<Record<string, unknown>>,
+  ReadonlyMap<string, (...arguments_: unknown[]) => unknown>
+>();
+
 /**
  * Start counting a build's calls.
  *
@@ -461,15 +467,8 @@ const tierVersion = `${picovoxelBuild.version}|${picovoxelBuild.serial}|${picovo
  * @param report - The build's tier report.
  * @returns One `tier.{field}` attribute per report field, such as `tier.hits`.
  */
-const tierAttributes = (report: OperationTierReport): SpanAttributes => ({
-  'tier.hits': report.hits,
-  'tier.misses': report.misses,
-  'tier.missesSeenBefore': report.missesSeenBefore,
-  'tier.opaque': report.opaque,
-  'tier.entries': report.entries,
-  'tier.residentBytes': report.residentBytes,
-  'tier.evictions': report.evictions,
-});
+const tierAttributes = (report: OperationTierReport): SpanAttributes =>
+  Object.fromEntries(Object.entries(report).map(([field, value]) => [`tier.${field}`, value]));
 
 /**
  * A build's calls as span attributes, following the library summary's `{operation}.calls`: the totals `main.calls`
@@ -532,9 +531,12 @@ const withAbortChecks = <Value>(value: Value): Value => {
   abortChecked.add(value);
   const methods: Record<string, unknown> = value;
   const kind = facadeKind(value);
+  const originals = new Map<string, (...arguments_: unknown[]) => unknown>();
+  unroutedMethods.set(value, originals);
   for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
     const method: unknown = descriptor.value;
     if (key !== 'dispose' && isCallable(method)) {
+      originals.set(key, method);
       methods[key] = routedMethod(value, `${kind}.${key}`, method);
     } else if ((key === 'metadata' || key === 'handle') && descriptor.get) {
       // A metadata facade can write its owner and a raw handle escapes the facade: the tier follows both.
@@ -559,12 +561,17 @@ function routedMethod(
   method: (...arguments_: readonly unknown[]) => unknown,
 ): (...arguments_: unknown[]) => unknown {
   return function (this: unknown, ...arguments_: unknown[]): unknown {
-    admitCall(operation);
     const invoke = (values: unknown[]): unknown => withAbortChecks(method.apply(this, values));
     const tier = currentTier;
-    return tier === undefined || tier.internal()
+    if (tier?.internal()) {
+      // The tier's own work (a copy between sessions, a declined recompute) is neither the author's nor counted.
+      return invoke(arguments_);
+    }
+    admitCall(operation);
+    // A served call may return a stand-in, routed like any facade object.
+    return tier === undefined
       ? invoke(arguments_)
-      : tier.call({ operation, receiver: facade, arguments: arguments_, invoke });
+      : withAbortChecks(tier.call({ operation, receiver: facade, arguments: arguments_, invoke }));
   };
 }
 
@@ -1514,7 +1521,10 @@ export const picovoxelKernel = defineKernel({
       tier:
         options.computeReuse === false
           ? undefined
-          : createOperationTier({ capacity: options.computeReuseBytes ?? Math.floor(options.recycleHeapBytes / 2) }),
+          : createOperationTier({
+              capacity: options.computeReuseBytes ?? Math.floor(options.recycleHeapBytes / 2),
+              unrouted: (facade, name) => unroutedMethods.get(facade)!.get(name)!,
+            }),
       partMemo: options.computeReuse === false ? undefined : createPartMemo(),
     };
   },
@@ -1675,8 +1685,8 @@ export const picovoxelKernel = defineKernel({
           }),
         );
         logSessionMemory(runtime.logger, pico!, sessionArtifact);
-        // A call the tier answered from a resident entry was reused; every other call `main()` made was computed.
-        const reused = built.report?.hits ?? 0;
+        // A call the tier answered from an entry or served from a fast session was reused; every other one was computed.
+        const reused = (built.report?.hits ?? 0) + (built.report?.served ?? 0);
         return {
           handle: built.handle,
           issues: built.issues,

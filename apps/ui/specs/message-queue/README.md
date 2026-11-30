@@ -102,9 +102,10 @@ the ledger's `applied`. It can append again a send the chat already accepted and
 same request id. The model adds this as the environment action `Reappend(m)`, once per run in this bound (the
 messages are symmetric), enabled by `ReplayMove`.
 The store's answer is `DropApplied(t, m)`. Under the delivery lock, once the tab's log read shows the request applied
-(`ledger.applied[requestId]`, read only from a caught-up projection), the advance ends the entry with no receipt.
-`Prepare` then never chooses an entry the tab already knows was applied (`DropAppliedFirst`), and `NoStaleResend`
-checks this with a monotone monitor. When the tab's read has not yet shown the request, a re-appended entry may still
+(`ledger.applied[requestId]`, read only from a caught-up projection), the advance ends an unprepared, unsteered entry
+with no receipt. `Prepare` then never chooses an unsteered entry the tab already knows was applied
+(`DropAppliedFirst`), and `NoStaleResend` checks this with a monotone monitor. As in the code, a steered entry is not
+ended. It is prepared and sent again by its key, and `AtMostOnceCharge` covers that send. When the tab's read has not yet shown the request, a re-appended entry may still
 be prepared and sent. That send is a retry of an accepted key, which `Deliver` never accepts again, so
 `AtMostOnceCharge` still holds: the host answers it as already applied. The `stale-resend` witness removes
 `DropAppliedFirst` and fails on `NoStaleResend`.

@@ -22,7 +22,7 @@
     "withdrawTurn"
   ],
   "specs": {
-    "MessageQueue.tla": "54348e204b9cf63408b7dfe38e43899196446574714af1c9fdd0825e93b6a017",
+    "MessageQueue.tla": "86e90a824341a9556d90a540857d4108b71d1bd96d11d07dcc5a30d370af309e",
     "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {

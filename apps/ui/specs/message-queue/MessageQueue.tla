@@ -94,14 +94,15 @@ Cancel(t) == LET victim == IF TargetedCancel THEN s.target ELSE s.observed[t].ru
                        !.wrongCancellation = @ \/ (victim # s.target)]
 FinishCancel(r) == /\ r \in s.cancelPending /\ Live(s.phase[r])
                    /\ s' = [s EXCEPT !.phase[r] = "cancelled"]
-\* STO-25 E2d: the advance first ends every unprepared entry the tab's log read shows applied (`DropApplied`), so
-\* it never prepares one again.
+\* STO-25 E2d: the advance first ends every unprepared, unsteered entry the tab's log read shows applied
+\* (`DropApplied`), so it never prepares one again. A steered entry is not ended: it is prepared and sent again by its
+\* key, which `Deliver` never accepts twice (`AtMostOnceCharge`).
 KnownApplied(t) == Accepted \cap s.observed[t].known
 Prepare(t) == /\ t \in s.alive /\ s.owner = None /\ Len(s.queue) > 0
               /\ s.prepared = None /\ Ready(t)
-              /\ (~DropAppliedFirst \/ Chosen \notin KnownApplied(t))
+              /\ (~DropAppliedFirst \/ Chosen \notin KnownApplied(t) \/ Chosen = s.steerItem)
               /\ s' = [s EXCEPT !.owner = t, !.prepared = Chosen,
-                   !.staleResend = @ \/ Chosen \in KnownApplied(t)]
+                   !.staleResend = @ \/ (Chosen \in KnownApplied(t) /\ Chosen # s.steerItem)]
 Recover(t) == /\ t \in s.alive /\ s.owner = None /\ s.prepared # None
               /\ s' = [s EXCEPT !.owner = t]
 \* The host may refuse any delivery (`refused`, effect `not-applied`): it is counted and accepts nothing.
@@ -176,14 +177,12 @@ Reappend(m) == /\ ReplayMove /\ m \in Accepted /\ m \in s.submitted /\ m \notin 
                /\ s.reappended = {} /\ s.pending = None
                /\ s' = [s EXCEPT !.queue = Append(@, m), !.saved = IF Durable THEN Append(@, m) ELSE @,
                     !.reappended = @ \cup {m}]
-\* Under the delivery lock, once the tab's log read shows an unprepared entry's request applied (the store's
-\* `ledger.applied[requestId]`, read only from a caught-up projection), the advance ends it with no receipt.
+\* Under the delivery lock, once the tab's log read shows an unprepared, unsteered entry's request applied (the
+\* store's `ledger.applied[requestId]`, read only from a caught-up projection), the advance ends it with no receipt.
 DropApplied(t, m) == /\ t \in s.alive /\ s.owner = None /\ m \in Members(s.queue) /\ m # s.prepared
-                     /\ m \in KnownApplied(t)
+                     /\ m # s.steerItem /\ m \in KnownApplied(t)
                      /\ s' = [s EXCEPT !.queue = Remove(@, m), !.saved = IF Durable THEN Remove(@, m) ELSE @,
-                          !.held = @ \ {m},
-                          !.steerItem = IF @ = m THEN None ELSE @,
-                          !.target = IF s.steerItem = m THEN None ELSE @]
+                          !.held = @ \ {m}]
 LoseAck(t) == /\ t = s.owner /\ s.prepared \in Accepted
               /\ s' = [s EXCEPT !.owner = None]
 \* PERF-5: a delivery the host refused with an owner wait (RH-R17) lets go of the delivery lock and keeps the command;
@@ -253,7 +252,7 @@ ComposerExclusive == s.composer \cap (((Members(s.queue) \cup {s.prepared}) \ Ac
                                       \cup (Accepted \ s.takenBack) \cup {s.pending}) = {}
 \* Work queued behind a taken-back send leaves only when the person sends it now.
 HeldWaitsForPerson == ~s.heldDelivery
-\* A tab never prepares a send its own log read already shows applied (STO-25 E2d).
+\* A tab never prepares an unsteered send its own log read already shows applied (STO-25 E2d).
 NoStaleResend == ~s.staleResend
 Quiescent == s.pending = None /\ s.queue = <<>> /\ s.prepared = None /\ s.owner = None
 Symmetry == {messages @@ tabs : messages \in Permutations(Messages), tabs \in Permutations(Tabs)}

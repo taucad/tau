@@ -364,6 +364,8 @@ const createSessionRuntimeOpener = (
       return openSessionProjectRuntime(input, {
         library: ports.projectLibrary,
         chatSessions: ports.chatSessions,
+        /* E2d: the chat store's outbox, for the input lane (`admissionOrder` flag). */
+        outbox: { chats: ports.chatSessions },
         queryClient: ports.queryClient,
         choices: choicesNow,
         awaitServices: async (fileManager, gone) =>

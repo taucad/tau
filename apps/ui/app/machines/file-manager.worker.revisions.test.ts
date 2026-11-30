@@ -1516,6 +1516,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
        or after the failed write's release (I7). */
     expect(frames.slice(closureLanded + 1).every(({ landed }) => landed.length === 0)).toBe(true);
     expect(await project.readFile('lib/a.scad', 'utf8')).toBe('b();');
+    /* The failure is on the projection for the admission fold (E2c), as the reading's own source has it. */
+    expect(
+      alpha.frames
+        .slice(statusesBefore)
+        .some((frame) => frame.type === 'status' && frame.status.treeWriteFailed === true),
+    ).toBe(true);
+    expect(
+      alpha.frames
+        .slice(0, statusesBefore)
+        .some((frame) => frame.type === 'status' && 'treeWriteFailed' in frame.status),
+    ).toBe(false);
 
     /* The next tree write speaks for itself again. */
     alpha.send({ command: 'restore', revisionId: head! });

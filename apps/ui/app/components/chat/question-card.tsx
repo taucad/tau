@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -17,6 +16,9 @@ import type { Ask, AskAnswers, AskedQuestion, AskStatus, QuestionReply } from '@
 import { Badge } from '@taucad/ui/components/badge';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
+import { Checkbox } from '@taucad/ui/components/checkbox';
+import { Label } from '@taucad/ui/components/label';
+import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
 import { ariaKeyShortcuts } from '@taucad/ui/utils/keys';
 import { cn } from '@taucad/ui/utils/cn';
@@ -94,7 +96,9 @@ const choiceReply = (question: AskedQuestion, indices: readonly number[]): Quest
     return { choice: question.options[first]?.label ?? '' };
   }
   return isMultiple(question)
-    ? { value: [...indices].sort((a, b) => a - b).map((index) => optionValue(question, index)) }
+    ? {
+        value: [...indices].sort((a, b) => a - b).map((index) => optionValue(question, index)),
+      }
     : { value: optionValue(question, first) };
 };
 
@@ -179,40 +183,60 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
 
 const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
   cn(
-    'flex items-start gap-3 px-3 py-2.5 transition-colors',
+    // A Label: its own type (`text-sm leading-none font-medium`) gives way to the row's spans.
+    'flex items-start gap-3 px-3 py-2.5 leading-[inherit] font-normal transition-colors',
     // Hover and selection stay achromatic; the checked control carries the colour.
     isOpen && 'hover:bg-accent/50 has-focus-visible:bg-accent/50',
     isChecked && 'bg-accent/60',
     !isOpen && !isChecked && 'opacity-60',
   );
 
-/** A native radio or checkbox, drawn with Tau tokens and aligned to the label's first line. */
+/** The rows' control selectors: the one to focus on arrival, and the first enabled one. */
+const checkedControl = 'button[data-state=checked]:not(:disabled)';
+const enabledControl = '[role=radio]:not(:disabled), [role=checkbox]:not(:disabled)';
+
+/**
+ * A row's radio (inside the card's `RadioGroup`) or checkbox, aligned to the label's first line.
+ * A checkbox reports its own toggle; a radio's choice reaches the group's `onValueChange`.
+ */
 function ChoiceControl({
   isMultiple: multiple,
-  ...properties
-}: React.ComponentProps<'input'> & { readonly isMultiple: boolean }): React.JSX.Element {
+  value,
+  isChecked,
+  isDisabled,
+  label,
+  onToggle,
+}: {
+  readonly isMultiple: boolean;
+  /** The radio's value in the group. */
+  readonly value: string;
+  readonly isChecked: boolean;
+  readonly isDisabled: boolean;
+  readonly label: string;
+  readonly onToggle: () => void;
+}): React.JSX.Element {
   return (
     <span className='relative grid h-5 shrink-0 place-items-center'>
-      <input
-        type={multiple ? 'checkbox' : 'radio'}
-        {...properties}
-        className={cn(
-          'peer size-4 shrink-0 appearance-none border-2 border-muted-foreground/40 bg-background outline-none transition-[border-color,border-width,background-color] focus-visible:focus-outline',
-          multiple
-            ? 'rounded-[5px] checked:border-primary checked:bg-primary'
-            : 'rounded-full checked:border-[5px] checked:border-primary',
-        )}
-      />
       {multiple ? (
-        <Check
-          aria-hidden='true'
-          strokeWidth={3}
-          className='pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100'
-        />
-      ) : null}
+        <Checkbox checked={isChecked} disabled={isDisabled} aria-label={label} onCheckedChange={onToggle} />
+      ) : (
+        <RadioGroupItem value={value} disabled={isDisabled} aria-label={label} />
+      )}
     </span>
   );
 }
+
+/** The Other row's value in the radio group; option rows use their index. */
+const otherValue = 'other';
+
+/** The radio group's value: Other, the chosen option's index, or empty (no radio matches) while nothing is chosen. */
+const chosenRadio = (isOther: boolean, indices: readonly number[]): string => {
+  if (isOther) {
+    return otherValue;
+  }
+  const [first] = indices;
+  return first === undefined ? '' : String(first);
+};
 
 type ChoiceBodyProperties = {
   readonly question: AskedQuestion;
@@ -247,7 +271,6 @@ function ChoiceBody({
   shouldTakeFocus,
   onFocusTaken,
 }: ChoiceBodyProperties): React.JSX.Element {
-  const name = useId();
   const platform = usePlatform();
   const listRef = useRef<HTMLDivElement>(null);
   const multiple = isMultiple(question);
@@ -261,10 +284,7 @@ function ChoiceBody({
   useEffect(() => {
     if (shouldTakeFocus) {
       const list = listRef.current;
-      (
-        list?.querySelector<HTMLElement>('input:checked:not(:disabled)') ??
-        list?.querySelector<HTMLElement>('input:not(:disabled)')
-      )?.focus();
+      (list?.querySelector<HTMLElement>(checkedControl) ?? list?.querySelector<HTMLElement>(enabledControl))?.focus();
       onFocusTaken();
     }
   }, [shouldTakeFocus, onFocusTaken]);
@@ -307,6 +327,82 @@ function ChoiceBody({
     setIsOther(true);
   };
 
+  const rows = (
+    <>
+      {question.options.map((option, index) => {
+        const isChecked = !isOther && indices.includes(index);
+        const isRecommended = question.recommended === index;
+        return (
+          <Label key={`${String(index)}:${option.label}`} className={rowClassName(isChecked, isOpen)}>
+            <ChoiceControl
+              isMultiple={multiple}
+              value={String(index)}
+              isChecked={isChecked}
+              isDisabled={!isOpen}
+              label={`${option.label}${isRecommended ? ', recommended' : ''}${option.description ? `. ${option.description}` : ''}`}
+              onToggle={() => {
+                choose(index);
+              }}
+            />
+            <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+              <span className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+                <span className='text-sm/5 wrap-break-word text-foreground'>{option.label}</span>
+                {isRecommended ? (
+                  <Badge variant='secondary' className='h-5 py-0 font-normal'>
+                    Recommended
+                  </Badge>
+                ) : null}
+              </span>
+              {option.description === undefined ? null : (
+                <span className='text-xs/5 wrap-break-word text-muted-foreground'>{option.description}</span>
+              )}
+            </span>
+          </Label>
+        );
+      })}
+      {question.allowsText || !hasOptions ? (
+        <div className={cn('flex flex-col', isOther && hasOptions && 'bg-accent/60')}>
+          {hasOptions ? (
+            <Label className={cn(rowClassName(isOther, isOpen), isOther && 'pb-2')}>
+              <ChoiceControl
+                isMultiple={multiple}
+                value={otherValue}
+                isChecked={isOther}
+                isDisabled={!isOpen}
+                label='Other: answer in your own words'
+                onToggle={chooseOther}
+              />
+              <span className='text-sm/5 text-foreground'>Other</span>
+            </Label>
+          ) : null}
+          {isOther ? (
+            <div className={cn('px-3 pb-2.5', hasOptions ? 'pl-10' : 'pt-2.5')}>
+              <QuestionTextAnswer
+                draft={draft}
+                onDraftChange={setDraft}
+                isOpen={isOpen}
+                isPending={isPending && isSending && isOther}
+                shouldTakeFocus={hasOptions}
+                placeholder={hasOptions ? 'Type your own answer' : 'Type your answer'}
+                onHold={onHold}
+                onAnswer={(text) => {
+                  setIsSending(true);
+                  onAnswer({ text });
+                }}
+                onDismiss={() => {
+                  if (hasOptions) {
+                    setIsOther(false);
+                    listRef.current?.querySelector<HTMLElement>(enabledControl)?.focus();
+                  }
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <div
       className='flex min-w-0 flex-col'
@@ -321,84 +417,27 @@ function ChoiceBody({
         }
       }}
     >
-      <div
-        ref={listRef}
-        role={multiple ? 'group' : 'radiogroup'}
-        aria-label={multiple ? 'Choose any' : 'Choose one'}
-        className='flex flex-col divide-y'
-      >
-        {question.options.map((option, index) => {
-          const isChecked = !isOther && indices.includes(index);
-          const isRecommended = question.recommended === index;
-          return (
-            <label key={`${String(index)}:${option.label}`} className={rowClassName(isChecked, isOpen)}>
-              <ChoiceControl
-                isMultiple={multiple}
-                name={name}
-                checked={isChecked}
-                disabled={!isOpen}
-                aria-label={`${option.label}${isRecommended ? ', recommended' : ''}${option.description ? `. ${option.description}` : ''}`}
-                onChange={() => {
-                  choose(index);
-                }}
-              />
-              <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-                <span className='flex flex-wrap items-center gap-x-2 gap-y-1'>
-                  <span className='text-sm/5 wrap-break-word text-foreground'>{option.label}</span>
-                  {isRecommended ? (
-                    <Badge variant='secondary' className='h-5 py-0 font-normal'>
-                      Recommended
-                    </Badge>
-                  ) : null}
-                </span>
-                {option.description === undefined ? null : (
-                  <span className='text-xs/5 wrap-break-word text-muted-foreground'>{option.description}</span>
-                )}
-              </span>
-            </label>
-          );
-        })}
-        {question.allowsText || !hasOptions ? (
-          <div className={cn('flex flex-col', isOther && hasOptions && 'bg-accent/60')}>
-            {hasOptions ? (
-              <label className={cn(rowClassName(isOther, isOpen), isOther && 'pb-2')}>
-                <ChoiceControl
-                  isMultiple={multiple}
-                  name={name}
-                  checked={isOther}
-                  disabled={!isOpen}
-                  aria-label='Other: answer in your own words'
-                  onChange={chooseOther}
-                />
-                <span className='text-sm/5 text-foreground'>Other</span>
-              </label>
-            ) : null}
-            {isOther ? (
-              <div className={cn('px-3 pb-2.5', hasOptions ? 'pl-10' : 'pt-2.5')}>
-                <QuestionTextAnswer
-                  draft={draft}
-                  onDraftChange={setDraft}
-                  isOpen={isOpen}
-                  isPending={isPending && isSending && isOther}
-                  shouldTakeFocus={hasOptions}
-                  placeholder={hasOptions ? 'Type your own answer' : 'Type your answer'}
-                  onHold={onHold}
-                  onAnswer={(text) => {
-                    setIsSending(true);
-                    onAnswer({ text });
-                  }}
-                  onDismiss={() => {
-                    if (hasOptions) {
-                      setIsOther(false);
-                      listRef.current?.querySelector<HTMLElement>('input:not(:disabled)')?.focus();
-                    }
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      {multiple ? (
+        <div ref={listRef} role='group' aria-label='Choose any' className='flex flex-col divide-y'>
+          {rows}
+        </div>
+      ) : (
+        <RadioGroup
+          ref={listRef}
+          aria-label='Choose one'
+          className='flex flex-col gap-0 divide-y'
+          value={chosenRadio(isOther, indices)}
+          onValueChange={(value) => {
+            if (value === otherValue) {
+              chooseOther();
+            } else {
+              choose(Number(value));
+            }
+          }}
+        >
+          {rows}
+        </RadioGroup>
+      )}
       <QuestionFooter
         timer={timer}
         secondary={secondary}

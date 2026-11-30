@@ -104,6 +104,22 @@
       },
       "kind": "witness",
       "ref": "RefuseOnlyUnapplied removed: a send the host accepted, then refused on a later try, must not go back to the composer"
+    },
+    "MessageQueue.stale-resend.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleResend"
+      },
+      "kind": "witness",
+      "ref": "DropAppliedFirst removed"
+    },
+    "MessageQueue.replay-move.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "MessageQueue.replay-move-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass"
     }
   }
 }

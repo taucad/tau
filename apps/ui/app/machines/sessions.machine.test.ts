@@ -48,9 +48,6 @@ const harness = (options?: {
   const readyChild = (region: ProjectSessionRegion) =>
     createCallbackLogic<EventObject, { projectId: string }>(({ sendBack }) => {
       sendBack({ type: 'childReady', region });
-      if (region === 'runtime') {
-        sendBack({ type: 'chatReady' });
-      }
       return () => undefined;
     });
   /* The compute child is this session's liveness probe: its cleanup runs when
@@ -72,7 +69,6 @@ const harness = (options?: {
   /* The runtime stand-in answers the session's flush and close commands, as `runtimeRegionOn` does. */
   const projectChild = createCallbackLogic<EventObject, { projectId: string }>(({ input, sendBack, receive }) => {
     sendBack({ type: 'childReady', region: 'runtime' });
-    sendBack({ type: 'chatReady' });
     receive((received) => {
       const event = received as Command;
       if (event.type === 'flushRuntime' && event.kind === 'close') {
@@ -1127,11 +1123,10 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
       runs: 0,
       dirty: false,
       pushed: true,
-      chatReady: false,
       availability: 'pending',
     });
 
-    expect(actor.getSnapshot().context.status['projA']).toMatchObject({ chatReady: false, availability: 'pending' });
+    expect(actor.getSnapshot().context.status['projA']).toMatchObject({ availability: 'pending' });
     actor.stop();
   });
 
@@ -1146,7 +1141,6 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
       dirty: false,
       pushed: true,
       pending: 0,
-      chatReady: true,
       availability: 'settled',
     } as const;
     actor.send(report);
@@ -1174,7 +1168,7 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
     actor.stop();
   });
 
-  it('should report the open facts of a session on its status: chat ready and the first file check settled', async () => {
+  it("should report the first file check settled on a session's status", async () => {
     const { actor } = harness();
 
     actor.send({ type: 'open', projectId: 'projA' });
@@ -1182,7 +1176,6 @@ describe('sessionsMachine — the open request carrier (A5c, R3-F2)', () => {
 
     expect(actor.getSnapshot().context.status['projA']).toMatchObject({
       state: 'live',
-      chatReady: true,
       availability: 'settled',
     });
     actor.stop();

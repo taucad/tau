@@ -112,8 +112,13 @@ const showPrintPane = async (page: Page): Promise<void> => {
   await page.getByRole('tab', { name: 'Print', exact: true }).click();
 };
 
-/** Stop stands beside the machine's name only while something could be stopped: an idle machine shows none. */
-const stopButtonOf = (page: Page): Locator => page.getByRole('button', { name: 'Stop', exact: true });
+/**
+ * Stop stands beside the machine's name only while something could be stopped: an idle machine shows none. It is the
+ * Stop described by what it does on this machine; the composer offers its own Stop for a run paused on an approval
+ * (#2327), which stops the turn, not the machine.
+ */
+const stopButtonOf = (page: Page): Locator =>
+  page.getByRole('button', { name: 'Stop', exact: true }).and(page.locator('[aria-describedby^="stop-outcome-"]'));
 
 /** Prepare's primary action bar, below the stages: Preview and Review print once a slice is ready. */
 const printActionBarOf = (page: Page): Locator => page.locator('[data-slot="print-action-bar"]');

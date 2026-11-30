@@ -8,6 +8,7 @@ import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-contex
 import { desktopBridge, nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { toast } from '@taucad/ui/components/sonner';
+import { Button } from '@taucad/ui/components/button';
 import { visit } from 'unist-util-visit';
 import type { Root } from 'hast';
 
@@ -135,12 +136,8 @@ export function ChatMarkdownHyperlink({ href, className, children, ...rest }: Co
   }
 
   return (
-    <button
-      type='button'
-      className={cn(className, 'cursor-action text-primary underline underline-offset-3 hover:underline')}
-      onClick={handleClick}
-    >
+    <Button variant='link' size='inline' className={cn(className, 'text-primary')} onClick={handleClick}>
       {children}
-    </button>
+    </Button>
   );
 }

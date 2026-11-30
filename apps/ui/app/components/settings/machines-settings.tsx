@@ -41,6 +41,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { PasswordInput } from '@taucad/ui/components/password-input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Switch } from '@taucad/ui/components/switch';
 import { failureCodeOf } from '#components/print/machine-facts.js';
 import { ConfigurationFields, MachineDetails, fieldNames } from '#components/settings/machine-details.js';
@@ -303,7 +304,7 @@ function TestingSwitch({
 
   return (
     <div className='flex flex-col gap-1 border-b px-3 py-2'>
-      <label className='flex items-center justify-between gap-4'>
+      <Label className='justify-between gap-4 font-normal'>
         <span className='flex flex-col gap-0.5'>
           <span className='text-sm font-medium'>Testing</span>
           <span id={descriptionId} className='text-xs text-muted-foreground'>
@@ -327,7 +328,7 @@ function TestingSwitch({
             }}
           />
         </span>
-      </label>
+      </Label>
       {error === undefined ? null : (
         <p role='alert' className='flex items-start gap-1.5 text-xs'>
           <CircleAlert aria-hidden className='mt-px size-3.5 shrink-0 text-feature' />
@@ -831,13 +832,12 @@ function MachinesPanel({ client }: { readonly client: MachineClient }): React.JS
           </Heading>
           <div className='grid gap-1.5 lg:col-span-2'>
             <Label htmlFor='machines-bind-model'>Model</Label>
-            <select
-              id='machines-bind-model'
-              className='min-h-8 rounded-md border bg-card px-2 text-sm pointer-coarse:text-base'
+            <Select
+              size='md'
               value={selected.id}
-              onChange={(event) => {
-                const next = providers.get(event.target.value);
-                setSelectedProviderId(event.target.value);
+              onValueChange={(value) => {
+                const next = providers.get(value);
+                setSelectedProviderId(value);
                 /* The name carries over, and where it is while the transport stays; every other field belongs to the
                  * model left behind. */
                 if (next?.manifest.connection.transport !== selected.manifest.connection.transport) {
@@ -848,12 +848,17 @@ function MachinesPanel({ client }: { readonly client: MachineClient }): React.JS
                 clearCode();
               }}
             >
-              {physicalProviders.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.vendor} {provider.manifest.identity.displayName}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id='machines-bind-model' className='w-full bg-card'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {physicalProviders.map((provider) => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    {provider.vendor} {provider.manifest.identity.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className='grid min-w-0 gap-1.5 lg:col-span-2'>
             <Label htmlFor='machines-bind-name'>Name</Label>

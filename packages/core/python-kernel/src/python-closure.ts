@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative, sep, win32 } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { runInNativeSandbox } from '@taucad/native-process-core';
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
@@ -179,6 +181,98 @@ const shippedBytecodeSources = (files: SealClosureInput['files']): string[] =>
 const tailOf = (text: string): string => text.trim().slice(-reportedOutput);
 
 /**
+ * A file the sandboxed compile could not open on Windows: `PermissionError: [Errno 13]` is how CPython reports both an
+ * access check that failed and a sharing violation (another process, such as a scanner, holding the freshly unpacked
+ * file). Route qualification run 46377868240 failed a first-use Build123d prepare on one such file out of about 24,000.
+ */
+const windowsTransientDenial = /PermissionError: \[Errno 13\]/u;
+
+/** The waits before each retried compile on Windows, each in a fresh sandbox launch that grants the closure again. */
+const windowsCompileRetryDelays = [2000, 5000] as const;
+
+const wait = async (milliseconds: number, signal: AbortSignal): Promise<void> => {
+  await sleep(milliseconds, undefined, { signal });
+};
+
+/** How many folders above the closure root a denial's descriptors reach: `0` → attempt → `tmp` → store → config → user data. */
+const descriptorAncestors = 5;
+
+/**
+ * The paths whose descriptors explain a refused Windows compile: the file CPython names as denied and each folder above
+ * it up to the closure root, the closure root's standard library (`encodings` is the first package the interpreter
+ * imports), the closure root, and the folders above it up to Tau's user data.
+ *
+ * @param root - The closure's real root.
+ * @param output - The refused compile's output.
+ * @returns Absolute paths, each once, nearest the denial first.
+ */
+export const windowsDenialPaths = (root: string, output: string): readonly string[] => {
+  const paths: string[] = [];
+  const denied = /Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1');
+  if (denied !== undefined && win32.isAbsolute(denied)) {
+    for (
+      let path = denied;
+      path.length > root.length && path.toLowerCase().startsWith(root.toLowerCase());
+      path = win32.dirname(path)
+    ) {
+      paths.push(path);
+    }
+  }
+  paths.push(win32.join(root, 'python', 'Lib', 'encodings'), win32.join(root, 'python', 'Lib'));
+  let ancestor = root;
+  for (let level = 0; level <= descriptorAncestors; level += 1) {
+    paths.push(ancestor);
+    ancestor = win32.dirname(ancestor);
+  }
+  return [...new Set(paths)];
+};
+
+/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Owner and DACL as SDDL, the mandatory
+ * label from icacls (reading it through Get-Acl would need the audit privilege), names only. */
+const describeScript = [
+  "$ErrorActionPreference = 'Stop'",
+  String.raw`$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"`,
+  '$described = foreach ($path in @($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
+  '  try {',
+  '    $acl = Get-Acl -LiteralPath $path',
+  String.raw`    $label = @(& $icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } })`,
+  '    [ordered]@{ path = $path; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
+  '  } catch {',
+  '    [ordered]@{ path = $path; unavailable = $_.Exception.Message }',
+  '  }',
+  '}',
+  'ConvertTo-Json -Compress -Depth 3 -InputObject @($described)',
+].join('\n');
+
+/**
+ * Describe paths on Windows through the system's own PowerShell (`%SystemRoot%`, never `PATH`), unsandboxed as the
+ * person, like the seal's other host-side reads: owner and DACL as SDDL and the mandatory label, as compact JSON.
+ *
+ * @param paths - Absolute paths.
+ * @returns The JSON, or why it could not be read.
+ */
+const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
+  const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
+  const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise((resolve) => {
+    execFile(
+      powershell,
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', describeScript],
+      {
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
+        env: { SystemRoot: systemRoot, TAU_DENIAL_PATHS: JSON.stringify(paths) },
+        timeout: 20_000,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+      },
+      (error, stdout) => {
+        resolve(error === null ? stdout.trim() : `unavailable: ${error.message}`);
+      },
+    );
+  });
+};
+
+/**
  * The files compileall may add are bytecode under `__pycache__`; anything else would make the tree depend on the run.
  * @param input - The closure being sealed, with its real root.
  */
@@ -228,8 +322,9 @@ const stageWindowsCompiler = async (
  * proves the kernel's libraries import, refusing with `missing-system-library` when the host lacks a library the
  * closure links against.
  *
- * @param options - The kernel's worker, the modules its self-test imports and whether to compile bytecode (default
- *   `true`).
+ * @param options - The kernel's worker, the modules its self-test imports, whether to compile bytecode (default
+ *   `true`), the wait before a retried Windows compile and the describer of a refused Windows compile's paths (tests
+ *   replace both).
  * @param run - The sandboxed command runner; tests replace it.
  * @param platform - The host platform, which lays out the closure; tests replace it.
  * @returns The seal step a preparation host runs; it throws `PreparationError` `EXTRACTION_REFUSED` when compilation
@@ -242,6 +337,8 @@ export const createPythonSeal =
       readonly worker: Pick<PythonKernelWorker, 'kernelId' | 'kernelName'>;
       readonly selfTestImports: readonly [string, ...string[]];
       readonly compileall?: boolean;
+      readonly compileRetryPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+      readonly describeDenial?: (paths: readonly string[]) => Promise<string>;
     },
     run: PythonSandboxRunner = runInNativeSandbox,
     platform: NodeJS.Platform = process.platform,
@@ -268,46 +365,74 @@ export const createPythonSeal =
       // (python-build-standalone's three `encodings` files), which a seal step may not rewrite.
       const shipped = shippedBytecodeSources(input.files);
       const dataTrees = interpreterDataTrees(platform);
-      const compiler = platform === 'win32' ? await stageWindowsCompiler(root, scratch, kernelId) : undefined;
-      const compiled = await run({
-        executablePath: compiler?.executablePath ?? python,
-        executableSha256,
-        arguments: [
-          '-I',
-          '-B',
-          '-m',
-          'compileall',
-          '-q',
-          '-f',
-          '-j',
-          '1',
-          '-o',
-          '0',
-          '--invalidation-mode',
-          'unchecked-hash',
-          '-s',
-          root,
-          '-e',
-          root,
-          ...(shipped.length === 0 && dataTrees.length === 0
-            ? []
-            : ['-x', shippedBytecodeExclusion(root, shipped, dataTrees)]),
-          root,
-        ],
-        readablePaths: compiler === undefined ? [root] : [compiler.directory],
-        writablePath: root,
-        workingDirectory: root,
-        commandId: `${kernelName} compileall#${input.dependency}`,
-        signal: input.signal,
-      }).finally(async () => {
-        if (compiler !== undefined) {
-          await rm(compiler.directory, { recursive: true, force: true });
+      const compile = async (): Promise<NativeSandboxCommandResult> => {
+        const compiler = platform === 'win32' ? await stageWindowsCompiler(root, scratch, kernelId) : undefined;
+        return run({
+          executablePath: compiler?.executablePath ?? python,
+          executableSha256,
+          arguments: [
+            '-I',
+            '-B',
+            '-m',
+            'compileall',
+            '-q',
+            '-f',
+            '-j',
+            '1',
+            '-o',
+            '0',
+            '--invalidation-mode',
+            'unchecked-hash',
+            '-s',
+            root,
+            '-e',
+            root,
+            ...(shipped.length === 0 && dataTrees.length === 0
+              ? []
+              : ['-x', shippedBytecodeExclusion(root, shipped, dataTrees)]),
+            root,
+          ],
+          readablePaths: compiler === undefined ? [root] : [compiler.directory],
+          writablePath: root,
+          workingDirectory: root,
+          commandId: `${kernelName} compileall#${input.dependency}`,
+          signal: input.signal,
+        }).finally(async () => {
+          if (compiler !== undefined) {
+            await rm(compiler.directory, { recursive: true, force: true });
+          }
+        });
+      };
+      let compiled = await compile();
+      const deniedAttempts: string[] = [];
+      for (const retryDelayMilliseconds of platform === 'win32' ? windowsCompileRetryDelays : []) {
+        if (compiled.exitCode === 0 || !windowsTransientDenial.test(compiled.stdout + compiled.stderr)) {
+          break;
         }
-      });
+        const cause = tailOf(compiled.stdout + compiled.stderr);
+        deniedAttempts.push(cause);
+        process.emitWarning(
+          `Compiling the ${input.package} closure's bytecode was denied a file on attempt ${String(deniedAttempts.length)}; compiling again in a fresh sandbox launch in ${String(retryDelayMilliseconds)} ms: ${cause}`,
+          { code: 'TAU_PYTHON_SEAL_COMPILE_RETRY' },
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one bounded retry at a time, after its own wait
+        await (options.compileRetryPause ?? wait)(retryDelayMilliseconds, input.signal);
+        // oxlint-disable-next-line no-await-in-loop -- ditto
+        compiled = await compile();
+      }
       if (compiled.exitCode !== 0) {
+        const retried =
+          deniedAttempts.length === 0
+            ? ''
+            : ` (after ${String(deniedAttempts.length)} retried file denials; the first: ${deniedAttempts[0]!})`;
+        // A refusal on Windows records the descriptors of what was refused while the attempt's staging still exists.
+        const descriptors =
+          platform === 'win32'
+            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr))}`
+            : '';
         throw new PreparationError(
           'EXTRACTION_REFUSED',
-          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}`,
+          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}${retried}${descriptors}`,
         );
       }
       await assertOnlyBytecodeAdded({ ...input, root });

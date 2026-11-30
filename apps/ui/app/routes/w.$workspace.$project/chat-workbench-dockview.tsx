@@ -1356,14 +1356,30 @@ const dockOperationsFor = (profile: WorkbenchProfile): WorkbenchDockOperations =
     isWorkbenchSurfaceAllowed(panelId, profile) &&
     ((panelId !== 'kernel' && panelId !== 'console') || isFeatureEnabled('tauDebug')),
   drop: handleWorkbenchDrop,
-  launcherId: (api) => api.panels.find((panel) => getPlaceholderParameters(panel)?.mode === 'launcher')?.id,
   shownNode: (api) => fromDockview('workbench', api.toJSON()),
-  showNode: (api, node, { files, launcherId }) => {
+  showNode: (api, node, { files }) => {
+    // WP7: the record replaces the dock, so every window-local placeholder a record never carries (each launcher, and
+    // each Files a person opened) stays in its group with what it shows now. Files stays its group's active tab when it
+    // was; a plain launcher does not take activation from the record's tabs.
+    const placeholders = api.panels.flatMap((panel) => {
+      const params = getPlaceholderParameters(panel);
+      return params?.mode !== 'launcher' && params?.mode !== 'open-file'
+        ? []
+        : [
+            {
+              id: panel.id,
+              group: panel.group.id,
+              title: panel.title ?? 'New tab',
+              params,
+              active: params.mode === 'open-file' && panel.group.activePanel?.id === panel.id,
+            },
+          ];
+    });
     api.fromJSON(
       toDockview('workbench', withoutUnshippedPanes(node), {
         dimensions: { width: Math.max(1, api.width), height: Math.max(1, api.height) },
         files,
-        ...(launcherId === undefined ? {} : { launcherId }),
+        placeholders,
       }),
       { reuseExistingPanels: true },
     );

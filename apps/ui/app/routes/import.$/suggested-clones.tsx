@@ -1,4 +1,5 @@
 import { Heading } from '@taucad/ui/components/heading';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ArrowRight } from 'lucide-react';
 import { kernelConfigurations } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
@@ -79,9 +80,8 @@ export function SuggestedClones({ onSelect, className }: SuggestedClonesProperti
       <ul className='min-w-0 divide-y'>
         {suggestedRepositories.map((repository) => (
           <li key={`${repository.owner}/${repository.repo}`}>
-            <button
-              type='button'
-              className='flex w-full flex-wrap items-center gap-4 rounded-md px-2 py-3 text-left hover:bg-muted focus-visible:focus-outline'
+            <ButtonBase
+              className='flex w-full flex-wrap items-center gap-4 rounded-md px-2 py-3 text-left hover:bg-muted'
               onClick={() => {
                 onSelect(repository);
               }}
@@ -97,7 +97,7 @@ export function SuggestedClones({ onSelect, className }: SuggestedClonesProperti
                 {getKernelName(repository.kernel)}
               </span>
               <ArrowRight className='size-4 shrink-0 text-muted-foreground' />
-            </button>
+            </ButtonBase>
           </li>
         ))}
       </ul>

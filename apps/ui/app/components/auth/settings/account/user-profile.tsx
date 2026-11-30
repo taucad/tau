@@ -43,7 +43,8 @@ export function UserProfile({ className }: UserProfileProps): React.JSX.Element 
       <SettingsRow title={localization.settings.avatar} control={<ChangeAvatar />} />
       <form onSubmit={handleSubmit}>
         <SettingsRow
-          title={<label htmlFor='name'>{localization.auth.name}</label>}
+          htmlFor='name'
+          title={localization.auth.name}
           control={
             <>
               {session ? (

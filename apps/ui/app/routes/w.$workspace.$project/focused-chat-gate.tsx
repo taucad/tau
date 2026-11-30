@@ -12,6 +12,8 @@ import { ChatSignInReturn } from '#routes/w.$workspace.$project/chat-sign-in-ret
 import { ENV } from '#environment.config.js';
 import { ChatLaneFrame } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { useAdmissionCommitRef, useAdmissionInputLane, useAdmissionOutboxRef } from '#hooks/use-admission.js';
+import { QueuedSends } from '#routes/w.$workspace.$project/queued-sends.js';
 
 /* Debug-only probes for the e2e specs, with the headless capture recipe: their own chunk (progressive loading PL5). */
 const DebugProbes = lazyCode(async () => {
@@ -33,6 +35,8 @@ export function FocusedChatErrorPanel({ error }: { readonly error: Error }): Rea
   const onRetry = useCallback(() => {
     editorRef.send({ type: 'retryEnsureFocusedChat' });
   }, [editorRef]);
+  /* E2d: only an input lane (the `admissionOrder` flag) draws queued messages; without it no element is created. */
+  const hasOutbox = useAdmissionInputLane();
 
   return (
     <div
@@ -48,6 +52,8 @@ export function FocusedChatErrorPanel({ error }: { readonly error: Error }): Rea
       <Button onClick={onRetry} variant='outline' size='sm'>
         Try again
       </Button>
+      {/* E2d (P37): a Send made before the chat bound stays queued here, with why, until the retry binds it. */}
+      {hasOutbox ? <QueuedSends isInline /> : null}
     </div>
   );
 }
@@ -113,29 +119,36 @@ export function ChatInterfaceSessionGate({
 
   const effectiveChatId = focusedChatId ?? lastValidChatId;
   const isReady = useSelector(editorRef, (state) => state.matches('ready'));
+  /* E2d (`admissionOrder` flag): the input lane listens to this page's served composer input, from the gate's commit,
+   * before the editor is ready or a chat is in scope. Without the flag there is no ref and no element. */
+  const outboxRef = useAdmissionOutboxRef();
 
   return (
-    <ActiveChatProvider
-      chatId={effectiveChatId}
-      projectId={projectId}
-      sessionHosts={sessionHosts}
-      placeholder={effectiveChatId === undefined && !isReady ? fallback : undefined}
-    >
-      {/* The session's own boundary, below the provider and the turn host, which own the session's lifetime: a
-          resource first rendered in the layout's subtree after the session is acquired (a stylesheet with a
-          precedence, a lazy chunk) hides only the layout here. A boundary above the provider would hide the provider
-          too, and its hide releases the session's last view, so the store disposes it (Progressive Loading Policy
-          rule 9). The fallback is the gate's own marker in the layout's place: the frame shows through, its composer
-          box keeps the served input, and the hidden layout's marker leaves the accessibility tree with it. */}
-      <Suspense fallback={fallback}>{children}</Suspense>
-    </ActiveChatProvider>
+    <>
+      {outboxRef === undefined ? null : <span hidden ref={outboxRef} />}
+      <ActiveChatProvider
+        chatId={effectiveChatId}
+        projectId={projectId}
+        sessionHosts={sessionHosts}
+        placeholder={effectiveChatId === undefined && !isReady ? fallback : undefined}
+      >
+        {/* The session's own boundary, below the provider and the turn host, which own the session's lifetime: a
+            resource first rendered in the layout's subtree after the session is acquired (a stylesheet with a
+            precedence, a lazy chunk) hides only the layout here. A boundary above the provider would hide the provider
+            too, and its hide releases the session's last view, so the store disposes it (Progressive Loading Policy
+            rule 9). The fallback is the gate's own marker in the layout's place: the frame shows through, its composer
+            box keeps the served input, and the hidden layout's marker leaves the accessibility tree with it. */}
+        <Suspense fallback={fallback}>{children}</Suspense>
+      </ActiveChatProvider>
+    </>
   );
 }
 
 /**
- * Visual gate for the chat pane. It gates the whole lane, transcript and composer together; STO-25 E2d splits it into
- * the input lane (typing from the route fact, Send to the outbox) and the transcript lane (design revision 8).
- * Decides between the lane's frame (while
+ * Visual gate for the chat pane's transcript lane. The input lane is not gated here (STO-25 E2d, design revision 8):
+ * the frame's served input takes typing from the route fact, and with the `admissionOrder` flag its Send goes to the
+ * outbox from `entryOnce` ({@link ChatInterfaceSessionGate} hands the input lane that input), and the messages it
+ * queued show in the lane's wait ({@link QueuedSends}) until the chat binds. Decides between the lane's frame (while
  * the project opens, with the transcript's shape, or while the editor
  * machine is re-ensuring the focused chat), the typed error panel (when
  * ensure rejected), or the pane's real content.
@@ -147,6 +160,27 @@ export function ChatInterfaceSessionGate({
  * session and crash the editor route (see provider-hoist plan).
  */
 export function ChatHistoryGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  const content = useChatHistoryGateContent(children);
+  /* E2c (`admissionOrder` flag): the transcript lane reports the urgent outputs to the admission fold from the commit
+   * it renders in, below the reveal and the session gate (rule 2); without the flag there is no ref and no element. */
+  const urgentRef = useAdmissionCommitRef(noUnits, 'transcript', true);
+  return (
+    <>
+      {urgentRef === undefined ? null : <span hidden ref={urgentRef} />}
+      {content}
+    </>
+  );
+}
+
+const noUnits = [] as const;
+
+/**
+ * What the chat lane shows now, as {@link ChatHistoryGate} decides it.
+ *
+ * @param children - The pane's real content.
+ * @returns The lane's content.
+ */
+function useChatHistoryGateContent(children: React.ReactNode): React.JSX.Element {
   const { editorRef } = useProject();
   /* Open on the chats' own records (SP2h), never on a partial history (I7): not on the whole apply. */
   const availability = useProjectAvailability('chats');
@@ -166,6 +200,9 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
   );
   /* The pane's content reads the chat's session, which the session gate's provider puts in scope once acquired. */
   const hasSession = useChatSessionInScope();
+  /* E2d: the input lane's queued messages, drawn in the lane's wait; without the flag no element is created. */
+  const hasOutbox = useAdmissionInputLane();
+  const queued = hasOutbox ? <QueuedSends /> : null;
 
   if (availability !== 'ready') {
     /* The lane keeps its frame through the open and its feed draws the transcript's shape; the viewer says the open
@@ -174,6 +211,7 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
     return (
       <ChatLaneFrame headerStatus={<CoveringSheetStatus />}>
         <ProjectWaitSkeleton state={availability} shape='transcript' label='Chat' />
+        {queued}
       </ChatLaneFrame>
     );
   }
@@ -183,6 +221,7 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
     return (
       <ChatLaneFrame>
         <PaneWaitSkeleton shape='transcript' label='Chat' />
+        {queued}
       </ChatLaneFrame>
     );
   }
@@ -202,6 +241,8 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
             Try again
           </Button>
         ) : null}
+        {/* E2d (P37): queued, with why, until the chats land and a chat binds. */}
+        {hasOutbox ? <QueuedSends isInline /> : null}
       </div>
     );
   }
@@ -215,6 +256,7 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
     return (
       <ChatLaneFrame>
         <PaneWaitSkeleton shape='transcript' label='Chat' />
+        {queued}
       </ChatLaneFrame>
     );
   }

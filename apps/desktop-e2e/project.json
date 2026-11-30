@@ -26,9 +26,18 @@
     },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e:onboarding", "test:e2e:chat", "test:e2e:project"],
+      "dependsOn": [
+        "test:e2e:onboarding",
+        "test:e2e:chat",
+        "test:e2e:project",
+        "test:e2e:two-client-live",
+        "test:e2e:two-client-continue",
+        "test:e2e:two-client-browser",
+        "test:e2e:print",
+        "test:e2e:sync-refusals"
+      ],
       "metadata": {
-        "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for a test:e2e:queue this project does not have yet. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. Held out while red: desktop-adaptive-mode (#2891), desktop-onboarding-offline (#2285), desktop-share-link-copy, sync-refusals and desktop-print-dry-run (#2754), and two-client (#2285). Running this target runs them all.",
+        "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for this project's test:e2e:queue, which the first promotion creates in the same lane. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. two-client runs as three rows split by its top-level describe blocks (re-admitted after #2285; its \"a project on the browser client\" block after #3068 and #3072). desktop-adaptive-mode joins the onboarding row (re-admitted after #2891). After #2754, desktop-share-link-copy joins the project row, and the print dry run and sync-refusals run as rows of their own (test:e2e:print, test:e2e:sync-refusals). Running this target runs them all.",
         "lane": "desktop"
       }
     },
@@ -127,7 +136,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5): 4 files that passed on every e2e-nightly from 11-22 to 11-25 (five runs), at most 1.4 min of specs on any of them (the family bound is 6.5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit.",
+        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5): 4 files that passed on every e2e-nightly from 11-22 to 11-25 (five runs), at most 1.4 min of specs on any of them, desktop-onboarding-offline, re-admitted after #2285 (8 s in e2e-nightly 46302771008), and desktop-adaptive-mode, re-admitted after #2891 (91 s in the same nightly), so about 3 min of specs; the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit.",
         "browsers": ["chromium"]
       },
       "dependsOn": [
@@ -142,7 +151,7 @@
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
           "./scripts/ensure-services.sh",
-          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-onboarding-first-run.spec.ts src/desktop-onboarding-tour.spec.ts src/desktop-consent-boundary.spec.ts src/desktop-flag-state.spec.ts"
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-onboarding-first-run.spec.ts src/desktop-onboarding-tour.spec.ts src/desktop-consent-boundary.spec.ts src/desktop-flag-state.spec.ts src/desktop-onboarding-offline.spec.ts src/desktop-adaptive-mode.spec.ts"
         ],
         "env": {
           "TAU_E2E_API_URL": "http://localhost:4014",
@@ -187,7 +196,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5): 6 files that passed on every e2e-nightly from 11-22 to 11-25 (five runs), at most 4.3 min of specs on any of them (the family bound is 6.5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit.",
+        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5): 6 files that passed on every e2e-nightly from 11-22 to 11-25 (five runs), at most 4.3 min of specs on any of them, and desktop-share-link-copy, re-admitted after #2754 (24 s in e2e-nightly 46302771008); the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit.",
         "browsers": ["chromium"]
       },
       "dependsOn": [
@@ -202,7 +211,97 @@
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
           "./scripts/ensure-services.sh",
-          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-arrange-workbench.spec.ts src/desktop-kernel-freshness.spec.ts src/desktop-missing-folder-recovery.spec.ts src/desktop-record-recovery.spec.ts src/desktop-revision-author.spec.ts src/desktop-quit-hold.spec.ts"
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-arrange-workbench.spec.ts src/desktop-kernel-freshness.spec.ts src/desktop-missing-folder-recovery.spec.ts src/desktop-record-recovery.spec.ts src/desktop-revision-author.spec.ts src/desktop-quit-hold.spec.ts src/desktop-share-link-copy.spec.ts"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:two-client-live": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "two-client.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2285 closed, and its a project on the browser client block after #3068 and #3072), since the whole file holds about 10 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name, and Vitest runs no hook of a block it does not select. The specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e and test:e2e:two-client still run the whole file. This row: the sign-in that opens the suite's shared desktop and browser clients, and the blocks that use them (a git remote, backup by default and one library), with live and automatic. About 2.5 to 3 min of specs (e2e-nightly 45629468788, 45714812711 and 46302771008).",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/two-client.spec.ts -t '^(?:one account, two clients|live and automatic|a git remote|backup by default and one library) > '"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:two-client-continue": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "two-client.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2285 closed, and its a project on the browser client block after #3068 and #3072), since the whole file holds about 10 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name, and Vitest runs no hook of a block it does not select. The specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e and test:e2e:two-client still run the whole file. This row: the blocks that launch their own clients, close and continue (W13/V18), chat attachments across two clients and a terminal as the third client. About 2.5 min of specs (e2e-nightly 45629468788, 45714812711 and 46302771008).",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/two-client.spec.ts -t '^(?:close and continue|chat attachments across two clients|a terminal as the third client) > '"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:two-client-browser": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "two-client.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2285 closed, and its a project on the browser client block after #3068 and #3072), since the whole file holds about 10 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name, and Vitest runs no hook of a block it does not select. The specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e and test:e2e:two-client still run the whole file. This row: the sign-in that opens the suite's shared desktop and browser clients, run again here, and a project on the browser client, which uses them. The block joined neither row above, since about 4.5 min of its specs (e2e-nightly 44401800220, its last green run) would put either over the bound. Since PL7 (#2623) the browser client no longer lets the web app's service worker answer its navigations (#3068), and its system skill row opens the finished turn's Worked fold (#3072).",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/two-client.spec.ts -t '^(?:one account, two clients|a project on the browser client) > '"
         ],
         "env": {
           "TAU_E2E_API_URL": "http://localhost:4014",
@@ -217,7 +316,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The print dry run as its own target (CI decomposition DC-27: two-client and print are their own targets), run as test:e2e runs it. It is not a shadow row: it fails on every nightly (#2754), and it joins test:e2e:shadow when that issue closes. It took 4.6 to 5.8 min on the nights 11-22 to 11-25. test:e2e still runs it.",
+        "description": "The print dry run as its own shadow row (CI decomposition DC-27: two-client and print are their own targets), run as test:e2e runs it. It joined test:e2e:shadow when #2754 closed. It took 4.6 to 5.8 min on the nights 11-22 to 11-25, too long to join a family under the 6.5-min bound. test:e2e still runs it.",
         "browsers": ["chromium"]
       },
       "dependsOn": [
@@ -233,6 +332,36 @@
           "pnpm --dir ../.. exec nx run ui:build",
           "./scripts/ensure-services.sh",
           "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-print-dry-run.spec.ts"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:sync-refusals": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "sync-refusals.spec.ts as its own shadow row (CI decomposition DC-27), re-admitted after #2754 closed: about 4 min of specs (e2e-nightly 46302771008), too long to join a family under the 6.5-min bound. The specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first); test:e2e and test:e2e:two-client still run the file.",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/sync-refusals.spec.ts"
         ],
         "env": {
           "TAU_E2E_API_URL": "http://localhost:4014",
@@ -618,7 +747,6 @@
           "TAU_E2E_COMPLETED_ARTIFACT": "true",
           "TAU_E2E_EXTERNAL_SERVICES": "true",
           "TAU_E2E_COMPLETED_CLOUD_GATEWAY": "true",
-          "TAU_E2E_DESKTOP_CLOUD_ENABLED": "true",
           "TAU_E2E_BUILT_CLI": "true"
         }
       }

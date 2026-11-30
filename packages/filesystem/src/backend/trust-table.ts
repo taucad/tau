@@ -1,0 +1,700 @@
+/**
+ * The trust table's rows, marks and registration (STO-25 E1a sub-lane 2; Tau Brain
+ * `research/filesystem-speed-unified-design.md`, End state A: "Where it lives", the writer protocol's mark and record,
+ * and registration).
+ *
+ * One IndexedDB database, `tau-fs-trust`, with five stores:
+ * - `rows`, keyed by root id and path: what a writer last recorded for a file (size, mtime, the root's version, the
+ *   origin's epoch, the write's origin).
+ * - `marks`, keyed by root id, realm and sequence: the paths, or directory prefixes, a lock set is about to write, and
+ *   the root's version when it opened. A mark stays open until its writer records, and a record removes its paths from
+ *   every older mark. A mark left open is the realm's debt: its paths are not to be trusted until they are measured.
+ * - `realms`, keyed by owner id: the protocol each realm speaks.
+ * - `origin`, one record: the epoch, the table's protocol and the row key chosen at registration.
+ * - `roots`, keyed by root id: the root's version counter, raised by each record, and the root's `treeWrite` row while
+ *   a tree write is open on it. Each mark of a tree write commits only if that row's generation and owner realm are
+ *   the write's own (sub-lane 4). Opening the row and raising its generation are E4c's.
+ *
+ * Nothing here is trusted yet: E1b reads the rows. The canary, the unmarked lock and the reset, which raises the epoch,
+ * are `backend/canary.ts` (sub-lane 3).
+ *
+ * A root's id is `<root>/.tau/index/root-id`, made once. OPFS has no exclusive create, so a realm that finds none makes
+ * it under the Web Lock `tau-fs-root-id:<storage root>/<root>`.
+ *
+ * @module
+ */
+import { randomUuid } from '@taucad/utils/id';
+import { joinRelativePath } from '@taucad/utils/path';
+import type { FileSystemProvider } from '#types.js';
+import { isNotFoundError } from '#workspace-errors.js';
+
+/** The protocol this build speaks. A table whose protocol is newer marks nothing for it (P17). @internal */
+export const trustProtocol = 1;
+
+/**
+ * How long a mark or record may take before the writer stops waiting for it (the design's provisional table deadline).
+ * Expiry only ever removes trust: a mark that completes late is left open, as debt.
+ *
+ * @internal
+ */
+export const trustDeadlineMilliseconds = 1000;
+
+/**
+ * Where a write came from: a person's or an agent's edit, a tree write (by its id and the generation it holds), or the
+ * removal of the whole root. A tree write's origin rides on its changeset (`tree-write.ts`); the seam marks it only for
+ * the `treeWrite` row's owner at its generation.
+ *
+ * @internal
+ */
+export type WriteOrigin = 'edit' | 'remove-root' | Readonly<{ treeWrite: string; generation: number }>;
+
+/** How rows, marks and path tokens spell a path: each axis exact, or folded as the engine folds it. @internal */
+export type PathKey = Readonly<{ case: 'exact' | 'folded'; normalization: 'exact' | 'folded' }>;
+
+/** The key of an engine that keeps every spelling apart. @internal */
+export const exactPathKey: PathKey = { case: 'exact', normalization: 'exact' };
+
+/**
+ * A path as a key spells it, for rows and marks: NFC on a folded normalisation axis, lower case on a folded case axis.
+ * Lower case alone, so `ß` and `ss`, or `ﬁ` and `fi`, which an engine keeps apart, never share a row.
+ *
+ * @internal
+ * @param key - The key.
+ * @param path - A provider path.
+ * @returns Its keyed spelling.
+ */
+export const keyedPath = (key: PathKey, path: string): string => {
+  const normalized = key.normalization === 'folded' ? path.normalize('NFC') : path;
+  return key.case === 'folded' ? normalized.toLowerCase() : normalized;
+};
+
+/**
+ * A lock token as a folded key spells it: coarser than {@link keyedPath} (full case folding through upper case), so
+ * every spelling an engine may fold onto one file shares a token. Over-folding a token only serialises more.
+ *
+ * @internal
+ * @param key - The fold.
+ * @param token - A lock token.
+ * @returns Its folded spelling.
+ */
+export const foldedToken = (key: PathKey, token: string): string => {
+  const normalized = key.normalization === 'folded' ? token.normalize('NFC') : token;
+  return key.case === 'folded' ? normalized.toUpperCase().toLowerCase() : normalized;
+};
+
+/**
+ * A root's open tree write: its id, the realm that owns it and the generation it holds. E4c opens it and raises its
+ * generation; the seam only reads it.
+ *
+ * @internal
+ */
+export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: number }>;
+
+/** One recorded file. @internal */
+export type TrustRow = Readonly<{
+  root: string;
+  path: string;
+  size: number;
+  mtimeMs: number;
+  version: number;
+  epoch: number;
+  origin: string;
+}>;
+
+/** One open mark. @internal */
+export type TrustMark = Readonly<{
+  root: string;
+  realm: string;
+  sequence: number;
+  paths: readonly string[];
+  prefixes: readonly string[];
+  origin: string;
+  /** The root's version when the mark was opened. */
+  version: number;
+}>;
+
+/** What one root's mark names, in keyed paths. @internal */
+export type MarkRequest = Readonly<{ root: string; paths: readonly string[]; prefixes: readonly string[] }>;
+
+/** One path's record: its stat, or none when the path holds no file. @internal */
+export type RowChange = Readonly<{ root: string; path: string; stat?: Readonly<{ size: number; mtimeMs: number }> }>;
+
+type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
+
+/** The epoch, and the nonce a reset named its canary with. @internal */
+export type EpochRecord = Readonly<{ epoch: number; nonce?: string }>;
+
+/** What registration chose for this realm. @internal */
+export type KeyChoice = Readonly<{
+  /** The key rows and marks use: the one recorded in `origin`, or the probe's when none was. */
+  key: PathKey;
+  /** The fold path tokens take: folded on every axis that a reading folds or that no reading decided. */
+  tokens: PathKey;
+  /** False when the probe could not run and no key was recorded, or when it disagreed with the recorded one. */
+  trusted: boolean;
+}>;
+
+/** The table's transactions. @internal */
+export type TrustTable = Readonly<{
+  /** Write the realm's `realms` row. */
+  register: (realm: string) => Promise<void>;
+  /**
+   * Record the probe's key in `origin` when none is, and say what the realm uses. A new `origin` starts at epoch
+   * `floor` (0 by default).
+   */
+  chooseKey: (probed: PathKey | undefined, floor?: number) => Promise<KeyChoice>;
+  /** The origin's epoch; rejects when the table has no `origin` record. */
+  epoch: () => Promise<number>;
+  /** The origin's epoch and the nonce of its canary (none before the first reset), or `undefined` with no record. */
+  origin: () => Promise<EpochRecord | undefined>;
+  /**
+   * Raise the epoch from `from` by one and commit `nonce`, the canary's, with it; only if it is still `from` and the
+   * table speaks this build's protocol.
+   */
+  raiseEpoch: (from: number, nonce: string, signal?: AbortSignal) => Promise<boolean>;
+  /** Whether every owner has a `realms` row at the table's protocol. */
+  registered: (owners: readonly string[], signal?: AbortSignal) => Promise<boolean>;
+  /**
+   * Open one mark per request, in one transaction, for `realm` and its write's `origin`; refused when the table's
+   * protocol is newer. It never writes `origin`: only {@link TrustTable.chooseKey} does, with a probed key.
+   */
+  mark: (
+    input: Readonly<{
+      realm: string;
+      requests: readonly MarkRequest[];
+      origin: string;
+      /**
+       * A tree write's origin: the transaction rejects with {@link TreeWriteRefusedError}, opening no mark, unless
+       * every request's root holds a `treeWrite` row of this id and generation that `realm` owns.
+       */
+      treeWrite?: Exclude<WriteOrigin, string>;
+    }>,
+  ) => Promise<TrustMark[]>;
+  /**
+   * In one transaction: raise each root's version, write and remove rows, remove the rows under each prefix, remove
+   * the writer's marks, and remove the recorded paths from every other mark of those roots. Once `signal` aborts
+   * (the deadline passed, and the writer's locks may be gone) the transaction is not opened, and one still open is
+   * aborted; one that committed before the abort stays committed.
+   */
+  record: (
+    input: Readonly<{
+      own: readonly TrustMark[];
+      rows: readonly RowChange[];
+      prefixes: ReadonlyArray<Readonly<{ root: string; prefix: string }>>;
+      signal?: AbortSignal;
+    }>,
+  ) => Promise<void>;
+  /** Remove a root's rows, marks and version; not opened, and aborted while still open, once `signal` aborts. */
+  dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
+  /** Every row of a root. */
+  rows: (root: string) => Promise<TrustRow[]>;
+  /** Every open mark of a root. */
+  marks: (root: string) => Promise<TrustMark[]>;
+}>;
+
+const settle = async <Result>(request: IDBRequest<Result>): Promise<Result> =>
+  new Promise((resolve, reject) => {
+    request.addEventListener('success', () => {
+      resolve(request.result);
+    });
+    request.addEventListener('error', () => {
+      reject(request.error ?? new Error('IndexedDB request failed.'));
+    });
+  });
+
+const committed = async (transaction: IDBTransaction): Promise<void> =>
+  new Promise((resolve, reject) => {
+    transaction.addEventListener('complete', () => {
+      resolve();
+    });
+    transaction.addEventListener('error', () => {
+      reject(transaction.error ?? new Error('IndexedDB transaction failed.'));
+    });
+    transaction.addEventListener('abort', () => {
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted.'));
+    });
+  });
+
+const sameKey = (left: PathKey, right: PathKey): boolean =>
+  left.case === right.case && left.normalization === right.normalization;
+
+/** Exact only when some reading decided the axis and every reading that did says exact. */
+const tokenAxis = (axis: keyof PathKey, ...readings: ReadonlyArray<PathKey | undefined>): 'exact' | 'folded' => {
+  const decided = readings.filter((reading) => reading !== undefined);
+  return decided.length > 0 && decided.every((reading) => reading[axis] === 'exact') ? 'exact' : 'folded';
+};
+
+const markId = (mark: Pick<TrustMark, 'root' | 'realm' | 'sequence'>): [string, string, number] => [
+  mark.root,
+  mark.realm,
+  mark.sequence,
+];
+
+/**
+ * The trust table in IndexedDB, or `undefined` where the realm has none.
+ *
+ * @internal
+ * @param databaseName - The database.
+ * @returns The table.
+ */
+export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | undefined => {
+  if (typeof indexedDB === 'undefined') {
+    return undefined;
+  }
+  let opened: Promise<IDBDatabase> | undefined;
+  const database = async (): Promise<IDBDatabase> => {
+    opened ??= (async () => {
+      const request = indexedDB.open(databaseName, 1);
+      request.addEventListener('upgradeneeded', () => {
+        const created = request.result;
+        created.createObjectStore('rows', { keyPath: ['root', 'path'] });
+        created.createObjectStore('marks', { keyPath: ['root', 'realm', 'sequence'] }).createIndex('root', 'root');
+        created.createObjectStore('realms', { keyPath: 'owner' });
+        created.createObjectStore('origin');
+        created.createObjectStore('roots', { keyPath: 'root' });
+      });
+      const connection = await settle(request);
+      /* A newer build's upgrade, or a deletion, must not wait on this tab: let go, and open afresh next time. */
+      connection.addEventListener('versionchange', () => {
+        connection.close();
+        opened = undefined;
+      });
+      return connection;
+    })();
+    try {
+      return await opened;
+    } catch (error) {
+      opened = undefined;
+      throw error;
+    }
+  };
+  /**
+   * One transaction: its body's reads are awaited in order, and it resolves once the transaction commits. A cancelled
+   * `signal` refuses to open it, or aborts it before it commits.
+   */
+  const run = async <Result>(
+    stores: readonly string[],
+    { mode, signal }: Readonly<{ mode: IDBTransactionMode; signal?: AbortSignal }>,
+    body: (transaction: IDBTransaction) => Promise<Result>,
+  ): Promise<Result> => {
+    const connection = await database();
+    signal?.throwIfAborted();
+    const transaction = connection.transaction([...stores], mode);
+    const done = committed(transaction);
+    /* While the transaction is open, an abort of `signal` aborts it, so nothing commits after it. */
+    const abort = (): void => {
+      try {
+        transaction.abort();
+      } catch {
+        // Already committed or aborted.
+      }
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      const result = await body(transaction);
+      signal?.throwIfAborted();
+      await done;
+      return result;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        // Already finished.
+      }
+      try {
+        await done;
+      } catch {
+        // The abort this caused.
+      }
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', abort);
+    }
+  };
+  let sequence = 0;
+  const rowsUnder = (root: string, prefix?: string): IDBKeyRange =>
+    prefix === undefined
+      ? IDBKeyRange.bound([root, ''], [root, '￿'])
+      : IDBKeyRange.bound([root, `${prefix}/`], [root, `${prefix}/￿`]);
+  return {
+    register: async (realm) =>
+      run(['realms'], { mode: 'readwrite' }, async (transaction) => {
+        transaction.objectStore('realms').put({ owner: realm, protocol: trustProtocol });
+      }),
+    chooseKey: async (probed, floor = 0) =>
+      run(['origin'], { mode: 'readwrite' }, async (transaction) => {
+        const store = transaction.objectStore('origin');
+        const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
+        const recorded = stored?.key;
+        if (recorded === undefined && probed !== undefined) {
+          /* A new table starts at `floor`, above every canary an older table left, so none matches its epoch. */
+          store.put(
+            { epoch: stored?.epoch ?? floor, protocol: stored?.protocol ?? trustProtocol, key: probed },
+            'origin',
+          );
+        }
+        return {
+          key: recorded ?? probed ?? { case: 'folded', normalization: 'folded' },
+          tokens: {
+            case: tokenAxis('case', recorded, probed),
+            normalization: tokenAxis('normalization', recorded, probed),
+          },
+          trusted: probed === undefined ? recorded !== undefined : recorded === undefined || sameKey(recorded, probed),
+        };
+      }),
+    epoch: async () =>
+      run(['origin'], { mode: 'readonly' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        if (stored === undefined) {
+          throw new Error('The trust table has no origin record.');
+        }
+        return stored.epoch;
+      }),
+    origin: async () =>
+      run(['origin'], { mode: 'readonly' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        return stored === undefined
+          ? undefined
+          : { epoch: stored.epoch, ...(stored.nonce === undefined ? {} : { nonce: stored.nonce }) };
+      }),
+    raiseEpoch: async (from, nonce, signal) =>
+      run(['origin'], { mode: 'readwrite', signal }, async (transaction) => {
+        const store = transaction.objectStore('origin');
+        const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
+        /* Compare and set: a reset raises the epoch it read, once, and only on a table at this build's protocol. */
+        if (stored?.epoch !== from || stored.protocol !== trustProtocol) {
+          return false;
+        }
+        store.put({ ...stored, epoch: from + 1, nonce }, 'origin');
+        return true;
+      }),
+    registered: async (owners, signal) =>
+      run(['origin', 'realms'], { mode: 'readonly', signal }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        const realms = transaction.objectStore('realms');
+        for (const owner of owners) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const row = (await settle(realms.get(owner))) as { protocol: number } | undefined;
+          if (stored === undefined || row?.protocol !== stored.protocol) {
+            return false;
+          }
+        }
+        return true;
+      }),
+    mark: async ({ realm, requests, origin, treeWrite }) =>
+      run(['origin', 'realms', 'roots', 'marks'], { mode: 'readwrite' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        if (stored !== undefined && stored.protocol > trustProtocol) {
+          throw new Error(`The trust table speaks protocol ${stored.protocol}; this build speaks ${trustProtocol}.`);
+        }
+        /* A cleared database lost the realm's row: write it again. */
+        const realms = transaction.objectStore('realms');
+        if ((await settle(realms.get(realm))) === undefined) {
+          realms.put({ owner: realm, protocol: trustProtocol });
+        }
+        const marks: TrustMark[] = [];
+        for (const request of requests) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const root = (await settle(transaction.objectStore('roots').get(request.root))) as
+            | { version: number; treeWrite?: TreeWriteRow }
+            | undefined;
+          if (
+            treeWrite !== undefined &&
+            (root?.treeWrite?.id !== treeWrite.treeWrite ||
+              root.treeWrite.generation !== treeWrite.generation ||
+              root.treeWrite.owner !== realm)
+          ) {
+            throw new TreeWriteRefusedError(treeWrite.treeWrite);
+          }
+          sequence += 1;
+          const mark: TrustMark = { ...request, realm, sequence, origin, version: root?.version ?? 0 };
+          transaction.objectStore('marks').put(mark);
+          marks.push(mark);
+        }
+        return marks;
+      }),
+    record: async ({ own, rows, prefixes, signal }) =>
+      run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        /* A cleared database has no epoch to stamp a row with: refused, so the mark stays open as debt. */
+        if (stored === undefined) {
+          throw new Error('The trust table has no origin record.');
+        }
+        const { epoch } = stored;
+        const roots = transaction.objectStore('roots');
+        const rowStore = transaction.objectStore('rows');
+        const markStore = transaction.objectStore('marks');
+        const touched = new Set([...own.map(({ root }) => root), ...rows.map(({ root }) => root)]);
+        const versions = new Map<string, number>();
+        /* A record of nothing written (marks removed for a write that never ran) leaves every version as it is. */
+        for (const root of rows.length === 0 && prefixes.length === 0 ? [] : touched) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const current = (await settle(roots.get(root))) as { version: number } | undefined;
+          const version = (current?.version ?? 0) + 1;
+          /* The root's `treeWrite` row rides on the same record and is kept. */
+          roots.put({ ...current, root, version });
+          versions.set(root, version);
+        }
+        for (const { root, prefix } of prefixes) {
+          rowStore.delete([root, prefix]);
+          rowStore.delete(rowsUnder(root, prefix));
+        }
+        const origins = new Map(own.map((mark) => [mark.root, mark.origin]));
+        for (const { root, path, stat } of rows) {
+          if (stat === undefined) {
+            rowStore.delete([root, path]);
+          } else {
+            rowStore.put({
+              root,
+              path,
+              size: stat.size,
+              mtimeMs: stat.mtimeMs,
+              version: versions.get(root)!,
+              epoch,
+              origin: origins.get(root) ?? 'edit',
+            } satisfies TrustRow);
+          }
+        }
+        const mine = new Set(own.map((mark) => markId(mark).join('\0')));
+        for (const mark of own) {
+          markStore.delete(markId(mark));
+        }
+        for (const root of touched) {
+          const recorded = new Set(rows.filter((row) => row.root === root).map(({ path }) => path));
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const open = (await settle(markStore.index('root').getAll(root))) as TrustMark[];
+          for (const mark of open) {
+            const paths = mark.paths.filter((path) => !recorded.has(path));
+            if (mine.has(markId(mark).join('\0')) || paths.length === mark.paths.length) {
+              continue;
+            }
+            /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it. */
+            if (paths.length === 0 && mark.prefixes.length === 0) {
+              markStore.delete(markId(mark));
+            } else {
+              markStore.put({ ...mark, paths });
+            }
+          }
+        }
+      }),
+    dropRoot: async (root, signal) =>
+      run(['roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        transaction.objectStore('rows').delete(rowsUnder(root));
+        transaction.objectStore('roots').delete(root);
+        const markStore = transaction.objectStore('marks');
+        for (const key of await settle(markStore.index('root').getAllKeys(root))) {
+          markStore.delete(key);
+        }
+      }),
+    rows: async (root) =>
+      run(['rows'], { mode: 'readonly' }, async (transaction) =>
+        settle(transaction.objectStore('rows').getAll(rowsUnder(root))),
+      ) as Promise<TrustRow[]>,
+    marks: async (root) =>
+      run(['marks'], { mode: 'readonly' }, async (transaction) =>
+        settle(transaction.objectStore('marks').index('root').getAll(root)),
+      ) as Promise<TrustMark[]>,
+  };
+};
+
+/**
+ * A changeset that names a tree write it does not own: no `treeWrite` row of that id, or another generation, or another
+ * owner realm. Refused before anything is written.
+ *
+ * @internal
+ */
+export class TreeWriteRefusedError extends Error {
+  public readonly code: string;
+
+  public constructor(treeWrite: string) {
+    super(`ETREEWRITE: this realm does not own tree write '${treeWrite}' at its generation; nothing was written.`);
+    this.name = 'TreeWriteRefusedError';
+    this.code = 'ETREEWRITE';
+  }
+}
+
+/** What {@link withinTrustDeadline} rejects with when the deadline passes first. @internal */
+export class TrustDeadlineError extends Error {
+  public constructor() {
+    super('The trust table did not answer before its deadline.');
+    this.name = 'TrustDeadlineError';
+  }
+}
+
+/**
+ * Settle `work`, or reject with {@link TrustDeadlineError} at the table's deadline. The work is handed a signal that
+ * aborts at the deadline: a transaction that honours it is not opened, or not committed, after it.
+ *
+ * @internal
+ * @param work - A table transaction, given the deadline's signal.
+ * @returns What it resolves to.
+ */
+export const withinTrustDeadline = async <Result>(work: (signal: AbortSignal) => Promise<Result>): Promise<Result> => {
+  const deadline = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(deadline.signal),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          deadline.abort();
+          reject(new TrustDeadlineError());
+        }, trustDeadlineMilliseconds);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** The fold this realm's path tokens take, once registration chose it: none until then. */
+let tokenFold: PathKey | undefined;
+
+/**
+ * The fold this realm's path tokens take beside their exact names, or `undefined` when they take none.
+ *
+ * @internal
+ * @returns The fold.
+ */
+export const pathTokenFold = (): PathKey | undefined => tokenFold;
+
+/**
+ * Set the fold this realm's path tokens take (registration sets it; a test resets it).
+ *
+ * @internal
+ * @param fold - The fold, or `undefined` for exact tokens only.
+ */
+export const setPathTokenFold = (fold: PathKey | undefined): void => {
+  tokenFold = fold === undefined || sameKey(fold, exactPathKey) ? undefined : fold;
+};
+
+/**
+ * Register this realm: its `realms` row first, then its owner lock, then the key, chosen by a probe the engine answers
+ * and recorded in `origin`.
+ *
+ * @internal
+ * @param input - The table; this realm's owner id; what takes the realm's owner lock; the probe, which reads the
+ *   key from the engine, or `undefined` when it cannot run; and the epoch a new table starts at.
+ * @returns What registration chose, or `undefined` when the realm could not register.
+ */
+export const registerRealm = async ({
+  table,
+  realm,
+  holdOwner,
+  probe,
+  epochFloor,
+}: Readonly<{
+  table: TrustTable;
+  realm: string;
+  holdOwner: () => Promise<void>;
+  probe: () => Promise<PathKey | undefined>;
+  /** The lowest epoch no canary in either staging directory names, for a table that has none yet. */
+  epochFloor?: () => Promise<number>;
+}>): Promise<KeyChoice | undefined> => {
+  let registered = true;
+  try {
+    await withinTrustDeadline(async () => table.register(realm));
+  } catch (error) {
+    registered = false;
+    console.warn('[filesystem] The realm could not register in the trust table; it writes unmarked.', error);
+  }
+  await holdOwner();
+  if (!registered) {
+    return undefined;
+  }
+  try {
+    const probed = await probe();
+    /* Only a table with no origin record needs the floor, listed before it is made: no other table plants a canary
+     * between, so it still holds then. */
+    const existing = await withinTrustDeadline(async () => table.origin());
+    const floor = existing === undefined ? await epochFloor?.() : undefined;
+    const choice = await withinTrustDeadline(async () => table.chooseKey(probed, floor));
+    setPathTokenFold(choice.tokens);
+    return choice;
+  } catch (error) {
+    console.warn('[filesystem] The realm could not choose its row key; it writes unmarked.', error);
+    return undefined;
+  }
+};
+
+/** Where a root keeps its id, relative to the root. */
+const rootIdPath = '.tau/index/root-id';
+
+/**
+ * A root's id, read from `<root>/.tau/index/root-id`; made when absent and `create` is set, under the root's
+ * `tau-fs-root-id:` Web Lock and read again under it.
+ *
+ * @internal
+ * @param input - The root's provider; its `tau-fs-root-id:` lock; its provider path; whether to make an id it lacks;
+ *   and the deadline's signal.
+ * @returns The id, or `undefined` when the root has none and none was made.
+ */
+export const readRootId = async ({
+  provider,
+  lockName,
+  root,
+  create,
+  signal,
+}: Readonly<{
+  provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir'>;
+  lockName: string;
+  root: string;
+  create: boolean;
+  /** The table's deadline: once it aborts, no lock is waited for and nothing more is written. */
+  signal?: AbortSignal;
+}>): Promise<string | undefined> => {
+  const path = joinRelativePath(root, rootIdPath);
+  const read = async (): Promise<string | undefined> => {
+    try {
+      const content = await provider.readFile(path, 'utf8');
+      const id = content.trim();
+      return id === '' ? undefined : id;
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+  const existing = await read();
+  if (existing !== undefined || !create) {
+    return existing;
+  }
+  const make = async (): Promise<string> => {
+    const again = await read();
+    if (again !== undefined) {
+      return again;
+    }
+    /* Abandoned at the deadline, the writer's locks may be gone: a late id would bring back a removed root. */
+    signal?.throwIfAborted();
+    const id = randomUuid();
+    /*
+     * The root's ancestors (a checkout's `.tau/checkouts/<project>`) at once; then the root, its `.tau` and its index
+     * one level at a time, never recursive, each only before the deadline. A level that lands late finds its parent
+     * gone and throws, so a removed root comes back at worst as an empty directory, which is no project and an
+     * `empty` removal, never as one holding `.tau`.
+     */
+    const parent = root.includes('/') ? root.slice(0, root.lastIndexOf('/')) : '';
+    if (parent !== '') {
+      await provider.mkdir(parent, { recursive: true });
+    }
+    for (const directory of root === '' ? ['.tau', '.tau/index'] : [root, `${root}/.tau`, `${root}/.tau/index`]) {
+      signal?.throwIfAborted();
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the parent before its child.
+        await provider.mkdir(directory);
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'EEXIST') {
+          throw error;
+        }
+      }
+    }
+    signal?.throwIfAborted();
+    await provider.writeFile(path, id);
+    return id;
+  };
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  return locks === undefined
+    ? make()
+    : locks.request(lockName, { mode: 'exclusive', ...(signal === undefined ? {} : { signal }) }, make);
+};

@@ -462,6 +462,15 @@ describe('resolveLauncher', () => {
     expect(browsersFor({ args: ['--project'] })).toEqual([]);
   });
 
+  it('falls back to the browsers a target declares when its command selects none', () => {
+    expect(browsersFor({ args: ['--config', 'vitest.config.ts'] }, ['chromium', 'webkit', 'node'])).toEqual([
+      'chromium',
+      'webkit',
+    ]);
+    expect(browsersFor({ args: ['--project', 'firefox'] }, ['chromium', 'webkit'])).toEqual(['firefox']);
+    expect(browsersFor({ args: [] })).toEqual([]);
+  });
+
   it('splits a command without running shell syntax', () => {
     expect(splitCommand(`vitest -t "a b" 'c d' e`)).toEqual(['vitest', '-t', 'a b', 'c d', 'e']);
     expect(() => splitCommand('vitest $(whoami)')).toThrow('shell syntax');

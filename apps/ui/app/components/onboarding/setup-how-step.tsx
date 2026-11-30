@@ -1,5 +1,6 @@
 import type { PersonProfile } from '@taucad/preferences';
 import { Button } from '@taucad/ui/components/button';
+import { Label } from '@taucad/ui/components/label';
 import { Switch } from '@taucad/ui/components/switch';
 import { HowTauWorks } from '#components/onboarding/how-tau-works.js';
 import { tourSwitchCopy } from '#components/onboarding/setup-copy.js';
@@ -43,13 +44,13 @@ export function SetupHowStep({
           </Button>
         </div>
       ) : (
-        <label className='flex items-center justify-between gap-4 rounded-lg border bg-card px-3 py-2.5'>
+        <Label className='justify-between gap-4 rounded-lg border bg-card px-3 py-2.5 leading-[inherit] font-normal'>
           <span className='flex min-w-0 flex-col gap-0.5'>
             <span className='text-sm font-medium'>{tourSwitchCopy.title}</span>
             <span className='text-xs text-muted-foreground'>{tourSwitchCopy.hint}</span>
           </span>
           <Switch checked={isTourWanted} onCheckedChange={onTourWantedChange} aria-label={tourSwitchCopy.title} />
-        </label>
+        </Label>
       )}
     </>
   );

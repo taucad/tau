@@ -409,18 +409,17 @@ describe('ChatMessage column wrapper layout', () => {
 
   it('does not clip a long request whose comments follow its words', () => {
     const longText = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n');
-    setMessages([
-      {
-        ...userMessage('msg-1', longText),
-        metadata: {
-          annotations: {
-            version: 1,
-            comments: [{ number: 1, text: 'Taller', model: { point: [0, 0, 0] } }],
-            images: [],
-          },
+    const commented: MyUIMessage = {
+      ...userMessage('msg-1', longText),
+      metadata: {
+        annotations: {
+          version: 1,
+          comments: [{ number: 1, text: 'Taller', model: { point: [0, 0, 0] } }],
+          images: [],
         },
-      } as MyUIMessage,
-    ]);
+      },
+    };
+    setMessages([commented]);
 
     render(<ChatMessage messageId='msg-1' />);
 

@@ -724,14 +724,15 @@ const clearDebts = async (reader: Reader): Promise<void> => {
  * @param provider - A bound provider.
  * @param owner - The dead owner realm.
  * @param files - The names of the files in the owner's staging directory.
- * @returns The staged files the sweep may remove; `undefined` when this realm cannot read the table, or the owner never
- *   registered in it, so nothing names its staged files.
+ * @returns The staged files the sweep may remove, and whether the owner still has open marks (then its staging
+ *   directory stays, even empty, so a later sweep lists the owner again and releases them); `undefined` when this realm
+ *   cannot read the table, or the owner never registered in it, so nothing names its staged files.
  */
 export const recoverOwner = async (
   provider: WriteTarget,
   owner: string,
   files: ReadonlySet<string>,
-): Promise<readonly string[] | undefined> => {
+): Promise<Readonly<{ removable: readonly string[]; open: boolean }> | undefined> => {
   const bound = (provider as ScopeSlot)[trustSlot];
   const table = bound?.table;
   if (bound === undefined || table === undefined) {
@@ -760,10 +761,11 @@ export const recoverOwner = async (
       const recovered = await recoverMark(reader, mark);
       removable.push(...recovered.staged);
     }
-    return removable.filter((name) => files.has(name));
+    const left = await withinTrustDeadline(async () => table.realmMarks(owner));
+    return { removable: removable.filter((name) => files.has(name)), open: left.length > 0 };
   } catch (error) {
     console.warn('[filesystem] A dead realm’s marks could not be recovered; its staged files are kept.', error);
-    return [];
+    return { removable: [], open: true };
   }
 };
 

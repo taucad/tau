@@ -769,8 +769,8 @@ describe('recovery of a replace killed at each step, by owner lock', () => {
          * asks recovery directly, as the sweep does for a dead owner. */
         const stagedFiles = await staged(root);
         const files = new Set(stagedFiles.keys());
-        const removable = await recoverOwner(provider, realmOwnerId, files);
-        expect(removable!.every((name) => files.has(name))).toBe(true);
+        const recovered = await recoverOwner(provider, realmOwnerId, files);
+        expect(recovered!.removable.every((name) => files.has(name))).toBe(true);
 
         const target = await read(await root.getDirectoryHandle('proj'), 'doc.bin');
         expect(equal(target, before) || equal(target, grown)).toBe(true);
@@ -827,7 +827,7 @@ describe('a full-disk edit written in place, flagged on its mark', () => {
     });
     vi.restoreAllMocks();
 
-    await expect(recoverOwner(provider, realmOwnerId, new Set())).resolves.toEqual([]);
+    await expect(recoverOwner(provider, realmOwnerId, new Set())).resolves.toEqual({ removable: [], open: false });
 
     expect(await table.rows(id)).toEqual([
       expect.objectContaining({
@@ -1046,6 +1046,31 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     await mountBound({ root, table, locks: realLocks });
 
     expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), grown)).toBe(true);
+    await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+
+  it('keeps an emptied owner directory while its noted mark is open, so a later sweep releases the mark, then the directory', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    /* The dead realm's move landed: the target holds the noted bytes and its staging directory is empty. */
+    await write(await root.getDirectoryHandle('proj'), 'doc.bin', grown);
+    await ownerDirectory(root, 'dead-realm', true);
+    const id = await deadMark(table, provider, { note: await replaceNote(grown) });
+    const release = await hold('tau-fs-write:opfs:origin:proj/doc.bin');
+
+    const { provider: live } = await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.marks(id)).toHaveLength(1);
+    await expect(ownerDirectory(root, 'dead-realm')).resolves.toBeDefined();
+
+    release();
+    /* Another realm records the path: the dead mark loses it and is kept, naming nothing, for its notes. */
+    await scopedWrite(live, 'proj/doc.bin', before);
+    expect(await table.marks(id)).toEqual([expect.objectContaining({ realm: 'dead-realm', paths: [] })]);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.marks(id)).toEqual([]);
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
   });
 

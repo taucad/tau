@@ -1132,7 +1132,7 @@ describe('sub-lane 5: recovery and debt', () => {
     /* The dead writer wrote, and died before its record. */
     await provider.writeFile('p.ts', 'new and longer');
 
-    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual([]);
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: false });
 
     const stat = await provider.stat('p.ts');
     expect(await table.rows(root)).toEqual([
@@ -1164,7 +1164,7 @@ describe('sub-lane 5: recovery and debt', () => {
     await table.mark({ realm: 'realm-dead', requests: [{ root, paths: ['p.ts'], prefixes: [] }], origin: 'pull-1' });
     await provider.writeFile('p.ts', 'half');
 
-    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual([]);
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: true });
 
     expect(await table.rows(root)).toEqual([before]);
     expect(await table.marks(root)).toHaveLength(1);

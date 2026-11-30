@@ -692,8 +692,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *
    * @param staging - The staging directory.
    * @param owner - The dead owner's directory name.
+   * @returns Whether the owner still has open marks, so its directory stays, even empty, for a later sweep to list.
    */
-  private async _sweepOwner(staging: FileSystemDirectoryHandle, owner: string): Promise<void> {
+  private async _sweepOwner(staging: FileSystemDirectoryHandle, owner: string): Promise<boolean> {
     let directory: FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
     const files = new Set<string>();
     const directories: string[] = [];
@@ -707,13 +708,14 @@ export class OPFSProvider extends FileSystemAccessProvider {
         }
       }
     } catch {
-      return;
+      return false;
     }
-    const removable = (await recoverOwner(this, owner, files)) ?? [];
+    const { removable, open } = (await recoverOwner(this, owner, files)) ?? { removable: [], open: false };
     /* Not recursive: a directory left in an owner's staging is removed only when empty. */
     await Promise.all(
       [...removable, ...directories].map(async (name) => directory.removeEntry(name).catch(() => undefined)),
     );
+    return open;
   }
 
   /**
@@ -860,7 +862,11 @@ export class OPFSProvider extends FileSystemAccessProvider {
          * replace. Then only the staged files a settled mark's note names go, and empty directories; never recursive,
          * so a directory that still holds any other file is kept, counted. */
         .map(async (owner) => {
-          await this._sweepOwner(staging!, owner);
+          /* An owner with open marks keeps its directory, even empty: it is how a later sweep finds the owner again. */
+          if (await this._sweepOwner(staging!, owner)) {
+            await this._countKept(staging!, owner);
+            return;
+          }
           try {
             await staging?.removeEntry(owner);
           } catch (error) {

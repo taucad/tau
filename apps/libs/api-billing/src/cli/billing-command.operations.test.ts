@@ -16,10 +16,24 @@ import type {
 const gaugeSource = (
   unpriced: Awaited<ReturnType<OperationsGaugeSource['unpricedOperations']>>,
   openCases: Awaited<ReturnType<OperationsGaugeSource['openCases']>> = [],
+  attention: Awaited<ReturnType<OperationsGaugeSource['stripeSourceAttention']>> = [],
 ): OperationsGaugeSource => ({
   openCases: async () => openCases,
   unpricedOperations: async () => unpriced,
+  stripeSourceAttention: async () => attention,
 });
+
+/** Every Stripe source type the reconciler claims, and every outcome a parked source can carry. */
+const reportedSourceTypes = [
+  'payment_intent',
+  'checkout.session',
+  'invoice',
+  'subscription',
+  'charge',
+  'refund',
+  'dispute',
+];
+const attentionOutcomes = ['waiting', 'attention', 'error'];
 
 /** Every kind the hourly pass reports with a zero: the cash, purchase and journal kinds plus tax and supplier review. */
 const reportedKinds = [...cashBlockingFinancialCaseKinds, 'tax_registration_review', 'supplier_invoice_total_mismatch'];
@@ -167,6 +181,68 @@ describe('billing operations worker', () => {
       expect(metrics.billingSupplierUnpricedOperations.record).not.toHaveBeenCalled();
     });
   });
+
+  /* eslint-disable @typescript-eslint/naming-convention -- `source_type` is the gauge's Prometheus label name */
+  describe('recordOpenCases Stripe source attention', () => {
+    it('should record parked sources per source type and outcome with the oldest age, and alert on stderr', async () => {
+      const metrics = mockDeep<OperationsGaugeMetrics>();
+      const alerts = vi.spyOn(console, 'error').mockImplementation(() => {
+        // Test-local stderr sink.
+      });
+
+      try {
+        await recordOpenCases({
+          source: gaugeSource(
+            [],
+            [],
+            [
+              { sourceType: 'subscription', outcome: 'waiting', sources: 2, oldestAgeSeconds: 270_000 },
+              { sourceType: 'invoice', outcome: 'attention', sources: 1, oldestAgeSeconds: 60 },
+            ],
+          ),
+          metrics,
+          environment: 'staging',
+        });
+
+        expect(metrics.billingStripeSourceAttention.record).toHaveBeenCalledWith(2, {
+          source_type: 'subscription',
+          outcome: 'waiting',
+        });
+        expect(metrics.billingStripeSourceAttention.record).toHaveBeenCalledWith(1, {
+          source_type: 'invoice',
+          outcome: 'attention',
+        });
+        expect(metrics.billingStripeSourceAttentionAge.record).toHaveBeenCalledWith(270_000, {
+          source_type: 'subscription',
+          outcome: 'waiting',
+        });
+        expect(metrics.billingStripeSourceAttention.record).toHaveBeenCalledWith(0, {
+          source_type: 'payment_intent',
+          outcome: 'error',
+        });
+        expect(alerts.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toStrictEqual([
+          { event: 'billing.alert', environment: 'staging', kind: 'stripe_source_attention', sources: 3 },
+        ]);
+      } finally {
+        alerts.mockRestore();
+      }
+    });
+
+    it('should record zero for every claimed source type and parked outcome when nothing is parked', async () => {
+      const metrics = mockDeep<OperationsGaugeMetrics>();
+      const zeroes = reportedSourceTypes.flatMap((sourceType) =>
+        attentionOutcomes.map((outcome) => [0, { source_type: sourceType, outcome }]),
+      );
+
+      await recordOpenCases({ source: gaugeSource([]), metrics, environment: 'staging' });
+
+      for (const gauge of [metrics.billingStripeSourceAttention, metrics.billingStripeSourceAttentionAge]) {
+        expect(gauge.record.mock.calls).toHaveLength(zeroes.length);
+        expect(gauge.record.mock.calls).toEqual(expect.arrayContaining(zeroes));
+      }
+    });
+  });
+  /* eslint-enable @typescript-eslint/naming-convention -- End of the Prometheus label assertions */
 
   describe('runHourlyOperationsJobs', () => {
     it('should run source reconciliation as the only hourly job, with no supplier sweep or repair', async () => {

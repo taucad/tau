@@ -189,7 +189,7 @@ describe('flaky-regression detection', () => {
       project: 'scripts',
       target: 'test',
       file: 'scripts/src/victim.test.ts',
-      test: 'victim should settle the queue',
+      test: 'victim > should settle the queue',
     });
     expect(regressed && reproIdentity(regressedId, regressed, '.')?.file).toBe('src/victim.test.ts');
     expect(regressed && reproIdentity('other › src/victim.test.ts > x', regressed, 'scripts')).toBeUndefined();

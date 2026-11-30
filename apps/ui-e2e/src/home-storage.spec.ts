@@ -97,6 +97,47 @@ const holdHandleDatabase = async (version: number): Promise<void> => {
   );
 };
 
+/**
+ * In the second tab: start an upgrade of the handle database and never let it finish, as a tab of another build of Tau
+ * stuck mid-upgrade does. The page's own open queues behind it and answers nothing, so it gives up at its deadline with
+ * `DatabaseOpenTimeoutError`: a database that cannot be opened for a reason Tau cannot name, which is the failure the
+ * panel offers a reset for (D3). Closing the second tab aborts the upgrade, and the database is left as it was.
+ */
+const stallHandleDatabaseUpgrade = async (): Promise<void> => {
+  await target.navigate('/robots.txt');
+  await target.openSecondary('/robots.txt');
+  await target.evaluate(
+    async () => {
+      const databases = await indexedDB.databases();
+      const database = databases.find((entry) => entry.name?.endsWith('fs-handles'));
+      if (database?.name === undefined || database.version === undefined) {
+        throw new Error('The handle database does not exist yet');
+      }
+      const { name, version } = database;
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(name, version + 1);
+        request.addEventListener('upgradeneeded', () => {
+          /* Keep the upgrade transaction busy for as long as this tab lives. */
+          const store = request.transaction!.objectStore('meta');
+          const spin = (): void => {
+            store.get('stalled-upgrade').addEventListener('success', spin);
+          };
+          spin();
+          resolve();
+        });
+        request.addEventListener('success', () => {
+          reject(new Error('The stalled upgrade finished'));
+        });
+        request.addEventListener('error', () => {
+          reject(request.error ?? new Error('stall failed'));
+        });
+      });
+    },
+    undefined,
+    'secondary',
+  );
+};
+
 /* T-B5.7 (B5). */
 describe('Home storage when the handle database cannot be opened', () => {
   test('shows the blocked copy while another tab holds the database, and opens Home once it closes', async () => {
@@ -111,21 +152,35 @@ describe('Home storage when the handle database cannot be opened', () => {
     await target.expectHidden(databasePanel, 30_000);
   });
 
-  test("offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine", async () => {
-    await createHomeProject('Mirrored Home Browser Test');
+  test('says Update Tau, and offers no reset, while a newer Tau holds the database (D3)', async () => {
+    await createHomeProject('Newer Home Browser Test');
     await holdHandleDatabase(5);
 
     await target.navigate('/');
     await target.expectVisible(databasePanel, 30_000);
-    await target.evaluate(
-      () => {
-        (globalThis as { heldDatabase?: IDBDatabase }).heldDatabase?.close();
-      },
-      undefined,
-      'secondary',
-    );
+    await target.expectContainingText(databasePanel, 'A newer Tau opened the database this device keeps.');
+    await target.expectVisible(databasePanel.getByRole('button', { name: 'Update Tau', exact: true }));
+    /* The database is not damaged, only newer: a reset would only lose the folders, and trying again meets it again. */
+    await target.expectCount(databasePanel.getByRole('button', { name: 'Reset folder list' }), 0);
+    await target.expectCount(databasePanel.getByRole('button', { name: 'Try again' }), 0);
+    await target.closeSecondary();
+  });
+
+  test("offers Reset folder list with Home's engine mirror, and the reset keeps Home on the same engine", async () => {
+    await createHomeProject('Mirrored Home Browser Test');
+    await stallHandleDatabaseUpgrade();
+
+    await target.navigate('/');
+    /* Each open of the database waits out its 5 s deadline (`database-open-deadline.ts`) before the start goes on with
+     * Home alone, and the start reads it several times on the way: about 22 s locally. */
+    await target.expectVisible(databasePanel, 60_000);
+    await target.expectContainingText(databasePanel, "Tau couldn't open the database this device keeps.");
+    await target.expectVisible(databasePanel.getByRole('button', { name: 'Try again' }));
     await target.closeSecondary();
     await target.click(databasePanel.getByRole('button', { name: 'Reset folder list' }));
+    /* Every folder this browser connected is forgotten with the database, so the panel asks first. */
+    await target.expectContainingText(databasePanel, 'Reset the folder list?');
+    await target.click(databasePanel.getByRole('button', { name: 'Reset and reload' }));
     await target.expectHidden(databasePanel, 60_000);
 
     const state = await readProjectStorageState();
@@ -137,11 +192,16 @@ describe('Home storage when the handle database cannot be opened', () => {
     await target.evaluate(() => {
       localStorage.removeItem('tau:home-backend');
     });
-    await holdHandleDatabase(5);
+    await stallHandleDatabaseUpgrade();
 
     await target.navigate('/');
-    await target.expectVisible(selectors.getByRole('button', { name: 'Try again' }), 30_000);
-    expect(await target.isVisible(selectors.getByRole('button', { name: 'Reset folder list' }))).toBe(false);
+    /* The same failure that offers the reset above, without the mirror: Home's engine is not guessed (S37), so Home
+     * does not open, and there is nothing to reset to. */
+    const homeUnavailable = selectors.getByRole('alert', { name: "Couldn't open Home" });
+    await target.expectVisible(homeUnavailable, 60_000);
+    await target.expectVisible(homeUnavailable.getByRole('button', { name: 'Try again' }));
+    await target.expectCount(databasePanel, 0);
+    await target.expectCount(selectors.getByRole('button', { name: 'Reset folder list' }), 0);
     await target.closeSecondary();
   });
 });

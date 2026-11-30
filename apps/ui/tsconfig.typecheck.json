@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "outDir": "./out-tsc/typecheck"
+  },
+  "include": ["./.react-router/types/**/*", "vite-environment.d.ts", "app/**/*.d.ts", "app/**/*.test-d.ts"]
+}

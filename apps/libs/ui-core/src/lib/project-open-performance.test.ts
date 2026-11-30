@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createProjectOpenPerformance,
+  firstViewOf,
+  foldProjectOpenMark,
+  observeProjectOpenMarks,
   pageProjectOpenPerformance,
   readLocalProjectOpenPerformance,
   resetPageProjectOpenPerformance,
@@ -331,5 +334,80 @@ describe('route class (RR7)', () => {
       'project',
       null,
     ]);
+  });
+});
+
+describe('open marks (STO-25 E0)', () => {
+  afterEach(() => {
+    performance.clearMeasures();
+    resetPageProjectOpenPerformance();
+    vi.unstubAllGlobals();
+  });
+
+  const measured = (name: string, [start, end]: readonly [number, number], outcome = 'ok') => ({
+    name,
+    startTime: start,
+    duration: end - start,
+    detail: { outcome },
+  });
+
+  it('should define the first view as the later of composer usable and canvas, unknown until both are reached', () => {
+    expect(firstViewOf({})).toBeUndefined();
+    expect(firstViewOf({ composerUsable: 900 })).toBeUndefined();
+    expect(firstViewOf({ canvas: 700 })).toBeUndefined();
+    expect(firstViewOf({ composerUsable: 900, canvas: 700 })).toBe(900);
+    expect(firstViewOf({ composerUsable: 900, canvas: 1300 })).toBe(1300);
+  });
+
+  it('should keep the first ok measure of each mark that ends at or after the open started', () => {
+    let marks = {};
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [10, 50]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [120, 400], 'cancelled'), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.composer.usable', [100, 600]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [300, 800]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.canvas.presented', [900, 1000]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.composer.mount', [100, 200]), 100);
+    marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [100, 2100]), 100);
+
+    expect(marks).toEqual({ composerUsable: 600, canvas: 800, modelRendered: 2100 });
+  });
+
+  /* A, then B before A's model draws: A's tree stays mounted under B's loader, and A's mesh draws after B's start. */
+  it('should not take a model rendered measured from an earlier open start', () => {
+    let marks = {};
+    marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [40, 2100]), 100);
+    expect(marks).toEqual({});
+    marks = foldProjectOpenMark(marks, measured('tau.load.model.rendered', [100, 2400]), 100);
+    expect(marks).toEqual({ modelRendered: 2400 });
+  });
+
+  it('should report the first view and the model rendered once each, from the open start, and write first.view', async () => {
+    vi.stubGlobal('location', { origin: 'https://taucad.dev' });
+    vi.stubGlobal('document', {});
+    /* A whole millisecond, so the measures' starts and ends subtract exactly. */
+    const openStart = Math.floor(performance.now());
+    const firstViews: number[] = [];
+    const models: number[] = [];
+    const reached = Promise.withResolvers<void>();
+    const stop = observeProjectOpenMarks(openStart, {
+      firstView: (milliseconds) => firstViews.push(milliseconds),
+      modelRendered: (milliseconds) => {
+        models.push(milliseconds);
+        reached.resolve();
+      },
+    });
+    const recorder = pageProjectOpenPerformance();
+    recorder.record('composer.usable', { start: openStart, end: openStart + 40, outcome: 'ok' });
+    recorder.record('canvas.presented', { start: openStart + 10, end: openStart + 70, outcome: 'ok' });
+    recorder.record('composer.usable', { start: openStart, end: openStart + 90, outcome: 'ok' });
+    recorder.record('model.rendered', { start: openStart, end: openStart + 120, outcome: 'ok' });
+    await reached.promise;
+    stop();
+
+    expect(firstViews).toEqual([70]);
+    expect(models).toEqual([120]);
+    const [firstView] = performance.getEntriesByName('tau.load.first.view', 'measure');
+    expect(firstView?.startTime).toBe(openStart);
+    expect(firstView?.duration).toBe(70);
   });
 });

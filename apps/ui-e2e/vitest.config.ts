@@ -27,6 +27,7 @@ const liveProvidersEnabled = process.env['TAU_E2E_LIVE_GEMINI'] === 'true';
 const hostSpecs = [
   'src/browser-agent-host.spec.ts',
   'src/chat-isolated-workspace.spec.ts',
+  'src/chat-reattach.spec.ts',
   'src/chat-questions.spec.ts',
   'src/chat-todo-list.spec.ts',
   'src/daemon-agent-host.spec.ts',
@@ -151,11 +152,12 @@ export default defineConfig({
         a4: missingLiveGithubVariables(['second']),
       },
     },
+    // Artifact requirement: browser-side evidence writes and child-context trace attachments need Vitest write access.
+    api: { allowWrite: true },
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
-      // Artifact requirement: browser-side evidence writes and child-context trace attachments need Vitest write access.
-      api: { allowWrite: true },
       provider: playwright({ actionTimeout: 10_000 }),
       commands: uiBrowserCommands,
       screenshotFailures: false,

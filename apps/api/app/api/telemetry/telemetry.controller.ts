@@ -372,7 +372,7 @@ export class TelemetryController {
 
   /** Each worker span's total over one entry's window, as its own sample; a span that never ran mints nothing. */
   private recordWorkerSpans(
-    stage: 'first_view' | 'fully_fetched' | 'lfs_fetch',
+    stage: 'first_view' | 'model_rendered' | 'fully_fetched' | 'lfs_fetch',
     spans: Readonly<Partial<Record<(typeof workerTimingSpanNames)[number], number>>> | undefined,
   ): void {
     for (const span of workerTimingSpanNames) {

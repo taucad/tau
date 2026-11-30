@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { loadavg, tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
+import type { GlbShape } from '#compute-baseline/harness/glb-shape.mts';
 
 const harness = resolvePath(import.meta.dirname, 'harness');
 const repoRoot = resolvePath(import.meta.dirname, '../../../..');
@@ -48,6 +49,8 @@ export type QualifyStep = {
     readonly sha256?: string;
     readonly triangles?: number;
     readonly evaluated?: boolean;
+    /** Topology and geometry of the rendered GLB, compared across hosts where bytes may differ. */
+    readonly shape?: GlbShape;
   };
 };
 

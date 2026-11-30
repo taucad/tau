@@ -509,4 +509,56 @@ describe('PicoVoxel packaged runtime', () => {
     const [auto, serial] = [await exportExact('auto'), await exportExact('serial')];
     expect(auto).toEqual(serial);
   }, 180_000);
+
+  it('should mesh a cached preview at its new meshAdaptivity, byte-identical to a fresh build', async () => {
+    // SP-6 `meshkey`: meshAdaptivity is an evaluate option, so the mesh cache must key the build's options.
+    const projectPath = join(picovoxelExamples, 'sphere-minus-beams');
+    const openClient = (cached: boolean) =>
+      createRuntimeClient({
+        transport: inProcessTransport({
+          runtime: defineRuntime({
+            plugins: [picovoxel({ kernels: { default: { wasm: 'serial' } } }), esbuild()],
+            middleware: cached ? [geometryCache()] : [],
+          }),
+          fileSystem: fromNodeFs(projectPath),
+          compute: { mode: cached ? 'memory' : 'off' },
+        }),
+      });
+    const preview = async (document: ReturnType<ReturnType<typeof openClient>['open']>) => {
+      const outcome = await document.view('model').rendering();
+      const artifact =
+        !outcome.superseded && outcome.rendering.success ? asKnownArtifact(outcome.rendering.artifact) : undefined;
+      if (artifact?.mimeType !== 'model/gltf-binary') {
+        throw new Error('PicoVoxel preview failed');
+      }
+      return artifact.content;
+    };
+    const freshPreview = async (meshAdaptivity: number) => {
+      const client = openClient(false);
+      try {
+        return await preview(client.open({ source: { path: 'main.ts' }, evaluateOptions: { meshAdaptivity } }));
+      } finally {
+        await client.shutdown();
+      }
+    };
+
+    const client = openClient(true);
+    try {
+      const document = client.open({ source: { path: 'main.ts' }, evaluateOptions: { meshAdaptivity: 0.25 } });
+      const balanced = await preview(document);
+      await document.update({ evaluateOptions: { meshAdaptivity: 0.5 } });
+      const coarser = await preview(document);
+      await document.update({ evaluateOptions: { meshAdaptivity: 0 } });
+      const uniform = await preview(document);
+      await document.update({ evaluateOptions: { meshAdaptivity: 0.25 } });
+      const balancedAgain = await preview(document);
+
+      expect(coarser).not.toEqual(balanced);
+      expect(coarser).toEqual(await freshPreview(0.5));
+      expect(uniform).toEqual(await freshPreview(0));
+      expect(balancedAgain).toEqual(balanced);
+    } finally {
+      await client.shutdown();
+    }
+  }, 180_000);
 });

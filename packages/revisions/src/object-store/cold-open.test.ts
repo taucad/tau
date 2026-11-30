@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { workerTimings } from '@taucad/filesystem';
 import { createMemoryProvider, MemoryProvider } from '@taucad/filesystem/backend';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { postService } from '#adapter-transport/adapter-transport.js';
@@ -688,6 +689,30 @@ describe.runIf(gitToolchainOnPath)('the cold open from a hosted catalogue (D8)',
     expect(listing?.map(({ path, size }) => [path, size])).toStrictEqual(
       sized.toSorted(([left], [right]) => (String(left) < String(right) ? -1 : 1)),
     );
+  });
+
+  it('times a cold port fetch: its objects kept, their pack indexed, then its refs (WP3 step 1)', async () => {
+    const served = serve(hosted);
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: await createMemoryProvider(),
+      http: {
+        request: async () => {
+          throw new Error('No smart HTTP on a cold open.');
+        },
+      },
+      catalogue: { url: () => catalogueUrl, fetch: served.fetch },
+    });
+    await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    await port.setRemote({ name: 'origin', url: 'https://api.test/git/project-1.git' });
+    const timed: string[] = [];
+    const stop = workerTimings.observe((span) => timed.push(span));
+    try {
+      await port.fetch({ remote: 'origin', refs: ['refs/heads/main'] });
+    } finally {
+      stop();
+    }
+    expect(timed).toEqual(expect.arrayContaining(['import.keep', 'import.index', 'import.refs']));
+    expect(timed.lastIndexOf('import.keep')).toBeLessThan(timed.indexOf('import.refs'));
   });
 
   it('sizes each object from the index when a head has no listing, so a batch never holds the repository', async () => {

@@ -12,19 +12,29 @@
  * `'error'` listener can catch it, so one ordinary save could end the host. On
  * Linux this module therefore keeps the per-directory watches itself, and every
  * look at the tree it makes tolerates the tree having moved on.
+ *
+ * Every recursive watch of a project tree on Node goes through here. Once
+ * Node's recursive watcher treats `ENOTDIR` as a missing entry, the Linux
+ * branch can go.
  */
 
-import { lstatSync, readdirSync, watch } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, watch } from 'node:fs';
 import type { Dirent, FSWatcher } from 'node:fs';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 
-/** A running tree watch. @public */
+/**
+ * A running tree watch.
+ * @public
+ */
 export type TreeWatcher = {
   /** Stop watching; no callback is called afterwards. */
   close(): void;
 };
 
-/** What a tree watch reports. @public */
+/**
+ * What a tree watch reports.
+ * @public
+ */
 export type TreeWatchListener = {
   /**
    * Something at `path` changed: its content, or its kind, or it appeared or went away.
@@ -44,25 +54,42 @@ export type TreeWatchListener = {
 };
 
 /**
+ * How a tree watch holds the process.
+ * @public
+ */
+export type TreeWatchOptions = Readonly<{
+  /** Keep the process alive while the watch is open, as `fs.watch` does by default. Defaults to `false`. */
+  persistent?: boolean;
+}>;
+
+/**
  * Watch every directory under `root`, recursively.
  *
  * @param root - The absolute path of the directory to watch.
  * @param listener - Told of each change, and of the failure that ends the watch.
+ * @param options - Whether the watch keeps the process alive.
  * @returns The running watch.
  * @throws When `root` cannot be watched at all (it is missing, or the platform has no recursive watch).
  * @public
  */
-export const watchTree = (root: string, listener: TreeWatchListener): TreeWatcher =>
-  process.platform === 'linux' ? watchTreeByDirectory(root, listener) : watchTreeNatively(root, listener);
+export const watchTree = (root: string, listener: TreeWatchListener, options: TreeWatchOptions = {}): TreeWatcher => {
+  /* The directory itself, not a link to it: every later look at the root is an `lstat`. */
+  const directory = realpathSync(root);
+  return process.platform === 'linux'
+    ? watchTreeByDirectory(directory, listener, options.persistent ?? false)
+    : watchTreeNatively(directory, listener, options.persistent ?? false);
+};
 
 /**
  * The platform's own recursive watch, where it has one.
  *
  * @param root - The absolute path of the directory to watch.
  * @param listener - Told of each change, and of the failure that ends the watch.
+ * @param persistent - Whether the watch keeps the process alive.
  * @returns The running watch.
  */
-const watchTreeNatively = (root: string, listener: TreeWatchListener): TreeWatcher => {
+const watchTreeNatively = (root: string, listener: TreeWatchListener, persistent: boolean): TreeWatcher => {
+  const rootName = basename(root);
   let closed = false;
   const fail = (error: Error): void => {
     if (!closed) {
@@ -71,21 +98,40 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener): TreeWatch
       listener.error(error);
     }
   };
-  const watcher = watch(root, { recursive: true, persistent: false }, (event, filename) => {
+  const watcher = watch(root, { recursive: true, persistent }, (event, filename) => {
     if (closed) {
       return;
     }
-    if (event === 'rename' && lookAt(root)?.directory !== true) {
+    /* On macOS the root's removal arrives as a `change` naming the root itself, so every event looks. */
+    if (lookAt(root)?.directory !== true) {
       fail(rootGone(root));
       return;
     }
-    const path = filename?.split(sep).join('/');
+    /*
+     * FSEvents names a change to the root itself (its contents listed anew, its removal) by the root's own
+     * name, as if it were an entry inside it; it is the root, `''`, unless an entry of that name stands there.
+     * ponytail: a removed entry named like its root reads as the root; consumers treat both as a change here.
+     */
+    const named = filename?.split(sep).join('/');
+    const path =
+      process.platform === 'darwin' && named === rootName && lookAt(join(root, rootName)) === undefined ? '' : named;
     listener.change(path);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch.
+    if (closed) {
+      return;
+    }
     /* Windows reports a directory moved in from elsewhere as that one name, never the entries it brings with it
      * (windows-2025, job 140661874260: `moved` without `moved/nested` or `moved/nested/a.ts`), so each is reported
      * here, as the Linux watch reports a directory it finds. */
     if (process.platform === 'win32' && event === 'rename' && path !== undefined && path !== '') {
-      reportEntries(root, path, listener);
+      reportEntries(root, path, (child) => {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch.
+        if (!closed) {
+          listener.change(child);
+        }
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- as above.
+        return !closed;
+      });
     }
   });
   watcher.on('error', fail);
@@ -103,9 +149,9 @@ const watchTreeNatively = (root: string, listener: TreeWatchListener): TreeWatch
  *
  * @param root - The watched root.
  * @param relative - The directory, relative to the root and `/`-separated.
- * @param listener - Told of each entry.
+ * @param report - Told of each entry; `false` once the watch has closed, and nothing more is read.
  */
-const reportEntries = (root: string, relative: string, listener: TreeWatchListener): void => {
+const reportEntries = (root: string, relative: string, report: (path: string) => boolean): void => {
   if (lookAt(join(root, ...relative.split('/')))?.directory !== true) {
     return;
   }
@@ -119,7 +165,9 @@ const reportEntries = (root: string, relative: string, listener: TreeWatchListen
     }
     for (const entry of entries) {
       const child = `${next}/${entry.name}`;
-      listener.change(child);
+      if (!report(child)) {
+        return;
+      }
       if (entry.isDirectory()) {
         pending.push(child);
       }
@@ -157,9 +205,10 @@ const rootGone = (root: string): Error =>
  *
  * @param root - The absolute path of the directory to watch.
  * @param listener - Told of each change, and of the failure that ends the watch.
+ * @param persistent - Whether the watch keeps the process alive.
  * @returns The running watch.
  */
-const watchTreeByDirectory = (root: string, listener: TreeWatchListener): TreeWatcher => {
+const watchTreeByDirectory = (root: string, listener: TreeWatchListener, persistent: boolean): TreeWatcher => {
   /* Each watched directory by its relative path (`''` is the root), with the inode it was watched as. */
   const directories = new Map<string, { watcher: FSWatcher; ino: number }>();
   let closed = false;
@@ -192,10 +241,13 @@ const watchTreeByDirectory = (root: string, listener: TreeWatchListener): TreeWa
    * may have landed before its own watch did.
    */
   const add = (relative: string, ino: number, announce: boolean): void => {
+    if (closed) {
+      return;
+    }
     const absolute = join(root, relative);
     let watcher: FSWatcher;
     try {
-      watcher = watch(absolute, { persistent: false }, (event, filename) => {
+      watcher = watch(absolute, { persistent }, (event, filename) => {
         onEvent(relative, event, filename ?? undefined);
       });
     } catch (error) {
@@ -226,9 +278,17 @@ const watchTreeByDirectory = (root: string, listener: TreeWatchListener): TreeWa
       return;
     }
     for (const entry of entries) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- a callback in a nested `add` may have closed the watch.
+      if (closed) {
+        return;
+      }
       const child = childOf(relative, entry.name);
       if (announce) {
         listener.change(child);
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch; open nothing more.
+        if (closed) {
+          return;
+        }
       }
       if (entry.isDirectory()) {
         const seen = lookAt(join(root, child));
@@ -262,6 +322,10 @@ const watchTreeByDirectory = (root: string, listener: TreeWatchListener): TreeWa
     }
     const child = childOf(relative, filename);
     listener.change(child);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the listener may have closed the watch; open nothing more.
+    if (closed) {
+      return;
+    }
     const seen = lookAt(join(root, child));
     const watched = directories.get(child);
     if (watched !== undefined && (event === 'rename' || seen?.directory !== true || seen.ino !== watched.ino)) {

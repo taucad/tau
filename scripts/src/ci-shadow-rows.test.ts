@@ -260,10 +260,13 @@ describe('the shadow-row registry', () => {
     expect(keys).toContain('ui-e2e:test:e2e:service-worker');
     expect(keys.filter((key) => key.startsWith('ui-e2e:test:e2e:journey-')).length).toBeGreaterThanOrEqual(15);
     expect(keys).toContain('ui-e2e:test:e2e:browser-host-chat');
+    expect(keys).toContain('ui-e2e:test:e2e:browser-host-isolated-workspace');
     expect(keys.filter((key) => key.startsWith('desktop-e2e:'))).toEqual([
       'desktop-e2e:test:e2e:chat',
       'desktop-e2e:test:e2e:onboarding',
       'desktop-e2e:test:e2e:project',
+      'desktop-e2e:test:e2e:two-client-continue',
+      'desktop-e2e:test:e2e:two-client-live',
     ]);
     expect(new Set(workspace.rows.map((row) => row.projectFile))).toEqual(
       new Set(['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json']),

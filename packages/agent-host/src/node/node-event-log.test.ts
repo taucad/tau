@@ -259,29 +259,37 @@ describe('Node event log', () => {
       await next.close();
     }, 30_000);
 
-    /* Defect (reported to the filesystem owners, RV8-F3): the kernel lock taken from a worker thread does not hold on
-     * Darwin, so a main-thread writer is admitted while the worker's writer is open. The pid marker names this live
-     * process, so after the worker terminates without closing, the chat stays WRITER_LOCKED until the process exits.
-     * `it.fails` pins today's behaviour; it turns red when the helper holds the lock from a worker. */
-    // Expected-failure: @rifont until 2026-12-15
-    it.fails('should admit a writer after the holding worker thread terminates', async () => {
+    /* The worker holds its writer until it is terminated: a worker whose event loop empties exits by itself, which
+     * closes its descriptors and drops its kernel lock before the main thread's attempt can see it.
+     * Defect (reported to the filesystem owners, RV8-F3): a worker thread takes no kernel lock on Darwin (`node.ts`
+     * `acquireKernelLock`), so with its pid marker gone a main-thread writer is admitted while the worker's is open.
+     * The Darwin expectation pins that; it turns red when the helper holds the lock from a worker. */
+    it('should admit a writer after the holding worker thread terminates', async () => {
+      const heldFromWorker = process.platform !== 'darwin';
       const filePath = await temporaryLogPath();
       const worker = new Worker(
         `import(${JSON.stringify(nodeEntry)}).then(async ({ createNodeEventLog }) => {
           // Held for the worker's life: an unreachable log's handles would be closed by the collector.
           globalThis.held = await createNodeEventLog({ filePath: ${JSON.stringify(filePath)}, access: 'write' });
-          require('node:worker_threads').parentPort.postMessage('ready');
+          const { parentPort } = require('node:worker_threads');
+          // A listening port keeps the worker alive until terminate().
+          parentPort.on('message', () => undefined);
+          parentPort.postMessage('ready');
         });`,
         { eval: true, execArgv: ['--import', 'tsx'] },
       );
       await once(worker, 'message');
       await rm(`${filePath}.lock`, { force: true });
 
-      /* On Linux the defect admits this writer; it is closed either way, so no handle is left to garbage collection
+      /* On Darwin the defect admits this writer; it is closed either way, so no handle is left to garbage collection
        * (an uncaught ERR_INVALID_STATE on Node 26). */
       const attempt = createNodeEventLog({ filePath, access: 'write' });
       try {
-        await expect(attempt).rejects.toMatchObject({ code: 'WRITER_LOCKED' });
+        const outcome = await attempt.then(
+          () => ({ admitted: true }),
+          (error: unknown) => error,
+        );
+        expect(outcome).toMatchObject(heldFromWorker ? { code: 'WRITER_LOCKED' } : { admitted: true });
       } finally {
         const admitted = await attempt.catch(() => undefined);
         await admitted?.close();

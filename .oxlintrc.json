@@ -140,6 +140,7 @@
     "tau-lint/require-plugin-package-binding": "error",
     "tau-lint/no-kernel-type-assertion": "error",
     "tau-lint/no-authored-pointer-cursor": "error",
+    "tau-lint/no-identity-selector": "error",
     "tau-lint/no-inline-actor-selector": "error",
     // Agent substrate contract (docs/policy/xstate-policy.md, MC-R1–MC-R30). No options, so no override can replace them.
     "tau-lint/xstate-contract": "error",
@@ -1043,6 +1044,14 @@
     "@typescript-eslint/no-unnecessary-condition": "error"
   },
   "overrides": [
+    {
+      // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
+      // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.
+      "files": ["apps/ui/app/hooks/active-chat-provider.tsx", "apps/ui/app/routes/import.$/route.tsx"],
+      "rules": {
+        "tau-lint/no-identity-selector": "off"
+      }
+    },
     {
       // Generated standalone CAD projects must keep relative imports when copied outside this workspace.
       "files": ["packages/warehouse/parts/**/*.ts"],
@@ -2041,6 +2050,27 @@
       ],
       "rules": {
         "tau-lint/no-engineering-vocabulary-in-copy": "error"
+      }
+    },
+    {
+      // Host attachment reliability HA-I8 (HA5): the chat's recovery copy names a physical residual and its action,
+      // never "host", "attach" or a connection failure. The chat's error, residual, queue and sidebar surfaces and the
+      // page's code-to-card map, and the admission and placement reasons a refused turn words. Tests are fixtures.
+      "files": [
+        "apps/ui/app/routes/w.$workspace.$project/chat-error*.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-residual.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-history.tsx",
+        "apps/ui/app/components/chat/chat-message-queue.tsx",
+        "apps/ui/app/hooks/use-sidebar-status.ts",
+        "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx",
+        "apps/libs/chat-ui/src/utils/chat-error-card.ts",
+        "apps/ui/app/chat-clients/_internal/use-turn-admission.ts",
+        "apps/ui/app/hooks/use-cad-agent-config.ts",
+        "apps/ui/app/lib/agent-host-placement.ts"
+      ],
+      "excludeFiles": ["**/*.test.tsx", "**/*.test.ts"],
+      "rules": {
+        "tau-lint/no-systemic-chat-copy": "error"
       }
     },
     {

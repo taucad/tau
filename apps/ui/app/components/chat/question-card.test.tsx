@@ -502,7 +502,7 @@ describe('QuestionCard · settled', () => {
 
     const definitions = screen.getAllByRole('definition');
     expect(definitions).toHaveLength(2);
-    expect(definitions[0]).toHaveTextContent(/interference.*holes/u);
+    expect(definitions[0]).toMatchTextContent(/interference.*holes/u);
     expect(definitions[1]).toHaveTextContent('120 mm');
   });
 

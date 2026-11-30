@@ -3,12 +3,13 @@ title: 'Progressive Loading Policy'
 description: 'How Tau web documents are delivered and loaded, and what a region shows while it waits: route classes, static shells, client facts, load tiers, budgets, the hand-off contract, the service worker, and loading states.'
 status: active
 created: '2026-11-16'
-updated: '2026-11-27'
+updated: '2026-11-29'
 related:
   - docs/research/progressive-loading-architecture.md
   - docs/research/loading-states-ux-blueprint.md
   - docs/research/cloud-open-loading-states.md
   - docs/research/home-projects-skeleton-restoration.md
+  - docs/research/phone-open-chat-session-restart.md
   - docs/research/app-state-orchestration-charter.md
   - docs/policy/ssr-bundle-policy.md
   - docs/policy/page-composition-policy.md
@@ -141,6 +142,10 @@ A surface that a richer one replaces follows the hand-off contract (`apps/ui/app
 ### 9. Draw a deferred region's real frame and start it on a fact
 
 A deferred region draws its real frame at final size in the document, and its content replaces the frame in place (loading follows rules 15 to 22, [Page Composition Policy](page-composition-policy.md) rule 11 and [UI Policy](ui-policy.md) §5). The load starts on a fact an existing owner reports (composer ready, canvas visible, a pane admitted), never on a timer, and a failed load shows a retry, as `DeferredProjectChatRoute` in `routes/w.$workspace.$project/route.tsx` does.
+
+A suspensey resource (a stylesheet with a `precedence`, a lazy chunk, `use()` of a promise) first renders in its layout's first commit, or under a Suspense boundary below any provider that owns an external lifetime (a chat session, an actor, an observation). Never let a later commit re-suspend a boundary above such a provider: in a synchronous update React shows the fallback of a boundary that already shows content, the hide runs the provider's effect cleanups, and its store frees what the provider held. Both workspace layouts render `DockviewStyles` at their roots, and `ChatInterfaceSessionGate` gives the layout its own boundary below `ActiveChatProvider`.
+
+**Enforced by**: `chat-interface-mobile.session.test.tsx` (a phone open creates the focused chat's session once while the docks' stylesheet loads, and a later suspension waits under the gate), `use-chat-session.test.tsx` (no child sees a disposed session after a suspension under the gate), `focused-chat-gate.test.tsx`, and the layout tests that the phone and desktop roots render the docks' stylesheet outside the session gate (`chat-interface-mobile.test.tsx`, `chat-interface-desktop.test.tsx`).
 
 **Pending (P3)**: a shared `Deferred` boundary (`tier`, `startOn`, `frame`) and the lint rule that requires it are not built; until then each deferred site states its start fact in code.
 

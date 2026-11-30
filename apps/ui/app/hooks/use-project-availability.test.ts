@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { useSyncExternalStore } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { LargeObjectsFacet, ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
@@ -20,6 +21,7 @@ import {
   useOpenedLargeObjectPending,
   usePathLanded,
   useProjectAvailability,
+  useProjectReadiness,
 } from '#hooks/use-project-availability.js';
 import { useRevisionClient, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { kernelClosure } from '@taucad/ui-core/lib/kernel-closure';
@@ -31,7 +33,37 @@ import { noteManifestReconciled } from '#lib/manifest-reconciliation.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: vi.fn() }));
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: vi.fn(), useRevisionClient: vi.fn() }));
+/* A store of frames, for the cases that count renders: while `live`, both hooks subscribe to it as the client does. */
+const frames = vi.hoisted(() => {
+  let value: unknown;
+  const listeners = new Set<() => void>();
+  return {
+    live: false,
+    get: (): unknown => value,
+    set: (next: unknown): void => {
+      value = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+});
+vi.mock('#hooks/use-revision-status.js', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const useRevisionStatus = vi.fn<() => RevisionStatusProjection | undefined>();
+  const current = (): RevisionStatusProjection | undefined => frames.get() as RevisionStatusProjection | undefined;
+  return {
+    useRevisionStatus,
+    useRevisionClient: vi.fn(),
+    /* A facet reads the projection the test sets, or the store's while `live`. */
+    useRevisionStatusFacet: <Facet>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+      frames.live ? useSyncExternalStore(frames.subscribe, () => select(current())) : select(useRevisionStatus()),
+  };
+});
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useTauCloudIntent: vi.fn() }));
 vi.mock('#lib/tau-cloud-intent.js', () => ({ canOpenCloudProject: vi.fn() }));
 vi.mock('@taucad/ui-core/lib/cloud-open-lock', () => ({ followCloudOpen: vi.fn(() => () => undefined) }));
@@ -357,6 +389,43 @@ describe('opened large-object paths', () => {
     renderHook(() => useOpenedLargeObjectPending('main.scad'));
     renderHook(() => useLargeObjectPending('models/a.step'));
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('readiness renders (U2)', () => {
+  afterEach(() => {
+    frames.live = false;
+    frames.set(undefined);
+    vi.mocked(useRevisionStatus).mockReset();
+  });
+
+  it('should not render again for a frame that leaves the readiness as it was', () => {
+    frames.live = true;
+    vi.mocked(useRevisionStatus).mockImplementation(() =>
+      useSyncExternalStore(frames.subscribe, () => frames.get() as RevisionStatusProjection | undefined),
+    );
+    vi.mocked(useProject).mockReturnValue({ projectId: 'project-1' } as ReturnType<typeof useProject>);
+    vi.mocked(useTauCloudIntent).mockReturnValue(undefined);
+    const tau = { kind: 'tau', phase: 'connected' };
+    frames.set({ readiness: 'treeReady', remote: tau, headRevisionId: 'revision-1' });
+    let renders = 0;
+    const { result, unmount } = renderHook(() => {
+      renders += 1;
+      return useProjectReadiness();
+    });
+    const settled = renders;
+
+    act(() => {
+      frames.set({ readiness: 'treeReady', remote: tau, headRevisionId: 'revision-2' });
+    });
+
+    expect(result.current).toBe('treeReady');
+    expect(renders).toBe(settled);
+    act(() => {
+      frames.set({ readiness: 'materialized', remote: tau, headRevisionId: 'revision-2' });
+    });
+    expect(result.current).toBe('materialized');
+    unmount();
   });
 });
 

@@ -14,8 +14,11 @@ import { useEffect } from 'react';
 import { toast } from '@taucad/ui/components/sonner';
 import type { ComposerRecordRef } from '#hooks/composer-record.js';
 
-export function useComposerRecordToasts(recordRef: ComposerRecordRef): void {
+export function useComposerRecordToasts(recordRef: ComposerRecordRef | undefined): void {
   useEffect(() => {
+    if (recordRef === undefined) {
+      return;
+    }
     // One id per actor: two open records never dedupe into each other's toast.
     const writeId = `composer-record-write-${recordRef.sessionId}`;
     const readId = `composer-record-read-${recordRef.sessionId}`;

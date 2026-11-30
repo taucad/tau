@@ -46,6 +46,7 @@ export default defineConfig({
     retry: testRetry(),
     testTimeout: 120_000,
     browser: {
+      locators: { exact: false },
       enabled: true,
       // Foreground picking measurements opt in with Vitest's --browser.headless=false.
       headless: true,

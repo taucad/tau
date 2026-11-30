@@ -88,6 +88,7 @@ export default defineConfig({
     include: ['app/machines/project-open.browser.test.ts'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),

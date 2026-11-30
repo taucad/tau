@@ -37,8 +37,10 @@ import { noImplInIndexRule } from './rules/no-impl-in-index.js';
 import { noTestBridgeRedeclarationRule } from './rules/no-test-bridge-redeclaration.js';
 import { pluginCapabilityFilenameRule } from './rules/plugin-capability-filename.js';
 import { noAuthoredPointerCursorRule } from './rules/no-authored-pointer-cursor.js';
+import { noIdentitySelectorRule } from './rules/no-identity-selector.js';
 import { noInlineActorSelectorRule } from './rules/no-inline-actor-selector.js';
 import { noEngineeringVocabularyInCopyRule } from './rules/no-engineering-vocabulary-in-copy.js';
+import { noSystemicChatCopyRule } from './rules/no-systemic-chat-copy.js';
 import { noSaveRevisionInCopyRule } from './rules/no-save-revision-in-copy.js';
 import { noAuthInstanceOutsideApiAuthRule } from './rules/no-auth-instance-outside-api-auth.js';
 import { noStaticHeavyImportRule } from './rules/no-static-heavy-import.js';
@@ -99,8 +101,10 @@ const plugin = {
     'no-test-bridge-redeclaration': noTestBridgeRedeclarationRule,
     'plugin-capability-filename': pluginCapabilityFilenameRule,
     'no-authored-pointer-cursor': noAuthoredPointerCursorRule,
+    'no-identity-selector': noIdentitySelectorRule,
     'no-inline-actor-selector': noInlineActorSelectorRule,
     'no-engineering-vocabulary-in-copy': noEngineeringVocabularyInCopyRule,
+    'no-systemic-chat-copy': noSystemicChatCopyRule,
     'no-save-revision-in-copy': noSaveRevisionInCopyRule,
     'no-auth-instance-outside-api-auth': noAuthInstanceOutsideApiAuthRule,
     'no-static-heavy-import': noStaticHeavyImportRule,

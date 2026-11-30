@@ -1,5 +1,4 @@
-import { useSelector } from '@xstate/react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KernelProvider, KernelIssue, IssueSeverity } from '@taucad/runtime';
 import { idPrefix, languageFromKernel } from '@taucad/types/constants';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -7,6 +6,7 @@ import { formatViewerIssue, ViewerIssues as ViewerIssuesBar } from '@taucad/work
 import type { ViewerIssueLocation, ViewerNotice } from '@taucad/workbench-panes/shell/viewer-issues';
 import { MarkdownViewer } from '@taucad/editor-ui/components/markdown/markdown-viewer';
 import { useProject } from '#hooks/use-project.js';
+import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { useNativeKernelDownload } from '#hooks/use-native-kernel-download.js';
 import type { NativeKernelDownload } from '#hooks/use-native-kernel-download.js';
@@ -156,10 +156,13 @@ const renderIssueMessage = (message: string): React.ReactNode => (
   <MarkdownViewer className='inline w-auto! text-xs text-inherit [&_code]:bg-muted'>{message}</MarkdownViewer>
 );
 
+type FixInChat = (issues: readonly KernelIssue[], createNewChat: boolean) => Promise<void>;
+
 /**
- * The viewer's issues with Fix in chat, which needs the focused chat.
+ * Fix in chat, which needs the focused chat's session: it renders nothing, and holds its handler in `handlerRef` for
+ * the issues beside it, so their content keeps its mount when the session arrives (STO-25 E2b).
  */
-function ChatViewerIssues(props: ViewerIssuesProps): React.ReactNode {
+function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<FixInChat | undefined> }): undefined {
   const { getMainFilename, projectId, setFocusedChatId } = useProject();
   const { setChatOpen } = useProjectWorkspace();
   const fileManager = useFileManager();
@@ -229,7 +232,13 @@ function ChatViewerIssues(props: ViewerIssuesProps): React.ReactNode {
       setChatOpen,
     ],
   );
-  return <ViewerIssuesContent {...props} onFixInChat={handleFixInChat} />;
+  useLayoutEffect(() => {
+    handlerRef.current = handleFixInChat;
+    return () => {
+      handlerRef.current = undefined;
+    };
+  }, [handleFixInChat, handlerRef]);
+  return undefined;
 }
 
 /**
@@ -307,7 +316,16 @@ function ViewerIssuesContent({
 
 /** Diagnostics retain their normal controls while optional chat data arrives. */
 export function ViewerIssues(props: ViewerIssuesProps): React.ReactNode {
-  const { editorRef } = useProject();
-  const chatId = useSelector(editorRef, (snapshot) => snapshot.context.focusedChatId);
-  return chatId === undefined ? <ViewerIssuesContent {...props} /> : <ChatViewerIssues {...props} />;
+  /* Fix in chat reads the chat's session: offered once the session is in scope, not on the chat id. */
+  const isSessionInScope = useChatSessionInScope();
+  const fixInChatRef = useRef<FixInChat | undefined>(undefined);
+  const fixInChat = useCallback<FixInChat>(async (issues, createNewChat) => {
+    await fixInChatRef.current?.(issues, createNewChat);
+  }, []);
+  return (
+    <>
+      {isSessionInScope ? <ChatFixInChat handlerRef={fixInChatRef} /> : null}
+      <ViewerIssuesContent {...props} onFixInChat={isSessionInScope ? fixInChat : undefined} />
+    </>
+  );
 }

@@ -358,7 +358,7 @@ describe('MobileProjectTopBar', () => {
 
     const line = statusLine(titleButton());
     await waitFor(() => {
-      expect(line).toHaveTextContent(/^Saved$/u);
+      expect(line).toMatchTextContent(/^Saved$/u);
     });
     expect(line).toHaveClass('text-muted-foreground');
     const glyph = line.querySelector('[data-slot=status-line-icon]');
@@ -407,7 +407,7 @@ describe('MobileProjectTopBar', () => {
     render(<MobileProjectTopBar />, { wrapper });
 
     const line = statusLine(titleButton());
-    expect(line).toHaveTextContent(/^Conflict$/u);
+    expect(line).toMatchTextContent(/^Conflict$/u);
     expect(line.querySelector('[data-slot=status-line-icon]')).toHaveClass('text-warning');
   });
 
@@ -491,7 +491,7 @@ describe('MobileProjectTopBar', () => {
     expect(titleButton()).toHaveAttribute('aria-expanded', 'true');
     const sheet = await screen.findByRole('dialog', { name: projectName });
     /* The sheet repeats the one status line under the name; it is the same line, not a second owner. */
-    expect(statusLine(sheet)).toHaveTextContent(/^Saved$/u);
+    expect(statusLine(sheet)).toMatchTextContent(/^Saved$/u);
     expect(sheet).toHaveAccessibleDescription('Saved');
     const destinations = within(within(sheet).getByRole('list', { name: 'Project' })).getAllByRole('button');
     expect(destinations.map((row) => row.querySelector('span')?.textContent)).toEqual(['History', 'Export', 'Details']);

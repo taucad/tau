@@ -133,7 +133,7 @@ describe('ExportPane', () => {
     expect(screen.queryByRole('option', { name: /ply/iu })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /More formats/u }));
     fireEvent.click(await screen.findByRole('option', { name: /ply/iu }));
-    expect(screen.getByRole('button', { name: 'Export format' })).toHaveTextContent(/ply/iu);
+    expect(screen.getByRole('button', { name: 'Export format' })).toMatchTextContent(/ply/iu);
 
     fireEvent.click(screen.getByRole('button', { name: 'Export PLY' }));
     await waitFor(() => {

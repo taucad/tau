@@ -3,10 +3,13 @@ import type {
   AnnotatedImage,
   AnnotationCamera,
   AnnotationComment,
+  AnnotationPinSection,
   AnnotationVec3,
   AnnotationView,
   MessageAnnotations,
 } from '@taucad/chat/annotations';
+import { sectionCutKey } from '@taucad/viewer/graphics/section-cuts';
+import type { SectionCutValues } from '@taucad/viewer/graphics/section-cuts';
 import { angleBetweenViews, isSameCamera, projectToImage } from '#components/comments/image-projection.js';
 
 /*
@@ -22,6 +25,8 @@ export type PinPlacement = Readonly<{
   point: AnnotationVec3;
   normal: AnnotationVec3;
   part?: { componentId: string; label: string };
+  /** The cut face the pin is on, when it was placed on a section cap. */
+  section?: AnnotationPinSection;
   camera: AnnotationCamera;
   scene: PinScene;
   /** The size the pin's picture will be taken at, in pixels. */
@@ -103,6 +108,14 @@ const retakenImage = (current: MessageAnnotations, placement: PinPlacement): Ann
   return pinned.every((comment) => isSeenFrom(placement.camera, comment)) ? newest : undefined;
 };
 
+/** A placement as the pin's model anchor. */
+const modelAnchorOf = (placement: PinPlacement): NonNullable<AnnotationComment['model']> => ({
+  point: placement.point,
+  normal: placement.normal,
+  ...(placement.part ? { part: placement.part } : {}),
+  ...(placement.section ? { section: placement.section } : {}),
+});
+
 /**
  * Places a pin: a new comment, on the picture another pin already has when both were placed from the same camera on
  * the same scene. After a small orbit the newest pin picture is taken again from the new camera and keeps its pins;
@@ -136,7 +149,7 @@ export function placePin(annotations: MessageAnnotations | undefined, placement:
     number,
     text: '',
     image: image.id,
-    model: { point: placement.point, normal: placement.normal, ...(placement.part ? { part: placement.part } : {}) },
+    model: modelAnchorOf(placement),
   };
   // A picture comment has no image id of its own to compare, so the retaken id is checked first.
   const retakenId = retaken?.id;
@@ -184,11 +197,7 @@ export function movePin(
   if (moving?.model === undefined) {
     return undefined;
   }
-  const model = {
-    point: placement.point,
-    normal: placement.normal,
-    ...(placement.part ? { part: placement.part } : {}),
-  };
+  const model = modelAnchorOf(placement);
   const current = annotations.images.find((image) => image.id === moving.image);
   if (
     current?.view !== undefined &&
@@ -328,6 +337,29 @@ export function outdatedComments(
       .filter((comment) => {
         const revision = comment.image === undefined ? undefined : revisions.get(comment.image);
         return revision !== undefined && revision !== geometryKey;
+      })
+      .map(({ number }) => number),
+  );
+}
+
+/**
+ * The comments pinned on a section cap whose cut the viewer is not showing: the section is off, or none of its cuts
+ * has the pin's values. Such a pin hangs inside the solid, so its card offers to turn the section on.
+ *
+ * @param comments - The comments shown in this viewer.
+ * @param cuts - The cuts the viewer's caps show now; empty when the section is off.
+ * @returns The numbers of the comments off their cap.
+ */
+export function offCapComments(
+  comments: readonly AnnotationComment[],
+  cuts: readonly SectionCutValues[],
+): ReadonlySet<number> {
+  const shown = new Set(cuts.map((cut) => sectionCutKey(cut)));
+  return new Set(
+    comments
+      .filter((comment) => {
+        const cut = comment.model?.section?.cut;
+        return cut !== undefined && !shown.has(sectionCutKey(cut));
       })
       .map(({ number }) => number),
   );

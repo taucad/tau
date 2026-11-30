@@ -85,11 +85,13 @@ const snapshot = wireUsageSnapshotSchema.parse({
   activities: { items: [{ activity: 'agent', ...groupTotals }], nextCursor: null, complete: true },
 });
 
-function setup(userId = 'user') {
+function setup(userId = 'user', isOwnerVerified?: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId, environment: 'development' }}>
+      <BillingSessionProvider
+        value={{ apiBaseUrl: 'https://api.example', userId, environment: 'development', isOwnerVerified }}
+      >
         {children}
       </BillingSessionProvider>
     </QueryClientProvider>
@@ -211,6 +213,38 @@ describe('useUsageSnapshot', () => {
     });
     expect(result.current).toMatchObject({ status: 'saved', snapshot });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('renders a saved snapshot as saved while the last-known owner cannot be checked', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { client, wrapper } = setup('user', false);
+    const { result } = renderHook(() => useUsageSnapshot({ range: 'last_30_days' }, { saved: snapshot }), { wrapper });
+    expect(result.current).toMatchObject({ status: 'saved', snapshot });
+    // The refresh still runs, so the page goes live the moment the API answers; its failure is not a failed refresh.
+    await waitFor(() => {
+      expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error');
+    });
+    expect(fetchMock).toHaveBeenCalled();
+    expect(result.current).toMatchObject({ status: 'saved', snapshot });
+  });
+
+  it('goes live once the last-known owner gets a usage answer', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => snapshot }));
+    const { wrapper } = setup('user', false);
+    const { result } = renderHook(() => useUsageSnapshot({ range: 'last_30_days' }, { saved: snapshot }), { wrapper });
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+  });
+
+  it('reports a last-known owner with no saved view as unavailable, never signed out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const { wrapper } = setup('user', false);
+    const { result } = renderHook(() => useUsageSnapshot({ range: 'last_30_days' }), { wrapper });
+    await waitFor(() => {
+      expect(result.current.status).toBe('unavailable');
+    });
   });
 
   it.each([

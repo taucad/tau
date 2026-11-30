@@ -92,6 +92,7 @@ vi.mock('#hooks/use-sessions.js', () => ({
 vi.mock('#hooks/use-revision-status.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
   useRevisionClient: () => ({ send: vi.fn() }),
 }));
 vi.mock('#flags/use-feature.js', () => ({
@@ -99,7 +100,14 @@ vi.mock('#flags/use-feature.js', () => ({
 }));
 vi.mock('#routes/w.$workspace.$project/focused-chat-gate.js', () => ({
   ChatHistoryGate: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
-  ChatInterfaceSessionGate: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
+  ChatInterfaceSessionGate: ({ children }: { children: React.ReactNode }): React.ReactNode => (
+    <div className='contents' data-testid='session-gate'>
+      {children}
+    </div>
+  ),
+}));
+vi.mock('#components/panes/dockview-styles.js', () => ({
+  DockviewStyles: () => <span data-testid='dockview-styles' />,
 }));
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
   ViewerDockview: () => <button type='button'>Viewer controls</button>,
@@ -413,6 +421,17 @@ describe('ChatInterfaceMobile', () => {
       expect(surfaceBottom).toBeCloseTo(navTop);
     },
   );
+
+  /* A stylesheet with a precedence suspends its nearest boundary until it loads. First rendered under the session gate
+   * (the viewer's dock), it suspended the layout's boundary above the gate after the session was acquired, and the hide
+   * disposed the session (docs/research/phone-open-chat-session-restart.md). The layout loads it itself, as the desktop
+   * layout does, so it holds the layout's first render instead. */
+  it('should load the docks’ stylesheet with the layout, outside the session gate', () => {
+    renderShell();
+
+    const sheet = screen.getByTestId('dockview-styles');
+    expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
+  });
 
   it('should hold the model above the nav and its home-indicator inset while no surface is open', () => {
     state.drawerOpen = false;

@@ -1309,9 +1309,12 @@ export const createApplyTreeEffects = (
       before: ImmutableRevisionTree,
     ): Promise<Readonly<{ paths: readonly string[]; result: Result | undefined }>> => {
       await materialization.validate?.(before);
-      const target = typeof wanted === 'function' ? await wanted(before) : wanted;
+      const target =
+        typeof wanted === 'function' ? await workerTimings.span('apply.build', async () => wanted(before)) : wanted;
       materialization.signal?.throwIfAborted();
-      const prepared = await prepare(place, target, { before, signal: materialization.signal });
+      const prepared = await workerTimings.span('apply.prepare', async () =>
+        prepare(place, target, { before, signal: materialization.signal }),
+      );
       materialization.signal?.throwIfAborted();
       const recoveryTarget = prepared.tree;
       const held: HeldRelease = {};
@@ -1370,7 +1373,9 @@ export const createApplyTreeEffects = (
       }
     };
     return materialization.before === undefined
-      ? withCheckoutFence(place.id, async () => materialize(await capture(place)))
+      ? withCheckoutFence(place.id, async () =>
+          materialize(await workerTimings.span('apply.capture', async () => capture(place))),
+        )
       : materialize(materialization.before);
   };
 

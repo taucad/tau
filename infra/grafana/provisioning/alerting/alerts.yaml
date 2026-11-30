@@ -863,6 +863,31 @@ groups:
           service: tau-api
           component: billing
           repeat_interval: 24h
+      - uid: billing-stripe-source-attention
+        title: 'P1: Stripe Webhook Source Stopped Without Settling'
+        condition: source_attention
+        data:
+          - refId: source_attention
+            queryType: ''
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: max by (app, source_type, outcome) (tau_billing_stripe_source_attention{app=~".*",service_name="tau-api"}) > 0
+              intervalMs: 15000
+              maxDataPoints: 20
+              refId: source_attention
+        noDataState: OK
+        execErrState: OK
+        for: 0s
+        annotations:
+          runbook_url: docs/handbooks/cloud/operate/stripe-catalog-and-webhooks.md
+          summary: "A Stripe webhook source stopped in attention: its reconciliation kept waiting (outcome waiting) or failing (error) for 72 h after its oldest undelivered event, the window Stripe itself retries a live delivery, or it found something only a person can decide (attention), such as a paid invoice that does not match its offer. It is no longer retried or read from Stripe; a new event for the object revives it. No customer is refused anything, so it is a warning, not a page, raised at the first evaluation after the hourly gauge write. Run the billing lifecycle `list-stripe-sources` with state attention, read each row's outcome, Stripe status and evidence, then `requeue-stripe-source` once its cause is fixed or `dispose-stripe-source` with a reason when nothing is owed (an unowned object no environment will bind). Grouped by Fly `app`, source type and outcome."
+        labels:
+          severity: warning
+          service: tau-api
+          component: billing
       - uid: runtime-implementation-failures
         title: TauRuntimeImplementationFailures
         condition: implementation_failures
@@ -2670,7 +2695,8 @@ groups:
         for: 15m
         annotations:
           runbook_url: docs/handbooks/cloud/playbooks/storage-failure.md
-          summary: Cold hosted project opens reach a first usable view in more than 5 s at p75 over 1 h, with at least 5 cold opens (go-live STO-25, research AC-1).
+          summary: Cold hosted project opens reach their first view in more than 5 s at p75 over 1 h, with at least 5 cold opens (go-live STO-25, research AC-1).
+          description: "First view is the page's open mark (STO-25 E0): the later of the composer accepting typing and Send and the main viewer presenting its first canvas frame, timed from the Open click (or navigation start on a reload). Before E0 it was the applied checkout, timed from the project root opening, so values from before the E0 release are not comparable. cache=cold means at least one large object came from the network."
         labels:
           severity: warning
           service: tau-api

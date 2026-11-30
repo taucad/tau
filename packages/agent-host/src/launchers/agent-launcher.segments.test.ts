@@ -142,7 +142,8 @@ const key = (): string => {
 
 /** Wait until a run completes and its placement settlement releases the chat. */
 const settleRun = async (launcher: AgentLauncher, runId: string): Promise<HostRunSnapshot> => {
-  for (let attempt = 0; attempt < 300; attempt++) {
+  /* 10 s: a caller may still hold the placement acknowledgement while this polls, and CI runners are slow. */
+  for (let attempt = 0; attempt < 1000; attempt++) {
     // oxlint-disable-next-line no-await-in-loop -- polling a durable projection is sequential by nature.
     const attached = await launcher.execute({ type: 'attach', commandId: key(), payload: { chatId } });
     const snapshot =
@@ -1995,9 +1996,9 @@ describe('a chat continued on a second device', () => {
       );
 
       approved = true;
-      const approval = await launcher.execute({
+      /* `turn.finalized` is readable before the pause's placement acknowledgement lands, so the approval may meet it. */
+      const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        commandId: key(),
         payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },
       });
       expect(approval).toMatchObject({ status: 'applied' });

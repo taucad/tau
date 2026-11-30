@@ -147,16 +147,29 @@ export function CommentHeads({
     isReadOnly,
     hideShown,
     outdated,
+    offCap,
+    showSection,
   } = value;
   const dragProps = usePinHeadDrag(heads, isReadOnly ? undefined : move);
   const isPhone = useIsMobile();
+  const sectionActionOf = (number: number): (() => void) | undefined =>
+    offCap.has(number)
+      ? () => {
+          showSection(number);
+        }
+      : undefined;
   const cardOf = (comment: (typeof comments)[number]): React.JSX.Element =>
     isReadOnly ? (
-      <ReadOnlyCommentCard comment={comment} isOutdated={outdated.has(comment.number)} />
+      <ReadOnlyCommentCard
+        comment={comment}
+        isOutdated={outdated.has(comment.number)}
+        onShowSection={sectionActionOf(comment.number)}
+      />
     ) : (
       <CommentCard
         comment={comment}
         isOutdated={outdated.has(comment.number)}
+        onShowSection={sectionActionOf(comment.number)}
         hasDoneButton={isPhone}
         onText={(text) => {
           setText(comment.number, text);
@@ -204,7 +217,7 @@ export function CommentHeads({
             aria-label={`Comment ${comment.number}${comment.text ? `: ${comment.text}` : ''}`}
             aria-expanded={isOpen}
             data-sent={isReadOnly}
-            data-outdated={outdated.has(comment.number)}
+            data-outdated={outdated.has(comment.number) || offCap.has(comment.number)}
             data-moving={movingNumber === comment.number}
             className={headClass}
             style={{ visibility: 'hidden' }}

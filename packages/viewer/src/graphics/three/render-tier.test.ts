@@ -59,8 +59,39 @@ describe('resolveRenderTier', () => {
     });
   });
 
-  it('should keep the classic WebGL composer whole', () => {
-    expect(resolveRenderTier({ coordinateSystem: WebGLCoordinateSystem })).toEqual(hardwareRenderTier('webgl'));
+  it('should say a WebGPU adapter with an empty identity named no rasterizer, and run the hardware features', () => {
+    const tier = resolveRenderTier(webGpuRenderer({ vendor: '', architecture: '', device: '', description: '' }));
+    expect(tier).toEqual({ ...hardwareRenderTier('webgpu'), rasterizerReported: false });
+  });
+
+  it('should say a WebGL 2 context whose debug info answers nothing named no rasterizer', () => {
+    const renderer = {
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's node renderer flag.
+      isWebGPURenderer: true,
+      coordinateSystem: WebGLCoordinateSystem,
+      backend: {
+        gl: {
+          // eslint-disable-next-line @typescript-eslint/naming-convention -- WebGL API property.
+          getExtension: () => ({ UNMASKED_VENDOR_WEBGL: 1, UNMASKED_RENDERER_WEBGL: 2 }),
+          getParameter: () => null,
+        },
+      },
+    };
+    expect(resolveRenderTier(renderer)).toMatchObject({ rasterizer: 'hardware', rasterizerReported: false });
+  });
+
+  it('should take a fallback adapter with an empty identity as a reported software rasterizer', () => {
+    expect(resolveRenderTier(webGpuRenderer({ vendor: '', isFallbackAdapter: true }))).toMatchObject({
+      rasterizer: 'software',
+      rasterizerReported: true,
+    });
+  });
+
+  it('should keep the classic WebGL composer whole, and say the renderer named no rasterizer', () => {
+    expect(resolveRenderTier({ coordinateSystem: WebGLCoordinateSystem })).toEqual({
+      ...hardwareRenderTier('webgl'),
+      rasterizerReported: false,
+    });
   });
 
   it('should keep every composition feature for a software rasterizer outside the node composition', () => {

@@ -55,7 +55,8 @@
         "test:e2e:journey-viewer-4",
         "test:e2e:journey-viewer-5",
         "test:e2e:journey-viewer-6",
-        "test:e2e:browser-host-chat"
+        "test:e2e:browser-host-chat",
+        "test:e2e:browser-host-isolated-workspace"
       ],
       "metadata": {
         "description": "The shadow rows (CI decomposition operator ruling Q1, option C; CI flake quarantine blueprint FQ-13): suites of this project on probation for test:e2e:queue. ci.yml's e2e-shadow lane runs each one as its own row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, outside the required gate and outside Fail fast, so a row never blocks a landing; its outcome rows reach the flake ledger like every lane's. A row joins test:e2e:queue once the ledger counts 100 consecutive runs with no failure of its own (shadow-row-promotion.yml proposes it), and a suite is in this list or in test:e2e:queue, never both. Running this target runs them all."
@@ -710,7 +711,7 @@
     "test:e2e:browser-host-chat": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. Held out: chat-isolated-workspace (#2283) and browser-agent-host (#2890, and #2297), red on 11-25 and 9.7 to 14 min alone, over the row budget, so it needs a split by its owner before it can be a row.",
+        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. chat-isolated-workspace, red on 11-25 (#2283, #2969), has its own row, test:e2e:browser-host-isolated-workspace. Held out: browser-agent-host (#2890, and #2297), red on 11-25 and 9.7 to 14 min alone, over the row budget, so it needs a split by its owner before it can be a row.",
         "browsers": ["chromium"]
       },
       "options": {
@@ -718,6 +719,29 @@
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
           "vitest run --config vitest.config.ts --project chromium src/chat-questions.spec.ts src/chat-todo-list.spec.ts"
+        ],
+        "parallel": false,
+        "env": {
+          "TAU_E2E_UI_SNAPSHOT": "true",
+          "TAU_E2E_HOST_TIER": "true",
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:browser-host-isolated-workspace": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "chat-isolated-workspace as its own row (CI decomposition DC-27; re-admitted by #2969 after DC-27 held it out while red, #2283 and #2969). On Chromium its five tests take about 4.5 min when they pass (e2e-nightly 45629468788: 109, 29, 42 and 42 s, and the cancel row 48 s in 46302771008), so with browser-host-chat (1.3 to 1.6 min) one row would hold about 6 min of specs before any retry, at the 6.5-min row bound; alone it stays under it. It runs as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance), and test:e2e:browser-host still runs it on all three engines.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "vitest run --config vitest.config.ts --project chromium src/chat-isolated-workspace.spec.ts"
         ],
         "parallel": false,
         "env": {
@@ -760,7 +784,7 @@
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["ui"], "target": "build:serve" }],
       "metadata": {
-        "description": "The `tau serve` daemon over the serve build that its ui:build:serve dependency writes to apps/ui/serve/build. First its bytes on the wire, from Node (src/support/serve-ui-build.test.ts: status, headers, the SPA fallback, the cadmpeg engines the daemon serves); then a real chat placed on the daemon in Chromium (src/daemon-agent-host.spec.ts), after ui:build. serve-ui-build.test.ts runs here rather than in test, so no CI test lane builds a UI bundle (CI decomposition global review, G5)."
+        "description": "The `tau serve` daemon over the serve build that its ui:build:serve dependency writes to apps/ui/serve/build. First its bytes on the wire, from Node (src/support/serve-ui-build.test.ts: status, headers, the SPA fallback, the cadmpeg engines the daemon serves); then a real chat placed on the daemon in Chromium (src/daemon-agent-host.spec.ts, and the host-attachment harness rows in src/chat-reattach.spec.ts), after ui:build. serve-ui-build.test.ts runs here rather than in test, so no CI test lane builds a UI bundle (CI decomposition global review, G5)."
       },
       "options": {
         "cwd": "{workspaceRoot}/apps/ui-e2e",
@@ -768,7 +792,7 @@
         "commands": [
           "pnpm --dir ../.. exec vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/support/serve-ui-build.test.ts --environment=node",
           "pnpm --dir ../.. exec nx run ui:build",
-          "vitest run --config vitest.config.ts --project chromium src/daemon-agent-host.spec.ts"
+          "vitest run --config vitest.config.ts --project chromium src/daemon-agent-host.spec.ts src/chat-reattach.spec.ts"
         ],
         "env": {
           "TAU_E2E_HOST_TIER": "true",
@@ -805,14 +829,14 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "Cloud-build load tier (lane A0.11): the loading rows an unfunded deployment cannot show, because it has no billing fence and asks for /v1/projects only for a project on the Tau remote (N1, H7, N2, H6 and the U1 session discriminator). Like test:e2e:live, the first command builds the one adaptive UI (adaptive app deployment mode W12) and global-setup.ts starts the UI only. No API runs and no secret is needed: src/support/cloud-stand-ins.ts answers get-session, /v1/projects, /v1/agents and a funded /v1/deployment by interception for a signed-in stand-in owner with one Tau-remote project, and holds an answer when a row forces its defect. TAU_E2E_CLOUD_LOAD=true runs the cloud-only blocks of the two specs, which every other tier skips, and the name pattern (cloud-load-gate.spec.ts's block, home-load-gate.spec.ts's N1 and H7 cases) keeps home-load-gate.spec.ts's self-host cases out of this tier. Its rows pin known defects (cloudDefectRow): each is a plain test that passes while its defect assertion fails, records that failure as a notice annotation naming the defect, and fails if the assertion passes (the defect no longer reproduces: flip expectedFailure) or anything else faults. The verbose and github-actions reporters print each standing defect's notice (locally under the row, and as a workflow annotation in CI). --retry 0: a row runs once, so a sampled pass is never retried into a reading. Arguments reach only the vitest command. Its own PORT keeps it from reusing a self-host server another e2e target started."
+        "description": "Cloud-build load tier (lane A0.11): the loading rows an unfunded deployment cannot show, because it has no billing fence and asks for /v1/projects only for a project on the Tau remote (N1, H7, N2, H6 and the U1 session discriminator). Like test:e2e:live, the first command builds the one adaptive UI (adaptive app deployment mode W12) and global-setup.ts starts the UI only. No API runs and no secret is needed: src/support/cloud-stand-ins.ts answers get-session, /v1/projects, /v1/agents and a funded /v1/deployment by interception for a signed-in stand-in owner with one Tau-remote project, and holds an answer when a row forces its defect. src/cold-open-early-listing.spec.ts (WP10) also serves the stand-in project's Tau Cloud repository (src/support/cloud-repository-stand-in.ts: git http-backend for info/refs and upload-pack, the catalogue as 404) and opens it cold from the library, asserting request and revision-frame order; its E4a catalogue gap is report-only (artifact plus notice) until E4a makes it ≤ 30 ms. TAU_E2E_CLOUD_LOAD=true runs the cloud-only blocks of the two specs, which every other tier skips, and the name pattern (cloud-load-gate.spec.ts's block, home-load-gate.spec.ts's N1 and H7 cases) keeps home-load-gate.spec.ts's self-host cases out of this tier. Its rows pin known defects (cloudDefectRow): each is a plain test that passes while its defect assertion fails, records that failure as a notice annotation naming the defect, and fails if the assertion passes (the defect no longer reproduces: flip expectedFailure) or anything else faults. The verbose and github-actions reporters print each standing defect's notice (locally under the row, and as a workflow annotation in CI). --retry 0: a row runs once, so a sampled pass is never retried into a reading. Arguments reach only the vitest command. Its own PORT keeps it from reusing a self-host server another e2e target started."
       },
       "options": {
         "cwd": "{workspaceRoot}/apps/ui-e2e",
         "parallel": false,
         "commands": [
           { "command": "pnpm --dir ../.. exec nx run ui:build", "forwardAllArgs": false },
-          "vitest run --config vitest.config.ts --project chromium --retry 0 --reporter=verbose --reporter=github-actions --testNamePattern \"cloud-build tier|^N1: |^H7: \" src/cloud-load-gate.spec.ts src/home-load-gate.spec.ts"
+          "vitest run --config vitest.config.ts --project chromium --retry 0 --reporter=verbose --reporter=github-actions --testNamePattern \"cloud-build tier|^N1: |^H7: \" src/cloud-load-gate.spec.ts src/home-load-gate.spec.ts src/cold-open-early-listing.spec.ts"
         ],
         "env": {
           "PORT": "3021",

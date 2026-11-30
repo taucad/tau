@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-30T08:18:16.929Z",
+  "updatedAt": "2026-11-30T08:24:11.854Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -10128,6 +10128,19 @@
       "counted": 1609,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46380563355,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "7dc8f2250213085391495b71e967d400bd36a72e",
+      "at": "2026-11-30T08:23:58Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -10473,14 +10486,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 183,
-      "tests": 183,
+      "executions": 184,
+      "tests": 184,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-11-30T08:00:37Z",
+      "lastSeen": "2026-11-30T08:23:58Z",
       "targets": {
-        "vitest linux-x64 project=suites": 150
+        "vitest linux-x64 project=suites": 151
       }
     },
     "archive-core:test": {
@@ -12666,39 +12679,12 @@
         "linux-x64": {
           "executions": 127,
           "failures": 10,
-          "events": 2,
+          "events": 0,
           "lastSeen": "2026-11-30T08:18:02Z",
           "stableBefore": 48
         }
       },
-      "events": [
-        {
-          "kind": "lineage",
-          "at": "2026-11-27T01:07:45Z",
-          "run": 45918825121,
-          "attempt": 1,
-          "failedRun": 45915867593,
-          "failedAttempt": 1,
-          "variant": "linux-x64",
-          "hash": "8152690523387187863",
-          "execution": 6,
-          "variantExecution": 6,
-          "error": "Error: Snapshot `chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions) 1` mismatched"
-        },
-        {
-          "kind": "lineage",
-          "at": "2026-11-27T02:13:22Z",
-          "run": 45924035430,
-          "attempt": 1,
-          "failedRun": 45918773256,
-          "failedAttempt": 1,
-          "variant": "linux-x64",
-          "hash": "9969921390498125004",
-          "execution": 12,
-          "variantExecution": 12,
-          "error": "Error: Snapshot `chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions) 1` mismatched"
-        }
-      ],
+      "events": [],
       "openFailures": [],
       "passHashes": [
         "linux-x64 7279116396804814887",
@@ -84593,6 +84579,18 @@
       "applied": "2026-11-28T04:17:56.323Z",
       "events": 70,
       "retriedPasses": 70
+    },
+    "api-chat › src/chat.controller.json-schema.test.ts > chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions) @ 2026-11-27T02:14:00Z": {
+      "identity": "api-chat › src/chat.controller.json-schema.test.ts > chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions)",
+      "kinds": [
+        "lineage"
+      ],
+      "before": "2026-11-27T02:14:00Z",
+      "reason": "Recorded in error: before #3083's fix the queue inheritance check looked only at the failing group's direct base. Both failures (runs 45915867593 and 45918773256) were stacked behind the evicted #2922 entry c35ddc73, which changed the schema without its snapshot and failed the test. Not a flake.",
+      "issue": 2944,
+      "applied": "2026-11-30T08:24:11.854Z",
+      "events": 2,
+      "retriedPasses": 0
     },
     "ui › app/routes/w.$workspace.$project/chat-workbench-dockview.test.tsx > workbench adapter record apply (A0.3) > I10: should not land a record apply computed before the person's edit over that edit @ 2026-11-27T20:10:00Z": {
       "identity": "ui › app/routes/w.$workspace.$project/chat-workbench-dockview.test.tsx > workbench adapter record apply (A0.3) > I10: should not land a record apply computed before the person's edit over that edit",

@@ -29,6 +29,8 @@ const {
 const editorSnapshot = { context: { focusedChatId: 'chat-test' as string | undefined } };
 /* Whether the session gate's provider has the focused chat's session in scope (STO-25 E2b). */
 const session = { inScope: true };
+/* Whether Shift is held: Fix in chat opens a new chat while it is. Reset per test so a shuffled order holds. */
+const modifiers = { shift: true };
 const editorRef = {
   send: mockEditorSend,
   getSnapshot: () => editorSnapshot,
@@ -122,7 +124,7 @@ vi.mock('#hooks/use-chat-snapshot.js', () => ({
 }));
 
 vi.mock('@taucad/ui/components/keyboard', () => ({
-  useModifiers: () => ({ shift: true }),
+  useModifiers: () => ({ shift: modifiers.shift }),
 }));
 
 vi.mock('#hooks/use-file-manager.js', () => ({
@@ -218,6 +220,7 @@ const issue: KernelIssue = {
 
 beforeEach(() => {
   session.inScope = true;
+  modifiers.shift = true;
   editorSnapshot.context.focusedChatId = 'chat-test';
   mockProjectRef = {};
   mockCadParentRef = mockProjectRef;
@@ -478,8 +481,7 @@ describe('ViewerIssues — the chat id before its session', () => {
 });
 
 /** Fix in chat is named for what Shift does: a new chat while it is held. */
-let shiftHeld = true;
-const fixLabel = (): string => (shiftHeld ? 'Fix in new chat' : 'Fix in chat');
+const fixLabel = (): string => (modifiers.shift ? 'Fix in new chat' : 'Fix in chat');
 
 describe('ViewerIssues — new-chat (shift held) path', () => {
   beforeEach(() => {
@@ -564,7 +566,7 @@ describe('ViewerIssues — new-chat (shift held) path', () => {
 });
 
 describe('ViewerIssues — in-place (shift not held) path', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.clearAllMocks();
     mockReadFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
     mockKernelIssues = new Map([['main.scad', [issue]]]);
@@ -577,13 +579,8 @@ describe('ViewerIssues — in-place (shift not held) path', () => {
       testingEnabled: false,
     };
 
-    // Override `useModifiers` for this describe block so the shift-not-held
-    // path is exercised and the in-place chat-client submit fires.
-    const useModifiersMock = (await import('@taucad/ui/components/keyboard')) as {
-      useModifiers: () => { shift: boolean };
-    };
-    useModifiersMock.useModifiers = () => ({ shift: false });
-    shiftHeld = false;
+    // Release Shift for this describe block so the in-place chat-client submit fires.
+    modifiers.shift = false;
   });
 
   it('routes the fix prompt through cadChat.submit (no inline metadata stamping)', async () => {

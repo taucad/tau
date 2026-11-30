@@ -14,7 +14,8 @@ import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
 import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
-import { bindTrust } from '#write-seam.js';
+import { bindTrust, openWriteScopes, scopeCovers } from '#write-seam.js';
+import { sha256Bytes } from '@taucad/utils/hash';
 import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
 
 /**
@@ -48,13 +49,25 @@ type OPFSCapabilities = Omit<ProviderCapabilities, 'durability'> & {
 const hasDomName = (error: unknown, name: string): boolean =>
   typeof error === 'object' && error !== null && 'name' in error && error.name === name;
 
+/** A sync write that made no or impossible progress: how Firefox reports a full disk, without an exception. */
+class ShortWriteError extends Error {}
+
+/**
+ * Whether a staged write failed for want of space: `QuotaExceededError`, or a write that came up short (E0 item 7).
+ *
+ * @param error - What the staged write threw.
+ * @returns Whether to treat it as a full disk.
+ */
+const isNoSpace = (error: unknown): boolean =>
+  hasDomName(error, 'QuotaExceededError') || error instanceof ShortWriteError;
+
 const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offset: number): void => {
   let written = 0;
   while (written < bytes.byteLength) {
     const remaining = bytes.byteLength - written;
     const count = handle.write(bytes.subarray(written), { at: offset + written });
     if (!Number.isSafeInteger(count) || count <= 0 || count > remaining) {
-      throw new Error(`OPFS sync write made invalid progress after ${written} of ${bytes.byteLength} bytes.`);
+      throw new ShortWriteError(`OPFS sync write made invalid progress after ${written} of ${bytes.byteLength} bytes.`);
     }
     written += count;
   }
@@ -133,6 +146,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
   };
 
   private _initialized = false;
+  /** Whether a file can be staged through a sync handle and moved over its target: both primitives of a replace. */
+  private _stagesReplace = false;
   private readonly _storageRoot: string;
   private readonly _trustPolicy: PathPolicy | undefined;
 
@@ -180,7 +195,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
     } catch (error) {
       throw Object.assign(new RootedFileSystemError('ROOT_UNAVAILABLE'), { cause: error });
     }
-    this.capabilities.durability = (await this._supportsSyncAccess()) ? 'exclusive-append' : 'stream-append';
+    const probed = await this._probeWritePrimitives();
+    this.capabilities.durability = probed.sync ? 'exclusive-append' : 'stream-append';
+    this._stagesReplace = probed.sync && probed.move;
     this._initialized = true;
     await super.refresh();
     await this._register();
@@ -191,6 +208,53 @@ export class OPFSProvider extends FileSystemAccessProvider {
   public override dispose(): void {
     this._initialized = false;
     super.dispose();
+  }
+
+  /**
+   * Complete a replace a dead realm left part way from its staged sibling (QE0
+   * amendment (b)): the sibling is moved over the target only when it holds
+   * exactly the bytes the replace was writing. A sibling that fails the check
+   * is kept. The caller is recovery by owner lock: it holds the path's token
+   * and has found `owner`'s lock free.
+   *
+   * @internal
+   * @param replace - The owner realm and staged name, the target's path, and the new length and SHA-256 the replace's
+   *   mark recorded.
+   * @returns `completed` when the target now holds the new bytes; `absent` when no sibling is left; `mismatch` when
+   *   the sibling is short or its digest differs, and is kept.
+   */
+  public async completeReplaceFromSibling(
+    replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
+  ): Promise<'completed' | 'absent' | 'mismatch'> {
+    this._assertReady();
+    let staged: MovableFileHandle;
+    try {
+      const staging = await stagingHandle(this._rootHandle, false);
+      const owner = await staging.getDirectoryHandle(replace.owner);
+      staged = await owner.getFileHandle(replace.stagedName);
+    } catch (error) {
+      if (hasDomName(error, 'NotFoundError')) {
+        return 'absent';
+      }
+      throw error;
+    }
+    // ponytail: hashes the sibling in one buffer, as the replace held it in hand.
+    const file = await staged.getFile();
+    if (
+      file.size !== replace.size ||
+      (await sha256Bytes(new Uint8Array(await file.arrayBuffer()))) !== replace.sha256
+    ) {
+      return 'mismatch';
+    }
+    const segments = this._splitPath(replace.path);
+    const name = segments.pop();
+    if (name === undefined) {
+      throw this._eisdir(replace.path);
+    }
+    const { directoryHandle } = await this._openDirectoryForWrite(segments.join('/'));
+    await staged.move!(directoryHandle, name);
+    this._forgetFileHandlesUnder(replace.path, 'file');
+    return 'completed';
   }
 
   /**
@@ -216,6 +280,67 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     if (!(await this._stageAndMove(data, destination))) {
       await super._writeBatchData(fileHandle, data, destination);
+    }
+  }
+
+  /**
+   * Replace a file whole, on every engine, by staging its bytes in the realm's
+   * staging directory through a sync handle, `flush()`, then `move(directory,
+   * name)` over it (STO-25 E1a, the replace table): a kill leaves the old file,
+   * the new one, or on Firefox an empty or absent target whose staged sibling
+   * holds the new bytes ({@link OPFSProvider.completeReplaceFromSibling}).
+   * `createWritable` is never used for it.
+   *
+   * When the staged write finds no space, an edit that does not grow the file
+   * is written in place, as today; anything else, a tree write included, is
+   * refused `ENOSPC` with the file untouched.
+   *
+   * @param path - The file's path.
+   * @param bytes - Its full new contents.
+   * @returns Whether the file now holds the bytes; `false` without sync handles or `move`.
+   */
+  protected override async _stageReplace(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+    if (!this._stagesReplace) {
+      return false;
+    }
+    const segments = this._splitPath(path);
+    const name = segments.pop();
+    if (name === undefined) {
+      throw this._eisdir(path);
+    }
+    const { directoryHandle: directory, createdDirectories } = await this._openDirectoryForWrite(segments.join('/'));
+    let existing: FileSystemFileHandle | undefined;
+    try {
+      try {
+        existing = await directory.getFileHandle(name);
+      } catch (error) {
+        if (hasDomName(error, 'TypeMismatchError')) {
+          throw this._eisdir(path);
+        }
+        if (!hasDomName(error, 'NotFoundError')) {
+          throw error;
+        }
+      }
+      try {
+        return await this._stageAndMove(bytes, { directory, name });
+      } catch (error) {
+        if (
+          existing === undefined ||
+          (error as { code?: unknown }).code !== 'ENOSPC' ||
+          !this._isEdit([...segments, name].join('/')) ||
+          bytes.byteLength > (await this._sizeOf(existing))
+        ) {
+          throw error;
+        }
+        /* ponytail: the spec writes this under the same mark, flagged in place, so recovery flags a kill here rather
+         * than recording a torn file. Flagging the mark is the write seam's (it owns marks); until it lands no reader
+         * trusts rows (E1b), so nothing records the file silently. */
+        await this._writeBytes(existing, bytes);
+        return true;
+      }
+    } catch (error) {
+      await this._cleanupCreatedDirectories(createdDirectories);
+      throw error;
     }
   }
 
@@ -383,6 +508,29 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * The size a file holds now.
+   *
+   * @param handle - The file.
+   * @returns Its length in bytes.
+   */
+  private async _sizeOf(handle: FileSystemFileHandle): Promise<number> {
+    const file = await handle.getFile();
+    return file.size;
+  }
+
+  /**
+   * Whether a write to `path` is an edit: no scope open on this provider that names it says otherwise.
+   *
+   * @param path - The provider path, trimmed.
+   * @returns Whether the write's origin is `edit`.
+   */
+  private _isEdit(path: string): boolean {
+    return openWriteScopes(this).every(
+      (scope) => !scopeCovers(scope, path) || scope.origin === undefined || scope.origin === 'edit',
+    );
+  }
+
+  /**
    * Translate a native `move()` refusal into the errno vocabulary of `rename`.
    *
    * @param error - What `move()` rejected with.
@@ -532,6 +680,19 @@ export class OPFSProvider extends FileSystemAccessProvider {
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
     destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
   ): Promise<boolean> {
+    try {
+      return await this._stageAndMoveUnmapped(data, destination);
+    } catch (error) {
+      throw isNoSpace(error)
+        ? Object.assign(this._errno('ENOSPC', 'no space left on device', destination.name), { cause: error })
+        : error;
+    }
+  }
+
+  private async _stageAndMoveUnmapped(
+    data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+  ): Promise<boolean> {
     let size = data instanceof Blob ? data.size : data instanceof ReadableStream ? 0 : data.byteLength;
     const stagingRoot = await stagingHandle(this._rootHandle, true);
     const staging = await stagingRoot.getDirectoryHandle(realmOwnerId, { create: true });
@@ -568,6 +729,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
         }
         handle.truncate(size);
         handle.flush();
+        // Firefox can write short at a full disk without an exception (E0 item 7).
+        if (handle.getSize() !== size) {
+          throw new ShortWriteError(`OPFS staged write holds ${handle.getSize()} of ${size} bytes.`);
+        }
       } finally {
         handle.close();
       }
@@ -579,22 +744,28 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
   }
 
-  private async _supportsSyncAccess(): Promise<boolean> {
+  /**
+   * Which write primitives this realm's files have: a sync access handle that opens, and a native `move()`.
+   *
+   * @returns Whether each is present.
+   */
+  private async _probeWritePrimitives(): Promise<{ sync: boolean; move: boolean }> {
     const probeName = `.tau-opfs-sync-probe-${randomUuid()}`;
     const fileHandle = await this._rootHandle.getFileHandle(probeName, { create: true });
     try {
+      const move = typeof (fileHandle as MovableFileHandle).move === 'function';
       const acquire = (fileHandle as SyncAccessCapableFileHandle).createSyncAccessHandle;
       if (typeof acquire !== 'function') {
-        return false;
+        return { sync: false, move };
       }
       let handle: SyncAccessHandle;
       try {
         handle = await acquire.call(fileHandle);
       } catch {
-        return false;
+        return { sync: false, move };
       }
       handle.close();
-      return true;
+      return { sync: true, move };
     } finally {
       await this._rootHandle.removeEntry(probeName);
     }

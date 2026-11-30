@@ -1,0 +1,402 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sha256Bytes } from '@taucad/utils/hash';
+import { OPFSProvider, opfsLargeWriteBytes } from '#backend/opfs-provider.js';
+import { realmOwnerId } from '#backend/uncommitted-changesets.js';
+import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { withWriteScope } from '#write-seam.js';
+
+/*
+ * STO-25 E1a, the replace primitive: a whole-file replace stages through a sync handle and moves over the target on
+ * every engine, falls back in place only for an edit that does not grow the file at a full disk, and a Firefox replace
+ * a kill left part way is completed from its staged sibling. In a file of its own: an initialised OPFS realm holds its
+ * owner lock for its life.
+ */
+
+type Root = ReturnType<typeof createMockRootHandle>;
+type Directory = Root;
+type FileHandle = Awaited<ReturnType<Root['getFileHandle']>>;
+type SyncHandle = Awaited<ReturnType<NonNullable<FileHandle['createSyncAccessHandle']>>>;
+
+/** Where a staged write is stopped: before each browser call it makes, or after its move. */
+const steps = ['stage', 'open', 'write', 'truncate', 'flush', 'move', 'moved'] as const;
+type Step = (typeof steps)[number];
+
+/** How an engine's `move()` behaves when the process dies inside it (E0 item 1n). */
+type Engine = Readonly<{ name: string; killInMove: 'atomic' | 'empty' | 'absent' }>;
+
+const engines: readonly Engine[] = [
+  { name: 'Chromium', killInMove: 'atomic' },
+  { name: 'WebKit', killInMove: 'atomic' },
+  { name: 'Firefox, target left empty', killInMove: 'empty' },
+  { name: 'Firefox, target left absent', killInMove: 'absent' },
+];
+
+const fill = (length: number, value: number): Uint8Array<ArrayBuffer> => new Uint8Array(length).fill(value);
+const before = fill(4096, 1);
+const grown = fill(6144, 2);
+const shrunk = fill(1024, 3);
+
+const directoryProto = Object.getPrototypeOf(createMockRootHandle()) as Directory;
+const originalGetFileHandle = directoryProto.getFileHandle;
+const originalRemoveEntry = directoryProto.removeEntry;
+
+const mount = async (): Promise<{ root: Root; provider: OPFSProvider }> => {
+  const root = createMockRootHandle({ nativeMove: true });
+  vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+  const provider = new OPFSProvider({ uncommitted: false });
+  await provider.initialize();
+  return { root, provider };
+};
+
+const read = async (directory: Directory, name: string): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+  try {
+    const handle = await originalGetFileHandle.call(directory, name);
+    const file = await handle.getFile();
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return undefined;
+  }
+};
+
+/** An owner's directory under `.tau/staging`. */
+const ownerDirectory = async (root: Root, owner: string, create = false): Promise<Directory> => {
+  const tau = await root.getDirectoryHandle('.tau', { create });
+  const staging = await tau.getDirectoryHandle('staging', { create });
+  return staging.getDirectoryHandle(owner, { create });
+};
+
+/** The realm's staging directory's files, by name. */
+const staged = async (root: Root): Promise<Map<string, Uint8Array<ArrayBuffer>>> => {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
+  try {
+    const owner = await ownerDirectory(root, realmOwnerId);
+    for await (const name of owner.keys()) {
+      files.set(name, (await read(owner, name))!);
+    }
+  } catch {
+    // No staging directory: nothing staged.
+  }
+  return files;
+};
+
+const stagedCount = async (root: Root): Promise<number> => {
+  const files = await staged(root);
+  return files.size;
+};
+
+const write = async (root: Root, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+  const handle = await root.getFileHandle(name, { create: true });
+  const sync = await handle.createSyncAccessHandle!();
+  sync.write(bytes);
+  sync.truncate(bytes.byteLength);
+  sync.close();
+};
+
+/**
+ * Wrap the staged file's handle, the one a realm creates in its own staging directory, so `at` throws `failure`
+ * before it runs (or, for `moved`, after the move). A kill also makes every later removal hang, as a dead process
+ * runs no cleanup; a kill inside `move` on a Firefox engine first leaves the target empty or absent.
+ */
+const injectAtStaged = (
+  at: Step,
+  failure: () => Error,
+  options: Readonly<{ kill: boolean; engine?: Engine }>,
+): { fired: () => boolean } => {
+  let fired = false;
+  const fire = (): never => {
+    fired = true;
+    throw failure();
+  };
+  vi.spyOn(directoryProto, 'removeEntry').mockImplementation(async function (this: Directory, ...rest) {
+    return options.kill && fired
+      ? new Promise<never>(() => {
+          // A dead process runs no cleanup: never settles.
+        })
+      : originalRemoveEntry.apply(this, rest);
+  });
+  vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+    this: Directory,
+    name: string,
+    open?: { create?: boolean },
+  ) {
+    if (this.name !== realmOwnerId || open?.create !== true) {
+      return originalGetFileHandle.call(this, name, open);
+    }
+    if (at === 'stage') {
+      fire();
+    }
+    const handle = await originalGetFileHandle.call(this, name, open);
+    const acquire = handle.createSyncAccessHandle!;
+    handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+      if (at === 'open') {
+        fire();
+      }
+      const sync = await acquire();
+      for (const method of ['write', 'truncate', 'flush'] as const) {
+        const original = sync[method].bind(sync) as (...arguments_: unknown[]) => unknown;
+        Object.defineProperty(sync, method, {
+          value: (...arguments_: unknown[]): unknown => (at === method ? fire() : original(...arguments_)),
+        });
+      }
+      return sync;
+    };
+    const move = handle.move!;
+    handle.move = async (destination, target): Promise<void> => {
+      if (at === 'move') {
+        if (options.engine?.killInMove === 'empty') {
+          const emptied = await originalGetFileHandle.call(destination, target, { create: true });
+          const sync = await emptied.createSyncAccessHandle!();
+          sync.truncate(0);
+          sync.close();
+        } else if (options.engine?.killInMove === 'absent') {
+          await originalRemoveEntry.call(destination, target).catch(() => undefined);
+        }
+        fire();
+      }
+      await move(destination, target);
+      if (at === 'moved') {
+        fire();
+      }
+    };
+    return handle;
+  });
+  return { fired: () => fired };
+};
+
+const equal = (left: Uint8Array<ArrayBuffer> | undefined, right: Uint8Array<ArrayBuffer>): boolean =>
+  left !== undefined && left.byteLength === right.byteLength && left.every((byte, index) => byte === right[index]);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('a replace killed at each step', () => {
+  describe.each(engines)('$name', (engine) => {
+    it.each(steps.flatMap((step) => [true, false].map((existed) => ({ step, existed }))))(
+      'leaves the target old or new and whole, or recoverable from its sibling: killed at $step, file existed $existed',
+      async ({ step, existed }) => {
+        const { root, provider } = await mount();
+        if (existed) {
+          await write(root, 'doc.bin', before);
+        }
+        const kill = injectAtStaged(step, () => new Error('killed'), { kill: true, engine });
+
+        const writer = async (): Promise<void> => {
+          try {
+            await provider.writeFile('doc.bin', grown);
+          } catch {
+            // Killed.
+          }
+        };
+        // async-iife: bootstrap -- the writer is killed: it never settles, as a dead process's write would not.
+        void writer();
+        await vi.waitFor(() => {
+          expect(kill.fired()).toBe(true);
+        });
+        vi.restoreAllMocks();
+
+        const target = await read(root, 'doc.bin');
+        if (equal(target, grown) || (existed ? equal(target, before) : target === undefined)) {
+          return;
+        }
+        /* Not whole: only an engine whose move is not whole after a kill, inside the move, with the sibling whole. */
+        expect(engine.killInMove).not.toBe('atomic');
+        expect(step).toBe('move');
+        expect(target === undefined || target.byteLength === 0).toBe(true);
+        const siblings = await staged(root);
+        const [stagedName] = [...siblings.keys()];
+        expect(equal(siblings.get(stagedName!), grown)).toBe(true);
+        await expect(
+          provider.completeReplaceFromSibling({
+            owner: realmOwnerId,
+            stagedName: stagedName!,
+            path: 'doc.bin',
+            size: grown.byteLength,
+            sha256: await sha256Bytes(grown),
+          }),
+        ).resolves.toBe('completed');
+        expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
+        expect(await stagedCount(root)).toBe(0);
+      },
+    );
+  });
+});
+
+describe('a replace whose staged write finds no space', () => {
+  const quota = (): Error => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  const quotaSteps = ['stage', 'open', 'write', 'flush'] as const;
+
+  it.each(quotaSteps)('writes an edit that shrinks the file in place (%s)', async (step) => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged(step, quota, { kill: false });
+
+    await provider.writeFile('doc.bin', shrunk);
+
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it.each(quotaSteps)('refuses an edit that grows the file, untouched (%s)', async (step) => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged(step, quota, { kill: false });
+
+    await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'ENOSPC' });
+
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('refuses a new file, leaving its path and the parents it made absent', async () => {
+    const { root, provider } = await mount();
+    injectAtStaged('write', quota, { kill: false });
+
+    await expect(provider.writeFile('made/doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
+
+    await expect(root.getDirectoryHandle('made')).rejects.toThrow();
+  });
+
+  it('refuses a tree write that would shrink the file, untouched', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged('write', quota, { kill: false });
+
+    await expect(
+      withWriteScope(provider, { paths: ['doc.bin'], origin: { treeWrite: 'pull', generation: 1 } }, async () =>
+        provider.writeFile('doc.bin', shrunk),
+      ),
+    ).rejects.toMatchObject({ code: 'ENOSPC' });
+
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+  });
+
+  it('treats a write that makes no progress as a full disk, as Firefox reports one', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (this.name === realmOwnerId) {
+        const acquire = handle.createSyncAccessHandle!;
+        handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+          const sync = await acquire();
+          Object.defineProperty(sync, 'write', { value: () => 0 });
+          return sync;
+        };
+      }
+      return handle;
+    });
+
+    await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'ENOSPC' });
+    await provider.writeFile('doc.bin', shrunk);
+
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+  });
+
+  it('treats a staged file that holds less than was written as a full disk', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', before);
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (this.name === realmOwnerId) {
+        const acquire = handle.createSyncAccessHandle!;
+        handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+          const sync = await acquire();
+          Object.defineProperty(sync, 'getSize', { value: () => 0 });
+          return sync;
+        };
+      }
+      return handle;
+    });
+
+    await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+  });
+
+  it('refuses a large batch write typed, with the file untouched', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'big.bin', before);
+    injectAtStaged('write', quota, { kill: false });
+
+    const [receipt] = await provider.applyBatch([{ op: 'write', path: 'big.bin', data: fill(opfsLargeWriteBytes, 4) }]);
+
+    expect(receipt).toMatchObject({ error: { code: 'ENOSPC' } });
+    expect(equal(await read(root, 'big.bin'), before)).toBe(true);
+  });
+});
+
+describe('a replace on an engine with both primitives', () => {
+  it('stages and moves an edit, leaving nothing staged and never opening a writable stream', async () => {
+    const calls: string[] = [];
+    const root = createMockRootHandle({ nativeMove: true, onAcquireWriteApi: (api) => calls.push(api) });
+    vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+    await write(root, 'doc.bin', before);
+    calls.length = 0;
+
+    await provider.writeFile('doc.bin', shrunk);
+
+    expect(calls).toEqual(['sync']);
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('refuses a directory at the path with EISDIR', async () => {
+    const { root, provider } = await mount();
+    await root.getDirectoryHandle('folder', { create: true });
+
+    await expect(provider.writeFile('folder', shrunk)).rejects.toMatchObject({ code: 'EISDIR' });
+  });
+});
+
+describe('completing a replace from its staged sibling', () => {
+  const leaveSibling = async (root: Root, bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', bytes);
+    return 'sibling';
+  };
+
+  const check = async (provider: OPFSProvider, bytes: Uint8Array<ArrayBuffer>, size = bytes.byteLength) =>
+    provider.completeReplaceFromSibling({
+      owner: 'dead-realm',
+      stagedName: 'sibling',
+      path: 'doc.bin',
+      size,
+      sha256: await sha256Bytes(bytes),
+    });
+
+  it('keeps a short sibling and leaves the target as it is', async () => {
+    const { root, provider } = await mount();
+    await write(root, 'doc.bin', new Uint8Array(0));
+    await leaveSibling(root, fill(100, 2));
+
+    await expect(check(provider, grown)).resolves.toBe('mismatch');
+
+    expect(await read(root, 'doc.bin')).toEqual(new Uint8Array(0));
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), fill(100, 2))).toBe(true);
+  });
+
+  it('keeps a sibling whose digest differs from the mark’s', async () => {
+    const { root, provider } = await mount();
+    await leaveSibling(root, fill(grown.byteLength, 9));
+
+    await expect(check(provider, grown)).resolves.toBe('mismatch');
+
+    expect(await read(root, 'doc.bin')).toBeUndefined();
+  });
+
+  it('answers absent when no sibling is left', async () => {
+    const { provider } = await mount();
+
+    await expect(check(provider, grown)).resolves.toBe('absent');
+  });
+});

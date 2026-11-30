@@ -251,6 +251,10 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     this._assertReady();
     this._assertRootedPath(path);
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+    if (await this._stageReplace(path, bytes)) {
+      this._forgetFileHandlesUnder(path, 'file');
+      return;
+    }
     const created = await this._createFileHandle(path);
     try {
       await this._writeBytes(created.fileHandle, bytes);
@@ -1195,6 +1199,42 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
   }
 
   /**
+   * Replace a whole file by staging its bytes and moving them over it (I1). A
+   * user-picked root has no native move, so it writes in place.
+   *
+   * @param _path - The file's path.
+   * @param _bytes - Its full new contents.
+   * @returns Whether the file now holds the bytes; `false` to write in place.
+   */
+  protected async _stageReplace(_path: string, _bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+    return false;
+  }
+
+  /**
+   * Forget the kept file handle at `path`, and for a path that may be a
+   * directory every one under it; the root forgets them all.
+   *
+   * @param path - The file or directory whose handles go, relative to the root.
+   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
+   */
+  protected _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
+    if (kind === 'file') {
+      this._fileHandleCache.delete(path);
+      return;
+    }
+    if (path === '') {
+      this._fileHandleCache.clear();
+      return;
+    }
+    const prefix = `${path}/`;
+    for (const key of this._fileHandleCache.keys()) {
+      if (key === path || key.startsWith(prefix)) {
+        this._fileHandleCache.delete(key);
+      }
+    }
+  }
+
+  /**
    * Publish a create's bytes without its file ever being empty at its path:
    * staged elsewhere and moved into place. A provider that cannot answers
    * `false` and the create is refused.
@@ -1940,30 +1980,6 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     for (const entry of entries) {
       if (entry.op === 'write' || entry.op === 'append') {
         this._fileHandleCache.delete(entry.path);
-      }
-    }
-  }
-
-  /**
-   * Forget the kept file handle at `path`, and for a path that may be a
-   * directory every one under it; the root forgets them all.
-   *
-   * @param path - The file or directory whose handles go, relative to the root.
-   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
-   */
-  private _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
-    if (kind === 'file') {
-      this._fileHandleCache.delete(path);
-      return;
-    }
-    if (path === '') {
-      this._fileHandleCache.clear();
-      return;
-    }
-    const prefix = `${path}/`;
-    for (const key of this._fileHandleCache.keys()) {
-      if (key === path || key.startsWith(prefix)) {
-        this._fileHandleCache.delete(key);
       }
     }
   }

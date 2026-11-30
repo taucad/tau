@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-30T23:54:39.559Z",
+  "updatedAt": "2026-11-30T23:56:41.210Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -12091,6 +12091,19 @@
       "counted": 1669,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46539184791,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3182",
+      "sha": "a5f179e4b1912fa907835a7546d9e7e7dd3b2d51",
+      "at": "2026-11-30T23:56:22Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 17,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -13461,35 +13474,35 @@
       }
     },
     "react-e2e:test:e2e": {
-      "executions": 866,
-      "tests": 1417,
+      "executions": 874,
+      "tests": 1430,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-30T23:22:29Z",
+      "lastSeen": "2026-11-30T23:56:22Z",
       "targets": {
-        "test:e2e linux-x64 project=electron-example browser=chromium": 104,
-        "test:e2e linux-x64 project=electron browser=chromium": 104,
-        "test:e2e linux-x64 project=nextjs-example browser=chromium": 88,
-        "test:e2e linux-x64 project=nextjs-isolated browser=chromium": 100,
-        "test:e2e linux-x64 project=nextjs-non-isolated browser=chromium": 93,
-        "test:e2e linux-x64 project=react-router-example browser=chromium": 101,
-        "test:e2e linux-x64 project=react-router-isolated browser=chromium": 103,
-        "test:e2e linux-x64 project=react-router-non-isolated browser=chromium": 103
+        "test:e2e linux-x64 project=electron-example browser=chromium": 105,
+        "test:e2e linux-x64 project=electron browser=chromium": 105,
+        "test:e2e linux-x64 project=nextjs-example browser=chromium": 89,
+        "test:e2e linux-x64 project=nextjs-isolated browser=chromium": 101,
+        "test:e2e linux-x64 project=nextjs-non-isolated browser=chromium": 94,
+        "test:e2e linux-x64 project=react-router-example browser=chromium": 102,
+        "test:e2e linux-x64 project=react-router-isolated browser=chromium": 104,
+        "test:e2e linux-x64 project=react-router-non-isolated browser=chromium": 104
       }
     },
     "react-e2e:test:e2e:development": {
-      "executions": 443,
-      "tests": 443,
+      "executions": 447,
+      "tests": 447,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-30T23:22:29Z",
+      "lastSeen": "2026-11-30T23:56:22Z",
       "targets": {
-        "test:e2e:development linux-x64 project=react-router-development browser=chromium": 103,
-        "test:e2e:development linux-x64 project=react-router-example-development browser=chromium": 103,
-        "test:e2e:development linux-x64 project=nextjs-development browser=chromium": 101,
-        "test:e2e:development linux-x64 project=nextjs-example-development browser=chromium": 100
+        "test:e2e:development linux-x64 project=react-router-development browser=chromium": 104,
+        "test:e2e:development linux-x64 project=react-router-example-development browser=chromium": 104,
+        "test:e2e:development linux-x64 project=nextjs-development browser=chromium": 102,
+        "test:e2e:development linux-x64 project=nextjs-example-development browser=chromium": 101
       }
     },
     "react:test": {
@@ -19943,39 +19956,39 @@
       "targetKey": "test:e2e:development",
       "file": "specs/framework-development.spec.ts",
       "firstSeen": "2026-11-30T09:27:46Z",
-      "lastSeen": "2026-11-30T23:22:29Z",
+      "lastSeen": "2026-11-30T23:56:22Z",
       "lastFailure": "2026-11-30T22:22:40Z",
-      "executions": 88,
+      "executions": 92,
       "failures": 0,
       "retriedPasses": 5,
-      "passStreak": 15,
+      "passStreak": 19,
       "variants": {
         "linux-x64 project=react-router-development browser=chromium": {
-          "executions": 22,
+          "executions": 23,
           "failures": 0,
           "events": 5,
-          "lastSeen": "2026-11-30T23:22:29Z",
+          "lastSeen": "2026-11-30T23:56:22Z",
           "stableBefore": 81
         },
         "linux-x64 project=react-router-example-development browser=chromium": {
-          "executions": 22,
+          "executions": 23,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T23:22:29Z",
+          "lastSeen": "2026-11-30T23:56:22Z",
           "stableBefore": 81
         },
         "linux-x64 project=nextjs-development browser=chromium": {
-          "executions": 22,
+          "executions": 23,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T23:22:29Z",
+          "lastSeen": "2026-11-30T23:56:22Z",
           "stableBefore": 79
         },
         "linux-x64 project=nextjs-example-development browser=chromium": {
-          "executions": 22,
+          "executions": 23,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T23:22:29Z",
+          "lastSeen": "2026-11-30T23:56:22Z",
           "stableBefore": 78
         }
       },
@@ -20048,14 +20061,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 project=react-router-development browser=chromium 9642132555171027145",
-        "linux-x64 project=react-router-example-development browser=chromium 9642132555171027145",
-        "linux-x64 project=nextjs-development browser=chromium 9642132555171027145",
-        "linux-x64 project=nextjs-example-development browser=chromium 9642132555171027145",
         "linux-x64 project=react-router-development browser=chromium 4222433033000821806",
         "linux-x64 project=react-router-example-development browser=chromium 4222433033000821806",
         "linux-x64 project=nextjs-development browser=chromium 4222433033000821806",
-        "linux-x64 project=nextjs-example-development browser=chromium 4222433033000821806"
+        "linux-x64 project=nextjs-example-development browser=chromium 4222433033000821806",
+        "linux-x64 project=react-router-development browser=chromium 2214718958379121734",
+        "linux-x64 project=react-router-example-development browser=chromium 2214718958379121734",
+        "linux-x64 project=nextjs-development browser=chromium 2214718958379121734",
+        "linux-x64 project=nextjs-example-development browser=chromium 2214718958379121734"
       ],
       "failureShas": [],
       "aliases": [],
@@ -114785,7 +114798,8 @@
     46537564903,
     46538421755,
     46539178212,
-    46539182554
+    46539182554,
+    46539184791
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #2788 2026-11-25": {

@@ -94,6 +94,7 @@ import { batchWriteScope, withWriteScope, withWriteScopes } from '#write-seam.js
 import type { WriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
+import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
 const maximumCheckedWritePreconditions = 32;
 const maximumCheckedWriteBytes = 8 * 1024 * 1024;
@@ -1865,7 +1866,7 @@ export class MutationPipeline {
     } catch (error) {
       refreshFailure = error;
     }
-    let halted = refreshFailure !== undefined;
+    const halted = refreshFailure !== undefined;
     /* The tree write's precondition, under the lock set and before anything is marked or written: each path it
      * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). */
     if (!halted) {
@@ -1888,6 +1889,41 @@ export class MutationPipeline {
       }
     }
     /* One scope per provider for the whole lock set, every phase inside it (the write seam, E1a). */
+    try {
+      await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
+    } catch (error) {
+      if (!(error instanceof TreeWriteRefusedError)) {
+        throw error;
+      }
+      /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
+      return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
+    }
+    this._recordChangeset(prepared, receipts, batches, context);
+    return changesetReceipt(receipts);
+  }
+
+  /**
+   * Every phase of one changeset, inside one write scope per provider.
+   *
+   * @param prepared - Admitted entries.
+   * @param state - The tree write's origin, the abort signal, a refresh failure, and whether the changeset halted.
+   * @param receipts - Filled with each entry's receipt.
+   * @param batches - Filled with each entry's provider receipt.
+   */
+  // oxlint-disable-next-line max-params -- the phase runner fills the caller's two receipt arrays in place.
+  private async _runPhasesScoped(
+    prepared: readonly PreparedEntry[],
+    state: Readonly<{
+      origin: WriteOrigin | undefined;
+      signal: AbortSignal | undefined;
+      refreshFailure: unknown;
+      halted: boolean;
+    }>,
+    receipts: ChangesetEntryReceipt[],
+    batches: Array<BatchReceipt | undefined>,
+  ): Promise<void> {
+    const { origin, signal, refreshFailure } = state;
+    let { halted } = state;
     await withWriteScopes(changesetWriteScopes(prepared, origin), async () => {
       for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
         const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
@@ -1903,8 +1939,6 @@ export class MutationPipeline {
         halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
       }
     });
-    this._recordChangeset(prepared, receipts, batches, context);
-    return changesetReceipt(receipts);
   }
 
   /**

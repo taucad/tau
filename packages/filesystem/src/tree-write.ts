@@ -21,6 +21,7 @@ import type { ChangesetEntry } from '#changeset.js';
 import type { FileMode, FileSystemProvider } from '#types.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
 import { isNotFoundError } from '#workspace-errors.js';
+import { mapConcurrent, statConcurrency } from '#concurrency.js';
 
 /** The changeset key a tree write's origin rides under. @internal */
 export const treeWriteOriginKey: unique symbol = Symbol.for('tau.fs.treeWrite.origin');
@@ -66,27 +67,27 @@ export type ExpectedFileCheck = Readonly<{
 
 /**
  * Measure each expected file, under the caller's tokens, and name the first that is not what its tree write captured.
- * No trusted row answers yet (E1b), so every path is read. A path that holds no file is not the expected one.
+ * No trusted row answers yet (E1b), so every path is read, {@link statConcurrency} at a time. A path that holds no
+ * file (absent, a directory, or under a file) is not the expected one. A provider that keeps no mode has none to
+ * compare: its capture reads a mode the checkout cannot hold as the tree's, so only the bytes are compared there.
  *
  * @internal
  * @param checks - Each path and what it must hold.
  * @returns The position of the first changed path, or `-1` when every path is as expected.
  */
 export const firstChangedFile = async (checks: readonly ExpectedFileCheck[]): Promise<number> => {
-  const unchanged = await Promise.all(
-    checks.map(async ({ provider, path, expected }) => {
-      try {
-        const content = await provider.readFile(path);
-        const mode = (await provider.getFileMode?.(path)) ?? '100644';
-        return mode === expected.mode && sameBytes(content, expected.content);
-      } catch (error) {
-        if (isNotFoundError(error) || (error as { code?: unknown }).code === 'EISDIR') {
-          return false;
-        }
-        throw error;
+  const unchanged = await mapConcurrent(checks, statConcurrency, async ({ provider, path, expected }) => {
+    try {
+      const content = await provider.readFile(path);
+      const mode = provider.getFileMode === undefined ? expected.mode : await provider.getFileMode(path);
+      return mode === expected.mode && sameBytes(content, expected.content);
+    } catch (error) {
+      if (isNotFoundError(error) || (error as { code?: unknown }).code === 'EISDIR') {
+        return false;
       }
-    }),
-  );
+      throw error;
+    }
+  });
   return unchanged.indexOf(false);
 };
 

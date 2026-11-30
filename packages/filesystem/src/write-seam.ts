@@ -282,6 +282,21 @@ const countLateMark = async (marking: Promise<unknown>): Promise<void> => {
   }
 };
 
+/** A mark that landed after its tree write was refused: removed with no row, or, if that fails, left as debt. */
+const removeLateMark = async (marking: Promise<TrustMark[]>, table: TrustTable): Promise<void> => {
+  let marks: TrustMark[];
+  try {
+    marks = await marking;
+  } catch {
+    return;
+  }
+  try {
+    await table.record({ own: marks, rows: [], prefixes: [] });
+  } catch {
+    workerTimings.count('trust.debt');
+  }
+};
+
 /** Whether another scope open on the provider removes `root` as a whole, so a scope nested in it never makes its id. */
 const insideRemoval = (slot: ScopeSlot, root: string): boolean =>
   [...(slot[openScopes] ?? [])].some(
@@ -383,7 +398,8 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
     open.marked = { marks, covered: new Set(roots), named: withIds };
   } catch (error) {
     if (error instanceof TrustDeadlineError && marking !== undefined) {
-      void countLateMark(marking);
+      /* A refused tree write writes nothing, so a mark that lands late names nothing to measure: it is removed. */
+      void (treeWrite === undefined ? countLateMark(marking) : removeLateMark(marking, table));
     }
     if (treeWrite !== undefined) {
       throw error instanceof TreeWriteRefusedError ? error : new TreeWriteRefusedError(treeWrite.treeWrite);

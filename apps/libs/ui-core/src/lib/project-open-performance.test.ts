@@ -375,7 +375,8 @@ describe('open marks (STO-25 E0)', () => {
   it('should report the first view and the model rendered once each, from the open start, and write first.view', async () => {
     vi.stubGlobal('location', { origin: 'https://taucad.dev' });
     vi.stubGlobal('document', {});
-    const openStart = performance.now();
+    /* A whole millisecond, so the measures' starts and ends subtract exactly. */
+    const openStart = Math.floor(performance.now());
     const firstViews: number[] = [];
     const models: number[] = [];
     const reached = Promise.withResolvers<void>();

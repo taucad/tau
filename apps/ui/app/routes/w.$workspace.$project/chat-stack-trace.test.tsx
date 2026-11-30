@@ -26,7 +26,9 @@ const {
   mockNativeKernels: { current: undefined as DesktopNativeKernelBridge | undefined },
 }));
 
-const editorSnapshot = { context: { focusedChatId: 'chat-test' } };
+const editorSnapshot = { context: { focusedChatId: 'chat-test' as string | undefined } };
+/* Whether the session gate's provider has the focused chat's session in scope (STO-25 E2b). */
+const session = { inScope: true };
 const editorRef = {
   send: mockEditorSend,
   getSnapshot: () => editorSnapshot,
@@ -82,6 +84,8 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
 vi.mock('#hooks/use-chats.js', () => ({
   useChats: () => ({ createChat: mockCreateChat }),
 }));
+
+vi.mock('#hooks/active-chat-provider.js', () => ({ useChatSessionInScope: () => session.inScope }));
 
 vi.mock('#chat-clients/use-cad-chat-client.js', () => ({
   useCadChatClient: () => ({
@@ -213,6 +217,8 @@ const issue: KernelIssue = {
 };
 
 beforeEach(() => {
+  session.inScope = true;
+  editorSnapshot.context.focusedChatId = 'chat-test';
   mockProjectRef = {};
   mockCadParentRef = mockProjectRef;
   mockCadId = 'cad-project_test-main.scad';
@@ -438,6 +444,36 @@ describe('ViewerIssues — disclosure', () => {
       mockNativeKernels.current = undefined;
       mockLatestGeometryOutcome = undefined;
     }
+  });
+});
+
+/* For one pass after the chat id arrives, the panes render with it set and no session in scope; Fix in chat reads the
+ * session, so it waits for it, and the issues keep their mount when it arrives (STO-25 E2b). */
+describe('ViewerIssues — the chat id before its session', () => {
+  beforeEach(() => {
+    mockKernelIssues = new Map([['main.scad', [issue]]]);
+  });
+
+  it('should offer no Fix in chat while the chat id is known and no session is in scope', () => {
+    session.inScope = false;
+    renderOpen();
+
+    expect(screen.getByText('Boom')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fix in/ })).not.toBeInTheDocument();
+  });
+
+  it('should keep the issues mounted when the focused chat and its session arrive', () => {
+    session.inScope = false;
+    editorSnapshot.context.focusedChatId = undefined;
+    const view = renderOpen();
+    const message = screen.getByText('Boom');
+
+    session.inScope = true;
+    editorSnapshot.context.focusedChatId = 'chat-test';
+    view.rerender(<ViewerIssuesHost />);
+
+    expect(screen.getByText('Boom')).toBe(message);
+    expect(screen.getAllByRole('button', { name: /Fix in/ }).length).toBeGreaterThan(0);
   });
 });
 

@@ -67,7 +67,8 @@ export function ShownCommentsProvider({
 /**
  * The sent comments on show, and the verbs that change them.
  *
- * @returns `undefined` outside a chat, where no viewer shows sent comments.
+ * @returns The sent comments under the session gate, from before its chat is known (nothing is shown until a chat's
+ * transcript shows some, STO-25 E2b); `undefined` outside the session gate.
  */
 export function useShownComments(): ShownCommentsValue | undefined {
   return useContext(ShownCommentsContext);

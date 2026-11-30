@@ -50,7 +50,8 @@ const buildState = ({
   matches: (target: StateValue) => matchesValue(value, target),
 });
 
-const { mockEditorRefSend, mockState, syncNow, chatSync, availability } = vi.hoisted(() => ({
+const { mockEditorRefSend, mockState, syncNow, chatSync, availability, session } = vi.hoisted(() => ({
+  session: { isAcquired: true },
   mockEditorRefSend: vi.fn(),
   syncNow: vi.fn(),
   chatSync: { state: 'loading' },
@@ -90,7 +91,8 @@ vi.mock('#chat-clients/chat-turn-host.js', () => ({
   ChatTurnHost: () => <div data-testid='chat-turn-host' />,
 }));
 
-/* The provider double puts a session in scope whenever it is given a chat, as the real one does once acquired. */
+/* The provider double puts a session in scope when it is given a chat whose session is acquired: for one pass after
+ * the chat id arrives, the real provider has the chat id and no session (`session.isAcquired` false models it). */
 vi.mock('#hooks/active-chat-provider.js', async () => {
   const { createContext, useContext, useMemo } = await import('react');
   const SessionContext = createContext<{ session: { activeChatId: string } } | undefined>(undefined);
@@ -105,17 +107,25 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
     readonly sessionHosts?: React.ReactNode;
     readonly placeholder?: React.ReactNode;
   }): React.JSX.Element {
-    const scope = useMemo(() => (chatId === undefined ? undefined : { session: { activeChatId: chatId } }), [chatId]);
+    const isInScope = chatId !== undefined && session.isAcquired;
+    const scope = useMemo(
+      () => (chatId !== undefined && isInScope ? { session: { activeChatId: chatId } } : undefined),
+      [chatId, isInScope],
+    );
     return (
       <SessionContext.Provider value={scope}>
         <div data-testid='active-chat-provider' data-chat-id={chatId}>
-          {chatId === undefined ? null : sessionHosts}
+          {scope === undefined ? null : sessionHosts}
           {placeholder ?? children}
         </div>
       </SessionContext.Provider>
     );
   }
-  return { ActiveChatProvider, useOptionalChatComposer: () => useContext(SessionContext) };
+  return {
+    ActiveChatProvider,
+    useOptionalChatComposer: () => useContext(SessionContext),
+    useChatSessionInScope: () => useContext(SessionContext) !== undefined,
+  };
 });
 
 /* A15b: the chat pane's skeleton became the chat lane's bare frame, which the workspace frame draws while the
@@ -123,6 +133,7 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
 /* Every case starts from the same doubles: a case that leaves the chats waiting or failed must not decide what a later
  * one sees, whatever order the cases run in. */
 beforeEach(() => {
+  session.isAcquired = true;
   chatSync.state = 'loading';
   availability.whole = 'ready';
   availability.chats = 'ready';
@@ -401,6 +412,41 @@ describe('ChatHistoryGate', () => {
 describe('ChatInterfaceSessionGate', () => {
   /* The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b): the chat id
    * arriving after the panes mounted changes no element above them, so the viewer and every pane mount once. */
+  it('should render the panes with the chat id and no session for its acquisition pass, then keep them mounted', () => {
+    let mounts = 0;
+    function Pane(): React.JSX.Element {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div data-testid='model-pane' />;
+    }
+    const content = (): React.JSX.Element => (
+      <ChatInterfaceSessionGate fallback={<div data-testid='session-gate-fallback' />}>
+        <Pane />
+        <ChatHistoryGate>
+          <div data-testid='chat-pane-child'>Chat history</div>
+        </ChatHistoryGate>
+      </ChatInterfaceSessionGate>
+    );
+    chatSync.state = 'ready';
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } } });
+    const { rerender } = render(content());
+
+    session.isAcquired = false;
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'discovered-chat' });
+    rerender(content());
+    expect(screen.getByTestId('model-pane')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-turn-host')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-lane-frame')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-pane-child')).not.toBeInTheDocument();
+
+    session.isAcquired = true;
+    rerender(content());
+    expect(screen.getByTestId('chat-turn-host')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-pane-child')).toBeInTheDocument();
+    expect(mounts).toBe(1);
+  });
+
   it('should keep its children mounted when the focused chat arrives after the panes mounted', () => {
     let mounts = 0;
     function Pane(): React.JSX.Element {

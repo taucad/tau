@@ -6,7 +6,7 @@ import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { useProject } from '#hooks/use-project.js';
-import { ActiveChatProvider, useOptionalChatComposer } from '#hooks/active-chat-provider.js';
+import { ActiveChatProvider, useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { ChatSignInReturn } from '#routes/w.$workspace.$project/chat-sign-in-return.js';
 import { ENV } from '#environment.config.js';
@@ -78,7 +78,10 @@ const sessionHosts = (
  *
  * The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b, design Finding 6):
  * every state below renders the same elements above the panes, so the focused chat arriving after the panes mounted
- * (a chat project's records land last) remounts none of them, the viewer included.
+ * (a chat project's records land last) remounts none of the panes, the viewer included. Inside a pane, a part that
+ * reads the chat's session gates on `useChatSessionInScope()`, since for one pass the chat id is set and no session is
+ * in scope. One sub-pane still remounts when the session arrives: the Print panel (`AvailablePrintPanel`), whose
+ * approval bridge is render data from the chat's session hooks, which take no absent chat.
  *
  * - Before the editor is `ready` with no chat: the `fallback`, in the panes' place.
  * - `ready` with no chat yet (optional chat discovery deferred): the panes, with no session in scope; the
@@ -130,7 +133,9 @@ export function ChatInterfaceSessionGate({
 }
 
 /**
- * Visual gate for the chat pane. Decides between the lane's frame (while
+ * Visual gate for the chat pane. It gates the whole lane, transcript and composer together; STO-25 E2d splits it into
+ * the input lane (typing from the route fact, Send to the outbox) and the transcript lane (design revision 8).
+ * Decides between the lane's frame (while
  * the project opens, with the transcript's shape, or while the editor
  * machine is re-ensuring the focused chat), the typed error panel (when
  * ensure rejected), or the pane's real content.
@@ -160,7 +165,7 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
     state.matches({ ready: { operation: 'focusedChatUnresolved' } }),
   );
   /* The pane's content reads the chat's session, which the session gate's provider puts in scope once acquired. */
-  const hasSession = useOptionalChatComposer()?.session !== undefined;
+  const hasSession = useChatSessionInScope();
 
   if (availability !== 'ready') {
     /* The lane keeps its frame through the open and its feed draws the transcript's shape; the viewer says the open

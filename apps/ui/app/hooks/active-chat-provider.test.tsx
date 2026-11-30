@@ -198,6 +198,7 @@ const {
   useActiveChatSession,
   useChatAutoResume,
   useChatComposer,
+  useChatSessionInScope,
   useOptionalChatComposer,
 } = await import('#hooks/active-chat-provider.js');
 const { useChatSessionStore } = await import('#hooks/chat-session-store-provider.js');
@@ -940,6 +941,33 @@ describe('ActiveChatProvider', () => {
     rerender(tree('chat_first', false));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((chatId) => chatId === 'chat_first')).toBe(true);
+  });
+
+  /* For one pass after the chat id arrives the children render with it and no session in scope: a session consumer
+   * gated on the chat id throws there, so it gates on the session in scope (STO-25 E2b). */
+  it('should let a session consumer under a chat id wait for the session in scope, through the acquisition pass', () => {
+    const passes: Array<{ chatId: string | undefined; isInScope: boolean }> = [];
+    function Consumer(): ReactNode {
+      return useChatComposer().session?.activeChatId;
+    }
+    function Pane({ chatId }: { readonly chatId: string | undefined }): ReactNode {
+      const isInScope = useChatSessionInScope();
+      passes.push({ chatId, isInScope });
+      return chatId !== undefined && isInScope ? <Consumer /> : null;
+    }
+    const tree = (chatId: string | undefined): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home'>
+          <Pane chatId={chatId} />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { container, rerender } = render(tree(undefined));
+    rerender(tree('chat'));
+
+    expect(passes).toContainEqual({ chatId: 'chat', isInScope: false });
+    expect(container).toHaveTextContent('chat');
   });
 
   it('should expose a draftActorRef + session triple via useChatComposer', () => {

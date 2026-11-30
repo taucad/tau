@@ -572,6 +572,18 @@ function ActiveChatSessionProvider({
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether a chat's session is in scope here: the focused chat is known and its session is acquired. A consumer of the
+ * session hooks (`useChatComposer`, `useActiveChatSession`, `useCadChatClient`, `useChatSelector`) gates on this, not
+ * on the editor's `focusedChatId`: for one pass after the chat id arrives, the provider's children render with it set
+ * and no session in scope (STO-25 E2b).
+ *
+ * @returns `true` under an `<ActiveChatProvider>` whose session is acquired.
+ */
+export function useChatSessionInScope(): boolean {
+  return useContext(ActiveChatSessionContext) !== undefined;
+}
+
+/**
  * Read the unified composer contract. Works under either provider —
  * `model`/`kernel`/`status`/`stop`/`contextUsage`/`session` are populated by
  * the provider itself, so consumers never branch on provider identity.

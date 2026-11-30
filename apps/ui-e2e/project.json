@@ -56,7 +56,10 @@
         "test:e2e:journey-viewer-5",
         "test:e2e:journey-viewer-6",
         "test:e2e:browser-host-chat",
-        "test:e2e:browser-host-isolated-workspace"
+        "test:e2e:browser-host-isolated-workspace",
+        "test:e2e:browser-agent-host-1",
+        "test:e2e:browser-agent-host-2",
+        "test:e2e:browser-agent-host-3"
       ],
       "metadata": {
         "description": "The shadow rows (CI decomposition operator ruling Q1, option C; CI flake quarantine blueprint FQ-13): suites of this project on probation for test:e2e:queue. ci.yml's e2e-shadow lane runs each one as its own row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, outside the required gate and outside Fail fast, so a row never blocks a landing; its outcome rows reach the flake ledger like every lane's. A row joins test:e2e:queue once the ledger counts 100 consecutive runs with no failure of its own (shadow-row-promotion.yml proposes it), and a suite is in this list or in test:e2e:queue, never both. Running this target runs them all."
@@ -711,7 +714,7 @@
     "test:e2e:browser-host-chat": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. chat-isolated-workspace, red on 11-25 (#2283, #2969), has its own row, test:e2e:browser-host-isolated-workspace. Held out: browser-agent-host (#2890, and #2297), red on 11-25 and 9.7 to 14 min alone, over the row budget, so it needs a split by its owner before it can be a row.",
+        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. chat-isolated-workspace, red on 11-25 (#2283, #2969), has its own row, test:e2e:browser-host-isolated-workspace. browser-agent-host, 9.7 to 14 min alone, runs as three rows split by its top-level describe blocks, test:e2e:browser-agent-host-1 to -3 (re-admitted after #2890 and #2297).",
         "browsers": ["chromium"]
       },
       "options": {
@@ -742,6 +745,75 @@
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
           "vitest run --config vitest.config.ts --project chromium src/chat-isolated-workspace.spec.ts"
+        ],
+        "parallel": false,
+        "env": {
+          "TAU_E2E_UI_SNAPSHOT": "true",
+          "TAU_E2E_HOST_TIER": "true",
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:browser-agent-host-1": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "browser-agent-host.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2890, whose two live-reasoning rows read a thought that since #2816 rests closed while it streams, and after #2297 closed), since on Chromium the whole file holds 9.7 to 14 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name (Vitest 5 matches it against \"<describe> > <test>\"; .? takes the quotes describe.each may put around a backend), and every test opens its own browser context and project, so a row needs no other block. Each row runs on the Chromium instance as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first), and test:e2e:browser-host still runs the whole file on all three engines. This row: live reasoning and activity (99 s) and the webaccess backend (145 s), about 4 min of specs in e2e-nightly 45629468788 (713 s for the file); the slowest green night, 45507182642 (838 s), scales it to about 4.8 min.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts -t '^(?:live reasoning and activity|.?webaccess.? browser agent host) > '"
+        ],
+        "parallel": false,
+        "env": {
+          "TAU_E2E_UI_SNAPSHOT": "true",
+          "TAU_E2E_HOST_TIER": "true",
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:browser-agent-host-2": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "browser-agent-host.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2890, whose two live-reasoning rows read a thought that since #2816 rests closed while it streams, and after #2297 closed), since on Chromium the whole file holds 9.7 to 14 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name (Vitest 5 matches it against \"<describe> > <test>\"; .? takes the quotes describe.each may put around a backend), and every test opens its own browser context and project, so a row needs no other block. Each row runs on the Chromium instance as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first), and test:e2e:browser-host still runs the whole file on all three engines. This row: the opfs backend (142 s) and durable log reattach after a reload (95 s), about 4 min of specs in e2e-nightly 45629468788 (713 s for the file); the slowest green night, 45507182642 (838 s), scales it to about 4.7 min.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts -t '^(?:.?opfs.? browser agent host|durable log reattach after a reload) > '"
+        ],
+        "parallel": false,
+        "env": {
+          "TAU_E2E_UI_SNAPSHOT": "true",
+          "TAU_E2E_HOST_TIER": "true",
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:browser-agent-host-3": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "browser-agent-host.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2890, whose two live-reasoning rows read a thought that since #2816 rests closed while it streams, and after #2297 closed), since on Chromium the whole file holds 9.7 to 14 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name (Vitest 5 matches it against \"<describe> > <test>\"; .? takes the quotes describe.each may put around a backend), and every test opens its own browser context and project, so a row needs no other block. Each row runs on the Chromium instance as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first), and test:e2e:browser-host still runs the whole file on all three engines. This row: the indexeddb backend (131 s), storage ladder (27 s), seeded first turn (42 s) and branch revision mode (33 s), about 3.9 min of specs in e2e-nightly 45629468788 (713 s for the file); the slowest green night, 45507182642 (838 s), scales it to about 4.5 min.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts -t '^(?:.?indexeddb.? browser agent host|storage ladder|seeded first turn|branch revision mode) > '"
         ],
         "parallel": false,
         "env": {

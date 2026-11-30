@@ -303,6 +303,9 @@ describe('the shadow-row registry', () => {
       'test:e2e:service-worker',
       'test:e2e:browser-host-chat',
       'test:e2e:browser-host-isolated-workspace',
+      'test:e2e:browser-agent-host-1',
+      'test:e2e:browser-agent-host-2',
+      'test:e2e:browser-agent-host-3',
     ]) {
       expect(placed(ui, target), `ui-e2e:${target}`).toBe(1);
     }

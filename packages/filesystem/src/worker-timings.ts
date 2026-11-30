@@ -161,6 +161,19 @@ export const workerTimingCounters = [
   'io.background.stalled',
   'trust.unmarked',
   'trust.debt',
+  /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
+  'fs.replace.downgraded',
+  /* The same, by what refused: no primitive at all, or the refusal's DOMException name. */
+  'fs.replace.downgraded.unsupported',
+  'fs.replace.downgraded.NoModificationAllowedError',
+  'fs.replace.downgraded.InvalidStateError',
+  'fs.replace.downgraded.TypeMismatchError',
+  'fs.replace.downgraded.NotFoundError',
+  'fs.replace.downgraded.SecurityError',
+  'fs.replace.downgraded.other',
+  /* Dead owner staging directories the sweep kept because they hold staged files, and those files' bytes. */
+  'fs.staging.kept',
+  'fs.staging.keptBytes',
 ] as const;
 
 /** One counter's name. @public */

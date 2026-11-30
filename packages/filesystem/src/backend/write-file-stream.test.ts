@@ -309,6 +309,7 @@ describe('writeFileStream', () => {
       const provider = await mount();
       const { root, moved } = mounted.at(-1)!;
       await provider.writeFile('model.stl', 'old bytes');
+      moved.length = 0;
       await expect(provider.writeFileStream('model.stl', streamOf(['new'], 1))).rejects.toThrow('the source failed');
 
       expect(moved).toEqual([]);

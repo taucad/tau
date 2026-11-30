@@ -220,6 +220,17 @@ export type SessionsMachineEmitted =
 /** The app's sessions registry actor. @public */
 export type SessionsActorRef = ActorRefFrom<typeof sessionsMachine>;
 
+/** Whether a report repeats the entry: equality over every field (U2). */
+const sameProjectStatus = (entry: SessionsProjectStatus | undefined, reported: SessionsProjectStatus): boolean =>
+  entry !== undefined &&
+  entry.state === reported.state &&
+  entry.runs === reported.runs &&
+  entry.dirty === reported.dirty &&
+  entry.pushed === reported.pushed &&
+  entry.pending === reported.pending &&
+  entry.chatReady === reported.chatReady &&
+  entry.availability === reported.availability;
+
 const statusOf = (context: SessionsMachineContext, projectId: string): SessionsProjectStatus | undefined =>
   context.status[projectId];
 
@@ -391,21 +402,22 @@ export const sessionsMachine = setup({
           suggestions: Object.keys(context.refs),
         });
       }
+      const reported: SessionsProjectStatus = {
+        state: event.state,
+        runs: event.runs,
+        dirty: event.dirty,
+        pushed: event.pushed,
+        pending: event.pending ?? 0,
+        chatReady: event.chatReady ?? true,
+        availability: event.availability ?? 'settled',
+      };
       return {
         context: {
           pendingOpen: reopenRetained ? undefined : context.pendingOpen,
-          status: {
-            ...context.status,
-            [event.projectId]: {
-              state: event.state,
-              runs: event.runs,
-              dirty: event.dirty,
-              pushed: event.pushed,
-              pending: event.pending ?? 0,
-              chatReady: event.chatReady ?? true,
-              availability: event.availability ?? 'settled',
-            },
-          },
+          /* A report of the facts the entry already has keeps the entry and the map (U2): readers select by identity. */
+          status: sameProjectStatus(context.status[event.projectId], reported)
+            ? context.status
+            : { ...context.status, [event.projectId]: reported },
           /* R6: a refusal is about the facts at the time, not about the project.
            * The run settled, the tree was saved, the push landed — the reason is
            * gone, so the row stops saying it and the next `idleExpired` decides

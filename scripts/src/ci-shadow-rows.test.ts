@@ -276,6 +276,7 @@ describe('the shadow-row registry', () => {
       'desktop-e2e:test:e2e:print',
       'desktop-e2e:test:e2e:project',
       'desktop-e2e:test:e2e:sync-refusals',
+      'desktop-e2e:test:e2e:two-client-browser',
       'desktop-e2e:test:e2e:two-client-continue',
       'desktop-e2e:test:e2e:two-client-live',
     ]);

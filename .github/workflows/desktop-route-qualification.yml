@@ -213,6 +213,76 @@ jobs:
           } catch {
             @{ unavailable = $_.Exception.Message } | ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-status.json"
           }
+      # Diagnostic only (Windows staging investigation, branch run): the descriptors of Tau's userData, its native store
+      # and the store's preparation staging, as names and SDDL only (no file contents), each marked where an ACE names
+      # the sandbox group or account, plus the times of the app log's shell-probe and native-preparation events (event
+      # names and times only), so a TauSandboxUsers deny that outlives the probe shows against the dump's own time.
+      - name: Record the Windows sandbox descriptors under userData after a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $directory = 'out/route-qualification'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          $userData = Join-Path $env:APPDATA 'Tau Staging'
+          $sid = { param($name) try { ([System.Security.Principal.NTAccount]::new($name)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $null } }
+          $group = & $sid 'TauSandboxUsers'
+          $account = & $sid 'TauSandbox'
+          $describe = {
+            param($path)
+            try {
+              $sddl = (Get-Acl -LiteralPath $path -ErrorAction Stop).Sddl
+              $aces = @([regex]::Matches(($sddl -replace '^.*?D:[A-Z]*', '' -replace 'S:.*$', ''), '\([^)]*\)') | ForEach-Object { $_.Value })
+              [ordered]@{
+                path = $path.Substring($userData.Length).TrimStart('\')
+                directory = (Test-Path -LiteralPath $path -PathType Container)
+                sddl = $sddl
+                groupAces = @($aces | Where-Object { $group -and $_.Contains($group) })
+                accountAces = @($aces | Where-Object { $account -and $_.Contains($account) })
+              }
+            } catch {
+              [ordered]@{ path = $path.Substring($userData.Length).TrimStart('\'); unavailable = $_.Exception.Message }
+            }
+          }
+          $paths = [System.Collections.Generic.List[string]]::new()
+          foreach ($relative in @('', 'config', 'config\dependencies', 'config\dependencies\tmp')) {
+            $path = Join-Path $userData $relative
+            if (Test-Path -LiteralPath $path) { $paths.Add($path.TrimEnd('\')) }
+          }
+          $dependencies = Join-Path $userData 'config\dependencies'
+          if (Test-Path -LiteralPath $dependencies) {
+            Get-ChildItem -LiteralPath $dependencies -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $paths.Add($_.FullName) }
+          }
+          $staging = Join-Path $userData 'config\dependencies\tmp'
+          if (Test-Path -LiteralPath $staging) {
+            Get-ChildItem -LiteralPath $staging -Recurse -Depth 2 -Directory -Force -ErrorAction SilentlyContinue |
+              Select-Object -First 150 | ForEach-Object { $paths.Add($_.FullName) }
+            foreach ($leaf in @('python\python.exe', 'python\python._pth', 'python\Lib', 'python\Lib\types.py', 'python\Lib\runpy.py', 'python\Lib\site-packages\ezdxf\math\triangulation.py')) {
+              Get-ChildItem -LiteralPath $staging -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                $candidate = Join-Path $_.FullName (Join-Path '0' $leaf)
+                if (Test-Path -LiteralPath $candidate) { $paths.Add($candidate) }
+              }
+            }
+          }
+          $journals = @()
+          if (Test-Path -LiteralPath $userData) {
+            $journals = @(Get-ChildItem -LiteralPath $userData -Recurse -Force -File -ErrorAction SilentlyContinue -Include '*.acl.json', '*.native.json' |
+              ForEach-Object { [ordered]@{ path = $_.FullName.Substring($userData.Length).TrimStart('\'); written = $_.LastWriteTimeUtc.ToString('o') } })
+          }
+          $events = @()
+          $log = Join-Path $userData 'logs\desktop.log'
+          if (Test-Path -LiteralPath $log) {
+            $events = @(Select-String -LiteralPath $log -Pattern '^(\S+Z) (INFO|WARN|ERROR|DEBUG) (services\.shell[\w.-]*|native\.prepare[\w.-]*|services\.forked|kernel\.fork|main\.ready)\b' |
+              ForEach-Object { [ordered]@{ time = $_.Matches[0].Groups[1].Value; event = $_.Matches[0].Groups[3].Value } })
+          }
+          [ordered]@{
+            dumpedAt = (Get-Date).ToUniversalTime().ToString('o')
+            userDataExists = (Test-Path -LiteralPath $userData)
+            sandboxGroupSid = $group
+            sandboxAccountSid = $account
+            appLogEvents = $events
+            journals = $journals
+            descriptors = @($paths | Select-Object -Unique | ForEach-Object { & $describe $_ })
+          } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$directory/windows-acl-dump.json"
       - name: Preserve diagnostic observations without private TLS keys or app profile contents
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -225,6 +295,7 @@ jobs:
             out/route-qualification/renderer-*.txt
             out/route-qualification/mirror-trust.json
             out/route-qualification/windows-defender-*.json
+            out/route-qualification/windows-acl-dump.json
           if-no-files-found: warn
       # A recovery row keeps its T-B22.4 receipt apart from the route receipts, which only chain rows produce.
       - name: Keep passed row separate until every required host succeeds

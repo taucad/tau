@@ -51,6 +51,9 @@ export default defineConfig({
       'es-module-lexer',
       'esbuild',
       'esbuild-wasm',
+      'geospec-engine',
+      'geospec/config',
+      'geospec/runner/native',
       '@taucad/assimp > libassimp',
       '@taucad/assimp > libassimp/capabilities',
       '@taucad/cadmpeg > cadmpeg-ts/core',
@@ -103,6 +106,7 @@ export default defineConfig({
       'app/workers/agent-host-recovery.browser.test.ts',
       'app/workers/agent-host-executor-view.browser.test.ts',
       'app/workers/seam.browser.test.ts',
+      'app/workers/geospec-runner-start.browser.test.ts',
       'app/workers/gltf-codec.browser.test.ts',
       'app/workers/headless-capture-in-worker.browser.test.ts',
       'app/workers/skill-resources.browser.test.ts',
@@ -114,6 +118,7 @@ export default defineConfig({
     ],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       // `--enable-unsafe-webgpu` is what `apps/ui-e2e` launches with; the

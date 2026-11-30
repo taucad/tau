@@ -116,11 +116,12 @@ export default defineConfig({
       filesystemScenarioHead: head,
       filesystemScenarioOutput: resolve(workspaceRoot, 'out/test-results/filesystem-scenarios'),
     },
+    // Artifact requirement: the harness writes its timing and count rows and, when recording, the committed baseline.
+    api: { allowWrite: true },
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
-      // Artifact requirement: the harness writes its timing and count rows and, when recording, the committed baseline.
-      api: { allowWrite: true },
       screenshotFailures: false,
       instances,
     },

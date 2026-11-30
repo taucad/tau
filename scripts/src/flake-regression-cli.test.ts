@@ -185,7 +185,7 @@ describe('flake regression invocation', () => {
         project: 'scripts',
         target: 'test',
         file: 'scripts/src/victim.test.ts',
-        test: 'victim should settle the queue',
+        test: 'victim > should settle the queue',
       },
     ]);
     // First flaky: the onset run's commit; last stable: the push before it, which already flakes, so the bisect backs off.

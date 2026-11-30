@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 import { ChevronRight, Cloud, Copy, Forward, EllipsisVertical, Pencil, SquarePen, Trash2, X } from 'lucide-react';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -162,39 +162,102 @@ export function ProjectNavigation({ className }: { readonly className?: string }
   const isKnownEmpty = !isLoading && !error && projects.length === 0;
   const pendingUrl = navigation.location ? `${navigation.location.pathname}${navigation.location.search}` : undefined;
 
+  const { search } = location;
+  /* The row handlers take the row they act on, so every row gets the same functions and a row re-renders only when
+   * its own props change (U2). */
+  const handleToggle = useCallback(
+    async (project: SidebarProject, isExpanded: boolean): Promise<unknown> =>
+      setProjectDisclosure(project.id, !isExpanded),
+    [setProjectDisclosure],
+  );
+  const handleOpen = useCallback(
+    (project: SidebarProject, isExpanded: boolean): void => {
+      if (!isExpanded) {
+        void setProjectDisclosure(project.id, true);
+      }
+    },
+    [setProjectDisclosure],
+  );
   /* `isActive` gates the merge: the open project's parameters belong to its own
    * URL, so they travel with a chat switch but never onto another project. */
-  const handleCreateChat = async (project: SidebarProject, isActive: boolean): Promise<void> => {
-    if (!project.slugs) {
-      return;
+  const handleCreateChat = useCallback(
+    async (project: SidebarProject, isActive: boolean): Promise<void> => {
+      if (!project.slugs) {
+        return;
+      }
+      const chat = await createChat(project.id, { name: 'New chat', messages: [] });
+      // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
+      chatSessions.noteCreatedEmpty(chat.id);
+      void queryClient.invalidateQueries({ queryKey: ['chats', project.id] });
+      await navigate(projectChatUrl(project.slugs, chat.id, isActive ? search : undefined), {
+        state: { focusChatComposer: true },
+      });
+    },
+    [chatSessions, createChat, navigate, queryClient, search],
+  );
+  const handleRename = useCallback((project: SidebarProject): void => {
+    setEditingProjectId(project.id);
+  }, []);
+  const handleRenameSave = useCallback(
+    async (project: SidebarProject, name: string): Promise<void> => {
+      await updateName(project.id, name);
+    },
+    [updateName],
+  );
+  const handleEditingChange = useCallback((editing: boolean): void => {
+    if (!editing) {
+      setEditingProjectId(undefined);
     }
-    const chat = await createChat(project.id, { name: 'New chat', messages: [] });
-    // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
-    chatSessions.noteCreatedEmpty(chat.id);
-    void queryClient.invalidateQueries({ queryKey: ['chats', project.id] });
-    await navigate(projectChatUrl(project.slugs, chat.id, isActive ? location.search : undefined), {
-      state: { focusChatComposer: true },
-    });
-  };
+  }, []);
 
-  const handleDuplicate = async (project: SidebarProject): Promise<void> => {
-    let duplicate: Awaited<ReturnType<typeof duplicateProject>>;
-    try {
-      duplicate = await duplicateProject(project.id);
-    } catch (error) {
-      toast.error(`Could not duplicate ${project.name}`);
-      console.error('Error duplicating project:', error);
-      return;
-    }
-    toast.success(`Duplicated ${project.name}`, {
-      action: {
-        label: 'Open',
-        onClick() {
-          void navigate(projectUrl(duplicate.slugs));
+  const handleDuplicate = useCallback(
+    async (project: SidebarProject): Promise<void> => {
+      let duplicate: Awaited<ReturnType<typeof duplicateProject>>;
+      try {
+        duplicate = await duplicateProject(project.id);
+      } catch (error) {
+        toast.error(`Could not duplicate ${project.name}`);
+        console.error('Error duplicating project:', error);
+        return;
+      }
+      toast.success(`Duplicated ${project.name}`, {
+        action: {
+          label: 'Open',
+          onClick() {
+            void navigate(projectUrl(duplicate.slugs));
+          },
         },
-      },
-    });
-  };
+      });
+    },
+    [duplicateProject, navigate],
+  );
+  const handleShare = useCallback(
+    (project: SidebarProject, isActive: boolean): void => {
+      if (!project.slugs) {
+        return;
+      }
+      const parameters = new URLSearchParams(isActive ? search : '');
+      parameters.set(searchParameterName.workbench, 'share');
+      void navigate(`${projectUrl(project.slugs)}?${parameters.toString()}`);
+    },
+    [navigate, search],
+  );
+  const handleDelete = useCallback(
+    async (project: SidebarProject): Promise<void> => {
+      try {
+        const trashed = await deleteProject(project.id);
+        if (trashed) {
+          toast.success(`Moved ${project.name} to Trash`);
+        } else {
+          toast.error(`Could not move ${project.name} to Trash`);
+        }
+      } catch (error) {
+        toast.error(`Could not move ${project.name} to Trash`);
+        console.error('Error trashing project:', error);
+      }
+    },
+    [deleteProject],
+  );
 
   return (
     /* Chat rows and New chat shortcuts share a delay as the pointer travels
@@ -235,46 +298,15 @@ export function ProjectNavigation({ className }: { readonly className?: string }
                   isPending={pendingUrl === projectPath}
                   isExpanded={isExpanded}
                   isEditing={editingProjectId === project.id}
-                  onToggle={async () => setProjectDisclosure(project.id, !isExpanded)}
-                  onOpen={() => {
-                    if (!isExpanded) {
-                      void setProjectDisclosure(project.id, true);
-                    }
-                  }}
-                  onCreateChat={async () => handleCreateChat(project, isActive)}
-                  onRename={() => {
-                    setEditingProjectId(project.id);
-                  }}
-                  onRenameSave={async (name) => {
-                    await updateName(project.id, name);
-                  }}
-                  onEditingChange={(editing) => {
-                    if (!editing) {
-                      setEditingProjectId(undefined);
-                    }
-                  }}
-                  onDuplicate={async () => handleDuplicate(project)}
-                  onShare={() => {
-                    if (!project.slugs) {
-                      return;
-                    }
-                    const parameters = new URLSearchParams(isActive ? location.search : '');
-                    parameters.set(searchParameterName.workbench, 'share');
-                    void navigate(`${projectUrl(project.slugs)}?${parameters.toString()}`);
-                  }}
-                  onDelete={async () => {
-                    try {
-                      const trashed = await deleteProject(project.id);
-                      if (trashed) {
-                        toast.success(`Moved ${project.name} to Trash`);
-                      } else {
-                        toast.error(`Could not move ${project.name} to Trash`);
-                      }
-                    } catch (error) {
-                      toast.error(`Could not move ${project.name} to Trash`);
-                      console.error('Error trashing project:', error);
-                    }
-                  }}
+                  onToggle={handleToggle}
+                  onOpen={handleOpen}
+                  onCreateChat={handleCreateChat}
+                  onRename={handleRename}
+                  onRenameSave={handleRenameSave}
+                  onEditingChange={handleEditingChange}
+                  onDuplicate={handleDuplicate}
+                  onShare={handleShare}
+                  onDelete={handleDelete}
                 />
               </Fragment>
             );
@@ -306,37 +338,53 @@ export function ProjectNavigation({ className }: { readonly className?: string }
   );
 }
 
-function ProjectNavigationItem({
+/* Memoised: the list renders on every registry and listing change, and a row with its menus and tooltips is the
+ * costly part (U2). Its handlers are the list's, one set for every row, given the row they act on. */
+const ProjectNavigationItem = memo(function ProjectNavigationItem({
   project,
   isActive,
   isPending,
   isExpanded,
   isEditing,
-  onToggle,
-  onOpen,
-  onCreateChat,
-  onRename,
-  onRenameSave,
+  onToggle: toggle,
+  onOpen: open,
+  onCreateChat: createChat,
+  onRename: rename,
+  onRenameSave: renameSave,
   onEditingChange,
-  onDuplicate,
-  onShare,
-  onDelete,
+  onDuplicate: duplicate,
+  onShare: share,
+  onDelete: trash,
 }: {
   readonly project: SidebarProject;
   readonly isActive: boolean;
   readonly isPending: boolean;
   readonly isExpanded: boolean;
   readonly isEditing: boolean;
-  readonly onToggle: () => Promise<unknown>;
-  readonly onOpen: () => void;
-  readonly onCreateChat: () => Promise<void>;
-  readonly onRename: () => void;
-  readonly onRenameSave: (name: string) => Promise<void>;
+  readonly onToggle: (project: SidebarProject, isExpanded: boolean) => Promise<unknown>;
+  readonly onOpen: (project: SidebarProject, isExpanded: boolean) => void;
+  readonly onCreateChat: (project: SidebarProject, isActive: boolean) => Promise<void>;
+  readonly onRename: (project: SidebarProject) => void;
+  readonly onRenameSave: (project: SidebarProject, name: string) => Promise<void>;
   readonly onEditingChange: (isEditing: boolean) => void;
-  readonly onDuplicate: () => Promise<void>;
-  readonly onShare: () => void;
-  readonly onDelete: () => Promise<void>;
+  readonly onDuplicate: (project: SidebarProject) => Promise<void>;
+  readonly onShare: (project: SidebarProject, isActive: boolean) => void;
+  readonly onDelete: (project: SidebarProject) => Promise<void>;
 }): React.JSX.Element {
+  const onToggle = async (): Promise<unknown> => toggle(project, isExpanded);
+  const onOpen = (): void => {
+    open(project, isExpanded);
+  };
+  const onCreateChat = async (): Promise<void> => createChat(project, isActive);
+  const onRename = (): void => {
+    rename(project);
+  };
+  const onRenameSave = async (name: string): Promise<void> => renameSave(project, name);
+  const onDuplicate = async (): Promise<void> => duplicate(project);
+  const onShare = (): void => {
+    share(project, isActive);
+  };
+  const onDelete = async (): Promise<void> => trash(project);
   const openInFileManager = useOpenProjectInFileManager(project);
   const navigate = useNavigate();
   const location = useLocation();
@@ -591,7 +639,7 @@ function ProjectNavigationItem({
       <ProjectChatList project={project} isProjectActive={isActive} isExpanded={isExpanded} />
     </SidebarMenuItem>
   );
-}
+});
 
 /**
  * The group label: "Recents", how many are live, and *Close idle* (D5, D19).

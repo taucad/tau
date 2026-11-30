@@ -1,9 +1,83 @@
 import * as React from 'react';
+import { cva } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
+
+/**
+ * How tightly a table sets its rows: `default` for a data table, `compact` for a dense readout in a pane or panel
+ * (12 px text, tight header and cell padding). The parts read it from their `Table`, so it is set once.
+ *
+ * @public
+ *
+ * @example <caption>Type a wrapper's density</caption>
+ * ```typescript
+ * import type { TableDensity } from '@taucad/ui/components/table';
+ *
+ * export const density: TableDensity = 'compact';
+ * ```
+ */
+export type TableDensity = 'default' | 'compact';
+
+const TableDensityContext = React.createContext<TableDensity>('default');
+
+/**
+ * Build class names for a table header cell at each density.
+ *
+ * @public
+ *
+ * @example <caption>Style a compact header cell</caption>
+ * ```typescript
+ * import { tableHeadVariants } from '@taucad/ui/components/table';
+ *
+ * export const className = tableHeadVariants({ density: 'compact' });
+ * ```
+ */
+export const tableHeadVariants = cva(
+  'text-left align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+  {
+    variants: {
+      density: {
+        default: 'h-10 px-2',
+        compact: 'h-6 px-1.5 py-0.5',
+      },
+    },
+    defaultVariants: {
+      density: 'default',
+    },
+  },
+);
+
+/**
+ * Build class names for a table data cell at each density.
+ *
+ * @public
+ *
+ * @example <caption>Style a compact data cell</caption>
+ * ```typescript
+ * import { tableCellVariants } from '@taucad/ui/components/table';
+ *
+ * export const className = tableCellVariants({ density: 'compact' });
+ * ```
+ */
+export const tableCellVariants = cva(
+  'align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+  {
+    variants: {
+      density: {
+        default: 'p-2',
+        compact: 'px-1.5 py-0.5',
+      },
+    },
+    defaultVariants: {
+      density: 'default',
+    },
+  },
+);
 
 /**
  * Render a horizontally scrollable native data table. Native table semantics
  * provide its accessibility contract; include a caption and scoped headers.
+ * `density='compact'` sets a dense readout: 12 px text and tight header and
+ * cell padding, applied to the parts below without passing it to each.
  *
  * @public
  * @param properties - Standard table properties.
@@ -16,12 +90,38 @@ import { cn } from '#utils/cn.js';
  *
  * export const example = createElement(Table, null, createElement(TableCaption, null, 'Parameters'));
  * ```
+ *
+ * @example <caption>Set a dense readout</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { Table, TableCaption } from '@taucad/ui/components/table';
+ *
+ * export const example = createElement(
+ *   Table,
+ *   { density: 'compact', className: 'table-fixed tabular-nums' },
+ *   createElement(TableCaption, { className: 'sr-only' }, 'Position'),
+ * );
+ * ```
  */
-function Table({ className, ...properties }: React.ComponentProps<'table'>): React.JSX.Element {
+function Table({
+  className,
+  density = 'default',
+  ...properties
+}: React.ComponentProps<'table'> & {
+  /** How tightly the rows are set; the header and data cells below follow it. */
+  readonly density?: TableDensity;
+}): React.JSX.Element {
   return (
-    <div data-slot='table-container' className='relative w-full overflow-x-auto'>
-      <table data-slot='table' className={cn('w-full caption-bottom text-sm', className)} {...properties} />
-    </div>
+    <TableDensityContext value={density}>
+      <div data-slot='table-container' className='relative w-full overflow-x-auto'>
+        <table
+          data-slot='table'
+          data-density={density}
+          className={cn('w-full caption-bottom', density === 'compact' ? 'text-xs' : 'text-sm', className)}
+          {...properties}
+        />
+      </div>
+    </TableDensityContext>
   );
 }
 
@@ -129,16 +229,8 @@ function TableRow({ className, ...properties }: React.ComponentProps<'tr'>): Rea
  * ```
  */
 function TableHead({ className, ...properties }: React.ComponentProps<'th'>): React.JSX.Element {
-  return (
-    <th
-      data-slot='table-head'
-      className={cn(
-        'h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...properties}
-    />
-  );
+  const density = React.useContext(TableDensityContext);
+  return <th data-slot='table-head' className={cn(tableHeadVariants({ density }), className)} {...properties} />;
 }
 
 /**
@@ -157,16 +249,8 @@ function TableHead({ className, ...properties }: React.ComponentProps<'th'>): Re
  * ```
  */
 function TableCell({ className, ...properties }: React.ComponentProps<'td'>): React.JSX.Element {
-  return (
-    <td
-      data-slot='table-cell'
-      className={cn(
-        'p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...properties}
-    />
-  );
+  const density = React.useContext(TableDensityContext);
+  return <td data-slot='table-cell' className={cn(tableCellVariants({ density }), className)} {...properties} />;
 }
 
 /**
@@ -185,10 +269,11 @@ function TableCell({ className, ...properties }: React.ComponentProps<'td'>): Re
  * ```
  */
 function TableCaption({ className, ...properties }: React.ComponentProps<'caption'>): React.JSX.Element {
+  const density = React.useContext(TableDensityContext);
   return (
     <caption
       data-slot='table-caption'
-      className={cn('mt-4 text-xs text-muted-foreground', className)}
+      className={cn(density === 'compact' ? 'mt-2' : 'mt-4', 'text-xs text-muted-foreground', className)}
       {...properties}
     />
   );

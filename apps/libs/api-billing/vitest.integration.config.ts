@@ -11,7 +11,7 @@ import { defineConfig } from 'vitest/config';
 config({ path: path.resolve(import.meta.dirname, '../../api/.env') });
 config({ path: path.resolve(import.meta.dirname, '../api-core/.env.test') });
 
-// Vitest 4 isolates `test.env`; forward the loaded environment into the worker.
+// Vitest isolates `test.env`; forward the loaded environment into the worker.
 const forwardedEnv: Record<string, string> = {};
 for (const [key, value] of Object.entries(process.env)) {
   if (typeof value === 'string') {

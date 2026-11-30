@@ -603,8 +603,16 @@ describe.each([
 
     await target.reload();
     await ensureChatOpen();
-    await target.expectVisible(selectors.getByText(partialText, { exact: true }), 60_000);
     await target.expectVisible(selectors.getByText(finalText, { exact: true }), 60_000);
+    /* Since #2860 a finished turn rests folded behind its "Worked …" line, and
+     * the reply's partial text before its tool call is that turn's working
+     * narrative, unmounted until the reader opens it. A reload rests it folded. */
+    const workedFold = selectors.getByRole('button', { name: /^Worked\b/u }).last();
+    await target.expectVisible(workedFold, 60_000);
+    await target.click(workedFold);
+    await target.expectAttribute(workedFold, 'aria-expanded', 'true');
+    const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true }).last();
+    await target.expectVisible(narrative.getByText(partialText, { exact: true }), 60_000);
   });
 
   runs('records an orphan after reload and resumes only on the person’s gesture', async ({ skip }) => {

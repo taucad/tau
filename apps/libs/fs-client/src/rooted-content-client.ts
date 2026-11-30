@@ -47,6 +47,7 @@ export type RootedFiles = Pick<
   | 'unlink'
   | 'rmdir'
   | 'move'
+  | 'readChildren'
 >;
 
 /**
@@ -266,6 +267,13 @@ export const createRootedContentClient = <Consumer extends string>(input: {
       readdir: async (absolutePath) => {
         const { files, relative } = await rooted([absolutePath]);
         return files.readdir(relative(absolutePath));
+      },
+      readChildren: async (absolutePath, options) => {
+        const { files, relative } = await rooted([absolutePath]);
+        if (files.readChildren === undefined) {
+          throw Object.assign(new Error('This connection serves no readChildren.'), { code: 'ENOTSUP' });
+        }
+        return files.readChildren(relative(absolutePath), options);
       },
       stat: async (absolutePath) => {
         const { files, relative } = await rooted([absolutePath]);

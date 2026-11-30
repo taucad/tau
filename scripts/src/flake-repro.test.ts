@@ -26,7 +26,8 @@ import type { Attempt, GateRun, PlanOptions, Report, VitestJsonReport } from '#f
 const options: PlanOptions = {
   seed: 10,
   file: '/repo/app/src/a.test.ts',
-  test: 'group does (a) thing',
+  test: 'group > does (a) thing',
+  vitestMajor: 5,
   copies: 4,
   faketimeLibrary: '/usr/lib/faketime/libfaketime.so.1',
   taskset: true,
@@ -105,7 +106,7 @@ describe('attemptPlan', () => {
     const [mode, variant] = key.split(':') as [never, string];
     return attemptPlan({ mode, variant }, index, options);
   };
-  const alone = [options.file, '--testNamePattern', String.raw`^(?:group does \(a\) thing)$`];
+  const alone = [options.file, '--testNamePattern', String.raw`^(?:group > does \(a\) thing)$`];
 
   it('runs the test alone with its seed in the environment', () => {
     expect(plan('repeat:alone', 3)).toEqual({
@@ -168,11 +169,19 @@ describe('attemptPlan', () => {
   });
 
   it('matches exactly the named tests', () => {
-    const pattern = new RegExp(namePattern(['a (b)', 'c.d']), 'u');
+    const pattern = new RegExp(namePattern(['a (b)', 'c.d', 'suite > e'], 5), 'u');
     expect(pattern.test('a (b)')).toBe(true);
     expect(pattern.test('c.d')).toBe(true);
+    expect(pattern.test('suite > e')).toBe(true);
     expect(pattern.test('cxd')).toBe(false);
     expect(pattern.test('a (b) more')).toBe(false);
+    expect(pattern.test('suite e')).toBe(false);
+  });
+
+  it('joins the titles by spaces for a Vitest before 5', () => {
+    const pattern = new RegExp(namePattern(['suite > nested > e'], 4), 'u');
+    expect(pattern.test('suite nested e')).toBe(true);
+    expect(pattern.test('suite > nested > e')).toBe(false);
   });
 });
 
@@ -183,10 +192,10 @@ describe('reading a Vitest report', () => {
       {
         "name": "/repo/a.test.ts",
         "assertionResults": [
-          { "fullName": "x", "status": "passed" },
-          { "fullName": "y", "status": "failed", "failureMessages": ["boom"] },
-          { "fullName": "z", "status": "failed", "failureMessages": null },
-          { "fullName": "w", "status": "skipped" }
+          { "ancestorTitles": [], "fullName": "x", "title": "x", "status": "passed" },
+          { "ancestorTitles": ["s"], "fullName": "s y", "title": "y", "status": "failed", "failureMessages": ["boom"] },
+          { "ancestorTitles": ["s", "t"], "fullName": "s t z", "title": "z", "status": "failed", "failureMessages": null },
+          { "ancestorTitles": [], "fullName": "w", "title": "w", "status": "skipped" }
         ]
       },
       { "name": "/repo/b.test.ts", "assertionResults": [] }
@@ -195,15 +204,20 @@ describe('reading a Vitest report', () => {
 
   it('finds the outcome of the target test', () => {
     expect(testOutcome(report, '/repo/a.test.ts', 'x')).toEqual({ outcome: 'passed' });
-    expect(testOutcome(report, '/repo/a.test.ts', 'y')).toEqual({ outcome: 'failed', message: 'boom' });
-    expect(testOutcome(report, '/repo/a.test.ts', 'z')).toEqual({ outcome: 'failed' });
+    expect(testOutcome(report, '/repo/a.test.ts', 's > y')).toEqual({ outcome: 'failed', message: 'boom' });
+    expect(testOutcome(report, '/repo/a.test.ts', 's > t > z')).toEqual({ outcome: 'failed' });
+    // The reporter's space-joined `fullName` is not the test's name.
+    expect(testOutcome(report, '/repo/a.test.ts', 's y')).toEqual({ outcome: 'missing' });
     expect(testOutcome(report, '/repo/a.test.ts', 'w')).toEqual({ outcome: 'missing' });
     expect(testOutcome(report, '/repo/c.test.ts', 'x')).toEqual({ outcome: 'missing' });
     expect(testOutcome(undefined, '/repo/a.test.ts', 'x')).toEqual({ outcome: 'error' });
   });
 
   it('lists the polluter candidates of each scope', () => {
-    expect(pollutionUnits(report, { file: '/repo/a.test.ts', test: 'x', scope: 'file' })).toEqual(['y', 'z']);
+    expect(pollutionUnits(report, { file: '/repo/a.test.ts', test: 'x', scope: 'file' })).toEqual([
+      's > y',
+      's > t > z',
+    ]);
     expect(pollutionUnits(report, { file: '/repo/a.test.ts', test: 'x', scope: 'project' })).toEqual([
       '/repo/b.test.ts',
     ]);
@@ -446,6 +460,15 @@ describe('resolveLauncher', () => {
       browsersFor({ args: ['--project', 'chromium', '--project=firefox', '--project', 'node', '--config'] }),
     ).toEqual(['chromium', 'firefox']);
     expect(browsersFor({ args: ['--project'] })).toEqual([]);
+  });
+
+  it('falls back to the browsers a target declares when its command selects none', () => {
+    expect(browsersFor({ args: ['--config', 'vitest.config.ts'] }, ['chromium', 'webkit', 'node'])).toEqual([
+      'chromium',
+      'webkit',
+    ]);
+    expect(browsersFor({ args: ['--project', 'firefox'] }, ['chromium', 'webkit'])).toEqual(['firefox']);
+    expect(browsersFor({ args: [] })).toEqual([]);
   });
 
   it('splits a command without running shell syntax', () => {

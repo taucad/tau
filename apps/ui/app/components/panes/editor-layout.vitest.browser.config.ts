@@ -20,6 +20,7 @@ export default defineConfig({
     include: ['app/components/panes/editor-layout.browser.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: '../../out/test-results/editor-layout',

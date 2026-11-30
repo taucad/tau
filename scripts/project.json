@@ -19,6 +19,17 @@
         "command": "node --import @oxc-node/core/register scripts/src/populate-env.ts apps/ui/.env.example apps/ui/.env"
       }
     },
+    "generate-ui-components": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/docs/architecture/ui-components.md"],
+      "metadata": {
+        "description": "Writes docs/architecture/ui-components.md, the catalogue of @taucad/ui and @taucad/ui-kit components, from their package exports and doc comments. generate-ui-components.test.ts (validate-workspace-tests) fails while the committed file is stale."
+      },
+      "options": {
+        "command": "node scripts/src/generate-ui-components.ts"
+      }
+    },
     "validate-frontmatter": {
       "executor": "nx:run-commands",
       "options": {
@@ -319,9 +330,22 @@
         {
           "target": "validate-shell-parity",
           "projects": ["workbench-panes"]
+        },
+        {
+          "target": "check-id-kinds"
         }
       ],
       "cache": false
+    },
+    "check-id-kinds": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Refuses an id brand declared twice and two kinds sharing a prefix of Tau's table (TypeScript policy § 14; third-party prefixes are not considered). Uncached: it scans every tracked source under apps, libs and packages. scripts:validate runs it in Validate workspace on every landing."
+      },
+      "options": {
+        "command": "node scripts/src/check-id-kinds.ts"
+      }
     },
     "check-registry-dependencies": {
       "executor": "nx:run-commands",

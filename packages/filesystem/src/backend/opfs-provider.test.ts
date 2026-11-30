@@ -284,6 +284,7 @@ describe('OPFS rename via native move', () => {
     await provider.initialize();
     await provider.writeFile('dir/a.tau-staged.1.tmp', 'staged bytes');
     acquired.length = 0;
+    moved.length = 0;
 
     await provider.rename('dir/a.tau-staged.1.tmp', 'dir/a.ts');
 
@@ -298,6 +299,7 @@ describe('OPFS rename via native move', () => {
     const provider = new OPFSProvider();
     await provider.initialize();
     await provider.writeFile('source.txt', 'payload');
+    moved.length = 0;
 
     await provider.rename('source.txt', 'new/nested/target.txt');
 
@@ -312,6 +314,7 @@ describe('OPFS rename via native move', () => {
     await provider.initialize();
     await provider.writeFile('source.txt', 'source');
     await provider.writeFile('target.txt', 'target');
+    moved.length = 0;
 
     await expect(provider.rename('source.txt', 'target.txt')).rejects.toMatchObject({ code: 'EEXIST' });
 

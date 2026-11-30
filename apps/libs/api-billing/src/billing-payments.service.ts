@@ -20,7 +20,12 @@ import type { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingTaxService } from '#billing-tax.service.js';
 import type { QualifiedCashTaxCorrection } from '#billing-tax.service.js';
 import { activePurchaseStates, cashOccurredAt, exactPaymentOfferTotals } from '#billing-payment-contract.js';
-import { assertCollectionNotSpendBlocked } from '#billing-cash-reconciliation.service.js';
+import {
+  assertCollectionNotSpendBlocked,
+  customerEnvironmentStamp,
+  isForeignEnvironmentStamp,
+} from '#billing-cash-reconciliation.service.js';
+import type { CustomerEnvironmentStamp } from '#billing-cash-reconciliation.service.js';
 import {
   checkoutExpiryEvidenceSchema,
   noChargeEvidenceSchema,
@@ -52,6 +57,8 @@ import {
   retrieveStripeSetupEvidence,
   retrieveStripeSubscriptionSchedule,
   stripeCustomerContact,
+  reconciledStripeSourceTypes,
+  stripeResourceMissingCode,
   updateStripeSubscriptionScheduleOnce,
 } from '#billing-stripe.js';
 import type { StripeCreateLeg, StripeCreateResult } from '#billing-stripe.js';
@@ -112,16 +119,36 @@ export type PrepareRenewalOfferInput = {
   readonly disclosureEvidence: Record<string, unknown>;
   readonly requestId: string;
 };
-/** Stripe object types (`event.data.object.object`) whose events drive a fulfilment action. */
-const reconciledSourceTypes = new Set([
-  'payment_intent',
-  'checkout.session',
-  'invoice',
-  'subscription',
-  'charge',
-  'refund',
-  'dispute',
-]);
+const reconciledSourceTypes = new Set(reconciledStripeSourceTypes);
+
+/**
+ * How long a Stripe source may keep waiting, measured from its oldest undelivered event: the three days Stripe
+ * itself retries a live-mode delivery. After it the source stops in `attention` for an operator.
+ */
+const sourceWaitBound = sql`interval '72 hours'`;
+
+/**
+ * Tau's verdict on one claimed Stripe source. `settled` applied what the object proved; `idle` found nothing to do
+ * until Stripe changes the object, whose next event revives the source; `foreign` is provably another Tau
+ * environment's object; `gone` is an object Stripe no longer has. Those four finish the source. `waiting` retries
+ * on the backoff until the wait bound, and `attention` stops at once for an operator.
+ */
+type SourceOutcome = {
+  readonly kind: 'settled' | 'idle' | 'foreign' | 'gone' | 'waiting' | 'attention';
+  /** The Tau rule that decided it, such as `no_action_for_status`; never a re-spelling of Stripe's status. */
+  readonly reason: string;
+  /** The object's `status` exactly as Stripe returned it, when the branch read one. */
+  readonly stripeStatus?: string;
+  /** Other raw fields that decided the outcome. */
+  readonly evidence?: Readonly<Record<string, unknown>>;
+};
+
+/** An outcome for a source that reconciliation applied in full. */
+const settledSource = (stripeStatus?: string): SourceOutcome => ({
+  kind: 'settled',
+  reason: 'reconciled',
+  ...(stripeStatus === undefined ? {} : { stripeStatus }),
+});
 
 type SourceClaim = {
   readonly id: string;
@@ -136,6 +163,11 @@ type SourceClaim = {
   readonly attempts: number;
   readonly hasFailureEvent: boolean;
   readonly inbox: Array<{ id: string; generation: bigint }>;
+  /**
+   * When the source started waiting: its oldest undelivered event's receipt, or, for a source no event is waiting
+   * on, the start its previous `waiting` or failed release recorded. Undefined starts the wait at this claim.
+   */
+  readonly waitingSince?: Date;
 };
 type CustomerIntent = {
   binding: typeof billingStripeCustomer.$inferSelect;
@@ -1292,7 +1324,9 @@ export class BillingPaymentsService {
       cancel_url: returnUrl,
       line_items: [{ price: snapshot.stripePriceId, quantity: 1 }],
       metadata: { tau_subscription_id: actionId },
-      subscription_data: { metadata: { tau_subscription_id: actionId } },
+      // The environment stamp rides on the Subscription, and Stripe snapshots it onto each of its invoices, so an
+      // object that names another environment is recognisable without reading its Customer.
+      subscription_data: { metadata: { tau_subscription_id: actionId, tau_environment: this.config.environment } },
       automatic_tax: { enabled: true },
       billing_address_collection: 'required',
       customer_update: { address: 'auto', name: 'auto' },
@@ -1709,7 +1743,7 @@ export class BillingPaymentsService {
               undefined,
               { id: leg.id, leaseUntil },
             );
-            if (applied) {
+            if (applied.kind === 'settled') {
               result.processed.push(leg.id);
             } else {
               await this.releaseProviderLegClaim(leg.id, leaseUntil, 'cash_source_pending');
@@ -2232,18 +2266,36 @@ export class BillingPaymentsService {
       if (session.mode === 'subscription' && session.status === 'complete' && invoiceId !== undefined)
         await this.markStripeSourcePending('invoice', invoiceId, { reviveDone: false });
       const leaseToken = leaseUntil.toISOString();
-      await this.databaseService.database
-        .update(subscription)
-        .set({ stripeSubscriptionId: remoteSubscriptionId, updatedAt: new Date() })
-        .where(
-          and(
-            eq(subscription.id, leg.subscriptionId),
-            eq(subscription.accountId, leg.accountId),
-            isNull(subscription.stripeSubscriptionId),
-            sql`exists (select 1 from billing.billing_provider_leg p where p.id = ${leg.id} and p.next_attempt_at = ${leaseToken}::timestamptz)`,
-          ),
-        );
+      const { subscriptionId } = leg;
+      await this.databaseService.database.transaction(async (tx) => {
+        const bound = await tx
+          .update(subscription)
+          .set({ stripeSubscriptionId: remoteSubscriptionId, updatedAt: new Date() })
+          .where(
+            and(
+              eq(subscription.id, subscriptionId),
+              eq(subscription.accountId, leg.accountId),
+              isNull(subscription.stripeSubscriptionId),
+              sql`exists (select 1 from billing.billing_provider_leg p where p.id = ${leg.id} and p.next_attempt_at = ${leaseToken}::timestamptz)`,
+            ),
+          )
+          .returning({ id: subscription.id });
+        if (bound[0] !== undefined) await this.requeueWaitingSubscriptionSource(tx, remoteSubscriptionId);
+      });
     }
+  }
+
+  /**
+   * Makes a subscription source that waits for its local owner due at once, in the transaction that binds the
+   * owner, so the subscription settles on the next pass rather than after its backoff. A source that does not exist
+   * or already finished is left alone: the subscription's next event queues it.
+   */
+  private async requeueWaitingSubscriptionSource(tx: Transaction, stripeSubscriptionId: string): Promise<void> {
+    await this.markStripeSourcePending('subscription', stripeSubscriptionId, {
+      database: tx,
+      reviveDone: false,
+      insert: false,
+    });
   }
 
   /**
@@ -3379,6 +3431,28 @@ export class BillingPaymentsService {
           )
             hasFailureEvent = true;
         }
+        const [oldestEvent] = await tx
+          .select({
+            // oxlint-disable-next-line typescript/no-restricted-types -- SQL NULL: no undelivered event
+            receivedAt: sql<Date | null>`min(${stripeEventInbox.receivedAt})`.mapWith(stripeEventInbox.receivedAt),
+          })
+          .from(stripeEventInbox)
+          .where(
+            and(
+              eq(stripeEventInbox.environment, row.environment),
+              eq(stripeEventInbox.stripeAccountId, row.stripeAccountId),
+              eq(stripeEventInbox.livemode, row.livemode),
+              eq(stripeEventInbox.sourceType, row.sourceType),
+              eq(stripeEventInbox.sourceId, row.sourceId),
+              ne(stripeEventInbox.state, 'done'),
+            ),
+          );
+        const recordedWait =
+          (row.outcome === 'waiting' || row.outcome === 'error') &&
+          typeof row.outcomeEvidence?.['waitingSince'] === 'string'
+            ? new Date(row.outcomeEvidence['waitingSince'])
+            : undefined;
+        const waitingSince = oldestEvent?.receivedAt ?? recordedWait;
         claims.push({
           id: row.id,
           generation,
@@ -3391,36 +3465,47 @@ export class BillingPaymentsService {
           hasFailureEvent,
           attempts,
           inbox,
+          ...(waitingSince === undefined || Number.isNaN(waitingSince.getTime()) ? {} : { waitingSince }),
         });
       }
       return claims;
     });
   }
 
-  private async reconcileClaimedSource(claim: SourceClaim): Promise<boolean> {
+  private async reconcileClaimedSource(claim: SourceClaim): Promise<SourceOutcome> {
     if (claim.sourceType === 'charge' || claim.sourceType === 'refund' || claim.sourceType === 'dispute') {
-      if (this.cash.reconcileCharge === undefined) return true;
-      const reference =
-        claim.sourceType === 'charge'
-          ? claim.sourceId
-          : claim.sourceType === 'refund'
-            ? (await retrieveStripeRefund(this.sourceStripe, claim.sourceId)).charge
-            : (await retrieveStripeDispute(this.sourceStripe, claim.sourceId)).charge;
-      const chargeId = typeof reference === 'string' ? reference : reference?.id;
-      if (chargeId === undefined) return true;
+      if (this.cash.reconcileCharge === undefined) return { kind: 'idle', reason: 'no_cash_reconciler' };
+      let chargeId: string | undefined;
+      let stripeStatus: string | undefined;
+      if (claim.sourceType === 'charge') {
+        chargeId = claim.sourceId;
+      } else if (claim.sourceType === 'refund') {
+        const refund = await retrieveStripeRefund(this.sourceStripe, claim.sourceId);
+        chargeId = stripeObjectId(refund.charge);
+        stripeStatus = refund.status ?? undefined;
+      } else {
+        const dispute = await retrieveStripeDispute(this.sourceStripe, claim.sourceId);
+        chargeId = stripeObjectId(dispute.charge);
+        stripeStatus = dispute.status;
+      }
+      if (chargeId === undefined) return { kind: 'idle', reason: 'no_charge_reference', stripeStatus };
       const applied = await this.cash.reconcileCharge({
         environment: this.config.environment,
         chargeId,
         maximumRefundPages: 10,
       });
       // `attention` finishes the source: the cash scan holds the account-scoped case until an operator acts.
-      return applied.status !== 'pending';
+      return applied.status === 'pending'
+        ? { kind: 'waiting', reason: 'cash_pending', stripeStatus }
+        : settledSource(stripeStatus);
     }
     if (claim.sourceType === 'payment_intent') {
       const source = await retrieveStripePaymentEvidence(this.sourceStripe, claim.sourceId);
+      const stripeStatus = source.paymentIntent.status;
       const providerLegId = source.paymentIntent.metadata['tau_provider_leg_id'];
       // Invoice and dashboard PaymentIntents carry no Tau leg; their invoices or the cash scan own them.
-      if (providerLegId === undefined) return true;
+      if (providerLegId === undefined)
+        return { kind: 'idle', reason: 'invoice_or_dashboard_payment_intent', stripeStatus };
       const legs = await this.databaseService.database
         .select({ leg: billingProviderLeg })
         .from(billingProviderLeg)
@@ -3447,40 +3532,64 @@ export class BillingPaymentsService {
         leg?.purchaseId === undefined ||
         (leg.kind === 'payment_intent' && leg.providerObjectId !== claim.sourceId)
       )
-        return false;
-      return this.reconcilePurchase(leg.accountId, leg.purchaseId, claim.sourceId, claim, {
+        return this.unownedSourceOutcome({
+          customerId: stripeObjectId(source.paymentIntent.customer),
+          ownerLookup: { legId: providerLegId },
+          waitingReason: 'leg_not_visible',
+          stripeStatus,
+        });
+      const outcome = await this.reconcilePurchase(leg.accountId, leg.purchaseId, claim.sourceId, claim, {
         providerLegId: leg.id,
         customerBindingId: leg.customerBindingId,
         expectedPaymentMethodId: paymentMethodId(leg.request),
         checkoutSessionId: leg.kind === 'checkout_payment' ? (leg.providerObjectId ?? undefined) : undefined,
       });
+      return { stripeStatus, ...outcome };
     }
     if (claim.sourceType === 'checkout.session') {
       const session = await this.sourceStripe.checkout.sessions.retrieve(claim.sourceId);
+      const stripeStatus = session.status ?? undefined;
       const legs = await this.databaseService.database
         .select()
         .from(billingProviderLeg)
         .where(
           and(
-            or(eq(billingProviderLeg.kind, 'checkout_payment'), eq(billingProviderLeg.kind, 'checkout_subscription')),
+            inArray(billingProviderLeg.kind, ['checkout_payment', 'checkout_subscription', 'checkout_setup']),
             eq(billingProviderLeg.providerObjectId, claim.sourceId),
           ),
         )
         .limit(1);
       const leg = legs[0];
-      if (leg === undefined || session.client_reference_id !== (leg.purchaseId ?? leg.subscriptionId)) return false;
+      // A card setup Session moves no money here: provider-leg recovery qualifies or expires its leg.
+      if (leg?.kind === 'checkout_setup')
+        return {
+          kind: 'idle',
+          reason: 'setup_owned_by_provider_leg',
+          stripeStatus,
+          evidence: { legKind: leg.kind, mode: session.mode },
+        };
+      if (leg === undefined || session.client_reference_id !== (leg.purchaseId ?? leg.subscriptionId))
+        return this.unownedSourceOutcome({
+          customerId: stripeObjectId(session.customer),
+          ownerLookup: { checkoutSessionId: claim.sourceId },
+          waitingReason: 'leg_not_visible',
+          stripeStatus,
+        });
       if (session.status === 'expired' && session.payment_status === 'unpaid') {
-        return this.closeExpiredCheckout(leg, session, 'failed', claim);
+        return (await this.closeExpiredCheckout(leg, session, 'failed', claim))
+          ? settledSource(stripeStatus)
+          : { kind: 'waiting', reason: 'expired_checkout_unproven', stripeStatus };
       }
       const paymentIntentId =
         typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
       if (leg.purchaseId !== null && paymentIntentId !== null && paymentIntentId !== undefined) {
-        return this.reconcilePurchase(leg.accountId, leg.purchaseId, paymentIntentId, claim, {
+        const outcome = await this.reconcilePurchase(leg.accountId, leg.purchaseId, paymentIntentId, claim, {
           providerLegId: leg.id,
           customerBindingId: leg.customerBindingId,
           expectedPaymentMethodId: paymentMethodId(leg.request),
           checkoutSessionId: leg.providerObjectId ?? undefined,
         });
+        return { ...outcome, stripeStatus };
       }
       const remoteSubscriptionId =
         typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
@@ -3499,7 +3608,14 @@ export class BillingPaymentsService {
             ),
           )
           .limit(1);
-        if (session.livemode !== this.config.livemode || bindings[0]?.stripeCustomerId !== customerId) return false;
+        // The leg is ours, so a Session in another mode or for another Customer is a defect, not a wait.
+        if (session.livemode !== this.config.livemode || bindings[0]?.stripeCustomerId !== customerId)
+          return {
+            kind: 'attention',
+            reason: 'checkout_scope_mismatch',
+            stripeStatus,
+            evidence: { livemode: session.livemode, customerId: customerId ?? null },
+          };
         await this.databaseService.database.transaction(async (tx) => {
           await this.lockPaymentAccount(tx, leg.accountId);
           await tx
@@ -3508,7 +3624,7 @@ export class BillingPaymentsService {
             .where(and(eq(subscription.id, leg.subscriptionId ?? ''), eq(subscription.accountId, leg.accountId)))
             .for('update');
           await this.assertSourceClaim(tx, claim);
-          await tx
+          const bound = await tx
             .update(subscription)
             .set({ stripeSubscriptionId: remoteSubscriptionId, updatedAt: new Date() })
             .where(
@@ -3517,15 +3633,25 @@ export class BillingPaymentsService {
                 eq(subscription.accountId, leg.accountId),
                 isNull(subscription.stripeSubscriptionId),
               ),
-            );
+            )
+            .returning({ id: subscription.id });
+          if (bound[0] !== undefined) await this.requeueWaitingSubscriptionSource(tx, remoteSubscriptionId);
         });
-        return true;
+        return settledSource(stripeStatus);
       }
+      return { kind: 'idle', reason: 'checkout_no_action', stripeStatus, evidence: { mode: session.mode } };
     }
     if (claim.sourceType === 'invoice') return this.reconcileInvoice(claim.sourceId, claim);
     if (claim.sourceType === 'subscription') {
       const remote = await this.sourceStripe.subscriptions.retrieve(claim.sourceId);
-      if (remote.livemode !== this.config.livemode) return false;
+      const stripeStatus = remote.status;
+      if (remote.livemode !== this.config.livemode)
+        return {
+          kind: 'attention',
+          reason: 'livemode_mismatch',
+          stripeStatus,
+          evidence: { livemode: remote.livemode },
+        };
       const remoteCustomerId = typeof remote.customer === 'string' ? remote.customer : remote.customer.id;
       const rows = await this.databaseService.database
         .select({ owned: subscription })
@@ -3549,7 +3675,13 @@ export class BillingPaymentsService {
         .limit(1);
       const ownedSubscription = rows[0]?.owned;
       const accountId = ownedSubscription?.accountId;
-      if (!accountId) return false;
+      if (!accountId)
+        return this.unownedSourceOutcome({
+          customerId: remoteCustomerId,
+          ownerLookup: { stripeSubscriptionId: remote.id },
+          waitingReason: 'owner_not_bound',
+          stripeStatus,
+        });
       const ended =
         remote.status === 'canceled' || remote.status === 'unpaid' || remote.status === 'incomplete_expired';
       await this.databaseService.database.transaction(async (tx) => {
@@ -3572,24 +3704,65 @@ export class BillingPaymentsService {
           })
           .where(and(eq(subscription.id, ownedSubscription.id), eq(subscription.accountId, accountId)));
       });
-      return true;
+      return settledSource(stripeStatus);
     }
-    return false;
+    return { kind: 'idle', reason: 'no_action_for_source_type' };
   }
 
-  private async reconcileInvoice(invoiceId: string, claim: SourceClaim): Promise<boolean> {
+  /**
+   * Decides a source whose object no local row owns yet, from the same Customer stamp the cash scan reads. Another
+   * environment's stamp finishes it as `foreign`; this environment's stamp, no stamp or an unreadable Customer
+   * keeps it `waiting` (a binding may still land, and is bounded by the wait), never `foreign`.
+   */
+  private async unownedSourceOutcome(input: {
+    readonly customerId: string | undefined;
+    readonly ownerLookup: Readonly<Record<string, string>>;
+    readonly waitingReason: string;
+    readonly stripeStatus: string | undefined;
+  }): Promise<SourceOutcome> {
+    const stamp: CustomerEnvironmentStamp =
+      input.customerId === undefined
+        ? { kind: 'unreadable' }
+        : await customerEnvironmentStamp(this.sourceStripe, input.customerId);
+    const evidence = {
+      customerId: input.customerId ?? null,
+      stamp: stamp.kind === 'stamped' ? stamp.stamp : null,
+      customerRead: stamp.kind,
+      ownerLookup: input.ownerLookup,
+      readAt: new Date().toISOString(),
+    };
+    return isForeignEnvironmentStamp(stamp, this.config.environment)
+      ? {
+          kind: 'foreign',
+          reason: 'customer_stamped_for_another_environment',
+          stripeStatus: input.stripeStatus,
+          evidence,
+        }
+      : { kind: 'waiting', reason: input.waitingReason, stripeStatus: input.stripeStatus, evidence };
+  }
+
+  private async reconcileInvoice(invoiceId: string, claim: SourceClaim): Promise<SourceOutcome> {
     const source = await fetchStripeInvoiceEvidence(this.sourceStripe, {
       invoiceId,
       maximumLinePages: 10,
       maximumPaymentPages: 10,
     });
+    const stripeStatus = source.invoice.status ?? undefined;
     const remoteSubscriptionId =
       source.invoice.parent?.type === 'subscription_details'
         ? typeof source.invoice.parent.subscription_details?.subscription === 'string'
           ? source.invoice.parent.subscription_details.subscription
           : source.invoice.parent.subscription_details?.subscription?.id
         : undefined;
-    if (remoteSubscriptionId === undefined) return false;
+    // Tau sells nothing through standalone invoices; the cash scan owns any payment made on one.
+    if (remoteSubscriptionId === undefined) return { kind: 'idle', reason: 'standalone_invoice', stripeStatus };
+    const unowned = async (): Promise<SourceOutcome> =>
+      this.unownedSourceOutcome({
+        customerId: stripeObjectId(source.invoice.customer),
+        ownerLookup: { stripeSubscriptionId: remoteSubscriptionId },
+        waitingReason: 'owner_not_bound',
+        stripeStatus,
+      });
     const rows = await this.databaseService.database
       .select()
       .from(subscription)
@@ -3602,7 +3775,7 @@ export class BillingPaymentsService {
       owned.customerBindingId === null ||
       owned.offerSnapshot === null
     )
-      return false;
+      return unowned();
     const { accountId, offerSnapshot } = owned;
     const bindings = await this.databaseService.database
       .select()
@@ -3618,7 +3791,7 @@ export class BillingPaymentsService {
       )
       .limit(1);
     const customerId = bindings[0]?.stripeCustomerId;
-    if (customerId === null || customerId === undefined) return false;
+    if (customerId === null || customerId === undefined) return unowned();
     const parsedOffer = paymentOfferSnapshotSchema.parse(offerSnapshot);
     if (
       parsedOffer.accountId !== accountId ||
@@ -3719,15 +3892,34 @@ export class BillingPaymentsService {
           }
         });
       }
-      return false;
+      // Dunning, if this failure qualified for it, is recorded above. Nothing else changes until Stripe changes the
+      // invoice (a retry, a payment, a void or a write-off), and each of those sends an event that revives the source.
+      return {
+        kind: 'idle',
+        reason: 'no_action_for_status',
+        stripeStatus,
+        evidence: {
+          billingReason: source.invoice.billing_reason,
+          autoAdvance: source.invoice.auto_advance ?? null,
+          attemptCount: source.invoice.attempt_count,
+          dunningQualified: boundary !== undefined,
+        },
+      };
     }
-    if (!source.complete || source.payments.length !== 1 || source.payments[0]?.payment.type !== 'payment_intent')
-      return false;
+    if (!source.complete) return { kind: 'waiting', reason: 'invoice_pagination_incomplete', stripeStatus };
+    if (source.payments.length !== 1 || source.payments[0]?.payment.type !== 'payment_intent')
+      return {
+        kind: 'attention',
+        reason: 'invoice_payment_shape',
+        stripeStatus,
+        evidence: { payments: source.payments.length, paymentType: source.payments[0]?.payment.type ?? null },
+      };
     const paymentIntentId =
       typeof source.payments[0].payment.payment_intent === 'string'
         ? source.payments[0].payment.payment_intent
         : source.payments[0].payment.payment_intent?.id;
-    if (paymentIntentId === undefined) return false;
+    if (paymentIntentId === undefined)
+      return { kind: 'attention', reason: 'invoice_payment_intent_missing', stripeStatus };
     const remoteSubscription = await this.sourceStripe.subscriptions.retrieve(remoteSubscriptionId);
     const qualification = qualifySubscriptionInvoice({
       offer: parsedOffer,
@@ -3737,7 +3929,14 @@ export class BillingPaymentsService {
       invoice: source,
       payment: await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId),
     });
-    if (qualification.status !== 'verified') return false;
+    if (qualification.status === 'pending') return { kind: 'waiting', reason: qualification.reason, stripeStatus };
+    if (qualification.status !== 'verified')
+      return {
+        kind: 'attention',
+        reason: qualification.reason,
+        stripeStatus,
+        evidence: { subscriptionStatus: remoteSubscription.status },
+      };
     const periodId = await this.databaseService.database.transaction(async (tx) => {
       await this.lockPaymentAccount(tx, accountId);
       const existing = await tx
@@ -3793,9 +3992,10 @@ export class BillingPaymentsService {
       }
       return periodId;
     });
-    if (periodId === undefined) return false;
+    if (periodId === undefined) return { kind: 'waiting', reason: 'overlapping_period', stripeStatus };
     const cash = await this.qualifyInitialCash(accountId, periodId, 'plan', qualification.evidence);
-    if (cash.status !== 'qualified' || !('sourceClaimId' in cash)) return false;
+    if (cash.status !== 'qualified' || !('sourceClaimId' in cash))
+      return { kind: 'waiting', reason: 'cash_not_qualified', stripeStatus };
     try {
       await this.tax.observePaidSource({
         claim: {
@@ -3872,7 +4072,7 @@ export class BillingPaymentsService {
         })
         .where(and(eq(subscription.id, owned.id), eq(subscription.accountId, accountId)));
     });
-    return true;
+    return settledSource(stripeStatus);
   }
 
   /**
@@ -3994,46 +4194,79 @@ export class BillingPaymentsService {
     return true;
   }
 
-  /** Reconciles one claimed source and finishes it, or releases it to retry when it cannot settle yet. */
+  /**
+   * Reconciles one claimed source and records Tau's verdict in the transaction that moves its state: `settled`,
+   * `idle`, `foreign` and `gone` finish it, while `waiting` and a failure release it to retry until the wait bound
+   * and `attention` stops it for an operator. A Stripe object that no longer exists is `gone`, so a deleted test
+   * clock cannot loop.
+   */
   private async settleSourceClaim(claim: SourceClaim): Promise<'processed' | 'pending' | 'failed'> {
     try {
-      // Refund, dispute, charge and invoice-payment events have no fulfilment action here; the
-      // independent cash scan owns them. Finishing them keeps the source queue bounded.
-      if (!reconciledSourceTypes.has(claim.sourceType) || (await this.reconcileClaimedSource(claim))) {
-        await this.finishSourceClaim(claim);
-        return 'processed';
+      let outcome: SourceOutcome;
+      try {
+        // Refund, dispute, charge and invoice-payment events have no fulfilment action here; the
+        // independent cash scan owns them. Finishing them keeps the source queue bounded.
+        outcome = reconciledSourceTypes.has(claim.sourceType)
+          ? await this.reconcileClaimedSource(claim)
+          : { kind: 'idle', reason: 'no_action_for_source_type' };
+      } catch (error) {
+        const stripeErrorCode = stripeResourceMissingCode(error);
+        if (stripeErrorCode === undefined) throw error;
+        outcome = {
+          kind: 'gone',
+          reason: 'stripe_object_missing',
+          stripeStatus: 'deleted',
+          evidence: { stripeErrorCode },
+        };
       }
-      await this.releaseSourceClaim(claim, 'source_pending');
-      return 'pending';
+      if (outcome.kind === 'waiting' || outcome.kind === 'attention') {
+        await this.releaseSourceClaim(claim, {
+          outcome: outcome.kind,
+          reason: outcome.reason,
+          errorCode: 'source_pending',
+          stripeStatus: outcome.stripeStatus,
+          evidence: outcome.evidence,
+        });
+        return 'pending';
+      }
+      await this.finishSourceClaim(claim, outcome);
+      return 'processed';
     } catch (error) {
-      await this.releaseSourceClaim(claim, paymentRecoveryErrorCode(error));
+      const errorCode = paymentRecoveryErrorCode(error);
+      await this.releaseSourceClaim(claim, { outcome: 'error', reason: errorCode, errorCode });
       return 'failed';
     }
   }
 
   /**
    * Queues a Stripe object for the source reconciler, due on the database clock so a caller's own claim right
-   * after sees it due. A delivered event revives even a `done` source (a later event for the same object, a refund
-   * say, must be reconciled again); `reviveDone: false` never re-queues a settled source, while a `pending` or
-   * `processing` one is still rewritten as due (the claim fences make a displaced worker's writes no-ops).
+   * after sees it due. A delivered event revives even a `done` or `attention` source (a later event for the same
+   * object, a refund say, must be reconciled again); `reviveDone: false` never re-queues a finished source, while a
+   * `pending`, `processing` or `attention` one is still rewritten as due (the claim fences make a displaced worker's
+   * writes no-ops). `insert: false` only revives a source that already exists.
    */
   private async markStripeSourcePending(
     sourceType: string,
     sourceId: string,
-    options: { readonly database?: Database | Transaction; readonly reviveDone?: boolean } = {},
+    options: {
+      readonly database?: Database | Transaction;
+      readonly reviveDone?: boolean;
+      readonly insert?: boolean;
+    } = {},
   ): Promise<void> {
     const database = options.database ?? this.databaseService.database;
-    await database
-      .insert(billingStripeSource)
-      .values({
-        id: randomUUID(),
-        environment: this.config.environment,
-        stripeAccountId: this.config.stripeAccountId,
-        livemode: this.config.livemode,
-        sourceType,
-        sourceId,
-      })
-      .onConflictDoNothing();
+    if (options.insert !== false)
+      await database
+        .insert(billingStripeSource)
+        .values({
+          id: randomUUID(),
+          environment: this.config.environment,
+          stripeAccountId: this.config.stripeAccountId,
+          livemode: this.config.livemode,
+          sourceType,
+          sourceId,
+        })
+        .onConflictDoNothing();
     await database
       .update(billingStripeSource)
       .set({
@@ -4053,7 +4286,7 @@ export class BillingPaymentsService {
       );
   }
 
-  private async finishSourceClaim(claim: SourceClaim): Promise<void> {
+  private async finishSourceClaim(claim: SourceClaim, outcome: SourceOutcome): Promise<void> {
     await this.databaseService.database.transaction(async (tx) => {
       const source = await tx
         .select()
@@ -4101,6 +4334,9 @@ export class BillingPaymentsService {
           leaseUntil: null,
           errorCode: null,
           nextAttemptAt: sql`clock_timestamp()`,
+          outcome: outcome.kind,
+          stripeStatus: outcome.stripeStatus ?? null,
+          outcomeEvidence: { reason: outcome.reason, ...outcome.evidence },
         })
         .where(
           and(
@@ -4112,17 +4348,41 @@ export class BillingPaymentsService {
     });
   }
 
-  private async releaseSourceClaim(claim: SourceClaim, errorCode: string): Promise<void> {
-    // 30 s doubling to a one-hour ceiling: a source that cannot settle yet must not crowd out the others.
+  /**
+   * Releases a claim that did not finish. A `waiting` or failed source retries on a backoff of 30 s doubling to an
+   * hour, so it cannot crowd out the others, until its wait reaches the bound; then, like an `attention` outcome,
+   * it stops in `attention`, where no pass claims it and only a new event or an operator requeue revives it.
+   */
+  private async releaseSourceClaim(
+    claim: SourceClaim,
+    release: {
+      /** `waiting` or `attention` from reconciliation, or `error` for a failure. */
+      readonly outcome: 'waiting' | 'attention' | 'error';
+      readonly reason: string;
+      readonly errorCode: string;
+      readonly stripeStatus?: string;
+      readonly evidence?: Readonly<Record<string, unknown>>;
+    },
+  ): Promise<void> {
     const retryDelay = sql`least(interval '30 seconds' * power(2, ${Math.min(claim.attempts, 8) - 1}), interval '1 hour')`;
+    const waitingSince =
+      claim.waitingSince === undefined ? sql`clock_timestamp()` : sql`${claim.waitingSince.toISOString()}::timestamptz`;
+    const parked =
+      release.outcome === 'attention' ? sql`true` : sql`${waitingSince} <= clock_timestamp() - ${sourceWaitBound}`;
+    const nextAttemptAt = sql`case when ${parked} then clock_timestamp() else clock_timestamp() + ${retryDelay} end`;
     await this.databaseService.database.transaction(async (tx) => {
       await tx
         .update(billingStripeSource)
         .set({
-          state: 'pending',
+          state: sql`case when ${parked} then 'attention' else 'pending' end`,
           leaseUntil: null,
-          nextAttemptAt: sql`clock_timestamp() + ${retryDelay}`,
-          errorCode,
+          nextAttemptAt,
+          errorCode: release.errorCode,
+          outcome: release.outcome,
+          // A failure read nothing from Stripe, so the last status Stripe reported stands.
+          stripeStatus:
+            release.stripeStatus ?? (release.outcome === 'error' ? sql`${billingStripeSource.stripeStatus}` : null),
+          outcomeEvidence: sql`${JSON.stringify({ reason: release.reason, ...release.evidence })}::jsonb || jsonb_build_object('waitingSince', ${waitingSince})`,
         })
         .where(
           and(
@@ -4138,8 +4398,8 @@ export class BillingPaymentsService {
           .set({
             state: 'pending',
             leaseUntil: null,
-            nextAttemptAt: sql`clock_timestamp() + ${retryDelay}`,
-            errorCode,
+            nextAttemptAt,
+            errorCode: release.errorCode,
           })
           .where(
             and(
@@ -4638,12 +4898,17 @@ export class BillingPaymentsService {
       checkoutSessionId?: string;
     },
     providerClaim?: { readonly id: string; readonly leaseUntil: Date },
-  ): Promise<boolean> {
+  ): Promise<Omit<SourceOutcome, 'stripeStatus'>> {
     const purchase = await this.ownedPurchase(accountId, purchaseId);
     if (purchase.state === 'fulfilled') {
+      // Another PaymentIntent paid this purchase: this one was an abandoned attempt, and its cash, if any, belongs
+      // to the cash scan.
+      if (paymentIntentId !== purchase.paymentIntentId)
+        return { kind: 'idle', reason: 'superseded_attempt', evidence: { purchaseId } };
       const source = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
-      const chargeId = source.latestCharge?.id;
-      return paymentIntentId === purchase.paymentIntentId && chargeId === purchase.chargeId;
+      return source.latestCharge?.id === purchase.chargeId
+        ? { kind: 'settled', reason: 'reconciled' }
+        : { kind: 'waiting', reason: 'fulfilled_charge_mismatch', evidence: { purchaseId } };
     }
     if (purchase.state === 'paid_unfulfilled') {
       const evidence = paidPaymentEvidenceSchema.parse(purchase.paidEvidence);
@@ -4651,7 +4916,8 @@ export class BillingPaymentsService {
         throw new ConflictException({ code: 'payment_proof_scope_mismatch' });
       }
       const cash = await this.qualifyInitialCash(accountId, purchaseId, 'purchased', evidence);
-      if (cash.status !== 'qualified' || !('sourceClaimId' in cash)) return false;
+      if (cash.status !== 'qualified' || !('sourceClaimId' in cash))
+        return { kind: 'waiting', reason: 'cash_not_qualified' };
       try {
         // A crash after `paid_unfulfilled` must still record the tax source the first pass would have:
         // commit the saved-card Tax Transaction and re-read the hosted Checkout that carried Stripe's tax.
@@ -4723,13 +4989,19 @@ export class BillingPaymentsService {
         await this.releaseQualifiedCashClaim(cash, 'paid_purchase_application_failed');
         throw error;
       }
-      return true;
+      return { kind: 'settled', reason: 'reconciled' };
     }
     if (purchase.state === 'failed' || purchase.state === 'canceled') {
       // Closed only on Stripe's proof that no money moved, which the database keeps immutable: a later event for its
       // PaymentIntent, such as the cancellation Stripe sends when a hosted Session expires, has nothing left to settle.
       const source = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
-      return source.paymentIntent.amount_received === 0;
+      return source.paymentIntent.amount_received === 0
+        ? { kind: 'idle', reason: 'purchase_closed', evidence: { purchaseState: purchase.state } }
+        : {
+            kind: 'attention',
+            reason: 'closed_purchase_received_funds',
+            evidence: { purchaseState: purchase.state, amountReceived: source.paymentIntent.amount_received },
+          };
     }
     const bindingRows = await this.databaseService.database
       .select()
@@ -4769,7 +5041,8 @@ export class BillingPaymentsService {
     // survives a declined card or a 3-D Secure step: its customer can still pay in it, and Stripe completes it once a
     // payment succeeds, so the purchase stays resumable at the same link. An expired one closes the purchase as its
     // `checkout.session.expired` event would, whichever of that event and the PaymentIntent's arrives first.
-    if (checkout?.session.status === 'open') return false;
+    // The customer can still pay in the open Session, which Stripe expires within a day at most.
+    if (checkout?.session.status === 'open') return { kind: 'waiting', reason: 'checkout_open' };
     if (checkout?.session.status === 'expired') {
       const [leg] = await this.databaseService.database
         .select()
@@ -4782,7 +5055,8 @@ export class BillingPaymentsService {
           ),
         )
         .limit(1);
-      if (leg !== undefined && (await this.closeExpiredCheckout(leg, checkout.session, 'failed', claim))) return true;
+      if (leg !== undefined && (await this.closeExpiredCheckout(leg, checkout.session, 'failed', claim)))
+        return { kind: 'settled', reason: 'reconciled' };
     }
     const paymentSource = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
     // Without a delivered success event, a hosted Checkout is accepted at its settled charge's own time.
@@ -4985,7 +5259,11 @@ export class BillingPaymentsService {
               ),
             );
       });
-      return false;
+      // A no-charge proof closed the purchase, and a customer action or a pending payment is decided by the
+      // PaymentIntent's next event; only a payment that did not qualify keeps the source retrying, bounded.
+      if (noCharge) return { kind: 'idle', reason: 'no_charge', evidence: { purchaseId } };
+      if (authenticationRequired) return { kind: 'idle', reason: 'awaiting_customer_action', evidence: { purchaseId } };
+      return { kind: 'waiting', reason: qualification.reason, evidence: { purchaseId } };
     }
     await this.databaseService.database.transaction(async (tx) => {
       await this.lockPaymentAccount(tx, accountId);
@@ -5020,7 +5298,8 @@ export class BillingPaymentsService {
     });
     const taxTransaction = await this.paidTaxTransaction(purchase, qualification.evidence);
     const cash = await this.qualifyInitialCash(accountId, purchaseId, 'purchased', qualification.evidence);
-    if (cash.status !== 'qualified' || !('sourceClaimId' in cash)) return false;
+    if (cash.status !== 'qualified' || !('sourceClaimId' in cash))
+      return { kind: 'waiting', reason: 'cash_not_qualified' };
     try {
       await this.tax.observePaidSource({
         claim: {
@@ -5070,7 +5349,7 @@ export class BillingPaymentsService {
       await this.releaseQualifiedCashClaim(cash, 'paid_purchase_application_failed');
       throw error;
     }
-    return true;
+    return { kind: 'settled', reason: 'reconciled' };
   }
 
   private async releaseQualifiedCashClaim(

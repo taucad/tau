@@ -33,6 +33,9 @@ const watched = vi.hoisted((): WatchListener[] => []);
 const watchedPaths = vi.hoisted((): string[] => []);
 /* What the platform reported, in order, so a failed row names what the watcher saw. */
 const reported = vi.hoisted((): string[] => []);
+/* While set, the platform delivers nothing, as macOS's FSEvents stream does until it has started; what it drops, by name. */
+const notLive = vi.hoisted(() => ({ value: false }));
+const dropped = vi.hoisted((): string[] => []);
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof nodeFs>();
@@ -44,6 +47,10 @@ vi.mock('node:fs', async (importOriginal) => {
     }
     watched.push(listener as WatchListener);
     const report: WatchListener = (event, filename) => {
+      if (notLive.value) {
+        dropped.push(String(filename));
+        return;
+      }
       reported.push(`${event}:${String(filename)}`);
       (listener as WatchListener)(event, filename);
     };
@@ -63,6 +70,8 @@ afterEach(async () => {
   watched.length = 0;
   watchedPaths.length = 0;
   reported.length = 0;
+  notLive.value = false;
+  dropped.length = 0;
 });
 
 const fileCount = 40;
@@ -149,6 +158,21 @@ describe('the disk host’s change feed (E1)', () => {
 
     expect(watchedPaths).toContain(await realpath(host.workspaceRoot));
     expect(await host.contentAt(head, 'f3.txt')).toBe('edited\n');
+  }, 60_000);
+
+  it('should read everything once a watch that started late goes live, so writes from before it are recorded', async () => {
+    notLive.value = true;
+    const host = await open();
+    /* The cookie does not come back, so this save reads everything. */
+    await host.save();
+    await writeFile(join(host.workspaceRoot, 'f7.txt'), 'edited\n');
+    await expect.poll(() => dropped, { timeout: 10_000 }).toContain('f7.txt');
+    notLive.value = false;
+    /* Live now: this write's event and the next cookie arrive, but the write above never will. */
+    await writeFile(join(host.workspaceRoot, 'f8.txt'), 'edited\n');
+    const head = await host.save();
+
+    expect(await host.contentAt(head, 'f7.txt'), reported.join(' ')).toBe('edited\n');
   }, 60_000);
 
   it('should read everything after the watcher loses track', async () => {

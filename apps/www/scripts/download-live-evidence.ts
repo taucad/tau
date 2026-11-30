@@ -3,10 +3,10 @@
  * click the Apple silicon and Intel buttons, and qualify the bytes the browser actually saved against the published
  * installer catalog. Disk images keep the browser's quarantine attribute and pass through Apple's own tools.
  *
- * Usage: CHROME_CHANNEL=chrome PAGE_URL=https://taucad.dev/download/ EXPECT=dmg EVIDENCE_DIR=out/evidence node apps/www/scripts/download-live-evidence.ts
+ * Usage: CHROME_CHANNEL=chrome PAGE_URL=https://taucad.dev/download/ EVIDENCE_DIR=out/evidence node apps/www/scripts/download-live-evidence.ts
  *
- * `EXPECT=zip` records today's archive-first page as a baseline and requires its Mac buttons to say ZIP truthfully.
- * `INJECT_CATALOG_404=true EXPECT=zip` drills the staging fallback in fresh browser contexts only.
+ * Every Mac button must offer a DMG the catalog publishes. The page's failure state (no catalog) is rendered by the
+ * www server, which a browser route cannot reach; the page's own tests cover it (`test-download-browser`).
  * The summary (`summary.json`) lists every failure; the process exits non-zero when there is one.
  */
 import { execFile } from 'node:child_process';
@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { link as hardLink, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { arch, platform, release, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
 import { loadPlaywright } from '#tools/tooling.js';
@@ -27,23 +27,16 @@ type Page = Awaited<
 >;
 
 const pageUrl = new URL(process.env['PAGE_URL'] ?? 'https://taucad.dev/download/');
-const expected = process.env['EXPECT'] ?? 'dmg';
-if (expected !== 'dmg' && expected !== 'zip') {
-  throw new Error(`EXPECT must be dmg or zip, not ${expected}`);
+// The ZIP baseline and the browser-only catalog 404 drill are retired: the page offers no Apple silicon ZIP, and its
+// failure state comes from the server's read, which a browser route cannot reach.
+if ((process.env['EXPECT'] ?? 'dmg') !== 'dmg' || (process.env['INJECT_CATALOG_404'] ?? 'false') !== 'false') {
+  throw new Error('EXPECT=zip and INJECT_CATALOG_404 are retired; every Mac button must offer a DMG');
 }
-const injection = process.env['INJECT_CATALOG_404'] ?? 'false';
-if (injection !== 'true' && injection !== 'false') {
-  throw new Error('INJECT_CATALOG_404 must be true or false');
-}
-const injectCatalog404 = injection === 'true';
-if (injectCatalog404 && (expected !== 'zip' || pageUrl.href !== 'https://taucad.dev/download/')) {
-  throw new Error('INJECT_CATALOG_404 requires EXPECT=zip and PAGE_URL=https://taucad.dev/download/');
-}
-const format = expected === 'dmg' ? 'DMG' : 'ZIP';
-const extension = `.${expected}`;
+const format = 'DMG';
+const extension = '.dmg';
 /**
  * The page's Mac download labels: the Apple silicon button and list link, the Intel button a Chromium Intel Mac is
- * given (decision D2), and the Intel line once the catalog qualifies an Intel DMG. None names a file format.
+ * given, and the Intel line once the catalog qualifies an Intel DMG. None names a file format.
  */
 const macLabel = /^(?:Download for (?:Mac with Apple silicon|Intel Mac)|Download the Intel DMG)$/u;
 const output = resolve(process.env['EVIDENCE_DIR'] ?? 'out/desktop-download-live-evidence');
@@ -180,26 +173,6 @@ await mkdir(output, { recursive: true });
 const capturedAt = new Date().toISOString();
 
 const catalogUrl = `${downloadsOrigin}/latest/installers.json`;
-const injectedRequests: Array<{ viewport: string; url: string; status: number }> = [];
-
-/**
- * Inject only the staging catalog response; archive downloads and direct evidence reads remain live.
- * @param page - A fresh browser page, before navigation.
- * @param viewport - The evidence view receiving the injection.
- */
-const injectMissingCatalog = async (page: Page, viewport: 'desktop' | 'mobile'): Promise<void> => {
-  if (injectCatalog404) {
-    await page.route(catalogUrl, async (route) => {
-      await route.fulfill({
-        status: 404,
-        contentType: 'text/plain',
-        body: 'Missing catalog (injected browser-only drill)',
-        headers: { 'Access-Control-Allow-Origin': pageUrl.origin },
-      });
-      injectedRequests.push({ viewport, url: route.request().url(), status: 404 });
-    });
-  }
-};
 const catalogResponse = await fetchInFull(catalogUrl, true);
 let catalog: Catalog | undefined;
 if (catalogResponse.status === 200 && catalogResponse.body) {
@@ -214,24 +187,19 @@ if (catalogResponse.status === 200 && catalogResponse.body) {
     failures.push('latest/installers.json is not JSON');
   }
 }
-check(expected === 'zip' || catalog !== undefined, `${catalogUrl} returned ${catalogResponse.status}, not a catalog`);
+check(catalog !== undefined, `${catalogUrl} returned ${catalogResponse.status}, not a catalog`);
 const catalogArtifacts = new Map(
   (catalog?.routes ?? []).flatMap((route) => route.artifacts.map((artifact) => [artifact.name, artifact] as const)),
 );
-// A DMG cutover covers exactly the Mac architectures the catalog publishes a disk image for; the archive baseline
-// offers Apple silicon only, because Intel Macs are unlisted until a catalog qualifies an Intel route.
-const macArchitectures =
-  expected === 'dmg'
-    ? (['arm64', 'x64'] as const).filter((architecture) =>
-        (catalog?.routes ?? []).some(
-          (route) =>
-            route.target === `darwin-${architecture}` &&
-            route.artifacts.some((artifact) => artifact.kind === 'macos-dmg'),
-        ),
-      )
-    : (['arm64'] as const);
+// The page offers exactly the Mac architectures the catalog publishes a disk image for.
+const macArchitectures = (['arm64', 'x64'] as const).filter((architecture) =>
+  (catalog?.routes ?? []).some(
+    (route) =>
+      route.target === `darwin-${architecture}` && route.artifacts.some((artifact) => artifact.kind === 'macos-dmg'),
+  ),
+);
 const intelListed = macArchitectures.some((architecture) => architecture === 'x64');
-check(expected === 'zip' || macArchitectures.includes('arm64'), `${catalogUrl} publishes no Apple silicon DMG`);
+check(macArchitectures.includes('arm64'), `${catalogUrl} publishes no Apple silicon DMG`);
 const releaseBase = catalog ? `${downloadsOrigin}/releases/${encodeURIComponent(catalog.tag)}` : undefined;
 
 /**
@@ -276,10 +244,8 @@ try {
   const context = await browser.newContext({
     acceptDownloads: true,
     viewport: { width: 1440, height: 900 },
-    serviceWorkers: injectCatalog404 ? 'block' : 'allow',
   });
   const page = await context.newPage();
-  await injectMissingCatalog(page, 'desktop');
   const consoleErrors: string[] = [];
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   const catalogRequests: Array<{ url: string; status: number }> = [];
@@ -297,6 +263,16 @@ try {
     .waitFor({ timeout: 20_000 })
     .catch(() => undefined);
   await page.screenshot({ path: join(output, 'download-page.png'), fullPage: true });
+  // The CPU family Chromium reports, which the page uses to lead with the Intel DMG on an x86 Mac.
+  const visitorArchitecture = await page.evaluate(async () => {
+    const hints = (
+      navigator as Navigator & {
+        userAgentData?: { getHighEntropyValues: (hints: string[]) => Promise<{ architecture?: string }> };
+      }
+    ).userAgentData;
+    const values = await hints?.getHighEntropyValues(['architecture']).catch(() => undefined);
+    return values?.architecture;
+  });
   const buttons = await readMacButtons(page);
   // The Intel beta line is published outside the catalog and stands apart from the qualified Mac buttons. It is one
   // quiet line in the Mac list entry, and again under the hero button for a Mac visitor.
@@ -308,14 +284,6 @@ try {
       region: link.closest('[data-platform-entry="mac"]') ? 'list' : link.closest('.download-hero') ? 'hero' : 'other',
     })),
   );
-  // Page text outside the beta line, so the archive baseline still proves no qualified Mac DMG is claimed.
-  const pageText = await page.locator('body').evaluate((body) => {
-    const copy = body.cloneNode(true) as HTMLElement;
-    for (const beta of copy.querySelectorAll('[data-beta-route]')) {
-      beta.remove();
-    }
-    return copy.textContent;
-  });
   // Every Mac ZIP the page links, visible or folded away.
   const macZipLinks = await page
     .locator('a')
@@ -346,21 +314,22 @@ try {
       links.map((link) => ({ text: link.textContent.trim(), href: (link as HTMLAnchorElement).href })),
     );
 
-  if (injectCatalog404) {
-    check(
-      injectedRequests.some((request) => request.viewport === 'desktop') &&
-        catalogRequests.some((request) => request.url === catalogUrl && request.status === 404),
-      'The desktop browser did not receive the injected catalog 404; catalog hydration must be enabled',
-    );
-  }
-
   const primary = buttons.filter((button) => button.visible);
-  for (const role of ['host', 'list:mac', ...(intelListed ? ['list:macIntel', 'hero:macIntel'] : [])]) {
+  // On an x86 Mac the Intel DMG is the hero button itself (`host`) and Apple silicon is the line under it.
+  const isX86 = visitorArchitecture === 'x86';
+  const intelRoles = isX86 ? ['list:macIntel', 'hero:mac'] : ['list:macIntel', 'hero:macIntel'];
+  for (const role of ['host', 'list:mac', ...(intelListed ? intelRoles : [])]) {
     check(
       primary.some((button) => button.role === role),
       `No visible Mac button ${role}`,
     );
   }
+  const host = primary.find((button) => button.role === 'host');
+  check(
+    host === undefined ||
+      new URL(host.href).pathname.endsWith(isX86 && intelListed ? '-macos-x64.dmg' : '-macos-arm64.dmg'),
+    `The hero button points to ${host?.href} for a visitor reporting ${visitorArchitecture ?? 'no'} architecture`,
+  );
   if (!intelListed) {
     check(
       !primary.some((button) => button.role.endsWith(':macIntel')),
@@ -401,20 +370,16 @@ try {
       check(beta.visible, 'The Intel beta line is not shown under Apple silicon');
     }
   }
-  if (expected === 'dmg') {
+  check(
+    /Open the downloaded DMG/u.test(instructions ?? '') && /Drag Tau to Applications/u.test(instructions ?? ''),
+    `Installation instructions do not describe a disk image: "${instructions}"`,
+  );
+  // A Mac ZIP is only the fallback for an architecture without a DMG: none is linked for one the catalog publishes.
+  for (const architecture of macArchitectures) {
     check(
-      /Open the downloaded DMG/u.test(instructions ?? '') && /Drag Tau to Applications/u.test(instructions ?? ''),
-      `Installation instructions do not describe a disk image: "${instructions}"`,
+      !macZipLinks.some((href) => new URL(href).pathname.endsWith(`/Tau-macos-${architecture}.zip`)),
+      `The page links the ${architecture} ZIP although the catalog publishes its DMG`,
     );
-    // A Mac ZIP is only the fallback for an architecture without a DMG: none is linked for one the catalog publishes.
-    for (const architecture of macArchitectures) {
-      check(
-        !macZipLinks.some((href) => new URL(href).pathname.endsWith(`/Tau-macos-${architecture}.zip`)),
-        `The page links the ${architecture} ZIP although the catalog publishes its DMG`,
-      );
-    }
-  } else {
-    check(!/Download[^.]*\bDMG\b/u.test(pageText), 'The ZIP baseline page offers a DMG');
   }
 
   // The real buttons, clicked as a visitor clicks them; the browser's own downloads are qualified in place.
@@ -443,12 +408,6 @@ try {
     check(!failure && path !== undefined, `${architecture} download failed: ${failure}`);
     check(name.endsWith(extension), `${architecture} download saved ${name}, not a ${format}`);
     check(name.includes(`-${architecture}.`), `${architecture} button downloaded ${name}`);
-    if (injectCatalog404) {
-      check(
-        download.url() === `${downloadsOrigin}/latest/Tau-macos-${architecture}.zip`,
-        `${architecture} fallback did not download the live staging ZIP`,
-      );
-    }
     if (!path) {
       continue;
     }
@@ -459,15 +418,12 @@ try {
       name,
       url: download.url(),
       received,
-      required: expected === 'dmg',
+      required: true,
     });
     // The browser's quarantine attribute is recorded and never removed: Gatekeeper sees what a visitor's Mac sees.
     // oxlint-disable-next-line no-await-in-loop -- As above.
     const quarantine = await tool('xattr', ['-p', 'com.apple.quarantine', path]);
     record['quarantine'] = { present: quarantine.exitCode === 0, value: quarantine.stdout.trim() };
-    if (expected !== 'dmg') {
-      continue;
-    }
     const mount = join(downloadDirectory, `mount-${architecture}`);
     // Playwright saves under a random extensionless name, which stapler cannot classify. A hard link gives Apple's
     // tools the visitor's file name over the same bytes and the same quarantine attribute.
@@ -510,23 +466,7 @@ try {
     }
   }
 
-  // ZIP alternatives and the updater feeds, fetched in full: the updater keeps ZIPs whatever the website shows.
-  const archives = [
-    ...new Set(buttons.filter((button) => button.role.startsWith('alternative:')).map((button) => button.href)),
-  ];
-  const zipAlternatives: unknown[] = [];
-  for (const href of archives) {
-    // oxlint-disable-next-line no-await-in-loop -- Sequential full downloads bound the runner's bandwidth and disk.
-    const result = await fetchInFull(href);
-    const name = basename(new URL(href).pathname);
-    check(result.status === 200, `${href} returned ${result.status}`);
-    check(name.endsWith('.zip'), `Alternative ${href} is not a ZIP`);
-    zipAlternatives.push({
-      ...result,
-      body: undefined,
-      catalog: compareWithCatalog({ name, url: href, received: result, required: expected === 'dmg' }),
-    });
-  }
+  // The updater feeds, fetched in full: the updater keeps ZIPs whatever the website shows.
   const updaterFeeds: unknown[] = [];
   for (const architecture of macArchitectures) {
     const url = `${downloadsOrigin}/latest/desktop-update-darwin-${architecture}.json`;
@@ -550,20 +490,12 @@ try {
 
   const mobile = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    serviceWorkers: injectCatalog404 ? 'block' : 'allow',
   });
   const mobilePage = await mobile.newPage();
-  await injectMissingCatalog(mobilePage, 'mobile');
   await mobilePage.goto(pageUrl.href, { waitUntil: 'networkidle' });
   await mobilePage.screenshot({ path: join(output, 'download-page-mobile.png'), fullPage: true });
   const mobileOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   check(!mobileOverflow, 'The download page scrolls horizontally at 390 px');
-  if (injectCatalog404) {
-    check(
-      injectedRequests.some((request) => request.viewport === 'mobile'),
-      'The mobile browser did not receive the injected catalog 404',
-    );
-  }
   await mobile.close();
 
   Object.assign(evidence, {
@@ -576,6 +508,7 @@ try {
       ),
       catalogRequests,
       consoleErrors,
+      visitorArchitecture,
       instructions,
       note,
       details,
@@ -586,7 +519,6 @@ try {
     betaLinks,
     macZipLinks,
     downloads,
-    zipAlternatives,
     updaterFeeds,
   });
   await context.close();
@@ -604,10 +536,7 @@ const summary = {
   capturedAt,
   completedAt: new Date().toISOString(),
   pageUrl: pageUrl.href,
-  expect: expected,
-  failureInjection: injectCatalog404
-    ? { kind: 'catalog-http-404', scope: 'fresh-browser-only', url: catalogUrl, requests: injectedRequests }
-    : undefined,
+  expect: 'dmg',
   runner: {
     platform: platform(),
     arch: arch(),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Popover, PopoverAnchor, PopoverContent } from '@taucad/ui/components/popover';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import type { CommentSurfacePick, useCommentPins } from '@taucad/viewer/cad/comment-pins';
@@ -15,7 +16,7 @@ import type { ViewerCommentsValue } from '#components/comments/viewer-comments.j
 const pinId = String;
 
 const headClass =
-  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white shadow-sm outline-none pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 focus-visible:focus-outline data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-background data-[sent=true]:text-markup-ink data-[outdated=true]:border-dashed data-[moving=true]:animate-pulse';
+  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-background data-[sent=true]:text-markup-ink data-[outdated=true]:border-dashed data-[moving=true]:animate-pulse';
 
 /** How far a press on a head travels, in CSS pixels, before it is a drag and not a click (charter D23). */
 const dragSlop = 4;
@@ -146,16 +147,29 @@ export function CommentHeads({
     isReadOnly,
     hideShown,
     outdated,
+    offCap,
+    showSection,
   } = value;
   const dragProps = usePinHeadDrag(heads, isReadOnly ? undefined : move);
   const isPhone = useIsMobile();
+  const sectionActionOf = (number: number): (() => void) | undefined =>
+    offCap.has(number)
+      ? () => {
+          showSection(number);
+        }
+      : undefined;
   const cardOf = (comment: (typeof comments)[number]): React.JSX.Element =>
     isReadOnly ? (
-      <ReadOnlyCommentCard comment={comment} isOutdated={outdated.has(comment.number)} />
+      <ReadOnlyCommentCard
+        comment={comment}
+        isOutdated={outdated.has(comment.number)}
+        onShowSection={sectionActionOf(comment.number)}
+      />
     ) : (
       <CommentCard
         comment={comment}
         isOutdated={outdated.has(comment.number)}
+        onShowSection={sectionActionOf(comment.number)}
         hasDoneButton={isPhone}
         onText={(text) => {
           setText(comment.number, text);
@@ -195,16 +209,15 @@ export function CommentHeads({
         const id = pinId(comment.number);
         const isOpen = comment.number === openNumber;
         const head = (
-          <button
+          <ButtonBase
             ref={(element) => {
               heads.register(id, element ?? undefined);
             }}
-            type='button'
             data-comment-ui=''
             aria-label={`Comment ${comment.number}${comment.text ? `: ${comment.text}` : ''}`}
             aria-expanded={isOpen}
             data-sent={isReadOnly}
-            data-outdated={outdated.has(comment.number)}
+            data-outdated={outdated.has(comment.number) || offCap.has(comment.number)}
             data-moving={movingNumber === comment.number}
             className={headClass}
             style={{ visibility: 'hidden' }}
@@ -222,8 +235,8 @@ export function CommentHeads({
               }
             }}
           >
-            {comment.number}
-          </button>
+            <span>{comment.number}</span>
+          </ButtonBase>
         );
         return (
           <Popover

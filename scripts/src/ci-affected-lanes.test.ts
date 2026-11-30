@@ -2062,6 +2062,119 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     );
   });
 
+  it('should run a promoted desktop row, once it gates, on the same entries as its shadow row (DC-27)', () => {
+    // The shape a promotion leaves: one row moved to test:e2e:queue, which carries the shadow target's lane.
+    const desktopNodes = (lane: unknown): Record<string, Node> => ({
+      ...nodes,
+      'desktop-e2e': {
+        root: 'apps/desktop-e2e',
+        targets: ['test:e2e', 'test:e2e:chat', 'test:e2e:project', 'test:e2e:queue', 'test:e2e:shadow'],
+        config: {
+          'test:e2e:chat': { metadata: { browsers: ['chromium'] } },
+          'test:e2e:project': { metadata: { browsers: ['chromium'] } },
+          'test:e2e:queue': {
+            executor: 'nx:noop',
+            dependsOn: ['test:e2e:project'],
+            ...(lane === undefined ? {} : { metadata: { lane } }),
+          },
+          'test:e2e:shadow': { executor: 'nx:noop', dependsOn: ['test:e2e:chat'], metadata: { lane: 'desktop' } },
+        },
+      },
+    });
+    const graphNodes = desktopNodes('desktop');
+    const gating = [
+      {
+        project: 'desktop-e2e',
+        target: 'test:e2e:project',
+        label: 'desktop-e2e test:e2e:project',
+        slug: 'desktop-e2e-test-e2e-project',
+      },
+    ];
+    const desktopRows = (run: ReturnType<typeof plan>, output: string): unknown[] =>
+      (JSON.parse(run.outputs[output] ?? '[]') as Array<{ readonly project: string }>).filter(
+        ({ project }) => project === 'desktop-e2e',
+      );
+    // A tag:ci:desktop project (`ui` in this fixture) is affected: the desktop lane selects both rows.
+    const desktopLane = plan('merge_group', {
+      affected: ['desktop-e2e', 'ui'],
+      files: ['apps/ui/app/root.tsx'],
+      graphNodes,
+    });
+    expect(desktopLane.status, desktopLane.stderr).toBe(0);
+    expect(desktopRows(desktopLane, 'e2e-queue-suites')).toEqual(gating);
+    expect(desktopRows(desktopLane, 'e2e-shadow-suites')).toHaveLength(1);
+    // The entry changes a file desktop-e2e owns.
+    const own = plan('merge_group', {
+      affected: ['desktop-e2e'],
+      files: ['apps/desktop-e2e/src/a.spec.ts'],
+      graphNodes,
+    });
+    expect(desktopRows(own, 'e2e-queue-suites')).toEqual(gating);
+    // Affected only through another dependency: the gating row does not run, as its shadow row did not.
+    const through = plan('merge_group', {
+      affected: ['desktop-e2e', 'api'],
+      files: ['apps/api/app/main.ts'],
+      graphNodes,
+    });
+    expect(through.status, through.stderr).toBe(0);
+    expect(through.outputs['e2e-queue']).toBe('false');
+    expect(through.outputs['e2e-queue-suites']).toBe('[]');
+    // A pull request that touches desktop-e2e runs it, as every ratcheted suite of a touched project.
+    const pullRequest = plan('pull_request', {
+      affected: ['desktop-e2e'],
+      files: ['apps/desktop-e2e/src/a.spec.ts'],
+      graphNodes,
+    });
+    expect(desktopRows(pullRequest, 'e2e-queue-suites')).toEqual(gating);
+    // A queue that names no lane gates whenever its project is affected (ui-e2e's), and an unknown lane fails the plan.
+    const unlaned = plan('merge_group', {
+      affected: ['desktop-e2e', 'api'],
+      files: ['apps/api/app/main.ts'],
+      graphNodes: desktopNodes(undefined),
+    });
+    expect(desktopRows(unlaned, 'e2e-queue-suites')).toEqual(gating);
+    const unknown = plan('merge_group', { affected: ['desktop-e2e'], files: [], graphNodes: desktopNodes('electron') });
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toContain(
+      'desktop-e2e:test:e2e:queue names lane "electron", which is not a lane of this plan',
+    );
+    // Every desktop row promoted leaves an empty test:e2e:shadow: no shadow row, so no shadow job with an empty matrix.
+    const promoted = desktopNodes('desktop');
+    const desktop = promoted['desktop-e2e'];
+    const allPromoted = plan('merge_group', {
+      affected: ['desktop-e2e', 'ui'],
+      files: ['apps/ui/app/root.tsx'],
+      graphNodes: {
+        ...promoted,
+        'desktop-e2e': {
+          root: 'apps/desktop-e2e',
+          targets: desktop?.targets ?? [],
+          config: {
+            ...desktop?.config,
+            'test:e2e:queue': {
+              executor: 'nx:noop',
+              dependsOn: ['test:e2e:chat', 'test:e2e:project'],
+              metadata: { lane: 'desktop' },
+            },
+            'test:e2e:shadow': { executor: 'nx:noop', dependsOn: [], metadata: { lane: 'desktop' } },
+          },
+        },
+      },
+    });
+    expect(allPromoted.status, allPromoted.stderr).toBe(0);
+    expect(allPromoted.outputs['e2e-shadow']).toBe('false');
+    expect(allPromoted.outputs['e2e-shadow-suites']).toBe('[]');
+    expect(desktopRows(allPromoted, 'e2e-queue-suites')).toHaveLength(2);
+    // A lane that is not a name is refused, not read as no lane.
+    const booleanLane = plan('merge_group', {
+      affected: ['desktop-e2e'],
+      files: [],
+      graphNodes: desktopNodes(false),
+    });
+    expect(booleanLane.status).not.toBe(0);
+    expect(booleanLane.stderr).toContain('desktop-e2e:test:e2e:queue names lane false');
+  });
+
   it.each([
     [['test:e2e:missing'], 'ui-e2e:test:e2e:shadow depends on "test:e2e:missing", which is not a target of ui-e2e'],
     [['test:e2e'], 'ui-e2e:test:e2e declares shards; the e2e-shadow lane runs a suite as one job'],

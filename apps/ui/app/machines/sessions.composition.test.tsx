@@ -193,6 +193,7 @@ const {
         };
       },
       isUnread: () => false,
+      isReconnecting: () => false,
       subscribeUnread: () => () => undefined,
     },
     revision: {
@@ -604,38 +605,41 @@ const openFileManagerWithWorker = (projectId: string) =>
   openSessionFileManagerStandIn(projectId, workerRef.current === undefined ? {} : { worker: workerRef.current });
 
 /** The registry the rows share, composed as the app's root composes its own (MC-R4). */
-const sessionsActor = createSessionsActor({
-  sharedWorker: () => workerRef.current,
-  wiring: sessionWiring,
-  openFileManager: openFileManagerWithWorker,
-  /* A6d: each session's runtime is a stand-in; what the session asks its editor for is what these rows read. */
-  openRuntime: {
-    open: async (input) => {
-      const standIn = openSessionRuntimeStandIn(input);
-      const parts = projectContextOf(input.projectId) as StubProjectContextValue;
-      return {
-        ...standIn,
-        /* A7c: the session's flushes and close run the real work over this project's stand-in stores and producers. */
-        ...sessionRuntimeWork({
-          projectId: input.projectId,
-          producers: { flushAll: async () => parts.flushWorkbenchRecordProducers() },
-          parameterService: () => parts.parameterService,
-          projectRef: parts.projectRef,
-          editorRef: parts.editorRef,
-        }),
-        requestChat: (chat) => {
-          projectProviderInputs.push({
+const startSessionsActor = () =>
+  createSessionsActor({
+    sharedWorker: () => workerRef.current,
+    wiring: sessionWiring,
+    openFileManager: openFileManagerWithWorker,
+    /* A6d: each session's runtime is a stand-in; what the session asks its editor for is what these rows read. */
+    openRuntime: {
+      open: async (input) => {
+        const standIn = openSessionRuntimeStandIn(input);
+        const parts = projectContextOf(input.projectId) as StubProjectContextValue;
+        return {
+          ...standIn,
+          /* A7c: the session's flushes and close run the real work over this project's stand-in stores and producers. */
+          ...sessionRuntimeWork({
             projectId: input.projectId,
-            requestedChatId: chat.chatId,
-            createdChatId: chat.createdChatId,
-          });
-          standIn.requestChat(chat);
-        },
-      };
+            producers: { flushAll: async () => parts.flushWorkbenchRecordProducers() },
+            parameterService: () => parts.parameterService,
+            projectRef: parts.projectRef,
+            editorRef: parts.editorRef,
+          }),
+          requestChat: (chat) => {
+            projectProviderInputs.push({
+              projectId: input.projectId,
+              requestedChatId: chat.chatId,
+              createdChatId: chat.createdChatId,
+            });
+            standIn.requestChat(chat);
+          },
+        };
+      },
+      onChoicesChanged: () => () => undefined,
     },
-    onChoicesChanged: () => () => undefined,
-  },
-}).start();
+  }).start();
+/* The quit pin leaves its registry quiesced, which is final; a row after it (in any order) gets a fresh one. */
+let sessionsActor = startSessionsActor();
 
 /* Focus and its ports over a registry, as the runtime root composes them (A5b); a fresh one per row, as each row
  * mounted a fresh gate before. */
@@ -655,6 +659,9 @@ const focusOver = (registry: ActorRefFrom<typeof sessionsMachine>): FocusHostFix
 };
 let focusHost = focusOver(sessionsActor);
 beforeEach(() => {
+  if (sessionsActor.getSnapshot().status !== 'active') {
+    sessionsActor = startSessionsActor();
+  }
   for (const host of focusHosts.splice(0)) {
     host.stop();
   }
@@ -855,9 +862,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/* The registry is a module singleton, and the quit pin inside the suite below
- * is final for it (a quiesced registry never opens again), so every row that
- * needs a live registry runs before it. */
+/* The quit pin inside the suite below is final for its registry (a quiesced
+ * registry never opens again), so the next row starts a fresh one. */
 /*
  * S48(11) is not here, and is not missing.
  *
@@ -2016,12 +2022,11 @@ describe('sessions composition — the desktop quit hold (S48(17))', () => {
   const stops: Array<() => void> = [];
 
   /**
-   * The app runtime over fresh modules (the desktop bridge reads `TAU_TARGET` when it loads), with no page: the quit
+   * The app runtime with no page (the desktop target is the hoisted `buildTarget`, so no module is reloaded): the quit
    * hold is `environment`'s (D31, A5b), and the producers it awaits are the runtime sequencer's, where this row's
    * `flushProducers` registers as one producer.
    */
   const renderQuitRuntime = async () => {
-    vi.resetModules();
     const freshSessions = await import('#hooks/use-sessions.js');
     const freshStore = await import('#services/sessions-store.js');
     const freshRuntime = await import('#runtime/app-runtime.js');
@@ -2202,7 +2207,6 @@ describe('sessions composition — the desktop quit hold (S48(17))', () => {
 
     expect(ready).toBe(false);
 
-    vi.resetModules();
     const freshSessions = await import('#hooks/use-sessions.js');
     const freshRuntime = await import('#runtime/app-runtime.js');
     const freshRuntimeProvider = await import('#runtime/app-runtime-provider.js');

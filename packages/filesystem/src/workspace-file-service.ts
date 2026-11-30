@@ -302,6 +302,7 @@ export class WorkspaceFileService {
     this._crossTabCoordinator = options.crossTabCoordinator ?? new CrossTabCoordinator();
     this._mountTable = options.mountTable;
     this._policy = options.policy;
+    this._registry.trustPolicy ??= options.policy;
     const coordinator = this._crossTabCoordinator;
     this._projectIndexes = new ProjectIndexes({
       mountPrefixes: () => this._mountTable.prefixes,

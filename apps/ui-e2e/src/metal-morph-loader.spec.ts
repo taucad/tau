@@ -64,6 +64,7 @@ type SpinnerDiagnostics = Readonly<{
   activeCount: number;
   backend: string | undefined;
   isLooping: boolean;
+  isFlat: boolean;
   rendererCount: number;
   sourceSize: number;
   subscriberCount: number;
@@ -480,21 +481,66 @@ test.describe('metal morph loader', () => {
     }
   });
 
+  /**
+   * Whether the inline spinners render a body for a page that asked for `backend`. The shared spinner renderer runs on
+   * WebGPU, or on WebGL when the page asks for WebGL (`metal-morph-spinner-service.ts`): where a WebGPU canvas cannot
+   * present, the page keeps its flat stand-ins rather than copying a WebGL frame into every spinner (UI Policy,
+   * steady-state decorations).
+   */
+  const rendersSpinners = (backend: LoaderBackend): boolean => backend === 'webgl' || presentsWebGpu;
+
+  /** Mount the 40 px and 96 px spinners beside the chat-row sample. */
+  const mountSpinnerSizes = async (): Promise<void> => {
+    // The showcase's working chat-row sample is a spinner of its own, mounted from the start.
+    await expect
+      .poll(async () => readSpinnerDiagnostics().then((diagnostics) => diagnostics?.subscriberCount))
+      .toBe(chatRowSpinnerCount);
+    // Toggle from the keyboard, as a keyboard user does. On a software adapter the stage keeps the GPU busy, and a
+    // pointer click took 9 to 11 s locally; a forced click on the switch was lost in two runs of eight.
+    await target.press(selectors.getByLabelText('Render 40 px and 96 px spinners'), 'Space');
+  };
+
   for (const backend of ['webgpu', 'webgl'] as const satisfies readonly LoaderBackend[]) {
-    test(`shares one renderer across the inline spinners through ${backend}`, async () => {
+    const title = rendersSpinners(backend)
+      ? `shares one renderer across the inline spinners through ${backend}`
+      : `keeps the inline spinners flat, with no renderer, when the ${backend} canvas cannot present`;
+    test(title, async () => {
       await target.navigate(`/loader?graphicsBackend=${backend}`);
       await waitForReady();
-      // The showcase's working chat-row sample is a spinner of its own, mounted from the start.
-      await expect
-        .poll(async () => readSpinnerDiagnostics().then((diagnostics) => diagnostics?.subscriberCount))
-        .toBe(chatRowSpinnerCount);
+      await mountSpinnerSizes();
 
-      // Force the toggle: the switch sits below a stage that never stops moving, so the harness would wait
-      // for a stability the page does not offer.
-      await target.click(selectors.getByLabelText('Render 40 px and 96 px spinners'), {
-        force: true,
-        timeout: 15_000,
-      });
+      if (!rendersSpinners(backend)) {
+        // The service settles on its flat mode, a product state, so the row waits for it rather than for a renderer.
+        await expect
+          .poll(
+            async () =>
+              readSpinnerDiagnostics().then((diagnostics) => ({
+                isFlat: diagnostics?.isFlat,
+                rendererCount: diagnostics?.rendererCount,
+                subscriberCount: diagnostics?.subscriberCount,
+              })),
+            { timeout: readyTimeout },
+          )
+          .toEqual({ isFlat: true, rendererCount: 0, subscriberCount: chatRowSpinnerCount + 2 });
+        const flat = await target.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('span[data-state]')]
+            .filter((spinner) => spinner.querySelector('canvas'))
+            .map((spinner) => ({
+              state: spinner.dataset['state'],
+              hasStandIn: spinner.querySelector(':scope > span') !== null,
+            })),
+        );
+        expect(flat).toEqual(
+          Array.from({ length: chatRowSpinnerCount + 2 }, () => ({ state: 'pending', hasStandIn: true })),
+        );
+        const diagnostics = await readSpinnerDiagnostics();
+        // No renderer, so no backend: the bridge's JSON drops the undefined field.
+        expect(diagnostics?.backend).toBeUndefined();
+        expect(diagnostics).toMatchObject({ frameCount: 0, isLooping: false });
+        expect(await sampleSpinnerCoverage(), 'no frame is copied into a flat spinner').toBe(0);
+        await target.writeArtifact(`metal-morph-spinner-diagnostics-${backend}.json`, JSON.stringify(diagnostics));
+        return;
+      }
 
       // Three spinners, one renderer: the count the browser's sixteen-context cap makes matter.
       await expect
@@ -508,8 +554,9 @@ test.describe('metal morph loader', () => {
         )
         .toEqual({ rendererCount: 1, subscriberCount: chatRowSpinnerCount + 2 });
       const diagnostics = await readSpinnerDiagnostics();
+      expect(diagnostics?.isFlat).toBe(false);
       expect(diagnostics?.sourceSize).toBeGreaterThanOrEqual(32);
-      expect(diagnostics?.backend).toBe(presentedLoaderBackend(backend));
+      expect(diagnostics?.backend).toBe(backend === 'webgpu' ? 'webgpu' : 'webgl2');
 
       // Pixel evidence read from a spinner's own 2D canvas, which needs no adapter that can present.
       await expect.poll(async () => sampleSpinnerCoverage(), { timeout: readyTimeout }).toBeGreaterThan(0.02);

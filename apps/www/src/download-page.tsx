@@ -20,7 +20,7 @@ import type {
   Variant,
 } from '#www/downloads.js';
 import { detectVisitor, openLinkedSection } from '#www/download-catalog.client.js';
-import { probeFile, readInstallerCatalog } from '#www/installer-catalog.js';
+import { probeFile, readAptSources, readInstallerCatalog } from '#www/installer-catalog.js';
 import type { DownloadChannelState } from '#www/installer-catalog.js';
 import { sourceUrl } from '#www/content.js';
 import { out, down } from '#www/page-components.js';
@@ -221,12 +221,13 @@ function PlatformReference({ platform }: { readonly platform: PlatformView }): R
   const hasVerify = reference.verify.length > 0 || reference.digests.length > 0 || reference.fingerprint !== undefined;
   const download = platform.action.kind === 'download' ? platform.action.link : undefined;
   return (
-    // `open` is left to the browser and to `openLinkedSection`: every section starts closed.
-    <details id={platform.id}>
+    // `open` is left to the browser and to `openLinkedSection`: every section starts closed. The fragment target is
+    // inside the disclosure, so a browser opens it for `#linux` on its own, without JavaScript.
+    <details data-platform-reference={platform.id}>
       <summary>
         {platform.name} {platform.isBeta ? <BetaBadge /> : null}
       </summary>
-      <div className='installer-guide-body'>
+      <div className='installer-guide-body' id={platform.id}>
         <section>
           <h3>{copy.labels.install}</h3>
           {platform.aptCommands ? (
@@ -394,7 +395,7 @@ const beta = {
 
 /**
  * The view input before the browser applies the visitor's own: the server cannot see their system, so the visitor is
- * unknown; everything else is what the server read from the channel (decision D6).
+ * unknown; everything else is what the server read from the channel.
  * @param state - The channel's catalog and published files, as the route loader read them.
  * @returns The view input for the first paint.
  */
@@ -421,11 +422,17 @@ export const catalogOff: DownloadChannelState = {
 };
 
 /**
- * The download page. The server reads the channel's installer catalog (decision D6), so the page is complete on first
- * paint and without JavaScript; after hydration the browser applies the visitor's own system. The browser reads the
- * catalog itself only to retry a failure, or when the server could not tell the channel the visitor is on.
+ * The download page. The server reads the channel's installer catalog, so the page is complete on first paint and
+ * without JavaScript; after hydration the browser applies the visitor's own system. The browser reads the catalog
+ * itself only to retry a failure, or when the server could not tell the channel the visitor is on.
+ *
+ * Each loader result renders a fresh page state (the key), so a file a later read withdraws is never still linked.
  */
 export function DownloadContent({ state }: { readonly state: DownloadChannelState }): React.JSX.Element {
+  return <ChannelDownload key={JSON.stringify(state)} state={state} />;
+}
+
+function ChannelDownload({ state }: { readonly state: DownloadChannelState }): React.JSX.Element {
   const [input, setInput] = useState<DownloadInput>(() => serverInput(state));
   const [visitor, setVisitor] = useState<{ host: PlatformId | undefined } | undefined>(undefined);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -448,12 +455,17 @@ export function DownloadContent({ state }: { readonly state: DownloadChannelStat
     const { signal } = controller;
     const cleanup = openLinkedSection(signal);
     const channel = location.hostname === 'taucad.dev' ? 'staging' : state.channel;
-    // async-iife: bootstrap -- The effect's signal owns the visitor detection and any catalog read.
+    const { origin, sources } = channels[channel];
+    // The server read the right channel unless the page is served from somewhere it did not expect. Then nothing it
+    // read applies: the catalog, the APT source file and the Intel DMG are read again for the channel the page is on.
+    const isOtherChannel = channel !== state.channel && state.catalog !== 'off';
+    // async-iife: bootstrap -- The effect's signal owns the visitor detection and any channel read.
     void (async () => {
-      const [detected, catalog] = await Promise.all([
+      const [detected, catalog, aptSources, hasIntelDmg] = await Promise.all([
         detectVisitor(navigator),
-        // The server read the right channel unless the page is served from somewhere it did not expect.
-        channel !== state.channel && state.catalog !== 'off' ? read(channel, signal) : Promise.resolve(undefined),
+        isOtherChannel ? read(channel, signal) : Promise.resolve(undefined),
+        isOtherChannel ? readAptSources(`${origin}/apt/${sources}`, signal) : Promise.resolve(undefined),
+        isOtherChannel ? probeFile(`${origin}/latest/Tau-macos-x64.dmg`, signal) : Promise.resolve(undefined),
       ]);
       if (signal.aborted) {
         return;
@@ -464,9 +476,14 @@ export function DownloadContent({ state }: { readonly state: DownloadChannelStat
         channel,
         architecture: detected.architecture,
         ...(catalog === undefined ? {} : { catalog }),
+        ...(aptSources === undefined
+          ? {}
+          : { hasAptSources: aptSources.published, aptFingerprint: aptSources.fingerprint }),
+        ...(isOtherChannel ? { hasIntelDmg: hasIntelDmg ?? true } : {}),
       }));
     })();
-    if (state.hasIntelDmg === undefined) {
+    // The server could not tell whether the Intel DMG is published, and the page reads the catalog at all.
+    if (!isOtherChannel && state.hasIntelDmg === undefined && state.catalog !== 'off') {
       // async-iife: bootstrap -- The server could not tell whether the Intel DMG is published; the browser asks once.
       void (async () => {
         const hasIntelDmg = await probeFile(`${channels[channel].origin}/latest/Tau-macos-x64.dmg`, signal);

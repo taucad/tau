@@ -43,7 +43,12 @@ const build = (configure?: (library: ReturnType<typeof mock<ProjectRuntimeLibrar
   configure?.(library);
   const ports: SessionProjectRuntimePorts = {
     library,
-    chatSessions: { noteCreatedEmpty: vi.fn() },
+    chatSessions: {
+      noteCreatedEmpty: vi.fn(),
+      get: () => undefined,
+      subscribeChat: () => () => undefined,
+      subscribeMembership: () => () => undefined,
+    },
     queryClient: new QueryClient(),
     choices: () => ({
       computePlacement: { state: 'local' },

@@ -44,6 +44,7 @@ const options = (file: string, test: string, seed: number): PlanOptions & { prob
   seed,
   file: resolve(fixtures, file),
   test,
+  vitestMajor: 5,
   copies: 2,
   faketimeLibrary: undefined,
   taskset: false,
@@ -87,7 +88,7 @@ describe('flake-repro against seeded fixtures', () => {
   });
 
   it('finds the seeded polluter under shuffle, and nothing under repeat', { timeout: 180_000 }, async () => {
-    const test = 'order victim';
+    const test = 'order > victim';
     const { rows } = await reproduce(context('polluter.fixture.ts', test), {
       variants: parseModes('repeat,shuffle:file'),
       attempts: 4,
@@ -97,7 +98,7 @@ describe('flake-repro against seeded fixtures', () => {
     const [repeat, shuffle] = rows;
     expect(repeat).toMatchObject({ mode: 'repeat', failures: 0, attempts: 4 });
     expect(shuffle?.failures).toBeGreaterThan(0);
-    expect(shuffle?.polluter).toMatchObject({ polluter: 'order polluter' });
+    expect(shuffle?.polluter).toMatchObject({ polluter: 'order > polluter' });
   });
 
   it('refuses an identity that names no test', { timeout: 60_000 }, async () => {

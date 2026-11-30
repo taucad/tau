@@ -870,20 +870,9 @@ describe('projectSessionMachine', () => {
 
     const before = parent.received.filter((event) => event.type === 'sessionState');
     expect(before.length).toBeGreaterThanOrEqual(3);
-    for (const report of before) {
-      expect(report).toMatchObject({ chatReady: false });
-    }
     /* The first check is pending from the file manager's report and settled once its client says so (A14). */
     expect(before.map((report) => report['availability'])).toContain('pending');
     expect(before.at(-1)).toMatchObject({ state: 'live', availability: 'settled' });
-
-    actor.send({ type: 'chatReady' });
-    await settle();
-    expect(parent.received.findLast((event) => event.type === 'sessionState')).toMatchObject({
-      state: 'live',
-      chatReady: true,
-      availability: 'settled',
-    });
     actor.stop();
   });
 

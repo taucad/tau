@@ -37,22 +37,27 @@ export const detectVisitor = async (
 };
 
 /**
- * Open the platform section a link or the address names. A browser scrolls to a `details` element named by the
- * fragment but leaves it closed.
+ * Open the platform section a link or the address names. The fragment names the section's content, which a current
+ * browser reveals on its own; this opens the enclosing `details` where it does not, and on in-page clicks.
  * @param signal - The page lifetime.
  * @returns Nothing to clean up beyond the signal; returned for symmetry with the page's other initializers.
  */
 export const openLinkedSection = (signal: AbortSignal): (() => void) => {
   const open = (fragment: string): boolean => {
     const target = fragment ? document.querySelector(`#${CSS.escape(fragment)}`) : null;
-    if (!(target instanceof HTMLDetailsElement)) {
+    const section = target?.closest('details');
+    if (!section) {
       return false;
     }
-    target.open = true;
-    target.scrollIntoView({ block: 'start' });
+    section.open = true;
+    section.scrollIntoView({ block: 'start' });
     return true;
   };
-  open(decodeURIComponent(location.hash.slice(1)));
+  try {
+    open(decodeURIComponent(location.hash.slice(1)));
+  } catch {
+    // A malformed fragment such as `#%` names no section.
+  }
   document.addEventListener(
     'click',
     (event) => {

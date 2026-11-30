@@ -104,6 +104,13 @@ type RowResult = Readonly<{
 }>;
 const results: RowResult[] = [];
 let measurements: Record<string, number | string> = {};
+/** `''` on a row's first run, `-run<n>` on each retry, so a retry's fixture paths are its own. */
+let runTag = '';
+/**
+ * Agent hosts the running row opened and has not closed. A row that times out never reaches its own `finally`, and
+ * its host keeps the event-log directory's writer lock and its shell session; the row's cleanup closes them.
+ */
+const openHosts = new Set<ReturnType<typeof createTauAgentHost>>();
 
 const qualification = (
   id: string,
@@ -113,14 +120,45 @@ const qualification = (
 ): void => {
   const options = configuration[0] ?? {};
   const label = options.attempt === undefined ? id : `${id} (attempt ${String(options.attempt)})`;
+  let runs = 0;
   it(`${label}: ${title}`, { timeout: options.rowTimeout ?? 120_000 }, async () => {
     const started = Date.now();
     measurements = {};
+    runs += 1;
+    runTag = runs === 1 ? '' : `-run${String(runs)}`;
     const attempt = options.attempt === undefined ? {} : { attempt: options.attempt };
+    const run = { settled: false };
+    /* A body abandoned at the row timeout keeps running. Close what it holds so the retry and every later row start
+     * clean, and record the timeout once: the abandoned body's own late settlement is not a second result. */
+    onTestFinished(async () => {
+      if (!run.settled) {
+        run.settled = true;
+        results.push({
+          id,
+          title,
+          status: 'fail',
+          ...attempt,
+          duration: Date.now() - started,
+          detail: 'abandoned at the row timeout',
+          measurements,
+        });
+      }
+      const abandoned = [...openHosts];
+      openHosts.clear();
+      await Promise.allSettled(abandoned.map(async (host) => host.close()));
+    });
     try {
       await body();
+      if (run.settled) {
+        return;
+      }
+      run.settled = true;
       results.push({ id, title, status: 'pass', ...attempt, duration: Date.now() - started, measurements });
     } catch (error) {
+      if (run.settled) {
+        throw error;
+      }
+      run.settled = true;
       results.push({
         id,
         title,
@@ -282,7 +320,7 @@ const agentHostOver = async (
     idPrefix?: string;
   }> = {},
 ) => {
-  const logPath = options.logPath ?? join(root, `${label}-events.jsonl`);
+  const logPath = options.logPath ?? join(root, `${label}-events${runTag}.jsonl`);
   const runId = `run-${label}`;
   const chatId = `chat-${label}`;
   const cwd = options.cwd ?? project;
@@ -313,6 +351,7 @@ const agentHostOver = async (
     createLeaderEpoch: () => `epoch-${label}`,
     now: () => new Date(Date.UTC(2026, 9, 25, 0, 0, tick++)),
   });
+  openHosts.add(host);
   const admit = async (content = `Qualification row ${label}.`) =>
     host.admit({ chatId, runId, trigger: 'submit', message: { id: `turn-${label}`, role: 'user', content } });
   const toolOutput = async (toolCallId: string) => {
@@ -2092,7 +2131,8 @@ describe.runIf(enabled)('shell qualification', () => {
     'E14',
     'git log, diff, show and blame read history through a view of branches and tags; every write fails',
     async () => {
-      const history = join(root, 'projects', 'history');
+      // A retry after a timed-out run builds its own repository; the abandoned one already has `feature` and `v1`.
+      const history = join(root, 'projects', `history${runTag}`);
       const secret = 'ghp_E14SEEDEDSECRET0123456789abcdef';
       const git = (input: string | undefined, ...arguments_: string[]): string =>
         execFileSync('git', arguments_, {

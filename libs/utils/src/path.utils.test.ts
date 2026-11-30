@@ -3,6 +3,7 @@ import * as fc from 'fast-check';
 import {
   assertRootedPath,
   canonicalizePath,
+  foldedPathKey,
   isSafeRelativePath,
   joinPath,
   joinRelativePath,
@@ -12,6 +13,20 @@ import {
   resolveAuthorityPath,
 } from '#path.utils.js';
 import type { VirtualPathError } from '#path.utils.js';
+
+describe('foldedPathKey', () => {
+  it('gives two spellings of one file on a case-insensitive checkout one key', () => {
+    expect(foldedPathKey('src/Main.ts')).toBe('src/main.ts');
+    expect(foldedPathKey('./src//MAIN.ts')).toBe(foldedPathKey('src/main.ts'));
+    /* Composed and decomposed forms of one name. */
+    expect(foldedPathKey('caf\u00E9.ts')).toBe(foldedPathKey('cafe\u0301.ts'));
+  });
+
+  it('refuses what the rooted resolver refuses', () => {
+    expect(() => foldedPathKey('../outside.ts')).toThrow();
+    expect(() => foldedPathKey('/absolute.ts')).toThrow();
+  });
+});
 
 describe('resolveRootedPath', () => {
   it('should normalize idempotently without escaping the selected root', () => {

@@ -472,6 +472,10 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                   },
                   "type": "array",
                 },
+                "fileTreeComplete": {
+                  "const": true,
+                  "type": "boolean",
+                },
                 "fileTreeOmitted": {
                   "exclusiveMinimum": 0,
                   "maximum": 9007199254740991,
@@ -595,6 +599,10 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                     "guidance",
                   ],
                   "type": "object",
+                },
+                "manifest": {
+                  "maxLength": 2048,
+                  "type": "string",
                 },
                 "openFiles": {
                   "items": {

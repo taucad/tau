@@ -25,7 +25,7 @@
     "alerts/tau-storage-critical.json": "910b07725e2cd4c1ab91be80e074989f3db00be2f4a536e1cc1b4e2dd6ae2914",
     "alerts/tau-storage-integrity.json": "6a19b2e257207bc7e58a60756d42a31666b5ca18f027de795872c783cb5cd343",
     "alerts/tau-storage-triggers.json": "38c6ab3d5e70bfc7bdcf6ac29f4154758534c4ce435f3f9b79914ae9fac8d485",
-    "alerts/tau-storage-warning.json": "90dc3104e67cba5c3d1d30a588990ce51af5158cc3add5e518c61b25bc3f81d0",
-    "alerts/tau-warning.json": "472309c9ef6e8fc094775326b0928bee8132bf3f52a12b5c3b64bb4cf32d1ddc"
+    "alerts/tau-storage-warning.json": "ec46d484814f401f117173a859bae4412b26ae8f7329db2d9b6f38fea2537230",
+    "alerts/tau-warning.json": "d335ac765acc64903128a6dd68b23c9d23de9483bf44fee36b8b17433e066e65"
   }
 }

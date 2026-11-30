@@ -27,15 +27,15 @@
 (*             sessions.machine is claimed. It answers an open in the step *)
 (*             that sends it, as the actor does, so OpenAsked is also      *)
 (*             OpenSettled                                                 *)
-(*   session   an opening session reports two facts once live: its chat    *)
-(*             session and its first file check. One open bound may pass   *)
-(*             while either is pending                                     *)
+(*   session   an opening session goes live in answer to focus's open.     *)
+(*             Its chat and its first file check are the admission fold's  *)
+(*             lanes (STO-25 E2c, T9), not facts focus joins on            *)
 (*   person    edits the focused project, opens a project from the sidebar *)
 (*             or a notice (through focus), closes a project and retries   *)
 (*             (to their owners)                                           *)
 (*                                                                         *)
-(* The model is untimed: the open bound and idle expiry are steps that may *)
-(* happen. Slug resolution is not modelled: a request names its project.   *)
+(* The model is untimed: idle expiry is a step that may happen. Slug      *)
+(* resolution is not modelled: a request names its project.               *)
 (* A chat is an opaque value that travels in a request. The unload         *)
 (* sequencer (D26) is held by test rows, not by this model. Touch and the  *)
 (* registry's recency order are not modelled: a policy close may take any  *)
@@ -59,7 +59,7 @@
 (*                    bare `open`; and a route state derived from          *)
 (*                    `resolved` and the live set alone                    *)
 (*                    (project-route-state.ts 101 to 179), which reads     *)
-(*                    neither the import nor the two session facts.        *)
+(*                    never reads the import.                              *)
 (*   IdFence        TRUE: an answer whose id is not the current request's  *)
 (*                  is ignored. FALSE: focus takes whichever answer comes. *)
 (*   SelectorRoute  TRUE: the route-state selector takes the committed     *)
@@ -76,13 +76,6 @@
 (*                  (RegFlushed). FALSE: it is current at every step.      *)
 (*   ModuleAtStart  "unloaded", or "loaded" when a project link warmed the *)
 (*                  import before the first request.                       *)
-(*   SessionFacts   TRUE: a new session reports its two facts after it is  *)
-(*                  live. FALSE: both are settled when it goes live.       *)
-(*   FactOrder      "any": the chat fact and the first file check settle   *)
-(*                  in either order, each before or after the open bound.  *)
-(*                  "together": both settle in one step (ChatReady), or    *)
-(*                  the bound passes first; a reduction for the configs    *)
-(*                  whose question is not the order.                       *)
 (*   RegistryChecksEpoch  TRUE: the registry's resume drops a pendingOpen *)
 (*                  whose request's epoch (focus's library epoch) is       *)
 (*                  stale, and replies to focus that it dropped it: the    *)
@@ -110,7 +103,7 @@ CONSTANTS Projects,          \* the projects the person can navigate to
           AllowHome,         \* the router may commit Home
           IdleExpiry,        \* the registry may close any clean session focus is not on
           Focus, IdFence, SelectorRoute, SelectorMatch, LateRegistration, ModuleAtStart,
-          SessionFacts, FactOrder, RegistryChecksEpoch, Labelled
+          RegistryChecksEpoch, Labelled
 
 ASSUME /\ MaxRequests \in Nat /\ MaxLibraryChanges \in Nat /\ Budget \in Nat \ {0}
        /\ MaxFlushFails \in Nat /\ MaxOpenFails \in Nat /\ MaxRetries \in Nat
@@ -121,7 +114,7 @@ ASSUME /\ MaxRequests \in Nat /\ MaxLibraryChanges \in Nat /\ Budget \in Nat \ {
        /\ SelectorMatch \in {"project", "id"}
        /\ LateRegistration \in BOOLEAN
        /\ ModuleAtStart \in {"unloaded", "loaded"}
-       /\ SessionFacts \in BOOLEAN /\ FactOrder \in {"any", "together"} /\ RegistryChecksEpoch \in BOOLEAN /\ Labelled \in BOOLEAN
+       /\ RegistryChecksEpoch \in BOOLEAN /\ Labelled \in BOOLEAN
        /\ None \notin Projects /\ Home \notin Projects /\ None # Home
 
 VARIABLES
@@ -133,7 +126,6 @@ VARIABLES
   mod,          \* the project runtime import
   sess,         \* the registry: each project's session, "none" when not in the live set; "failed" holds its slot
   sreq,         \* the request each live session was opened with, its input
-  fact,         \* each session's two facts and the open bound
   dirty,        \* sessions with unsaved work
   pendingOpen,  \* the registry's single pendingOpen slot and the request it keeps
   reg,          \* today: the project whose flush registration the gate holds
@@ -141,7 +133,7 @@ VARIABLES
   cnt,          \* bounded failures and person steps
   act           \* the step's label, for the graph export; constant unless Labelled
 
-vars == <<route, nreq, f, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt, act>>
+vars == <<route, nreq, f, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt, act>>
 
 -----------------------------------------------------------------------------
 (* Values *)
@@ -162,11 +154,10 @@ NoPending == [project |-> None, req |-> None]
 NoKeep == [proj |-> None, fwd |-> 0, work |-> FALSE]
 FocusStates == {"idle", "resolving", "leaving", "opening", "focused", "held", "flushFailed"}
 SessionStates == {"none", "live", "closing", "failed"}
-FactStates == {"pending", "chatOnly", "checkOnly", "settled", "bound"}
 Label(l) == IF Labelled THEN l ELSE "-"
 Labels == {"Init", "RouteCommitted", "RouteHeard", "ChatForwarded", "AccessAsked", "AccessAnswered",
            "LibraryChanged", "LeaveFlushStarted", "LeaveFlushSettled", "Retry", "ModuleLoaded", "OpenAsked",
-           "OpenJoined", "OpenLost", "OpenOnFailed", "ChatReady", "FirstCheckSettled", "OpenBoundPassed", "Edit", "PersonOpenAsked",
+           "OpenJoined", "OpenLost", "OpenOnFailed", "Edit", "PersonOpenAsked",
            "PersonClosed", "PersonDiscarded", "CloseFlushFailed", "CloseFailed", "IdleExpired", "BudgetSwitchClose", "SessionClosed", "FlushRegistered"}
 
 InLive(p) == p \in Projects /\ sess[p] # "none"
@@ -175,9 +166,6 @@ Live(p) == p \in Projects /\ sess[p] = "live"
 \* A session the person or the budget may close: live, or failed after a close that did not finish.
 Closeable(p) == sess[p] \in {"live", "failed"}
 LiveCount == Cardinality({p \in Projects : sess[p] # "none"})
-FactsOk(p) == p \in Projects /\ fact[p] \in {"settled", "bound"}
-CheckOk(p) == p \in Projects /\ fact[p] \in {"checkOnly", "settled", "bound"}
-Spawned == IF SessionFacts THEN "pending" ELSE "settled"
 PersonCommands == MaxPersonOpens > 0
 \* Focus holds an answer for the library's current epoch.
 Fresh == f.ans # "none" /\ f.ansEpoch = lib.epoch
@@ -252,7 +240,6 @@ TypeOK ==
   /\ Len(lib.hist) = lib.epoch + 1 /\ lib.hist[lib.epoch + 1] = lib.access
   /\ mod \in {"unloaded", "loading", "loaded"}
   /\ sess \in [Projects -> SessionStates] /\ sreq \in [Projects -> OpenReqs]
-  /\ fact \in [Projects -> FactStates]
   /\ dirty \subseteq Projects
   /\ pendingOpen.project \in Projects \cup {None} /\ pendingOpen.req \in OpenReqs
   /\ reg \in Projects \cup {None}
@@ -271,7 +258,6 @@ Init ==
   /\ mod = ModuleAtStart
   /\ sess = [p \in Projects |-> "none"]
   /\ sreq = [p \in Projects |-> NoOpenReq]
-  /\ fact = [p \in Projects |-> "pending"]
   /\ dirty = {}
   /\ pendingOpen = NoPending
   /\ reg = None
@@ -296,11 +282,10 @@ Outcomes(p) ==
 RegistryOpen(p, rq, out, c) ==
   /\ sess' = IF out = "spawn" THEN [sess EXCEPT ![p] = "live"] ELSE sess
   /\ sreq' = IF out = "spawn" THEN [sreq EXCEPT ![p] = rq] ELSE sreq
-  /\ fact' = IF out = "spawn" THEN [fact EXCEPT ![p] = Spawned] ELSE fact
   /\ pendingOpen' = IF out = "wait" THEN [project |-> p, req |-> rq] ELSE NoPending
   /\ cnt' = IF out = "failed" THEN [c EXCEPT !.openFails = @ + 1] ELSE c
 
-NoOpen == UNCHANGED <<sess, sreq, fact, pendingOpen>>
+NoOpen == UNCHANGED <<sess, sreq, pendingOpen>>
 
 \* The registry closing a session by policy to make room for pendingOpen: on a one-project device
 \* the session being left, dirty or not, as the person's close (389 to 399); elsewhere a clean one
@@ -311,7 +296,7 @@ BudgetSwitchClose(v) ==
   /\ Budget = 1 \/ v \notin dirty
   /\ sess' = [sess EXCEPT ![v] = "closing"]
   /\ keep' = IF keep.proj = v THEN NoKeep ELSE keep
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, fact, dirty, pendingOpen, reg, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, dirty, pendingOpen, reg, cnt>>
   /\ act' = Label("BudgetSwitchClose")
 
 \* The idle window (426 to 440): a clean session focus is neither on nor moving to.
@@ -319,7 +304,7 @@ IdleExpired(v) ==
   /\ IdleExpiry
   /\ sess[v] = "live" /\ v \notin dirty /\ v # f.req.project /\ v # f.ansProj
   /\ sess' = [sess EXCEPT ![v] = "closing"]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("IdleExpired")
 
 \* The session's own `closing`: producers and sync flush, or a failure is recorded (I6); then
@@ -335,11 +320,9 @@ SessionClosed(v) ==
      IN IF pendingOpen # NoPending /\ s1[q] = "none" /\ room /\ ~stale
           THEN /\ sess' = [s1 EXCEPT ![q] = "live"]
                /\ sreq' = [sreq EXCEPT ![v] = NoOpenReq, ![q] = pendingOpen.req]
-               /\ fact' = [fact EXCEPT ![v] = "pending", ![q] = Spawned]
                /\ pendingOpen' = NoPending
           ELSE /\ sess' = s1
                /\ sreq' = [sreq EXCEPT ![v] = NoOpenReq]
-               /\ fact' = [fact EXCEPT ![v] = "pending"]
                /\ pendingOpen' = IF pendingOpen # NoPending /\ (Closeable(q) \/ stale) THEN NoPending ELSE pendingOpen
   \* The registry's reply about focus's own waiting open: resumed (or already live), or dropped as stale,
   \* which sends focus back to OpenAsked from its fresh answer (PendingOpenDropped, A5c).
@@ -367,7 +350,7 @@ CloseFlushFailed(v) ==
   /\ pendingOpen' = IF pendingOpen.project = v THEN NoPending ELSE pendingOpen
   /\ f' = IF FocusPending /\ pendingOpen.project = v THEN [f EXCEPT !.live = TRUE] ELSE f
   /\ cnt' = [cnt EXCEPT !.closeFails = @ + 1]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sreq, fact, dirty, reg, keep>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sreq, dirty, reg, keep>>
   /\ act' = Label("CloseFlushFailed")
 
 \* CloseFailed: cancelRuns, flushSync or releaseAgentHost fails and the session goes to `failed`
@@ -385,32 +368,8 @@ CloseFailed(v) ==
   /\ pendingOpen' = IF FocusPending /\ pendingOpen.project = v THEN NoPending ELSE pendingOpen
   /\ f' = IF FocusPending /\ pendingOpen.project = v THEN [f EXCEPT !.opened = FALSE] ELSE f
   /\ cnt' = [cnt EXCEPT !.closeFails = @ + 1]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sreq, fact, dirty, reg, keep>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sreq, dirty, reg, keep>>
   /\ act' = Label("CloseFailed")
-
-(* The opening session's facts. They move only for the project focus holds an answer for: a session
-   nobody is opening stays as it was until focus opens it, which still reaches every value it could
-   have at the join. *)
-
-ChatReady(p) ==
-  /\ sess[p] = "live" /\ p = f.ansProj /\ fact[p] \in {"pending", "checkOnly"}
-  /\ fact' = [fact EXCEPT ![p] = IF @ = "pending" /\ FactOrder = "any" THEN "chatOnly" ELSE "settled"]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
-  /\ act' = Label("ChatReady")
-
-FirstCheckSettled(p) ==
-  /\ FactOrder = "any"
-  /\ sess[p] = "live" /\ p = f.ansProj /\ fact[p] \in {"pending", "chatOnly"}
-  /\ fact' = [fact EXCEPT ![p] = IF @ = "pending" THEN "checkOnly" ELSE "settled"]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
-  /\ act' = Label("FirstCheckSettled")
-
-\* `openPatienceMilliseconds`, an `after` that starts when the session reports live.
-OpenBoundPassed(p) ==
-  /\ sess[p] = "live" /\ p = f.ansProj /\ fact[p] \in {"pending", "chatOnly", "checkOnly"}
-  /\ fact' = [fact EXCEPT ![p] = "bound"]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
-  /\ act' = Label("OpenBoundPassed")
 
 -----------------------------------------------------------------------------
 (* Router, library and module *)
@@ -426,7 +385,7 @@ RouteCommitted(p, c) ==
   /\ keep' = IF p \in Projects /\ View = "editor" /\ p = f.ansProj /\ Fresh
                THEN [proj |-> p, fwd |-> 0, work |-> FALSE]
                ELSE NoKeep
-  /\ UNCHANGED <<f, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, cnt>>
+  /\ UNCHANGED <<f, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, cnt>>
   /\ act' = Label("RouteCommitted")
 
 LibraryChanged(p, v) ==
@@ -435,13 +394,13 @@ LibraryChanged(p, v) ==
   /\ lib' = LET a2 == [lib.access EXCEPT ![p] = v]
             IN [access |-> a2, epoch |-> lib.epoch + 1, hist |-> Append(lib.hist, a2)]
   /\ keep' = NoKeep
-  /\ UNCHANGED <<route, nreq, f, asks, mod, sess, sreq, fact, dirty, pendingOpen, reg, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, mod, sess, sreq, dirty, pendingOpen, reg, cnt>>
   /\ act' = Label("LibraryChanged")
 
 ModuleLoaded ==
   /\ mod = "loading"
   /\ mod' = "loaded"
-  /\ UNCHANGED <<route, nreq, f, asks, lib, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("ModuleLoaded")
 
 -----------------------------------------------------------------------------
@@ -473,7 +432,7 @@ TRouteHeard ==
                /\ act' = Label("RouteHeard")
   /\ mod' = IF route.project \in Projects THEN Warm ELSE mod
   /\ pendingOpen' = PendingAfter(f')
-  /\ UNCHANGED <<route, nreq, asks, lib, sess, sreq, fact, dirty, reg, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, sess, sreq, dirty, reg, cnt>>
 
 \* Focus asks access for its request, and again once the epoch moved; it starts the import beside
 \* it (S31). The re-ask is where focus notices the library change: it withdraws (cancelPendingOpen)
@@ -491,7 +450,7 @@ TAccessAsked ==
         /\ pendingOpen' = IF withdraw THEN NoPending ELSE pendingOpen
   /\ mod' = Warm
   /\ keep' = KeepWork
-  /\ UNCHANGED <<route, nreq, lib, sess, sreq, fact, dirty, reg, cnt>>
+  /\ UNCHANGED <<route, nreq, lib, sess, sreq, dirty, reg, cnt>>
   /\ act' = Label("AccessAsked")
 
 TAccepts(a) == IF IdFence THEN TWaiting /\ a.id = f.req.id ELSE TWaiting /\ ~Fresh
@@ -516,7 +475,7 @@ TLeaveFlushStarted ==
   /\ f.st = "leaving" /\ f.lf = "none" /\ f.from # None /\ Closeable(f.from)
   /\ f' = [f EXCEPT !.lf = "running", !.lfp = f.from]
   /\ keep' = KeepWork
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, cnt>>
   /\ act' = Label("LeaveFlushStarted")
 
 TSettled(ok) ==
@@ -530,7 +489,7 @@ TLeft ==
   /\ Focus = "target"
   /\ f.st = "leaving" /\ f.lf # "running" /\ LeaveDone
   /\ f' = [f EXCEPT !.st = IF f.req.project = Home THEN "idle" ELSE "opening"]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("LeaveFlushSettled")
 
 \* `open` carries the request built from the current ready answer (D7).
@@ -545,16 +504,17 @@ TOpenAsked ==
   /\ UNCHANGED <<route, nreq, asks, lib, mod, dirty, reg>>
   /\ act' = Label("OpenAsked")
 
-\* `opening` joins four facts (D7, R3-F3): access ready for the current epoch, the import, the
-\* session live in answer to focus's open, and its two facts each settled or the one open bound passed.
+\* `opening` joins three facts (D7, R3-F3, as STO-25 E2c amends I20): access ready for the current
+\* epoch, the import, and the session live in answer to focus's open. The session's chat and its
+\* first file check are lanes of the admission fold and the viewer stage; no open bound (T9).
 \* The move ends there: the session left can gain no unsaved work while it is not on screen.
 TOpenJoined ==
   /\ Focus = "target"
   /\ f.st = "opening" /\ f.opened /\ f.ans = "ready" /\ Fresh
   /\ pendingOpen.project # f.ansProj
-  /\ sess[f.ansProj] = "live" /\ mod = "loaded" /\ FactsOk(f.ansProj)
+  /\ sess[f.ansProj] = "live" /\ mod = "loaded"
   /\ f' = [f EXCEPT !.st = "focused", !.on = f.ansProj, !.from = None, !.lf = "none", !.lfp = None]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("OpenJoined")
 
 \* The session focus opened went live and closed before the join: the person's close or a budget
@@ -566,7 +526,7 @@ TOpenLost ==
   /\ f.st = "opening" /\ f.opened /\ f.live /\ f.ans = "ready"
   /\ sess[f.ansProj] = "none" /\ pendingOpen.project # f.ansProj
   /\ f' = [f EXCEPT !.st = "focused", !.on = f.ansProj, !.from = None, !.lf = "none", !.lfp = None]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("OpenLost")
 
 \* Focus's open landed on a failed session: the touch after budgetRefused, or an open of a project whose
@@ -578,7 +538,7 @@ TOpenOnFailed ==
   /\ f.st = "opening" /\ f.opened /\ f.live /\ f.ans = "ready"
   /\ sess[f.ansProj] = "failed" /\ pendingOpen.project # f.ansProj
   /\ f' = [f EXCEPT !.st = "focused", !.on = f.ansProj, !.from = None, !.lf = "none", !.lfp = None]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("OpenOnFailed")
 
 TRetry ==
@@ -588,7 +548,7 @@ TRetry ==
             THEN [f EXCEPT !.st = "leaving", !.lf = "none", !.blocked = FALSE]
             ELSE [f EXCEPT !.st = "resolving", !.ans = "none", !.ansProj = None, !.ansEpoch = 0, !.opened = FALSE]
   /\ cnt' = [cnt EXCEPT !.retries = @ + 1]
-  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, reg, keep>>
+  /\ UNCHANGED <<route, nreq, asks, lib, mod, sess, sreq, dirty, pendingOpen, reg, keep>>
   /\ act' = Label("Retry")
 
 -----------------------------------------------------------------------------
@@ -686,7 +646,7 @@ RegSync ==
   /\ Focus = "today" /\ LateRegistration
   /\ reg # RegTarget
   /\ reg' = RegTarget
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, fact, dirty, pendingOpen, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, dirty, pendingOpen, keep, cnt>>
   /\ act' = Label("FlushRegistered")
 
 -----------------------------------------------------------------------------
@@ -696,7 +656,7 @@ AccessAnswered(a) ==
   /\ a \in asks
   /\ asks' = asks \ {a}
   /\ IF Focus = "target"
-       THEN TAnswered(a) /\ pendingOpen' = StandingAfter(f') /\ UNCHANGED <<sess, sreq, fact>> /\ cnt' = cnt
+       THEN TAnswered(a) /\ pendingOpen' = StandingAfter(f') /\ UNCHANGED <<sess, sreq>> /\ cnt' = cnt
        ELSE DAnswered(a)
   /\ UNCHANGED <<route, nreq, lib, mod, dirty, reg, keep>>
   /\ act' = Label("AccessAnswered")
@@ -719,7 +679,7 @@ LeaveFlushSettled(ok) ==
 Edit(p) ==
   /\ View = "editor" /\ p = f.ansProj /\ mod = "loaded" /\ sess[p] = "live" /\ p \notin dirty
   /\ dirty' = dirty \cup {p}
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, fact, pendingOpen, reg, keep, cnt>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sess, sreq, pendingOpen, reg, keep, cnt>>
   /\ act' = Label("Edit")
 
 \* The sidebar's open or a notice's reopen (S39) is a handler send to focus, which sends the request it
@@ -748,7 +708,7 @@ PersonClosed(p) ==
   /\ sess' = [sess EXCEPT ![p] = "closing"]
   /\ keep' = IF keep.proj = p THEN NoKeep ELSE keep
   /\ cnt' = [cnt EXCEPT !.pCloses = @ + 1]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, fact, dirty, pendingOpen, reg>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, dirty, pendingOpen, reg>>
   /\ act' = Label("PersonClosed")
 
 \* The person discards a retained session's unsaved work explicitly; its close then runs clean.
@@ -759,7 +719,7 @@ PersonDiscarded(p) ==
   /\ dirty' = dirty \ {p}
   /\ keep' = IF keep.proj = p THEN NoKeep ELSE keep
   /\ cnt' = [cnt EXCEPT !.discards = @ + 1]
-  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, fact, pendingOpen, reg>>
+  /\ UNCHANGED <<route, nreq, f, asks, lib, mod, sreq, pendingOpen, reg>>
   /\ act' = Label("PersonDiscarded")
 
 -----------------------------------------------------------------------------
@@ -782,7 +742,7 @@ Next ==
   \/ TOpenLost \/ TOpenOnFailed
   \/ DRerun \/ DRetry \/ RegSync
   \/ \E p \in Projects :
-       \/ ChatReady(p) \/ FirstCheckSettled(p) \/ OpenBoundPassed(p) \/ Edit(p)
+       \/ Edit(p)
        \/ PersonOpenAsked(p) \/ PersonClosed(p) \/ IdleExpired(p)
        \/ BudgetSwitchClose(p) \/ SessionClosed(p) \/ CloseFlushFailed(p) \/ CloseFailed(p) \/ PersonDiscarded(p)
 
@@ -796,7 +756,6 @@ LiveSpec ==
   /\ WF_vars(\E a \in asks : AccessAnswered(a))
   /\ WF_vars(\E ok \in BOOLEAN : LeaveFlushSettled(ok))
   /\ WF_vars(ModuleLoaded)
-  /\ WF_vars(\E p \in Projects : OpenBoundPassed(p))
   /\ WF_vars(\E p \in Projects : BudgetSwitchClose(p))
   /\ WF_vars(\E p \in Projects : SessionClosed(p))
 
@@ -891,22 +850,15 @@ OpenCarriesRequest ==
 \* not gone live, it is still waiting in pendingOpen.
 OpeningWaitsOrWentLive == (f.st = "opening" /\ f.opened /\ ~f.live) => pendingOpen.project = f.ansProj
 
-\* I20. The editor only when access is ready, the import loaded, the session live and each session
-\* fact settled or the open bound passed.
+\* I20. The editor only when access is ready, the import loaded and the session live.
 EditorOnlyWhenReady ==
-  View = "editor" =>
-    /\ f.ans = "ready" /\ mod = "loaded" /\ Live(f.ansProj)
-    /\ fact[f.ansProj] \in {"settled", "bound"}
+  View = "editor" => (f.ans = "ready" /\ mod = "loaded" /\ Live(f.ansProj))
 
 \* I20. Focus enters `focused` with the editor shown only from a ready answer for the library's
 \* current epoch.
 EditorJoinFresh ==
   [][(f.st # "focused" /\ f'.st = "focused" /\ View' = "editor")
        => (lib.access[f'.ansProj] = "ready" /\ f'.ansEpoch = lib.epoch)]_vars
-
-\* I20. Within one open the editor is derived before the first file check settles only after the
-\* open bound passed: the viewer is never followed by a first `filesChecking`.
-FirstCheckBeforeEditor == View = "editor" => CheckOk(f.ansProj)
 
 \* I20. A committed request for another project than focus's request derives `resolving`, also
 \* before focus has heard any request. Compared by project.

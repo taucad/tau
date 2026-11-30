@@ -1,4 +1,4 @@
-import type { FileReadStreamOptions, FileSystemProvider } from '#types.js';
+import type { FileReadStreamOptions, FileSystemProvider, PathPolicy } from '#types.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
 import { OPFSProvider } from '#backend/opfs-provider.js';
@@ -154,6 +154,13 @@ export type ProviderRegistryOptions = {
 export class ProviderRegistry {
   /** The lanes' admission rule: interactive calls are counted, background and sweep calls admitted (FW4). */
   public readonly ioScheduler: IoScheduler;
+  /**
+   * The path policy that says which OPFS writes the trust table marks (STO-25 E1a). The service that composes this
+   * registry with its policy sets it; an OPFS provider made without one is not bound to the table.
+   *
+   * @internal
+   */
+  public trustPolicy: PathPolicy | undefined;
   private readonly _providers = new Map<string, Promise<FileSystemProvider>>();
   private readonly _databasePrefix: string;
   private readonly _createNodeFsPort: (() => Promise<NodeFsPort>) | undefined;
@@ -645,6 +652,7 @@ export class ProviderRegistry {
         const storageRootKey = this.resolveStorageRootKey(scope);
         const provider = new OPFSProvider({
           root: storageRootKey,
+          ...(this.trustPolicy === undefined ? {} : { trustPolicy: this.trustPolicy }),
           onRecovered: (paths) => {
             this._recovered(storageRootKey, paths);
           },

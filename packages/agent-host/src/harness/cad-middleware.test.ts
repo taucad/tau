@@ -11,7 +11,7 @@ import { toPiToolContent } from '#harness/tools.js';
 import { MessageIdentities, piMessageToProvider, providerMessageToPi } from '#harness/session-record.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { chatStateMessage } from '#log/event-types.js';
-import type { UserProviderMessage } from '#log/event-types.js';
+import type { JsonObject, UserProviderMessage } from '#log/event-types.js';
 
 const model: Model<Api> = {
   id: 'stub',
@@ -144,6 +144,219 @@ describe('ToolResultTrimmer', () => {
 
     const text = trimmed?.role === 'toolResult' && trimmed.content[0]?.type === 'text' ? trimmed.content[0].text : '';
     expect(JSON.parse(text)).toMatchObject({ status: 'error', sourceRevision });
+  });
+
+  describe('verdict results (EV-1)', () => {
+    const recorded = (toolName: string, content: JsonObject): AgentMessage => ({
+      role: 'toolResult',
+      toolCallId: 'call-1',
+      toolName,
+      content: [{ type: 'text', text: JSON.stringify(content) }],
+      details: { content, isError: false, substituted: false },
+      isError: false,
+      timestamp: 0,
+    });
+    const sentText = (message: AgentMessage | undefined): string =>
+      message?.role === 'toolResult' && message.content[0]?.type === 'text' ? message.content[0].text : '';
+    const sent = (message: AgentMessage | undefined): JsonObject => JSON.parse(sentText(message)) as JsonObject;
+    const digest = `sha256:${'a'.repeat(64)}`;
+    const sourceRevision = { entry: 'main.ts', files: { 'main.ts': digest } };
+
+    /** A ready 40 mm cube with a 10 mm hole, as `evaluate_model` records it. */
+    const readyCube = {
+      status: 'ready',
+      sourceRevision,
+      projectRoot: '/projects/cube',
+      views: ['default', 'section'],
+      instances: { default: [{ id: 'body', title: 'Body' }] },
+      exports: { glb: 'glb', step: 'step', stl: 'stl' },
+      build: { kernel: 'replicad', duration: 412, cache: 'miss', stages: [{ name: 'evaluate', duration: 300 }] },
+      tessellation: { linearDeflection: 0.1, angularDeflection: 0.5, adaptivity: 0 },
+      summary: {
+        bounds: { min: [-20, -20, -20], max: [20, 20, 20], size: [40, 40, 40] },
+        parts: 1,
+        triangles: 284,
+        vertices: 142,
+        units: 'mm',
+      },
+      mechanism: { declared: false, admitted: false, links: 0, joints: 0, couplings: 0, animations: [] },
+    };
+
+    it('should keep the summary, mechanism, views and exports of an evaluate_model result', () => {
+      const [trimmed] = trimToolResultContext([recorded('evaluate_model', readyCube)]);
+
+      expect(sent(trimmed)).toEqual({
+        status: 'ready',
+        sourceRevision,
+        views: readyCube.views,
+        exports: readyCube.exports,
+        summary: readyCube.summary,
+        mechanism: readyCube.mechanism,
+      });
+    });
+
+    it('should still strip build, tessellation, instances and projectRoot from an evaluate_model result', () => {
+      const [trimmed] = trimToolResultContext([recorded('evaluate_model', readyCube)]);
+
+      const view = sent(trimmed);
+      for (const stripped of ['build', 'tessellation', 'instances', 'projectRoot']) {
+        expect(view).not.toHaveProperty(stripped);
+      }
+    });
+
+    it('should keep requested capabilities under the detail bound and say when they exceed it', () => {
+      const capabilities = {
+        views: { section: { title: 'Section', description: 'A cut through the model.' } },
+        exports: { step: { title: 'STEP' } },
+        targets: ['step', 'stl'],
+      };
+      const oversized = { ...capabilities, targets: Array.from({ length: 900 }, (_, index) => `target-${index}`) };
+
+      const [kept] = trimToolResultContext([recorded('evaluate_model', { ...readyCube, capabilities })]);
+      const [cut] = trimToolResultContext([recorded('evaluate_model', { ...readyCube, capabilities: oversized })]);
+      const [absent] = trimToolResultContext([recorded('evaluate_model', readyCube)]);
+
+      expect(sent(kept)['capabilities']).toEqual(capabilities);
+      expect(sent(cut)['capabilities']).toEqual({ _trimmed: true, reason: 'capabilities exceeded 6000 characters' });
+      expect(sent(cut)['summary']).toEqual(readyCube.summary);
+      expect(sent(absent)).not.toHaveProperty('capabilities');
+    });
+
+    const assertion = (label: string) => ({
+      label,
+      status: 'passed',
+      expected: { kind: 'volume', value: 60_073.45, tolerance: 1 },
+      measured: { value: 60_073.4518, unit: 'mm3' },
+      evidence: { subjectHash: 'f'.repeat(64), toleranceMm: 0.001 },
+    });
+    const testRow = (requirement: string) => ({
+      id: `main.geospec.ts:cube > ${requirement}`,
+      requirement: `cube > ${requirement}`,
+      targetFile: 'main.geospec.ts',
+      status: 'passed',
+      ordinal: 1,
+      assertions: [assertion('volume'), assertion('bounds')],
+    });
+    const requirements = ['is 40 mm on each side', 'has a 10 mm through hole', 'is one solid'];
+    /** A three-test run that passed, as `test_model` records it. */
+    const passingRun = {
+      failures: [],
+      passes: requirements.map((requirement) => ({
+        id: `main.geospec.ts:cube > ${requirement}`,
+        requirement: `cube > ${requirement}`,
+        targetFile: 'main.geospec.ts',
+      })),
+      passed: 3,
+      total: 3,
+      runStatus: 'passed',
+      accounting: {
+        requestedFiles: ['main.geospec.ts'],
+        discovered: 3,
+        selected: 3,
+        completed: 3,
+        passed: 3,
+        failed: 0,
+        inconclusive: 0,
+        unsupported: 0,
+        notRun: 0,
+        skipped: 0,
+      },
+      lineageStatus: 'complete',
+      lineage: [
+        {
+          file: 'main.geospec.ts',
+          lineage: {
+            status: 'complete',
+            modules: [{ path: 'main.geospec.ts', digest }],
+            loads: [{ file: 'main.ts', format: 'glb', digest, consumedSources: [{ path: 'main.ts', digest }] }],
+          },
+        },
+      ],
+      tests: requirements.map((requirement) => testRow(requirement)),
+      sourceRevisions: [sourceRevision],
+      projectRoot: '/projects/cube',
+      engine: {
+        name: 'geospec-engine',
+        version: '0.9.0',
+        protocol: 3,
+        numericProfile: 'f64-strict',
+        qualification: 'experimental',
+      },
+      fullResult: { path: '.tau/results/test-model/call-1.json', bytes: 18_422 },
+      manifestRefusal: 'tau.json is not a valid manifest: kernels must be an object.',
+    };
+
+    it('should compact a test_model run that passed to its verdict, counts and provenance', () => {
+      const [trimmed] = trimToolResultContext([recorded('test_model', passingRun)]);
+
+      const view = sent(trimmed);
+      expect(view).not.toHaveProperty('passes');
+      expect(view).not.toHaveProperty('lineage');
+      expect(view['tests']).toEqual(passingRun.tests.map(({ assertions: _assertions, ...row }) => row));
+      for (const kept of [
+        'failures',
+        'passed',
+        'total',
+        'runStatus',
+        'accounting',
+        'sourceRevisions',
+        'engine',
+        'fullResult',
+        'manifestRefusal',
+        'lineageStatus',
+      ] as const) {
+        expect(view[kept]).toEqual(passingRun[kept]);
+      }
+      const timedOut = { ...passingRun, timeout: { budget: 60_000, elapsed: 60_001 } };
+      expect(sent(trimToolResultContext([recorded('test_model', timedOut)])[0])['timeout']).toEqual(timedOut.timeout);
+    });
+
+    it.each(['failed', 'inconclusive', 'unsupported', 'not-run', undefined])(
+      'should leave the lineage and assertions of a run whose status is %s',
+      (runStatus) => {
+        const { runStatus: _passed, ...unqualified } = passingRun;
+        const run = runStatus === undefined ? unqualified : { ...passingRun, runStatus };
+
+        const view = sent(trimToolResultContext([recorded('test_model', run)])[0]);
+
+        expect(view).not.toHaveProperty('passes');
+        expect(view['lineage']).toEqual(passingRun.lineage);
+        expect(view['tests']).toEqual(passingRun.tests);
+      },
+    );
+
+    it('should leave a run that says it passed but lists a failure as it is', () => {
+      const run = { ...passingRun, failures: [{ id: 'x', requirement: 'x', targetFile: 'main.geospec.ts' }] };
+
+      const view = sent(trimToolResultContext([recorded('test_model', run)])[0]);
+
+      expect(view['lineage']).toEqual(passingRun.lineage);
+      expect(view['tests']).toEqual(passingRun.tests);
+    });
+
+    it.each([
+      ['evaluate_model', readyCube],
+      ['test_model', passingRun],
+    ])('should trim an already trimmed %s result to the same content', (toolName, content) => {
+      const [once] = trimToolResultContext([recorded(toolName, content)]);
+
+      const [twice] = trimToolResultContext([recorded(toolName, sent(once))]);
+
+      expect(sentText(twice)).toBe(sentText(once));
+    });
+
+    it('should bring a ready cube verdict and a passing three-test run under their size targets', () => {
+      const evaluated = sentText(trimToolResultContext([recorded('evaluate_model', readyCube)])[0]);
+      const tested = sentText(trimToolResultContext([recorded('test_model', passingRun)])[0]);
+
+      expect({
+        recorded: { evaluated: JSON.stringify(readyCube).length, tested: JSON.stringify(passingRun).length },
+        sent: { evaluated: evaluated.length, tested: tested.length },
+      }).toEqual({ recorded: { evaluated: 731, tested: 3593 }, sent: { evaluated: 460, tested: 1181 } });
+      // Before EV-1 the same fixtures were sent as 149 characters (status and provenance: no bounds, no part count)
+      // and 3,204 (only `passes` dropped). The fixtures are hand-built to the output schemas, not captured turns.
+      expect(tested.length).toBeLessThan(1500);
+    });
   });
 
   it('should keep every capture whole, whichever is newest, and send text instead only to a model without images', () => {
@@ -370,6 +583,49 @@ describe('TurnContextSnapshot skills pin', () => {
     const second = await snapshot([brep], first);
     expect(second.systemPromptBlocks).toEqual(first.systemPromptBlocks);
     expect(second.initialMessages.some((message) => message.id === skillsUpdateMessageId)).toBe(false);
+  });
+
+  /* SK-1: the workflow names two skills a task needs, so the block allows activating them together. */
+  it('should say that the skills a task needs may be activated together, and only those', async () => {
+    const block = pinnedSkillsBlock(await snapshot([brep]));
+    expect(block).toContain(
+      'Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.',
+    );
+    expect(block).not.toContain("Don't activate all skills upfront");
+    expect(block).toContain('**Project Skills**: `.agents/skills/`');
+  });
+
+  /* The block is pinned per chat, so a chat that began under earlier wording keeps it. Its catalog is the same one,
+   * and a reworded block is not a changed catalog. */
+  it('should keep a block pinned under earlier wording and add no note while its catalog is unchanged', async () => {
+    const current = await snapshot([brep]);
+    const earlier: Snapshot = {
+      ...current,
+      systemPromptBlocks: current.systemPromptBlocks?.map((block) =>
+        block.text.startsWith('\n## Skills System\n')
+          ? {
+              ...block,
+              text: block.text
+                .replace('**Project Skills**', '**Skills Skills**')
+                .replace(
+                  /Activate the skills a task needs.*$/su,
+                  "Only activate a skill when you're about to perform that task. Don't activate all skills upfront.",
+                ),
+            }
+          : block,
+      ),
+    };
+    expect(pinnedSkillsBlock(earlier)).not.toBe(pinnedSkillsBlock(current));
+
+    const next = await snapshot([brep], earlier);
+    expect(pinnedSkillsBlock(next)).toBe(pinnedSkillsBlock(earlier));
+    expect(next.initialMessages.some((message) => message.id === skillsUpdateMessageId)).toBe(false);
+
+    const changed = await snapshot([brep, gears], earlier);
+    expect(pinnedSkillsBlock(changed)).toBe(pinnedSkillsBlock(earlier));
+    expect(changed.initialMessages.find((message) => message.id === skillsUpdateMessageId)?.content).toContain(
+      '**gears**',
+    );
   });
 
   it('should note a catalog change once: the turn after it carries no note of its own', async () => {

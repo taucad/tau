@@ -161,6 +161,7 @@ export type {
   HostToolApprovalAnswer,
   HostToolApprovalRecord,
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResultBudget,
   HostToolResult,

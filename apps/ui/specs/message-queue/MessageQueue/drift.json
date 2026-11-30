@@ -22,25 +22,28 @@
     "withdrawTurn"
   ],
   "specs": {
-    "MessageQueue.tla": "c2e8e647a088b51144402e0070656c9406013b85821eadf8a8c42bd928d3ad1e",
-    "QueuePlacement.tla": "deb7d4f4fcd0de459b5c490eae7ec417bffb9ed99f7eca969e0141443648c952"
+    "MessageQueue.tla": "86e90a824341a9556d90a540857d4108b71d1bd96d11d07dcc5a30d370af309e",
+    "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {
-    "MessageQueue.duplicate.cfg": "9a060cee1fba0e82b4fc1bf8cc144722a79d66f274e7f7ca3f280ce5f2d45f1b",
-    "MessageQueue.early-steer.cfg": "1550f43783c0ff3408226c4d4240c725237bccd9190956e0f50ab405986a35db",
-    "MessageQueue.follower-lag.cfg": "0bef8a34558145f144ae1948fc7f715c7e8d215d90b338151578154ee639e7d2",
-    "MessageQueue.late-terminal-capture.cfg": "12ad05df1ccb88b2a0730151f96e157516ef3764a96ead73ebf8cad77ee17cbc",
-    "MessageQueue.lost-payload.cfg": "889fe8452ab7fa09cfbd7770fe9a430a5422e064f76c8b6db6d603234d52b5c5",
-    "MessageQueue.refuse-accepted.cfg": "a2af002213e7e96aa08991c68c6572b00a3db9a1ad4f7ae34eb1a7a83d63f11c",
-    "MessageQueue.release-stopped.cfg": "2c45d7e48be9be5958a07423ddc443d40e337e70cc53028a84622f3e10c802c0",
-    "MessageQueue.target.cfg": "d3efad0ab6d51b5044927e530befe7443efab462efb2841d556692b7cec0ddf6",
-    "MessageQueue.today.cfg": "b741c4e89c699441e1b23eeb4cef446659201dd44c66564d31eac6a7134c6763",
-    "MessageQueue.withdraw-releases-held.cfg": "21ed73d924b56e0ba164138ad3df580f8426e08acdf2235e21c18ff2a449b6c1",
-    "MessageQueue.wrong-cancel.cfg": "a9bd263e4b1d43069e35044981d0379fa6d4829f0faa4c61f6a67f063282a28a",
+    "MessageQueue.duplicate.cfg": "d8407e676751b3ddb9afb1477a6ce922be7ddb3e15aefa48b284666995245846",
+    "MessageQueue.early-steer.cfg": "b84b7a38a2f06b5366b4f7c5ddcdfe2279f3dc150377b569c9490ca95862ffce",
+    "MessageQueue.follower-lag.cfg": "48f8699d2f6d8c8e2f5def7c26c8c3106d157f2c61baf1717242574dfa7c40c2",
+    "MessageQueue.late-terminal-capture.cfg": "32b0bcd3ceb83d7ecfc4ce1b3f2671811aa87d363db94d0b86a3da254c56bbdf",
+    "MessageQueue.lost-payload.cfg": "951b88ce9935b1e6946332986f71626ec36e4a6956920841a5cd539c4a93416f",
+    "MessageQueue.refuse-accepted.cfg": "9385ae909e0959d5a59357918a46a1b95ecd6e0761d2c966d2ef8fb3aaaa95bf",
+    "MessageQueue.release-stopped.cfg": "a03705eded8656159b72e79b9bfb6630f678813753414b772b8045a09e941850",
+    "MessageQueue.replay-move-wide.cfg": "d49e41da0225ca9bd42f5f8cf555f75791c4bc9c4eb544c7635e84f26257abe4",
+    "MessageQueue.replay-move.cfg": "8309f4c4676aecc9af637e89bfc2599255bdac36a737b66824454a3c0eaaea0b",
+    "MessageQueue.stale-resend.cfg": "92930d4ea5e59d0c29c0d13d4c35f4aa8042d2e103746ea623f0c1e1d7b4d707",
+    "MessageQueue.target.cfg": "ccc59c7b591394d1d538f6ac32c610cd716cc9fbb7c6354773acbee3855a3da8",
+    "MessageQueue.today.cfg": "da363f7652e19dbe090e539943bb01ef41147d208a5dc81c81443cd38b8913e5",
+    "MessageQueue.withdraw-releases-held.cfg": "4bf9832177b6d5f40efea79a72e7215f1b3bfb67046347d5aa3ae491a9845f50",
+    "MessageQueue.wrong-cancel.cfg": "d20bdf296a4f4563e5b7de0e7a4126d1b809170a22ab72f6eb3b084338031514",
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
-    "QueuePlacement.target.cfg": "91bb01fafd3d18d06472fe06f008c177e9b428d59e5e61f0709256035b37c92b",
+    "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
-    "expected.json": "56d29f601b447bd920cb5eb7e6c184e8b2a9faa5506e334f0ca059706e38e9fe"
+    "expected.json": "39c6ee4da305635371479c9bdfa9a19f150a7f1bb1dcc366ea6d84bb30e6f5d8"
   },
   "versions": {
     "chat-message-queue": "1",

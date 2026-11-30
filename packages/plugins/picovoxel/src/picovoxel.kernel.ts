@@ -43,7 +43,7 @@ import {
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
-import type { KernelServices, RuntimeLogger, TessellationReport } from '@taucad/runtime/kernel';
+import type { KernelBuildReport, KernelServices, RuntimeLogger, TessellationReport } from '@taucad/runtime/kernel';
 import {
   readMechanismExport,
   resolveShapeName,
@@ -69,6 +69,10 @@ import {
   picovoxelRenderSchema,
 } from '#picovoxel.schemas.js';
 import { picovoxelBuild } from '#picovoxel-build.js';
+import { createOperationTier, residentSessionKey } from '#picovoxel-operation-tier.js';
+import { createPartMemo, createPartRun, measureVoxels, memoizedStl } from '#picovoxel-part-memo.js';
+import type { PartMemo, PartMemoInput } from '#picovoxel-part-memo.js';
+import type { OperationTier, OperationTierBuild, OperationTierReport } from '#picovoxel-operation-tier.js';
 import type { PicovoxelArtifact, PicovoxelLane, PicovoxelRegion } from '#picovoxel.schemas.js';
 
 // =============================================================================
@@ -187,6 +191,17 @@ export type PicovoxelContext = {
   readonly heaps: Map<PicovoxelArtifact, Pick<Pico['module'], 'HEAPU8'>>;
   /** Sessions and runtimes author code created during the current render; disposed when it ends. */
   readonly authorResources: Set<AuthorResource>;
+  /**
+   * The live operation tier (BP-4): one resident session per artifact, lane and voxel size, whose voxel-producing
+   * calls a later build answers when their keys repeat. Absent when the host turned `computeReuse` off; present, it
+   * serves a build only while the runtime's compute reuse is on.
+   */
+  readonly tier: OperationTier | undefined;
+  /**
+   * The per-part memo (BP-5): each delivered part's mesh, report figures, packed GLB nodes and STL bytes, kept across
+   * builds by the tier's name for its field. Absent with the tier; consulted only by a build the tier serves.
+   */
+  readonly partMemo: PartMemo | undefined;
 };
 
 /**
@@ -309,6 +324,8 @@ const recycleRuntime = async (
   if (loading) {
     context.runtimes.delete(artifact);
     context.heaps.delete(artifact);
+    // Resident sessions and their entries go before the runtime they live on.
+    context.tier?.drop(artifact);
     try {
       const picoRuntime = await loading;
       picoRuntime.dispose();
@@ -349,16 +366,150 @@ const isCallable = (value: unknown): value is (...arguments_: readonly unknown[]
 const abortChecked = new WeakSet<Record<string, unknown>>();
 
 /**
- * PicoVoxel calls the current build has made, reset per build; builds in one worker never overlap
- * (the runtime serializes kernel operations). Logged when a superseded build stops, as the evidence
- * of where the cooperative check caught it.
+ * The PicoVoxel calls one build made, by `Facade.method`: in the author's `main()`, then in the kernel's own
+ * normalization (trim, mesh, `gridHash`, mechanism). It is the build's executed set, which `picovoxel.run-main` and
+ * the evaluation's `build.operations` report.
  */
-let buildCalls = 0;
+type BuildCalls = {
+  phase: 'main' | 'kernel';
+  readonly main: Map<string, number>;
+  readonly kernel: Map<string, number>;
+};
 
-/** Admit one PicoVoxel call: throw if the render was superseded, otherwise count it. */
-const admitCall = (): void => {
+/**
+ * The calls of the build in progress, or `undefined` between builds. Each build creates its own record; builds in one
+ * worker never overlap (the runtime serializes kernel operations), so one slot is enough. A facade object kept in
+ * module state and called by a later build counts toward that later build.
+ */
+let currentBuild: BuildCalls | undefined;
+
+/** The operation tier's handle for the build in progress, when the tier serves it. Same single slot as the calls. */
+let currentTier: OperationTierBuild | undefined;
+
+/** Each routed facade object's own methods, by name: a stand-in the tier serves delegates to its grid's own method. */
+const unroutedMethods = new WeakMap<
+  Readonly<Record<string, unknown>>,
+  ReadonlyMap<string, (...arguments_: unknown[]) => unknown>
+>();
+
+/**
+ * Start counting a build's calls.
+ *
+ * @returns The new build's record, now current.
+ */
+const startBuildCalls = (): BuildCalls => {
+  currentBuild = { phase: 'main', main: new Map(), kernel: new Map() };
+  return currentBuild;
+};
+
+/**
+ * Total calls in one phase.
+ *
+ * @param counts - Calls by `Facade.method`.
+ * @returns Their sum.
+ */
+const totalCalls = (counts: ReadonlyMap<string, number>): number => {
+  let total = 0;
+  for (const count of counts.values()) {
+    total += count;
+  }
+  return total;
+};
+
+/**
+ * A method only one facade has, and that facade's name, in the order they are tested. Every facade has `dispose`, so
+ * the last entry names any facade a newer PicoVoxel adds before it is listed here.
+ */
+const facadeKinds: ReadonlyArray<readonly [method: string, kind: string]> = [
+  ['createVoxels', 'Pico'],
+  ['createPico', 'PicoRuntime'],
+  ['streamMesh', 'Voxels'],
+  ['shellVoxels', 'Mesh'],
+  ['addBeam', 'Lattice'],
+  ['addVertex', 'PolyLine'],
+  ['getVoxels', 'VdbFile'],
+  ['traverse', 'Field'],
+  ['typeOf', 'Metadata'],
+  ['dispose', 'Facade'],
+];
+
+/**
+ * A stable name for a facade object, read from its methods only: a getter such as `vertices` copies out of wasm, so
+ * the check never reads one.
+ *
+ * @param value - A facade object.
+ * @returns Its facade name, such as `Voxels`.
+ */
+const facadeKind = (value: Readonly<Record<string, unknown>>): string =>
+  facadeKinds.find(([method]) => isCallable(value[method]))![1];
+
+/**
+ * Admit one PicoVoxel call: throw if the render was superseded, otherwise count it toward the current build.
+ *
+ * @param operation - The call, as `Facade.method`.
+ */
+const admitCall = (operation: string): void => {
   checkAbort();
-  buildCalls++;
+  if (currentBuild) {
+    const counts = currentBuild[currentBuild.phase];
+    counts.set(operation, (counts.get(operation) ?? 0) + 1);
+  }
+};
+
+type SpanAttributes = Record<string, string | number | boolean>;
+
+/** The kernel version in every operation key: the library release, both wasm digests and the script digest. */
+const tierVersion = `${picovoxelBuild.version}|${picovoxelBuild.serial}|${picovoxelBuild.multi}|${picovoxelBuild.scripts}`;
+
+/**
+ * The operation tier's report as `picovoxel.run-main` attributes.
+ *
+ * @param report - The build's tier report.
+ * @returns One `tier.{field}` attribute per report field, such as `tier.hits`.
+ */
+const tierAttributes = (report: OperationTierReport): SpanAttributes =>
+  Object.fromEntries(Object.entries(report).map(([field, value]) => [`tier.${field}`, value]));
+
+/**
+ * A build's calls as span attributes, following the library summary's `{operation}.calls`: the totals `main.calls`
+ * and `kernel.calls`, then one `main.{Facade.method}.calls` or `kernel.{Facade.method}.calls` per method called.
+ *
+ * @param calls - The build's record.
+ * @returns The totals and the per-method counts, as flat numeric attributes.
+ */
+const callAttributes = (calls: BuildCalls): SpanAttributes => {
+  const attributes: SpanAttributes = { 'main.calls': totalCalls(calls.main), 'kernel.calls': totalCalls(calls.kernel) };
+  for (const phase of ['main', 'kernel'] as const) {
+    for (const [operation, count] of calls[phase]) {
+      attributes[`${phase}.${operation}.calls`] = count;
+    }
+  }
+  return attributes;
+};
+
+/**
+ * Run one phase of a build inside a span. The span ends with `outcome` `delivered` and what the phase reports, or
+ * with `superseded` or `failed` and nothing else when the phase throws: a superseded build reports no counts.
+ *
+ * @param span - The phase's span, already started.
+ * @param run - The phase.
+ * @param report - The attributes of a delivered phase.
+ * @returns The phase's value.
+ */
+const inSpan = async <Value>(
+  span: ReturnType<KernelServices['tracer']['startSpan']>,
+  run: () => Value | Promise<Value>,
+  report: (value: Value) => SpanAttributes,
+): Promise<Value> => {
+  let value: Value;
+  try {
+    value = await run();
+  } catch (error) {
+    span.end({ outcome: isRenderAborted(error) ? 'superseded' : 'failed' });
+    throw error;
+  }
+  span.end({ outcome: 'delivered', ...report(value) });
+  return value;
 };
 
 /**
@@ -379,16 +530,101 @@ const withAbortChecks = <Value>(value: Value): Value => {
   }
   abortChecked.add(value);
   const methods: Record<string, unknown> = value;
+  const kind = facadeKind(value);
+  const originals = new Map<string, (...arguments_: unknown[]) => unknown>();
+  unroutedMethods.set(value, originals);
   for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
     const method: unknown = descriptor.value;
     if (key !== 'dispose' && isCallable(method)) {
-      methods[key] = function (this: unknown, ...arguments_: unknown[]): unknown {
-        admitCall();
-        return withAbortChecks(method.apply(this, arguments_));
-      };
+      originals.set(key, method);
+      methods[key] = routedMethod(value, `${kind}.${key}`, method);
+    } else if ((key === 'metadata' || key === 'handle') && descriptor.get) {
+      // A metadata facade can write its owner and a raw handle escapes the facade: the tier follows both.
+      Object.defineProperty(value, key, { ...descriptor, get: routedGetter(value, key, descriptor.get) });
     }
   }
   return value;
+};
+
+/**
+ * A facade method that checks for cancellation, counts the call, and runs it through the operation tier when one
+ * serves the build.
+ *
+ * @param facade - The facade object the method belongs to.
+ * @param operation - `Facade.method`.
+ * @param method - The facade's own method.
+ * @returns The replacement method.
+ */
+function routedMethod(
+  facade: Record<string, unknown>,
+  operation: string,
+  method: (...arguments_: readonly unknown[]) => unknown,
+): (...arguments_: unknown[]) => unknown {
+  return function (this: unknown, ...arguments_: unknown[]): unknown {
+    const invoke = (values: unknown[]): unknown => withAbortChecks(method.apply(this, values));
+    const tier = currentTier;
+    if (tier?.internal()) {
+      // The tier's own work (a copy between sessions, a declined recompute) is neither the author's nor counted.
+      return invoke(arguments_);
+    }
+    admitCall(operation);
+    // A served call may return a stand-in, routed like any facade object.
+    return tier === undefined
+      ? invoke(arguments_)
+      : withAbortChecks(tier.call({ operation, receiver: facade, arguments: arguments_, invoke }));
+  };
+}
+
+/**
+ * A facade getter the operation tier follows: `metadata` binds the metadata facade to its owner, and `handle` hands
+ * out a raw pointer the tier cannot see behind.
+ *
+ * @param facade - The facade object the getter belongs to.
+ * @param name - `metadata` or `handle`.
+ * @param getter - The facade's own getter.
+ * @returns The replacement getter.
+ */
+function routedGetter(facade: Record<string, unknown>, name: string, getter: () => unknown): () => unknown {
+  return function (this: unknown): unknown {
+    const raw: unknown = getter.call(this);
+    const read = withAbortChecks(raw);
+    currentTier?.read(facade, name, read);
+    return read;
+  };
+}
+
+/**
+ * The session a build runs on: the operation tier's resident session for its artifact, lane and voxel size, opened
+ * and adopted on first use, or a fresh session when no tier serves the build. A tier build starts on it and becomes
+ * the current one.
+ *
+ * @param context - Kernel context.
+ * @param kernelRuntime - The Tau kernel runtime.
+ * @param input - The tier that serves the build, if any, and the session's artifact, lane and voxel size.
+ * @returns The session, and the tier's handle for the build when a tier serves it.
+ */
+const acquireSession = async (
+  context: PicovoxelContext,
+  kernelRuntime: KernelServices,
+  input: {
+    readonly tier: OperationTier | undefined;
+    readonly artifact: PicovoxelArtifact;
+    readonly lane: PicovoxelLane;
+    readonly voxelSize: number;
+  },
+): Promise<{ readonly pico: Pico; readonly tierBuild: OperationTierBuild | undefined }> => {
+  const { tier, ...session } = input;
+  if (!tier) {
+    return { pico: await openSession(context, kernelRuntime, session), tierBuild: undefined };
+  }
+  const key = residentSessionKey(session);
+  let pico = tier.session(key);
+  if (!pico) {
+    pico = await openSession(context, kernelRuntime, session);
+    tier.adopt(key, pico);
+  }
+  currentTier = tier.begin({ key, pico, lane: session.lane, version: tierVersion });
+  return { pico, tierBuild: currentTier };
 };
 
 /**
@@ -817,7 +1053,8 @@ const snapshotTessellation = (value: unknown): TessellationReport | undefined =>
  * @param session.voxelSize - The session's voxel edge length in millimetres.
  * @param session.region - The crop box, when the build asked for one.
  * @param session.meshing - Adaptive meshing for Voxels parts, when the view asked for one.
- * @returns The durable native handle.
+ * @param session.memo - The per-part memo and the operation tier's names, when the tier serves the build (BP-5).
+ * @returns The durable native handle, and how many Voxels parts it meshed and how many the memo answered.
  */
 const normalizeResult = (
   result: unknown,
@@ -826,9 +1063,19 @@ const normalizeResult = (
     voxelSize,
     region,
     meshing,
-  }: { readonly voxelSize: number; readonly region?: PicovoxelRegion; readonly meshing?: PicovoxelMeshing },
-): PicovoxelNativeHandle => {
+    memo,
+  }: {
+    readonly voxelSize: number;
+    readonly region?: PicovoxelRegion;
+    readonly meshing?: PicovoxelMeshing;
+    readonly memo?: PartMemoInput;
+  },
+): { readonly handle: PicovoxelNativeHandle; readonly meshed: number; readonly reused: number } => {
   const session = { lane: sessionLane, adaptive: meshing !== undefined };
+  const memoParts =
+    memo === undefined
+      ? undefined
+      : createPartRun(memo, { voxelSize, region, meshing, session, hashMaxBytes: activeVoxelCountMaxBytes });
   const model = isRecordObject(result) && 'shapes' in result ? result : undefined;
   const modelShapes = model?.['shapes'];
   if (model && !Array.isArray(modelShapes)) {
@@ -886,21 +1133,14 @@ const normalizeResult = (
           `PicoVoxel ${part.name} (output ${index + 1}) is an empty Voxels field. Return [] for an empty scene.`,
         );
       }
-      const started = performance.now();
-      const field = region === undefined ? shape : shape.trim({ min: region.min, max: region.max });
-      // A part the box misses entirely is outside the region, not an authoring error.
-      if (field.isEmpty) {
-        return undefined;
-      }
-      const snapshot = { ...snapshotMesh(meshPicovoxelField(field, meshing), part, session), ...appearance };
-      const elapsed = performance.now() - started;
-      // Read after meshing so the grid query never counts toward the reported meshing time.
-      const memoryBytes = field.memUsage;
-      const voxels =
-        memoryBytes <= activeVoxelCountMaxBytes
-          ? { activeVoxels: field.gridHash().activeVoxels, memoryBytes }
-          : { memoryBytes };
-      return { shape: snapshot, elapsed, voxels };
+      return measureVoxels(shape, {
+        part,
+        appearance,
+        region,
+        memo: memoParts,
+        hashMaxBytes: activeVoxelCountMaxBytes,
+        mesh: (field) => snapshotMesh(meshPicovoxelField(field, meshing), part, session),
+      });
     }
     throw new TypeError(
       `PicoVoxel main() result ${index + 1} must be Mesh, Voxels or { shape: Mesh | Voxels, name?: string, material?: Material }; received ${describeValue(shape)}.`,
@@ -908,10 +1148,15 @@ const normalizeResult = (
   });
   const delivered = measured.filter((entry) => entry !== undefined);
   return {
-    shapes: delivered.map(({ shape }) => shape),
-    ...resources,
-    tessellation: tessellationOf(delivered, voxelSize, meshing),
-    ...(region === undefined ? {} : { region: { min: [...region.min], max: [...region.max] } }),
+    handle: {
+      shapes: delivered.map(({ shape }) => shape),
+      ...resources,
+      tessellation: tessellationOf(delivered, voxelSize, meshing),
+      ...(region === undefined ? {} : { region: { min: [...region.min], max: [...region.max] } }),
+    },
+    // Only a Voxels part is meshed; an authored Mesh is delivered as it is. A part the memo answered was not meshed.
+    meshed: delivered.filter(({ voxels }) => voxels !== undefined).length - (memoParts?.reused() ?? 0),
+    reused: memoParts?.reused() ?? 0,
   };
 };
 
@@ -1272,6 +1517,15 @@ export const picovoxelKernel = defineKernel({
       runtimes: new Map(),
       heaps: new Map(),
       authorResources,
+      // Explicit off constructs nothing: no tier, no resident session, no key built.
+      tier:
+        options.computeReuse === false
+          ? undefined
+          : createOperationTier({
+              capacity: options.computeReuseBytes ?? Math.floor(options.recycleHeapBytes / 2),
+              unrouted: (facade, name) => unroutedMethods.get(facade)!.get(name)!,
+            }),
+      partMemo: options.computeReuse === false ? undefined : createPartMemo(),
     };
   },
 
@@ -1341,39 +1595,102 @@ export const picovoxelKernel = defineKernel({
 
     const build = async (
       sessionArtifact: PicovoxelArtifact,
-    ): Promise<{ handle: PicovoxelNativeHandle; issues: KernelIssue[] }> => {
+      calls: BuildCalls,
+    ): Promise<{ handle: PicovoxelNativeHandle; issues: KernelIssue[]; build: KernelBuildReport }> => {
       let pico: Pico | undefined;
       let recycleReason: string | undefined;
+      // The tier serves a build only while the runtime's compute reuse is on (the same rule as Replicad's).
+      const tier = runtime.compute.status === 'on' ? context.tier : undefined;
+      let tierBuild: OperationTierBuild | undefined;
+      let tierReport: OperationTierReport | undefined;
+      /**
+       * End the tier's build once, on every path: it disposes what the build made that is not an entry.
+       *
+       * @returns The tier's report, when a tier served the build.
+       */
+      const endTier = (): OperationTierReport | undefined => {
+        if (tierBuild && !tierReport) {
+          tierReport = tierBuild.end();
+        }
+        currentTier = undefined;
+        return tierReport;
+      };
       try {
-        const voxelSize = resolveVoxelSize(parameters);
-        pico = await openSession(context, runtime, { artifact: sessionArtifact, lane, voxelSize });
-        runtime.logger.debug(
-          `PicoVoxel session variant=${sessionArtifact} pthreads=${pico.module.PThread?.runningWorkers.length ?? 0} lane=${pico.lane}`,
+        // The span covers the session's open too, so an attempt whose runtime or session fails to start still ends one.
+        const built = await inSpan(
+          runtime.tracer.startSpan('picovoxel.run-main', { stage: 'voxels', lane, artifact: sessionArtifact }),
+          async () => {
+            const voxelSize = resolveVoxelSize(parameters);
+            const acquired = await acquireSession(context, runtime, {
+              tier,
+              artifact: sessionArtifact,
+              lane,
+              voxelSize,
+            });
+            ({ tierBuild } = acquired);
+            const session = acquired.pico;
+            pico = session;
+            runtime.logger.debug(
+              `PicoVoxel session variant=${sessionArtifact} pthreads=${session.module.PThread?.runningWorkers.length ?? 0} lane=${session.lane}`,
+            );
+            const result = await runMain(module, withAbortChecks(session), parameters);
+            calls.phase = 'kernel';
+            tierBuild?.endMain();
+            const { handle: nativeHandle } = await inSpan(
+              runtime.tracer.startSpan('picovoxel.render-output', { stage: 'render-output', lane }),
+              () =>
+                normalizeResult(result, lane, {
+                  voxelSize,
+                  region: options.region,
+                  ...meshingOptions,
+                  ...(tierBuild && context.partMemo && tier
+                    ? { memo: { parts: context.partMemo, identity: tier.identity } }
+                    : {}),
+                }),
+              (output) => ({
+                parts: output.handle.shapes.length,
+                partsMeshed: output.meshed,
+                partsReused: output.reused,
+              }),
+            );
+            const { mechanism, issues } = await readMechanismExport({
+              module,
+              parameters,
+              kernelId,
+              formatError: (error) => {
+                if (isRenderAborted(error)) {
+                  throw error;
+                }
+                if (isTrap(error)) {
+                  recycleReason = 'the mechanism trapped';
+                }
+                return buildIssue(error, { ...issueContext, session: { lane, artifact: sessionArtifact } });
+              },
+            });
+            const report = endTier();
+            return {
+              handle: {
+                ...nativeHandle,
+                ...(mechanism === undefined ? {} : { mechanism }),
+                ...(issues.length > 0 ? { mechanismIssues: issues } : {}),
+              },
+              issues,
+              report,
+            };
+          },
+          (value) => ({
+            parts: value.handle.shapes.length,
+            ...callAttributes(calls),
+            ...(value.report === undefined ? {} : tierAttributes(value.report)),
+          }),
         );
-        const result = await runMain(module, withAbortChecks(pico), parameters);
-        const nativeHandle = normalizeResult(result, lane, { voxelSize, region: options.region, ...meshingOptions });
-        const { mechanism, issues } = await readMechanismExport({
-          module,
-          parameters,
-          kernelId,
-          formatError: (error) => {
-            if (isRenderAborted(error)) {
-              throw error;
-            }
-            if (isTrap(error)) {
-              recycleReason = 'the mechanism trapped';
-            }
-            return buildIssue(error, { ...issueContext, session: { lane, artifact: sessionArtifact } });
-          },
-        });
-        logSessionMemory(runtime.logger, pico, sessionArtifact);
+        logSessionMemory(runtime.logger, pico!, sessionArtifact);
+        // A call the tier answered from an entry or served from a fast session was reused; every other one was computed.
+        const reused = (built.report?.hits ?? 0) + (built.report?.served ?? 0);
         return {
-          handle: {
-            ...nativeHandle,
-            ...(mechanism === undefined ? {} : { mechanism }),
-            ...(issues.length > 0 ? { mechanismIssues: issues } : {}),
-          },
-          issues,
+          handle: built.handle,
+          issues: built.issues,
+          build: { operations: { reused, computed: totalCalls(calls.main) - reused } },
         };
       } catch (error) {
         if (isTrap(error)) {
@@ -1381,9 +1698,12 @@ export const picovoxelKernel = defineKernel({
         }
         throw error;
       } finally {
+        currentBuild = undefined;
+        endTier();
         // Read before the session is released: the heap never shrinks, and the far store holds what the pager parked.
         const { heapBytes, farBytes } = pico === undefined ? { heapBytes: 0, farBytes: 0 } : runtimeMemory(pico);
-        if (!releaseRender(pico, context.authorResources)) {
+        // A resident session outlives the build; only a session the tier does not hold is released with it.
+        if (!releaseRender(tier ? undefined : pico, context.authorResources)) {
           recycleReason ??= 'a session could not be disposed';
         }
         if (heapBytes + farBytes > context.recycleHeapBytes) {
@@ -1404,9 +1724,15 @@ export const picovoxelKernel = defineKernel({
       }
     };
 
-    const fail = (error: unknown, sessionArtifact: PicovoxelArtifact, extra: readonly KernelIssue[] = []): never => {
+    const fail = (
+      error: unknown,
+      { sessionArtifact, calls }: { readonly sessionArtifact: PicovoxelArtifact; readonly calls: BuildCalls },
+      extra: readonly KernelIssue[] = [],
+    ): never => {
       if (isRenderAborted(error)) {
-        runtime.logger.debug(`PicoVoxel stopped a superseded build after ${buildCalls} PicoVoxel calls`);
+        runtime.logger.debug(
+          `PicoVoxel stopped a superseded build after ${totalCalls(calls.main) + totalCalls(calls.kernel)} PicoVoxel calls`,
+        );
         throw error;
       }
       throw new PicovoxelBuildError([
@@ -1415,31 +1741,33 @@ export const picovoxelKernel = defineKernel({
       ]);
     };
 
-    buildCalls = 0;
+    const calls = startBuildCalls();
     try {
-      return await build(artifact);
+      return await build(artifact, calls);
     } catch (error) {
       if (artifact !== 'multi' || !isPicoError(error) || !serialRetryCodes.has(error.code)) {
-        return fail(error, artifact);
+        return fail(error, { sessionArtifact: artifact, calls });
       }
       // D21: one serial rebuild, surfaced as a warning on the result; never a silent fallback.
       const warning = serialRetryIssue(error.code);
       runtime.logger.warn(warning.message, { data: { picoCode: error.code } });
-      buildCalls = 0;
+      // The retry is a build of its own: it reports only its own calls.
+      const retryCalls = startBuildCalls();
       try {
-        const result = await build('serial');
+        const result = await build('serial', retryCalls);
         return { ...result, issues: [...result.issues, warning] };
       } catch (retryError) {
-        return fail(retryError, 'serial', [warning]);
+        return fail(retryError, { sessionArtifact: 'serial', calls: retryCalls }, [warning]);
       }
     }
   },
 
-  async render({ handle, content }) {
+  async render({ handle, content }, _runtime, context) {
     let issues: KernelIssue[] = [];
     return {
       content: picovoxelToGlb(handle, {
         includeTopology: content?.includeTopology === true,
+        ...(context.partMemo ? { partMemo: context.partMemo } : {}),
         onMechanismIssues: (warnings) => {
           issues = warnings;
         },
@@ -1450,6 +1778,7 @@ export const picovoxelKernel = defineKernel({
   },
 
   async onDispose(context) {
+    context.tier?.drop();
     const runtimes = await Promise.allSettled(context.runtimes.values());
     context.runtimes.clear();
     context.heaps.clear();
@@ -1576,6 +1905,7 @@ export const picovoxelKernel = defineKernel({
           coordinateSystem: input.options.coordinateSystem,
           unit: input.options.unit,
           includeTopology: input.content?.includeTopology === true,
+          ...(context.partMemo ? { partMemo: context.partMemo } : {}),
           onMechanismIssues: (warnings) => {
             issues = warnings;
           },
@@ -1601,14 +1931,21 @@ export const picovoxelKernel = defineKernel({
                 // with fast provenance. An exact export of an exact handle never stamps.
                 // `acceptLane` is PicoVoxel's own form of that consent (rider R2).
                 asBuffer(
-                  lane === 'fast' || shape.lane === 'fast'
-                    ? context.root.meshToStlBytes(
-                        shape.vertices,
-                        shape.triangles,
-                        { unit, scale, offset, acceptLane: 'fast' },
-                        'fast',
-                      )
-                    : context.root.meshToStlBytes(shape.vertices, shape.triangles, { unit, scale, offset }),
+                  memoizedStl(context.partMemo, {
+                    part: context.partMemo?.keyOf(shape.vertices),
+                    extra: JSON.stringify([unit, scale, offset, lane === 'fast' || shape.lane === 'fast']),
+                    build: () =>
+                      asBuffer(
+                        lane === 'fast' || shape.lane === 'fast'
+                          ? context.root.meshToStlBytes(
+                              shape.vertices,
+                              shape.triangles,
+                              { unit, scale, offset, acceptLane: 'fast' },
+                              'fast',
+                            )
+                          : context.root.meshToStlBytes(shape.vertices, shape.triangles, { unit, scale, offset }),
+                      ),
+                  }),
                 ),
               ),
             ),

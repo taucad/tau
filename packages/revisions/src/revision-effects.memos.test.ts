@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { createActor } from 'xstate';
 
+import { workerTimings } from '@taucad/filesystem';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 
 import { revisionId } from '#algorithms/index.js';
@@ -88,6 +89,25 @@ const fixture = async (
   };
   return { filesystem, port, actors, reads, treeReads, treePaths, hold };
 };
+
+/* A run whose failure is expected: the error observer takes it, so nothing reports it as unhandled. */
+const runOrFail = async <Output>(logic: unknown, input: unknown): Promise<Output> =>
+  new Promise<Output>((resolve, reject) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the actor logic is the machine's own; this drives it directly.
+    const running = createActor(logic as Parameters<typeof createActor>[0], { input });
+    running.subscribe({
+      next: (snapshot) => {
+        if (snapshot.status === 'done') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- the output type is the caller's contract.
+          resolve(snapshot.output as Output);
+        }
+      },
+      error: (error: unknown) => {
+        reject(asError(error));
+      },
+    });
+    running.start();
+  });
 
 const asError = (failure: unknown): Error => (failure instanceof Error ? failure : new Error(String(failure)));
 
@@ -197,7 +217,7 @@ describe('a cut on a complete change feed (E1)', () => {
     await counted.filesystem.writeFile('dir7/f7.txt', 'edited\n');
 
     const held = counted.hold('dir7/f7.txt');
-    const comparing = run(counted.actors.checkout.captureTree, {
+    const comparing = runOrFail(counted.actors.checkout.captureTree, {
       checkoutId: 'live',
       changedPaths: ['dir7/f7.txt'],
       generation: 1,
@@ -211,9 +231,11 @@ describe('a cut on a complete change feed (E1)', () => {
       generation: 2,
     });
     held.release();
-    const [, second] = await Promise.all([comparing, taken]);
 
-    expect(second.treeId).toBe(await walkTreeId(counted.actors));
+    /* The later cut made it stale, so it stopped rather than finish beside the cut's own read. */
+    await expect(comparing).rejects.toThrow();
+    const { treeId } = await taken;
+    expect(treeId).toBe(await walkTreeId(counted.actors));
   });
 
   it('should read every file when the host does not promise a complete feed', async () => {
@@ -250,8 +272,8 @@ describe('a cut on a complete change feed (E1)', () => {
 });
 
 describe('a comparison a newer write made stale', () => {
-  /* `comparing` re-enters on every write, stopping its capture: the stale walk stops with it, rather than pile up. */
-  it('should stop reading files once its actor is stopped, and leave the next cut to read for itself', async () => {
+  /* `comparing` re-enters on every write: the newer comparison stops the stale walk, rather than let them pile up. */
+  it('should stop reading files once a newer comparison starts, and leave the next cut to read for itself', async () => {
     const all = files(40);
     const counted = await fixture(all, false);
     await mint(counted);
@@ -262,33 +284,54 @@ describe('a comparison a newer write made stale', () => {
 
     counted.reads.length = 0;
     const held = counted.hold('dir0/f0.txt');
+    const stale = runOrFail<{ treeId: string }>(counted.actors.checkout.captureTree, {
+      checkoutId: 'live',
+      generation: 1,
+    });
+    // oxlint-disable-next-line promise/prefer-await-to-then -- the stale comparison's rejection is expected; awaited below.
+    stale.catch(() => undefined);
+    await held.reached;
+    const newer = run<{ treeId: string }>(counted.actors.checkout.captureTree, { checkoutId: 'live', generation: 2 });
+    held.release();
+
+    await expect(stale).rejects.toThrow();
+    await newer;
+    const taken = await run<Cut>(counted.actors.checkout.cut, { checkoutId: 'live', trigger: 'save', generation: 2 });
+    expect(taken.treeId).toBe(await walkTreeId(counted.actors));
+  });
+
+  /* The checkout stops the comparison's actor for a cut too; the cut over its generation takes its walk (E1, B1). */
+  it('should keep reading once only its actor is stopped, so a cut over the same generation takes the walk', async () => {
+    const all = files(40);
+    const counted = await fixture(all, true);
+    await mint(counted);
+    for (const path of Object.keys(all)) {
+      // oxlint-disable-next-line no-await-in-loop -- fixture edits, written in order.
+      await counted.filesystem.writeFile(path, `edited ${path}\n`);
+    }
+
+    counted.reads.length = 0;
+    /* Counters are kept per second, so the count is read as the change in the total, not over a window. */
+    const captures = (): number => workerTimings.summarize(0).counters['revisions.capture']?.total ?? 0;
+    const before = captures();
+    const held = counted.hold('dir0/f0.txt');
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the actor logic is the machine's own; this drives it directly.
     const comparing = createActor(counted.actors.checkout.captureTree as Parameters<typeof createActor>[0], {
       input: { checkoutId: 'live', generation: 1 },
     });
-    const outcome = Promise.withResolvers<string>();
-    comparing.subscribe({
-      next: ({ status }: Readonly<{ status: string }>) => {
-        if (status !== 'active') {
-          outcome.resolve(status);
-        }
-      },
-    });
     comparing.start();
     await held.reached;
     comparing.stop();
+    const taken = run<Cut>(counted.actors.checkout.cut, { checkoutId: 'live', trigger: 'save', generation: 1 });
     held.release();
-    /* Let whatever the walk had already asked for settle. */
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
-    const readWhileStopping = counted.reads.length;
 
-    expect(readWhileStopping).toBeLessThan(Object.keys(all).length);
-    expect(await Promise.race([outcome.promise, Promise.resolve('stopped quietly')])).not.toBe('done');
-
-    const taken = await run<Cut>(counted.actors.checkout.cut, { checkoutId: 'live', trigger: 'save', generation: 1 });
-    expect(taken.treeId).toBe(await walkTreeId(counted.actors));
+    const { treeId } = await taken;
+    /* Each edited file read once, by the comparison the cut took: no second walk. */
+    const readsOf = (path: string): number => counted.reads.filter((read) => read === path).length;
+    expect(Object.keys(all).filter((path) => readsOf(path) !== 1)).toEqual([]);
+    /* One capture for the write and its save: the cut stopping the comparison and capturing again was two (B1). */
+    expect(captures() - before).toBe(1);
+    expect(treeId).toBe(await walkTreeId(counted.actors));
   });
 });
 

@@ -192,7 +192,7 @@ export const projectReminder = (project: FixtureProject): string => {
 The workspace as it was when the message after this reminder was sent. A newer snapshot later in the conversation supersedes this one.
 
 <project_layout>
-Below is a cached/partial snapshot of the current project's file structure. Runner tools such as test_model perform their own recursive project discovery and are not limited to this visible tree:
+The complete list of the project's files when the message after this reminder was sent. Installed dependencies are not listed.
 
 /project/
 ${paths.map((path) => `- ${path}`).join('\n')}

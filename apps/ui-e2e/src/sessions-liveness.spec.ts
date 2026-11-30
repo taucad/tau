@@ -2,7 +2,8 @@
  * S48(16) and S48(18) — real browser liveness and policy-close evidence (V21).
  *
  * Dedicated workers come from Playwright, not product instrumentation. The
- * basename Vite gives the project kernel entry counts.
+ * basename Vite gives the project kernel entry counts. A project's editor and,
+ * once a turn is admitted, its agent's runtime each run one (WP-12 step 7).
  *
  * Needs: the self-host tier `test:e2e` starts (UI only). Runs answer from the agent-host gateway stand-in
  * (`installAgentHostGatewayFixture`), as every other chat spec's do, so no row signs in or reaches a Tau API: a
@@ -43,6 +44,19 @@ const classifyWorkers = async (): Promise<WorkerSet> => {
   const kernels = running.filter((worker) => matches(worker, projectKernelBasename));
   return { kernels };
 };
+
+/** The project kernels the agent-host worker started: its agent runtimes (WP-12 step 7). Install the probe first. */
+const agentRuntimes = async (): Promise<readonly WorkerFact[]> => {
+  const nested = await target.agentHostNestedWorkers(false);
+  return nested.filter((worker) => {
+    const basename = new URL(worker.url).pathname.split('/').at(-1) ?? '';
+    return projectKernelBasename.test(basename);
+  });
+};
+
+/** Whether `worker` is one of `set`, by its stable instance identity. */
+const isAmong = (worker: WorkerFact, set: readonly WorkerFact[]): boolean =>
+  set.some(({ identity }) => identity === worker.identity);
 
 const waitForKernelCount = async (count: number): Promise<WorkerSet> => {
   await expect
@@ -330,6 +344,9 @@ describe('liveness across navigation (S48(16), V21)', () => {
     await openFromSidebar(firstPath);
     const kernels = await waitForKernelCount(2);
 
+    /* Watch the workers the agent-host worker starts before any turn is admitted, so each agent runtime is counted. */
+    await target.agentHostNestedWorkers(true);
+    expect(await agentRuntimes()).toHaveLength(0);
     await target.installAgentHostGatewayFixture(concurrentRunScript);
     await startAgent('project-one');
     await waitForGatewayRequestCount(1);
@@ -339,16 +356,22 @@ describe('liveness across navigation (S48(16), V21)', () => {
     await waitForGatewayRequestCount(2);
     await expectProjectBusy(secondPath);
     await expectProjectBusy(firstPath);
-    const running = await waitForKernelCount(2);
-    expect(running.kernels).toEqual(kernels.kernels);
+    /* An admitted turn starts its project's agent runtime, the second copy of the kernels the agent's tools run on, and
+     * a started one stays while the tab is visible (WP-12 step 7, HP-15, #2906): each running project holds its editor
+     * kernel and its agent's, and neither run replaced an editor kernel. */
+    const running = await waitForKernelCount(4);
+    expect(running.kernels).toEqual(expect.arrayContaining([...kernels.kernels]));
+    const agentKernels = running.kernels.filter((kernel) => !isAmong(kernel, kernels.kernels));
+    expect(agentKernels).toHaveLength(2);
+    expect(await agentRuntimes(), 'the agent-host worker started one runtime per running project').toHaveLength(2);
 
     await openFromSidebar(firstPath);
-    const away = await waitForKernelCount(2);
+    const away = await waitForKernelCount(4);
     expect(away.kernels, 'navigation away replaced a live project kernel').toEqual(running.kernels);
     await expectProjectBusy(firstPath);
     await expectProjectBusy(secondPath);
     await openFromSidebar(secondPath);
-    const returned = await waitForKernelCount(2);
+    const returned = await waitForKernelCount(4);
     expect(returned.kernels, 'navigation back replaced a live project kernel').toEqual(running.kernels);
 
     const gatewayRequests = await target.readAgentHostGatewayRequests();
@@ -380,7 +403,7 @@ describe('liveness across navigation (S48(16), V21)', () => {
     await expectProjectClosed(firstPath);
     let afterClose: WorkerSet;
     try {
-      afterClose = await waitForKernelCount(1);
+      afterClose = await waitForKernelCount(2);
     } catch (error) {
       throw new Error(
         `Closed project retained a kernel: ${JSON.stringify({
@@ -390,7 +413,10 @@ describe('liveness across navigation (S48(16), V21)', () => {
         { cause: error },
       );
     }
-    expect(running.kernels).toContainEqual(afterClose.kernels[0]);
+    /* The closed project's editor kernel and its agent runtime both went with it; project two keeps one of each. */
+    expect(afterClose.kernels.filter((kernel) => isAmong(kernel, kernels.kernels))).toHaveLength(1);
+    expect(afterClose.kernels.filter((kernel) => isAmong(kernel, agentKernels))).toHaveLength(1);
+    expect(await agentRuntimes(), 'the closed project released its agent runtime').toHaveLength(1);
     await expectProjectIdle(secondPath);
   }, 900_000);
 });

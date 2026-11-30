@@ -64,6 +64,8 @@ import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
+import { withWriteScope } from '#write-seam.js';
+import { treeWriteOrigin, treeWriteOriginKey } from '#tree-write.js';
 import {
   PendingContentError,
   asMarkedRow,
@@ -734,8 +736,14 @@ export class RootedViews {
       : undefined;
     const setFileMode = captured.provider.setFileMode
       ? async (path: string, mode: '100644' | '100755') => {
-          const { resolution } = resolveLocal(path);
-          await resolution.provider.setFileMode!(resolution.path, mode);
+          const { authorityPath, resolution } = resolveLocal(path);
+          const { provider } = resolution;
+          /* Off the changesets, so it takes the path's token itself (the writer table), then marks it through the seam. */
+          await this._pipeline.withPathLocks([{ path: authorityPath, resolution }], async () =>
+            withWriteScope(provider, { paths: [resolution.path] }, async () =>
+              provider.setFileMode!(resolution.path, mode),
+            ),
+          );
         }
       : undefined;
     const writeFile = async (path: string, data: Uint8Array<ArrayBuffer> | string): Promise<void> => {
@@ -943,6 +951,8 @@ export class RootedViews {
           }),
           ...(changeset.lifecycle === undefined ? {} : { lifecycle: changeset.lifecycle }),
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
+          /* A tree write's origin passes through as it came (`tree-write.ts`). */
+          ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
         },
         mutationContext,
       );

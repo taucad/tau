@@ -27,6 +27,7 @@
  * @module
  */
 
+import { workerTimings } from '@taucad/filesystem';
 import type { ComputeWorker } from '#compute-worker/compute-worker.js';
 import { frameObject } from '#git-objects.js';
 import { concatBytes, hexToBytes } from '#object-hash.js';
@@ -804,7 +805,9 @@ const importerOver = (
       return found;
     },
     keep: async (objects) => {
-      const written = await options.store.importObjects([...objects].map(([oid, object]) => ({ oid, ...object })));
+      const written = await workerTimings.span('import.keep', async () =>
+        options.store.importObjects([...objects].map(([oid, object]) => ({ oid, ...object }))),
+      );
       packsWritten += written.length;
       imported += objects.size;
     },

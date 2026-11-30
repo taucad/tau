@@ -2,7 +2,7 @@ import { normalizeContext } from '@earendil-works/pi-ai';
 import { describe, expect, it, vi } from 'vitest';
 import { estimateContextTokens, estimateMessageTokens as estimateTokens } from '@earendil-works/pi-ai/utils/estimate';
 import type { Api, Context, Model, Usage } from '@earendil-works/pi-ai';
-import { createMemoryEventLogFile, fundedFacet } from '#harness/harness.fixture.js';
+import { createMemoryEventLogFile, sharedRead, fundedFacet } from '#harness/harness.fixture.js';
 import type { CompactionOutcome, CompactionSummarizer } from '#harness/compaction.js';
 import { createAgentSession } from '#harness/session.js';
 import type { AgentSession } from '#harness/session.js';
@@ -57,6 +57,7 @@ const toolRegistry = (name: string, result: (call: number) => JsonValue = (call)
         name,
         description: `Run ${name}.`,
         inputSchema: { type: 'object' },
+        ...sharedRead,
       },
     ],
     invoke: vi.fn(async () => ({ content: result(++calls), isError: false })),

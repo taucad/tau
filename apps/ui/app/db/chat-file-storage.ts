@@ -76,6 +76,19 @@ const recordPath = (projectId: string, chatId: string): string =>
 
 const chatsDirectory = (projectId: string): string => `/projects/${projectId}/.tau/chats`;
 
+/**
+ * What a chat list asks of each chat directory in its one call (FW6): the record, and, of a directory without one,
+ * whether this device's log or another device's segment is there, as {@link readChatDirectory} asks file by file.
+ */
+const chatChildren = { read: [chatRecordFileName], probe: [chatLogFileName, 'events/*.jsonl'] } as const;
+
+const recordDecoder = new TextDecoder();
+
+/** Whether a host refused a call it does not serve, rather than failing one it does. */
+const isUnsupported = (error: unknown): boolean =>
+  error instanceof Error &&
+  ((error as { code?: unknown }).code === 'ENOTSUP' || error.message.includes('Unknown method: readChildren'));
+
 /** The directories a chat holds: other devices' segments, and attachments. Every other entry is a file. */
 const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']);
 
@@ -112,6 +125,14 @@ export type ChatStoreClient = {
   exists: (path: string) => Promise<boolean>;
   unlink: (path: string) => Promise<void>;
   rmdir: (path: string, options?: { recursive?: boolean }) => Promise<void>;
+  /**
+   * One directory's children and a few named files in each, in one bridge call (project-library fast path FW6). Absent
+   * on a peer that predates it; the chat lists then read file by file.
+   */
+  readChildren?: (
+    path: string,
+    options: Readonly<{ read: readonly string[]; probe?: readonly string[] }>,
+  ) => Promise<Array<[name: string, files: Array<Uint8Array<ArrayBuffer> | 'missing'>, present: string[]]>>;
 };
 
 /** How the chat store finds the projects a chat could be in. @internal */
@@ -266,27 +287,108 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       return { ...metadata, recencyAt: getChatRecencyAt(chat) };
     };
 
-    const listProjectChats = async (projectId: string): Promise<Chat[]> => {
-      let ids: string[];
-      try {
-        ids = await client.readdir(chatsDirectory(projectId));
-      } catch {
-        return [];
+    /**
+     * Every chat in one project, as one row each, in one bridge call where the connection serves `readChildren`
+     * (FW6). Each row is what the file-by-file read gives: `fromRecord` of a readable record, `fromLog` of a directory
+     * holding only a log, nothing for the registration probe or a directory with neither. A record that does not parse
+     * is left to `perChat`, which also looks for its logs. Without the call, or when it fails, every directory is read
+     * by `perChat`, as before.
+     */
+    const listProject = async <Row extends { purgedAt?: number }>(
+      projectId: string,
+      reads: Readonly<{
+        perChat: (projectId: string, chatId: string) => Promise<Row | undefined>;
+        fromRecord: (record: ChatRecord) => Promise<Row> | Row;
+        fromLog: (chatId: string) => Row;
+      }>,
+    ): Promise<Row[]> => {
+      const batched = await readChatChildren(projectId);
+      let rows: Array<Row | undefined>;
+      if (batched === undefined) {
+        let ids: string[];
+        try {
+          ids = await client.readdir(chatsDirectory(projectId));
+        } catch {
+          return [];
+        }
+        rows = await Promise.all(ids.map(async (chatId) => reads.perChat(projectId, chatId)));
+      } else {
+        const listed = new Set<string>();
+        rows = await Promise.all(
+          batched.map(async ([chatId, [bytes], present]) => {
+            if (chatId === registrationProbeChatId) {
+              return undefined;
+            }
+            const record =
+              bytes === undefined || bytes === 'missing' ? undefined : parseChatRecord(recordDecoder.decode(bytes));
+            if (record !== undefined) {
+              listed.add(record.id);
+              located.set(record.id, projectId);
+              legacyHosts.set(record.id, chatPlacementOf(record.activeExecution));
+              return reads.fromRecord(withPortableExecution(record));
+            }
+            if (bytes !== undefined && bytes !== 'missing') {
+              listed.add(chatId);
+              return reads.perChat(projectId, chatId);
+            }
+            if (present.length === 0) {
+              return undefined;
+            }
+            listed.add(chatId);
+            legacyHosts.delete(chatId);
+            located.set(chatId, projectId);
+            return reads.fromLog(chatId);
+          }),
+        );
+        /* A directory the call left out holds no record: forget a legacy host read from one, as a record read does. */
+        for (const [chatId, owner] of located) {
+          if (owner === projectId && !listed.has(chatId)) {
+            legacyHosts.delete(chatId);
+          }
+        }
       }
-      const chats = await Promise.all(ids.map(async (chatId) => readChatDirectory(projectId, chatId)));
-      return chats.filter((chat): chat is Chat => chat !== undefined && chat.purgedAt === undefined);
+      return rows.filter((row): row is Row => row !== undefined && row.purgedAt === undefined);
     };
 
-    const listProjectChatRecords = async (projectId: string): Promise<ChatRecord[]> => {
-      let ids: string[];
-      try {
-        ids = await client.readdir(chatsDirectory(projectId));
-      } catch {
-        return [];
+    /*
+     * A host that predates `readChildren` refuses it (`Unknown method: readChildren`, or `ENOTSUP` from a client that
+     * knows), and keeps refusing it: asked once, it is not asked again through this client. Another method a relaying
+     * host lacks is a failure like any other.
+     */
+    let batchedRefused = false;
+
+    /** One project's chat directories in one call, or `undefined` where the connection serves none or it fails. */
+    const readChatChildren = async (projectId: string) => {
+      if (client.readChildren === undefined || batchedRefused) {
+        return undefined;
       }
-      const records = await Promise.all(ids.map(async (chatId) => readChatRecord(projectId, chatId)));
-      return records.filter((record): record is ChatRecord => record !== undefined && record.purgedAt === undefined);
+      try {
+        return await client.readChildren(chatsDirectory(projectId), chatChildren);
+      } catch (error) {
+        if (isUnsupported(error)) {
+          batchedRefused = true;
+        }
+        return undefined;
+      }
     };
+
+    const listProjectChats = async (projectId: string): Promise<Chat[]> =>
+      listProject(projectId, {
+        perChat: readChatDirectory,
+        fromRecord: hydrate,
+        fromLog: (chatId) => placeholderRecord(projectId, chatId),
+      });
+
+    const listProjectChatRecords = async (projectId: string): Promise<ChatRecord[]> =>
+      listProject(projectId, {
+        perChat: readChatRecord,
+        fromRecord: (record) =>
+          record.recencyAt === undefined ? { ...record, recencyAt: getChatRecencyAt(record) } : record,
+        fromLog: (chatId) => {
+          const { messages: _messages, ...metadata } = placeholderRecord(projectId, chatId);
+          return { ...metadata, recencyAt: getChatRecencyAt(metadata) };
+        },
+      });
 
     return {
       readStoredRecord,

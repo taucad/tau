@@ -78,8 +78,6 @@ export type SessionRuntimeFacts = Readonly<{
   loaded: boolean;
   /** Why this project has no kernel, from the machine that owns its units (R4). */
   kernelRefusal: string | undefined;
-  /** The editor has left `ensuringFocusedChat`: a chat is focused, the focus failed, or the chats are still arriving. */
-  chatReady: boolean;
   /** The editor deferred its focused chat until the chats arrive (`ready.operation.focusedChatDeferred`, row S1). */
   chatDeferred: boolean;
   /** The chat the editor focused, and the chat it was asked for, once its operation settled. */
@@ -173,8 +171,8 @@ const failureMessage = (failure: unknown): string =>
  * The `project` child: it builds the project runtime once the session has a file manager, owns it for the session's
  * life and stops it when the session stops the child (I5, I23). It reports the runtime region from the runtime's facts
  * rather than from a mount: a refused kernel fails it with the refusal, a loaded project readies it, each time either
- * moves (R4). It tells the session the runtime's ref (`runtimeChanged`), that the chat session is ready (`chatReady`,
- * M2), and each chat the editor focused (`chatFocused`).
+ * moves (R4). It tells the session the runtime's ref (`runtimeChanged`) and each chat the editor focused
+ * (`chatFocused`).
  *
  * The session forwards it each file manager its `fileManager` child reports and each `chatRequested`. A new file manager
  * (a rebuilt shared worker) builds a new runtime; none closes the runtime, which reads the closed one.
@@ -197,7 +195,6 @@ const runtimeRegionOn = (opener: SessionRuntimeOpener) =>
       let chat: SessionRuntimeChat = { chatId: input.request?.chatId, createdChatId: input.request?.createdChatId };
       let current: Readonly<{ runtime: SessionRuntime; unsubscribe: () => void }> | undefined;
       let reported: RegionReport = { loaded: false, kernelRefusal: undefined };
-      let chatReady = false;
       let focused: SessionRuntimeFacts['focusedChat'];
       /* S1: the chats have arrived, and the last pair the retry was decided on. */
       let chatsReady = false;
@@ -251,10 +248,6 @@ const runtimeRegionOn = (opener: SessionRuntimeOpener) =>
           } else if (facts.loaded) {
             sendBack({ type: 'childReady', region: 'runtime' });
           }
-        }
-        if (facts.chatReady && !chatReady) {
-          chatReady = true;
-          sendBack({ type: 'chatReady' });
         }
         retryDeferredChat(runtime);
         const next = facts.focusedChat;
@@ -496,7 +489,6 @@ const runtimeCommandAnswers: ReadonlyMap<string, string> = new Map<SessionRuntim
 
 const withoutRuntime = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack, receive }) => {
   sendBack({ type: 'childReady', region: 'runtime' });
-  sendBack({ type: 'chatReady' });
   /* A7c: no runtime owes anything, so every flush and close is answered at once. */
   receive((event) => {
     const answer = runtimeCommandAnswers.get(event.type);

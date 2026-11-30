@@ -1,9 +1,15 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from '@xstate/react';
-import type { ActorRefFrom } from 'xstate';
+import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
 import { annotationLimits } from '@taucad/chat/annotations';
-import type { AnnotationCamera, AnnotationComment, MessageAnnotations } from '@taucad/chat/annotations';
+import type {
+  AnnotationCamera,
+  AnnotationComment,
+  AnnotationPinSection,
+  AnnotationVec3,
+  MessageAnnotations,
+} from '@taucad/chat/annotations';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 import { toast } from '@taucad/ui/components/sonner';
@@ -12,12 +18,15 @@ import { randomUuid } from '@taucad/utils/id';
 import { CommentPinsProvider, useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import type { CommentPinsHost, CommentSurfacePick, ViewerCommentPin } from '@taucad/viewer/cad/comment-pins';
 import { getGraphicsCameraState } from '@taucad/viewer/graphics/graphics-camera';
+import { resolveSectionFaces, resolveSectionPieces } from '@taucad/viewer/graphics/section-cuts';
+import type { SectionCut } from '@taucad/viewer/graphics/section-cuts';
 import { useOptionalGraphics, useOptionalGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
 import { selectPresentedGeometryKey } from '@taucad/viewer/machines/graphics.machine';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import {
   isAnyPinOutOfFrame,
   movePin,
+  offCapComments,
   outdatedComments,
   placePin,
   removeComments,
@@ -47,6 +56,12 @@ import { attachmentModelForExecution } from '#utils/chat.utils.js';
 
 type GraphicsActorRef = ActorRefFrom<typeof graphicsMachine>;
 type DraftActorRef = ActorRefFrom<typeof draftMachine>;
+
+const noCuts: readonly SectionCut[] = [];
+
+/** The cuts the caps show now; empty while the section is off. */
+const selectCommittedCuts = (snapshot: SnapshotFrom<typeof graphicsMachine>): readonly SectionCut[] =>
+  snapshot.context.committedSectionCuts;
 
 /** The draft as it is now: a capture may have changed it since the last render. */
 const selectDraftNow = (draftRef: DraftActorRef): ReturnType<DraftActorRef['getSnapshot']>['context'] =>
@@ -80,6 +95,10 @@ export type ViewerCommentsValue = Readonly<{
   hideShown: (() => void) | undefined;
   /** The comments whose model has changed since their picture was taken (charter I5). */
   outdated: ReadonlySet<number>;
+  /** The comments pinned on a section cap whose cut is not showing. */
+  offCap: ReadonlySet<number>;
+  /** Turns the section on with the cut a comment's pin was placed on. */
+  showSection: (number: number) => void;
   /** What this viewer shows, for a picture of the same scene to find its parts (D22). */
   scope: ViewerScope;
   presented: () => { revision: string; scene: string } | undefined;
@@ -166,15 +185,36 @@ export const withoutFailedRetake = (
 /** The camera as the annotations record keeps it: plain JSON. */
 const cameraRecord = (pick: CommentSurfacePick): AnnotationCamera => structuredClone(pick.camera) as AnnotationCamera;
 
+/** The cut face a cap pick lies on: of the cut's faces, the one whose plane passes nearest the point. */
+const pinSectionOf = (pick: CommentSurfacePick): AnnotationPinSection | undefined => {
+  if (pick.section === undefined) {
+    return undefined;
+  }
+  const { id: _id, ...cut } = pick.section;
+  const { point } = pick;
+  let face: { normal: AnnotationVec3; offset: number; gap: number } | undefined;
+  for (const { plane } of resolveSectionFaces(resolveSectionPieces([pick.section]))) {
+    const gap = Math.abs(
+      plane.normal[0] * point[0] + plane.normal[1] * point[1] + plane.normal[2] * point[2] - plane.constant,
+    );
+    if (face === undefined || gap < face.gap) {
+      face = { normal: [...plane.normal], offset: plane.constant, gap };
+    }
+  }
+  return face === undefined ? undefined : { normal: face.normal, offset: face.offset, cut: structuredClone(cut) };
+};
+
 /** A surface pick as a pin's placement: where, what the viewer showed, and the picture it would take. */
 const placementOf = (pick: CommentSurfacePick, graphicsRef: GraphicsActorRef, scope: ViewerScope): PinPlacement => {
   const [width, height] = pinPictureSize(pick.camera.aspect);
+  const section = pinSectionOf(pick);
   return {
     point: [...pick.point],
     normal: [...pick.normal],
     ...(pick.componentId === undefined
       ? {}
       : { part: { componentId: pick.componentId, label: pick.componentLabel ?? '' } }),
+    ...(section === undefined ? {} : { section }),
     camera: cameraRecord(pick),
     scene: {
       path: scope.entryPath,
@@ -250,6 +290,20 @@ export function ViewerComments({
   const outdated = useMemo(
     () => outdatedComments(annotations, comments, geometryKey),
     [annotations, comments, geometryKey],
+  );
+  const committedCuts = useOptionalGraphicsSelector(selectCommittedCuts, noCuts);
+  const offCap = useMemo(() => offCapComments(comments, committedCuts), [comments, committedCuts]);
+  const showSection = useCallback(
+    (number: number): void => {
+      const cut = comments.find((comment) => comment.number === number)?.model?.section?.cut;
+      if (graphicsRef && cut) {
+        graphicsRef.send({
+          type: 'adoptSectionView',
+          section: { active: true, cuts: [structuredClone(cut)] },
+        });
+      }
+    },
+    [comments, graphicsRef],
   );
 
   /*
@@ -516,6 +570,8 @@ export function ViewerComments({
             isReadOnly,
             hideShown: shown === undefined ? undefined : hideShown,
             outdated,
+            offCap,
+            showSection,
             scope,
             presented,
           }
@@ -529,9 +585,11 @@ export function ViewerComments({
       move,
       movingNumber,
       openNumber,
+      offCap,
       outdated,
       remove,
       setText,
+      showSection,
       shown,
       startMove,
     ],

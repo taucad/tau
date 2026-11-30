@@ -13,8 +13,8 @@ const macDownloads = {
 /**
  * Platforms that still link a channel archive before (or without) the installer catalog.
  *
- * `beta` is operator decision D4 (docs/research/desktop-download-page.md): option (a), each platform keeps its Beta
- * badge until it is qualified on a real device. Clearing a flag removes that platform's badge everywhere.
+ * `beta` keeps a platform's Beta badge until that platform is qualified on a real device. Clearing a flag removes
+ * the badge from that platform's installer, its archive fallback and its reference section alike.
  */
 export const archiveDownloads = {
   windows: {
@@ -411,19 +411,19 @@ export type PlatformId = 'mac' | 'windows' | 'linux';
 export type Icon = 'apple' | 'windows' | 'linux';
 
 /**
- * Operator decisions (D2 to D7 in docs/research/desktop-download-page.md, ruled as recommended on 2026-11-29), kept
- * as one switch each so a later ruling changes only what it names. D3 is the wording of `copy.mac.download`; D4 is
- * `archiveDownloads[*].beta`; D5 is `channels[*].sources`; D6 is the download route's loader.
+ * Page behaviours that depend on how the desktop release behaves, one switch each. Related settings live where they
+ * apply: the Mac button wording in `copy.mac.download`, the Beta badges in `archiveDownloads[*].beta`, and the APT
+ * source file name in `channels[*].sources`.
  */
 export const pageDecisions: Readonly<{
   isIntelFirstWhenDetected: boolean;
   isWindowsOpenedByInstaller: boolean;
 }> = {
-  /** D2 (a), ruled 2026-11-29: a Mac whose browser reports an x86 CPU is offered the Intel build first. */
+  /** A Mac whose browser reports an x86 CPU is offered the Intel DMG first, with Apple silicon as the alternative. */
   isIntelFirstWhenDetected: true,
   /**
-   * D7 (a), ruled 2026-11-29: the Windows installer opens Tau when it finishes (`runAfterFinish: true` in
-   * apps/desktop/scripts/package-windows.mts, changed in its own lane). `false` restores the Start menu step.
+   * The Windows installer opens Tau when an interactive install finishes, so the steps end there. `false` restores the
+   * Start menu step for an installer that does not.
    */
   isWindowsOpenedByInstaller: true,
 };
@@ -449,8 +449,8 @@ export const facts = {
 
 /**
  * Per-channel names. Staging differs only in origin and in the `-staging` suffix on package and file names. The APT
- * source file is `<origin>/apt/<sources>` (decision D5 (a)); the page prints the commands only once that file answers
- * (`DownloadInput.hasAptSources`, release work P1).
+ * source file is `<origin>/apt/<sources>`; the page prints the commands only once that file answers 200
+ * (`DownloadInput.hasAptSources`).
  */
 export const channels = {
   production: { origin: downloadsOrigin, package: 'tau', sources: 'tau.sources' },
@@ -479,14 +479,14 @@ export const copy = {
   },
   mac: {
     name: 'Mac',
-    /** D3 (a), ruled 2026-11-29: Apple's wording, no file format in the button. */
+    /** Apple's wording, with no file format in the button. */
     download: 'Download for Mac with Apple silicon',
     intelPrompt: 'Intel Mac?',
     intelDmg: 'Download the Intel beta DMG',
     intelZip: 'Download the Intel beta ZIP',
     /** Once the catalog admits an Intel DMG, the line loses the word beta and its badge. */
     intelQualified: 'Download the Intel DMG',
-    /** D2 (a): used only when the browser reports an x86 Mac. */
+    /** Used only when the browser reports an x86 Mac. */
     intelDetectedDownload: 'Download for Intel Mac',
     appleSiliconPrompt: 'Apple silicon?',
     help: 'Not sure which Mac you have? Choose Apple menu > About This Mac. “Chip” means Apple silicon. “Processor” means Intel.',
@@ -506,7 +506,7 @@ export const copy = {
       'Wait for it to finish. It installs for your account and never asks for an administrator password.',
       'Open Tau from the Start menu and sign in.',
     ],
-    /** D7 (a): the installer opens Tau when it finishes. */
+    /** The installer opens Tau when it finishes. */
     stepsWhenOpened: [
       'Open the downloaded installer.',
       'Wait for it to finish. It installs for your account and never asks for an administrator password.',
@@ -561,7 +561,7 @@ export const copy = {
     download: 'Download for Linux',
     /** The archive's top folder is `Tau-linux-x64` and its executable `Tau` (package-desktop.mts, `name: 'Tau'`). */
     tarSteps: ['Extract the archive to a folder you own.', 'Run Tau in the Tau-linux-x64 folder.', 'Sign in.'],
-    /** Until the APT source file is published (P1), the AppImage is the Linux download. */
+    /** Until the APT source file is published, the AppImage is the Linux download. */
     appImageSteps: [
       'Open a terminal in the folder you saved the AppImage to.',
       'Make it executable and run it with the two commands below.',
@@ -710,7 +710,7 @@ export type DownloadInput = Readonly<{
   hasIntelDmg: boolean;
   /** Platforms still marked Beta (`archiveDownloads[platform].beta`). */
   beta: Readonly<{ windows: boolean; linux: boolean }>;
-  /** Whether the channel publishes the signed APT source file the commands fetch (release work P1). */
+  /** Whether the channel publishes the signed APT source file the commands fetch. */
   hasAptSources: boolean;
   /** The APT key's primary fingerprint, from the published source file's comment line (`readAptSources`). */
   aptFingerprint?: string | undefined;
@@ -810,14 +810,14 @@ const windows = (input: DownloadInput): PlatformView => {
     return {
       id: 'windows',
       name: copy.windows.name,
-      isBeta: true,
+      isBeta: input.beta.windows,
       action: {
         kind: 'download',
         link: {
           label: copy.windows.download,
           href: `${origin}/latest/Tau-win32-x64.zip`,
           icon: 'windows',
-          isBeta: true,
+          isBeta: input.beta.windows,
           platform: 'windows',
         },
       },
@@ -884,17 +884,19 @@ const windows = (input: DownloadInput): PlatformView => {
 
 /**
  * The APT setup as people paste it: one signed `.sources` file (deb822, with the public key embedded in `Signed-By`),
- * then install. `wget` ships with Ubuntu Desktop and Debian; `curl` does not. The page prints it only once the channel
- * publishes that file (`DownloadInput.hasAptSources`, release work P1).
+ * then install. `wget` ships with Ubuntu Desktop and Debian; `curl` does not. The file is downloaded to `/tmp` first and
+ * installed only when the download succeeds, so a failed rerun never empties a working source; each line runs only
+ * after the one before it succeeds. The page prints it only once the channel publishes that file
+ * (`DownloadInput.hasAptSources`).
  * @param channel - The channel whose repository and package to name.
- * @returns The commands, one per line, with one continuation.
+ * @returns The commands, three lines joined by `&&`.
  */
 export const aptCommands = (channel: keyof typeof channels): string => {
   const names = channels[channel];
   return [
-    `sudo wget -qO /etc/apt/sources.list.d/${names.sources} \\`,
-    `  ${names.origin}/apt/${names.sources}`,
-    `sudo apt update && sudo apt install ${names.package}`,
+    `wget -qO /tmp/${names.sources} ${names.origin}/apt/${names.sources} &&`,
+    `  sudo install -m 644 /tmp/${names.sources} /etc/apt/sources.list.d/ &&`,
+    `  sudo apt update && sudo apt install ${names.package}`,
   ].join('\n');
 };
 
@@ -905,18 +907,18 @@ const linux = (input: DownloadInput): PlatformView => {
   const admitted = routes(input);
   const apt = admitted.find((choice) => choice.platform === 'linux');
   const appImage = admitted.find((choice) => choice.platform === 'linuxPortable');
-  if (!apt || !appImage) {
+  if (!appImage) {
     return {
       id: 'linux',
       name: copy.linux.name,
-      isBeta: true,
+      isBeta: input.beta.linux,
       action: {
         kind: 'download',
         link: {
           label: copy.linux.download,
           href: `${names.origin}/latest/Tau-linux-x64.tar.gz`,
           icon: 'linux',
-          isBeta: true,
+          isBeta: input.beta.linux,
           platform: 'linux',
         },
       },
@@ -943,9 +945,9 @@ const linux = (input: DownloadInput): PlatformView => {
       command: 'sha256sum Tau-linux-x64.AppImage',
     },
   ];
-  if (!input.hasAptSources) {
-    // Until the APT source file is published (P1, decision D1), the AppImage is the one Linux install that works from
-    // this page: no command is printed that would fail.
+  if (!apt || !input.hasAptSources) {
+    // Until the APT source file is published, the AppImage is the one Linux install that works from this page: no
+    // command is printed that would fail.
     return {
       id: 'linux',
       name: copy.linux.name,
@@ -1094,16 +1096,18 @@ export const downloadView = (input: DownloadInput): DownloadView => {
       platforms,
     };
   }
-  // D2 (a): a Mac whose browser reports an x86 CPU cannot open the Apple silicon build, so the Intel build leads.
+  // A Mac whose browser reports an x86 CPU cannot open the Apple silicon build, so the Intel DMG leads.
   const intel = own.variants[0];
   if (
     pageDecisions.isIntelFirstWhenDetected &&
     own.id === 'mac' &&
     input.architecture === 'x86' &&
-    intel?.link.href.endsWith('.dmg') === true &&
-    own.action.kind === 'download'
+    intel?.link.href.endsWith('.dmg') === true
   ) {
-    const route = routes(input).find((choice) => choice.platform === 'mac');
+    // The Intel line's own route when the catalog qualifies one; the beta DMG has no version or size the page knows.
+    const intelRoute = routes(input).find(
+      (choice) => choice.platform === 'macIntel' && choice.primaryKind === 'macos-dmg',
+    );
     return {
       host: own.id,
       hero: {
@@ -1115,13 +1119,15 @@ export const downloadView = (input: DownloadInput): DownloadView => {
             icon: 'apple',
           },
         },
-        meta: metaLine(route ? version(route) : undefined, facts.macMinimum),
-        variants: [
-          {
-            prompt: copy.mac.appleSiliconPrompt,
-            link: { ...own.action.link, icon: undefined },
-          },
-        ],
+        meta: metaLine(
+          intelRoute ? version(intelRoute) : undefined,
+          facts.macMinimum,
+          intelRoute ? formatSize(intelRoute.size) : undefined,
+        ),
+        variants:
+          own.action.kind === 'download'
+            ? [{ prompt: copy.mac.appleSiliconPrompt, link: { ...own.action.link, icon: undefined } }]
+            : [],
       },
       install: own.install,
       platforms,

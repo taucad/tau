@@ -16,6 +16,7 @@ import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import {
   createRevisionClients,
+  useRevisionClientFacet as useClientFacet,
   useRevisionClientStatus as useClientStatus,
 } from '@taucad/revisions-ui/hooks/use-revision-status';
 import type { RevisionCommands } from '@taucad/revisions-ui/hooks/use-revision-status';
@@ -89,12 +90,14 @@ export const { revisionClientTestApi } = revisionClients;
  */
 export const useProjectRole = (): ProjectAccessRole | undefined => {
   const { projectId } = useProject();
-  const status = useRevisionStatus();
   /* N3: only a Tau remote has a cloud project that can hold a role, so a
      GitHub-backed or unconnected project never makes the listing request.
      `connected`, because `kind` is assigned the moment *Connect* is pressed and
      the project is only registered on the way there. */
-  return useProjectAccessRole(projectId, status?.remote.kind === 'tau' && status.remote.phase === 'connected');
+  const isTauConnected = useRevisionStatusFacet(
+    (status) => status?.remote.kind === 'tau' && status.remote.phase === 'connected',
+  );
+  return useProjectAccessRole(projectId, isTauConnected);
 };
 
 /**
@@ -126,6 +129,18 @@ export const useRevisionClientStatus = (client: RevisionClient | undefined): Rev
 /** The current project's revision projection. @public */
 export const useRevisionStatus = (): RevisionStatusProjection | undefined =>
   useRevisionClientStatus(useRevisionClient());
+
+/**
+ * One facet of the current project's revision projection (U2): the reader re-renders only when what `select` returns
+ * changes identity, not on every frame. Frames share every unchanged facet with the one before, so `select` may return
+ * a facet of the projection (`status?.remote`) or a value derived to a primitive; never a new object or array.
+ *
+ * @param select - Reads the facet from the projection, or from `undefined` before the root has answered.
+ * @returns The facet.
+ * @public
+ */
+export const useRevisionStatusFacet = <Facet>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+  useClientFacet(useRevisionClient(), select);
 
 /**
  * The commands this project's revision root accepts.

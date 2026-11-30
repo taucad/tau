@@ -89,7 +89,7 @@ vi.mock('#components/dictation/dictation-controls.js', () => ({
 }));
 vi.mock('@taucad/viewer/hooks/use-graphics', () => ({
   useOptionalGraphics: () => graphics.actor,
-  useOptionalGraphicsSelector: () => 'r1',
+  useOptionalGraphicsSelector: (_selector: unknown, fallback: unknown) => (Array.isArray(fallback) ? fallback : 'r1'),
 }));
 vi.mock('@taucad/viewer/graphics/graphics-camera', () => ({ getGraphicsCameraState: () => camera }));
 
@@ -217,6 +217,40 @@ describe('ViewerComments', () => {
     await user.click(screen.getByRole('button', { name: 'Comment 1: Taller' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Comment 1' })).not.toBeInTheDocument();
+  });
+
+  it('should offer to turn the section on for a pin placed on a cut that is off, and turn it on', async () => {
+    const cut = {
+      kind: 'plane',
+      plane: 'xy',
+      offset: 0,
+      isFlipped: false,
+    } as const;
+    const [comment] = annotations.comments;
+    const onCap: MessageAnnotations = {
+      ...annotations,
+      comments: [
+        {
+          ...comment!,
+          model: {
+            ...comment!.model!,
+            section: { normal: [0, 0, 1], offset: 0, cut },
+          },
+        },
+      ],
+    };
+    draft.state.snapshot = {
+      context: { draftAnnotations: onCap, draftAttachments: [] },
+    };
+    const user = userEvent.setup();
+    renderViewer();
+    await user.click(await screen.findByRole('button', { name: 'Comment 1: Taller' }));
+    expect(screen.getByText('This pin is on a section cut that is not showing.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Turn section on' }));
+    expect(graphics.actor.send).toHaveBeenCalledWith({
+      type: 'adoptSectionView',
+      section: { active: true, cuts: [cut] },
+    });
   });
 
   it('should move a draft pin when its head is dragged onto the model', async () => {

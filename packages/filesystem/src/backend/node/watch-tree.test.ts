@@ -1,20 +1,49 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { watchTree } from '#backend/node/watch-tree.js';
 import type { TreeWatcher } from '#backend/node/watch-tree.js';
 
 /**
- * A watch over a fresh temporary root that records what it reports.
+ * Write `name` at the root until a watch reports it.
+ *
+ * macOS starts a watch's FSEvents stream some time after `fs.watch` returns and drops what lands
+ * before it, so one write can go unseen; the first report means the watch is live.
+ *
+ * @param root - The watched root.
+ * @param name - The marker's name.
+ * @param waiting - Where the watch's listener finds the marker's resolver by its path.
+ */
+const reported = async (root: string, name: string, waiting: Map<string, () => void>): Promise<void> => {
+  const seen = Promise.withResolvers<boolean>();
+  waiting.set(name, () => {
+    seen.resolve(true);
+  });
+  for (;;) {
+    writeFileSync(join(root, name), '');
+    // oxlint-disable-next-line no-await-in-loop -- each write waits for the watch before the next.
+    if (await Promise.race([seen.promise, delay(100, false)])) {
+      break;
+    }
+  }
+  waiting.delete(name);
+};
+
+/**
+ * A live watch over a fresh temporary root that records what it reports.
  *
  * `barrier` writes a marker at the root and resolves once the watch reports it.
  * Every watch shares the process's one inotify queue, which delivers in order,
  * so by then each event raised by an earlier write has been handled too.
+ *
+ * @param root - The root to watch.
+ * @returns The watch, once it has reported a write, with nothing recorded yet.
  */
-const watched = (root: string) => {
+const watched = async (root: string) => {
   const changes: Array<string | undefined> = [];
   const errors: Error[] = [];
   const waiting = new Map<string, () => void>();
@@ -32,19 +61,16 @@ const watched = (root: string) => {
   });
   const barrier = async (): Promise<void> => {
     markers += 1;
-    const name = `marker-${String(markers)}`;
-    const seen = Promise.withResolvers<void>();
-    waiting.set(name, seen.resolve);
-    writeFileSync(join(root, name), '');
-    await seen.promise;
-    waiting.delete(name);
+    await reported(root, `marker-${String(markers)}`, waiting);
   };
+  await barrier();
+  changes.length = 0;
   return { watcher, changes, errors, barrier };
 };
 
 describe('watchTree', () => {
   let root: string;
-  let watch: ReturnType<typeof watched> | undefined;
+  let watch: Awaited<ReturnType<typeof watched>> | undefined;
 
   beforeEach(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'tau-watch-tree-')));
@@ -57,7 +83,7 @@ describe('watchTree', () => {
   });
 
   it('should report a watched directory replaced by a file of the same name without throwing (#2972)', async () => {
-    watch = watched(root);
+    watch = await watched(root);
     mkdirSync(join(root, 'main.ts'));
     writeFileSync(join(root, 'main.ts', 'child.ts'), 'export {};');
     await watch.barrier();
@@ -74,7 +100,7 @@ describe('watchTree', () => {
   });
 
   it('should report writes inside a directory created after the watch started', async () => {
-    watch = watched(root);
+    watch = await watched(root);
     mkdirSync(join(root, 'parts', 'deep'), { recursive: true });
     await watch.barrier();
     writeFileSync(join(root, 'parts', 'deep', 'gear.ts'), 'export {};');
@@ -84,7 +110,7 @@ describe('watchTree', () => {
   });
 
   it('should report each entry of a directory found after the watch started', async () => {
-    watch = watched(root);
+    watch = await watched(root);
     const staged = await mkdtemp(join(tmpdir(), 'tau-watch-tree-staged-'));
     mkdirSync(join(staged, 'nested'));
     writeFileSync(join(staged, 'nested', 'a.ts'), '');
@@ -101,7 +127,7 @@ describe('watchTree', () => {
   });
 
   it('should keep reporting writes in a directory that replaced a file, and in one that replaced that directory', async () => {
-    watch = watched(root);
+    watch = await watched(root);
     writeFileSync(join(root, 'main.ts'), '');
     await watch.barrier();
     rmSync(join(root, 'main.ts'));
@@ -124,10 +150,14 @@ describe('watchTree', () => {
 
   it('should report an error once its root goes away', async () => {
     const failed = Promise.withResolvers<Error>();
+    const waiting = new Map<string, () => void>();
     const watcher = watchTree(root, {
-      change: () => undefined,
+      change: (path) => {
+        waiting.get(path ?? '')?.();
+      },
       error: failed.resolve,
     });
+    await reported(root, 'live', waiting);
     await rm(root, { recursive: true });
     const error = await failed.promise;
     watcher.close();
@@ -136,17 +166,114 @@ describe('watchTree', () => {
   });
 
   it('should report nothing after close', async () => {
-    watch = watched(root);
+    watch = await watched(root);
     await watch.barrier();
     watch.watcher.close();
     const count = watch.changes.length;
     writeFileSync(join(root, 'after-close.ts'), '');
     /* A second watch on the same root shares the inotify queue, so its report means the closed one was offered the event. */
-    const control = watched(root);
+    const control = await watched(root);
     await control.barrier();
     control.watcher.close();
 
     expect(watch.changes).toHaveLength(count);
+  });
+
+  it('should watch the directory a symbolic link to the root names', async () => {
+    const real = join(root, 'real');
+    mkdirSync(real);
+    const link = join(root, 'link');
+    /* A junction needs no privilege on Windows; elsewhere the type is ignored. */
+    symlinkSync(real, link, 'junction');
+    watch = await watched(link);
+    writeFileSync(join(link, 'inside.ts'), '');
+    await watch.barrier();
+
+    expect(watch.changes).toContain('inside.ts');
+    expect(watch.errors).toEqual([]);
+  });
+
+  it('should open no further watch once a change callback closes it', async () => {
+    const changes: Array<string | undefined> = [];
+    const seen = Promise.withResolvers<void>();
+    const waiting = new Map<string, () => void>();
+    const watcher: TreeWatcher = watchTree(root, {
+      change: (path) => {
+        /* The marker, and macOS's own report of the root, come before the move this test closes on. */
+        if (path === 'live' || path === '') {
+          waiting.get(path)?.();
+          return;
+        }
+        changes.push(path);
+        watcher.close();
+        seen.resolve();
+      },
+      error: () => undefined,
+    });
+    await reported(root, 'live', waiting);
+    const staged = await mkdtemp(join(tmpdir(), 'tau-watch-tree-closing-'));
+    mkdirSync(join(staged, 'nested'));
+    writeFileSync(join(staged, 'nested', 'a.ts'), '');
+    renameSync(staged, join(root, 'moved'));
+    await seen.promise;
+    /* A second watch on the same root shares the event queue, so its report means the closed one was offered everything. */
+    const control = await watched(root);
+    writeFileSync(join(root, 'moved', 'nested', 'b.ts'), '');
+    await control.barrier();
+    control.watcher.close();
+
+    /* Linux and Windows would otherwise go on to name `moved/nested` and `moved/nested/a.ts` after the close. */
+    expect(changes).toHaveLength(1);
+  });
+
+  /* Linux and Windows report a moved-in directory's entries themselves; macOS reports the move alone. */
+  it.runIf(process.platform === 'linux' || process.platform === 'win32')(
+    'should report nothing more once a callback closes it inside a nested directory found after the watch started',
+    async () => {
+      const changes: string[] = [];
+      const closedAt = Promise.withResolvers<number>();
+      const watcher: TreeWatcher = watchTree(root, {
+        change: (path) => {
+          changes.push(path ?? '');
+          if (path?.startsWith('moved/nested/') === true) {
+            watcher.close();
+            closedAt.resolve(changes.length);
+          }
+        },
+        error: () => undefined,
+      });
+      const staged = await mkdtemp(join(tmpdir(), 'tau-watch-tree-nested-'));
+      mkdirSync(join(staged, 'nested'));
+      writeFileSync(join(staged, 'nested', 'a.ts'), '');
+      /* Siblings the parent's discovery would still name after the nested close. */
+      for (let index = 0; index < 20; index += 1) {
+        writeFileSync(join(staged, `sibling-${String(index)}.ts`), '');
+      }
+      renameSync(staged, join(root, 'moved'));
+      const count = await closedAt.promise;
+      const control = await watched(root);
+      await control.barrier();
+      control.watcher.close();
+
+      expect(changes).toHaveLength(count);
+    },
+  );
+
+  it('should report a change to the root itself as the root, not as an entry named like it', async () => {
+    const changes: Array<string | undefined> = [];
+    const waiting = new Map<string, () => void>();
+    const watcher = watchTree(root, {
+      change: (path) => {
+        changes.push(path);
+        waiting.get(path ?? '')?.();
+      },
+      error: () => undefined,
+    });
+    /* On macOS every watch opens with a report of the root itself, under the root's own name. */
+    await reported(root, 'live', waiting);
+    watcher.close();
+
+    expect(changes).not.toContain(basename(root));
   });
 
   it('should throw when its root cannot be watched', () => {

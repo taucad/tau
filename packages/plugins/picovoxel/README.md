@@ -182,17 +182,27 @@ model. OpenVDB's relax pass for adaptive meshes stays off: measured, it moved ve
 and added slivers, so it is not an option. Exports take the same option and mesh uniformly (0) unless they
 set it; an adaptive export needs `lane: 'fast'`, and as every fast export, only STL is written. An exact render that asks for adaptivity is
 refused with a typed `REPRESENTATION_UNSUPPORTED` issue. PicoVoxel 0.1.0, whose `toMesh()` takes no
-options, refuses every adaptive request with `KERNEL_CAPABILITY_MISSING`; the pinned 0.3.0 meshes them.
+options, refuses every adaptive request with `KERNEL_CAPABILITY_MISSING`; the pinned 0.4.0 meshes them.
 An unset `meshAdaptivity` never refuses: it meshes uniformly on the exact lane and under 0.1.0, and at
-0.25 (Balanced) on the fast lane of a release whose `toMesh()` takes options, as the pinned 0.3.0 does.
+0.25 (Balanced) on the fast lane of a release whose `toMesh()` takes options, as the pinned 0.4.0 does.
 An explicitly fast STL export of such a view therefore replays a uniform fast build of its own.
 
 ### Runtime lifetime
 
 Each kernel worker compiles each build's WebAssembly module once (or instantiates the module its host
 compiled for the same URL) and keeps one warm PicoVoxel runtime per build (the multi build's thread
-pool included); every render opens a fresh session on it and disposes it, together with any session
-the model created itself, when the render ends. A runtime is replaced after a WebAssembly trap or once
+pool included). While compute reuse is on (the runtime's `compute` status, and the kernel's
+`computeReuse` option, which follows it when omitted), fast and exact renders run on one resident session per
+build, lane and voxel size: the operation tier. A facade call whose inputs repeat a previous build's
+call returns that build's grid, so a rebuild after an edit recomputes only the operations the edit reached.
+The model's own `dispose()` of a resident session is a no-op. When a build ends, the least recently used
+grids beyond `computeReuseBytes` (half of `recycleHeapBytes` by default) are released, other sessions'
+first; the build's own grids always stay. Beside the tier, a per-part memo (256 MiB per worker, least recently used
+first) keeps what the kernel derives from each delivered part: its validated mesh, its cost-report figures, its
+packed GLB node and its STL bytes, keyed by the tier's name for the part's field, the voxel size, the field's lane,
+the region and the meshing. An unchanged part is not meshed again, and a part the tier cannot name (a JavaScript
+SDF, say) is keyed by its grid hash for its mesh only. Output bytes are the same as a whole write. With compute reuse off, every render opens a fresh session and
+disposes it, together with any session the model created itself, when the render ends. A runtime is replaced after a WebAssembly trap or once
 its heap, plus what the grid pager parked outside it, passes `recycleHeapBytes` (1.5 GiB by default; a phone
 host passes less); the replacement instantiates the module already compiled. Renders are
 cancelled cooperatively: a superseded render stops at its next PicoVoxel call.
@@ -243,14 +253,14 @@ PicoVoxel's pure serializer.
 
 ## Dependency provenance
 
-| Field     | Value                                                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Specifier | `picovoxel@0.3.0` (exact workspace catalog pin)                                                                            |
-| Source    | `taucad/picovoxel` release `v0.3.0`, commit `cacb49206a8f6f8f04d09a631ff12fe52b55de7f`                                     |
-| Version   | `0.3.0`                                                                                                                    |
-| CI run    | [44195820692](https://github.com/taucad/picovoxel/actions/runs/44195820692) (attempt 2), green (23 jobs passed, 2 skipped) |
-| Size      | 13,413,210 bytes unpacked                                                                                                  |
-| Integrity | `sha512-j7GLp6yPEgzZ2jE5XnHLXp0G4j+R/ULDbU17XCW6visu8cMbiBXMXF99ILC4rwQLwffAjueKwrRM+Z72t2CnWg==`                          |
+| Field     | Value                                                                                                          |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| Specifier | `picovoxel@0.4.0` (exact workspace catalog pin)                                                                |
+| Source    | `taucad/picovoxel` release `v0.4.0`, commit `6f94ac569097ae318e54493478c1108b33b4de43`                         |
+| Version   | `0.4.0`                                                                                                        |
+| CI run    | [46392943933](https://github.com/taucad/picovoxel/actions/runs/46392943933), green (23 jobs passed, 2 skipped) |
+| Size      | 13,422,088 bytes unpacked                                                                                      |
+| Integrity | `sha512-V9cToAI2ejXCiNysQD/cNxVytQ9K0/YQ78bTboMWFp6KHHSdr88paSsBxyWECAuAe/DeLuEALyS3JuCNW4rRJg==`              |
 
 Both WebAssembly binaries are CI-built. The kernel version carries the package version, both binary
 digests and one digest over every shipped script; `picovoxel.asset-ownership.test.ts` recomputes all

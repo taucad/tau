@@ -251,6 +251,10 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     this._assertReady();
     this._assertRootedPath(path);
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+    if (await this._stageReplace(path, bytes)) {
+      this._forgetFileHandlesUnder(path, 'file');
+      return;
+    }
     const created = await this._createFileHandle(path);
     try {
       await this._writeBytes(created.fileHandle, bytes);
@@ -871,12 +875,13 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    *
    * @param fileHandle - Handle for the target, created if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param _destination - The target's directory and name, for a provider that stages and moves.
+   * @param _destination - The target's directory and name, and its path where the batch knows it, for a provider that
+   *   stages and moves.
    */
   protected async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
   ): Promise<void> {
     let writable: FileSystemWritableFileStream | undefined;
     try {
@@ -1192,6 +1197,42 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       this._onRecovered?.(removed);
     }
     return removed;
+  }
+
+  /**
+   * Replace a whole file by staging its bytes and moving them over it (I1). A
+   * user-picked root has no native move, so it writes in place.
+   *
+   * @param _path - The file's path.
+   * @param _bytes - Its full new contents.
+   * @returns Whether the file now holds the bytes; `false` to write in place.
+   */
+  protected async _stageReplace(_path: string, _bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+    return false;
+  }
+
+  /**
+   * Forget the kept file handle at `path`, and for a path that may be a
+   * directory every one under it; the root forgets them all.
+   *
+   * @param path - The file or directory whose handles go, relative to the root.
+   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
+   */
+  protected _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
+    if (kind === 'file') {
+      this._fileHandleCache.delete(path);
+      return;
+    }
+    if (path === '') {
+      this._fileHandleCache.clear();
+      return;
+    }
+    const prefix = `${path}/`;
+    for (const key of this._fileHandleCache.keys()) {
+      if (key === path || key.startsWith(prefix)) {
+        this._fileHandleCache.delete(key);
+      }
+    }
   }
 
   /**
@@ -1699,7 +1740,11 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    */
   private async _writeOpenedFile(entry: BatchWrite, opened: OpenedFile): Promise<BatchReceipt> {
     try {
-      await this._writeBatchData(opened.fileHandle, entry.data, { directory: opened.directory, name: opened.name });
+      await this._writeBatchData(opened.fileHandle, entry.data, {
+        directory: opened.directory,
+        name: opened.name,
+        path: entry.path,
+      });
       return { outcome: 'applied', kind: 'file', ...(entry.create === true ? { created: true } : {}) };
     } catch (error) {
       if (opened.createdFile) {
@@ -1940,30 +1985,6 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     for (const entry of entries) {
       if (entry.op === 'write' || entry.op === 'append') {
         this._fileHandleCache.delete(entry.path);
-      }
-    }
-  }
-
-  /**
-   * Forget the kept file handle at `path`, and for a path that may be a
-   * directory every one under it; the root forgets them all.
-   *
-   * @param path - The file or directory whose handles go, relative to the root.
-   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
-   */
-  private _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
-    if (kind === 'file') {
-      this._fileHandleCache.delete(path);
-      return;
-    }
-    if (path === '') {
-      this._fileHandleCache.clear();
-      return;
-    }
-    const prefix = `${path}/`;
-    for (const key of this._fileHandleCache.keys()) {
-      if (key === path || key.startsWith(prefix)) {
-        this._fileHandleCache.delete(key);
       }
     }
   }

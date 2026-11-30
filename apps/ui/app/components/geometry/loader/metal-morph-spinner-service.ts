@@ -46,6 +46,11 @@ export type MetalMorphSpinnerDiagnostics = Readonly<{
   activeCount: number;
   /** Zero or one. The invariant this service exists to hold. */
   rendererCount: 0 | 1;
+  /**
+   * The page keeps its flat stand-ins for good: a start resolved to a backend other than WebGPU (no adapter, or a
+   * WebGPU canvas that could not present), and WebGL was not asked for. No renderer opens and no frame is copied.
+   */
+  isFlat: boolean;
   isLooping: boolean;
   /** Side length, in device pixels, of the shared source canvas. */
   sourceSize: number;
@@ -443,6 +448,7 @@ export const createMetalMorphSpinnerService = (): MetalMorphSpinnerService => {
       subscriberCount: registrations.size,
       activeCount: activeCount(),
       rendererCount: controller ? 1 : 0,
+      isFlat: isFlatOnly,
       isLooping,
       sourceSize,
       backend: controller?.getStatistics().backend,

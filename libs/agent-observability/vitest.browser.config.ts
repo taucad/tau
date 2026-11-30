@@ -16,6 +16,7 @@ export default defineConfig({
       'src/projection.test.ts',
     ],
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),

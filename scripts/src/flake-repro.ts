@@ -3,7 +3,7 @@
  * Flake reproduction under stress: the pure half of `flake-repro.yml` (`flake-repro-cli.ts` does the IO).
  *
  * Brain `research/ci-flake-quarantine-blueprint.md`, D7 and work package FQ-7. The flake agent dispatches the
- * workflow with one test's identity (project, target, file, full test name) and a list of modes; each mode runs the
+ * workflow with one test's identity (project, target, file, test name) and a list of modes; each mode runs the
  * test in fresh Vitest processes with no retry and records failures over attempts. The report is the agent's only
  * accepted proof: a fix is verified by the mode that reproduced, with n straight passes where (1 − k/m)ⁿ ≤ 1 % and
  * n ≥ 100 ({@link proofRuns}).
@@ -174,21 +174,42 @@ export const proofRuns = (k: number, m: number): number | undefined => {
 // ---------------------------------------------------------------------------------------------------------------
 // Attempt plans.
 
-/** A test's identity: the Nx project and target that run it, its file (workspace-relative) and full name. */
+/** A test's identity: the Nx project and target that run it, its file (workspace-relative) and test name. */
 export type Identity = {
   readonly project: string;
   readonly target: string;
   readonly file: string;
-  /** Vitest's full name: the describe titles and the test title joined by spaces. */
+  /** The test's name: the describe titles and the test title joined by {@link nameSeparator}. */
   readonly test: string;
 };
+
+/**
+ * What joins the describe titles and the test title in a test's name: the form Vitest 5 matches `--testNamePattern`
+ * against, and the form of the outcome rows and the flake ledger. The `json` reporter's `fullName` joins them by
+ * spaces instead, so reports are read through {@link testName}.
+ */
+export const nameSeparator = ' > ';
+
+/** A test's name in a Vitest report: its describe titles and its title, joined by {@link nameSeparator}. */
+export const testName = ({
+  ancestorTitles,
+  title,
+}: {
+  readonly ancestorTitles: readonly string[];
+  readonly title: string;
+}): string => [...ancestorTitles, title].join(nameSeparator);
 
 /** Escape a string for use inside a regular expression. */
 export const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|/-]/gu, String.raw`\$&`);
 
-/** A `--testNamePattern` that matches exactly the given full names. */
-export const namePattern = (names: readonly string[]): string =>
-  `^(?:${names.map((name) => escapeRegExp(name)).join('|')})$`;
+/**
+ * A `--testNamePattern` that matches exactly the given test names. Vitest before 5 matches the pattern against the
+ * titles joined by spaces, so for an older `vitestMajor` (a ref from before the upgrade) the names are rejoined.
+ */
+export const namePattern = (names: readonly string[], vitestMajor: number): string => {
+  const matched = vitestMajor < 5 ? names.map((name) => name.split(nameSeparator).join(' ')) : names;
+  return `^(?:${matched.map((name) => escapeRegExp(name)).join('|')})$`;
+};
 
 /** What the run knows about the machine and the options the variants read. */
 export type PlanOptions = {
@@ -197,6 +218,8 @@ export type PlanOptions = {
   /** Absolute path of the test file (Vitest matches it exactly). */
   readonly file: string;
   readonly test: string;
+  /** The major version of the Vitest that runs the attempts, which decides the `--testNamePattern` form. */
+  readonly vitestMajor: number;
   /** Concurrent processes for `parallel` (at least 2). */
   readonly copies: number;
   /** The libfaketime shared object, when installed; `clock:year-end` and `clock:dst` need it. */
@@ -250,7 +273,7 @@ const springForward = (year: number): string => {
 /** The arguments, env and wrapper of attempt `index` (0-based) of a variant. */
 export const attemptPlan = ({ mode, variant }: Variant, index: number, options: PlanOptions): AttemptPlan => {
   const seed = options.seed + index;
-  const alone = [options.file, '--testNamePattern', namePattern([options.test])];
+  const alone = [options.file, '--testNamePattern', namePattern([options.test], options.vitestMajor)];
   const plan: AttemptPlan = {
     seed,
     args: alone,
@@ -347,7 +370,8 @@ export type VitestJsonReport = {
   readonly testResults?: ReadonlyArray<{
     readonly name: string;
     readonly assertionResults?: ReadonlyArray<{
-      readonly fullName: string;
+      readonly ancestorTitles: readonly string[];
+      readonly title: string;
       readonly status: string;
       /** `null` in Vitest's output when there is none; read only through optional chaining. */
       readonly failureMessages?: readonly string[];
@@ -374,7 +398,7 @@ export const testOutcome = (
   }
   const result = report.testResults
     ?.find((entry) => entry.name === file)
-    ?.assertionResults?.find((entry) => entry.fullName === test);
+    ?.assertionResults?.find((entry) => testName(entry) === test);
   if (result?.status === 'passed') {
     return { outcome: 'passed' };
   }
@@ -385,7 +409,7 @@ export const testOutcome = (
   return { outcome: 'missing' };
 };
 
-/** The other tests of the file (by full name) and the other files a report ran: a polluter's candidates. */
+/** The other tests of the file (by {@link testName}) and the other files a report ran: a polluter's candidates. */
 export const pollutionUnits = (
   report: VitestJsonReport | undefined,
   { file, test, scope }: { readonly file: string; readonly test: string; readonly scope: 'file' | 'project' },
@@ -395,8 +419,8 @@ export const pollutionUnits = (
     return results.map((entry) => entry.name).filter((name) => name !== file);
   }
   return (results.find((entry) => entry.name === file)?.assertionResults ?? [])
-    .filter((entry) => entry.fullName !== test && (entry.status === 'passed' || entry.status === 'failed'))
-    .map((entry) => entry.fullName);
+    .filter((entry) => testName(entry) !== test && (entry.status === 'passed' || entry.status === 'failed'))
+    .map((entry) => testName(entry));
 };
 
 /** A failing attempt counts against the test: a failed assertion, a crash or a timeout. */
@@ -676,6 +700,8 @@ export const admit = (runs: readonly GateRun[], self: number, now: Date): GateDe
 /** The parts of `nx show project --json` this script reads. */
 export type ProjectTarget = {
   readonly executor?: string;
+  /** `browsers`: the Playwright browsers the target's Vitest instances launch, for a command that names none. */
+  readonly metadata?: { readonly browsers?: readonly string[] };
   readonly options?: {
     readonly cwd?: string;
     readonly command?: string;
@@ -831,9 +857,13 @@ export const dotenvFiles = (target: string): string[] => [
 
 const browsers = new Set(['chromium', 'firefox', 'webkit']);
 
-/** The Playwright browsers a launcher's `--project` flags select, which the run installs before its attempts. */
-export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
-  launcher.args.flatMap((token, index) => {
+/**
+ * The Playwright browsers the run installs before its attempts: those a launcher's `--project` flags select or, when
+ * its command selects none and so runs every browser instance of its config (the e2e journey rows), the browsers the
+ * target declares in `metadata.browsers`, which its CI row installs too.
+ */
+export const browsersFor = (launcher: Pick<Launcher, 'args'>, declared: readonly string[] = []): string[] => {
+  const selected = launcher.args.flatMap((token, index) => {
     const value = token.startsWith('--project=')
       ? token.slice('--project='.length)
       : token === '--project'
@@ -841,3 +871,5 @@ export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
         : undefined;
     return value !== undefined && browsers.has(value) ? [value] : [];
   });
+  return selected.length > 0 ? selected : declared.filter((name) => browsers.has(name));
+};

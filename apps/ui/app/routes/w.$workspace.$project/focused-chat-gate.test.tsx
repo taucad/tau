@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { MemoryRouter } from 'react-router';
+import { useEffect, useMemo } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import {
@@ -9,6 +10,24 @@ import {
 } from '#routes/w.$workspace.$project/focused-chat-gate.js';
 import { ChatLaneFrame } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
+import { ActiveChatProvider } from '#hooks/active-chat-provider.js';
+import { createActor } from 'xstate';
+import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
+import { admissionKitOf } from '#runtime/project-runtime.admission.js';
+import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
+
+/* The page's admission context over a bare fold, as the project's provider gives it. */
+function FoldProvider({
+  fold,
+  children,
+}: {
+  readonly fold: AdmissionRef | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const kit = useMemo(() => (fold === undefined ? undefined : admissionKitOf(fold)), [fold]);
+  return <admissionRefContext.Provider value={kit}>{children}</admissionRefContext.Provider>;
+}
 
 type StateValue = string | { [key: string]: StateValue };
 
@@ -48,7 +67,8 @@ const buildState = ({
   matches: (target: StateValue) => matchesValue(value, target),
 });
 
-const { mockEditorRefSend, mockState, syncNow, chatSync, availability } = vi.hoisted(() => ({
+const { mockEditorRefSend, mockState, syncNow, chatSync, availability, session } = vi.hoisted(() => ({
+  session: { isAcquired: true },
   mockEditorRefSend: vi.fn(),
   syncNow: vi.fn(),
   chatSync: { state: 'loading' },
@@ -76,8 +96,11 @@ vi.mock('#hooks/use-project.js', () => ({
 }));
 vi.mock('#hooks/use-sessions.js', () => ({ useSessions: () => ({}) }));
 
+/* The editor double answers every selector, except the admission fold's, which answers from its own snapshot. */
+const admissionFolds = vi.hoisted(() => new Set<unknown>());
 vi.mock('@xstate/react', () => ({
-  useSelector: (_reference: unknown, selector: (state: unknown) => unknown) => selector(mockState.current),
+  useSelector: (reference: { getSnapshot: () => unknown } | undefined, selector: (state: unknown) => unknown) =>
+    selector(reference !== undefined && admissionFolds.has(reference) ? reference.getSnapshot() : mockState.current),
 }));
 
 /* The chat's turn host owns the agent-host binding and the bodyless body
@@ -88,19 +111,49 @@ vi.mock('#chat-clients/chat-turn-host.js', () => ({
   ChatTurnHost: () => <div data-testid='chat-turn-host' />,
 }));
 
-vi.mock('#hooks/active-chat-provider.js', () => ({
-  ActiveChatProvider: ({ children, chatId }: { readonly children: React.ReactNode; readonly chatId: string }) => (
-    <div data-testid='active-chat-provider' data-chat-id={chatId}>
-      {children}
-    </div>
-  ),
-}));
+/* The provider double puts a session in scope when it is given a chat whose session is acquired: for one pass after
+ * the chat id arrives, the real provider has the chat id and no session (`session.isAcquired` false models it). */
+vi.mock('#hooks/active-chat-provider.js', async () => {
+  const { createContext, useContext, useMemo } = await import('react');
+  const SessionContext = createContext<{ session: { activeChatId: string } } | undefined>(undefined);
+  function ActiveChatProvider({
+    children,
+    chatId,
+    sessionHosts,
+    placeholder,
+  }: {
+    readonly children: React.ReactNode;
+    readonly chatId: string | undefined;
+    readonly sessionHosts?: React.ReactNode;
+    readonly placeholder?: React.ReactNode;
+  }): React.JSX.Element {
+    const isInScope = chatId !== undefined && session.isAcquired;
+    const scope = useMemo(
+      () => (chatId !== undefined && isInScope ? { session: { activeChatId: chatId } } : undefined),
+      [chatId, isInScope],
+    );
+    return (
+      <SessionContext.Provider value={scope}>
+        <div data-testid='active-chat-provider' data-chat-id={chatId}>
+          {scope === undefined ? null : sessionHosts}
+          {placeholder ?? children}
+        </div>
+      </SessionContext.Provider>
+    );
+  }
+  return {
+    ActiveChatProvider,
+    useOptionalChatComposer: () => useContext(SessionContext),
+    useChatSessionInScope: () => useContext(SessionContext) !== undefined,
+  };
+});
 
 /* A15b: the chat pane's skeleton became the chat lane's bare frame, which the workspace frame draws while the
  * workspace opens and the chat gate shows while the focused chat is ensured. */
 /* Every case starts from the same doubles: a case that leaves the chats waiting or failed must not decide what a later
  * one sees, whatever order the cases run in. */
 beforeEach(() => {
+  session.isAcquired = true;
   chatSync.state = 'loading';
   availability.whole = 'ready';
   availability.chats = 'ready';
@@ -165,13 +218,70 @@ describe('FocusedChatErrorPanel', () => {
   });
 });
 
+/* The chat pane sits under the session gate's provider, which has the focused chat's session in scope once acquired. */
+function SessionScope({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  const { context } = mockState.current as { context: { focusedChatId?: string } };
+  return (
+    <ActiveChatProvider chatId={context.focusedChatId} projectId='p'>
+      {children}
+    </ActiveChatProvider>
+  );
+}
+const renderInSession = (ui: React.ReactElement): ReturnType<typeof render> => render(ui, { wrapper: SessionScope });
+
 describe('ChatHistoryGate', () => {
+  /* E2c rule 2: the transcript lane, under the session gate, reports the urgent outputs from its own commit. */
+  it('should report the urgent outputs to the admission fold from the commit the lane renders', () => {
+    const admission = createActor(admissionLogic).start();
+    admissionFolds.add(admission);
+    admission.send({ type: 'admission.facts', facts: { route: 'ok', checkout: 'c1', readiness: 'entryReady' } });
+    expect(admission.getSnapshot().context.committed).toBeUndefined();
+    availability.chats = 'preparing';
+    mockState.current = buildState({ value: 'loading' });
+    render(
+      <FoldProvider fold={admission}>
+        <ChatHistoryGate>
+          <div data-testid='chat-pane-child'>chat content</div>
+        </ChatHistoryGate>
+      </FoldProvider>,
+    );
+    const { context } = admission.getSnapshot();
+    expect(context.committed).toBe(urgentKey(selectAdmissionOutputs(context)));
+    expect(context.units.workbench).toBe('running');
+  });
+
+  it('should report nothing without a fold (the flag off)', () => {
+    availability.chats = 'preparing';
+    mockState.current = buildState({ value: 'loading' });
+    const { container } = render(
+      <ChatHistoryGate>
+        <div data-testid='chat-pane-child'>chat content</div>
+      </ChatHistoryGate>,
+    );
+    expect(container.querySelector('span[hidden]')).toBeNull();
+  });
+
+  /* The pane's content reads the chat's session: while the focused chat is known and its session is not in scope
+   * yet, the lane keeps its frame and the transcript's shape (STO-25 E2b). */
+  it('should keep the lane frame while the focused chat’s session is not in scope', () => {
+    chatSync.state = 'ready';
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'chat-123' });
+    render(
+      <ChatHistoryGate>
+        <div data-testid='chat-pane-child'>chat content</div>
+      </ChatHistoryGate>,
+    );
+
+    expect(screen.getByTestId('chat-lane-frame')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-pane-child')).not.toBeInTheDocument();
+  });
+
   /* SP2h: a chat opens on its records while the apply still writes the files. */
   it('opens the focused chat on the chats surface, before the whole apply lands', () => {
     chatSync.state = 'ready';
     availability.whole = 'preparing';
     mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'chat-123' });
-    const { rerender } = render(
+    const { rerender } = renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -206,7 +316,7 @@ describe('ChatHistoryGate', () => {
       </WaitClockProvider>
     );
     availability.chats = 'connecting';
-    const { rerender } = render(gate());
+    const { rerender } = renderInSession(gate());
     const frame = screen.getByTestId('chat-lane-frame');
     const feed = screen.getByRole('group', { name: 'Chat' });
     const bars = feed.querySelector<HTMLElement>('[data-slot=project-wait-skeleton]');
@@ -239,7 +349,7 @@ describe('ChatHistoryGate', () => {
   it('should retry failed chat discovery without hiding available project files', () => {
     chatSync.state = 'failed';
     mockState.current = buildState({ value: { ready: { operation: 'idle' } } });
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div>Chat content</div>
       </ChatHistoryGate>,
@@ -257,7 +367,7 @@ describe('ChatHistoryGate', () => {
       focusedChatError: new Error('worker offline'),
     });
 
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -274,7 +384,7 @@ describe('ChatHistoryGate', () => {
       focusedChatId: undefined,
     });
 
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -296,7 +406,7 @@ describe('ChatHistoryGate', () => {
       focusedChatId: undefined,
     });
 
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -317,7 +427,7 @@ describe('ChatHistoryGate', () => {
       focusedChatId: 'chat-123',
     });
 
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -336,7 +446,7 @@ describe('ChatHistoryGate', () => {
       focusedChatId: 'chat-123',
     });
 
-    render(
+    renderInSession(
       <ChatHistoryGate>
         <div data-testid='chat-pane-child'>chat content</div>
       </ChatHistoryGate>,
@@ -344,13 +454,72 @@ describe('ChatHistoryGate', () => {
 
     expect(screen.getByTestId('chat-pane-child')).toBeDefined();
     // Provider mount is now owned by ChatInterfaceSessionGate upstream, not by ChatHistoryGate.
-    expect(screen.queryByTestId('active-chat-provider')).toBeNull();
+    expect(screen.getAllByTestId('active-chat-provider')).toHaveLength(1);
     expect(screen.queryByTestId('focused-chat-error-panel')).toBeNull();
     expect(screen.queryByTestId('chat-lane-frame')).toBeNull();
   });
 });
 
 describe('ChatInterfaceSessionGate', () => {
+  /* The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b): the chat id
+   * arriving after the panes mounted changes no element above them, so the viewer and every pane mount once. */
+  it('should render the panes with the chat id and no session for its acquisition pass, then keep them mounted', () => {
+    let mounts = 0;
+    function Pane(): React.JSX.Element {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div data-testid='model-pane' />;
+    }
+    const content = (): React.JSX.Element => (
+      <ChatInterfaceSessionGate fallback={<div data-testid='session-gate-fallback' />}>
+        <Pane />
+        <ChatHistoryGate>
+          <div data-testid='chat-pane-child'>Chat history</div>
+        </ChatHistoryGate>
+      </ChatInterfaceSessionGate>
+    );
+    chatSync.state = 'ready';
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } } });
+    const { rerender } = render(content());
+
+    session.isAcquired = false;
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'discovered-chat' });
+    rerender(content());
+    expect(screen.getByTestId('model-pane')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-turn-host')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-lane-frame')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-pane-child')).not.toBeInTheDocument();
+
+    session.isAcquired = true;
+    rerender(content());
+    expect(screen.getByTestId('chat-turn-host')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-pane-child')).toBeInTheDocument();
+    expect(mounts).toBe(1);
+  });
+
+  it('should keep its children mounted when the focused chat arrives after the panes mounted', () => {
+    let mounts = 0;
+    function Pane(): React.JSX.Element {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div data-testid='model-pane' />;
+    }
+    const content = (): React.JSX.Element => (
+      <ChatInterfaceSessionGate fallback={<div data-testid='session-gate-fallback' />}>
+        <Pane />
+      </ChatInterfaceSessionGate>
+    );
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } } });
+    const { rerender } = render(content());
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'discovered-chat' });
+    rerender(content());
+
+    expect(screen.getByTestId('active-chat-provider').dataset['chatId']).toBe('discovered-chat');
+    expect(mounts).toBe(1);
+  });
+
   it('should open the model while chat discovery is pending, then mounts the discovered session', () => {
     mockState.current = buildState({ value: { ready: { operation: 'idle' } } });
     const content = (
@@ -365,7 +534,9 @@ describe('ChatInterfaceSessionGate', () => {
     expect(screen.getByTestId('model-pane')).toBeInTheDocument();
     expect(screen.getByTestId('chat-lane-frame')).toBeInTheDocument();
     expect(screen.queryByText('Loading chat history')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('active-chat-provider')).not.toBeInTheDocument();
+    /* The provider is in place with no chat (STO-25 E2b): no session, so no turn host. */
+    expect(screen.getByTestId('active-chat-provider').dataset['chatId']).toBeUndefined();
+    expect(screen.queryByTestId('chat-turn-host')).not.toBeInTheDocument();
     expect(screen.queryByTestId('session-gate-fallback')).not.toBeInTheDocument();
     mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'discovered-chat' });
     rerender(
@@ -417,7 +588,8 @@ describe('ChatInterfaceSessionGate', () => {
     );
 
     expect(screen.getByTestId('session-gate-fallback')).toBeDefined();
-    expect(screen.queryByTestId('active-chat-provider')).toBeNull();
+    expect(screen.getByTestId('active-chat-provider').dataset['chatId']).toBeUndefined();
+    expect(screen.queryByTestId('chat-turn-host')).toBeNull();
     expect(screen.queryByTestId('session-gate-child')).toBeNull();
   });
 
@@ -479,5 +651,30 @@ describe('ChatInterfaceSessionGate', () => {
     );
 
     expect(screen.getByTestId('active-chat-provider').dataset['chatId']).toBe('chat-456');
+  });
+
+  /* A suspension in the layout waits below the provider and the turn host, which own the session's lifetime: a
+   * boundary above them would hide them and release the session (docs/research/phone-open-chat-session-restart.md). */
+  it('should wait for a suspended child inside the provider, with the turn host kept and the fallback in its place', () => {
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'chat-123' });
+    const never = new Promise<never>(() => {
+      // Never settles: the child stays suspended.
+    });
+    function SuspendedChild(): never {
+      // oxlint-disable-next-line @typescript-eslint/only-throw-error -- Suspense protocol.
+      throw never;
+    }
+
+    render(
+      <ChatInterfaceSessionGate fallback={<div data-testid='session-gate-fallback' />}>
+        <div data-testid='session-gate-child'>editor content</div>
+        <SuspendedChild />
+      </ChatInterfaceSessionGate>,
+    );
+
+    const provider = screen.getByTestId('active-chat-provider');
+    expect(provider.contains(screen.getByTestId('chat-turn-host'))).toBe(true);
+    expect(provider.contains(screen.getByTestId('session-gate-fallback'))).toBe(true);
+    expect(screen.queryByTestId('session-gate-child')).toBeNull();
   });
 });

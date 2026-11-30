@@ -533,7 +533,7 @@ describe('press and hold', () => {
     await waitFor(() => {
       expect(fixture.endHold).toHaveBeenCalledExactlyOnceWith({ holdId: 'hold-1' });
     });
-    expect(screen.getByRole('alert')).toHaveTextContent(/^Garage LongMill stopped the jog: /u);
+    expect(screen.getByRole('alert')).toMatchTextContent(/^Garage LongMill stopped the jog: /u);
     const renewals = fixture.renewHold.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
@@ -723,7 +723,7 @@ describe('Monitor and materials on a printer', () => {
     expect(monitor).toHaveTextContent('Nozzle220 °Cto 220 °C');
     const slots = within(monitor).getByRole('list', { name: 'Material slots' });
     expect(within(slots).getAllByRole('listitem')).toHaveLength(5);
-    expect(within(slots).getAllByRole('listitem')[0]).toHaveTextContent(/^A1.*PLA.*In use/u);
+    expect(within(slots).getAllByRole('listitem')[0]).toMatchTextContent(/^A1.*PLA.*In use/u);
   });
 
   it('marks a group stale once its observation is past its validity', () => {
@@ -1419,7 +1419,7 @@ describe('Monitor readings', () => {
     const monitor = screen.getByRole('region', { name: 'Monitor' });
     expect(monitor).toHaveTextContent('Storage cardYes');
     expect(monitor).toHaveTextContent('Levelling mapNo');
-    expect(monitor).not.toHaveTextContent(/true|false/u);
+    expect(monitor).not.toMatchTextContent(/true|false/u);
   });
 
   it.each([

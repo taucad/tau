@@ -303,19 +303,15 @@ describe("focus and the session's runtime (A6d)", () => {
     });
   });
 
-  it("M2: should hold the open until the session's chat is ready, then settle on the project", async () => {
-    const opener = sessionRuntimeOpenerStandIn({ chatReady: false });
+  // T9 (STO-25 E2c): the chat is the admission fold's lane, not a fact focus joins on, and the session reports none.
+  it("should settle on the project once its session is live, without waiting for the session's chat", async () => {
+    const opener = sessionRuntimeOpenerStandIn();
     const { registry, host, route } = compose({ runtime: opener });
     route('p1');
     await vi.waitFor(() => {
       expect(registry.getSnapshot().context.status['p1']?.state).toBe('live');
     });
     await flushTasks();
-
-    /* Within the one-second patience: the open joins the chat session, not just the live session. */
-    expect(host.focus.getSnapshot().matches('opening')).toBe(true);
-
-    opener.built[0]?.set({ chatReady: true });
 
     await vi.waitFor(() => {
       expect(host.focus.getSnapshot().hasTag('focused')).toBe(true);

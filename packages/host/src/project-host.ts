@@ -25,7 +25,7 @@ import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 
 import { createAcpExternalAgentPort } from '#acp/index.js';
 import type { AcpAdapter, AgentMediaTranscoder } from '#acp/index.js';
-import { createHostToolRegistry, createHostWebResearchClient } from '#agent-tools.js';
+import { createHostRootMutationQueues, createHostToolRegistry, createHostWebResearchClient } from '#agent-tools.js';
 import type { HostRuntimeClient, HostToolFileSystem, HostToolRegistryOptions } from '#agent-tools.js';
 import { projectHostMachine } from '#project-host.machine.js';
 import type { ProjectHostQueued } from '#project-host.schemas.js';
@@ -490,6 +490,8 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
   const shellCheckouts = createShellCheckouts({ checkouts, executions: revisions.executions, workspaceRoot });
   const shell = options.shell?.(shellCheckouts.checkouts, chatOfEntered(entered));
   const registryOptions = {
+    /* One edit queue per physical root for every registry this host builds: its own and one per placement. */
+    mutations: createHostRootMutationQueues(),
     revisions: revisions.history,
     filesystem: (root: string) => fileSystem.open(root),
     /* Per root: a candidate turn's kernel reads the tree that turn writes. */

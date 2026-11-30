@@ -23,7 +23,7 @@ config({ path: path.resolve(__dirname, '.env.test') });
 // `hasLiveCredential` skips a suite on them instead of failing it with a 401.
 const testDefaulted = Object.keys(process.env).filter((key) => !setBeforeTestDefaults.has(key));
 
-// Vitest 4 isolates `test.env` and does not inherit `process.env`, which would
+// Vitest isolates `test.env` and does not inherit `process.env`, which would
 // leave `ConfigModule.forRoot` without the values the environment schema
 // requires and crash before `describe.skipIf` can report a missing credential.
 const forwardedEnv: Record<string, string> = {};

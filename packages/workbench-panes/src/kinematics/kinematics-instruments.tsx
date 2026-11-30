@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import { ArrowLeftRight, MoveRight, Repeat } from 'lucide-react';
 import type { Animation, CouplingCurve, JointLimits } from '@taucad/kinematics';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 
 const pathClass = 'fill-none stroke-muted-foreground/45';
@@ -181,19 +181,9 @@ const loopCopy = { none: 'Plays once', repeat: 'Repeats', pingPong: 'Back and fo
 export function LoopGlyph({ loop = 'none' }: { readonly loop?: Animation['loop'] }): React.JSX.Element {
   const Icon = loop === 'repeat' ? Repeat : loop === 'pingPong' ? ArrowLeftRight : MoveRight;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* A button only so the tooltip has a keyboard path; it does nothing on its own. */}
-        <button
-          type='button'
-          aria-label={loopCopy[loop]}
-          className='inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:focus-outline'
-        >
-          <Icon aria-hidden className='size-3.5' />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{loopCopy[loop]}</TooltipContent>
-    </Tooltip>
+    <InfoTooltip label={loopCopy[loop]} icon={<Icon aria-hidden className='size-3.5' />} className='size-5'>
+      {loopCopy[loop]}
+    </InfoTooltip>
   );
 }
 

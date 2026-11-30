@@ -17,7 +17,7 @@ import { WebGPUCoordinateSystem } from 'three';
 import { webGpuFallbackReason } from '#graphics/graphics-backend.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isCoarsePointerDevice } from '#graphics/three/utils/device-tier.js';
-import { rendererUsesSoftwareRasterizer } from '#graphics/three/utils/software-rasterizer.js';
+import { rendererRasterizer } from '#graphics/three/utils/software-rasterizer.js';
 
 /**
  * The costly features a canvas runs, chosen for its rasterizer.
@@ -50,6 +50,8 @@ export type RenderTier = Readonly<{
   backend: ResolvedGraphicsBackend;
   /** Whether the GPU rasterizes in hardware or on the CPU (SwiftShader, llvmpipe, a browser fallback adapter). */
   rasterizer: 'hardware' | 'software';
+  /** False when the renderer named no rasterizer, so `rasterizer` is the hardware default; telemetry reports `unknown`. */
+  rasterizerReported: boolean;
   /** The features this canvas runs. A {@link RenderTierOverride} can set them apart from `rasterizer`. */
   features: RenderTierFeatures;
   /** Why the page draws on WebGL where WebGPU was asked for, or `undefined` when it has not fallen back. */
@@ -117,6 +119,7 @@ export const renderTierFeatures = (
 export const hardwareRenderTier = (backend: ResolvedGraphicsBackend): RenderTier => ({
   backend,
   rasterizer: 'hardware',
+  rasterizerReported: true,
   features: renderTierFeatures(backend, 'hardware'),
   fallbackReason: undefined,
   overridden: false,
@@ -156,10 +159,12 @@ export const resolveRenderTier = (renderer: unknown, override?: RenderTierOverri
   const backend: ResolvedGraphicsBackend =
     key && 'coordinateSystem' in key && key.coordinateSystem === WebGPUCoordinateSystem ? 'webgpu' : 'webgl';
   const nodeRenderer = key !== undefined && 'isWebGPURenderer' in key && key.isWebGPURenderer === true;
-  const rasterizer = rendererUsesSoftwareRasterizer(renderer) ? 'software' : 'hardware';
+  const reported = rendererRasterizer(renderer);
+  const rasterizer = reported ?? 'hardware';
   const tier: RenderTier = {
     backend,
     rasterizer,
+    rasterizerReported: reported !== undefined,
     features: overriddenFeatures(nodeRenderer ? 'webgpu' : backend, rasterizer, override),
     fallbackReason: webGpuFallbackReason(),
     overridden: override !== undefined,

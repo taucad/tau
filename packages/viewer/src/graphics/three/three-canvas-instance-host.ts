@@ -101,7 +101,7 @@ export const createCanvasHostLogic = ({ root, isRetired }: CanvasHostRoot): Canv
           return;
         }
         previousOnDeviceLost.call(webGpuRenderer, info);
-        viewerContextLost('webgpu');
+        viewerContextLost();
         report({ type: 'contextLost' });
       };
       webGpuRenderer.onDeviceLost = onDeviceLost;
@@ -138,7 +138,7 @@ export const createCanvasHostLogic = ({ root, isRetired }: CanvasHostRoot): Canv
           return;
         }
         event.preventDefault();
-        viewerContextLost('webgl');
+        viewerContextLost();
         report({ type: 'contextLost' });
       };
       renderer.domElement.addEventListener('webglcontextlost', onContextLost);

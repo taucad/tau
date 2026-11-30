@@ -133,3 +133,79 @@ describe('destructive controls', () => {
     );
   });
 });
+
+describe('Button nested variant', () => {
+  it('should carry the nested-action hover and keyboard treatment for an action inside a row', () => {
+    render(
+      <Button variant='nested' size='icon-xs' aria-label='Hide part'>
+        <svg aria-hidden />
+      </Button>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Hide part' });
+
+    expect(button).toHaveClass(
+      'text-muted-foreground',
+      'hover:bg-nested-action-hover',
+      'dark:hover:bg-nested-action-hover',
+      'focus-visible:bg-nested-action-hover',
+      'focus-visible:focus-outline',
+      'disabled:opacity-50',
+      'size-6',
+      "[&_svg:not([class*='size-'])]:size-3.5",
+    );
+    expect(button).not.toHaveClass("[&_svg:not([class*='size-'])]:size-3");
+  });
+});
+
+describe('Button icon-2xs size', () => {
+  it('should be a 16 px toggle that grows to the 24 px touch floor', () => {
+    render(
+      <Button variant='nested' size='icon-2xs' aria-label='Expand children'>
+        <svg aria-hidden />
+      </Button>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Expand children' })).toHaveClass(
+      'size-4',
+      'pointer-coarse:size-6',
+      "[&_svg:not([class*='size-'])]:size-3",
+    );
+  });
+});
+
+describe('Button inline size', () => {
+  it('should inherit the sentence text and drop the control height and padding', () => {
+    render(
+      <Button variant='ghost' size='inline'>
+        Retry
+      </Button>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Retry' });
+
+    expect(button).toHaveClass(
+      'h-auto',
+      'p-0',
+      'text-[length:inherit]',
+      'font-[weight:inherit]',
+      'leading-[inherit]',
+      'whitespace-normal',
+      'pointer-coarse:min-h-6',
+    );
+    expect(button).not.toHaveClass('h-8', 'px-4', 'text-sm', 'font-medium', 'whitespace-nowrap');
+  });
+
+  it('should always underline an inline link the same way', () => {
+    render(
+      <Button variant='link' size='inline'>
+        Settings
+      </Button>,
+    );
+
+    const link = screen.getByRole('button', { name: 'Settings' });
+
+    expect(link).toHaveClass('underline', 'underline-offset-2');
+    expect(link).not.toHaveClass('underline-offset-4');
+  });
+});

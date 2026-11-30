@@ -92,6 +92,8 @@ const graphicsLikeMachine = setup({
       enableAxes: boolean;
       enableMatcap: boolean;
       upDirection: 'z';
+      /** The section is off: no cut caps are committed. */
+      committedSectionCuts: readonly never[];
     }>(),
     events: eventSchemas<{ type: 'updateArtifact'; artifact: Artifact; hash: string; sourceFile: string }>(),
   },
@@ -107,6 +109,7 @@ const graphicsLikeMachine = setup({
     enableAxes: true,
     enableMatcap: false,
     upDirection: 'z',
+    committedSectionCuts: [],
   },
   on: {
     updateArtifact: {
@@ -153,7 +156,10 @@ vi.mock('#workbench-records/view-actions.js', () => ({
     remove: async () => true,
   }),
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: () => undefined }));
+vi.mock('#hooks/use-revision-status.js', () => ({
+  useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
+}));
 vi.mock('@taucad/files-ui/hooks/use-file-tree', () => ({
   useFileTreeSelector: <T,>(select: (tree: Map<string, unknown>) => T): T =>
     select(new Map([[entryPath, { type: 'file', name: entryPath }]])),

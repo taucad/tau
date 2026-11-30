@@ -1526,8 +1526,19 @@ describe('a project on the browser client', () => {
         })
         .toBeGreaterThan(0);
 
-      await client.page.getByRole('button', { name: 'Loaded tools', exact: true }).last().click();
-      await client.page.getByRole('button', { name: 'cad-openscad', exact: true }).last().click();
+      /* Since #2860 a finished turn rests folded behind its "Worked …" line, and
+       * its activity is unmounted until the reader opens it. Since #2816 a group
+       * of one item is that item's own line (design policy), so the sole
+       * `use_skill` call is the "Read cad-openscad skill" row itself, with no
+       * "Loaded tools" header to open first. */
+      const worked = client.page.getByRole('button', { name: /^Worked\b/u }).last();
+      await worked.waitFor({ state: 'visible', timeout: 60_000 });
+      await worked.click();
+      await expect.poll(async () => worked.getAttribute('aria-expanded'), { timeout: 60_000 }).toBe('true');
+      const narrative = client.page.getByRole('region', { name: 'Working narrative' }).last();
+      await narrative.waitFor({ state: 'visible', timeout: 60_000 });
+      await expect(narrative.getByRole('button', { name: 'Loaded tools', exact: true }).count()).resolves.toBe(0);
+      await narrative.getByRole('button', { name: 'cad-openscad', exact: true }).click();
       await client.page.keyboard.press('Control+KeyF');
       await client.page.getByRole('button', { name: 'View source', exact: true }).last().click();
       const skillEditor = client.page.locator('.editor-container:visible .cm-editor').last();
@@ -1672,7 +1683,7 @@ describe('live and automatic', () => {
     }
   }, 120_000);
 
-  /* The connect half of the setup is a row, not `beforeAll`: vitest 4 refuses
+  /* The connect half of the setup is a row, not `beforeAll`: Vitest refuses
    * `expect.poll` outside a test, and every wait below is one. The rows after it
    * need its two connected devices, so it runs first. */
   it('should back up one project from the browser and open it live on the desktop', async () => {
@@ -2311,11 +2322,8 @@ describe('close and continue', () => {
   }, 900_000);
 
   it('should say Not backed up while the API is unreachable and push the queued close head on reconnect', async () => {
-    // Request interception and service-worker delivery cannot jointly own this outage.
-    const client = await launchBrowserClient({
-      oneTimeToken: await mintOneTimeToken(bearer),
-      serviceWorkers: 'block',
-    });
+    // The browser client blocks service workers, so request interception alone owns this outage.
+    const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer) });
     try {
       const accountOwner = required(owner, 'The account was not seeded.');
       const slug = await createProjectInBrowser(client, 'W18 Offline Close');

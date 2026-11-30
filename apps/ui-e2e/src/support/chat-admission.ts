@@ -311,8 +311,17 @@ export const tryAgain = async (): Promise<void> => {
 /** The sentence Tau's gateway refuses a paused route with; the card must never show it (IS3). */
 export const routePausedGatewaySentence = "This model route is paused by Tau's operators.";
 
-/** The paused-route card, found by its page-owned heading (W6). */
-export const routePausedCard = selectors.getByRole('alert').filter({ hasText: 'This model is paused' });
+/** The paused-route card's page-owned heading (W6). */
+export const routePausedTitle = 'This model is paused';
+
+/**
+ * The paused-route card, a group labelled by its heading: under the chat's one failure announcement
+ * (`ChatErrorAnnouncement`, #3008) a card is no longer an alert itself.
+ */
+export const routePausedCard = selectors.getByRole('group', { name: routePausedTitle, exact: true });
+
+/** The chat's one failure announcement while it says the paused route: its live region holds the card's heading alone. */
+export const routePausedAnnouncement = selectors.getByRole('alert').filter({ hasText: routePausedTitle });
 
 /** The error card's model switch, which opens the composer's own picker. */
 export const switchModelAction = selectors.getByRole('button', { name: 'Switch model', exact: true });

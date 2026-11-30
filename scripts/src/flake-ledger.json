@@ -218,6 +218,13 @@
       "kinds": ["retry"],
       "before": "2026-11-27T20:10:00Z",
       "reason": "Recorded in error: before #2937 (b66e73f) the vitest-ci reporters recorded an it.fails test, which passes by failing, as a retried pass. Not a flake."
+    },
+    {
+      "identity": "api-chat › src/chat.controller.json-schema.test.ts > chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions)",
+      "kinds": ["lineage"],
+      "before": "2026-11-27T02:14:00Z",
+      "reason": "Recorded in error: before #3083's fix the queue inheritance check looked only at the failing group's direct base. Both failures (runs 45915867593 and 45918773256) were stacked behind the evicted #2922 entry c35ddc73, which changed the schema without its snapshot and failed the test. Not a flake.",
+      "issue": 2944
     }
   ]
 }

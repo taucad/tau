@@ -24,7 +24,7 @@ import {
 import type { EntryObserver } from '#backend/node/entry-observation.js';
 import type { FileHandle } from 'node:fs/promises';
 import type { BigIntStats, Dirent, Stats } from 'node:fs';
-import { constants, realpathSync, statSync } from 'node:fs';
+import { constants, lstatSync, realpathSync, statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { CheckedFileWrite, CheckedFileWriteResult, FileWritePrecondition } from '@taucad/types';
@@ -534,6 +534,22 @@ const awaitNativeWatchLive = async (probe: { path: string; seen: PromiseWithReso
 type WatchClosures = { pending: Set<Promise<void>>; admissions: Set<Promise<void>>; failures: unknown[] };
 const watchClosures = new WeakMap<NodeFsProvider, WatchClosures>();
 
+/** How often a confined watch whose served folder is missing looks for it again. */
+const parkedWatchPollMilliseconds = 1000;
+
+/**
+ * Whether a path names a directory itself, not a link to one.
+ * @param absolute - The path to test.
+ * @returns `true` for a directory that is not a symbolic link.
+ */
+const isRealDirectorySync = (absolute: string): boolean => {
+  try {
+    return lstatSync(absolute).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 const trackWatchClosure = (provider: NodeFsProvider, closure: Promise<void>): void => {
   const state = watchClosures.get(provider)!;
   const tracking = { promise: Promise.resolve() };
@@ -660,6 +676,8 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
 
   private readonly _base: string;
   private readonly _policy: PathPolicy | undefined;
+  /** The one child of the root this provider serves, when it is confined to one. */
+  private readonly _confinedTo: string | undefined;
   private readonly _largeObjectStore: (() => string | undefined) | undefined;
   private _realBaseCache: Promise<string> | undefined;
 
@@ -678,17 +696,37 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
    * directory this root's large objects come from (EQ13): given, a write may
    * name an object by its id and it is cloned from there. A function is asked
    * per write, so an authority that admits and releases roots answers for now.
+   * `confineTo` names the one child directory of the root this provider serves:
+   * the root answers a stat and lists that child alone, every other path under
+   * the root is absent to a read and refused to a mutation, the child itself
+   * cannot be removed, renamed or replaced, a link that leaves the child is
+   * refused even when it stays inside the root, and a watch reports the child
+   * only. It is how a host serves one folder to a client whose storage model
+   * names a project as a directory under a root: the root is the folder's
+   * parent, and the folder's siblings stay out of reach.
+   * @throws {TypeError} When `confineTo` is not one plain path segment.
    */
   public constructor(
     basePath: string,
     options?: {
       readonly policy?: PathPolicy;
       readonly largeObjectStore?: string | (() => string | undefined);
+      readonly confineTo?: string;
     },
   ) {
     super();
     this._base = path.resolve(basePath);
     this._policy = options?.policy;
+    const confineTo = options?.confineTo;
+    if (
+      confineTo !== undefined &&
+      (confineTo === '' || confineTo === '.' || confineTo === '..' || /[/\\\0]/u.test(confineTo))
+    ) {
+      throw new TypeError(
+        `NodeFsProvider: confineTo must be one plain path segment, received ${JSON.stringify(confineTo)}`,
+      );
+    }
+    this._confinedTo = confineTo;
     const store = options?.largeObjectStore;
     this._largeObjectStore = typeof store === 'string' ? () => store : store;
     this.capabilities = {
@@ -706,7 +744,20 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       this.getFileMode = async (rooted) => this._readFileMode(rooted);
       this.setFileMode = async (rooted, mode) => this._writeFileMode(rooted, mode);
     }
-    entryObservers.set(this, createEntryObserver({ root: this._base, policy: this._policy }));
+    /* A confined provider takes no descriptor-relative claim: that observer resolves against the whole root. */
+    entryObservers.set(
+      this,
+      confineTo === undefined
+        ? createEntryObserver({ root: this._base, policy: this._policy })
+        : {
+            observe: async (input) => {
+              throw this._errno('EOPNOTSUPP', 'a confined root takes no entry observation', input.path);
+            },
+            rename: async (input) => {
+              throw this._errno('EOPNOTSUPP', 'a confined root takes no checked entry rename', input.from);
+            },
+          },
+    );
     boundedReads.set(this, async (rooted, maximumBytes) => this._readBounded(rooted, maximumBytes));
     boundedListings.set(this, async (rooted, limits) => this._listBounded(rooted, limits));
     entryKinds.set(this, async (rooted) => {
@@ -1034,11 +1085,15 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       targetIsDirectory: boolean;
       native?: NativeSubscription;
       rearming?: Promise<void>;
+      /** Set while a confined entry waits, unwatched, for its missing served folder to come back. */
+      parked?: ReturnType<typeof setTimeout>;
     };
     const entries: Entry[] = [];
 
     const ignored = (rootedPath: string): boolean =>
-      isExcluded(rootedPath, excludes) || inFlightTemporaryName.test(path.basename(rootedPath));
+      isExcluded(rootedPath, excludes) ||
+      inFlightTemporaryName.test(path.basename(rootedPath)) ||
+      !this._servesPath(rootedPath);
     let classifying: Promise<void> = Promise.resolve();
     /*
      * A handler that throws loses its event, never the stream (D16). What it
@@ -1131,20 +1186,85 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       })();
       trackWatchAdmission(this, classifying);
     };
-    const desiredDirectory = (entry: Entry): { directory: string; targetIsDirectory: boolean } => {
+    /*
+     * The served folder of a confined root is the floor of every watch: the native watcher is recursive, so the
+     * walk to the nearest existing directory must never pass it and watch the parent, whose other children are
+     * nobody's to observe. A served folder that is missing, or is a link, has no directory to watch at all.
+     */
+    const floor = this._confinedTo === undefined ? undefined : path.join(watchBase, this._confinedTo);
+    const desiredDirectory = (entry: Entry): { directory: string | undefined; targetIsDirectory: boolean } => {
+      if (floor !== undefined && !isRealDirectorySync(floor)) {
+        return { directory: undefined, targetIsDirectory: false };
+      }
       const targetIsDirectory = this._isDirectorySync(entry.target);
       let directory = targetIsDirectory ? entry.target : path.dirname(entry.target);
-      while (!this._isDirectorySync(directory) && path.dirname(directory) !== directory) {
+      while (!this._isDirectorySync(directory) && directory !== floor && path.dirname(directory) !== directory) {
         directory = path.dirname(directory);
+      }
+      /* The floor may vanish during the walk. */
+      if (directory === floor && !this._isDirectorySync(directory)) {
+        return { directory: undefined, targetIsDirectory: false };
       }
       return { directory, targetIsDirectory };
     };
-    const close = (subscription: NativeSubscription): void => {
+    const close = (subscription: NativeSubscription, directoryGone = false): void => {
       subscriptions.delete(subscription);
-      trackWatchClosure(this, subscription.unsubscribe());
+      /* The kernel drops a watch with its directory, so removing one whose directory is gone may fail (inotify
+       * answers EINVAL); nothing is left to release. */
+      const closure = async (): Promise<void> => {
+        try {
+          await subscription.unsubscribe();
+        } catch (error) {
+          if (!directoryGone) {
+            throw error;
+          }
+        }
+      };
+      trackWatchClosure(this, closure());
+    };
+    /* An entry with no directory to watch holds no native stream; it looks for its served folder on a timer. */
+    const park = (entry: Entry): void => {
+      if (entry.native) {
+        close(entry.native, true);
+        entry.native = undefined;
+      }
+      entry.directory = '';
+      entry.targetIsDirectory = false;
+      if (unsubscribed || entry.parked !== undefined) {
+        return;
+      }
+      entry.parked = setTimeout(() => {
+        entry.parked = undefined;
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- unsubscribe may run between the timer firing and this callback.
+        if (unsubscribed) {
+          return;
+        }
+        if (entry.rearming !== undefined || desiredDirectory(entry).directory === undefined) {
+          park(entry);
+          return;
+        }
+        const rearming = (async (): Promise<void> => {
+          try {
+            await open(entry);
+            classify(['reset']);
+          } catch {
+            /* The folder is there and could not be watched: try again rather than leave the watch dead. */
+            park(entry);
+          } finally {
+            entry.rearming = undefined;
+          }
+        })();
+        entry.rearming = rearming;
+        trackWatchAdmission(this, rearming);
+      }, parkedWatchPollMilliseconds);
+      entry.parked.unref();
     };
     const open = async (entry: Entry): Promise<void> => {
       const { directory, targetIsDirectory } = desiredDirectory(entry);
+      if (directory === undefined) {
+        park(entry);
+        return;
+      }
       if (entry.native && entry.directory === directory && entry.targetIsDirectory === targetIsDirectory) {
         return;
       }
@@ -1267,9 +1387,26 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       for (const subscription of subscriptions) {
         close(subscription);
       }
+      for (const entry of entries) {
+        clearTimeout(entry.parked);
+        entry.parked = undefined;
+      }
     };
-    for (const rootedPath of paths) {
-      if (isExcluded(rootedPath, excludes)) {
+    for (const requestedPath of paths) {
+      if (isExcluded(requestedPath, excludes)) {
+        continue;
+      }
+      /*
+       * A confined root is watched as its one child, never natively: the native watcher is recursive, and the
+       * root is the served folder's parent, whose other children are nobody's to observe. A recursive watch of
+       * the root becomes one of the child; a non-recursive one, and a path outside the child, watch nothing,
+       * as an excluded path does.
+       */
+      const rootedPath =
+        this._confinedTo !== undefined && requestedPath === '' && request.recursive === true
+          ? this._confinedTo
+          : requestedPath;
+      if (rootedPath === '' ? this._confinedTo !== undefined : !this._servesPath(rootedPath)) {
         continue;
       }
       const target = path.resolve(watchBase, rootedPath);
@@ -1482,7 +1619,26 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
   }
 
   protected async mkdirSingle(path_: string): Promise<void> {
+    if (this._confinedTo !== undefined && assertRootedPath(path_) === this._confinedTo) {
+      /* The served folder is nobody's to create, but a recursive create walks through it: it answers as it is. */
+      const served = await this._lstatOrUndefined(path.join(this._base, this._confinedTo));
+      if (served !== undefined) {
+        throw this._eexist(path_);
+      }
+    }
     await fs.mkdir(await this._resolve(path_, 'mutate'));
+  }
+
+  /**
+   * Whether a rooted path is one this provider serves: any path, or, on a confined provider, the root itself
+   * and the one child with everything below it.
+   *
+   * @param canonical - A canonical rooted path.
+   * @returns Whether the path lies inside what this provider serves.
+   */
+  private _servesPath(canonical: string): boolean {
+    const confined = this._confinedTo;
+    return confined === undefined || canonical === '' || canonical === confined || canonical.startsWith(`${confined}/`);
   }
 
   private _isDirectorySync(absolute: string): boolean {
@@ -1571,6 +1727,9 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
         if (remaining < 0) {
           throw this._errno('EFBIG', 'directory names exceed byte allowance', rooted);
         }
+        if (!this._servesPath(joinRooted(assertRootedPath(rooted), entry.name))) {
+          continue;
+        }
         // A link is never traversed during checked membership; its own entry must be observed explicitly.
         entries.push({ name: entry.name, kind: entry.isDirectory() ? 'dir' : 'file' });
       }
@@ -1611,8 +1770,10 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
     this._assertRootedPath(rootedPath);
     const canonical = assertRootedPath(rootedPath);
     const entries = await fs.readdir(await this._resolve(rootedPath), { withFileTypes: true });
-    // Atomic-write staging files may disappear before a caller can inspect them.
-    const rows = entries.filter((entry) => !inFlightTemporaryName.test(entry.name));
+    // Atomic-write staging files may disappear before a caller can inspect them. A confined root lists its one child.
+    const rows = entries.filter(
+      (entry) => !inFlightTemporaryName.test(entry.name) && this._servesPath(joinRooted(canonical, entry.name)),
+    );
     // Refused links must not poison the rest of the listing. Bound the probes
     // because dependency trees can contain thousands of symlinks.
     const refused = await mapConcurrent(rows, statConcurrency, async (entry) =>
@@ -1643,9 +1804,27 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
     if (!isContained(this._base, target)) {
       throw new VirtualPathError('PATH_OUTSIDE_ROOT', rootedPath);
     }
+    /*
+     * A confined root serves one child. A read of anything else under the root finds nothing, exactly as an
+     * absent name does, so a sibling's existence is not told; a mutation is refused outright, and so is one
+     * of the root or of the child itself, which is the served folder and nobody's to remove or replace.
+     */
+    const confined = this._confinedTo;
+    if (confined !== undefined) {
+      if (intent === 'mutate' && (canonical === '' || canonical === confined || !this._servesPath(canonical))) {
+        throw this._errno('EACCES', 'refusing to change a path outside the served folder', rootedPath);
+      }
+      if (!this._servesPath(canonical)) {
+        throw this._enoent(rootedPath);
+      }
+    }
     const [realBase, existing] = await Promise.all([this._realBase, this._nearestExistingPath(target)]);
     const real = await fs.realpath(existing);
-    if (!isContained(realBase, real)) {
+    /* The child is held to its own real directory, not the root's: a link from it to a sibling stays inside the
+     * root and still leaves what is served. The child is named without following it, so a served folder that
+     * was itself replaced by a link serves nothing. */
+    const servedBase = confined === undefined || canonical === '' ? realBase : path.join(realBase, confined);
+    if (!isContained(servedBase, real)) {
       throw this._enoent(rootedPath);
     }
     /*
@@ -1901,7 +2080,8 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
   ): Promise<StagedWrite> {
     const realBase = await this._realBase;
     const admittedDirectory = await fs.realpath(path.dirname(targetPath));
-    if (!isContained(realBase, admittedDirectory)) {
+    const servedBase = this._confinedTo === undefined ? realBase : path.join(realBase, this._confinedTo);
+    if (!isContained(servedBase, admittedDirectory)) {
       throw new VirtualPathError('PATH_OUTSIDE_ROOT', rootedPath);
     }
     await this._sweepTemporarySiblings(admittedDirectory);

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureChatLogs, chatLogDestination, writeChatLogs } from '#capture.js';
+import { captureChatLogs, chatLogDestination, writeChatLog } from '#capture.js';
 
 const roots: string[] = [];
 const temporaryRoot = (): string => {
@@ -16,6 +16,13 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+/** Yields each part as its own UTF-8 chunk, as a page read would. */
+const chunksOf = async function* (...parts: string[]): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  for (const part of parts) {
+    yield new TextEncoder().encode(part);
+  }
+};
 
 const writeLog = (file: string, text: string): void => {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -47,7 +54,7 @@ describe('captureChatLogs', () => {
       captureChatLogs(path.join(root, 'first'), destination),
       captureChatLogs(path.join(root, 'second'), destination),
     ]);
-    await writeChatLogs(destination, [{ chatId: 'chat-1', text: '{"third":1}\n' }]);
+    await writeChatLog(destination, 'chat-1', chunksOf('{"third":1}\n'));
 
     expect(
       ['chat-1.0.jsonl', 'chat-1.1.jsonl', 'chat-1.2.jsonl']
@@ -56,11 +63,23 @@ describe('captureChatLogs', () => {
     ).toEqual(['{"first":1}\n', '{"second":1}\n', '{"third":1}\n']);
   });
 
-  it('should write logs read through a page', async () => {
+  it('should stream a log read through a page chunk by chunk', async () => {
     const destination = path.join(temporaryRoot(), 'out');
 
-    await writeChatLogs(destination, [{ chatId: 'chat-z', text: '{"z":1}\n' }]);
+    await writeChatLog(destination, 'chat-z', chunksOf('{"z":1}\n', '{"é":2}\n'));
 
-    expect(readFileSync(path.join(destination, 'chat-z.0.jsonl'), 'utf8')).toBe('{"z":1}\n');
+    expect(readFileSync(path.join(destination, 'chat-z.0.jsonl'), 'utf8')).toBe('{"z":1}\n{"é":2}\n');
+  });
+
+  it('should keep no partial log when the page read fails mid-stream', async () => {
+    const destination = path.join(temporaryRoot(), 'out');
+    const failing = async function* (): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+      yield new TextEncoder().encode('{"partial":');
+      throw new Error('page closed');
+    };
+
+    await expect(writeChatLog(destination, 'chat-p', failing())).rejects.toThrow('page closed');
+
+    expect(existsSync(path.join(destination, 'chat-p.0.jsonl'))).toBe(false);
   });
 });

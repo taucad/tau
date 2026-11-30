@@ -457,6 +457,21 @@ function FrameWaitSkeleton({
 }
 
 /**
+ * The workbench lane's frame as the workspace frame draws it, its tab strip and its body's busy shape named "Workbench",
+ * for a live workbench dock that waits for the admission fold to admit it (STO-25 E2c, `admissionOrder` flag).
+ *
+ * @returns The lane's frame.
+ */
+export function WorkbenchLaneFrame(): React.JSX.Element {
+  return (
+    <div data-slot='workbench-frame' className='flex size-full flex-col'>
+      <FrameTabStrip label='Workbench tabs' />
+      <FrameWaitSkeleton shape='fields' label='Workbench' />
+    </div>
+  );
+}
+
+/**
  * A lane's tab strip, as the live dock draws it (its height and its bottom border), with its tabs' shape.
  *
  * @param props - The strip's name.

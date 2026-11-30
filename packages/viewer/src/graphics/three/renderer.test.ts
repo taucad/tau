@@ -40,6 +40,8 @@ const hoisted = vi.hoisted(() => {
      * start rejects reading extensions from it, and the classic renderer throws while it creates its context.
      */
     webGlContextUnavailable: false,
+    /** Starts that still find no WebGL 2 context before one answers: the GPU channel restarting after a canvas loss. */
+    webGlContextUnavailableStarts: 0,
   };
 });
 
@@ -63,6 +65,11 @@ vi.mock('three/webgpu', async (importOriginal) => {
       return hoisted.nativeBackend ? actual.WebGPUCoordinateSystem : actual.WebGLCoordinateSystem;
     }
     public readonly init = vi.fn(async () => {
+      if (hoisted.webGlContextUnavailableStarts > 0) {
+        hoisted.webGlContextUnavailableStarts -= 1;
+        this.backend = { isWebGLBackend: true, gl: null };
+        throw new TypeError("Cannot read properties of null (reading 'getSupportedExtensions')");
+      }
       if (hoisted.webGlContextUnavailable) {
         // What Three's WebGL 2 backend (forced, or the fallback from WebGPU) does with a `null` context.
         this.backend = { isWebGLBackend: true, gl: null };
@@ -409,6 +416,8 @@ describe('createRenderer showcase preset', () => {
     hoisted.workDoneStalls = false;
     hoisted.presentedFrames = 0;
     hoisted.webGlContextUnavailable = false;
+    hoisted.webGlContextUnavailableStarts = 0;
+    vi.useRealTimers();
   });
 
   it('should present one frame on a presented WebGPU showcase canvas, and none on WebGL, offscreen or readback-only', async () => {
@@ -496,6 +505,8 @@ describe('createRenderer showcase preset', () => {
   it('should reject a showcase without a WebGL 2 context as unavailable instead of a null-context TypeError', async () => {
     const { createRenderer } = await import('#graphics/three/renderer.js');
     hoisted.webGlContextUnavailable = true;
+    // An earlier row reported a canvas loss, so each start first waits out the GPU channel's restart.
+    vi.useFakeTimers();
 
     for (const backend of ['webgl', 'webgpu'] as const) {
       const creation = createRenderer('showcase', backend, {
@@ -503,10 +514,54 @@ describe('createRenderer showcase preset', () => {
         powerPreference: 'low-power',
         presented: true,
       });
+      const settled = expect(creation).rejects.toBeInstanceOf(GraphicsContextUnavailableError);
       // oxlint-disable-next-line no-await-in-loop -- each backend's rejection is checked in turn.
-      await expect(creation).rejects.toBeInstanceOf(GraphicsContextUnavailableError);
+      await vi.runAllTimersAsync();
+      // oxlint-disable-next-line no-await-in-loop -- each backend's rejection is checked in turn.
+      await settled;
       // oxlint-disable-next-line no-await-in-loop -- each backend's rejection is checked in turn.
       await expect(creation).rejects.toHaveProperty('cause.name', 'TypeError');
     }
+  });
+
+  it('should wait for the GPU channel when WebGL finds no context right after a WebGPU canvas loss', async () => {
+    const { createRenderer } = await import('#graphics/three/renderer.js');
+    const { reportWebGpuCanvasLoss } = await import('#graphics/graphics-backend.js');
+    reportWebGpuCanvasLoss();
+    // Chromium answers `null` for a few starts while it rebuilds the channel the destroyed device took down.
+    hoisted.webGlContextUnavailableStarts = 3;
+    vi.useFakeTimers();
+    const canvas = document.createElement('canvas');
+
+    const creation = createRenderer('showcase', 'webgl', { canvas, presented: true });
+    await vi.runAllTimersAsync();
+    await creation;
+
+    expect(hoisted.webGlContextUnavailableStarts).toBe(0);
+    // Three starts found the channel down; the fourth, on the same canvas, got its context.
+    expect(hoisted.createdRenderers).toHaveLength(4);
+    expect(hoisted.createdRenderers.map((created) => (created.options as { canvas?: unknown }).canvas)).toEqual(
+      Array.from({ length: 4 }, () => canvas),
+    );
+  });
+
+  it('should reject as unavailable once the GPU channel stays down past the recovery bound', async () => {
+    const { createRenderer, webGlContextRecoveryTimeout } = await import('#graphics/three/renderer.js');
+    const { reportWebGpuCanvasLoss } = await import('#graphics/graphics-backend.js');
+    reportWebGpuCanvasLoss();
+    hoisted.webGlContextUnavailable = true;
+    vi.useFakeTimers();
+
+    const creation = createRenderer('viewport', 'webgl', {
+      canvas: document.createElement('canvas'),
+      nodePipeline: true,
+    });
+    const settled = expect(creation).rejects.toBeInstanceOf(GraphicsContextUnavailableError);
+    await vi.advanceTimersByTimeAsync(webGlContextRecoveryTimeout - 100);
+    expect(hoisted.createdRenderers.length).toBeGreaterThan(1);
+    await vi.runAllTimersAsync();
+    await settled;
+    // One start per interval, then the last: bounded, never a wait without end.
+    expect(hoisted.createdRenderers.length).toBeLessThanOrEqual(82);
   });
 });

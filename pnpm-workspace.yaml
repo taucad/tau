@@ -157,7 +157,8 @@ catalog:
   spicets: 0.0.5
   spicey: 0.0.14
   '@taucad/kcl-wasm-lib': 0.1.192
-  '@testing-library/jest-dom': 6.6.3
+  '@testing-library/dom': ^10.4.2
+  '@testing-library/jest-dom': 8.0.0
   '@testing-library/react': 16.3.2
   '@tiptap/core': ^3.30.5
   '@tiptap/extension-document': ^3.30.5
@@ -180,9 +181,9 @@ catalog:
   '@types/three': ^0.184.1
   '@typescript/native-preview': 7.0.0-dev.20260223.1
   '@vitejs/plugin-react': 6.1.1
-  '@vitest/coverage-v8': 4.1.11
-  '@vitest/browser-playwright': 4.1.11
-  '@vitest/ui': 4.1.11
+  '@vitest/coverage-v8': 5.1.2
+  '@vitest/browser-playwright': 5.1.2
+  '@vitest/ui': 5.1.2
   '@xyflow/react': ^12.11.0
   axe-core: ^4.12.1
   better-auth: 1.7.7
@@ -297,8 +298,8 @@ catalog:
   vite-plugin-mkcert: 2.0.0
   vite-plugin-singlefile: 2.3.3
   vite-plugin-static-copy: ^4.1.1
-  vitest: 4.1.11
-  vitest-mock-extended: ^4.0.0
+  vitest: 5.1.2
+  vitest-mock-extended: ^6.0.1
   vscode-uri: 3.1.0
   web-vitals: ^5.3.0
   ws: ^8.22.0
@@ -323,7 +324,7 @@ catalog:
   # 1.23.5 carries libheif 1.23.5 and libde265 1.0.15.
   libheif-js: 1.23.5
   # Exact: @taucad/picovoxel's kernel version carries this release's build-time digests.
-  picovoxel: 0.3.0
+  picovoxel: 0.4.0
   # Exact: @taucad/smlib's kernel version and compute identity carry this release's WASM.
   '@classcad/smlibwasm': 0.6.2
   n8ao: 1.10.2
@@ -508,6 +509,8 @@ minimumReleaseAgeExclude:
   - electron-publish@26.18.0
 peerDependencyRules:
   allowedVersions:
+    '@nx/vite>vitest': ^5.0.0
+    '@nx/vitest>vitest': ^5.0.0
     fumadocs-mdx>vite: ^8.0.0
     vite-svg-sprite-wrapper>vite: ^8.0.0
 patchedDependencies:
@@ -530,6 +533,7 @@ overrides:
   '@streamdown/math>katex': 0.18.2
   '@tailwindcss/typography@0.5.20>postcss-selector-parser': 7.1.6
   '@types/express': 'catalog:'
+  '@types/node': 'catalog:'
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
   fastify: 'catalog:'

@@ -122,7 +122,7 @@ const harness = (
   wrapPort = (port: RevisionPort): RevisionPort => port,
   extra: Pick<
     WorkerRevisionRegistryOptions,
-    'servePlacement' | 'clock' | 'observeStatus' | 'firstViewShown' | 'safeMode'
+    'servePlacement' | 'clock' | 'observeStatus' | 'firstViewShown' | 'modelRendered' | 'safeMode'
   > & {
     onCreatePort?: (telemetryConsent: () => ReportingConsent | undefined) => void;
     observeFileEvents?: boolean;
@@ -151,10 +151,9 @@ const harness = (
   const registry = createWorkerRevisionRegistry({
     ...(extra.servePlacement === undefined ? {} : { servePlacement: extra.servePlacement }),
     ...(extra.clock === undefined ? {} : { clock: extra.clock }),
-    /* The floor between mints is pinned in `@taucad/revisions`; here a verb runs as soon as the last mint published. */
-    mintFloor: 0,
     ...(extra.observeStatus === undefined ? {} : { observeStatus: extra.observeStatus }),
     ...(extra.firstViewShown === undefined ? {} : { firstViewShown: extra.firstViewShown }),
+    ...(extra.modelRendered === undefined ? {} : { modelRendered: extra.modelRendered }),
     ...(extra.safeMode === undefined ? {} : { safeMode: extra.safeMode }),
     createPort: (projectId, _credential, telemetryConsent) => {
       extra.onCreatePort?.(telemetryConsent);
@@ -385,19 +384,27 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(observed.at(-1)?.status).toEqual(root.status());
   });
 
-  it('should tell the host when the page says its first view shows, under its own project (STO-25)', async () => {
-    const shown: string[] = [];
+  it('should tell the host the open marks the page measured, under its own project (STO-25 E0)', async () => {
+    const shown: Array<readonly [string, string, number]> = [];
     const fixture = harness(['alpha'], (port) => port, {
-      firstViewShown: (projectId) => {
-        shown.push(projectId);
+      firstViewShown: (projectId, durationMilliseconds) => {
+        shown.push(['first_view', projectId, durationMilliseconds]);
+      },
+      modelRendered: (projectId, durationMilliseconds) => {
+        shown.push(['model_rendered', projectId, durationMilliseconds]);
       },
     });
     const client = await fixture.open('alpha');
     await client.settle();
     expect(shown).toEqual([]);
-    client.send({ command: 'firstViewShown' });
+    client.send({ command: 'firstViewShown', durationMilliseconds: 2400 });
+    client.send({ command: 'modelRendered', durationMilliseconds: Number.NaN });
+    client.send({ command: 'modelRendered', durationMilliseconds: 6100 });
     await client.settle();
-    expect(shown).toEqual(['alpha']);
+    expect(shown).toEqual([
+      ['first_view', 'alpha', 2400],
+      ['model_rendered', 'alpha', 6100],
+    ]);
   });
 
   it('should start one root per opened project and stop its actor when the last port closes', async () => {
@@ -1509,6 +1516,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
        or after the failed write's release (I7). */
     expect(frames.slice(closureLanded + 1).every(({ landed }) => landed.length === 0)).toBe(true);
     expect(await project.readFile('lib/a.scad', 'utf8')).toBe('b();');
+    /* The failure is on the projection for the admission fold (E2c), as the reading's own source has it. */
+    expect(
+      alpha.frames
+        .slice(statusesBefore)
+        .some((frame) => frame.type === 'status' && frame.status.treeWriteFailed === true),
+    ).toBe(true);
+    expect(
+      alpha.frames
+        .slice(0, statusesBefore)
+        .some((frame) => frame.type === 'status' && 'treeWriteFailed' in frame.status),
+    ).toBe(false);
 
     /* The next tree write speaks for itself again. */
     alpha.send({ command: 'restore', revisionId: head! });
@@ -3325,14 +3343,20 @@ describe('readiness liveness over every writer (INV)', () => {
     await writer(
       'restore',
       async () => {
-        /* A restore that lost its compare-and-swap to another mint says so and is asked again, as the person would. */
+        /*
+         * A restore that lost its compare-and-swap to another mint says so and is asked again, as the person would:
+         * before its files land (`CAS_LOST`), or after, when its own cut loses and the files stay unrecorded. A cut that
+         * failed for any other reason shares the unrecorded code but is not a lost race, so it is not asked again.
+         */
         const lost = (): number =>
           alpha.frames.filter(
             (frame) =>
               frame.type === 'toast' &&
               frame.toast.type === 'error' &&
               frame.toast.subject === 'restore' &&
-              frame.toast.code === 'CAS_LOST',
+              (frame.toast.code === 'CAS_LOST' ||
+                (frame.toast.code === 'RESTORE_UNRECORDED' &&
+                  frame.toast.message.includes('something else changed this project first'))),
           ).length;
         let asked = lost();
         alpha.send({ command: 'restore', revisionId: saved ?? '' });
@@ -3343,6 +3367,28 @@ describe('readiness liveness over every writer (INV)', () => {
               alpha.send({ command: 'restore', revisionId: saved ?? '' });
             }
             expect(await project.readFile('main.ts', 'utf8')).toBe('b');
+          },
+          { timeout: settleBound },
+        );
+        /*
+         * The files land before the restore's own cut (restore.machine: apply, then mint): the restore is done once
+         * it has settled and main's head holds the restored file. The pull builds another device's revision on this
+         * head, so a cut still in flight would move main under the pull, which then refuses or conflicts with the
+         * stale tip. A cut that lost its race leaves the files unrecorded; asked again, the restore's first cut
+         * records them, so main's head is the signal rather than `undoable`, which only the restore's own row sets.
+         */
+        await vi.waitFor(
+          async () => {
+            if (lost() > asked) {
+              asked = lost();
+              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+            }
+            expect(root.status().restore.busy).toBe(false);
+            const local = ports.at(-1);
+            const head = await local?.readRef('main');
+            const tree = head === undefined ? undefined : await local?.readTree(head);
+            const restored = tree?.get('main.ts');
+            expect(restored === undefined ? undefined : new TextDecoder().decode(restored)).toBe('b');
           },
           { timeout: settleBound },
         );

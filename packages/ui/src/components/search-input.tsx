@@ -29,7 +29,7 @@ export type SearchInputProperties = {
   readonly keyboardShortcut?: string;
   /** Visual treatment for the input surface. */
   readonly variant?: 'default' | 'transparent';
-} & Omit<React.ComponentProps<typeof Input>, 'type'>;
+} & Omit<React.ComponentProps<typeof Input>, 'type' | 'variant'>;
 
 /**
  * A search field with a leading glyph and a clear control that returns focus to the field.

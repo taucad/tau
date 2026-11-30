@@ -68,7 +68,7 @@ it('should refuse release when the pending queue cannot be written and keep the 
     await filesystem.writeFile('main.ts', 'after refused close');
     revisions.changed(revisions.status().checkoutId!, ['main.ts']);
     await revisions.channel.request({ command: 'saveRevision' });
-    /* The close's own mint published just before: this one waits out the floor between mints (D11). */
+    /* The close's own mint published just before; this save mints after it at once (D11 as amended). */
     await vi.waitFor(
       () => {
         expect(revisions.status().headRevisionId).not.toBe(before);

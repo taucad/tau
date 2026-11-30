@@ -1,3 +1,4 @@
+import { Button } from '@taucad/ui/components/button';
 import type { ReactNode, RefCallback } from 'react';
 import { Fragment, useCallback, useId, useMemo } from 'react';
 import { ArrowLeft, ChevronRight, Lock } from 'lucide-react';
@@ -222,15 +223,15 @@ export function ChatEditorBreadcrumbs({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
-                    <Badge
-                      asChild
+                    <Button
+                      type='button'
                       variant='secondary'
-                      className='h-6 border-border/50 bg-muted px-2 py-0 font-normal text-muted-foreground hover:bg-accent hover:text-foreground'
+                      size='xs'
+                      className='border-border/50 bg-muted font-normal text-muted-foreground shadow-none hover:bg-accent hover:text-foreground'
+                      aria-describedby={descriptionId}
                     >
-                      <button type='button' aria-describedby={descriptionId}>
-                        {label.breadcrumbBadge}
-                      </button>
-                    </Badge>
+                      {label.breadcrumbBadge}
+                    </Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent className='max-w-64'>{label.description}</TooltipContent>

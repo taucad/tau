@@ -12,13 +12,25 @@ type GridNode = SerializedDockview['grid']['root'];
 type Dimensions = Readonly<{ width: number; height: number }>;
 type FileDeviceState = Readonly<{ paneId: string; filesWidth?: number }>;
 type BuildPosition = Readonly<{ orientation: Orientation; size: number; bounds: Dimensions; path: string }>;
+type GroupView = { id: string; views: string[]; activeView: string | undefined };
+
+/** A window-local placeholder tab (a launcher, or Files a person opened, WP7) that records never carry. */
+export type DockviewPlaceholder = Readonly<{
+  id: string;
+  /** The group it sits in now; one the projection lacks puts it in the first group. */
+  group: string;
+  title: string;
+  params: Readonly<Record<string, unknown>>;
+  /** Whether it stays its group's active tab. */
+  active: boolean;
+}>;
 
 /** The editor machine owns file pane ids; widths remain in this device's editor row. */
 export type DockviewProjectionOptions = Readonly<{
   dimensions: Dimensions;
   files?: Readonly<Record<string, FileDeviceState>>;
-  /** A window-local launcher to keep as the first group's trailing tab; records never carry launchers. */
-  launcherId?: string;
+  /** Every window-local placeholder to keep, each after its group's record tabs; records never carry them. */
+  placeholders?: readonly DockviewPlaceholder[];
 }>;
 
 /** The view record id is portable; the Dockview panel id remains an implementation detail. */
@@ -66,6 +78,7 @@ export function toDockview<L extends Lane>(
   const tree = normalize(parsed);
   const panels: SerializedDockview['panels'] = {};
   let firstGroup: string | undefined;
+  const groups: GroupView[] = [];
 
   function build(current: WorkbenchNode, { orientation, size, bounds, path }: BuildPosition): GridNode {
     if (current.kind === 'split') {
@@ -125,19 +138,9 @@ export function toDockview<L extends Lane>(
       }
       views.push(id);
     }
-    const activeView = views[current.active ?? views.length - 1];
-    const launcherId = firstGroup === groupId ? options.launcherId : undefined;
-    if (views.length === 0 || launcherId !== undefined) {
-      const id = launcherId ?? generatePrefixedId(idPrefix.pane);
-      panels[id] = {
-        id,
-        contentComponent: 'newTab',
-        title: lane === 'viewer' ? 'Viewer' : 'New tab',
-        params: { mode: 'launcher' },
-      };
-      views.push(id);
-    }
-    const group = { id: groupId, views, activeView: activeView ?? views[0] };
+    // The placeholders and an empty group's launcher land once every group is known, below.
+    const group: GroupView = { id: groupId, views, activeView: views[current.active ?? views.length - 1] };
+    groups.push(group);
     return { type: 'leaf', data: group, size };
   }
 
@@ -149,6 +152,30 @@ export function toDockview<L extends Lane>(
     bounds: dimensions,
     path: 'root',
   });
+  const [first] = groups;
+  for (const placeholder of options.placeholders ?? []) {
+    // ponytail: a group the projection lacks (one Dockview made by a split) hands its placeholders to the first group.
+    const group = groups.find((candidate) => candidate.id === placeholder.group) ?? first;
+    if (group !== undefined && panels[placeholder.id] === undefined) {
+      const { id, title, params } = placeholder;
+      panels[id] = { id, contentComponent: 'newTab', title, params };
+      group.views.push(id);
+      group.activeView = placeholder.active ? id : group.activeView;
+    }
+  }
+  for (const group of groups) {
+    if (group.views.length === 0) {
+      const id = generatePrefixedId(idPrefix.pane);
+      panels[id] = {
+        id,
+        contentComponent: 'newTab',
+        title: lane === 'viewer' ? 'Viewer' : 'New tab',
+        params: { mode: 'launcher' },
+      };
+      group.views.push(id);
+    }
+    group.activeView ??= group.views[0];
+  }
   const root: GridNode = built.type === 'branch' ? built : { type: 'branch', data: [built], size: rootSize };
   return { grid: { root, orientation, ...dimensions }, panels, activeGroup: firstGroup };
 }

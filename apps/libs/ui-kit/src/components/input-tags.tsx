@@ -165,7 +165,6 @@ export function TagsTrigger({
           </TagsValue>
         ))}
         <PopoverTrigger asChild>
-          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- the InputTags primitive's own borderless typing field, sized inside the tag row. */}
           <input
             // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- PopoverTrigger supplies aria-expanded and aria-controls to this slotted input.
             role='combobox'

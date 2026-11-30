@@ -13,7 +13,7 @@ import { getWorkbenchTabIcon, WorkbenchDockview } from '#routes/w.$workspace.$pr
 import { WorkbenchToggle } from '#routes/w.$workspace.$project/workbench-toggle.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
-import { WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
+import { WorkbenchLaneFrame, WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
 import { OpenWaitReveal } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { frameHintKey, writeWideFrameHint } from '#lib/frame-hint.js';
@@ -34,8 +34,37 @@ import {
   tightWorkspaceWidth,
 } from '@taucad/ui-core/constants/editor.constants';
 import { cn } from '@taucad/ui/utils/cn';
+import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import type { AdmissionGate } from '#hooks/use-admission.js';
 
 export const compactWorkspaceWidth = 1120;
+
+/* E2c: the workbench lane is the workbench unit, and it ends `other`, which the desktop has no pane of its own for. */
+const workbenchUnits = ['workbench', 'other'] as const;
+
+/**
+ * The workbench lane's content (E2c, `admissionOrder` flag): the live dock once the admission fold admits the workbench
+ * unit, its frame until then, and the marker that reports the unit (and `other`) from the commit the dock lands in. Without a fold the
+ * gate is open and there is no marker. A function, not a component, so the flag off renders exactly as before.
+ *
+ * @param lane - The unit's gate, its commit report and the dock's API callback.
+ * @returns The lane's children.
+ * @internal
+ */
+export const workbenchLane = ({
+  admission,
+  commitRef,
+  onApiChange,
+}: Readonly<{
+  admission: AdmissionGate;
+  commitRef: ReturnType<typeof useAdmissionCommitRef>;
+  onApiChange: (api: DockviewApi | undefined) => void;
+}>): React.ReactNode => (
+  <>
+    {admission === 'open' ? <WorkbenchDockview onApiChange={onApiChange} /> : <WorkbenchLaneFrame />}
+    {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+  </>
+);
 
 /**
  * Reserve the titlebar-controls width in front of the top-left group's tab
@@ -71,6 +100,10 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const chatVisible = desktopLayout.chatOpen && (!isCompact || compactAuxiliary === 'chat');
   const workbenchVisible = desktopLayout.workbenchOpen && (!isCompact || compactAuxiliary === 'workbench');
   const lanes = useMemo(() => ({ chat: chatVisible, workbench: workbenchVisible }), [chatVisible, workbenchVisible]);
+  /* E2c (`admissionOrder` flag): the workbench dock waits for its unit and its lane reports it and `other`; the
+   * transcript lane reports the urgent outputs (`ChatHistoryGate`). Without the flag the gate is open, no ref exists. */
+  const workbenchAdmission = useAdmissionGate('workbench');
+  const workbenchCommitRef = useAdmissionCommitRef(workbenchUnits, 'workbench.lane');
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -301,7 +334,11 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                         priority={LayoutPriority.Low}
                         visible={workbenchVisible}
                       >
-                        <WorkbenchDockview onApiChange={setWorkbenchApi} />
+                        {workbenchLane({
+                          admission: workbenchAdmission,
+                          commitRef: workbenchCommitRef,
+                          onApiChange: setWorkbenchApi,
+                        })}
                       </Allotment.Pane>
                     </Allotment>
                   ) : (

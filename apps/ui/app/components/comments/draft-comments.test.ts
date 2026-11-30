@@ -4,6 +4,7 @@ import {
   isAnyPinOutOfFrame,
   movePin,
   nextCommentNumber,
+  offCapComments,
   outdatedComments,
   placePin,
   removeComments,
@@ -270,5 +271,31 @@ describe('movePin', () => {
 
   it('has nothing to move for an unknown number', () => {
     expect(movePin(twoPins(), 9, placement())).toBeUndefined();
+  });
+});
+
+describe('pins on a section cap', () => {
+  const cut = {
+    kind: 'plane',
+    plane: 'xy',
+    offset: 0,
+    isFlipped: false,
+  } as const;
+  const section = { normal: [0, 0, 1], offset: 0, cut } as const;
+
+  it('keeps the cut face on a placed and a moved pin', () => {
+    const placed = placePin(undefined, placement({ section: { ...section, normal: [0, 0, 1] } }));
+    expect(placed.annotations.comments[0]?.model?.section).toEqual(section);
+    const moved = movePin(placed.annotations, 1, placement({ point: [0.02, 0, 0] }));
+    expect(moved?.annotations.comments[0]?.model?.section).toBeUndefined();
+  });
+
+  it('flags a pin whose cut the viewer is not showing, and none whose cut it shows', () => {
+    const { annotations } = placePin(undefined, placement({ section: { ...section, normal: [0, 0, 1] } }));
+    const plain = placePin(annotations, placement({ point: [0.05, 0, 0] })).annotations;
+    expect([...offCapComments(plain.comments, [])]).toEqual([1]);
+    expect([...offCapComments(plain.comments, [{ ...cut, offset: 0.01 }])]).toEqual([1]);
+    const live = { ...cut, id: 'live' };
+    expect(offCapComments(plain.comments, [live]).size).toBe(0);
   });
 });

@@ -132,7 +132,7 @@
     "steer"
   ],
   "specs": {
-    "ChatRunSlot.tla": "cc1a5aa303d2d2af469ba9eee9e8034dcaf48d29939718c3ecfc2ff30089da27",
+    "ChatRunSlot.tla": "0545ecb2f419dc4327e1b9c51a28222b7f1ab04a4669a03550533524df975e4e",
     "ChatRunSlotGraph.tla": "e1ce4d53d36351caeb4c29f5dea5276dad5da76ba707b394bdee16cbdc2e9aff"
   },
   "tables": {},

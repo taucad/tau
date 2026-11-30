@@ -60,6 +60,7 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 60_000,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright(),

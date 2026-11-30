@@ -266,7 +266,14 @@ export const ChatTextarea = memo(function ({
   const handleHandOffAdopted = useCallback(
     (snapshot: HandOffSnapshot): void => {
       if (snapshot.edited) {
-        draftActorRef.send({ type: 'setDraftText', text: snapshot.text, adoptedEdit: true });
+        draftActorRef.send({
+          type: 'setDraftText',
+          text: snapshot.text,
+          adoptedEdit: true,
+          /* STO-25 E2d (`admissionOrder` flag): text the input lane owned is unbound, and keeps a different stored
+           * draft of the chat it binds to instead of overwriting it. */
+          ...(snapshot.unbound === true ? { keepStored: true } : {}),
+        });
         return;
       }
       if (snapshot.prefilled === true && snapshot.submitQueued) {

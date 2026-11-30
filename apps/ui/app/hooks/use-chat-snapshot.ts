@@ -7,7 +7,7 @@ import type { KernelPreference } from '@taucad/types/constants';
 import type { WorkbenchEntries, WorkbenchNode, WorkbenchTab, WorkbenchView } from '@taucad/workbench';
 import type { FileEntry } from '@taucad/types';
 import { cadReferenceFromGeometryComponent, maxCadReferences } from '@taucad/chat/references';
-import { maxSnapshotFileTreeEntries } from '@taucad/chat';
+import { maxSnapshotFileTreeEntries, maxSnapshotManifestBytes } from '@taucad/chat';
 import type { CadReference } from '@taucad/chat/references';
 import { buildGeometryComponentReference } from '@taucad/viewer/graphics/metadata/geometry-component-reference';
 import type {
@@ -127,7 +127,8 @@ export const projectSnapshotKernel = (
  * This provides the LLM with awareness of what the user is currently working on.
  *
  * The snapshot includes:
- * - fileTree: Cached/partial project file tree via `getCachedFileItems()` (memoized, invalidated on tree change)
+ * - fileTree: The project's files as the page's tree holds them, marked complete when every directory was read
+ * - manifest: `tau.json` as text when it is small (travels with the file tree's toggle)
  * - activeFile: The file currently being rendered by the CAD engine
  * - openFiles: The files currently open in editor tabs
  * - viewerSelection: The components selected in the viewer, as structured references
@@ -186,14 +187,61 @@ function byDepthThenPath(left: { path: string }, right: { path: string }): numbe
  */
 export const boundedProjectFileTree = (
   entries: Iterable<FileEntry>,
-): Pick<ChatSnapshot, 'fileTree' | 'fileTreeOmitted'> & { fileTree: NonNullable<ChatSnapshot['fileTree']> } => {
-  const rows = projectFileTree(entries);
-  return rows.length <= maxSnapshotFileTreeEntries
-    ? { fileTree: rows }
-    : {
-        fileTree: rows.slice(0, maxSnapshotFileTreeEntries),
-        fileTreeOmitted: rows.length - maxSnapshotFileTreeEntries,
-      };
+): Pick<ChatSnapshot, 'fileTree' | 'fileTreeOmitted' | 'fileTreeComplete'> & {
+  fileTree: NonNullable<ChatSnapshot['fileTree']>;
+} => {
+  const all = [...entries];
+  const rows = projectFileTree(all);
+  if (rows.length > maxSnapshotFileTreeEntries) {
+    return {
+      fileTree: rows.slice(0, maxSnapshotFileTreeEntries),
+      fileTreeOmitted: rows.length - maxSnapshotFileTreeEntries,
+    };
+  }
+  return projectDirectoriesRead(all) ? { fileTree: rows, fileTreeComplete: true } : { fileTree: rows };
+};
+
+/**
+ * Whether the tree holds every project file (SN-1). The page reads a directory when something opens it, so the tree
+ * is the whole project only once the root and every project directory under it have been read. Overlay directories
+ * (dependencies, system skills) are not project rows and do not count.
+ *
+ * @param entries - The file tree's rows.
+ * @returns `true` when no project directory is still unread.
+ */
+const projectDirectoriesRead = (entries: readonly FileEntry[]): boolean => {
+  let isRootRead = false;
+  for (const entry of entries) {
+    if (entry.type !== 'dir' || (entry.provenance !== undefined && entry.provenance.source !== 'project')) {
+      continue;
+    }
+    if (entry.isDirectoryResolved !== true) {
+      return false;
+    }
+    isRootRead ||= entry.path === '';
+  }
+  return isRootRead;
+};
+
+/** The project manifest's path, at the project root. */
+const manifestPath = 'tau.json';
+
+/**
+ * The snapshot's `manifest` (SN-1): the manifest's text when it is at most {@link maxSnapshotManifestBytes} and valid
+ * UTF-8. A larger or undecodable one is left for the agent to read.
+ *
+ * @param bytes - The bytes of `tau.json`.
+ * @returns The text, or `undefined`.
+ */
+export const snapshotManifestOf = (bytes: Uint8Array<ArrayBuffer>): string | undefined => {
+  if (bytes.byteLength > maxSnapshotManifestBytes) {
+    return undefined;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
 };
 
 export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | undefined {
@@ -207,10 +255,16 @@ export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | un
   );
   const isTauDebugEnabled = useFeature('tauDebug');
   const editorRef = projectContext?.editorRef;
-  const { treeService } = useFileManager();
+  const { treeService, readFile } = useFileManager();
 
   const [bounded, setBounded] = useState<ReturnType<typeof boundedProjectFileTree> | undefined>();
   const fileTree = bounded?.fileTree;
+  /* The manifest row's size and time: the manifest is read again when either changes, and not at all over the bound. */
+  const [manifestVersion, setManifestVersion] = useState<string | undefined>();
+  const [manifestRead, setManifestRead] = useState<Readonly<{ version: string; text: string | undefined }>>();
+  /* A read belongs to the version it was made for: a changed or removed manifest carries nothing until it is read. */
+  const manifest =
+    manifestRead !== undefined && manifestRead.version === manifestVersion ? manifestRead.text : undefined;
 
   useEffect(() => {
     if (!treeService) {
@@ -221,7 +275,14 @@ export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | un
     let frame: number | undefined;
     const sync = (): void => {
       frame = undefined;
-      setBounded(boundedProjectFileTree(treeService.getTreeSnapshot().values()));
+      const tree = treeService.getTreeSnapshot();
+      setBounded(boundedProjectFileTree(tree.values()));
+      const manifestRow = tree.get(manifestPath);
+      setManifestVersion(
+        manifestRow?.type === 'file' && manifestRow.size <= maxSnapshotManifestBytes
+          ? `${String(manifestRow.size)}:${String(manifestRow.mtimeMs)}`
+          : undefined,
+      );
     };
     const schedule = (): void => {
       frame ??= requestAnimationFrame(sync);
@@ -237,6 +298,28 @@ export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | un
       }
     };
   }, [treeService]);
+
+  useEffect(() => {
+    if (manifestVersion === undefined) {
+      return;
+    }
+    let isCurrent = true;
+    const read = async (): Promise<void> => {
+      let text: string | undefined;
+      try {
+        text = snapshotManifestOf(await readFile(manifestPath));
+      } catch {
+        /* An unreadable manifest is left out; the agent can still read it. */
+      }
+      if (isCurrent) {
+        setManifestRead({ version: manifestVersion, text });
+      }
+    };
+    void read();
+    return () => {
+      isCurrent = false;
+    };
+  }, [manifestVersion, readFile]);
 
   const routingProfile = useRoutingKernelProfile();
   const owner = useProjectKernelOwner();
@@ -304,6 +387,12 @@ export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | un
       if (bounded.fileTreeOmitted !== undefined) {
         snapshot.fileTreeOmitted = bounded.fileTreeOmitted;
       }
+      if (bounded.fileTreeComplete === true) {
+        snapshot.fileTreeComplete = true;
+      }
+      if (manifest !== undefined) {
+        snapshot.manifest = manifest;
+      }
     }
 
     if (includeActiveFile && editorState.activeFilePath) {
@@ -343,6 +432,7 @@ export function useChatSnapshot(preference: KernelPreference): ChatSnapshot | un
     includeFileSystem,
     bounded,
     fileTree,
+    manifest,
     includeActiveFile,
     editorState.activeFilePath,
     includeOpenFiles,

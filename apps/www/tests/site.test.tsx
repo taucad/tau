@@ -285,17 +285,23 @@ test('should render download CTAs and every archive before JavaScript', () => {
   expect(downloads).toContain('x64 · tar.gz');
   // Outside the Intel beta line no DMG is offered until a qualified catalog publishes one.
   expect(downloads.replace(intelBeta ?? '', '')).not.toMatch(/Download[^<]*DMG|\.dmg/u);
-  // Three closed sections, one per platform; a link to one opens it in script.
-  expect([...downloads.matchAll(/<details id="([a-z]+)"( open="")?>/gu)].map((match) => [match[1], match[2]])).toEqual([
-    ['mac', undefined],
-    ['windows', undefined],
-    ['linux', undefined],
+  // Three closed sections, one per platform. The fragment target is inside each, so `#linux` reveals it without script.
+  expect(
+    [
+      ...downloads.matchAll(
+        /<details data-platform-reference="([a-z]+)"( open="")?><summary>.*?<\/summary><div class="installer-guide-body" id="([a-z]+)">/gu,
+      ),
+    ].map((match) => [match[1], match[2], match[3]]),
+  ).toEqual([
+    ['mac', undefined, 'mac'],
+    ['windows', undefined, 'windows'],
+    ['linux', undefined, 'linux'],
   ]);
   expect(downloads).toContain('<h2>Install, update and uninstall</h2>');
   for (const word of bannedPageWords) {
     expect(downloads).not.toContain(word);
   }
-  // With the catalog read by the server (decision D6), the first paint already links each platform's own file.
+  // With the catalog read by the server, the first paint already links each platform's own file.
   const catalog = createDesktopDownloadCatalog({ enabled: true, channel: 'production', qualification: projection() })!;
   const enabled = renderToStaticMarkup(
     <MemoryRouter>

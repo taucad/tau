@@ -137,7 +137,15 @@ test('serves the utility MCP endpoint to an agent it spawned', async () => {
     expect(durableLog).toMatch(/"name":"\$cad-openscad"/u);
 
     /* 3. The normalized ACP call uses the same native CAD card as a Tau turn,
-     * instead of the generic external-tool disclosure. */
+     * instead of the generic external-tool disclosure. Since #2860 a finished
+     * turn rests folded behind its "Worked for …" line, and this turn's thought
+     * and test card are both inside it: they are unmounted the moment the run
+     * records its end. So the turn settles first, then its fold is opened. */
+    await expect.poll(() => readFileSync(eventsPath, 'utf8'), { timeout: 60_000 }).toContain('"state":"completed"');
+    const worked = page.getByRole('button', { name: /^Worked\b/u }).last();
+    await expectVisible(worked, 60_000);
+    await worked.click();
+    await expectVisible(page.getByRole('region', { name: 'Working narrative' }).last(), 60_000);
     const thought = page.getByRole('button', { name: 'Thought briefly' }).last();
     await expectVisible(thought, 60_000);
     await thought.click();
@@ -161,7 +169,6 @@ test('serves the utility MCP endpoint to an agent it spawned', async () => {
     expect(evidence).toMatch(/"failures":\[\{"id":"missing_geospec_file"/u);
     expect(evidence).toMatch(/"total":0,/u);
     await expectVisible(page.getByText('Tested 0 requirements', { exact: true }), 60_000);
-    await expect.poll(() => readFileSync(eventsPath, 'utf8'), { timeout: 60_000 }).toContain('"state":"completed"');
 
     /* 4. The real desktop banner returns the exact standing option the user
      * chose. The fixture echoes that id from the ACP response, while the durable

@@ -308,7 +308,7 @@ describe('model component action menu', () => {
       const partRow = screen.getByRole('menuitem', {
         name: /Planetary housing/,
       });
-      expect(screen.getByRole('menu')).toHaveTextContent(/^Planetary housing/);
+      expect(screen.getByRole('menu')).toMatchTextContent(/^Planetary housing/);
       expect(partRow).toHaveAttribute('aria-expanded', 'false');
       expect(partRow.querySelector('[data-slot="material-swatch"]')).toBeInTheDocument();
       expect(
@@ -957,7 +957,8 @@ describe('the viewer menu from the keyboard (VUI-6)', () => {
             isOpen={isOpen}
             point={{ clientX: 120, clientY: 160 }}
             data={data}
-            returnFocusTo={() => screen.getByRole('region', { name: 'Model viewer' })}
+            /* Unmounting the menu hands focus back after the region has gone; the contract allows none. */
+            returnFocusTo={() => screen.queryByRole('region', { name: 'Model viewer' }) ?? undefined}
             onOpenChange={setIsOpen}
           />
         </>

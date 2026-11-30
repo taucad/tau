@@ -15,6 +15,7 @@ import {
   FloatingPanelContentBody,
 } from '#components/ui/floating-panel.js';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { Textarea } from '@taucad/ui/components/textarea';
 import { Tags, TagsTrigger } from '@taucad/ui-kit/components/input-tags';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
@@ -206,9 +207,9 @@ export function DetailsPanelContent({
                 <p className='text-sm text-muted-foreground'>Repair tau.json to edit these details.</p>
               ) : null}
               <div className='space-y-2'>
-                <label className='text-sm font-medium text-foreground' htmlFor='project-name'>
+                <Label className='text-foreground' htmlFor='project-name'>
                   Name
-                </label>
+                </Label>
                 <Input
                   id='project-name'
                   value={projectName}
@@ -221,9 +222,9 @@ export function DetailsPanelContent({
               </div>
 
               <div className='space-y-2'>
-                <label className='text-sm font-medium text-foreground' htmlFor='project-description'>
+                <Label className='text-foreground' htmlFor='project-description'>
                   Description
-                </label>
+                </Label>
                 <Textarea
                   id='project-description'
                   value={projectDescription}
@@ -238,9 +239,9 @@ export function DetailsPanelContent({
 
               <div className='space-y-2'>
                 {/* Each field's visible label is its accessible name (I6); read-only disables it, as Name and Description. */}
-                <label className='text-sm font-medium text-foreground' htmlFor='project-tags'>
+                <Label className='text-foreground' htmlFor='project-tags'>
                   Tags
-                </label>
+                </Label>
                 <Tags tags={projectTags} onTagsChange={onTagsChange}>
                   <TagsTrigger
                     id='project-tags'

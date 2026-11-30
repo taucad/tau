@@ -3,6 +3,7 @@ import { fulfillPaidFixture } from '#testing/billing-payment.fixture.js';
 import { BillingCashService } from '#billing-cash.service.js';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
 import type { AddressInfo } from 'node:net';
 import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -42,6 +43,7 @@ import {
   stripeApiVersion,
 } from '#billing-stripe.js';
 import { qualifySubscriptionInvoice } from '#billing-payments.recovery.js';
+import { createOperationsGaugeSource } from '#cli/billing-command.operations.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
@@ -97,6 +99,8 @@ let paymentCancelPosts = 0;
 let failNextTaxTransaction = false;
 /** Hosted Checkout Sessions the fixture created, keyed by id. */
 const checkoutSessions = new Map<string, Record<string, unknown>>();
+/** The form of the last Checkout Session create, as Stripe received it. */
+let latestCheckoutCreate: URLSearchParams | undefined;
 let checkoutExpirePosts = 0;
 let paymentCreatePosts = 0;
 let rejectPaymentCreate = false;
@@ -129,8 +133,16 @@ let invoiceFixture:
       periodStart: number;
       periodEnd: number;
       subscriptionStatus?: 'active' | 'canceled';
+      /** An unpaid invoice's status; `open` when unset. */
+      unpaidStatus?: 'open' | 'void' | 'uncollectible' | 'draft';
     }
   | undefined;
+/** Customers another Tau environment (or none) created, keyed by id: only their metadata is read. */
+const foreignCustomers = new Map<string, Record<string, string>>();
+/** Subscriptions with no paid-invoice fixture, keyed by id. */
+const remoteSubscriptions = new Map<string, Record<string, unknown>>();
+/** Objects Stripe no longer has, as after a test clock is deleted: every read of them answers 404. */
+const missingObjects = new Set<string>();
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   requests.push(`${request.method ?? ''} ${url.pathname}`);
@@ -138,6 +150,38 @@ const server = createServer((request, response) => {
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify(body));
   };
+  const objectId = url.pathname.split('/')[3] ?? '';
+  if (request.method === 'GET' && missingObjects.has(objectId)) {
+    response.writeHead(404, { 'content-type': 'application/json' });
+    response.end(
+      JSON.stringify({
+        error: {
+          type: 'invalid_request_error',
+          code: 'resource_missing',
+          param: 'id',
+          message: `No such object: '${objectId}'`,
+        },
+      }),
+    );
+    return;
+  }
+  if (request.method === 'GET' && url.pathname === `/v1/customers/${objectId}` && foreignCustomers.has(objectId)) {
+    sessionReply({
+      id: objectId,
+      object: 'customer',
+      livemode: false,
+      metadata: foreignCustomers.get(objectId),
+    });
+    return;
+  }
+  if (
+    request.method === 'GET' &&
+    url.pathname === `/v1/subscriptions/${objectId}` &&
+    remoteSubscriptions.has(objectId)
+  ) {
+    sessionReply(remoteSubscriptions.get(objectId));
+    return;
+  }
   if (request.method === 'POST' && url.pathname === '/v1/checkout/sessions' && checkoutCreateFails) {
     request.resume();
     response.writeHead(500, { 'content-type': 'application/json' });
@@ -169,6 +213,7 @@ const server = createServer((request, response) => {
     request.on('data', (chunk: string) => chunks.push(chunk));
     request.on('end', () => {
       const form = new URLSearchParams(chunks.join(''));
+      latestCheckoutCreate = form;
       const id = `cs_foundation_${randomUUID().replaceAll('-', '')}`;
       const session = {
         id,
@@ -254,6 +299,7 @@ const server = createServer((request, response) => {
       latestCustomerMetadata = {
         tau_account_id: form.get('metadata[tau_account_id]') ?? '',
         tau_customer_binding_id: form.get('metadata[tau_customer_binding_id]') ?? '',
+        tau_environment: form.get('metadata[tau_environment]') ?? '',
       };
       latestCustomerContact = { email: form.get('email') ?? undefined, name: form.get('name') ?? undefined };
       const customer = JSON.stringify({
@@ -430,13 +476,16 @@ const server = createServer((request, response) => {
           amount_due: 2000,
           amount_paid: invoice.paid ? 2000 : 0,
           amount_remaining: invoice.paid ? 0 : 2000,
+          attempt_count: invoice.paid ? 1 : 9,
+          // Cancelling a subscription stops collection of its open invoices.
+          auto_advance: invoice.paid || invoice.unpaidStatus === undefined,
           billing_reason: 'subscription_cycle',
           currency: 'usd',
           customer: invoice.customerId,
           customer_address: latestCustomerAddress,
           livemode: false,
           parent: { type: 'subscription_details', subscription_details: { subscription: invoice.subscriptionId } },
-          status: invoice.paid ? 'paid' : 'open',
+          status: invoice.paid ? 'paid' : (invoice.unpaidStatus ?? 'open'),
           subtotal: 2000,
           total: 2000,
           automatic_tax: { status: 'complete' },
@@ -2020,6 +2069,441 @@ describe('billing payments PostgreSQL foundation', () => {
     expect(afterCurrent?.graceEndsAt).toEqual(new Date('2026-12-08T00:00:00.000Z'));
   });
 
+  describe('Stripe source outcomes', () => {
+    afterEach(() => {
+      invoiceFixture = undefined;
+      foreignCustomers.clear();
+      remoteSubscriptions.clear();
+      missingObjects.clear();
+    });
+
+    /** Due before anything another test left queued, so a one-source pass claims this source alone. */
+    const firstDue = new Date('1970-01-01T00:00:00.000Z');
+
+    /** Delivers one signed event the way Stripe's endpoint does, then puts its source first in the queue. */
+    const deliver = async (type: string, object: { readonly id: string; readonly object: string }) => {
+      const body = JSON.stringify({
+        id: `evt_${randomUUID().replaceAll('-', '')}`,
+        object: 'event',
+        api_version: stripeApiVersion,
+        type,
+        created: Math.floor(Date.now() / 1000),
+        livemode: false,
+        data: { object },
+      });
+      await payments.receiveWebhook(
+        new TextEncoder().encode(body),
+        fixtureStripe.webhooks.generateTestHeaderString({ payload: body, secret: 'whsec_fixture_1234567890' }),
+      );
+      await database
+        .update(billingStripeSource)
+        .set({ nextAttemptAt: firstDue })
+        .where(and(eq(billingStripeSource.sourceType, object.object), eq(billingStripeSource.sourceId, object.id)));
+    };
+
+    /** Queues one event Stripe delivered at `receivedAt`, as the inbox stored it then. */
+    const enqueue = async (input: {
+      readonly sourceType: string;
+      readonly sourceId: string;
+      readonly eventType: string;
+      readonly receivedAt: Date;
+    }) => {
+      const inboxId = randomUUID();
+      await database
+        .insert(billingStripeSource)
+        .values({
+          id: randomUUID(),
+          environment: 'development',
+          stripeAccountId,
+          livemode: false,
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
+          nextAttemptAt: firstDue,
+        })
+        .onConflictDoNothing();
+      await database.insert(stripeEventInbox).values({
+        id: inboxId,
+        eventId: `evt_${inboxId}`,
+        environment: 'development',
+        stripeAccountId,
+        livemode: false,
+        apiVersion: stripeApiVersion,
+        eventType: input.eventType,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        eventCreatedAt: input.receivedAt,
+        receivedAt: input.receivedAt,
+        payloadDigest: randomUUID().replaceAll('-', '').repeat(2),
+        evidence: {},
+      });
+    };
+
+    const sourceRow = async (sourceType: string, sourceId: string) => {
+      const [row] = await database
+        .select()
+        .from(billingStripeSource)
+        .where(and(eq(billingStripeSource.sourceType, sourceType), eq(billingStripeSource.sourceId, sourceId)));
+      if (row === undefined) {
+        throw new Error(`No ${sourceType} source ${sourceId}`);
+      }
+      return row;
+    };
+
+    const inboxStates = async (sourceId: string) => {
+      const events = await database
+        .select({ state: stripeEventInbox.state })
+        .from(stripeEventInbox)
+        .where(eq(stripeEventInbox.sourceId, sourceId));
+      return events.map(({ state }) => state);
+    };
+
+    const pass = async () => payments.recoverPayments({ environment: 'development', limit: 1 });
+
+    /** A Pro subscription this environment owns, with its binding and the offer it renews at. */
+    const ownedSubscription = async (input: {
+      readonly slotState: 'current' | 'ended';
+      readonly status: 'active' | 'canceled';
+      readonly principalMinor?: string;
+      readonly dunningInvoiceId?: string;
+      readonly paidThrough?: Date;
+    }) => {
+      const userId = randomUUID();
+      await database
+        .insert(user)
+        .values({ id: userId, name: 'Source Outcome', email: `${userId}@test.invalid`, emailVerified: true });
+      const accountId = await ledger.ensureAccountBinding({ environment: 'development', authUserId: userId });
+      const bindingId = randomUUID();
+      const subscriptionId = randomUUID();
+      const remoteSubscriptionId = `sub_${randomUUID().replaceAll('-', '')}`;
+      const remoteCustomerId = `cus_${randomUUID().replaceAll('-', '')}`;
+      const principalMinor = input.principalMinor ?? '2000';
+      const offer: PaymentOfferSnapshot = {
+        version: 'payment-offer-v1',
+        policyId: 'policy-source-outcome',
+        offerId: 'pro-monthly',
+        environment: 'development',
+        accountId,
+        stripeAccountId,
+        livemode: false,
+        currency: 'usd',
+        principalMinor,
+        taxMinor: '0',
+        grossMinor: principalMinor,
+        maximumGrossMinor: principalMinor,
+        creditAtoms: '20000000',
+        ceilingCreditAtoms: '40000000',
+        stripePriceId: 'price_monthly',
+        stripeProductId: null,
+        quantity: 1,
+        term: 'month',
+        taxBasis: 'synthetic_local_zero_tax',
+        paymentMethod: null,
+      };
+      await database.insert(billingStripeCustomer).values({
+        id: bindingId,
+        accountId,
+        environment: 'development',
+        stripeAccountId,
+        livemode: false,
+        stripeCustomerId: remoteCustomerId,
+      });
+      const dunningStartedAt = new Date('2026-11-10T00:00:00.000Z');
+      await database.insert(subscription).values({
+        id: subscriptionId,
+        plan: 'pro',
+        stripeSubscriptionId: remoteSubscriptionId,
+        accountId,
+        environment: 'development',
+        customerBindingId: bindingId,
+        requestId: randomUUID(),
+        requestHash: 'f'.repeat(64),
+        offerSnapshot: offer,
+        slotState: input.slotState,
+        status: input.status,
+        paidThrough: input.paidThrough ?? null,
+        ...(input.dunningInvoiceId === undefined
+          ? {}
+          : {
+              failedRenewalInvoiceId: input.dunningInvoiceId,
+              dunningStartedAt,
+              graceEndsAt: new Date(dunningStartedAt.getTime() + 7 * 24 * 60 * 60 * 1000),
+            }),
+      });
+      return { accountId, subscriptionId, remoteSubscriptionId, remoteCustomerId };
+    };
+
+    const renewalNotices = async (invoiceId: string) =>
+      database.select().from(schema.billingRecoveryNotice).where(eq(schema.billingRecoveryNotice.invoiceId, invoiceId));
+
+    it('should finish an unpaid renewal on an ended subscription as idle, then settle it when it is paid', async () => {
+      const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+      const owned = await ownedSubscription({ slotState: 'ended', status: 'canceled', dunningInvoiceId: invoiceId });
+      invoiceFixture = {
+        invoiceId,
+        subscriptionId: owned.remoteSubscriptionId,
+        customerId: owned.remoteCustomerId,
+        paid: false,
+        periodStart: 1_796_860_800,
+        periodEnd: 1_799_539_200,
+        subscriptionStatus: 'canceled',
+        unpaidStatus: 'open',
+      };
+      await deliver('invoice.payment_failed', { id: invoiceId, object: 'invoice' });
+      const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      const idle = await sourceRow('invoice', invoiceId);
+      expect(idle).toMatchObject({
+        state: 'done',
+        outcome: 'idle',
+        stripeStatus: 'open',
+        errorCode: null,
+        outcomeEvidence: {
+          reason: 'no_action_for_status',
+          autoAdvance: false,
+          attemptCount: 9,
+          billingReason: 'subscription_cycle',
+        },
+      });
+      expect(await inboxStates(invoiceId)).toEqual(['done']);
+      // Dunning was already recorded and the slot has ended, so finishing writes no second notice.
+      expect(await renewalNotices(invoiceId)).toEqual([]);
+
+      // The customer later pays the stale invoice: its event revives the source and the paid path settles it.
+      invoiceFixture = { ...invoiceFixture, paid: true };
+      await deliver('invoice.paid', { id: invoiceId, object: 'invoice' });
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({
+        state: 'done',
+        outcome: 'settled',
+        stripeStatus: 'paid',
+      });
+      expect(await database.select().from(billingPeriod).where(eq(billingPeriod.invoiceId, invoiceId))).toHaveLength(1);
+    });
+
+    it.each(['void', 'uncollectible'] as const)(
+      'should finish a %s renewal invoice as idle with Stripe status recorded verbatim',
+      async (unpaidStatus) => {
+        const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+        const owned = await ownedSubscription({ slotState: 'ended', status: 'canceled', dunningInvoiceId: invoiceId });
+        invoiceFixture = {
+          invoiceId,
+          subscriptionId: owned.remoteSubscriptionId,
+          customerId: owned.remoteCustomerId,
+          paid: false,
+          periodStart: 1_796_860_800,
+          periodEnd: 1_799_539_200,
+          subscriptionStatus: 'canceled',
+          unpaidStatus,
+        };
+        await deliver(unpaidStatus === 'void' ? 'invoice.voided' : 'invoice.marked_uncollectible', {
+          id: invoiceId,
+          object: 'invoice',
+        });
+        const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+        expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+        expect(await sourceRow('invoice', invoiceId)).toMatchObject({
+          state: 'done',
+          outcome: 'idle',
+          stripeStatus: unpaidStatus,
+          outcomeEvidence: { reason: 'no_action_for_status' },
+        });
+      },
+    );
+
+    it('should record live dunning once and finish the failed renewal instead of polling it', async () => {
+      const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+      const boundary = new Date('2026-12-01T00:00:00.000Z');
+      const owned = await ownedSubscription({
+        slotState: 'current',
+        status: 'active',
+        paidThrough: new Date('2026-11-01T00:00:00.000Z'),
+      });
+      invoiceFixture = {
+        invoiceId,
+        subscriptionId: owned.remoteSubscriptionId,
+        customerId: owned.remoteCustomerId,
+        paid: false,
+        periodStart: Math.floor(boundary.getTime() / 1000),
+        periodEnd: Math.floor(new Date('2027-01-01T00:00:00.000Z').getTime() / 1000),
+      };
+      await deliver('invoice.payment_failed', { id: invoiceId, object: 'invoice' });
+      const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({ state: 'done', outcome: 'idle' });
+      const [dunning] = await database.select().from(subscription).where(eq(subscription.id, owned.subscriptionId));
+      expect(dunning).toMatchObject({ dunningStartedAt: boundary, failedRenewalInvoiceId: invoiceId });
+
+      // Stripe's next retry fails too: its event revives the source, which writes nothing new.
+      await deliver('invoice.payment_failed', { id: invoiceId, object: 'invoice' });
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      const [after] = await database.select().from(subscription).where(eq(subscription.id, owned.subscriptionId));
+      expect(after).toMatchObject({
+        dunningStartedAt: dunning?.dunningStartedAt,
+        graceEndsAt: dunning?.graceEndsAt,
+      });
+      expect(await renewalNotices(invoiceId)).toHaveLength(1);
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({ state: 'done', outcome: 'idle' });
+      // This suite has no notice transport; parking its notice keeps the shared development outbox's due batch for
+      // the suites that deliver it.
+      await database
+        .update(schema.billingRecoveryNotice)
+        .set({ nextAttemptAt: new Date('9999-12-31T00:00:00Z') })
+        .where(eq(schema.billingRecoveryNotice.invoiceId, invoiceId));
+    });
+
+    /** A Stripe subscription with no local row, whose Customer carries `stamp` (or none). */
+    const unownedSubscription = (stamp: string | undefined) => {
+      const remoteSubscriptionId = `sub_${randomUUID().replaceAll('-', '')}`;
+      const customerId = `cus_${randomUUID().replaceAll('-', '')}`;
+      foreignCustomers.set(customerId, stamp === undefined ? {} : { tau_environment: stamp });
+      remoteSubscriptions.set(remoteSubscriptionId, {
+        id: remoteSubscriptionId,
+        object: 'subscription',
+        customer: customerId,
+        livemode: false,
+        status: 'active',
+        cancel_at_period_end: false,
+        canceled_at: null,
+        ended_at: null,
+      });
+      return { remoteSubscriptionId, customerId };
+    };
+
+    it("should finish another environment's subscription as foreign with the Customer's stamp as evidence", async () => {
+      const { remoteSubscriptionId, customerId } = unownedSubscription('staging');
+      await deliver('customer.subscription.updated', { id: remoteSubscriptionId, object: 'subscription' });
+      const { id: sourceId } = await sourceRow('subscription', remoteSubscriptionId);
+
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      expect(await sourceRow('subscription', remoteSubscriptionId)).toMatchObject({
+        state: 'done',
+        outcome: 'foreign',
+        stripeStatus: 'active',
+        errorCode: null,
+        outcomeEvidence: {
+          reason: 'customer_stamped_for_another_environment',
+          customerId,
+          stamp: 'staging',
+          ownerLookup: { stripeSubscriptionId: remoteSubscriptionId },
+        },
+      });
+    });
+
+    it('should keep an own-stamped unbound subscription waiting, then park it in attention once 72 h old', async () => {
+      const { remoteSubscriptionId, customerId } = unownedSubscription('development');
+      // Delivered just under 72 h ago, so the bound passes while this test runs.
+      await enqueue({
+        sourceType: 'subscription',
+        sourceId: remoteSubscriptionId,
+        eventType: 'customer.subscription.updated',
+        receivedAt: new Date(Date.now() - 72 * 60 * 60 * 1000 + 1500),
+      });
+      const { id: sourceId } = await sourceRow('subscription', remoteSubscriptionId);
+
+      expect(await pass()).toEqual({ processed: [], pending: [sourceId], failed: [] });
+      const waiting = await sourceRow('subscription', remoteSubscriptionId);
+      expect(waiting).toMatchObject({
+        state: 'pending',
+        outcome: 'waiting',
+        errorCode: 'source_pending',
+        outcomeEvidence: { reason: 'owner_not_bound', customerId, stamp: 'development' },
+      });
+      expect(waiting.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+
+      await wait(2000);
+      await database
+        .update(billingStripeSource)
+        .set({ nextAttemptAt: firstDue })
+        .where(eq(billingStripeSource.id, sourceId));
+      expect(await pass()).toEqual({ processed: [], pending: [sourceId], failed: [] });
+      expect(await sourceRow('subscription', remoteSubscriptionId)).toMatchObject({
+        state: 'attention',
+        outcome: 'waiting',
+        outcomeEvidence: { reason: 'owner_not_bound' },
+      });
+      expect(await inboxStates(remoteSubscriptionId)).toEqual(['pending']);
+    });
+
+    it('should park a source waiting since 72 h ago in attention, never claim it again and count it', async () => {
+      const { remoteSubscriptionId } = unownedSubscription(undefined);
+      await enqueue({
+        sourceType: 'subscription',
+        sourceId: remoteSubscriptionId,
+        eventType: 'customer.subscription.updated',
+        receivedAt: new Date(Date.now() - 73 * 60 * 60 * 1000),
+      });
+      const { id: sourceId } = await sourceRow('subscription', remoteSubscriptionId);
+
+      expect(await pass()).toEqual({ processed: [], pending: [sourceId], failed: [] });
+      expect(await sourceRow('subscription', remoteSubscriptionId)).toMatchObject({
+        state: 'attention',
+        outcome: 'waiting',
+        outcomeEvidence: { reason: 'owner_not_bound', stamp: null },
+      });
+
+      // Parked sources are not claimable, so no pass reads the object from Stripe again.
+      await database
+        .update(billingStripeSource)
+        .set({ nextAttemptAt: firstDue })
+        .where(eq(billingStripeSource.id, sourceId));
+      const before = requests.length;
+      const later = await pass();
+      expect([...later.processed, ...later.pending, ...later.failed]).not.toContain(sourceId);
+      expect(requests.slice(before).filter((request) => request.includes(remoteSubscriptionId))).toEqual([]);
+
+      const gauge = await createOperationsGaugeSource(client, 'development').stripeSourceAttention();
+      const row = gauge.find((entry) => entry.sourceType === 'subscription' && entry.outcome === 'waiting');
+      expect(row?.sources).toBeGreaterThanOrEqual(1);
+      expect(row?.oldestAgeSeconds).toBeGreaterThanOrEqual(73 * 60 * 60);
+    });
+
+    it('should surface a paid invoice that does not match its offer in attention at once', async () => {
+      const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+      const owned = await ownedSubscription({ slotState: 'current', status: 'active', principalMinor: '2500' });
+      invoiceFixture = {
+        invoiceId,
+        subscriptionId: owned.remoteSubscriptionId,
+        customerId: owned.remoteCustomerId,
+        paid: true,
+        periodStart: 1_796_860_800,
+        periodEnd: 1_799_539_200,
+      };
+      await deliver('invoice.paid', { id: invoiceId, object: 'invoice' });
+      const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+      expect(await pass()).toEqual({ processed: [], pending: [sourceId], failed: [] });
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({
+        state: 'attention',
+        outcome: 'attention',
+        stripeStatus: 'paid',
+        outcomeEvidence: { reason: 'invoice_owner_or_total_mismatch' },
+      });
+      expect(await database.select().from(billingPeriod).where(eq(billingPeriod.invoiceId, invoiceId))).toEqual([]);
+    });
+
+    it('should finish a source whose Stripe object was deleted as gone', async () => {
+      const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+      missingObjects.add(invoiceId);
+      await deliver('invoice.updated', { id: invoiceId, object: 'invoice' });
+      const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+      expect(await pass()).toEqual({ processed: [sourceId], pending: [], failed: [] });
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({
+        state: 'done',
+        outcome: 'gone',
+        stripeStatus: 'deleted',
+        errorCode: null,
+        outcomeEvidence: {
+          reason: 'stripe_object_missing',
+          stripeErrorCode: 'resource_missing',
+        },
+      });
+    });
+  });
+
   describe('hosted Checkout without its webhook', () => {
     afterEach(() => {
       paymentIntentFixtureId = 'pi_foundation_paid';
@@ -2715,6 +3199,115 @@ describe('billing payments PostgreSQL foundation', () => {
       await expect(payments.getAction(userId, actionId)).resolves.toMatchObject({
         state: 'redirect_required',
         redirectUrl: expect.stringContaining('/checkout/cs_foundation_') as unknown,
+      });
+    });
+
+    it('should finish an earlier PaymentIntent of a fulfilled hosted top-up as a superseded attempt', async () => {
+      const topup = await openHostedTopup('Hosted Superseded Attempt');
+      payHostedTopup(topup);
+      const paidIntentId = paymentIntentFixtureId;
+      await onlyDue(topup.leg.id);
+      await deliverLater('payment_intent.succeeded', { id: paidIntentId, object: 'payment_intent' });
+      await deliverLater('checkout.session.completed', {
+        id: topup.leg.providerObjectId ?? '',
+        object: 'checkout.session',
+      });
+      await payments.recoverPayments({ environment: 'development', limit: 4 });
+      await expect(payments.getAction(topup.userId, topup.actionId)).resolves.toMatchObject({ state: 'fulfilled' });
+
+      // A PaymentIntent the same leg left behind is cancelled later; the purchase was paid by the other one.
+      const abandonedIntentId = `pi_hosted_abandoned_${randomUUID().replaceAll('-', '')}`;
+      paymentIntentFixtureId = abandonedIntentId;
+      paymentStatus = 'canceled';
+      await onlyDue(topup.leg.id);
+      await database
+        .update(billingProviderLeg)
+        .set({ nextAttemptAt: new Date('9999-12-31T00:00:00Z') })
+        .where(eq(billingProviderLeg.id, topup.leg.id));
+      await deliverLater('payment_intent.canceled', { id: abandonedIntentId, object: 'payment_intent' });
+      const settled = await payments.recoverPayments({ environment: 'development', limit: 1 });
+      expect(settled, JSON.stringify(requests.slice(-10))).toEqual({
+        processed: [expect.any(String)],
+        pending: [],
+        failed: [],
+      });
+      await expect(paymentIntentSource(abandonedIntentId)).resolves.toMatchObject({
+        state: 'done',
+        outcome: 'idle',
+        stripeStatus: 'canceled',
+        outcomeEvidence: { reason: 'superseded_attempt' },
+      });
+    });
+
+    it('should stamp this environment on the subscription a Pro Checkout creates', async () => {
+      const pro = await openHostedPro('Hosted Pro Stamped');
+
+      expect({
+        subscription: latestCheckoutCreate?.get('subscription_data[metadata][tau_subscription_id]'),
+        environment: latestCheckoutCreate?.get('subscription_data[metadata][tau_environment]'),
+        session: latestCheckoutCreate?.get('metadata[tau_subscription_id]'),
+        sessionEnvironment: latestCheckoutCreate?.get('metadata[tau_environment]'),
+      }).toEqual({
+        subscription: pro.action.actionId,
+        environment: 'development',
+        session: pro.action.actionId,
+        sessionEnvironment: null,
+      });
+    });
+
+    it('should make a waiting subscription source due as soon as its Checkout binds the subscription', async () => {
+      const pro = await openHostedPro('Hosted Pro Bound Late');
+      const { remoteSubscriptionId } = payHostedPro(pro);
+      await onlyDue(pro.leg.id);
+      await database
+        .update(billingProviderLeg)
+        .set({ nextAttemptAt: new Date('9999-12-31T00:00:00Z') })
+        .where(eq(billingProviderLeg.id, pro.leg.id));
+      const subscriptionSource = async () => {
+        const [row] = await database
+          .select()
+          .from(billingStripeSource)
+          .where(
+            and(
+              eq(billingStripeSource.sourceType, 'subscription'),
+              eq(billingStripeSource.sourceId, remoteSubscriptionId),
+            ),
+          );
+        return row;
+      };
+      // The subscription's own event is reconciled first, before the Checkout has bound it to its local row.
+      await deliverLater('customer.subscription.created', { id: remoteSubscriptionId, object: 'subscription' });
+      const early = await payments.recoverPayments({ environment: 'development', limit: 1 });
+      expect(early, JSON.stringify(requests.slice(-10))).toMatchObject({ processed: [], failed: [] });
+      const waiting = await subscriptionSource();
+      expect(waiting).toMatchObject({
+        state: 'pending',
+        outcome: 'waiting',
+        outcomeEvidence: { reason: 'owner_not_bound', stamp: 'development' },
+      });
+      expect(waiting?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+
+      await deliverLater('checkout.session.completed', {
+        id: pro.leg.providerObjectId ?? '',
+        object: 'checkout.session',
+      });
+      const bound = await payments.recoverPayments({ environment: 'development', limit: 1 });
+      expect(bound, JSON.stringify(requests.slice(-10))).toMatchObject({ processed: [expect.any(String)], failed: [] });
+      const [linked] = await database.select().from(subscription).where(eq(subscription.id, pro.action.actionId));
+      expect(linked?.stripeSubscriptionId).toBe(remoteSubscriptionId);
+      const due = await subscriptionSource();
+      expect(due?.state).toBe('pending');
+      expect(due?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now());
+
+      await expect(payments.recoverPayments({ environment: 'development', limit: 1 })).resolves.toEqual({
+        processed: [waiting?.id],
+        pending: [],
+        failed: [],
+      });
+      await expect(subscriptionSource()).resolves.toMatchObject({
+        state: 'done',
+        outcome: 'settled',
+        stripeStatus: 'active',
       });
     });
 

@@ -28,6 +28,7 @@ export default defineConfig({
     ],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       screenshotDirectory: fileURLToPath(
         new URL('../../../../../out/research/global-machines/implementation/browser/failures', import.meta.url),

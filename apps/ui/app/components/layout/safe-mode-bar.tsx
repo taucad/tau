@@ -4,6 +4,7 @@
  * next normal start drops the bar.
  */
 import { ShieldAlert } from 'lucide-react';
+import { Button } from '@taucad/ui/components/button';
 import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { desktopSafeMode, desktopTroubleshooting } from '#lib/desktop-safe-mode.js';
@@ -62,26 +63,26 @@ export function DesktopSafeModeActions(): React.JSX.Element {
   return (
     <>
       {open === undefined ? undefined : (
-        <button
-          type='button'
-          className='underline underline-offset-2'
+        <Button
+          variant='link'
+          size='inline'
           onClick={() => {
             void open();
           }}
         >
           Open Recovery…
-        </button>
+        </Button>
       )}
       {restartNormally === undefined ? undefined : (
-        <button
-          type='button'
-          className='underline underline-offset-2'
+        <Button
+          variant='link'
+          size='inline'
           onClick={() => {
             void restartNormally();
           }}
         >
           Restart normally
-        </button>
+        </Button>
       )}
     </>
   );

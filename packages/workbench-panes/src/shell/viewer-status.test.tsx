@@ -12,7 +12,7 @@ describe('ViewerStatusPill', () => {
   it('should leave out the percentage while progress is unknown', () => {
     render(<ViewerStatusPill label='evaluating' />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(/^evaluating…$/u);
+    expect(screen.getByRole('status')).toMatchTextContent(/^evaluating…$/u);
   });
 
   it('should keep the percentage between 0 and 100', () => {

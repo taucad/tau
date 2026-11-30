@@ -33,6 +33,11 @@ export type RenderIdentity = {
   dependencyHash: string;
   /** Exact create-input key for the reusable native handle/create-cache entry. */
   nativeHandleKey: string;
+  /**
+   * Content key of the edit this build belongs to: its inputs with lane, view options and format
+   * removed, so both lanes' builds and every mesh and export of one source share it (D9).
+   */
+  editKey?: string;
 };
 
 /**
@@ -108,6 +113,8 @@ export type EvaluationSlot = {
   pendingPublications?: number;
   /** What the kernel reported about the build it delivered into this slot, admitted. */
   kernelBuild?: KernelBuildReport;
+  /** The kernel's size for this build's handle snapshot, charged to its queued publication (D9). */
+  nativeHandleBytes?: number;
 };
 
 /**

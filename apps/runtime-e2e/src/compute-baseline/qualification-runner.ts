@@ -34,6 +34,10 @@ export type PicovoxelWork = {
   readonly reused: number;
   /** Builds a newer edit stopped; they report no counts. */
   readonly superseded: number;
+  /** Per delivered build the operation tier served: `lane:hits/misses/missesSeenBefore/opaque`. */
+  readonly tier: readonly string[];
+  /** Entries the step's builds evicted. */
+  readonly evictions: number;
 };
 
 export type QualifyStep = {
@@ -63,6 +67,8 @@ export type QualifyStep = {
   readonly counts: QualifyCounts;
   /** What the PicoVoxel kernel ran in the step, from its spans; PicoVoxel models only. */
   readonly work?: PicovoxelWork;
+  /** PicoVoxel: the largest resident byte estimate of the operation tier after a build of the step. */
+  readonly tierResident?: number;
   readonly output?: {
     readonly sha256?: string;
     readonly triangles?: number;

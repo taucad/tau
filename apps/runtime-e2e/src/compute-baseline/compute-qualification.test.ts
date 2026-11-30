@@ -18,7 +18,9 @@
  *   layered fixture, every step of the four edit scripts and of the matrix runs the pinned builds, facade calls by
  *   method (the recompute set) and meshed parts read from the kernel's `picovoxel.run-main` and
  *   `picovoxel.render-output` spans, on every arm and on both fast-lane artifacts, and renders the reuse-off bytes.
- *   The reuse arms are pinned at today's counts, so each later package turns a pin in its own change.
+ *   The reuse arms are pinned at today's counts, so each later package turns a pin in its own change. The operation
+ *   tier (BP-4) adds gates Q11 (a back-to-back scrub ends on the off bytes, with the tier's resident bytes under its
+ *   cap and no eviction) and Q12 (ten randomized cache histories per store render the off bytes per geometry).
  *
  * Timings are recorded by the full campaign (`pnpm nx compute-qualify runtime-e2e`) as data, never asserted
  * here. A change that moves a pinned hash or count fails this suite on purpose: it is updated only together
@@ -64,12 +66,22 @@ type ModelPins = {
 /** One step of a PicoVoxel scenario as pinned: its counts and what the kernel ran. */
 type PicovoxelStepPin = { readonly counts: QualifyCounts; readonly work: PicovoxelWork };
 
+/** The PicoVoxel scenarios pinned step by step; history runs are checked by their bytes alone. */
+type PicovoxelPinnedScenario = 'edits' | 'matrix' | 'scrub';
+
 type PicovoxelModelPins = {
   /** The serial reuse-off arm's bytes per step. */
   readonly off: Readonly<
-    Record<'edits' | 'matrix', ReadonlyArray<{ readonly token: string; readonly sha256: string }>>
+    Record<PicovoxelPinnedScenario, ReadonlyArray<{ readonly token: string; readonly sha256: string }>>
   >;
-  readonly counts: Readonly<Record<string, Readonly<Partial<Record<'edits' | 'matrix', readonly PicovoxelStepPin[]>>>>>;
+  readonly counts: Readonly<
+    Record<string, Readonly<Partial<Record<PicovoxelPinnedScenario, readonly PicovoxelStepPin[]>>>>
+  >;
+  /**
+   * The auto artifact's edit scripts per arm. On a multi host each exact build starts on a fresh serial runtime
+   * (D-RT-18), so with reuse on its operation tier misses what the serial artifact's resident exact session answers.
+   */
+  readonly autoCounts: Readonly<Record<string, { readonly edits: readonly PicovoxelStepPin[] }>>;
 };
 
 type Pins = {
@@ -343,6 +355,10 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
       ),
       { model, arm: 'off', scenario: 'matrix', wasm: 'serial' },
       { model, arm: 'memory', scenario: 'matrix', wasm: 'serial' },
+      { model, arm: 'off', scenario: 'scrub', wasm: 'serial' },
+      { model, arm: 'memory', scenario: 'scrub', wasm: 'serial' },
+      { model, arm: 'memory', scenario: 'history', wasm: 'serial', histories: historyCount, seed: 1 },
+      { model, arm: 'durable', scenario: 'history', wasm: 'serial', histories: historyCount, seed: 2 },
     ];
     const results = await runAll(options, workspace);
     reports = Object.fromEntries(
@@ -361,8 +377,8 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
     report.steps.map((step) => ({ counts: step.counts, work: step.work! }));
   const tokens = (report: QualifyReport): string[] => report.steps.map((step) => step.token);
 
-  it('should render the pinned reuse-off bytes on every step of the edit scripts and the matrix', () => {
-    for (const scenario of ['edits', 'matrix'] as const) {
+  it('should render the pinned reuse-off bytes on every step of the edit scripts, the matrix and the scrub', () => {
+    for (const scenario of ['edits', 'matrix', 'scrub'] as const) {
       const report = reports[`${scenario}.off.serial`]!;
       expect(tokens(report)).toEqual(modelPins.off[scenario].map((step) => step.token));
       if (onReferencePlatform) {
@@ -377,17 +393,25 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
       expect(work(reports[`edits.${arm}.serial`]!)).toEqual(modelPins.counts[arm]!.edits);
       if (arm !== 'durable') {
         expect(work(reports[`matrix.${arm}.serial`]!)).toEqual(modelPins.counts[arm]!.matrix);
+        expect(work(reports[`scrub.${arm}.serial`]!)).toEqual(modelPins.counts[arm]!.scrub);
       }
     },
   );
 
   it.each(picovoxelArms)(
-    'should run the same work and render the same bytes on the auto fast-lane artifact as on serial with reuse %s',
+    'should run the pinned work and render the same bytes on the auto fast-lane artifact as on serial with reuse %s',
     (arm) => {
       const serial = reports[`edits.${arm}.serial`]!;
       const auto = reports[`edits.${arm}.auto`]!;
-      expect(work(auto)).toEqual(work(serial));
+      expect(work(auto)).toEqual(modelPins.autoCounts[arm]!.edits);
       expect(hashes(auto)).toEqual(hashes(serial));
+      // Only the exact lane's tier differs: the fast lane keeps its resident session on either artifact.
+      const fastOnly = (report: QualifyReport): PicovoxelStepPin[] =>
+        work(report).filter((step) => step.work.builds.exact === 0);
+      expect(fastOnly(auto)).toEqual(fastOnly(serial));
+      if (arm === 'off') {
+        expect(work(auto)).toEqual(work(serial));
+      }
     },
   );
 
@@ -399,6 +423,33 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
       }
     }
     expect(hashes(reports['matrix.memory.serial']!)).toEqual(hashes(reports['matrix.off.serial']!));
+  });
+
+  it('should end a back-to-back scrub on the reuse-off bytes with the operation tier under its cap (gate Q11)', () => {
+    expect(hashes(reports['scrub.memory.serial']!)).toEqual(hashes(reports['scrub.off.serial']!));
+    const { steps } = reports['scrub.memory.serial']!;
+    // The kernel's default cap: half of the 1.5 GiB recycle threshold.
+    expect(Math.max(...steps.map((step) => step.tierResident ?? 0))).toBeLessThanOrEqual(0.75 * 2 ** 30);
+    expect(steps.map((step) => step.work!.evictions)).toEqual(steps.map(() => 0));
+    expect(reports['scrub.off.serial']!.steps.every((step) => step.tierResident === 0)).toBe(true);
+  });
+
+  it('should render the reuse-off bytes whatever the cache history, in memory and durable stores (gate Q12)', () => {
+    const reference = new Map<string, string>();
+    for (const step of reports['matrix.off.serial']!.steps) {
+      if (step.geometry && step.output?.sha256) {
+        reference.set(step.geometry, step.output.sha256);
+      }
+    }
+    for (const arm of ['memory', 'durable']) {
+      const report = reports[`history.${arm}.serial`]!;
+      const rendered = report.steps.filter((step) => step.output?.sha256);
+      expect(new Set(rendered.map((step) => step.history)).size).toBe(historyCount);
+      const mismatches = rendered
+        .filter((step) => step.output!.sha256 !== reference.get(step.geometry!))
+        .map((step) => `${arm} history ${step.history} ${step.phase} ${step.token}`);
+      expect(mismatches).toEqual([]);
+    }
   });
 
   it('should render a comment-only edit as the base bytes and a literal edit as different bytes', () => {
@@ -421,7 +472,7 @@ describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (m
   });
 
   it('should do no compute store work with reuse off', () => {
-    for (const key of ['edits.off.serial', 'edits.off.auto', 'matrix.off.serial']) {
+    for (const key of ['edits.off.serial', 'edits.off.auto', 'matrix.off.serial', 'scrub.off.serial']) {
       expect(reports[key]!.steps.every((step) => step.counts.storeWrites === 0)).toBe(true);
     }
   });

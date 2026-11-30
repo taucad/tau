@@ -11,8 +11,22 @@ const treeItem = (owner: Locator, path: string): Locator =>
 
 const filesPane = (): Locator => selectors.getByRole('region', { name: /^Files for /u }).first();
 
+/**
+ * The field's chrome at rest. A dialog or popover opens with a zoom (`zoom-in-95`), and a bounding box measured while
+ * that transform is still running reads the insets scaled: 3.99 for 4. So every finite animation on the field or an
+ * element holding it finishes before anything is measured.
+ */
 const readCommandInputVisualState = async (input: Locator) =>
-  target.evaluateLocator(input, (element) => {
+  target.evaluateLocator(input, async (element) => {
+    const opening = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.target?.contains(element) === true &&
+          animation.effect.getComputedTiming().iterations !== Infinity,
+      );
+    await Promise.all(opening.map(async (animation) => animation.finished.catch(() => undefined)));
     const wrapper = element.closest<HTMLElement>('[data-slot="command-input-wrapper"]');
     if (!wrapper) {
       throw new Error('Command input wrapper was missing.');

@@ -11,8 +11,6 @@
  *   AccessAnswered     the library answers the question the model answered, with the access it holds
  *   ModuleLoaded       `moduleLoaded`
  *   LeaveFlushSettled  the flush port answers the running leave flush; nothing for the model's `TLeft`
- *   ChatReady          the session reports both facts settled (`FactOrder = "together"`)
- *   OpenBoundPassed    the clock passes `openPatienceMilliseconds`
  *   Edit               nothing: unsaved work belongs to the session, not to focus
  *   AccessAsked, LeaveFlushStarted, OpenAsked, OpenJoined   nothing (below)
  *
@@ -32,7 +30,7 @@ import type { CoveringSuite, SpecView } from '@taucad/formal/graph';
 import { replaySuite } from '@taucad/formal/replay';
 import type { ConformanceAdapter } from '@taucad/formal/replay';
 import { flush } from '@taucad/xstate-testing/clock';
-import { createFocusMachine, openPatienceMilliseconds } from '#machines/focus.machine.js';
+import { createFocusMachine } from '#machines/focus.machine.js';
 import { createFocusHarness, projectFixture, slugsOf } from '#machines/focus.machine.test.fixture.js';
 import { selectProjectRouteState } from '#machines/focus.route-state.js';
 import type { FocusRegistryView } from '#machines/focus.route-state.js';
@@ -68,12 +66,10 @@ type SpecState = Readonly<{
   lib: Readonly<{ access: Readonly<Record<string, string>>; epoch: number }>;
   mod: string;
   sess: Readonly<Record<string, string>>;
-  fact: Readonly<Record<string, string>>;
   pendingOpen: Readonly<{ project: string; req: unknown }>;
 }>;
 
 const budget = 2;
-const facts = new Set(['settled', 'bound']);
 
 /* The model's focus steps that focus takes eagerly, applied until none is enabled. */
 const fresh = (s: SpecState): boolean => s.f.ans !== 'none' && s.f.ansEpoch === s.lib.epoch;
@@ -101,7 +97,6 @@ const eager = (s: SpecState): SpecState | undefined => {
         ...s,
         f: { ...f, opened: true, live: true },
         sess: { ...s.sess, [p]: 'live' },
-        fact: { ...s.fact, [p]: 'pending' },
         pendingOpen: { project: none, req: none },
       };
     }
@@ -109,7 +104,7 @@ const eager = (s: SpecState): SpecState | undefined => {
   }
   const settle = { st: 'focused', on: f.ansProj, from: none, lf: 'none', lfp: none };
   const opened = f.st === 'opening' && f.opened && f.ans === 'ready' && s.pendingOpen.project !== f.ansProj;
-  if (opened && fresh(s) && s.sess[f.ansProj] === 'live' && s.mod === 'loaded' && facts.has(s.fact[f.ansProj] ?? '')) {
+  if (opened && fresh(s) && s.sess[f.ansProj] === 'live' && s.mod === 'loaded') {
     return { ...s, f: { ...f, ...settle } };
   }
   if (opened && f.live && (s.sess[f.ansProj] === 'none' || s.sess[f.ansProj] === 'failed')) {
@@ -188,11 +183,11 @@ const answerOpens = (harness: Harness): void => {
     }
     // A spawn's facts may come before its answer too; the harness reports them again after it (the wiring contract).
     if (spawned && stub.factsFirst) {
-      focus.facts(open.projectId, 'live', { chatReady: false, availability: 'pending' });
+      focus.facts(open.projectId, 'live');
     }
     focus.settleOpen(stub.sess[open.projectId] === undefined ? 'waiting' : 'live', open.requestId);
     if (spawned && !stub.factsFirst) {
-      focus.facts(open.projectId, 'live', { chatReady: false, availability: 'pending' });
+      focus.facts(open.projectId, 'live');
     }
   }
 };
@@ -244,15 +239,6 @@ const apply = async (harness: Harness, previous: SpecState, state: SpecState): P
       }
       break;
     }
-    case 'ChatReady': {
-      const projectId = state.f.ansProj;
-      focus.facts(projectId, 'live', { chatReady: true, availability: 'settled' });
-      break;
-    }
-    case 'OpenBoundPassed': {
-      focus.clock.advance(openPatienceMilliseconds);
-      break;
-    }
     case 'Edit':
     case 'AccessAsked':
     case 'LeaveFlushStarted':
@@ -286,7 +272,7 @@ const view = (harness: Harness): SpecView => {
     status: Object.fromEntries(
       Object.keys(harness.stub.sess).map((projectId) => [
         projectId,
-        { state: 'live', runs: 0, dirty: false, pushed: true, pending: 0, chatReady: true, availability: 'settled' },
+        { state: 'live', runs: 0, dirty: false, pushed: true, pending: 0, availability: 'settled' },
       ]),
     ),
     closed: {},
@@ -367,7 +353,7 @@ describe('focus conforms to ProjectFocus.tla', () => {
       );
     }
 
-    expect(behaviours).toHaveLength(35);
+    expect(behaviours).toHaveLength(31);
     expect(divergences).toEqual([]);
   });
 
@@ -379,14 +365,12 @@ describe('focus conforms to ProjectFocus.tla', () => {
       'AccessAnswered',
       'AccessAsked',
       'ChatForwarded',
-      'ChatReady',
       'Edit',
       'Init',
       'LeaveFlushSettled',
       'LeaveFlushStarted',
       'ModuleLoaded',
       'OpenAsked',
-      'OpenBoundPassed',
       'OpenJoined',
       'RouteCommitted',
       'RouteHeard',
@@ -405,8 +389,6 @@ describe('focus conforms to ProjectFocus.tla', () => {
         'LeaveFlushSettled',
         'ModuleLoaded',
         'TOpenAsked',
-        'ChatReady',
-        'OpenBoundPassed',
         'PersonOpenAsked',
         'TRetry',
       ]),
@@ -432,9 +414,6 @@ describe('focus conforms to ProjectFocus.tla', () => {
             'TRetry',
             'TOpenLost',
             'TOpenOnFailed',
-            'ChatReady',
-            'FirstCheckSettled',
-            'OpenBoundPassed',
             'Edit',
             'PersonOpenAsked',
             'PersonClosed',
@@ -447,8 +426,7 @@ describe('focus conforms to ProjectFocus.tla', () => {
           ],
           /*
            * The router, the person's edits and closes, and the registry act outside focus; their effect on focus
-           * arrives as `routeRequested`, `sessionFacts` and `openSettled`. `FirstCheckSettled` arrives in the same
-           * `sessionFacts` as `ChatReady`. Focus takes `TAccessAsked`, `TLeaveFlushStarted`, `TLeft`, `TOpenJoined`,
+           * arrives as `routeRequested`, `sessionFacts` and `openSettled`. Focus takes `TAccessAsked`, `TLeaveFlushStarted`, `TLeft`, `TOpenJoined`,
            * `TOpenLost` and `TOpenOnFailed` in the macrostep of the event that enables them.
            */
           environment: [
@@ -461,7 +439,6 @@ describe('focus conforms to ProjectFocus.tla', () => {
             'SessionClosed',
             'CloseFlushFailed',
             'CloseFailed',
-            'FirstCheckSettled',
             'TAccessAsked',
             'TLeaveFlushStarted',
             'TLeft',

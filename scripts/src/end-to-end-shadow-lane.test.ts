@@ -163,8 +163,13 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
 
   it('should register every journey family and the service worker suite as shadow rows, none of them gating', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
-    // DC-27 adds the browser-host row after the families (pinned below).
-    expect(shadow).toEqual(['test:e2e:service-worker', ...families, 'test:e2e:browser-host-chat']);
+    // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace.
+    expect(shadow).toEqual([
+      'test:e2e:service-worker',
+      ...families,
+      'test:e2e:browser-host-chat',
+      'test:e2e:browser-host-isolated-workspace',
+    ]);
     // Ruling 7: one row each, never both lists.
     expect(shadow.filter((name) => queued.includes(name))).toEqual([]);
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
@@ -246,11 +251,35 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .filter((command) => /(?:^|\/)vitest run /u.test(command))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
   const families = ['test:e2e:onboarding', 'test:e2e:chat', 'test:e2e:project'];
+  /**
+   * The rows of two-client.spec.ts, split by its top-level describe blocks (re-admitted after #2285): each row's
+   * blocks, in file order.
+   */
+  const twoClientFile = 'src/two-client.spec.ts';
+  const twoClientRows: Record<string, readonly string[]> = {
+    'test:e2e:two-client-live': [
+      'one account, two clients',
+      'live and automatic',
+      'a git remote',
+      'backup by default and one library',
+    ],
+    'test:e2e:two-client-continue': [
+      'close and continue',
+      'chat attachments across two clients',
+      'a terminal as the third client',
+    ],
+  };
+  /** The two-client blocks red on e2e-nightly 46302771008, with their owner issues. */
+  const twoClientHeldOut: Record<string, string> = { 'a project on the browser client': '#3068, #3072' };
+  /** The `-t` pattern of a row's vitest command. */
+  const namePatternOf = (target: Target | undefined): string | undefined =>
+    (target?.options?.commands ?? [])
+      .map((command) => (typeof command === 'string' ? command : command.command))
+      .map((command) => / -t '([^']+)'$/u.exec(command)?.[1])
+      .find((pattern) => pattern !== undefined);
   /** The desktop-e2e test:e2e files red on an e2e-nightly from 11-22 to 11-25, with their owner issues. */
   const heldOut: Record<string, string> = {
     'src/desktop-adaptive-mode.spec.ts': '#2891',
-    'src/desktop-onboarding-offline.spec.ts': '#2285',
-    'src/two-client.spec.ts': '#2285',
     'src/sync-refusals.spec.ts': '#2754',
     'src/desktop-share-link-copy.spec.ts': '#2754',
     'src/desktop-print-dry-run.spec.ts': '#2754',
@@ -261,7 +290,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       | (Target & { readonly metadata?: { readonly lane?: string } })
       | undefined;
     expect(shadowRows?.executor).toBe('nx:noop');
-    expect(shadowRows?.dependsOn).toEqual(families);
+    expect(shadowRows?.dependsOn).toEqual([...families, ...Object.keys(twoClientRows)]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
     expect(desktop[queueTarget]).toBeUndefined();
     // The lane exists and selects the tag:ci:desktop projects.
@@ -270,7 +299,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     expect(selectors['desktop']).toEqual({ tags: ['ci:desktop'] });
   });
 
-  it('should split test:e2e into families and held-out files that together are every file it runs, once', () => {
+  it('should split test:e2e into families, the two-client rows and held-out files that together are every file it runs, once', () => {
     const whole = specsOf(desktop['test:e2e']);
     const split = [...families, 'test:e2e:print'].flatMap((family) => specsOf(desktop[family]));
     expect(split.length).toBe(new Set(split).size);
@@ -281,13 +310,33 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     expect(specsOf(desktop['test:e2e:two-client'])).toEqual(['src/two-client.spec.ts', 'src/sync-refusals.spec.ts']);
     expect(specsOf(desktop['test:e2e:print'])).toEqual(['src/desktop-print-dry-run.spec.ts']);
     const familyFiles = families.flatMap((family) => specsOf(desktop[family]));
-    expect(familyFiles.filter((spec) => spec in heldOut)).toEqual([]);
-    expect([...familyFiles, ...Object.keys(heldOut)].toSorted()).toEqual([...whole].toSorted());
+    expect(familyFiles.filter((spec) => spec in heldOut || spec === twoClientFile)).toEqual([]);
+    expect([...familyFiles, twoClientFile, ...Object.keys(heldOut)].toSorted()).toEqual([...whole].toSorted());
+  });
+
+  it('should split two-client into rows by its top-level describe blocks, each block in one row, and hold out only the red one', () => {
+    // About 7 min of passing specs in one file, over the 6.5-min row bound (e2e-nightly 46302771008).
+    const blocks = [...read(`apps/desktop-e2e/${twoClientFile}`).matchAll(/^describe\('([^']+)'/gmu)].map(
+      (match) => match[1] ?? '',
+    );
+    const rowBlocks = Object.values(twoClientRows).flat();
+    expect(rowBlocks.length).toBe(new Set(rowBlocks).size);
+    expect([...rowBlocks, ...Object.keys(twoClientHeldOut)].toSorted()).toEqual([...blocks].toSorted());
+    for (const [name, selected] of Object.entries(twoClientRows)) {
+      expect(specsOf(desktop[name]), name).toEqual([twoClientFile]);
+      const pattern = new RegExp(namePatternOf(desktop[name]) ?? '(?!)', 'u');
+      // Vitest matches -t against "<describe> > <test>", and runs no hook of a block it selects nothing from.
+      for (const block of blocks) {
+        expect(pattern.test(`${block} > should run`), `${name}: ${block}`).toBe(selected.includes(block));
+      }
+    }
+    // The shared desktop and browser clients are opened by the sign-in block; the blocks that use them share its row.
+    expect(twoClientRows['test:e2e:two-client-live']?.[0]).toBe('one account, two clients');
   });
 
   it('should run each desktop row as test:e2e runs its files', () => {
     const suite = desktop['test:e2e'];
-    for (const name of [...families, 'test:e2e:print']) {
+    for (const name of [...families, ...Object.keys(twoClientRows), 'test:e2e:print']) {
       const target = desktop[name];
       expect(target?.dependsOn, name).toEqual(suite?.dependsOn);
       expect(target?.options?.env, name).toEqual(suite?.options?.env);
@@ -305,11 +354,21 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const commandsOf = (target: Target | undefined): readonly string[] =>
     (target?.options?.commands ?? []).map((command) => (typeof command === 'string' ? command : command.command));
 
-  it('should run the passing browser-host files under the env and first command of test:e2e:browser-host', () => {
-    expect(browserHostRow?.options?.env).toEqual(browserHost?.options?.env);
-    expect(commandsOf(browserHostRow)[0]).toEqual(commandsOf(browserHost)[0]);
-    expect(browserHostRow?.metadata?.browsers).toEqual(['chromium']);
-    expect(browserHostRow?.metadata?.shards).toBeUndefined();
+  const isolatedWorkspaceRow = ui['test:e2e:browser-host-isolated-workspace'];
+  const browserHostRows = {
+    'test:e2e:browser-host-chat': browserHostRow,
+    'test:e2e:browser-host-isolated-workspace': isolatedWorkspaceRow,
+  };
+
+  it('should run each browser-host row under the env and first command of test:e2e:browser-host', () => {
+    for (const [name, row] of Object.entries(browserHostRows)) {
+      expect(row?.options?.env, name).toEqual(browserHost?.options?.env);
+      expect(commandsOf(row)[0], name).toEqual(commandsOf(browserHost)[0]);
+      expect(commandsOf(row), name).toHaveLength(2);
+      expect(commandsOf(row)[1], name).toContain('--project chromium');
+      expect(row?.metadata?.browsers, name).toEqual(['chromium']);
+      expect(row?.metadata?.shards, name).toBeUndefined();
+    }
   });
 
   it('should take only the files test:e2e:browser-host runs on Chromium alone, none of the red ones', () => {
@@ -320,6 +379,19 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     // Each is in the Chromium command and in neither the Firefox nor the WebKit one, so the row's one command is all.
     expect(files.filter((file) => !chromium.includes(file))).toEqual([]);
     expect(others.filter((command) => files.some((file) => command.includes(file)))).toEqual([]);
+  });
+
+  it('should run chat-isolated-workspace as its own row, alone, on the Chromium instance test:e2e:browser-host gives it', () => {
+    // 4–5 min of specs on Chromium (#2969): with browser-host-chat in one row it would be about 10 min, over the bound.
+    const [, chromium = ''] = commandsOf(browserHost);
+    expect(specsOf(isolatedWorkspaceRow)).toEqual(['src/chat-isolated-workspace.spec.ts']);
+    expect(chromium).toContain('src/chat-isolated-workspace.spec.ts');
+    // Each browser-host file has one row at most, and browser-agent-host (#2890, #2297) is still held out.
+    const rowFiles = Object.values(browserHostRows).flatMap((row) => specsOf(row));
+    expect(rowFiles.length).toBe(new Set(rowFiles).size);
+    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.includes(file))).toEqual([
+      'src/browser-agent-host.spec.ts',
+    ]);
   });
 
   it('should keep the desktop diagnostics of a shadow row, as the nightly does', () => {

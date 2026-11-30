@@ -208,6 +208,34 @@ const releaseProjectFile = async (path: string): Promise<void> =>
     await release(held);
   }, path);
 
+/**
+ * Release a held project file and press the project sheet's *Retry save* in the same page task.
+ *
+ * A refused settings write is not only retried by the button: the record store tries it again on its own clock
+ * (`retryDelay` in `record-sync.machine.ts`, 250 ms doubling to 8 s). Released first and tapped in a later command,
+ * the store's own retry can land the save in between and take the button away before the tap reaches it
+ * (taucad/tau#2967). Here the release resolves and the button is pressed before any timer can run, and the store's
+ * flush reaches its machine synchronously, so the save that recovers is the one the button started.
+ *
+ * @param path - The held project-relative path.
+ */
+const releaseProjectFileAndPressSaveInSheet = async (path: string): Promise<void> =>
+  target.evaluate(async (held) => {
+    const release = (globalThis as typeof globalThis & { __tauE2eReleaseProjectFile?: (path: string) => Promise<void> })
+      .__tauE2eReleaseProjectFile;
+    if (!release) {
+      throw new Error('The project-file-tree fixture did not install its release.');
+    }
+    await release(held);
+    const saveButton = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="project-sheet"] button')].find(
+      (button) => button.textContent.trim() === 'Retry save',
+    );
+    if (!saveButton) {
+      throw new Error('The project sheet offers no Retry save once the file is released.');
+    }
+    saveButton.click();
+  }, path);
+
 const openTouchPhone = async (viewport: { width: number; height: number }, route: string): Promise<void> => {
   await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
   await prepareComposerPage();
@@ -312,8 +340,7 @@ test.each([
     await target.expectVisible(retry, 30_000);
     await target.screenshot(undefined, `mobile-project-sheet-retry-save-${String(viewport.width)}.png`);
 
-    await releaseProjectFile(viewRecord);
-    await target.click(retry, { touch: true });
+    await releaseProjectFileAndPressSaveInSheet(viewRecord);
     await expectStatusWithout('Couldn’t confirm the save');
     await expectStatusWithout('issue');
     await target.expectCount(projectSheet().getByRole('button', { name: 'Retry save', exact: true }), 0);

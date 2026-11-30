@@ -1097,12 +1097,25 @@ export const ingestRun = (
 };
 
 /**
- * Whether a merge-queue lineage candidate is inherited: the group its failing run was built on failed the same test
- * (that group carries the failure, as in `ci-flake-ledger.ts` `pairFailures`).
+ * Whether a merge-queue lineage candidate is inherited: a group its failing run was built on failed the same test
+ * (that group carries the failure, as in `ci-flake-ledger.ts` `pairFailures`). Queue groups stack, so this is the
+ * group directly ahead or any group further ahead: `chain` holds the commits from the failing run's base back to
+ * `main` that are not on `main` (the queue entries ahead of it, landed or evicted), which the CLI reads from a compare.
+ * An entry ahead that broke the test fails it in its own run, and so does every group stacked on it; one of those
+ * runs being cancelled or not running the test leaves the direct base out of `failureShas` (taucad/tau#3083).
  */
-export const isInherited = (state: LedgerState, candidate: LineageCandidate): boolean =>
-  candidate.failure.base !== undefined &&
-  (state.identities[candidate.id]?.failureShas.includes(candidate.failure.base) ?? false);
+export const isInherited = (
+  state: LedgerState,
+  candidate: LineageCandidate,
+  chain: readonly string[] = [],
+): boolean => {
+  const failureShas = state.identities[candidate.id]?.failureShas;
+  const { base } = candidate.failure;
+  if (!failureShas || base === undefined) {
+    return false;
+  }
+  return [base, ...chain].some((commit) => failureShas.includes(commit));
+};
 
 const diffKey = (files: readonly ComparedFile[]): string =>
   files

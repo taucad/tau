@@ -62,9 +62,7 @@ export type SessionsProjectStatus = Readonly<{
   pushed: boolean;
   /** Refs this device has not had acknowledged — quit's `Backing up n`. */
   pending: number;
-  /** The session's chat session is ready (focus's `opening` join). `true` until A6d makes it real. */
-  chatReady: boolean;
-  /** The session's first file check (the same join). `settled` until A14 makes it real. */
+  /** The session's first file check (A14), which gives the viewer stage's wait the open's words. */
   availability: ProjectSessionAvailability;
 }>;
 
@@ -162,7 +160,6 @@ export type SessionsMachineEvent =
       readonly dirty: boolean;
       readonly pushed: boolean;
       readonly pending?: number;
-      readonly chatReady?: boolean;
       readonly availability?: ProjectSessionAvailability;
     }
   | { readonly type: 'sessionClosed'; readonly projectId: string; readonly reason: ProjectSessionCloseReason }
@@ -227,7 +224,6 @@ const projectStatusFields = {
   dirty: true,
   pushed: true,
   pending: true,
-  chatReady: true,
   availability: true,
 } as const satisfies Record<keyof SessionsProjectStatus, true>;
 const projectStatusKeys = Object.keys(projectStatusFields) as ReadonlyArray<keyof SessionsProjectStatus>;
@@ -413,7 +409,6 @@ export const sessionsMachine = setup({
         dirty: event.dirty,
         pushed: event.pushed,
         pending: event.pending ?? 0,
-        chatReady: event.chatReady ?? true,
         availability: event.availability ?? 'settled',
       };
       return {

@@ -129,17 +129,13 @@ const tell = (input: FocusPortInput, event: FocusEvent): void => {
   input.focus()?.send(event);
 };
 
-type Facts = Readonly<{ status: FocusSessionStatus; chatReady: boolean; availability: 'pending' | 'settled' }>;
+type Facts = Readonly<{ status: FocusSessionStatus }>;
 
 /** A project's session facts as the registry's snapshot shows them. */
 const factsOf = (context: SessionsMachineContext, projectId: string): Facts => {
   const status = context.status[projectId];
   if (status === undefined) {
-    return {
-      status: context.refs[projectId] === undefined ? 'absent' : 'starting',
-      chatReady: false,
-      availability: 'pending',
-    };
+    return { status: context.refs[projectId] === undefined ? 'absent' : 'starting' };
   }
   const byState: Record<typeof status.state, FocusSessionStatus> = {
     opening: 'starting',
@@ -148,15 +144,10 @@ const factsOf = (context: SessionsMachineContext, projectId: string): Facts => {
     closed: 'closing',
     failed: 'failed',
   };
-  return {
-    status: byState[status.state],
-    chatReady: status.chatReady,
-    availability: status.availability === 'settled' ? 'settled' : 'pending',
-  };
+  return { status: byState[status.state] };
 };
 
-const sameFacts = (left: Facts | undefined, right: Facts): boolean =>
-  left?.status === right.status && left.chatReady === right.chatReady && left.availability === right.availability;
+const sameFacts = (left: Facts | undefined, right: Facts): boolean => left?.status === right.status;
 
 /**
  * How the registry answered an open, read off its snapshot right after the send.

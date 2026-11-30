@@ -700,6 +700,8 @@ export const admit = (runs: readonly GateRun[], self: number, now: Date): GateDe
 /** The parts of `nx show project --json` this script reads. */
 export type ProjectTarget = {
   readonly executor?: string;
+  /** `browsers`: the Playwright browsers the target's Vitest instances launch, for a command that names none. */
+  readonly metadata?: { readonly browsers?: readonly string[] };
   readonly options?: {
     readonly cwd?: string;
     readonly command?: string;
@@ -855,9 +857,13 @@ export const dotenvFiles = (target: string): string[] => [
 
 const browsers = new Set(['chromium', 'firefox', 'webkit']);
 
-/** The Playwright browsers a launcher's `--project` flags select, which the run installs before its attempts. */
-export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
-  launcher.args.flatMap((token, index) => {
+/**
+ * The Playwright browsers the run installs before its attempts: those a launcher's `--project` flags select or, when
+ * its command selects none and so runs every browser instance of its config (the e2e journey rows), the browsers the
+ * target declares in `metadata.browsers`, which its CI row installs too.
+ */
+export const browsersFor = (launcher: Pick<Launcher, 'args'>, declared: readonly string[] = []): string[] => {
+  const selected = launcher.args.flatMap((token, index) => {
     const value = token.startsWith('--project=')
       ? token.slice('--project='.length)
       : token === '--project'
@@ -865,3 +871,5 @@ export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
         : undefined;
     return value !== undefined && browsers.has(value) ? [value] : [];
   });
+  return selected.length > 0 ? selected : declared.filter((name) => browsers.has(name));
+};

@@ -278,7 +278,6 @@ const liveProject = (projectId: string, status: Partial<SessionsProjectStatus> =
     dirty: false,
     pushed: true,
     pending: 0,
-    chatReady: true,
     availability: 'settled',
     ...status,
   };

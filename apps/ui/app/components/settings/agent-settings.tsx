@@ -36,16 +36,9 @@ function SwitchSetting({
   return (
     <SettingsRow
       settingId={settingId}
-      title={
-        <label htmlFor={id} className='cursor-action'>
-          {title}
-        </label>
-      }
-      description={
-        <label htmlFor={id} className='cursor-action'>
-          {description}
-        </label>
-      }
+      htmlFor={id}
+      title={title}
+      description={description}
       control={<Switch id={id} aria-label={title} checked={isChecked} onCheckedChange={onIsCheckedChange} />}
     />
   );

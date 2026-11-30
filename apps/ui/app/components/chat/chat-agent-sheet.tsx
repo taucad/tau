@@ -52,7 +52,8 @@ import {
   DrawerTrigger,
   useIsInsideDrawer,
 } from '@taucad/ui/components/drawer';
-import { menuItemVariants, menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
+import { menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { stepBackOnEmptySearch, ViewStackBack, viewStackEnterClass } from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { SwitchRow } from '@taucad/ui/components/switch';
@@ -651,9 +652,6 @@ function EffortList({
   );
 }
 
-/** The sheet's rows: the menu row's geometry, highlighted on hover as well as focus. */
-const sheetRowClass = cn(menuItemVariants({ highlight: 'focus' }), 'w-[calc(100%-0.5rem)] hover:bg-menu-highlight');
-
 /** One row under Settings — the name at the left, its control at the right, its note under the name. */
 function SettingRow({ setting }: { readonly setting: Setting }): React.JSX.Element {
   if (setting.kind === 'switch') {
@@ -1038,16 +1036,14 @@ function ModelList({
       </CommandList>
       {agent.kind === 'tau' && !isMore ? (
         <div className={menuViewFooterClass}>
-          <button
-            type='button'
-            className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}
+          <MenuItemButton
             onClick={() => {
               openSettings('models');
             }}
           >
             <Plus />
             Add models
-          </button>
+          </MenuItemButton>
         </div>
       ) : null}
     </Command>
@@ -1273,7 +1269,6 @@ function Sheet({
     go('settings');
   };
 
-  const rowClass = sheetRowClass;
   return (
     <div ref={surfaceRef} data-slot='agent-sheet' className='w-full overflow-hidden'>
       {view === 'settings' ? (
@@ -1285,12 +1280,12 @@ function Sheet({
           {/* The Agent and Model rows are as tall as a list row: label left, value right. */}
           <div className='flex flex-col gap-0.5 p-1'>
             {hasChoice ? (
-              <button
+              <MenuItemButton
                 ref={agentRowRef}
-                type='button'
                 data-slot='sheet-agent'
                 aria-label={`Agent: ${current.name}. Change`}
-                className={cn(rowClass, 'w-full gap-2')}
+                highlight='focus'
+                className='gap-2'
                 onClick={() => {
                   returnTo.current = 'agent';
                   go('agents');
@@ -1302,14 +1297,14 @@ function Sheet({
                   <span className='truncate'>{current.name}</span>
                 </span>
                 <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
-              </button>
+              </MenuItemButton>
             ) : null}
-            <button
+            <MenuItemButton
               ref={modelRowRef}
-              type='button'
               data-slot='sheet-model'
               aria-label={`Model: ${current.kind === 'acp' ? `${current.name}, ` : ''}${sheetModel.name}. Change`}
-              className={cn(rowClass, 'w-full gap-2')}
+              highlight='focus'
+              className='gap-2'
               onClick={() => {
                 returnTo.current = 'model';
                 setBrowseKey(current.key);
@@ -1323,15 +1318,15 @@ function Sheet({
                 <span className='truncate'>{sheetModel.name}</span>
               </span>
               <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
-            </button>
+            </MenuItemButton>
             {/* E1: Effort is a row like Model — label left, the level right — and drills into its page. */}
             {isEffortRowShown ? (
-              <button
+              <MenuItemButton
                 ref={effortRowRef}
-                type='button'
                 data-slot='sheet-effort'
                 aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}. Change`}
-                className={cn(rowClass, 'w-full gap-2')}
+                highlight='focus'
+                className='gap-2'
                 onClick={() => {
                   returnTo.current = 'effort';
                   go('effort');
@@ -1342,19 +1337,19 @@ function Sheet({
                   {sheetModel.level?.name}
                 </span>
                 <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
-              </button>
+              </MenuItemButton>
             ) : null}
           </div>
           {runsOn.notice ? <Notice text={runsOn.notice} /> : null}
           {/* E7: Settings is a row like the others, naming what is not at its default, and opens its page. */}
           {settings.length > 0 ? (
             <div className={cn('flex flex-col', menuViewFooterClass)}>
-              <button
+              <MenuItemButton
                 ref={optionsRowRef}
-                type='button'
                 data-slot='sheet-options'
                 aria-label={['Settings', changedSettings(settings)].filter(Boolean).join(': ') + '. Change'}
-                className={cn(rowClass, 'w-full gap-2')}
+                highlight='focus'
+                className='gap-2'
                 onClick={() => {
                   returnTo.current = 'options';
                   go('options');
@@ -1365,7 +1360,7 @@ function Sheet({
                   {changedSettings(settings)}
                 </span>
                 <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
-              </button>
+              </MenuItemButton>
             </div>
           ) : null}
         </div>

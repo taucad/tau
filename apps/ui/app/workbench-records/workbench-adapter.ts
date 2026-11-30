@@ -115,16 +115,10 @@ export type WorkbenchDockOperations = Readonly<{
       openFile: (path: string) => void;
     }>,
   ) => void;
-  /** The id of the open launcher, which a record never carries. */
-  launcherId: (api: DockviewApi) => string | undefined;
   /** What the Dockview shows, as a workbench node; throws while a drag holds an unsupported group. */
   shownNode: (api: DockviewApi) => WorkbenchLaneNode;
   /** Show a record's node, reusing the panels already open. */
-  showNode: (
-    api: DockviewApi,
-    node: WorkbenchLaneNode,
-    options: Readonly<{ files: RecordFiles; launcherId: string | undefined }>,
-  ) => void;
+  showNode: (api: DockviewApi, node: WorkbenchLaneNode, options: Readonly<{ files: RecordFiles }>) => void;
 }>;
 
 /** What a workbench adapter is given beside its `DockviewApi`. */
@@ -340,7 +334,7 @@ function runWorkbenchAdapter(
       // desktop Browser tab. That is intended, since Browser tabs are window-local.
       // The app's own arrangement: Dockview says nothing about the panels it lands (progressive-loading rule 22).
       changeQuietly(api, () => {
-        dock.showNode(api, node, { files, launcherId: dock.launcherId(api) });
+        dock.showNode(api, node, { files });
       });
       shown = dock.shownNode(api);
       adoptedProjection = JSON.stringify(shown);

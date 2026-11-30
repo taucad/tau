@@ -105,8 +105,11 @@ export type MeshPick = Readonly<{
   cap?: SectionCapPick;
 }>;
 
-/** The cut whose cap a pick landed on. */
-export type SectionCapPick = Readonly<{ cutId: string }>;
+/**
+ * The cut whose cap a pick landed on, and a triangle of the body the cap fills: where the ray leaves it, so a caller
+ * can name the body (a measure point's) without a face of its own.
+ */
+export type SectionCapPick = Readonly<{ cutId: string; bodyFaceIndex?: number }>;
 
 /**
  * Raycasts the surface meshes for the nearest visible hit that clipping keeps, through each geometry's tree; fat lines
@@ -213,7 +216,14 @@ export function raycastFirstVisibleMeshHit({
     hit: pending ? undefined : first,
     pending,
     whenReady: pending ? settleAll(waits) : undefined,
-    ...(capHit === undefined || pending ? {} : { cap: { cutId: capHit.cutId } }),
+    ...(capHit === undefined || pending
+      ? {}
+      : {
+          cap: {
+            cutId: capHit.cutId,
+            ...(capHit.bodyFace === undefined ? {} : { bodyFaceIndex: capHit.bodyFace }),
+          },
+        }),
   };
 }
 
@@ -229,31 +239,48 @@ const capBounds = new THREE.Box3();
 /**
  * What the ray meets of `mesh` past `distance`, in one pass over its tree: the winding number about the ray's point
  * there (how many more times the ray leaves the surface than it enters it, as the stencil counts it to draw a cap;
- * positive inside a closed, outward-facing solid), and the distance to the nearest surface past it.
+ * positive inside a closed, outward-facing solid), the distance to the nearest surface past it, and the triangle
+ * where the ray leaves the innermost body that holds the point: the first exit no entry past the point pairs with.
  */
-const surfacePast = (mesh: THREE.Mesh, ray: THREE.Ray, distance: number): { winding: number; exit: number } => {
+const surfacePast = (
+  mesh: THREE.Mesh,
+  ray: THREE.Ray,
+  distance: number,
+): { winding: number; exit: number; bodyFace: number | undefined } => {
   const bvh = getBvh(mesh.geometry);
   if (!bvh) {
-    return { winding: 0, exit: Number.POSITIVE_INFINITY };
+    return { winding: 0, exit: Number.POSITIVE_INFINITY, bodyFace: undefined };
   }
   capInverse.copy(mesh.matrixWorld).invert();
   capLocalRay.copy(ray).applyMatrix4(capInverse);
   /* A mirroring transform turns faces inside out; the count follows the world, not the local frame. */
   const handedness = mesh.matrixWorld.determinant() < 0 ? -1 : 1;
-  let winding = 0;
-  let exit = Number.POSITIVE_INFINITY;
+  const crossings: Array<{ at: number; sign: number; faceIndex: number | undefined }> = [];
   for (const hit of bvh.raycast(capLocalRay, THREE.DoubleSide, 0, Number.POSITIVE_INFINITY)) {
     if (!hit.face) {
       continue;
     }
-    const world = capLocalPoint.copy(hit.point).applyMatrix4(mesh.matrixWorld).distanceTo(ray.origin);
-    if (world <= distance) {
-      continue;
+    const at = capLocalPoint.copy(hit.point).applyMatrix4(mesh.matrixWorld).distanceTo(ray.origin);
+    if (at > distance) {
+      crossings.push({
+        at,
+        sign: Math.sign(hit.face.normal.dot(capLocalRay.direction)) * handedness,
+        faceIndex: hit.faceIndex ?? undefined,
+      });
     }
-    winding += Math.sign(hit.face.normal.dot(capLocalRay.direction)) * handedness;
-    exit = Math.min(exit, world);
   }
-  return { winding, exit };
+  crossings.sort((left, right) => left.at - right.at);
+  let winding = 0;
+  let depth = 0;
+  let bodyFace: number | undefined;
+  for (const { sign, faceIndex } of crossings) {
+    winding += sign;
+    if (bodyFace === undefined && sign > 0 && depth === 0) {
+      bodyFace = faceIndex;
+    }
+    depth = Math.max(0, depth - sign);
+  }
+  return { winding, exit: crossings[0]?.at ?? Number.POSITIVE_INFINITY, bodyFace };
 };
 
 /**
@@ -273,9 +300,9 @@ const raycastSectionCap = ({
   readonly pieces: readonly SectionPiece[];
   readonly isKept: (point: THREE.Vector3) => boolean;
   readonly before: number;
-}): { hit: THREE.Intersection<THREE.Mesh>; cutId: string } | undefined => {
+}): { hit: THREE.Intersection<THREE.Mesh>; cutId: string; bodyFace: number | undefined } | undefined => {
   const { ray } = raycaster;
-  let best: { hit: THREE.Intersection<THREE.Mesh>; cutId: string } | undefined;
+  let best: { hit: THREE.Intersection<THREE.Mesh>; cutId: string; bodyFace: number | undefined } | undefined;
   for (const piece of pieces) {
     for (const face of piece.faces) {
       const [nx, ny, nz] = face.plane.normal;
@@ -300,16 +327,18 @@ const raycastSectionCap = ({
       }
       let solid: THREE.Mesh | undefined;
       let solidExit = Number.POSITIVE_INFINITY;
+      let solidBodyFace: number | undefined;
       for (const mesh of solids) {
         if (
           !capBounds.copy(getBvhGeometryBounds(mesh.geometry)).applyMatrix4(mesh.matrixWorld).containsPoint(capPoint)
         ) {
           continue;
         }
-        const { winding, exit } = surfacePast(mesh, ray, distance);
+        const { winding, exit, bodyFace } = surfacePast(mesh, ray, distance);
         if (winding > 0 && exit < solidExit) {
           solid = mesh;
           solidExit = exit;
+          solidBodyFace = bodyFace;
         }
       }
       if (solid === undefined) {
@@ -323,6 +352,7 @@ const raycastSectionCap = ({
         .normalize();
       best = {
         cutId: face.cutId,
+        bodyFace: solidBodyFace,
         hit: {
           distance,
           point: capPoint.clone(),

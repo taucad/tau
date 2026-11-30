@@ -228,6 +228,24 @@ describe('MeasureTool with section cuts', () => {
     expect(marks.filter((height) => height >= cutHeight)).toEqual([]);
   });
 
+  it('should place a point on the cut face where the cut opens the solid', () => {
+    // From above and in front, the top half is gone and the cap at the cut fills the cube's outline.
+    camera.position.set(0, -6, 6);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    // Away from the selected plane's handles, which keep a press on them.
+    act(() => {
+      actor.send({ type: 'selectSectionCut', payload: undefined });
+      getState().advance(0);
+    });
+    click(pixelOf(0.6, -0.5, cutHeight));
+
+    const start = actor.getSnapshot().context.currentMeasurementStart;
+    expect(start?.[0]).toBeCloseTo(0.6, 3);
+    expect(start?.[1]).toBeCloseTo(-0.5, 3);
+    expect(start?.[2]).toBeCloseTo(cutHeight, 5);
+  });
+
   it('should leave a press on a section handle to the handle while Measure is on', () => {
     const [cut] = actor.getSnapshot().context.sectionCuts;
 

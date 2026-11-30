@@ -6,6 +6,7 @@ created: '2026-03-09'
 updated: '2026-11-30'
 related:
   - docs/policy/react-testing-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/typescript-policy.md
   - docs/policy/geospec-policy.md
   - docs/research/typescript-overloads.md
@@ -279,6 +280,8 @@ Never use `as unknown as T` to create mock objects or cast return values. The re
 | Serialized data             | `{ field: 'value' } as DataType`         | Single assertion for plain data                |
 | Intentionally invalid input | `'bad' as unknown as ValidType`          | Error-path tests only; requires oxlint-disable |
 
+Fixtures use well-formed ids: an owner's mint, or the kind's schema over `examplePrefixedId(prefix, seed)` from `@taucad/ids/testing` ([TypeScript policy § 14](typescript-policy.md)). A test never casts a string to an id kind, not even for an invalid input: an invalid id is a string passed to the schema or the boundary that parses it. Never use a placeholder such as `'p1'` where a kind is expected. Enforced by `tau-lint/id-declaration` (its cast clause covers tests).
+
 ## 12. Geometry-Test Surface
 
 The agent-facing geometry-test surface is GeoSpec: Vitest-style `*.geospec.ts` / `*.geospec.js` files executed by `test_model` through the browser-connected Tau runner or the standalone GeoSpec CLI. Agent-facing checks must remain semantically non-overlapping and produce spatially useful diagnostics.
@@ -488,6 +491,7 @@ Before merging a test:
 - [ ] Fake timers are restored in `finally`
 - [ ] No `console.log` statements
 - [ ] Mock objects use `mock<T>()` from `vitest-mock-extended`, not `as unknown as`
+- [ ] Ids are minted or parsed from `examplePrefixedId`, never cast to a kind (§ 11)
 - [ ] Mock factories are shared, not duplicated per test file
 - [ ] Test names follow `should <verb> <outcome>` pattern
 - [ ] Structured data assertions check shape, not just existence

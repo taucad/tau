@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { idPrefix } from '#id-prefix.js';
+import { opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '#id-formats.js';
+
+const issue = (result: { readonly error?: { readonly issues: ReadonlyArray<{ code: string; message: string }> } }) =>
+  result.error?.issues.map(({ code, message }) => ({ code, message }));
+
+describe('prefixedIdFormat', () => {
+  const format = prefixedIdFormat({ prefix: idPrefix.workspace, noun: 'workspace id' });
+
+  it('should accept the prefix and 21 letters or digits', () => {
+    expect(format.parse('wsp_0123456789ABCDEFGHijk')).toBe('wsp_0123456789ABCDEFGHijk');
+  });
+
+  it.each([
+    ['another prefix', 'proj_0123456789ABCDEFGHijk'],
+    ['a short body', 'wsp_0123456789'],
+    ['a long body', 'wsp_0123456789ABCDEFGHijkl'],
+    ['a body with other characters', 'wsp_0123456789ABCDEFGH-jk'],
+    ['no separator', 'wsp0123456789ABCDEFGHijkl'],
+    ['surrounding text', ' wsp_0123456789ABCDEFGHijk'],
+    ['an empty string', ''],
+  ])('should refuse %s with a message naming the shape', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'Expected a workspace id: wsp_ followed by 21 letters or digits.' },
+    ]);
+  });
+});
+
+describe('sha256DigestFormat', () => {
+  const format = sha256DigestFormat({ noun: 'content digest' });
+  const hex = 'a'.repeat(64);
+
+  it('should accept sha256: and 64 lowercase hex digits', () => {
+    expect(format.parse(`sha256:${hex}`)).toBe(`sha256:${hex}`);
+  });
+
+  it.each([
+    ['uppercase hex', `sha256:${'A'.repeat(64)}`],
+    ['a short digest', `sha256:${'a'.repeat(63)}`],
+    ['a long digest', `sha256:${'a'.repeat(65)}`],
+    ['another algorithm', `sha1:${hex}`],
+    ['a bare digest', hex],
+  ])('should refuse %s with a message naming the shape', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'Expected a content digest: sha256: followed by 64 lowercase hex digits.' },
+    ]);
+  });
+});
+
+describe('opaqueIdFormat', () => {
+  const format = opaqueIdFormat({ noun: 'Stripe account id', maxLength: 12 });
+
+  it('should accept letters, digits and . _ : - up to the bound', () => {
+    expect(format.parse('acct_1A.b:c-')).toBe('acct_1A.b:c-');
+    expect(format.parse('x')).toBe('x');
+  });
+
+  it('should refuse an empty value', () => {
+    expect(issue(format.safeParse(''))).toEqual([
+      { code: 'too_small', message: 'Expected a Stripe account id.' },
+      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+    ]);
+  });
+
+  it('should refuse a value over the bound', () => {
+    expect(issue(format.safeParse('a'.repeat(13)))).toEqual([
+      { code: 'too_big', message: 'A Stripe account id has at most 12 characters.' },
+    ]);
+  });
+
+  it.each([
+    ['a lone dot', '.'],
+    ['a parent directory', '..'],
+  ])('should refuse %s, which names a directory in a path', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+    ]);
+  });
+
+  it('should accept dots inside an id', () => {
+    expect(format.parse('a.b..c')).toBe('a.b..c');
+  });
+
+  it.each([
+    ['a path', '../acct'],
+    ['a space', 'acct 1'],
+    ['a slash', 'a/b'],
+    ['a non-ASCII letter', 'acct_é'],
+  ])('should refuse %s', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'A Stripe account id holds letters, digits and . _ : - only.' },
+    ]);
+  });
+});

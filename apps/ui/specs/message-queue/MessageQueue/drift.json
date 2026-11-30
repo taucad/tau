@@ -23,7 +23,7 @@
   ],
   "specs": {
     "MessageQueue.tla": "c2e8e647a088b51144402e0070656c9406013b85821eadf8a8c42bd928d3ad1e",
-    "QueuePlacement.tla": "0002033d80226e432abccd1e15d4480201c47207da19a087a139ba8bb0c68980"
+    "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {
     "MessageQueue.duplicate.cfg": "9a060cee1fba0e82b4fc1bf8cc144722a79d66f274e7f7ca3f280ce5f2d45f1b",

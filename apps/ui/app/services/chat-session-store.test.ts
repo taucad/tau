@@ -6096,6 +6096,50 @@ describe('ChatSessionStore', () => {
         }
       });
 
+      /* STO-25 E2d fix 3: a move crashed after its queue write, another tab delivered the item and drained it, and the
+       * re-bind's move appended it again while this tab's projection had not caught up (no `isApplied`). Unprepared,
+       * so the acknowledgement does not see it: the advance ends it by its request id once the log applied it. */
+      it('should end an unprepared send whose request the log already applied, with no second turn', async () => {
+        const chatId = 'early_reappended';
+        const projectId = 'early_project';
+        const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
+        const unadmit = queueAdmission(chatId);
+        try {
+          publishLogRows(store, chatId, [
+            logRow(0, { runId: 'req_dup', type: 'run.lifecycle', state: 'admitted', attempt: 1, commandId: 'req_dup' }),
+            lifecycleRow(1, 'running', 'req_dup'),
+            lifecycleRow(2, 'completed', 'req_dup'),
+          ]);
+          await deps.client.writeFile(
+            chatMessageQueuePath(projectId, chatId),
+            new TextEncoder().encode(
+              JSON.stringify({
+                version: 1,
+                items: [
+                  {
+                    id: 'dup',
+                    requestId: 'req_dup',
+                    message: { id: 'dup', role: 'user', parts: [{ type: 'text', text: 'make it taller' }] },
+                  },
+                ],
+              }),
+            ),
+          );
+
+          store.refreshMessageQueue(chatId);
+
+          await vi.waitFor(() => {
+            expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({ items: [] });
+          });
+          expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
+          expect(hostCommand).not.toHaveBeenCalled();
+        } finally {
+          unadmit();
+          unpublish();
+          store.release(chatId);
+        }
+      });
+
       /* HA5 table: a transport wait code has no line of its own; "Reconnecting…" says it while the send re-sends. */
       it('should say "Reconnecting…", and show no line, over a send refused with a transport wait code', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -10896,5 +10940,16 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     expect(item?.message.parts).toEqual([{ type: 'text', text: 'make it taller' }]);
     expect(item?.requestId).not.toBe(item?.id);
     expect(deps.client.json(chatMessageQueuePath('project_e', 'chat_r'))).toMatchObject({ items: [{ id: item?.id }] });
+  });
+
+  it("should name the sending tab on a pending Send, and wait for no tab over this tab's own sends", async () => {
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    store.setDependencies(createStubDeps());
+
+    const record = await store.queueEarlySend('project_e', undefined, 'make it taller');
+
+    expect(record.items[0]?.tab).toEqual(expect.any(String));
+    await expect(store.pendingTabsGone('project_e')).resolves.toBe(false);
+    await expect(store.movePendingSends('project_e', 'chat_e')).resolves.toBe(true);
   });
 });

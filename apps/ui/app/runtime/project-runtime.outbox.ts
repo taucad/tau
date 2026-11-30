@@ -69,8 +69,8 @@ export const outboxWriteFailedStatus =
 /** One unsent message, as the lane shows it before the chat binds. @public */
 export type OutboxViewItem = Readonly<{ id: string; text: string }>;
 
-/** What the lane shows: the outbox's unsent messages, and a write that failed. @public */
-export type OutboxView = Readonly<{ items: readonly OutboxViewItem[]; writeFailed: boolean }>;
+/** What the lane shows: the outbox's unsent messages, a write that failed, and a move that failed. @public */
+export type OutboxView = Readonly<{ items: readonly OutboxViewItem[]; writeFailed: boolean; moveFailed: boolean }>;
 
 /** The lane as the page reads it. @public */
 export type AdmissionOutbox = Readonly<{
@@ -89,7 +89,12 @@ export type OutboxPorts = Readonly<{
   /** The chat store, which owns the outbox's records. */
   chats: Pick<
     ChatSessionStore,
-    'earlyOutbox' | 'queueEarlySend' | 'watchEarlyOutbox' | 'movePendingSends' | 'refreshMessageQueue'
+    | 'earlyOutbox'
+    | 'queueEarlySend'
+    | 'watchEarlyOutbox'
+    | 'movePendingSends'
+    | 'pendingTabsGone'
+    | 'refreshMessageQueue'
   >;
   /** The page's served composer input, while it waits for its adopter; the document's hand-off box by default. */
   served?: () => HandOffElement | undefined;
@@ -106,7 +111,7 @@ export type OutboxInput = Readonly<{
   projectId: string;
 }>;
 
-const emptyView: OutboxView = { items: [], writeFailed: false };
+const emptyView: OutboxView = { items: [], writeFailed: false, moveFailed: false };
 
 const textOf = (record: ChatMessageQueueRecord): readonly OutboxViewItem[] =>
   record.items
@@ -129,7 +134,10 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
   let view = emptyView;
   const changes = new Topic<undefined>();
   const publish = (next: OutboxView): void => {
-    const isSame = next.writeFailed === view.writeFailed && JSON.stringify(next.items) === JSON.stringify(view.items);
+    const isSame =
+      next.writeFailed === view.writeFailed &&
+      next.moveFailed === view.moveFailed &&
+      JSON.stringify(next.items) === JSON.stringify(view.items);
     if (stopped || isSame) {
       return;
     }
@@ -151,8 +159,16 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
   /* A reopened tab shows what an earlier one queued. */
   void read();
   const unwatch = ports.chats.watchEarlyOutbox(outbox().path, () => {
-    void read();
+    void (routeChat === undefined ? retryMove() : read());
   });
+  /* The pending record, watched even when the route names a chat: a change to it retries the move (`retryMove`). */
+  const pendingPath = ports.chats.earlyOutbox(projectId, undefined).path;
+  const unwatchPending =
+    pendingPath === outbox().path
+      ? undefined
+      : ports.chats.watchEarlyOutbox(pendingPath, () => {
+          void retryMove();
+        });
 
   /* Send: the served input's Enter, once the fold enables Send. */
   let isAttached = false;
@@ -171,9 +187,14 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       if (status) {
         status.textContent = '';
       }
-      publish({ items: textOf(record), writeFailed: false });
+      publish({ ...view, items: textOf(record), writeFailed: false });
       if (routeChat !== undefined) {
         ports.chats.refreshMessageQueue(routeChat);
+      }
+      /* Written after this chat's move already ran: the move runs again for it (once, under the pending lock). */
+      const { focusedChatId } = editor.getSnapshot().context;
+      if (routeChat === undefined && focusedChatId !== undefined) {
+        void moveInto(focusedChatId);
       }
     } catch {
       if (status) {
@@ -230,16 +251,59 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
 
   /* The move, on `focusedChat` alone. */
   let movedFor: string | undefined;
-  /* The move's outcome is the records: a failed move stays pending, and shown, for the next bind. */
+  /* The move's outcome is the records: a failed move stays pending, shown as failed, and runs again on the next change
+   * to the pending record or the next bind. */
   const moveInto = async (chatId: string): Promise<void> => {
     try {
       await ports.chats.movePendingSends(projectId, chatId);
+      publish({ ...view, moveFailed: false });
     } catch {
       if (movedFor === chatId) {
         movedFor = undefined;
       }
+      publish({ ...view, moveFailed: true });
     }
     await read();
+    void waitForTabs();
+  };
+  /* While the chat is bound, the pending record holding sends it may take moves them. */
+  const retryMove = async (): Promise<void> => {
+    if (routeChat === undefined) {
+      await read();
+    }
+    const chatId = editor.getSnapshot().context.focusedChatId;
+    if (stopped || chatId === undefined) {
+      return;
+    }
+    let isOwed = false;
+    try {
+      const { items } = await ports.chats.earlyOutbox(projectId, undefined).store.read();
+      isOwed = items.some((item) => item.movingTo === chatId || item.movingTo === undefined);
+    } catch {
+      /* Unreadable: the move would fail the same way; the next change tries again. */
+    }
+    if (isOwed) {
+      await moveInto(chatId);
+    }
+  };
+  /* Another open tab's sends wait for that tab; when it closes (its tab lock is released), this tab's chat takes them. */
+  let isWaitingForTabs = false;
+  const waitForTabs = async (): Promise<void> => {
+    if (stopped || isWaitingForTabs) {
+      return;
+    }
+    isWaitingForTabs = true;
+    let isGone = false;
+    try {
+      isGone = await ports.chats.pendingTabsGone(projectId);
+    } catch {
+      /* Unreadable: the next change to the record tries again. */
+    } finally {
+      isWaitingForTabs = false;
+    }
+    if (isGone) {
+      await retryMove();
+    }
   };
   const move = (chatId: string | undefined): void => {
     if (chatId === undefined || chatId === movedFor) {
@@ -287,6 +351,7 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       editorSubscription.unsubscribe();
       foldSubscription.unsubscribe();
       unwatch?.();
+      unwatchPending?.();
     },
   };
 };

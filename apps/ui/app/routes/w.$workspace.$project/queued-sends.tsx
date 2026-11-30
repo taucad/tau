@@ -10,6 +10,9 @@ const waitCopy: Readonly<Record<AdmissionQueuedWait, string>> = {
   stalled: 'Queued. Opening this chat is taking longer than usual.',
 };
 
+/* The move into the chat failed: the messages are kept in the record, and the next change to it tries again. */
+const moveFailedCopy = 'Queued, but these couldn’t be added to this chat yet. They’re kept and will be tried again.';
+
 /**
  * The messages the chat lane's input sent to the outbox before the chat bound (STO-25 E2d, `admissionOrder` flag), with
  * why they wait. Read from the durable record, so a reopened tab, and every tab of the project, shows them. Once the
@@ -44,7 +47,7 @@ export function QueuedSends({ isInline = false }: { readonly isInline?: boolean 
         ))}
       </ul>
       <p role='status' className='text-xs text-muted-foreground'>
-        {waitCopy[wait]}
+        {view.moveFailed ? moveFailedCopy : waitCopy[wait]}
       </p>
     </section>
   );

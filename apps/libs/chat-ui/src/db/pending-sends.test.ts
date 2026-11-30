@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '#db/chat-message-queue-store.js';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
@@ -165,5 +165,105 @@ describe('pending sends (P36)', () => {
     await movePendingSends(d.client, { projectId: 'project', chatId: 'chat-a', lock: d.lock });
 
     expect(await d.ids('chat-a')).toEqual(['one', 'two']);
+  });
+});
+
+describe('pending record tab ownership (E2d fix 4)', () => {
+  it("should not move another open tab's Send into this tab's chat, and move it once that tab is gone", async () => {
+    const d = device();
+    /* Tab X sent with no chat on its route; tab Y binds chat-y. Liveness is the tabs' locks, here a set. */
+    await d.pending().enqueue({ ...item('from-x'), tab: 'x' });
+    const live = new Set(['x', 'y']);
+    const moveForY = async () =>
+      movePendingSends(d.client, {
+        projectId: 'project',
+        chatId: 'chat-y',
+        lock: d.lock,
+        tab: 'y',
+        liveTabs: async () => live,
+      });
+
+    await moveForY();
+    expect(await d.ids('chat-y')).toEqual([]);
+    expect(await d.pendingItems()).toEqual([{ ...item('from-x'), tab: 'x' }]);
+
+    /* X closed: its lock is released. */
+    live.delete('x');
+    await moveForY();
+
+    expect(await d.ids('chat-y')).toEqual(['from-x']);
+    /* The queue item carries neither the stamp nor the tab. */
+    const queued = await d.queue('chat-y').read();
+    expect(queued.items[0]).toEqual(item('from-x'));
+    expect(await d.pendingItems()).toEqual([]);
+  });
+
+  it("should read a tab as open while it holds its tab lock, and say when it is gone, with the browser's locks", async () => {
+    /* A minimal exclusive Web Locks manager: one holder per name, the rest wait in order. */
+    const holders = new Map<string, Array<() => void>>();
+    const release = new Map<string, () => void>();
+    const locks = {
+      request: async (name: string, task: () => Promise<unknown>) => {
+        const queue = holders.get(name) ?? [];
+        holders.set(name, queue);
+        const granted = new Promise<void>((resolve) => {
+          queue.push(resolve);
+        });
+        if (queue.length === 1) {
+          queue[0]!();
+        }
+        await granted;
+        const done = Promise.withResolvers<void>();
+        release.set(name, done.resolve);
+        const result = await Promise.race([task(), done.promise]);
+        queue.shift();
+        queue[0]?.();
+        return result;
+      },
+      query: async () => ({
+        held: [...holders].filter(([, queue]) => queue.length > 0).map(([name]) => ({ name })),
+        pending: [],
+      }),
+    };
+    vi.stubGlobal('navigator', { locks });
+    vi.resetModules();
+    const { outboxTab, liveOutboxTabs, whenOutboxTabGone } = await import('#db/pending-sends.js');
+    try {
+      const x = outboxTab();
+      expect(outboxTab()).toBe(x);
+      expect(await liveOutboxTabs()).toEqual(new Set([x]));
+
+      let isGone = false;
+      const waitGone = async (): Promise<void> => {
+        await whenOutboxTabGone(x);
+        isGone = true;
+      };
+      const gone = waitGone();
+      await Promise.resolve();
+      expect(isGone).toBe(false);
+
+      /* The tab closes: the browser releases its lock. */
+      release.get(`tau-outbox-tab-${x}`)!();
+      await gone;
+      expect(isGone).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  it("should move this tab's own Send while other tabs are open", async () => {
+    const d = device();
+    await d.pending().enqueue({ ...item('mine'), tab: 'y' });
+
+    await movePendingSends(d.client, {
+      projectId: 'project',
+      chatId: 'chat-y',
+      lock: d.lock,
+      tab: 'y',
+      liveTabs: async () => new Set(['x', 'y']),
+    });
+
+    expect(await d.ids('chat-y')).toEqual(['mine']);
   });
 });

@@ -12,6 +12,7 @@
  *
  * @module
  */
+import { randomUuid } from '@taucad/utils/id';
 import { chatMessageQueuePath, createChatMessageQueueStore, withChatQueueLock } from '#db/chat-message-queue-store.js';
 import type {
   ChatMessageQueueRecord,
@@ -48,6 +49,63 @@ export const createPendingSendsStore = (
   lock: QueueLock = withChatQueueLock,
 ): ChatMessageQueueStore => createChatMessageQueueStore(client, pendingSendsPath(projectId), lock);
 
+/* The per-tab Web Lock a tab holds for its whole life: another tab reads it to know the tab is still open. */
+const tabLockPrefix = 'tau-outbox-tab-';
+const hasLocks = (): boolean => Reflect.has(globalThis, 'navigator') && Reflect.has(navigator, 'locks');
+let ownTab: string | undefined;
+
+/**
+ * This tab's id in the pending record. The first call takes the tab's lock (`tau-outbox-tab-<id>`) and holds it until
+ * the tab closes, so its liveness needs no timer and no heartbeat.
+ *
+ * @returns The tab's id.
+ * @public
+ */
+export const outboxTab = (): string => {
+  if (ownTab === undefined) {
+    ownTab = randomUuid();
+    if (hasLocks()) {
+      /* Never settles: the browser releases the lock only when the tab goes. */
+      const forever = new Promise<never>(() => {
+        /* Held for the tab's life. */
+      });
+      void navigator.locks.request(`${tabLockPrefix}${ownTab}`, async () => forever);
+    }
+  }
+  return ownTab;
+};
+
+/**
+ * The tabs still open on this device: whose lock is held or requested.
+ *
+ * @returns Their ids; none without browser locks.
+ * @public
+ */
+export const liveOutboxTabs = async (): Promise<ReadonlySet<string>> => {
+  if (!hasLocks()) {
+    return new Set();
+  }
+  const { held = [], pending = [] } = await navigator.locks.query();
+  return new Set(
+    [...held, ...pending].flatMap(({ name }) =>
+      name?.startsWith(tabLockPrefix) === true ? [name.slice(tabLockPrefix.length)] : [],
+    ),
+  );
+};
+
+/**
+ * Resolves when a tab is gone: its lock is granted to this request once the tab released it.
+ *
+ * @param tab - The tab.
+ * @returns When it is gone.
+ * @public
+ */
+export const whenOutboxTabGone = async (tab: string): Promise<void> => {
+  if (hasLocks()) {
+    await navigator.locks.request(`${tabLockPrefix}${tab}`, async () => undefined);
+  }
+};
+
 /* Inside a lock already held: the store's own transaction without taking the lock again (Web Locks do not nest). */
 const held: QueueLock = async (_name, task) => task();
 
@@ -62,14 +120,19 @@ export type PendingMove = Readonly<{
    * skips an applied item when it reads the ledger.
    */
   isApplied?: (commandId: string) => boolean;
+  /** This tab ({@link outboxTab}): an unstamped item of another tab that is still open stays for that tab. */
+  tab?: string;
+  /** The open tabs; {@link liveOutboxTabs} by default. */
+  liveTabs?: () => Promise<ReadonlySet<string>>;
 }>;
 
 /**
  * Move the pending items into `chatId`'s queue, the chat `focusedChat` bound in this tab. Under the pending record's
  * lock, then the chat queue's:
  *
- * 1. Each unstamped item is stamped `movingTo: chatId` and the record written, before any queue write. An item already
- *    stamped keeps its stamp, so it only ever goes to the chat it is stamped for.
+ * 1. Each unstamped item of this tab, or of a tab that is gone, is stamped `movingTo: chatId` and the record written,
+ *    before any queue write. An item already stamped keeps its stamp, so it only ever goes to the chat it is stamped
+ *    for; another open tab's item waits for that tab's own chat.
  * 2. Each item stamped for this chat is appended to its queue, unless the queue already holds its id or `requestId`, or
  *    the chat's ledger already applied its `requestId`.
  * 3. The items stamped for this chat are removed from the pending record.
@@ -84,16 +147,17 @@ export type PendingMove = Readonly<{
  */
 export const movePendingSends = async (
   client: QueueClient,
-  { projectId, chatId, lock = withChatQueueLock, isApplied }: PendingMove,
+  { projectId, chatId, lock = withChatQueueLock, isApplied, tab, liveTabs = liveOutboxTabs }: PendingMove,
 ): Promise<ChatMessageQueueRecord | undefined> => {
   const path = pendingSendsPath(projectId);
   return lock(path, async () => {
     const pending = createChatMessageQueueStore(client, path, held);
-    const stamp = (item: QueuedChatMessage): QueuedChatMessage =>
-      item.movingTo === undefined ? { ...item, movingTo: chatId } : item;
+    const live = await liveTabs();
+    const isOurs = (item: QueuedChatMessage): boolean =>
+      item.movingTo === undefined && (item.tab === undefined || item.tab === tab || !live.has(item.tab));
     const stamped = await pending.update((record) =>
-      record.items.some((item) => item.movingTo === undefined)
-        ? { ...record, items: record.items.map((item) => stamp(item)) }
+      record.items.some((item) => isOurs(item))
+        ? { ...record, items: record.items.map((item) => (isOurs(item) ? { ...item, movingTo: chatId } : item)) }
         : record,
     );
     const mine = stamped.items.filter((item) => item.movingTo === chatId);
@@ -105,7 +169,7 @@ export const movePendingSends = async (
         const has = (item: QueuedChatMessage): boolean =>
           record.items.some((entry) => entry.id === item.id || entry.requestId === item.requestId) ||
           isApplied?.(item.requestId) === true;
-        const add = mine.filter((item) => !has(item)).map(({ movingTo: _stamp, ...item }) => item);
+        const add = mine.filter((item) => !has(item)).map(({ movingTo: _stamp, tab: _tab, ...item }) => item);
         return add.length === 0 ? record : { ...record, items: [...record.items, ...add] };
       },
     );

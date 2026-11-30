@@ -27,6 +27,8 @@ import type { OutboxPorts } from '#runtime/project-runtime.outbox.js';
 const device = () => {
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const failing = new Set<string>();
+  /* The record watch (`watchRecordFile`): told after each write to its path. */
+  const watchers = new Map<string, Set<() => void>>();
   const client = {
     readFile: async (path: string) => {
       const bytes = files.get(path);
@@ -40,6 +42,9 @@ const device = () => {
         throw new Error('quota');
       }
       files.set(path, bytes);
+      for (const listener of watchers.get(path) ?? []) {
+        queueMicrotask(listener);
+      }
     },
     unlink: async (path: string) => {
       files.delete(path);
@@ -47,10 +52,21 @@ const device = () => {
   };
   const mutex = new KeyedMutex<string>();
   const lock = mutex.run.bind(mutex);
+  let sent = 0;
   return {
     client,
     lock,
     failing,
+    /* Message ids are the device's: two tabs never mint the same one. */
+    nextId: () => `msg_${String(++sent)}`,
+    watch: (path: string, listener: () => void) => {
+      const set = watchers.get(path) ?? new Set();
+      set.add(listener);
+      watchers.set(path, set);
+      return () => {
+        set.delete(listener);
+      };
+    },
     pending: async () => {
       const record = await createPendingSendsStore(client, 'project', lock).read();
       return record.items;
@@ -63,7 +79,7 @@ const device = () => {
 };
 
 /* One tab: its fold, its editor's chat facts, its served input in a hand-off box, and its input lane. */
-const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string }> = {}) => {
+const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string; watch?: true }> = {}) => {
   const admission = createActor(admissionLogic).start();
   const listeners = new Set<(snapshot: unknown) => void>();
   let context = { projectId: 'project', requestedChatId: route.chatId, focusedChatId: undefined as string | undefined };
@@ -87,7 +103,6 @@ const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string }> 
   document.body.append(box);
   installHandOffTracker(input, { queueSubmit: true });
   const refreshMessageQueue = vi.fn();
-  let sent = 0;
   /* The chat store's outbox methods over this device's files, as `ChatSessionStore` composes them. */
   const ports: OutboxPorts = {
     chats: {
@@ -103,14 +118,16 @@ const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string }> 
           chatId === undefined
             ? createPendingSendsStore(d.client, projectId, d.lock)
             : createChatMessageQueueStore(d.client, chatMessageQueuePath(projectId, chatId), d.lock);
-        const id = `msg_${String(++sent)}`;
+        const id = d.nextId();
         return store.enqueue({
           id,
           requestId: `req_${id}`,
           message: { id, role: 'user', parts: [{ type: 'text', text }] },
         });
       },
-      watchEarlyOutbox: () => undefined,
+      /* Off unless a test asks: the lane's own moves must not lean on the watch. */
+      watchEarlyOutbox: (path, listener) => (route.watch ? d.watch(path, listener) : undefined),
+      pendingTabsGone: async () => false,
       movePendingSends: async (projectId, chatId) => {
         const moved = await movePendingSends(d.client, { projectId, chatId, lock: d.lock });
         if (moved !== undefined) {
@@ -120,7 +137,8 @@ const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string }> 
       },
       refreshMessageQueue,
     },
-    /* The default `served`: the document's hand-off box, by `hand-off.ts`'s own attribute. */
+    /* Each tab's own input: the tabs share one test document. The box is still found by its attribute (`closest`). */
+    served: () => input,
   };
   const lane = startOutboxLane(ports, { admission, editor, projectId: 'project' });
   lane.attach(true);
@@ -300,6 +318,32 @@ describe('input lane (P36)', () => {
   });
 });
 
+describe('input lane, Sends around the bind (E2d fix 1)', () => {
+  it('should move a Send made during and after the bind into the chat, with no watch to lean on', async () => {
+    const d = device();
+    const t = tab(d);
+    t.facts({ ...cold, readiness: 'entryReady', chats: 'ready', focused: 'known' });
+
+    /* During: the bind and the Enter in one turn, so the write may land after the bind's move read the record. */
+    t.type('first');
+    t.focus('chat-a');
+    t.enter();
+    await settle();
+    /* After: the bind's move has run for this chat. */
+    t.type('second');
+    t.enter();
+    await settle();
+
+    const queued = await d.queue('chat-a');
+    expect(queued.map((item) => item.message.parts)).toEqual([
+      [{ type: 'text', text: 'first' }],
+      [{ type: 'text', text: 'second' }],
+    ]);
+    expect(await d.pending()).toEqual([]);
+    t.close();
+  });
+});
+
 describe('input lane failures (P37)', () => {
   it.each([
     ['chatsFailed', { chats: 'failed' }],
@@ -376,6 +420,43 @@ describe('composer-binding deadline (E2d)', () => {
     t.facts({ focused: 'known', history: 'loading' });
     expect(t.outputs()).toMatchObject({ laneFailed: undefined, chatBound: true });
     expect(t.admission.getSnapshot().context.bindingStalled).toBe(false);
+    t.close();
+  });
+});
+
+describe('input lane, a failed move (E2d fix 2)', () => {
+  it('should show a failed move and run it again on the next change to the pending record', async () => {
+    const d = device();
+    const t = tab(d, { watch: true });
+    t.facts({ ...cold, readiness: 'entryReady', chats: 'loading' });
+    t.type('make it taller');
+    t.enter();
+    await settle();
+
+    d.failing.add(chatMessageQueuePath('project', 'chat-a'));
+    t.facts({ chats: 'ready', focused: 'known' });
+    t.focus('chat-a');
+    await settle();
+    expect(t.lane.getSnapshot().moveFailed).toBe(true);
+    expect(await d.pending()).toHaveLength(1);
+    expect(await d.queue('chat-a')).toEqual([]);
+
+    /* The store recovers; another tab's Send changes the pending record, and this tab's move runs again. */
+    d.failing.clear();
+    const other = tab(d);
+    other.facts({ ...cold, readiness: 'entryReady', chats: 'loading' });
+    other.type('and wider');
+    other.enter();
+    await settle();
+
+    expect(t.lane.getSnapshot().moveFailed).toBe(false);
+    const queued = await d.queue('chat-a');
+    expect(queued.map((item) => item.message.parts)).toEqual([
+      [{ type: 'text', text: 'make it taller' }],
+      [{ type: 'text', text: 'and wider' }],
+    ]);
+    expect(await d.pending()).toEqual([]);
+    other.close();
     t.close();
   });
 });

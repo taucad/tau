@@ -36,6 +36,11 @@ export type QueuedChatMessage = Readonly<{
    * before it wrote any queue. A stamped item is moved only into that chat's queue.
    */
   movingTo?: string;
+  /**
+   * Only in the per-project pending record: the tab that sent it (`outboxTab`). A move takes an unstamped item only
+   * from its own tab, or from a tab that is gone.
+   */
+  tab?: string;
 }>;
 export type ChatMessageQueueRecord = Readonly<{
   version: 1;
@@ -74,6 +79,7 @@ const itemSchema = z.strictObject({
     .optional(),
   held: z.literal(true).optional(),
   movingTo: z.string().min(1).optional(),
+  tab: z.string().min(1).optional(),
 });
 const recordSchema = z.strictObject({
   version: z.literal(1),

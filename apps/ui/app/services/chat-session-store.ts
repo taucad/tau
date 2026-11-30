@@ -143,7 +143,13 @@ import {
 } from '@taucad/chat-ui/services/chat-composer-trays';
 import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '@taucad/chat-ui/db/chat-message-queue-store';
-import { createPendingSendsStore, movePendingSends, pendingSendsPath } from '@taucad/chat-ui/db/pending-sends';
+import {
+  createPendingSendsStore,
+  movePendingSends,
+  outboxTab,
+  pendingSendsPath,
+  whenOutboxTabGone,
+} from '@taucad/chat-ui/db/pending-sends';
 import type {
   ChatMessageQueueIntent,
   ChatMessageQueueRecord,
@@ -2413,6 +2419,8 @@ export class ChatSessionStore {
       id: message.id,
       requestId: generatePrefixedId(idPrefix.request),
       message,
+      /* The pending record names the sending tab: another open tab's chat never takes it. */
+      ...(chatId === undefined ? { tab: outboxTab() } : {}),
     });
   }
 
@@ -2451,11 +2459,35 @@ export class ChatSessionStore {
       chatId,
       ...(queueLock === undefined ? {} : { lock: queueLock }),
       ...(ledger === undefined ? {} : { isApplied: (id: string) => ledger.applied[id] !== undefined }),
+      tab: outboxTab(),
     });
     if (moved !== undefined) {
       this.refreshMessageQueue(chatId);
     }
     return moved !== undefined;
+  }
+
+  /**
+   * STO-25 E2d: wait until a tab that holds unstamped sends in the project's pending record closes (its tab lock is
+   * released), so this tab's move may take them. No timer: the lock's grant is the event.
+   *
+   * @param projectId - The project.
+   * @returns `true` once such a tab is gone; `false` at once when the record holds no other tab's unstamped send.
+   * @public
+   */
+  public async pendingTabsGone(projectId: string): Promise<boolean> {
+    const own = outboxTab();
+    const { items } = await this.earlyOutbox(projectId, undefined).store.read();
+    const tabs = new Set(
+      items.flatMap((item) =>
+        item.movingTo === undefined && item.tab !== undefined && item.tab !== own ? [item.tab] : [],
+      ),
+    );
+    if (tabs.size === 0) {
+      return false;
+    }
+    await Promise.race([...tabs].map(async (tab) => whenOutboxTabGone(tab)));
+    return true;
   }
 
   /** Wake the durable outbox after admission or host history becomes available. */
@@ -3294,6 +3326,18 @@ export class ChatSessionStore {
         if (entry.command !== undefined && projection.ledger.applied[entry.command.commandId] !== undefined) {
           // oxlint-disable-next-line no-await-in-loop -- each acknowledgement reads the preceding durable queue state.
           record = await session.messageQueueStore.acknowledge(entry.id, entry.command.commandId, observedPlacement);
+        } else if (
+          entry.command === undefined &&
+          entry.steer === undefined &&
+          projection.ledger.applied[entry.requestId] !== undefined
+        ) {
+          /* STO-25 E2d: an unprepared send whose start (its id is the request id) the log already applied, from another
+           * tab or before a crash, ends here; delivering it again would start a second turn. */
+          // oxlint-disable-next-line no-await-in-loop -- each removal reads the preceding durable queue state.
+          record = await session.messageQueueStore.update((current) => ({
+            ...current,
+            items: current.items.filter((item) => item.id !== entry.id),
+          }));
         }
       }
       /* Loaded after the acknowledgements, so a command the log already applied is never drawn twice. */

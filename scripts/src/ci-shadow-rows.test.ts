@@ -757,6 +757,40 @@ describe('proposing a promotion through the REST API', () => {
     expect(writes(calls)).toEqual([]);
   });
 
+  it('should bring the held rows of a kept proposal up to date, and write nothing when they are', async () => {
+    const [first] = ready();
+    if (!first) {
+      throw new Error('no row');
+    }
+    const held = [
+      {
+        row: { ...first.row, target: 'test:e2e:journey-z' },
+        measure: { samples: 30, endP90: 15.2, jobP90: 9, held: ['p90 end +15.2 min, over +14'] },
+      },
+    ];
+    const withHeld: Proposal = { ...proposal(), held };
+    const stale = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(proposalKeys(withHeld)) }],
+    });
+    const outcome = await propose(stale.github, { ...input, proposal: withHeld });
+    expect(outcome.line).toContain('#9 proposes');
+    expect(outcome.line).toContain('held rows brought up to date');
+    expect(writes(stale.calls)).toEqual(['PATCH /repos/taucad/tau/pulls/9']);
+    const rewritten = stale.calls.at(-1)?.body as { body: string } | undefined;
+    expect(rewritten?.body).toContain(
+      '| `ui-e2e:test:e2e:journey-z` | 30 | 15.2 | 9.0 | p90 end +15.2 min, over +14 |',
+    );
+    expect(rowsOfBody(rewritten?.body)).toEqual(proposalKeys(withHeld));
+    // Up to date already: nothing is written.
+    const current = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: rewritten?.body }],
+    });
+    await propose(current.github, { ...input, proposal: withHeld });
+    expect(writes(current.calls)).toEqual([]);
+  });
+
   it('should close an open proposal of other rows before moving its branch, then open the new one and link it', async () => {
     const { github, calls } = fake({
       branch: true,

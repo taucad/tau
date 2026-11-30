@@ -115,12 +115,14 @@ export const applyRuling4 = (
 
 const format = (value: number): string => (Number.isFinite(value) ? value.toFixed(1) : 'n/a');
 
+const heldHeading = '### Held by ruling 4';
+
 /** The body's "Held by ruling 4" section; none when nothing is held. */
 const heldSection = (held: readonly HeldRow[]): string[] =>
   held.length === 0
     ? []
     : [
-        '### Held by ruling 4',
+        heldHeading,
         '',
         `A row is proposed only when its p90 end offset is at most +${ruling4.maximumEndMinutes} min and its p90 job at most ${ruling4.maximumJobMinutes} min, over at least ${ruling4.minimumSamples} green merge-group runs (CI decomposition global review, ruling 4; the ledger's \`shadowRows\` \`timings\`). These rows of the project are at the bar and stay shadow rows:`,
         '',
@@ -486,6 +488,36 @@ const push = async (
   }
 };
 
+/**
+ * An open proposal of the same rows stands; only its "Held by ruling 4" section is brought up to date (rows held since
+ * it opened, their samples and p90s), by rewriting the body as an open would write it. Nothing is committed or pushed,
+ * and a body whose marker was edited away never reaches here (`proposalAction` keeps it untouched).
+ */
+const keepCurrent = async (
+  github: Client,
+  input: {
+    readonly proposal: Proposal;
+    readonly existing: ExistingProposal & { readonly body: string };
+    readonly listed: string;
+    readonly dryRun: boolean;
+    readonly startsCi: boolean;
+  },
+): Promise<Outcome> => {
+  const { proposal, existing, listed, dryRun, startsCi } = input;
+  const line = `\`${proposal.project}\`: #${existing.number} proposes ${listed} already`;
+  const section = heldSection(proposal.held ?? []).join('\n');
+  const current = section === '' ? !existing.body.includes(heldHeading) : existing.body.includes(section);
+  if (current) {
+    return { project: proposal.project, line };
+  }
+  if (!dryRun) {
+    await github.send('PATCH', `/repos/${github.repository}/pulls/${existing.number}`, {
+      body: promotionBody(proposal, { repository: github.repository, startsCi }),
+    });
+  }
+  return { project: proposal.project, line: `${line}; its held rows brought up to date${dryRun ? ' (dry run)' : ''}` };
+};
+
 /** The outcome of a run that pushes nothing for a project: its proposal stands, was declined, or is withdrawn. */
 const settle = async (
   github: Client,
@@ -553,6 +585,9 @@ export const propose = async (
   }
   const existing = found;
   const action = proposalAction(keys, existing);
+  if (action.kind === 'keep' && existing?.open === true && existing.rows !== undefined) {
+    return keepCurrent(github, { proposal, existing, listed, dryRun, startsCi });
+  }
   if (action.kind !== 'open' && action.kind !== 'supersede') {
     return settle(github, { project, action: action.kind, existing, listed, dryRun });
   }

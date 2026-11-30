@@ -158,4 +158,146 @@ describe('KernelWorker parameters keyed after resolution', () => {
       await worker.cleanup();
     }
   });
+
+  it('should re-evaluate when the record changes after the resolver read it and before its hash was taken', async () => {
+    let racedOnce = false;
+    const { worker, builds } = await openWithResolver({
+      seed: { width: 1 },
+      resolver: {
+        resolve() {
+          return [{ path: record, affects: ['evaluate'], keyedBy: 'parameters' }];
+        },
+        async resolveParameters(input, services) {
+          const stored = JSON.parse(await services.filesystem.readFile(record, 'utf8')) as Record<string, unknown>;
+          if (!racedOnce) {
+            racedOnce = true;
+            // A writer lands between this read and the worker's hash of the record (first open, no watch yet).
+            await getTestFileSystem().writeFile(record, encoder.encode(JSON.stringify({ width: 2 })));
+          }
+          return { ...stored, ...input.parameters };
+        },
+      },
+    });
+    try {
+      await vi.waitFor(() => {
+        expect(builds.map(({ width }) => width)).toEqual([1, 2]);
+      });
+    } finally {
+      await worker.cleanup();
+    }
+  });
+
+  it('should keep watching a record that refused the evaluation, so correcting it re-evaluates', async () => {
+    const { worker, builds } = await openWithResolver({
+      seed: '{invalid',
+      resolver: {
+        resolve() {
+          return [{ path: record, affects: ['evaluate'], keyedBy: 'parameters' }];
+        },
+        async resolveParameters(input, services) {
+          const text = await services.filesystem.readFile(record, 'utf8');
+          let stored: Record<string, unknown>;
+          try {
+            stored = JSON.parse(text) as Record<string, unknown>;
+          } catch {
+            throw Object.assign(new Error('Unreadable record'), {
+              issues: [{ message: 'Unreadable record', code: 'INVALID_RECORD', type: 'kernel', severity: 'error' }],
+            });
+          }
+          return { ...stored, ...input.parameters };
+        },
+      },
+      settled: (evaluated) => evaluated >= 1,
+    });
+    try {
+      expect(builds).toEqual([]);
+      await getTestFileSystem().writeFile(record, encoder.encode(JSON.stringify({ width: 3 })));
+      await vi.waitFor(() => {
+        expect(builds.map(({ width }) => width)).toEqual([3]);
+      });
+    } finally {
+      await worker.cleanup();
+    }
+  });
+
+  it('should run a middleware that declares only resolveParameters', async () => {
+    const { worker, builds } = await openWithResolver({
+      resolver: {
+        async resolveParameters(input) {
+          return { width: 4, ...input.parameters };
+        },
+      },
+    });
+    try {
+      expect(builds.map(({ width }) => width)).toEqual([4]);
+    } finally {
+      await worker.cleanup();
+    }
+  });
 });
+
+/**
+ * Open one watched document under a single parameter resolver, after seeding its record (a value is written as
+ * JSON, a string as is). Resolves once `settled` holds for the count of evaluations delivered, by default one render.
+ */
+async function openWithResolver(input: {
+  seed?: Record<string, unknown> | string;
+  resolver: Pick<Parameters<typeof defineMiddleware>[0], 'resolve' | 'resolveParameters'>;
+  settled?: (evaluated: number) => boolean;
+}) {
+  const builds: Array<Record<string, unknown>> = [];
+  const kernel = defineKernel({
+    id: 'keyed-kernel',
+    extensions: ['ts'],
+    detectImport: /from 'keyed-kernel'/,
+    name: 'Keyed kernel',
+    version: '1.0.0',
+    views: { display: { title: 'Display', mimeType: 'image/svg+xml' } },
+    exports: {},
+    async initialize() {
+      return {};
+    },
+    async resolve(resolveInput) {
+      return { resolved: [resolveInput.entryPath], unresolved: [] };
+    },
+    async describe() {
+      return { success: true, data: { parameters: declaration }, issues: [] };
+    },
+    async evaluate(evaluateInput) {
+      builds.push(evaluateInput.parameters);
+      return { handle: { width: Number(evaluateInput.parameters['width']) } };
+    },
+    async render({ handle }) {
+      return { content: `<svg xmlns="http://www.w3.org/2000/svg"><text>${String(handle.width)}</text></svg>` };
+    },
+  })();
+  const resolver = defineMiddleware({ id: 'record-resolver', name: 'RecordResolver', ...input.resolver })();
+  await seedTestFileSystem({
+    [entry]: "import { box } from 'keyed-kernel';",
+    ...(input.seed === undefined
+      ? {}
+      : { [record]: typeof input.seed === 'string' ? input.seed : JSON.stringify(input.seed) }),
+  });
+  const worker = new KernelRuntimeWorker({ runtime: defineRuntime({ kernels: [kernel], middleware: [resolver] }) });
+  await initializeWorkerForTesting(worker);
+  let evaluated = 0;
+  let rendered = 0;
+  worker.onEvaluated = () => {
+    evaluated++;
+  };
+  worker.onRendered = () => {
+    rendered++;
+  };
+  worker.handleOpenDocument({
+    documentId: 'doc',
+    intent: 0,
+    file: createGeometryFile(entry),
+    parameters: {},
+    watch: true,
+  });
+  worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+  await vi.waitFor(() => {
+    expect(input.settled ? input.settled(evaluated) : rendered >= 1).toBe(true);
+  });
+  return { worker, builds };
+}

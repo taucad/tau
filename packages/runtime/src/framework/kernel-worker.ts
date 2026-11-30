@@ -3925,10 +3925,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const ownerFilePath = assertRootedPath(joinRelativePath(owner.file.path, owner.file.filename));
     const start = performance.now();
 
-    /** An admitted failure before any key: no dependencies, no build. */
+    /** An admitted failure before any key: no build, and only the files it read, so they stay watched. */
     const refused = (
       issues: KernelIssue[],
       renderOptions: Record<string, unknown>,
+      dependencies: Dependency[] = [],
     ): { artifact: MaterializedRender } => ({
       artifact: {
         identity: this.createRenderIdentity({
@@ -3936,7 +3937,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
           parameters: entry.parameters,
           renderOptions,
           content: {},
-          dependencies: [],
+          dependencies,
           dependencyHash: '',
           owner,
         }),
@@ -3968,10 +3969,18 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const resolvedArray = createMiddleware;
     let keyedParameters: Record<string, unknown>;
     let chainParameters: Record<string, unknown>;
+    let readByResolvers: Dependency[] = [];
     try {
+      const allMiddleware = this.getMiddleware();
+      if (allMiddleware.some(({ enabled, middleware }) => enabled && middleware.resolveParameters)) {
+        /* Hash the declared files before any resolver reads them: a write between that read and the hash
+         * then shows as a change against this baseline, never as the baseline itself. */
+        const declared = await this.computeMiddlewareDependencies(owner, createMiddleware, ['evaluate']);
+        readByResolvers = declared.dependencies.filter((dependency) => dependency.type === 'file');
+      }
       ({ keyed: keyedParameters, chain: chainParameters } = await this.resolveKeyedParameters(
         entry,
-        createMiddleware,
+        allMiddleware,
         ownerFilePath,
       ));
     } catch (error) {
@@ -3988,6 +3997,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
           },
         ],
         renderOptionsResult.options,
+        readByResolvers,
       );
     }
 

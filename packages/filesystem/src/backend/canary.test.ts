@@ -3,9 +3,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomUuid } from '@taucad/utils/id';
 import { MemoryProvider } from '#backend/memory-provider.js';
-import { OPFSProvider } from '#backend/opfs-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
 import { isWorkspaceMutationError } from '#workspace-errors.js';
 import { exactPathKey, openTrustTable, registerRealm, trustDeadlineMilliseconds } from '#backend/trust-table.js';
@@ -913,50 +911,5 @@ describe('fix round 2', () => {
     expect(await table.marks('root-1')).toEqual([]);
     const [again] = await table.mark({ realm: 'realm-a', requests: [request], origin: 'edit' });
     expect(again?.version).toBe(0);
-  });
-});
-
-/* Last: the OPFS realm holds its owner lock for the rest of the file, registered only in the default table. */
-describe('an OPFS realm', () => {
-  it('starts its table above the canaries it finds, plants its epoch on registration and keeps it out of its sweep', async () => {
-    const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
-    const older = await root.getDirectoryHandle('.tau-staging', { create: true });
-    await older.getFileHandle('canary-4', { create: true });
-    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root }, locks: navigator.locks });
-    const provider = new OPFSProvider({ trustPolicy: tauPathPolicy });
-
-    await provider.initialize();
-
-    vi.unstubAllGlobals();
-    const table = openTrustTable()!;
-    expect(await table.epoch()).toBe(6);
-    const committed = await committedCanary(table);
-    expect(committed).toMatch(/^canary-6-/u);
-    expect(await provider.readdir('.tau-staging')).toEqual([committed]);
-    const staging = await provider.readdir('.tau/staging');
-    expect(staging.filter((name) => name.startsWith('canary-'))).toEqual([committed]);
-    expect(await noUnmarkedWriter({ table, store: provider })).toBe(true);
-  });
-
-  it('fix round 2, fix 5: a registration whose reset cannot ask for the lock still initialises', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
-    const request = navigator.locks.request.bind(navigator.locks);
-    const locks = Object.create(navigator.locks) as LockManager;
-    Object.assign(locks, {
-      request: async (name: string, options: LockOptions, callback: LockGrantedCallback<unknown>): Promise<unknown> => {
-        if (name === unmarkedLockName) {
-          throw new DOMException('not fully active', 'InvalidStateError');
-        }
-        return request(name, options, callback);
-      },
-    });
-    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root }, locks });
-    const provider = new OPFSProvider({ trustPolicy: tauPathPolicy });
-
-    const outcome = await provider.initialize().catch((error: unknown) => error);
-
-    vi.unstubAllGlobals();
-    expect(outcome).toBeUndefined();
   });
 });

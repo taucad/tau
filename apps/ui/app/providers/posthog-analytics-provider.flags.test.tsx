@@ -103,11 +103,13 @@ describe('flag state across re-runs and remounts', () => {
     const unsubscribe = subscribeRemoteFlags(() => {
       seen.push(readFeatureState('onboarding'));
     });
+    const followedBefore = client.onFeatureFlags.mock.calls.length;
 
     view.rerender(boundary('a', {}));
     view.rerender(boundary('b', {}));
+    // The remounted boundary follows the client again.
     await waitFor(() => {
-      expect(client.onFeatureFlags.mock.calls.length).toBeGreaterThanOrEqual(3);
+      expect(client.onFeatureFlags.mock.calls.length).toBeGreaterThan(followedBefore);
     });
 
     unsubscribe();

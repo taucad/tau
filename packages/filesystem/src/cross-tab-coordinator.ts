@@ -110,6 +110,56 @@ export const normalizeLockClaims = (claims: ReadonlyArray<string | LockClaim>): 
 };
 
 /**
+ * The Web Lock names of a lock set, in the order every tab takes them. Where registration chose a folded key, the
+ * folded tokens first, sorted by folded name, then the exact tokens in the old order: one total order for every tab,
+ * and an older tab that locks the exact token still excluded.
+ */
+const lockNames = (paths: ReadonlyArray<string | LockClaim>): Array<LockClaim & { name: string }> => {
+  const exact = normalizeLockClaims(paths);
+  const fold = pathTokenFold();
+  const folded =
+    fold === undefined
+      ? []
+      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: foldedToken(fold, token), shared })));
+  return [
+    ...folded.map((claim) => ({ ...claim, name: `${foldedLockPrefix}${claim.token}` })),
+    ...exact.map((claim) => ({ ...claim, name: `${lockPrefix}${claim.token}` })),
+  ];
+};
+
+/**
+ * Take a lock set only if every lock in it is free now, never queueing for one (recovery and the staging sweep, STO-25
+ * E1a): run `operation` under it, or answer `undefined` at once when any lock is held. Without Web Locks nothing can
+ * be held, so `operation` runs.
+ *
+ * @param paths - Logical and physical resource tokens (exclusive) or claims.
+ * @param operation - Body executed under all selected locks.
+ * @returns The operation's result, or `undefined` when a lock was held.
+ * @internal
+ */
+export const withCrossTabLocksIfAvailable = async <T>(
+  paths: ReadonlyArray<string | LockClaim>,
+  operation: () => Promise<T>,
+): Promise<T | undefined> => {
+  if (typeof navigator === 'undefined' || !('locks' in navigator)) {
+    return operation();
+  }
+  const sorted = lockNames(paths);
+  const acquire = async (index: number): Promise<T | undefined> => {
+    const claim = sorted[index];
+    if (claim === undefined) {
+      return operation();
+    }
+    return navigator.locks.request(
+      claim.name,
+      { mode: claim.shared === true ? 'shared' : 'exclusive', ifAvailable: true },
+      async (lock) => (lock === null ? undefined : acquire(index + 1)),
+    );
+  };
+  return acquire(0);
+};
+
+/**
  * Acquire the ordered mutation locks without owning a notification channel.
  *
  * Every request after the first is issued synchronously inside the previous
@@ -127,18 +177,7 @@ export const withCrossTabLocks = async <T>(
   if (typeof navigator === 'undefined' || !('locks' in navigator)) {
     return operation();
   }
-  const exact = normalizeLockClaims(paths);
-  /* Where registration chose a folded key, the folded tokens first, sorted by folded name, then the exact tokens in
-   * the old order: one total order for every tab, and an older tab that locks the exact token still excluded. */
-  const fold = pathTokenFold();
-  const folded =
-    fold === undefined
-      ? []
-      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: foldedToken(fold, token), shared })));
-  const sorted = [
-    ...folded.map((claim) => ({ ...claim, name: `${foldedLockPrefix}${claim.token}` })),
-    ...exact.map((claim) => ({ ...claim, name: `${lockPrefix}${claim.token}` })),
-  ];
+  const sorted = lockNames(paths);
   workerTimings.count('locks.set');
   workerTimings.count('locks.token', sorted.length);
   /* Each request is issued from inside the previous one's callback. Chromium

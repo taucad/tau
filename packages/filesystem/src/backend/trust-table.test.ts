@@ -18,7 +18,7 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { workerTimings } from '#worker-timings.js';
-import { bindTrust, isVersionedRootPath, marksCover, withWriteScope } from '#write-seam.js';
+import { bindTrust, isVersionedRootPath, marksCover, recoverOwner, withWriteScope } from '#write-seam.js';
 
 const folded: PathKey = { case: 'folded', normalization: 'folded' };
 let databaseSequence = 0;
@@ -1053,5 +1053,138 @@ describe('fix round 2', () => {
 
     expect(committed).toBe(true);
     expect(counted('trust.debt')).toBe(0);
+  });
+});
+
+/**
+ * STO-25 E1a sub-lane 5: recovery by owner lock, the realm's own debt cleared at its next successful record, and the
+ * record made before the scope closes.
+ */
+describe('sub-lane 5: recovery and debt', () => {
+  it('records a write before its scope closes, so its mark still names the path while the row is written', async () => {
+    const { provider, table } = boundProject();
+    const { record } = table;
+    let covered: boolean | undefined;
+    vi.spyOn(table, 'record').mockImplementation(async (input) => {
+      covered = marksCover(provider, 'p.ts');
+      return record(input);
+    });
+
+    await write(provider, 'p.ts', 'one');
+
+    expect(covered).toBe(true);
+    expect(marksCover(provider, 'p.ts')).toBe(false);
+  });
+
+  it('clears its debt at its next successful record: the path measured under its token, its row written', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.txt', 'one');
+    const root = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await write(provider, 'a.txt', 'longer');
+    expect(await table.marks(root)).toHaveLength(1);
+
+    await write(provider, 'b.txt', 'two');
+
+    expect(await table.marks(root)).toEqual([]);
+    const stat = await provider.stat('a.txt');
+    expect(await table.rows(root)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'a.txt', size: stat.size, mtimeMs: stat.mtimeMs })]),
+    );
+  });
+
+  it('leaves a debt whose path token is held for a later record, never waiting on it', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.txt', 'one');
+    const root = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await write(provider, 'a.txt', 'longer');
+    const granted = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    void navigator.locks.request('tau-fs-write:memory:test:a.txt', async () => {
+      granted.resolve();
+      await held.promise;
+    });
+    await granted.promise;
+
+    await write(provider, 'b.txt', 'two');
+    expect(await table.marks(root)).toHaveLength(1);
+
+    held.resolve();
+    await write(provider, 'c.txt', 'three');
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('P8 (recovery part): a dead writer’s mark is measured and recorded, and removed in the same transaction', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'p.ts', 'old');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: ['p.ts'], prefixes: [] });
+    /* The dead writer wrote, and died before its record. */
+    await provider.writeFile('p.ts', 'new and longer');
+
+    await expect(recoverOwner(provider, 'realm-dead')).resolves.toBe('clear');
+
+    const stat = await provider.stat('p.ts');
+    expect(await table.rows(root)).toEqual([
+      expect.objectContaining({ path: 'p.ts', size: stat.size, mtimeMs: stat.mtimeMs }),
+    ]);
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('P10 (recovery part): a dead directory operation’s prefix mark drops every row under it, so each is measured', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'dir/a.ts', 'a');
+    await write(provider, 'keep.ts', 'k');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: [], prefixes: ['dir'] });
+
+    await recoverOwner(provider, 'realm-dead');
+
+    expect(await rowPaths(table, root)).toEqual(['keep.ts']);
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('leaves a dead tree write’s mark to whoever resumes it: nothing measured or recorded', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'p.ts', 'old');
+    const root = await rootIdOf(provider);
+    const [before] = await table.rows(root);
+    await table.mark({ realm: 'realm-dead', requests: [{ root, paths: ['p.ts'], prefixes: [] }], origin: 'pull-1' });
+    await provider.writeFile('p.ts', 'half');
+
+    await expect(recoverOwner(provider, 'realm-dead')).resolves.toBe('clear');
+
+    expect(await table.rows(root)).toEqual([before]);
+    expect(await table.marks(root)).toHaveLength(1);
+  });
+
+  it('records a write in place that left the file as its row recorded, unflagged; flags one that changed it', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'same.ts', 'old');
+    await write(provider, 'torn.ts', 'old');
+    const root = await rootIdOf(provider);
+    for (const path of ['same.ts', 'torn.ts']) {
+      // oxlint-disable-next-line no-await-in-loop -- one dead mark per path.
+      const [mark] = await deadMark(table, { root, paths: [path], prefixes: [] });
+      // oxlint-disable-next-line no-await-in-loop -- noted as its writer would have.
+      await table.note({ mark: mark!, path, note: { size: 3, inPlace: true } });
+    }
+    await provider.writeFile('torn.ts', 'ne');
+
+    await recoverOwner(provider, 'realm-dead');
+
+    const rows = await table.rows(root);
+    expect(rows.find(({ path }) => path === 'same.ts')?.flag).toBeUndefined();
+    expect(rows.find(({ path }) => path === 'torn.ts')?.flag).toEqual({ reason: 'possibly-incomplete' });
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('answers undefined for an owner the table never registered, so its staging is left as it is', async () => {
+    const { provider } = boundProject();
+
+    await expect(recoverOwner(provider, 'realm-unknown')).resolves.toBeUndefined();
   });
 });

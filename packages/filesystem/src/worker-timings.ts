@@ -161,6 +161,9 @@ export const workerTimingCounters = [
   'io.background.stalled',
   'trust.unmarked',
   'trust.debt',
+  /* Open marks recovered (a dead writer's, or this realm's debt), and paths recovery flagged as possibly incomplete. */
+  'trust.recovered',
+  'trust.flagged',
   /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
   'fs.replace.downgraded',
   /* The same, by what refused: no primitive at all, or the refusal's DOMException name. */
@@ -171,7 +174,8 @@ export const workerTimingCounters = [
   'fs.replace.downgraded.NotFoundError',
   'fs.replace.downgraded.SecurityError',
   'fs.replace.downgraded.other',
-  /* Dead owner staging directories the sweep kept because they hold staged files, and those files' bytes. */
+  /* Dead owner staging directories the sweep kept after recovery, and their files' bytes: a sibling a flag keeps, a
+   * path recovery could not decide, a token held, or an owner the trust table does not know. */
   'fs.staging.kept',
   'fs.staging.keptBytes',
 ] as const;

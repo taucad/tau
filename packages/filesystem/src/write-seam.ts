@@ -13,14 +13,17 @@
  * not answer before its deadline, leaves the write unmarked: it is written all the same and counted, under the
  * unmarked lock held shared and with every canary removed (sub-lane 3), so trust is void until the realm's next
  * successful table transaction lets the lock go and a reset raises the epoch. A write that
- * throws is not recorded, and a record that fails is not retried: either leaves its mark open, as the realm's debt.
- * Nothing is trusted from the rows yet (E1b).
+ * throws is not recorded, and a record that fails is not retried: either leaves its mark open, as the realm's debt,
+ * which its next successful record recovers. A writer notes on its mark what a replace stages, or that it writes in
+ * place ({@link noteWrite}), and a dead owner's marks are recovered from those notes before its staging is removed
+ * ({@link recoverOwner}; sub-lane 5). Nothing is trusted from the rows yet (E1b).
  *
  * A scope lives in memory on the provider instance only while its write runs, so a test can tell which writes reached
  * a versioned path that no open mark names.
  *
  * @module
  */
+import { sha256Bytes } from '@taucad/utils/hash';
 import type { BatchEntry } from '#changeset.js';
 import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
@@ -32,9 +35,20 @@ import {
   TrustDeadlineError,
   withinTrustDeadline,
 } from '#backend/trust-table.js';
-import type { MarkRequest, PathKey, RowChange, TrustMark, TrustTable, WriteOrigin } from '#backend/trust-table.js';
+import type {
+  MarkNote,
+  MarkRequest,
+  PathKey,
+  RowChange,
+  RowFlag,
+  TrustMark,
+  TrustRow,
+  TrustTable,
+  WriteOrigin,
+} from '#backend/trust-table.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
+import { withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
 
 /**
  * What one lock set is about to write on one provider, in that provider's paths.
@@ -115,10 +129,19 @@ export type TrustBinding = Readonly<{
   storageRootKey: string;
 }>;
 
-/** A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. */
-type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> & CanaryStore;
+/** What a provider answers when asked to complete a dead writer's replace from its staged sibling (OPFS). */
+type SiblingOutcome = 'completed' | 'absent' | 'mismatch' | 'target-written' | 'parent-gone' | 'unsupported';
 
-type Bound = TrustBinding & { provider: BoundProvider };
+/** A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. */
+type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
+  CanaryStore & {
+    completeReplaceFromSibling?: (
+      replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
+    ) => Promise<SiblingOutcome>;
+  };
+
+/** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
+type Bound = TrustBinding & { provider: BoundProvider; debts: Set<TrustMark> };
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
@@ -225,7 +248,7 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
 export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider };
+  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set() };
 };
 
 /**
@@ -272,18 +295,25 @@ const writeUnmarked = async (
   open.unmarked = true;
 };
 
+/** Leave marks open as this realm's debt: counted, and cleared at the realm's next successful record. */
+const owe = (bound: Bound, marks: readonly TrustMark[]): void => {
+  workerTimings.count('trust.debt');
+  for (const mark of marks) {
+    bound.debts.add(mark);
+  }
+};
+
 /** A mark that missed its deadline and still commits is the realm's debt: counted once, when it lands. */
-const countLateMark = async (marking: Promise<unknown>): Promise<void> => {
+const countLateMark = async (marking: Promise<TrustMark[]>, bound: Bound): Promise<void> => {
   try {
-    await marking;
-    workerTimings.count('trust.debt');
+    owe(bound, await marking);
   } catch {
     // Refused after all: no mark, no debt.
   }
 };
 
 /** A mark that landed after its tree write was refused: removed with no row, or, if that fails, left as debt. */
-const removeLateMark = async (marking: Promise<TrustMark[]>, table: TrustTable): Promise<void> => {
+const removeLateMark = async (marking: Promise<TrustMark[]>, table: TrustTable, bound: Bound): Promise<void> => {
   let marks: TrustMark[];
   try {
     marks = await marking;
@@ -293,7 +323,7 @@ const removeLateMark = async (marking: Promise<TrustMark[]>, table: TrustTable):
   try {
     await table.record({ own: marks, rows: [], prefixes: [] });
   } catch {
-    workerTimings.count('trust.debt');
+    owe(bound, marks);
   }
 };
 
@@ -399,7 +429,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   } catch (error) {
     if (error instanceof TrustDeadlineError && marking !== undefined) {
       /* A refused tree write writes nothing, so a mark that lands late names nothing to measure: it is removed. */
-      void (treeWrite === undefined ? countLateMark(marking) : removeLateMark(marking, table));
+      void (treeWrite === undefined ? countLateMark(marking, bound) : removeLateMark(marking, table, bound));
     }
     if (treeWrite !== undefined) {
       throw error instanceof TreeWriteRefusedError ? error : new TreeWriteRefusedError(treeWrite.treeWrite);
@@ -414,22 +444,25 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
 };
 
 /** A record that missed its deadline is debt only if it did not commit after all: counted once, when it settles. */
-const countUnlessCommitted = async (recording: Promise<void>): Promise<void> => {
+const countUnlessCommitted = async (recording: Promise<void>, owed: () => void): Promise<void> => {
   try {
     await recording;
   } catch (error) {
-    workerTimings.count('trust.debt');
+    owed();
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
   }
 };
 
 /**
  * Run one record transaction under the table's deadline. A failure throws; a deadline that passes first returns at
- * once, and the record is counted as debt only if it then fails to commit.
+ * once, and the record is left as debt (`owed`) only if it then fails to commit.
  *
  * @returns Whether it committed before the deadline.
  */
-const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<void>): Promise<boolean> => {
+const recordWithinDeadline = async (
+  record: (signal: AbortSignal) => Promise<void>,
+  owed: () => void,
+): Promise<boolean> => {
   let recording: Promise<void> | undefined;
   try {
     await withinTrustDeadline(async (signal) => {
@@ -439,11 +472,304 @@ const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<voi
     return true;
   } catch (error) {
     if (error instanceof TrustDeadlineError && recording !== undefined) {
-      void countUnlessCommitted(recording);
+      void countUnlessCommitted(recording, owed);
       return false;
     }
     throw error;
   }
+};
+
+/** A path's file, as a row records it: its size and mtime, or `undefined` when it holds no file. */
+const fileStat = async (
+  provider: BoundProvider,
+  path: string,
+): Promise<Readonly<{ size: number; mtimeMs: number }> | undefined> => {
+  try {
+    const stat = await provider.stat(path);
+    return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * A path's lock set on a storage root, as the mutation pipeline claims it: the path exclusive, each ancestor shared.
+ *
+ * @param storageRootKey - The storage root.
+ * @param path - A provider path, trimmed.
+ * @returns Its claims.
+ */
+const pathClaims = (storageRootKey: string, path: string): Array<{ token: string; shared?: boolean }> => {
+  const claims: Array<{ token: string; shared?: boolean }> = [{ token: `${storageRootKey}:${path}` }];
+  for (let current = path; current !== ''; ) {
+    current = current.includes('/') ? current.slice(0, current.lastIndexOf('/')) : '';
+    claims.push({ token: `${storageRootKey}:${current}`, shared: true });
+  }
+  return claims;
+};
+
+/** Whether a path still holds the version its row recorded: no file and no row, or a file of the row's stat. */
+const unchanged = (row: TrustRow | undefined, stat: Readonly<{ size: number; mtimeMs: number }> | undefined): boolean =>
+  row === undefined ? stat === undefined : stat !== undefined && stat.size === row.size && stat.mtimeMs === row.mtimeMs;
+
+/** The binding a recovery reads and writes through, with its table. */
+type Reader = Readonly<{ bound: Bound; table: TrustTable }>;
+
+/** One path of a recovered mark: its row change, whether it is decided, and whether a staged sibling is kept for it. */
+type PathRecovery = Readonly<{ row?: RowChange; decided: boolean; keep: boolean }>;
+
+/**
+ * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row newer than
+ * the mark leaves the path as it is; a noted staged replace over an empty or absent target is completed from its
+ * sibling, or else the target is compared with its row; a noted write in place that changed the file is flagged;
+ * anything else is measured. A target that holds bytes after a noted replace is kept and its sibling dropped only when
+ * the move never began (the target is as its row records it) or landed (it holds the noted length and digest).
+ *
+ * A path recovery cannot decide stays in the mark, so it is never trusted, and its owner's staging is kept, counted,
+ * until a later write records the path: a target that holds bytes that are neither, or one left empty with no note
+ * where the row held bytes (the note naming its sibling was never written).
+ */
+const recoverPath = async ({ bound, table }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
+  const row = await withinTrustDeadline(async () => table.row(mark.root, path));
+  if (row !== undefined && row.version > mark.version) {
+    return { decided: true, keep: false };
+  }
+  const note = mark.notes?.[path];
+  let stat = await fileStat(bound.provider, path);
+  const emptied = stat === undefined || stat.size === 0;
+  const measured = (flag?: RowFlag): RowChange => ({
+    root: mark.root,
+    path,
+    ...(stat === undefined ? {} : { stat }),
+    ...(flag === undefined ? {} : { flag }),
+  });
+  if (note?.staged !== undefined && note.sha256 !== undefined && emptied) {
+    const outcome = await bound.provider.completeReplaceFromSibling?.({
+      owner: mark.realm,
+      stagedName: note.staged,
+      path,
+      size: note.size,
+      sha256: note.sha256,
+    });
+    stat = await fileStat(bound.provider, path);
+    if (outcome === 'completed' || outcome === 'parent-gone' || outcome === 'target-written' || unchanged(row, stat)) {
+      return { row: measured(), decided: true, keep: false };
+    }
+    /* A sibling that failed its check is kept, named by the flag, until the flag is cleared. */
+    const kept = outcome === 'mismatch' || outcome === 'unsupported' || outcome === undefined;
+    workerTimings.count('trust.flagged');
+    return {
+      row: measured({
+        reason: 'possibly-incomplete',
+        ...(kept ? { owner: mark.realm, staged: note.staged } : {}),
+      }),
+      decided: true,
+      keep: kept,
+    };
+  }
+  if (note?.staged !== undefined && !emptied && !unchanged(row, stat)) {
+    /* The target holds bytes its row does not record: the move landed only if they are the noted new bytes. */
+    const landed = stat!.size === note.size && (await sha256Bytes(await bound.provider.readFile(path))) === note.sha256;
+    if (!landed) {
+      return { decided: false, keep: true };
+    }
+  }
+  if (note?.inPlace === true && !unchanged(row, stat)) {
+    workerTimings.count('trust.flagged');
+    return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
+  }
+  if (note === undefined && emptied && row !== undefined && row.size > 0 && stat !== undefined) {
+    return { decided: false, keep: true };
+  }
+  return { row: measured(), decided: true, keep: false };
+};
+
+/** What recovering one mark decided: whether it is settled, and whether its owner's staged files must be kept. */
+type MarkRecovery = Readonly<{ settled: boolean; keep: boolean }>;
+
+/**
+ * Recover one open mark whose writer is gone, or this realm's own debt, as a reader would: under its paths' tokens,
+ * taken only if free now (a held token skips the mark, its owner's staging kept for a later reader or sweep), read
+ * again, each path recovered and its row written in the transaction that removes it from the mark. A tree write's
+ * mark is left to whoever resumes that tree write (End state B): nothing is measured or recorded.
+ */
+const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecovery> => {
+  const { bound, table } = reader;
+  if (mark.origin !== 'edit' && mark.origin !== 'remove-root') {
+    return { settled: false, keep: false };
+  }
+  const claims = [...mark.paths, ...mark.prefixes].flatMap((path) => pathClaims(bound.storageRootKey, path));
+  const recovered = await withCrossTabLocksIfAvailable(claims, async (): Promise<MarkRecovery> => {
+    const marks = await withinTrustDeadline(async () => table.marks(mark.root));
+    const current = marks.find(({ realm, sequence }) => realm === mark.realm && sequence === mark.sequence);
+    if (current === undefined) {
+      return { settled: true, keep: false };
+    }
+    const rows: RowChange[] = [];
+    const settled: string[] = [...current.prefixes];
+    let keep = false;
+    for (const path of current.paths) {
+      // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
+      const outcome = await recoverPath(reader, current, path);
+      keep ||= outcome.keep;
+      if (outcome.row !== undefined) {
+        rows.push(outcome.row);
+      }
+      if (outcome.decided) {
+        settled.push(path);
+      }
+    }
+    await withinTrustDeadline(async (signal) =>
+      table.recover({ mark: current, rows, prefixes: current.prefixes, settled, signal }),
+    );
+    workerTimings.count('trust.recovered');
+    return { settled: settled.length === current.paths.length + current.prefixes.length, keep };
+  });
+  return recovered ?? { settled: false, keep: true };
+};
+
+/**
+ * Clear the realm's debts it can, now that a record committed: each open mark it left is recovered as a reader would,
+ * under its paths' tokens taken only if free (a path the caller's lock set holds waits for a later record).
+ */
+const clearDebts = async (reader: Reader): Promise<void> => {
+  for (const mark of reader.bound.debts) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one debt at a time.
+      const { settled } = await recoverMark(reader, mark);
+      if (settled) {
+        reader.bound.debts.delete(mark);
+      }
+    } catch (error) {
+      console.warn('[filesystem] A debt of this realm could not be cleared; it stays open.', error);
+      return;
+    }
+  }
+};
+
+/**
+ * Recover a dead owner's open marks before its staging is removed (End state A, the staging sweep). The caller judged
+ * the owner dead by fact: its owner lock is free.
+ *
+ * @internal
+ * @param provider - A bound provider.
+ * @param owner - The dead owner realm.
+ * @returns `clear` when its staged files may all go; `keep` when a sibling is kept for a flag, a path is undecided, or
+ *   a token was held; `undefined` when this realm cannot read the table, or the owner never registered in it, so
+ *   nothing tells its staged files apart.
+ */
+export const recoverOwner = async (provider: WriteTarget, owner: string): Promise<'clear' | 'keep' | undefined> => {
+  const bound = (provider as ScopeSlot)[trustSlot];
+  const table = bound?.table;
+  if (bound === undefined || table === undefined) {
+    return undefined;
+  }
+  try {
+    if (!(await withinTrustDeadline(async (signal) => table.registered([owner], signal)))) {
+      return undefined;
+    }
+    const marks = await withinTrustDeadline(async () => table.realmMarks(owner));
+    let keep = false;
+    for (const mark of marks) {
+      // oxlint-disable-next-line no-await-in-loop -- one mark at a time, each under its own tokens.
+      const recovered = await recoverMark({ bound, table }, mark);
+      keep ||= recovered.keep;
+    }
+    const flagged = await withinTrustDeadline(async () => table.keptBy(owner));
+    return keep || flagged.length > 0 ? 'keep' : 'clear';
+  } catch (error) {
+    console.warn('[filesystem] A dead realm’s marks could not be recovered; its staged files are kept.', error);
+    return 'keep';
+  }
+};
+
+/**
+ * Note on the open mark that names `path` what its write is about to do (a staged replace's sibling, a write in
+ * place), so recovery can tell what a writer that dies left. Only a write under a mark is noted.
+ *
+ * @internal
+ * @param provider - Where the write lands.
+ * @param path - Its provider path.
+ * @param note - Builds the note; called only when a mark names the path.
+ * @returns Whether a mark names the path and was noted; rejects when the table refused the note or missed its deadline.
+ */
+export const noteWrite = async (
+  provider: WriteTarget,
+  path: string,
+  note: () => MarkNote | Promise<MarkNote>,
+): Promise<boolean> => {
+  const slot = provider as ScopeSlot;
+  const bound = slot[trustSlot];
+  const table = bound?.table;
+  if (bound === undefined || table === undefined) {
+    return false;
+  }
+  const trimmedPath = trimmed(path);
+  const root = rootOf(bound.layout, trimmedPath);
+  const keyed = keyedPath(bound.key, trimmedPath);
+  const [mark] = [...(slot[openScopes] ?? [])].flatMap((open) => {
+    const id = root === undefined ? undefined : open.marked?.named.get(root)?.id;
+    return (open.marked?.marks ?? []).filter((named) => named.root === id && named.paths.includes(keyed));
+  });
+  if (mark === undefined) {
+    return false;
+  }
+  const value = await note();
+  await withinTrustDeadline(async (signal) => table.note({ mark, path: keyed, note: value, signal }));
+  return true;
+};
+
+/**
+ * Whether an open mark of `owner` says this staged file is what its replace of `path` was to write: its note names the
+ * sibling, the length and the digest, and no row of the path is newer than the mark.
+ *
+ * @internal
+ * @param provider - A bound provider.
+ * @param replace - The owner realm, the staged name, the target's path, and the new length and SHA-256.
+ * @returns Whether the mark says so; `false` on a provider bound to no table.
+ */
+export const intendedReplace = async (
+  provider: WriteTarget,
+  replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
+): Promise<boolean> => {
+  const bound = (provider as ScopeSlot)[trustSlot];
+  const table = bound?.table;
+  const path = trimmed(replace.path);
+  const root = bound === undefined ? undefined : rootOf(bound.layout, path);
+  if (bound === undefined || table === undefined || root === undefined) {
+    return false;
+  }
+  return withinTrustDeadline(async (signal) => {
+    const id = await readRootId({
+      provider: bound.provider,
+      lockName: `tau-fs-root-id:${bound.storageRootKey}/${root}`,
+      root,
+      create: false,
+      signal,
+    });
+    if (id === undefined) {
+      return false;
+    }
+    const keyed = keyedPath(bound.key, path);
+    const marks = await table.marks(id);
+    const mark = marks.find(({ realm, notes }) => {
+      const note = notes?.[keyed];
+      return (
+        realm === replace.owner &&
+        note?.staged === replace.stagedName &&
+        note.size === replace.size &&
+        note.sha256 === replace.sha256
+      );
+    });
+    if (mark === undefined) {
+      return false;
+    }
+    const row = await table.row(id, keyed);
+    return row === undefined || row.version <= mark.version;
+  });
 };
 
 /**
@@ -451,19 +777,19 @@ const recordWithinDeadline = async (record: (signal: AbortSignal) => Promise<voi
  * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
  * whole root's removal drops the root's rows and marks. The table's deadline cancels a record not yet committed, so
  * nothing lands after the caller's locks are released. Never throws: a record that fails leaves the marks open, as
- * debt.
- *
- * ponytail: a debt stays open until a reader recovers it. Clearing it within the realm (measure the path under its
- * token at the next successful transaction) is sub-lane 5's.
+ * debt. A record that commits then clears the realm's earlier debts it can.
  */
 const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound): Promise<void> => {
   const marked = open.marked!;
+  const owed = (): void => {
+    owe(bound, marked.marks);
+  };
   try {
     if (open.scope.origin === 'remove-root') {
       for (const { id } of marked.named.values()) {
         if (id !== undefined) {
           // oxlint-disable-next-line no-await-in-loop -- one root at a time; a removal names one.
-          await recordWithinDeadline(async (signal) => table.dropRoot(id, signal));
+          await recordWithinDeadline(async (signal) => table.dropRoot(id, signal), owed);
         }
       }
       return;
@@ -478,29 +804,20 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
       }
       // oxlint-disable-next-line no-await-in-loop -- one root's stats together, then the next.
-      const stats = await Promise.all(
-        paths.map(async (path) => {
-          try {
-            const stat = await bound.provider.stat(path);
-            return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
-          } catch (error) {
-            if (isNotFoundError(error)) {
-              return undefined;
-            }
-            throw error;
-          }
-        }),
-      );
+      const stats = await Promise.all(paths.map(async (path) => fileStat(bound.provider, path)));
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
         rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
       }
     }
-    if (await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }))) {
+    if (
+      await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }), owed)
+    ) {
       tableAnswered(bound.realm, bound.provider, table);
+      await clearDebts({ bound, table });
     }
   } catch (error) {
-    workerTimings.count('trust.debt');
+    owed();
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
   }
 };
@@ -508,8 +825,8 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
 /**
  * Settle a scope's marks once its write settled. A write that succeeded is recorded. A write that threw is not: what
  * it left on disk is unknown, so its own marks stay open as debt (counted once) and no other realm's mark is touched.
- * That only removes trust; recovery (sub-lane 5) measures the paths. A write that never ran (a sibling scope was
- * refused) wrote nothing, so its marks are removed with no row; one whose removal fails is debt.
+ * That only removes trust until a later record of this realm recovers them as a reader would. A write that never ran
+ * (a sibling scope was refused) wrote nothing, so its marks are removed with no row; one whose removal fails is debt.
  *
  * @param open - The scope.
  * @param succeeded - Whether the write resolved.
@@ -529,26 +846,29 @@ const settleScope = async (open: OpenWriteScope, succeeded: boolean, ran: boolea
     return;
   }
   const { marks } = open.marked;
+  const owed = (): void => {
+    owe(bound, marks);
+  };
   try {
     if (
       !ran &&
-      (await recordWithinDeadline(async (signal) => table.record({ own: marks, rows: [], prefixes: [], signal })))
+      (await recordWithinDeadline(async (signal) => table.record({ own: marks, rows: [], prefixes: [], signal }), owed))
     ) {
       return;
     }
   } catch (error) {
     console.warn('[filesystem] The marks of a write that never ran stay open.', error);
   }
-  workerTimings.count('trust.debt');
+  owed();
 };
 
 /**
  * Run `write` with each scope open on its provider until the write settles, whether it resolves or rejects.
  *
  * Each scope opens inside the `try` and leaves its closer as it opens, so a scope that fails to open closes those
- * before it. On a bound provider each scope's marks open before `write` runs; after the scopes close, still under the
- * caller's lock set, a write that resolved is recorded and one that rejected leaves its marks open as debt. Sub-lane 5
- * (recovery) moves the record inside, before the close.
+ * before it. On a bound provider each scope's marks open before `write` runs; once it settles, still under the
+ * caller's lock set and before the scopes close, a write that resolved is recorded and one that rejected leaves its
+ * marks open as debt: the writer protocol's record comes before its release.
  *
  * @internal
  * @param scopes - Each provider with what this lock set writes on it.
@@ -584,10 +904,13 @@ export const withWriteScopes = async <Result>(
     succeeded = true;
     return result;
   } finally {
-    for (const close of closers) {
-      close();
+    try {
+      await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded, ran)));
+    } finally {
+      for (const close of closers) {
+        close();
+      }
     }
-    await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded, ran)));
   }
 };
 

@@ -90,6 +90,15 @@ export const foldedToken = (key: PathKey, token: string): string => {
  */
 export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: number }>;
 
+/**
+ * Why recovery flagged a path to the person (sub-lane 5): it may hold neither version, so its row is not to be trusted
+ * as a record of what was meant. `owner` and `staged` name a staged sibling kept for it, which the sweep keeps until the
+ * flag is cleared: by a later record of the path, by its removal, or by the person's choice.
+ *
+ * @internal
+ */
+export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; staged?: string }>;
+
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
   root: string;
@@ -99,7 +108,17 @@ export type TrustRow = Readonly<{
   version: number;
   epoch: number;
   origin: string;
+  flag?: RowFlag;
 }>;
+
+/**
+ * What a mark says of one path's write beyond its name (sub-lane 5), so recovery can tell what a dead writer left: a
+ * staged replace's sibling, by its name in the realm's staging directory, with the new length and SHA-256 it was to
+ * hold; or a write in place, which may leave the file torn, with its new length.
+ *
+ * @internal
+ */
+export type MarkNote = Readonly<{ size: number; staged?: string; sha256?: string; inPlace?: true }>;
 
 /** One open mark. @internal */
 export type TrustMark = Readonly<{
@@ -111,13 +130,20 @@ export type TrustMark = Readonly<{
   origin: string;
   /** The root's version when the mark was opened. */
   version: number;
+  /** By keyed path, what the writer noted of each write before it made it. */
+  notes?: Readonly<Record<string, MarkNote>>;
 }>;
 
 /** What one root's mark names, in keyed paths. @internal */
 export type MarkRequest = Readonly<{ root: string; paths: readonly string[]; prefixes: readonly string[] }>;
 
 /** One path's record: its stat, or none when the path holds no file. @internal */
-export type RowChange = Readonly<{ root: string; path: string; stat?: Readonly<{ size: number; mtimeMs: number }> }>;
+export type RowChange = Readonly<{
+  root: string;
+  path: string;
+  stat?: Readonly<{ size: number; mtimeMs: number }>;
+  flag?: RowFlag;
+}>;
 
 type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
 
@@ -186,6 +212,28 @@ export type TrustTable = Readonly<{
   ) => Promise<void>;
   /** Remove a root's rows, marks and version; not opened, and aborted while still open, once `signal` aborts. */
   dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
+  /** Add what a writer notes of one keyed path's write to its open mark; rejects when the mark is gone. */
+  note: (input: Readonly<{ mark: TrustMark; path: string; note: MarkNote; signal?: AbortSignal }>) => Promise<void>;
+  /**
+   * Recover an open mark (sub-lane 5), in one transaction: write or remove each row, unless the path's row is newer
+   * than the mark (a later writer recorded it); remove the rows under each prefix; remove `settled` paths and prefixes
+   * from the mark, and the mark once it names nothing. Resolves `false`, writing nothing, when the mark is gone.
+   */
+  recover: (
+    input: Readonly<{
+      mark: TrustMark;
+      rows: readonly RowChange[];
+      prefixes: readonly string[];
+      settled: readonly string[];
+      signal?: AbortSignal;
+    }>,
+  ) => Promise<boolean>;
+  /** One path's row. */
+  row: (root: string, path: string) => Promise<TrustRow | undefined>;
+  /** Every open mark of a realm, across roots. */
+  realmMarks: (realm: string) => Promise<TrustMark[]>;
+  /** Every flagged row whose kept staged sibling is in `owner`'s staging directory. */
+  keptBy: (owner: string) => Promise<TrustRow[]>;
   /** Every row of a root. */
   rows: (root: string) => Promise<TrustRow[]>;
   /** Every open mark of a root. */
@@ -229,6 +277,29 @@ const markId = (mark: Pick<TrustMark, 'root' | 'realm' | 'sequence'>): [string, 
   mark.realm,
   mark.sequence,
 ];
+
+/**
+ * Write one row change: its stat as a row, with its flag if recovery set one, or remove the row of a path with none. A
+ * flagged path that holds no file keeps its row, at size and mtime -1, which no file's stat equals, so the flag lasts.
+ */
+const putRow = (
+  store: IDBObjectStore,
+  { root, path, stat, flag }: RowChange,
+  stamp: Readonly<{ version: number; epoch: number; origin: string }>,
+): void => {
+  if (stat === undefined && flag === undefined) {
+    store.delete([root, path]);
+    return;
+  }
+  store.put({
+    root,
+    path,
+    size: stat?.size ?? -1,
+    mtimeMs: stat?.mtimeMs ?? -1,
+    ...stamp,
+    ...(flag === undefined ? {} : { flag }),
+  } satisfies TrustRow);
+};
 
 /**
  * The trust table in IndexedDB, or `undefined` where the realm has none.
@@ -440,20 +511,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           rowStore.delete(rowsUnder(root, prefix));
         }
         const origins = new Map(own.map((mark) => [mark.root, mark.origin]));
-        for (const { root, path, stat } of rows) {
-          if (stat === undefined) {
-            rowStore.delete([root, path]);
-          } else {
-            rowStore.put({
-              root,
-              path,
-              size: stat.size,
-              mtimeMs: stat.mtimeMs,
-              version: versions.get(root)!,
-              epoch,
-              origin: origins.get(root) ?? 'edit',
-            } satisfies TrustRow);
-          }
+        for (const row of rows) {
+          putRow(rowStore, row, { version: versions.get(row.root)!, epoch, origin: origins.get(row.root) ?? 'edit' });
         }
         const mine = new Set(own.map((mark) => markId(mark).join('\0')));
         for (const mark of own) {
@@ -476,6 +535,77 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             }
           }
         }
+      }),
+    note: async ({ mark, path, note, signal }) =>
+      run(['marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        const store = transaction.objectStore('marks');
+        const current = (await settle(store.get(markId(mark)))) as TrustMark | undefined;
+        if (current === undefined) {
+          throw new Error('The mark to note is no longer open.');
+        }
+        store.put({ ...current, notes: { ...current.notes, [path]: note } });
+      }),
+    recover: async ({ mark, rows, prefixes, settled, signal }) =>
+      run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        const markStore = transaction.objectStore('marks');
+        const current = (await settle(markStore.get(markId(mark)))) as TrustMark | undefined;
+        if (current === undefined) {
+          return false;
+        }
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        if (stored === undefined) {
+          throw new Error('The trust table has no origin record.');
+        }
+        const rowStore = transaction.objectStore('rows');
+        const fresh: RowChange[] = [];
+        for (const row of rows) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const existing = (await settle(rowStore.get([row.root, row.path]))) as TrustRow | undefined;
+          /* A row newer than the mark: a later writer recorded the path, so the mark only loses it. */
+          if (existing === undefined || existing.version <= current.version) {
+            fresh.push(row);
+          }
+        }
+        if (fresh.length > 0 || prefixes.length > 0) {
+          const roots = transaction.objectStore('roots');
+          const root = (await settle(roots.get(current.root))) as { version: number } | undefined;
+          const version = (root?.version ?? 0) + 1;
+          roots.put({ ...root, root: current.root, version });
+          for (const prefix of prefixes) {
+            rowStore.delete([current.root, prefix]);
+            rowStore.delete(rowsUnder(current.root, prefix));
+          }
+          for (const row of fresh) {
+            putRow(rowStore, row, { version, epoch: stored.epoch, origin: current.origin });
+          }
+        }
+        const done = new Set(settled);
+        const paths = current.paths.filter((path) => !done.has(path));
+        const left = current.prefixes.filter((prefix) => !done.has(prefix));
+        if (paths.length === 0 && left.length === 0) {
+          markStore.delete(markId(current));
+        } else {
+          markStore.put({ ...current, paths, prefixes: left });
+        }
+        return true;
+      }),
+    row: async (root, path) =>
+      run(
+        ['rows'],
+        { mode: 'readonly' },
+        async (transaction) =>
+          (await settle(transaction.objectStore('rows').get([root, path]))) as TrustRow | undefined,
+      ),
+    // ponytail: both scan a whole store; open marks are few, and only a sweep that finds a dead owner's files asks.
+    realmMarks: async (realm) =>
+      run(['marks'], { mode: 'readonly' }, async (transaction) => {
+        const marks = (await settle(transaction.objectStore('marks').getAll())) as TrustMark[];
+        return marks.filter((mark) => mark.realm === realm);
+      }),
+    keptBy: async (owner) =>
+      run(['rows'], { mode: 'readonly' }, async (transaction) => {
+        const rows = (await settle(transaction.objectStore('rows').getAll())) as TrustRow[];
+        return rows.filter((row) => row.flag?.owner === owner);
       }),
     dropRoot: async (root, signal) =>
       run(['roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {

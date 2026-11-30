@@ -161,18 +161,24 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
       .filter((command) => command.startsWith('vitest run '))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
 
-  it('should register every journey family and the service worker suite as shadow rows, none of them gating', () => {
+  it('should register every journey family and the service worker suite as a row, each a shadow row or a gating one', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
     // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace.
-    expect(shadow).toEqual([
+    const rows = [
       'test:e2e:service-worker',
       ...families,
       'test:e2e:browser-host-chat',
       'test:e2e:browser-host-isolated-workspace',
-    ]);
-    // Ruling 7: one row each, never both lists.
-    expect(shadow.filter((name) => queued.includes(name))).toEqual([]);
+    ];
+    // Ruling 7: one row each, in one list. A promotion (testing policy § 16.6) moves a row from the shadow list to the
+    // queue list, so the lists are read from project.json, never pinned here.
+    for (const row of rows) {
+      expect(Number(shadow.includes(row)) + Number(queued.includes(row)), row).toBe(1);
+    }
+    // The shadow list holds these rows and no other, in this order: a promotion removes rows and moves none.
+    expect(shadow).toEqual(rows.filter((row) => !queued.includes(row)));
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
+    expect(targets[queueTarget]?.executor).toBe('nx:noop');
   });
 
   it('should list each family file once, with no file another tier owns', () => {
@@ -284,14 +290,25 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     'src/desktop-print-dry-run.spec.ts': '#2754',
   };
 
-  it('should register the desktop families as shadow rows selected by the desktop lane', () => {
-    const shadowRows = desktop[shadowTarget] as
-      | (Target & { readonly metadata?: { readonly lane?: string } })
-      | undefined;
+  it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {
+    type Laned = Target & { readonly metadata?: { readonly lane?: string } };
+    const shadowRows = desktop[shadowTarget] as Laned | undefined;
+    const queueRows = desktop[queueTarget] as Laned | undefined;
+    const rows = [...families, ...Object.keys(twoClientRows)];
+    const shadowList = (shadowRows?.dependsOn ?? []) as readonly string[];
+    const queueList = (queueRows?.dependsOn ?? []) as readonly string[];
     expect(shadowRows?.executor).toBe('nx:noop');
-    expect(shadowRows?.dependsOn).toEqual([...families, ...Object.keys(twoClientRows)]);
+    // Ruling 7: one row each, in one list; a promotion moves a row to test:e2e:queue, which it creates the first time.
+    for (const row of rows) {
+      expect(Number(shadowList.includes(row)) + Number(queueList.includes(row)), row).toBe(1);
+    }
+    expect(shadowList).toEqual(rows.filter((row) => !queueList.includes(row)));
+    expect(queueList.filter((row) => !rows.includes(row))).toEqual([]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
-    expect(desktop[queueTarget]).toBeUndefined();
+    // DC-27: the desktop rows are queue rows selected by tag:ci:desktop, so a gating row keeps the lane its shadow row
+    // ran in (ci.yml narrows test:e2e:queue by metadata.lane as it does test:e2e:shadow). No queue target yet is fine.
+    expect(queueRows === undefined ? 'desktop' : queueRows.metadata?.lane).toBe('desktop');
+    expect(queueRows === undefined ? 'nx:noop' : queueRows.executor).toBe('nx:noop');
     // The lane exists and selects the tag:ci:desktop projects.
     const planStep = ci.jobs['plan']?.steps?.find((entry) => entry.id === 'plan');
     const selectors = JSON.parse(planStep?.env?.['LANE_SELECTORS'] ?? '{}') as Record<string, unknown>;
@@ -331,6 +348,29 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     }
     // The shared desktop and browser clients are opened by the sign-in block; the blocks that use them share its row.
     expect(twoClientRows['test:e2e:two-client-live']?.[0]).toBe('one account, two clients');
+  });
+
+  it('should name every held-out file and block, with its owner issues, in testing policy § 16.6', () => {
+    const policy = read('docs/policy/testing-policy.md');
+    const section = policy.slice(policy.indexOf('### 16.6 Shadow Rows'), policy.indexOf('### 16.7'));
+    expect(section.length).toBeGreaterThan(0);
+    const heldOutEverywhere: Record<string, string> = {
+      ...Object.fromEntries(
+        Object.entries(heldOut).map(([file, issue]) => [
+          file.replace(/^src\//u, '').replace(/\.spec\.ts$/u, ''),
+          issue,
+        ]),
+      ),
+      ...twoClientHeldOut,
+      'browser-agent-host': '#2890, #2297',
+    };
+    for (const [name, issues] of Object.entries(heldOutEverywhere)) {
+      const row = section.split('\n').find((line) => line.startsWith('|') && line.includes(name));
+      expect(row, name).toBeDefined();
+      for (const issue of issues.split(', ')) {
+        expect(row, `${name}: ${issue}`).toContain(issue);
+      }
+    }
   });
 
   it('should run each desktop row as test:e2e runs its files', () => {

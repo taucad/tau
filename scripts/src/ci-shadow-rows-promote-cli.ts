@@ -1,14 +1,28 @@
 /**
  * Shadow-row promotion (FQ-13 of the CI flake quarantine blueprint, Brain `research/ci-flake-quarantine-blueprint.md`,
- * D5; the CI decomposition blueprint's Q1 ruling): for every shadow row whose count in the flake ledger's state has
- * reached the bar (`ci-shadow-rows.ts`, 100 consecutive passing runs), open a pull request that moves the suite from
- * its project's `test:e2e:shadow` to its `test:e2e:queue`, so it gates the merge queue.
+ * D5; the CI decomposition blueprint's Q1 ruling): for every project whose shadow rows have reached the bar in the
+ * flake ledger's state (`ci-shadow-rows.ts`, 100 consecutive passing runs), open one pull request that moves every
+ * such suite from the project's `test:e2e:shadow` to its `test:e2e:queue`, so they gate the merge queue.
  *
- * The pull request is a proposal: promotion changes the gate, so this never merges it or enables auto-merge. It is
- * one commit on `shadow-promote/<project>-<target>`, based on the tip of `--base`, that edits one `project.json`;
- * its body holds the count and the runs it was counted over. A row whose branch already exists is left alone (an open
- * proposal, or one a human closed: delete the branch to propose it again), so a run of this CLI never opens a second
- * pull request for one row.
+ * **One proposal per `project.json`.** Rows of one project are edits of one file, so a pull request per row made
+ * every pair of them conflict. The proposal is one commit on `shadow-promote/<project>`, based on the tip of `--base`,
+ * that moves every row of the project at the bar; its body lists the rows (and a marker the next run reads back),
+ * their counts and the runs they were counted over.
+ *
+ * **Refresh: close and propose again, on the same branch.** Each run compares the rows at the bar with the newest
+ * pull request from the project's branch:
+ * - none, or a merged one: the branch is set to a new commit on the tip of `--base` and a pull request is opened;
+ * - an open one that lists the same rows: left alone, so a review in progress is never disturbed for nothing;
+ * - an open one that lists other rows (another row reached the bar, or one of its rows failed since): it is closed
+ *   with a comment naming its successor, the branch is set to the new commit, and a new pull request is opened. A
+ *   fresh branch per batch was the alternative; it leaves the old proposal open beside the new one, editing the same
+ *   file, which is the conflict this layout removes, and still has to close it;
+ * - an open one while no row of the project meets the bar any more: closed with a comment;
+ * - a closed one that was not merged and lists every row at the bar: a human declined it, so nothing is proposed
+ *   until another row reaches the bar.
+ * Force-updating the branch of an open pull request would rewrite what a reviewer is reading, so it is never done.
+ *
+ * The pull request is a proposal: promotion changes the gate, so this never merges it or enables auto-merge.
  *
  * `shadow-row-promotion.yml` opens it with a `tau-flake-bot` App token when the `flake-bot` environment holds the
  * App's secrets (`PULL_REQUEST_STARTS_CI=true`): its pull request starts CI. Otherwise it falls back to the workflow's
@@ -53,20 +67,53 @@ import type { ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
  */
 export const promotionBranchPrefix = 'shadow-promote/';
 
-/** The branch a row's proposal is pushed to. */
-export const promotionBranch = (row: { readonly project: string; readonly target: string }): string =>
-  `${promotionBranchPrefix}${`${row.project}-${row.target}`.replaceAll(/[^\w.-]+/gu, '-')}`;
+/** The branch a project's proposal is pushed to: one per project, whatever rows it moves. */
+export const promotionBranch = (proposal: { readonly project: string }): string =>
+  `${promotionBranchPrefix}${proposal.project.replaceAll(/[^\w.-]+/gu, '-')}`;
 
-/** The proposal's title: `test(<project>): Gate <target> in the merge queue`, within the 72 characters of the policy. */
-export const promotionTitle = (row: { readonly project: string; readonly target: string }): string => {
-  const title = `test(${row.project}): Gate ${row.target} in the merge queue`;
-  return title.length <= 72 ? title : `test(${row.project}): Gate ${row.target}`;
+/** A row at the bar, with its state. */
+export type ReadyRow = { readonly row: ShadowRow; readonly state: ShadowRowState };
+
+/** One project's proposal: the rows of its `project.json` at the bar, by target (none when no row of it is). */
+export type Proposal = {
+  readonly project: string;
+  readonly projectFile: string;
+  readonly rows: readonly ReadyRow[];
 };
 
-/** The proposal's body: the count, the runs it was counted over, and what the reviewer has to do. */
+/** The proposal's title: `test(<project>): Gate …`, within the 72 characters of the policy. */
+export const promotionTitle = (proposal: Proposal): string => {
+  const [only] = proposal.rows;
+  const what = proposal.rows.length === 1 && only ? only.row.target : `${proposal.rows.length} shadow rows`;
+  const title = `test(${proposal.project}): Gate ${what} in the merge queue`;
+  return title.length <= 72 ? title : `test(${proposal.project}): Gate ${what}`;
+};
+
+const rowsMarkerPattern = /<!-- shadow-promote rows: ([^>]*?) -->/u;
+
+/** The marker in a proposal's body that names its rows, so the next run can compare them. */
+export const rowsMarker = (keys: readonly string[]): string => `<!-- shadow-promote rows: ${keys.join(' ')} -->`;
+
+/** The row keys a proposal's body names, sorted; undefined when the body has no marker. */
+export const rowsOfBody = (body: string | undefined): string[] | undefined => {
+  const match = rowsMarkerPattern.exec(body ?? '');
+  return match
+    ? (match[1] ?? '')
+        .split(/\s+/u)
+        .filter((key) => key !== '')
+        .sort()
+    : undefined;
+};
+
+/** The row keys of a proposal, sorted. */
+export const proposalKeys = (proposal: Proposal): string[] => proposal.rows.map(({ row }) => shadowRowKey(row)).sort();
+
+const countedRuns = (state: ShadowRowState): ShadowRowState['history'] =>
+  state.streak > 0 ? state.history.slice(-state.streak) : [];
+
+/** The proposal's body: each row's count, the runs it was counted over, and what the reviewer has to do. */
 export const promotionBody = (
-  row: ShadowRow,
-  state: ShadowRowState,
+  proposal: Proposal,
   options: {
     readonly repository: string;
     readonly server?: string;
@@ -75,27 +122,41 @@ export const promotionBody = (
   },
 ): string => {
   const server = options.server ?? 'https://github.com';
-  const counted = state.streak > 0 ? state.history.slice(-state.streak) : [];
-  const retried = counted.filter((record) => record.retried > 0);
+  const rows = proposal.rows.map(({ row, state }) => {
+    const counted = countedRuns(state);
+    const retried = counted.filter((record) => record.retried > 0);
+    return { row, state, counted, retried };
+  });
   return [
-    `The shadow row \`${shadowRowKey(row)}\` passed ${state.streak} consecutive runs, the Q1 bar of ${shadowBar} (CI flake quarantine blueprint FQ-13). This moves \`${row.target}\` from \`${shadowTarget}\` to \`${queueTarget}\` in \`${row.projectFile}\`, so it gates the merge queue.`,
+    `${rows.length === 1 ? 'This shadow row' : `These ${rows.length} shadow rows of \`${proposal.project}\``} met the Q1 bar of ${shadowBar} consecutive passing runs (CI flake quarantine blueprint FQ-13). This moves ${rows.length === 1 ? 'it' : 'them'} from \`${shadowTarget}\` to \`${queueTarget}\` in \`${proposal.projectFile}\`, so ${rows.length === 1 ? 'it gates' : 'they gate'} the merge queue.`,
     '',
-    `The flake ledger counted it (\`ledger.json\` on the \`${stateBranch}\` branch, \`shadowRows\`); ${state.runs} runs counted since ${state.firstSeen.slice(0, 10)}${state.lastFailure ? `, the last failure in run ${state.lastFailure.run} (${state.lastFailure.at.slice(0, 10)})` : ', none failed'}. ${retried.length > 0 ? `${retried.length} of the passing runs passed a test on its recorded retry (${retried.reduce((sum, record) => sum + record.retried, 0)} retried passes); each is a flake event in the ledger.` : 'No test passed on a retry in them.'}`,
+    ...rows.map(
+      ({ row, state, retried }) =>
+        `- \`${shadowRowKey(row)}\` passed ${state.streak} consecutive runs; ${state.runs} runs counted since ${state.firstSeen.slice(0, 10)}${state.lastFailure ? `, the last failure in run ${state.lastFailure.run} (${state.lastFailure.at.slice(0, 10)})` : ', none failed'}. ${retried.length > 0 ? `${retried.length} of the passing runs passed a test on its recorded retry (${retried.reduce((sum, record) => sum + record.retried, 0)} retried passes); each is a flake event in the ledger.` : 'No test passed on a retry in them.'}`,
+    ),
+    '',
+    `The flake ledger counted them (\`ledger.json\` on the \`${stateBranch}\` branch, \`shadowRows\`).`,
     '',
     options.startsCi === true
       ? '**Promotion changes the gate, so this pull request is not merged automatically.** CI runs on it: review it, then enable auto-merge.'
       : '**Promotion changes the gate, so this pull request is not merged automatically.** It was opened with the workflow token, which starts no CI: close and reopen it to run CI, review, then enable auto-merge.',
     '',
-    `<details><summary>The ${counted.length} runs counted</summary>`,
+    `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
     '',
-    '| Run | Attempt | Completed | Tests | Retried passes |',
-    '| --- | ---: | --- | ---: | ---: |',
-    ...counted.map(
-      (record) =>
-        `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
-    ),
-    '',
-    '</details>',
+    ...rows.flatMap(({ row, counted }) => [
+      `<details><summary>\`${shadowRowKey(row)}\`: the ${counted.length} runs counted</summary>`,
+      '',
+      '| Run | Attempt | Completed | Tests | Retried passes |',
+      '| --- | ---: | --- | ---: | ---: |',
+      ...counted.map(
+        (record) =>
+          `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
+      ),
+      '',
+      '</details>',
+      '',
+    ]),
+    rowsMarker(proposalKeys(proposal)),
     '',
     'Opened by `.github/workflows/shadow-row-promotion.yml` (`scripts/src/ci-shadow-rows-promote-cli.ts`).',
     '',
@@ -106,12 +167,81 @@ export const promotionBody = (
 export const readyRows = (
   rows: readonly ShadowRow[],
   states: Readonly<Record<string, ShadowRowState>> | undefined,
-): Array<{ readonly row: ShadowRow; readonly state: ShadowRowState }> =>
+): ReadyRow[] =>
   rows.flatMap((row) => {
     const state = states?.[shadowRowKey(row)];
     // The proposal lists the runs it counted, so it needs them all in the kept history.
     return state && meetsShadowBar(state) && streakFromHistory(state.history) >= shadowBar ? [{ row, state }] : [];
   });
+
+/** One proposal per `project.json` that lists a shadow row, with its rows at the bar (none, for a project that has none). */
+export const proposalsOf = (registry: readonly ShadowRow[], ready: readonly ReadyRow[]): Proposal[] => {
+  const files = new Map<string, string>();
+  for (const row of registry) {
+    files.set(row.projectFile, row.project);
+  }
+  for (const { row } of ready) {
+    files.set(row.projectFile, row.project);
+  }
+  return [...files.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([projectFile, project]) => ({
+      project,
+      projectFile,
+      rows: ready
+        .filter(({ row }) => row.projectFile === projectFile)
+        .toSorted((a, b) => a.row.target.localeCompare(b.row.target)),
+    }));
+};
+
+/** The newest pull request from a project's branch, as the decision reads it. */
+export type ExistingProposal = {
+  readonly number: number;
+  readonly url: string;
+  readonly open: boolean;
+  readonly merged: boolean;
+  /** The rows its body names; undefined when the marker is gone. */
+  readonly rows: readonly string[] | undefined;
+};
+
+export type ProposalAction =
+  /** Set the branch to a new commit and open a pull request: none exists, or the newest one was merged. */
+  | { readonly kind: 'open' }
+  /** The open pull request lists these rows already. */
+  | { readonly kind: 'keep' }
+  /** The open pull request lists other rows: close it, then open one for these. */
+  | { readonly kind: 'supersede' }
+  /** The open pull request lists rows of which none meets the bar now: close it. */
+  | { readonly kind: 'withdraw' }
+  /** A human closed a proposal of every row at the bar unmerged: wait for another row. */
+  | { readonly kind: 'declined' }
+  /** Nothing to propose and nothing open. */
+  | { readonly kind: 'none' };
+
+/** What a run does for one project, from the rows at the bar and the newest pull request from its branch. */
+export const proposalAction = (keys: readonly string[], existing: ExistingProposal | undefined): ProposalAction => {
+  const sorted = [...keys].sort();
+  if (existing?.open === true) {
+    if (existing.rows === undefined) {
+      // A body without the marker was edited by hand: leave it to its reviewer.
+      return { kind: 'keep' };
+    }
+    if (sorted.length === 0) {
+      return { kind: 'withdraw' };
+    }
+    return JSON.stringify(existing.rows) === JSON.stringify(sorted) ? { kind: 'keep' } : { kind: 'supersede' };
+  }
+  if (sorted.length === 0) {
+    return { kind: 'none' };
+  }
+  if (existing && !existing.merged && existing.rows !== undefined) {
+    const declined = new Set(existing.rows);
+    if (sorted.every((key) => declined.has(key))) {
+      return { kind: 'declined' };
+    }
+  }
+  return { kind: 'open' };
+};
 
 const exists = async (github: Client, path: string): Promise<boolean> => {
   try {
@@ -125,55 +255,87 @@ const exists = async (github: Client, path: string): Promise<boolean> => {
   }
 };
 
-type Outcome = { readonly key: string; readonly line: string };
+type PullRequest = {
+  readonly number: number;
+  readonly html_url: string;
+  readonly state: string;
+  /** `null` in the payload until it is merged. */
+  readonly merged_at?: string;
+  /** `null` in the payload when it is empty. */
+  readonly body?: string;
+};
 
-const propose = async (
+/** The newest pull request from `branch` into `base`, in any state. */
+export const latestProposal = async (
+  github: Client,
+  input: { readonly branch: string; readonly base: string },
+): Promise<ExistingProposal | undefined> => {
+  const owner = github.repository.split('/')[0] ?? '';
+  const pulls = await github.get<PullRequest[]>(
+    `/repos/${github.repository}/pulls?state=all&head=${encodeURIComponent(`${owner}:${input.branch}`)}&base=${encodeURIComponent(input.base)}&sort=created&direction=desc&per_page=1`,
+  );
+  const [pull] = pulls;
+  return pull
+    ? {
+        number: pull.number,
+        url: pull.html_url,
+        open: pull.state === 'open',
+        merged: Boolean(pull.merged_at),
+        rows: rowsOfBody(pull.body ?? undefined),
+      }
+    : undefined;
+};
+
+type Outcome = { readonly project: string; readonly line: string };
+
+const comment = async (github: Client, number: number, body: string): Promise<void> => {
+  await github.send('POST', `/repos/${github.repository}/issues/${number}/comments`, { body });
+};
+
+const close = async (github: Client, number: number): Promise<void> => {
+  await github.send('PATCH', `/repos/${github.repository}/pulls/${number}`, { state: 'closed' });
+};
+
+/**
+ * Commit the edit on the tip of `base`, point the project's branch at it and open the pull request; an open proposal
+ * it supersedes is closed first, so no reviewer ever reads a branch rewritten under them. Undefined when workflows may
+ * not open pull requests here (HTTP 403): the branch is kept for a human.
+ */
+const push = async (
   github: Client,
   input: {
-    readonly row: ShadowRow;
-    readonly state: ShadowRowState;
+    readonly proposal: Proposal;
     readonly base: string;
-    readonly dryRun: boolean;
-    readonly startsCi: boolean;
+    readonly branch: string;
+    readonly tip: string;
+    readonly edited: string;
+    readonly title: string;
+    readonly body: string;
+    readonly supersedes: number | undefined;
   },
-): Promise<Outcome> => {
-  const { row, state, base, dryRun, startsCi } = input;
+): Promise<{ number: number; html_url: string } | undefined> => {
+  const { proposal, base, branch, tip, edited, title, body, supersedes } = input;
   const repo = `/repos/${github.repository}`;
-  const key = shadowRowKey(row);
-  const branch = promotionBranch(row);
-  if (await exists(github, `${repo}/git/ref/heads/${branch}`)) {
-    return {
-      key,
-      line: `\`${key}\`: \`${branch}\` exists already (an open proposal, or a closed one: delete the branch to propose it again)`,
-    };
-  }
-  const tip = await github.get<{ object: { sha: string } }>(`${repo}/git/ref/heads/${base}`);
-  const text = await github.getText(
-    `${repo}/contents/${row.projectFile}?ref=${tip.object.sha}`,
-    'application/vnd.github.raw+json',
-  );
-  const edited = promoteProjectJson(text, row.target);
-  const title = promotionTitle(row);
-  const body = promotionBody(row, state, { repository: github.repository, startsCi });
-  if (dryRun) {
-    console.log(`--- ${row.projectFile} (${title})\n${edited}`);
-    return { key, line: `\`${key}\`: would open "${title}" (dry run)` };
-  }
-  const commit = await github.get<{ tree: { sha: string } }>(`${repo}/git/commits/${tip.object.sha}`);
+  const commit = await github.get<{ tree: { sha: string } }>(`${repo}/git/commits/${tip}`);
   const blob = await github.send<{ sha: string }>('POST', `${repo}/git/blobs`, { content: edited });
   const tree = await github.send<{ sha: string }>('POST', `${repo}/git/trees`, {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- the Git data API's field name
     base_tree: commit.tree.sha,
-    tree: [{ path: row.projectFile, mode: '100644', type: 'blob', sha: blob.sha }],
+    tree: [{ path: proposal.projectFile, mode: '100644', type: 'blob', sha: blob.sha }],
   });
   const created = await github.send<{ sha: string }>('POST', `${repo}/git/commits`, {
-    message: `${title}\n\nThe shadow row ${key} passed ${state.streak} consecutive runs, the Q1 bar of ${shadowBar}, as the\nflake ledger counted them (FQ-13).`,
+    message: `${title}\n\n${proposal.rows.map(({ row, state }) => `The shadow row ${shadowRowKey(row)} passed ${state.streak} consecutive runs.`).join('\n')}\nThe Q1 bar is ${shadowBar}, as the flake ledger counted them (FQ-13).`,
     tree: tree.sha,
-    parents: [tip.object.sha],
+    parents: [tip],
   });
-  await github.send('POST', `${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: created.sha });
+  if (supersedes !== undefined) {
+    await close(github, supersedes);
+  }
+  await ((await exists(github, `${repo}/git/ref/heads/${branch}`))
+    ? github.send('PATCH', `${repo}/git/refs/heads/${branch}`, { sha: created.sha, force: true })
+    : github.send('POST', `${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: created.sha }));
   try {
-    const pull = await github.send<{ number: number; html_url: string }>('POST', `${repo}/pulls`, {
+    return await github.send<{ number: number; html_url: string }>('POST', `${repo}/pulls`, {
       title,
       head: branch,
       base,
@@ -181,17 +343,120 @@ const propose = async (
       // eslint-disable-next-line @typescript-eslint/naming-convention -- the REST API's field name
       maintainer_can_modify: true,
     });
-    return { key, line: `\`${key}\`: opened #${pull.number} (${pull.html_url})` };
   } catch (error) {
-    if (error instanceof GitHubError && error.status === 403) {
-      console.log(`::warning::Workflows may not open pull requests here; open one from ${branch} by hand.`);
+    if (!(error instanceof GitHubError && error.status === 403)) {
+      throw error;
+    }
+    console.log(`::warning::Workflows may not open pull requests here; open one from ${branch} by hand.`);
+    return undefined;
+  }
+};
+
+/** The outcome of a run that pushes nothing for a project: its proposal stands, was declined, or is withdrawn. */
+const settle = async (
+  github: Client,
+  input: {
+    readonly project: string;
+    readonly action: 'keep' | 'declined' | 'withdraw' | 'none';
+    readonly existing: ExistingProposal | undefined;
+    readonly listed: string;
+    readonly dryRun: boolean;
+  },
+): Promise<Outcome> => {
+  const { project, action, existing, listed, dryRun } = input;
+  switch (action) {
+    case 'none': {
+      return { project, line: '' };
+    }
+    case 'keep': {
+      return { project, line: `\`${project}\`: #${existing?.number} proposes ${listed || 'its rows'} already` };
+    }
+    case 'declined': {
       return {
-        key,
-        line: `\`${key}\`: pushed \`${branch}\`; workflows may not open pull requests, so open it by hand`,
+        project,
+        line: `\`${project}\`: #${existing?.number} proposed ${listed} and was closed unmerged; nothing is proposed until another row reaches the bar`,
       };
     }
-    throw error;
+    default: {
+      if (existing && !dryRun) {
+        await comment(
+          github,
+          existing.number,
+          `No row of this proposal meets the bar of ${shadowBar} consecutive passing runs now (the flake ledger's \`shadowRows\`), so it is closed. The workflow proposes them again once they do.`,
+        );
+        await close(github, existing.number);
+      }
+      return {
+        project,
+        line: `\`${project}\`: closed #${existing?.number}; no row of it meets the bar now${dryRun ? ' (dry run)' : ''}`,
+      };
+    }
   }
+};
+
+/** Propose, refresh or withdraw one project's promotion, as {@link proposalAction} decides. */
+export const propose = async (
+  github: Client,
+  input: {
+    readonly proposal: Proposal;
+    readonly base: string;
+    readonly dryRun: boolean;
+    readonly startsCi: boolean;
+  },
+): Promise<Outcome> => {
+  const { proposal, base, dryRun, startsCi } = input;
+  const { project } = proposal;
+  const repo = `/repos/${github.repository}`;
+  const branch = promotionBranch(proposal);
+  const keys = proposalKeys(proposal);
+  const listed = keys.map((key) => `\`${key}\``).join(', ');
+  const existing = await latestProposal(github, { branch, base });
+  const action = proposalAction(keys, existing);
+  if (action.kind !== 'open' && action.kind !== 'supersede') {
+    return settle(github, { project, action: action.kind, existing, listed, dryRun });
+  }
+  const tip = await github.get<{ object: { sha: string } }>(`${repo}/git/ref/heads/${base}`);
+  const text = await github.getText(
+    `${repo}/contents/${proposal.projectFile}?ref=${tip.object.sha}`,
+    'application/vnd.github.raw+json',
+  );
+  let edited = text;
+  for (const { row } of proposal.rows) {
+    edited = promoteProjectJson(edited, row.target);
+  }
+  const title = promotionTitle(proposal);
+  const body = promotionBody(proposal, { repository: github.repository, startsCi });
+  if (dryRun) {
+    console.log(`--- ${proposal.projectFile} (${title})\n${edited}`);
+    return {
+      project,
+      line: `\`${project}\`: would ${action.kind === 'supersede' ? `close #${existing?.number} and ` : ''}open "${title}" for ${listed} (dry run)`,
+    };
+  }
+  const opened = await push(github, {
+    proposal,
+    base,
+    branch,
+    tip: tip.object.sha,
+    edited,
+    title,
+    body,
+    supersedes: action.kind === 'supersede' ? existing?.number : undefined,
+  });
+  if (action.kind === 'supersede' && existing) {
+    await comment(
+      github,
+      existing.number,
+      `Superseded${opened ? ` by #${opened.number}` : ` (\`${branch}\` holds the new commit; open it by hand)`}: the rows at the bar of ${shadowBar} consecutive passing runs are now ${listed}.`,
+    );
+  }
+  const closed = action.kind === 'supersede' && existing ? `closed #${existing.number}; ` : '';
+  return {
+    project,
+    line: opened
+      ? `\`${project}\`: ${closed}opened #${opened.number} (${opened.html_url}) for ${listed}`
+      : `\`${project}\`: ${closed}pushed \`${branch}\` for ${listed}; workflows may not open pull requests, so open it by hand`,
+  };
 };
 
 const main = async (args: readonly string[]): Promise<number> => {
@@ -229,16 +494,17 @@ const main = async (args: readonly string[]): Promise<number> => {
   const state = await store.read();
   const lines: string[] = [];
   if (state) {
-    for (const { row, state: rowState } of readyRows(registry.rows, state.shadowRows)) {
-      // oxlint-disable-next-line no-await-in-loop -- one proposal at a time, in row order
+    for (const proposal of proposalsOf(registry.rows, readyRows(registry.rows, state.shadowRows))) {
+      // oxlint-disable-next-line no-await-in-loop -- one proposal at a time, in project order
       const outcome = await propose(github, {
-        row,
-        state: rowState,
+        proposal,
         base: values.base,
         dryRun: values['dry-run'],
         startsCi: process.env['PULL_REQUEST_STARTS_CI'] === 'true',
       });
-      lines.push(`- ${outcome.line}`);
+      if (outcome.line !== '') {
+        lines.push(`- ${outcome.line}`);
+      }
     }
   }
   const markdown = [

@@ -398,21 +398,23 @@ jobs:
             jq -r --argjson selectors "$LANE_SELECTORS" \
               'to_entries[] | select($selectors[.key].queue == "never") | "Merge queue (never) \(.key): \(.value | tojson)"' <<< "$lanes"
           fi
-          # A project whose `test:e2e:shadow` names a `metadata.lane` (CI decomposition DC-27: desktop-e2e, `desktop`)
-          # keeps its shadow rows only when that lane selected a project or the entry changes a file the project owns,
-          # not whenever the project is affected: desktop-e2e depends on ui-e2e, so a `ui` change alone affects it.
+          # A project whose `test:e2e:shadow` or `test:e2e:queue` names a `metadata.lane` (CI decomposition DC-27:
+          # desktop-e2e, `desktop`) keeps those rows only when that lane selected a project or the entry changes a file
+          # the project owns, not whenever the project is affected: desktop-e2e depends on ui-e2e, so a `ui` change alone
+          # affects it. DC-27's desktop rows are selected by `tag:ci:desktop` as shadow rows and once they gate alike.
           lanes=$(printf '%s\n' "$entry_files" \
             | jq -cRn --argjson lanes "$lanes" --argjson selectors "$LANE_SELECTORS" \
                 --slurpfile graph "$RUNNER_TEMP/graph.json" "$owner_def"'
               ([inputs | select(. != "") | owner]) as $touched
               | $graph[0].graph.nodes as $nodes
-              | $lanes | ."e2e-shadow" |= map(. as $project
-                  | ($nodes[$project].data.targets["test:e2e:shadow"].metadata.lane // null) as $lane
-                  | if $lane == null then $project
-                    elif $selectors[$lane] == null then
-                      error("\($project):test:e2e:shadow names lane \($lane | tojson), which is not a lane of this plan")
-                    elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
-                    else empty end)')
+              | reduce ({"e2e-queue": "test:e2e:queue", "e2e-shadow": "test:e2e:shadow"} | to_entries[]) as $rows ($lanes;
+                  .[$rows.key] |= map(. as $project
+                    | ($nodes[$project].data.targets[$rows.value].metadata.lane // null) as $lane
+                    | if $lane == null then $project
+                      elif $selectors[$lane] == null then
+                        error("\($project):\($rows.value) names lane \($lane | tojson), which is not a lane of this plan")
+                      elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
+                      else empty end))')
           jq -r 'to_entries[] | "Affected \(.key): \(.value | tojson)"' <<< "$lanes"
           # What `nx affected` selected, for `lanes.json` below.
           selected=$lanes
@@ -1500,7 +1502,7 @@ jobs:
         suite: ${{ fromJSON(needs.plan.outputs.e2e-queue-suites) }}
     env:
       # The suites that open no chat, so capture no chat log for the empty-capture rule to find: e2e-nightly.yml's list.
-      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive"]'
+      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-1", "test:e2e:journey-viewer-4", "test:e2e:journey-viewer-6", "test:e2e:onboarding"]'
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -1581,6 +1583,7 @@ jobs:
           name: e2e-queue-diagnostics-${{ matrix.suite.slug }}
           path: |
             out/test-results/vitest-browser
+            out/test-results/desktop-e2e
             out/test-results/filesystem-scenarios
             out/test-results/chat-logs
             out/reports/formal

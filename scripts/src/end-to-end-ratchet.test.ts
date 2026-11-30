@@ -185,6 +185,34 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     expect(ratcheted).toEqual(expect.arrayContaining([...firstBatch, ...laterAdmissions]));
   });
 
+  it('should name the same suites that open no chat in every workflow that validates chat logs, each a target of a project', () => {
+    const gate = load(read('.github/workflows/release-gate.yml')) as Workflow;
+    const without = nightly.env?.['SUITES_WITHOUT_CHAT'] ?? '';
+    expect(gate.jobs['e2e']?.env?.['SUITES_WITHOUT_CHAT']).toBe(without);
+    expect(lane?.env?.['SUITES_WITHOUT_CHAT']).toBe(without);
+    // The list is matched by target name alone, so a name no project has would hide a typo in an entry.
+    const targets = new Set(
+      globSync('{apps,packages,libs}/**/project.json', {
+        cwd: root,
+        exclude: (name) => name === 'node_modules' || name === '.nx' || name === 'out',
+      }).flatMap((path) =>
+        Object.keys((JSON.parse(read(path)) as { targets?: Record<string, unknown> }).targets ?? {}),
+      ),
+    );
+    for (const suite of JSON.parse(without) as string[]) {
+      expect(targets.has(suite), suite).toBe(true);
+    }
+    // The shadow rows that captured no chat log in any e2e-shadow run, verified before their promotion (§ 16.6).
+    expect(JSON.parse(without)).toEqual(
+      expect.arrayContaining([
+        'test:e2e:journey-project-1',
+        'test:e2e:journey-viewer-4',
+        'test:e2e:journey-viewer-6',
+        'test:e2e:onboarding',
+      ]),
+    );
+  });
+
   it('should run the adaptive web tier only in the merge queue, as a suite that opens no chat (ruling 11)', () => {
     expect(Object.keys(nightly.jobs)).not.toContain('adaptive-web');
     const runs = Object.values(nightly.jobs).flatMap((job) => (job.steps ?? []).map((entry) => entry.run ?? ''));

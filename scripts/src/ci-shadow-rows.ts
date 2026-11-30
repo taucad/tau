@@ -56,7 +56,10 @@ export type ShadowRegistry = {
 /** The parts of a `project.json` the registry reads. */
 export type ProjectConfig = {
   readonly name?: unknown;
-  readonly targets?: Record<string, { readonly dependsOn?: readonly unknown[] } | undefined>;
+  readonly targets?: Record<
+    string,
+    { readonly dependsOn?: readonly unknown[]; readonly metadata?: { readonly lane?: unknown } } | undefined
+  >;
 };
 
 /** The `ledger.json` key of a row: `<project>:<target>`. */
@@ -417,9 +420,75 @@ const replaceDependsOn = (text: string, objectStart: number, items: readonly str
 export const queueDescription =
   "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all.";
 
+/** The sentence a created `test:e2e:queue` adds when its rows run in a plan lane (`metadata.lane`). */
+export const queueLaneDescription = (lane: string): string =>
+  ` lane names the plan lane that selects them, as it does for test:e2e:shadow: the rows run when that lane (${lane}) selects a project or the entry changes a file of this project, not whenever this project is affected (CI decomposition DC-27).`;
+
+/** A created `test:e2e:queue` target listing `target`, in `lane` when the shadow rows name one, at `indent`. */
+const queueBlock = (input: {
+  readonly indent: string;
+  readonly target: string;
+  readonly lane: string | undefined;
+}): string => {
+  const { indent, target, lane } = input;
+  const inner = `${indent}  `;
+  const metadata =
+    lane === undefined
+      ? [`${inner}  "description": ${JSON.stringify(queueDescription)}`]
+      : [
+          `${inner}  "description": ${JSON.stringify(`${queueDescription}${queueLaneDescription(lane)}`)},`,
+          `${inner}  "lane": ${JSON.stringify(lane)}`,
+        ];
+  return [
+    `${JSON.stringify(queueTarget)}: {`,
+    `${inner}"executor": "nx:noop",`,
+    `${inner}"dependsOn": ${formatArray([target], { indent: inner, prefix: '"dependsOn": ', suffix: ',' })},`,
+    `${inner}"metadata": {`,
+    ...metadata,
+    `${inner}}`,
+    `${indent}},\n${indent}`,
+  ].join('\n');
+};
+
+/** Throws unless a created `test:e2e:queue` lists `target` alone, in `lane`. */
+const checkCreatedQueue = (
+  created: { readonly dependsOn?: unknown[]; readonly metadata?: { readonly lane?: unknown } } | undefined,
+  expected: { readonly target: string; readonly lane: string | undefined },
+): void => {
+  if (
+    JSON.stringify([created?.dependsOn, created?.metadata?.lane]) !== JSON.stringify([[expected.target], expected.lane])
+  ) {
+    throw new Error(
+      `the created ${queueTarget} does not list ${expected.target} alone, in lane ${JSON.stringify(expected.lane ?? 'none')}`,
+    );
+  }
+};
+
+/**
+ * The plan lane a promoted row runs in: the shadow target's `metadata.lane`, which an existing `test:e2e:queue` must
+ * name too.
+ */
+const promotionLane = (config: ProjectConfig): string | undefined => {
+  const lane = config.targets?.[shadowTarget]?.metadata?.lane;
+  const queue = config.targets?.[queueTarget];
+  if (queue !== undefined && queue.metadata?.lane !== lane) {
+    const name = (value: unknown): string => JSON.stringify(value ?? 'none');
+    throw new Error(
+      `${shadowTarget} names lane ${name(lane)} and ${queueTarget} names lane ${name(queue.metadata?.lane)}: a promoted row would run on other entries than it ran on`,
+    );
+  }
+  if (lane !== undefined && typeof lane !== 'string') {
+    throw new Error(`${shadowTarget} names lane ${JSON.stringify(lane)}, which is not a lane name`);
+  }
+  return lane;
+};
+
 /**
  * Move `target` from the `test:e2e:shadow` `dependsOn` of a `project.json` to its `test:e2e:queue` `dependsOn`
- * (created when the project has none), changing only those arrays so the file keeps its layout.
+ * (created when the project has none), changing only those arrays so the file keeps its layout. A shadow target that
+ * names a `metadata.lane` (desktop-e2e's `desktop`, DC-27) gives a created queue target the same lane, so the rows
+ * keep the plan's narrowing once they gate; an existing queue target that names another lane, or none, is refused,
+ * since the rows would then run, and gate, on entries their shadow rows never ran on.
  */
 export const promoteProjectJson = (text: string, target: string): string => {
   const config = JSON.parse(text) as ProjectConfig;
@@ -427,6 +496,7 @@ export const promoteProjectJson = (text: string, target: string): string => {
   if (!shadow.includes(target)) {
     throw new Error(`${target} is not in ${shadowTarget}`);
   }
+  const lane = promotionLane(config);
   const root = skipSpace(text, 0);
   const targets = memberSpan(text, root, 'targets');
   const shadowSpan = targets ? memberSpan(text, targets.start, shadowTarget) : undefined;
@@ -440,17 +510,7 @@ export const promoteProjectJson = (text: string, target: string): string => {
     const queued = (config.targets?.[queueTarget]?.dependsOn ?? []).filter((entry) => typeof entry === 'string');
     edited = replaceDependsOn(edited, queueSpan.start, [...new Set([...queued, target])].sort(byCodeUnit));
   } else {
-    const indent = indentAt(edited, shadowSpan.keyStart);
-    const inner = `${indent}  `;
-    const block = [
-      `${JSON.stringify(queueTarget)}: {`,
-      `${inner}"executor": "nx:noop",`,
-      `${inner}"dependsOn": ${formatArray([target], { indent: inner, prefix: '"dependsOn": ', suffix: ',' })},`,
-      `${inner}"metadata": {`,
-      `${inner}  "description": ${JSON.stringify(queueDescription)}`,
-      `${inner}}`,
-      `${indent}},\n${indent}`,
-    ].join('\n');
+    const block = queueBlock({ indent: indentAt(edited, shadowSpan.keyStart), target, lane });
     edited = `${edited.slice(0, shadowSpan.keyStart)}${block}${edited.slice(shadowSpan.keyStart)}`;
   }
   const editedTargets = memberSpan(edited, root, 'targets');
@@ -475,10 +535,7 @@ export const promoteProjectJson = (text: string, target: string): string => {
   if (expectedQueue) {
     expectedQueue.dependsOn = [...new Set([...(expectedQueue.dependsOn ?? []), target])].sort(byCodeUnit);
   } else {
-    const created = after.targets[queueTarget];
-    if (JSON.stringify(created?.dependsOn) !== JSON.stringify([target])) {
-      throw new Error(`the created ${queueTarget} does not list ${target}`);
-    }
+    checkCreatedQueue(after.targets[queueTarget], { target, lane });
     // oxlint-disable-next-line @typescript-eslint/no-dynamic-delete -- compared without the target it created
     delete after.targets[queueTarget];
   }

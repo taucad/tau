@@ -227,7 +227,10 @@ const median = (samples: readonly number[]): number => {
  *
  * @returns Milliseconds from the trigger to the frame after the surface changed.
  */
-const readPageClock = async (): Promise<number> => (await readPageClockMarks()).duration;
+const readPageClock = async (): Promise<number> => {
+  const { duration } = await readPageClockMarks();
+  return duration;
+};
 
 /**
  * Finish a page-clock reading, keeping its two marks on the page's clock.

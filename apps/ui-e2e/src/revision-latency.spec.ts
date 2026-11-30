@@ -253,6 +253,26 @@ const readPageClockMarks = async (): Promise<Readonly<{ startAt: number; painted
 };
 
 /**
+ * Close the docked History pane through its own Workbench tab.
+ *
+ * Desktop History has been a Workbench Dockview pane since ca3a79e1f6 ("Replace
+ * desktop panes with Workbench Dockview"), which dropped the floating panel and
+ * its *Close* button; only the phone sheet still has one. The header chip only
+ * opens the pane (`openPanel('revisions')`), so the dock's tab close is the one
+ * real close, and it unmounts the pane.
+ */
+const closeHistory = async (): Promise<void> => {
+  const tab = selectors.getByCss('.dv-tab[data-tab-panel-id="workbench:revisions"]');
+  await target.hover(tab);
+  await target.click(tab.getByCss('.dv-default-tab-action'), { force: true });
+  await target.expectCount(tab, 0, 15_000);
+  /* Closed means unmounted: a pane kept in the DOM would hand the next
+   * reading a row that is already there. */
+  await target.expectCount(selectors.getByCss('[data-slot="revisions-panel-body"]'), 0, 15_000);
+  await expect.poll(async () => target.getAttribute(revisionChip(), 'aria-pressed')).toBe('false');
+};
+
+/**
  * Fork one more line off `main` where it is now, from the History header's
  * branch chip — its *New branch…* (C2, D3) — and hand the slot and the caret
  * back to the editor.
@@ -262,8 +282,7 @@ const readPageClockMarks = async (): Promise<Readonly<{ startAt: number; painted
 const forkBranchHere = async (name: string): Promise<void> => {
   await target.click(revisionChip());
   await createBranchHere(name);
-  await target.click(selectors.getByRole('button', { name: 'Close History' }));
-  await target.expectHidden(selectors.getByCss(visibleRevisionsPanel), 15_000);
+  await closeHistory();
   /* Focus, not a click: sixty saves in, the typed line has scrolled the editor
    * sideways and the lines' centre sits under the gutter. The caret stays put. */
   await target.focus(selectors.getByCss('.cm-editor .cm-content[contenteditable="true"]').last());
@@ -384,10 +403,7 @@ test('records how long the History region takes to open at D11 (B4)', async () =
   await target.expectCount(selectors.getByRole('menu'), 0, 15_000);
   const openSamples: Array<Readonly<{ page: number; harness: number }>> = [];
   for (let sample = 0; sample < reopens; sample += 1) {
-    await target.click(selectors.getByRole('button', { name: 'Close History' }));
-    /* Closed means unmounted: a pane kept in the DOM would hand the next
-     * reading a row that is already there. */
-    await target.expectCount(selectors.getByCss('[data-slot="revisions-panel-body"]'), 0, 15_000);
+    await closeHistory();
     openSamples.push(await openHistory());
   }
   const openDuration = median(openSamples.map((sample) => sample.page));

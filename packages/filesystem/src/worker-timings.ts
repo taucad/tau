@@ -76,6 +76,7 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  *
  * - `events.change`: change events the worker's bus delivered.
  * - `revisions.changed`: `changed` events sent to a checkout machine.
+ * - `revisions.capture`: checkout captures begun, a comparison's or a cut's; a cut that takes a comparison's adds none.
  * - `index.load`: Project Index roots opened from a persisted snapshot (D5).
  * - `index.scan`: Project Index roots opened with no trustworthy snapshot.
  * - `index.compare`: head-metadata observations of an index root or subtree (0 bytes read, I3).
@@ -119,6 +120,7 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
 export const workerTimingCounters = [
   'events.change',
   'revisions.changed',
+  'revisions.capture',
   'index.load',
   'index.scan',
   'index.compare',

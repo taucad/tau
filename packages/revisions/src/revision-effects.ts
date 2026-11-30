@@ -1135,8 +1135,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     last: ImmutableRevisionTree | undefined;
     lastCapture: number;
     basis: Readonly<{ revisionId: string; tree: ImmutableRevisionTree }> | undefined;
-    /** The comparison still running, and the write generation it covers. */
-    comparing: Readonly<{ generation: number; tree: Promise<ImmutableRevisionTree> }> | undefined;
+    /**
+     * The comparison still running, the write generation it covers, and how to
+     * stop its walk. The walk is the checkout's, not its actor's: only a newer
+     * write makes it stale (see {@link compareCheckout}).
+     */
+    comparing: Readonly<{ generation: number; tree: Promise<ImmutableRevisionTree>; stop: () => void }> | undefined;
     /**
      * Where the checkout's index stood when `last` was observed (S10): its
      * epoch and generation, read before the capture began, the clock reading
@@ -1230,12 +1234,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return { name, url };
   };
 
-  /* D4's and I6's comparison capture, published for a cut on the same write generation to reuse. */
-  const compareCheckout = async (
-    input: CheckoutCaptureTreeActorInput,
-    signal?: AbortSignal,
-  ): Promise<CheckoutCaptureTreeActorOutput> => {
+  /*
+   * D4's and I6's comparison capture, published for a cut on the same write generation to reuse.
+   *
+   * Its walk stops when a newer write makes it stale, which is when the next
+   * comparison starts or a cut over a later generation does; not when the
+   * actor that asked for it stops. The checkout stops that actor for a cut
+   * too, and the cut over the same generation wants exactly this walk (E1):
+   * stopping it there threw the read away and read the files again, two
+   * captures for one save (B1). A walk whose actor left for any other reason,
+   * a moved head, finishes and is the next capture's starting tree.
+   */
+  const compareCheckout = async (input: CheckoutCaptureTreeActorInput): Promise<CheckoutCaptureTreeActorOutput> => {
     const memos = memosOf(input.checkoutId);
+    if (memos.comparing !== undefined && memos.comparing.generation !== input.generation) {
+      memos.comparing.stop();
+    }
+    const walk = new AbortController();
+    const { signal } = walk;
     let published: CheckoutMemos['comparing'];
     const compared = (async (): Promise<Readonly<{ treeId: string; tree?: ImmutableRevisionTree }>> => {
       try {
@@ -1257,7 +1273,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           const tree = await captureOpened(place, rooted, {
             bypassMemo: false,
             changed: { paths: input.changedPaths },
-            ...(signal === undefined ? {} : { signal }),
+            signal,
           });
           const treeId = await checkoutTreeId(input.checkoutId, tree);
           /* Evidence for the next session, never this comparison's outcome: kept off its path. */
@@ -1282,7 +1298,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     captured.catch(() => undefined);
     /* Published before the first await, so a cut asked on the next event finds it. */
     if (input.generation !== undefined) {
-      published = { generation: input.generation, tree: captured };
+      published = {
+        generation: input.generation,
+        tree: captured,
+        stop: () => {
+          walk.abort();
+        },
+      };
       memos.comparing = published;
     }
     const { treeId } = await compared;
@@ -2417,6 +2439,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     captureOptions: CheckoutCaptureOptions,
   ): Promise<ImmutableRevisionTree> => {
     captureOptions.signal?.throwIfAborted();
+    workerTimings.count('revisions.capture');
     await sweepTemporarySiblings(place, rooted);
     /* The project directory, where an open writes placeholders; a pull resumes any other checkout's, and any
      * checkout a failed tree write owes a check is checked again here (D10). */
@@ -5434,6 +5457,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
          * complete feed names: reading them again beside it is the double read
          * E1 forbids (FX1 M). Read before the first await, as it was published. */
         const running = memosOf(input.checkoutId).comparing;
+        const adopts =
+          options.completeChanges === true && running !== undefined && running.generation === input.generation;
+        /* A comparison over an earlier generation is stale: this cut reads the writes after it for itself. */
+        if (running !== undefined && !adopts) {
+          running.stop();
+        }
         const place = await placeOf(input.checkoutId);
         /* Checked before anything is read: a capture now would hold conflict markers, and its mint would move the
          * branch under the person's own operation. The checkout waits instead, and says why. */
@@ -5443,10 +5472,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const own = async (): Promise<ImmutableRevisionTree> =>
           captureCheckout(place, { bypassMemo: false, changed: { paths: input.changedPaths } });
-        const captured =
-          options.completeChanges === true && running !== undefined && running.generation === input.generation
-            ? await running.tree.catch(own)
-            : await own();
+        const captured = adopts ? await running.tree.catch(own) : await own();
         const capturedTreeId = await checkoutTreeId(place.id, captured);
         const head = await headOf(place);
         /* A cut taken before the open pull lands — a close, a hidden tab —
@@ -5481,12 +5507,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       /* D4's and I6's comparison: the same memoised capture a cut reads, and
        * the next cut's starting tree, so that cut re-reads only what changed after it. */
       captureTree: fromAuthorityPromise<CheckoutCaptureTreeActorOutput, CheckoutCaptureTreeActorInput>(
-        async ({ input, signal }) => {
+        async ({ input }) => {
           const startedAt = workerTimings.now();
           workerTimings.gauge('capture.inflight', 1);
           try {
-            /* A `changed` re-enters `comparing` and stops this actor: the stale walk stops with it. */
-            return await compareCheckout(input, signal);
+            /* Not the actor's signal: a `changed` re-enters `comparing`, and the newer comparison stops this walk. */
+            return await compareCheckout(input);
           } finally {
             workerTimings.gauge('capture.inflight', -1);
             workerTimings.record('capture.tree', startedAt);
@@ -5993,6 +6019,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await forgetComparison(input.id).catch(() => undefined);
         /* The bytes a closed checkout's captures could reuse describe a tree
          * this process can no longer reach (EQ7). */
+        checkoutMemos.get(input.id)?.comparing?.stop();
         checkoutMemos.delete(input.id);
         swept.delete(input.id);
         /* No retry checks a checkout that is gone, and a checkout of the same id later starts its backoff over. */

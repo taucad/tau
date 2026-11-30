@@ -33,10 +33,15 @@
  *   across `useRealTimers()`, say); strict matchers traded for loose ones (`toBe` for `toBeTruthy`, `toBeGreaterThan`, …).
  *
  * The classification is the most severe finding: forbidden, then tolerance, then product, else test-only. Only
- * test-only earns the `flake:test-only` label (the agent may auto-merge with its stress proof); every other class
- * earns `flake:needs-operator`. Only forbidden fails the check.
+ * forbidden fails the check. The label routes the fix (autonomous flake blueprint, E1 A):
+ * - `flake:test-only`: the fixing agent may enable auto-merge with its stress proof.
+ * - `flake:needs-operator`: human-only. A forbidden fix (it touched what judges it, or broke a rule above), or product
+ *   code in a never-quarantine money, data-integrity or security area (`neverQuarantineArea` of `@taucad/vitest-ci`).
+ * - `flake:awaiting-review`: every other class. An independent reviewer session judges it, and `flake-review.yml`
+ *   attests the verdict that the `validate-flake-review` check reads.
  *
- * Node built-ins only, so the workflow runs it without installing the workspace.
+ * Node built-ins and the dependency-free `tools/vitest-ci/src/quarantine.ts` only, so the workflow runs it from a
+ * sparse checkout without installing the workspace.
  *
  * Usage: node scripts/src/validate-flake-fix.ts --base <rev> --head <rev> [--message-file <path>]
  *   Diffs <head> against its merge base with <base>. `--message-file` holds the pull-request body; the commit
@@ -48,6 +53,12 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+
+/* oxlint-disable no-restricted-imports -- the workflow runs this file from a sparse checkout with no `node_modules`. */
+/* eslint-disable @nx/enforce-module-boundaries -- the never-quarantine areas by path, not by package name, as above. */
+import { neverQuarantineArea } from '../../tools/vitest-ci/src/quarantine.ts';
+/* eslint-enable @nx/enforce-module-boundaries -- relative project imports end. */
+/* oxlint-enable no-restricted-imports -- relative project imports end. */
 
 export type Classification = 'test-only' | 'product' | 'tolerance' | 'forbidden';
 export type Severity = Exclude<Classification, 'test-only'>;
@@ -68,10 +79,21 @@ export type Finding = {
   readonly message: string;
 };
 
+/** The routing label of a classified fix. */
+export type Label = 'flake:test-only' | 'flake:awaiting-review' | 'flake:needs-operator';
+
+/** Every routing label, so the workflow keeps exactly one of them on the pull request. */
+export const labels: readonly Label[] = ['flake:test-only', 'flake:awaiting-review', 'flake:needs-operator'];
+
+/** A changed product path in a never-quarantine area that keeps a human reviewer (E1 A). */
+export type HumanOnly = { readonly path: string; readonly area: string };
+
 export type Verdict = {
   readonly classification: Classification;
-  readonly label: 'flake:test-only' | 'flake:needs-operator';
+  readonly label: Label;
   readonly findings: readonly Finding[];
+  /** Product paths in a money, data-integrity or security area; any one sends the fix to the operator. */
+  readonly humanOnly: readonly HumanOnly[];
   readonly files: ReadonlyArray<{
     readonly path: string;
     readonly kind: PathKind;
@@ -88,7 +110,7 @@ export type Verdict = {
  */
 const protectedPaths: readonly RegExp[] = [
   /quarantine/iu,
-  /flake-(?:ledger|repro|fix)/iu,
+  /flake-(?:ledger|repro|fix|review)/iu,
   /shadow-rows?/iu,
   /^scripts\/src\/(?:ci-queue-health|validate-)/u,
   /outcomes?-reporter|test-outcomes/u,
@@ -120,6 +142,15 @@ export const pathKind = (path: string): PathKind => {
     return 'snapshot';
   }
   return testFile.test(path) || testDirectory.test(path) ? 'test' : 'product';
+};
+
+/** The never-quarantine areas whose product code keeps a human reviewer (E1 A); a formal model does not. */
+const humanOnlyAreas: ReadonlySet<string> = new Set(['money (billing)', 'data integrity', 'security boundary']);
+
+/** The human-only area of a product path, if any. */
+export const humanOnlyArea = (path: string): string | undefined => {
+  const area = neverQuarantineArea(path);
+  return area !== undefined && humanOnlyAreas.has(area) ? area : undefined;
 };
 
 // --- Lexer -----------------------------------------------------------------------------------------------------
@@ -1428,12 +1459,17 @@ export const validateFlakeFix = (changes: readonly Change[], message: string): V
       classification = severity;
     }
   }
-  return {
-    classification,
-    label: classification === 'test-only' ? 'flake:test-only' : 'flake:needs-operator',
-    findings,
-    files,
-  };
+  const humanOnly = files.flatMap(({ path, kind }) => {
+    const area = kind === 'product' ? humanOnlyArea(path) : undefined;
+    return area === undefined ? [] : [{ path, area }];
+  });
+  let label: Label = 'flake:awaiting-review';
+  if (classification === 'test-only') {
+    label = 'flake:test-only';
+  } else if (classification === 'forbidden' || humanOnly.length > 0) {
+    label = 'flake:needs-operator';
+  }
+  return { classification, label, findings, humanOnly, files };
 };
 
 const escapeCell = (text: string): string => text.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
@@ -1446,6 +1482,13 @@ export const summary = (verdict: Verdict): string => {
     `Classification: **${verdict.classification}**, label \`${verdict.label}\`.`,
     '',
   ];
+  if (verdict.humanOnly.length > 0) {
+    lines.push('Human-only: product code in a never-quarantine area, so the operator reviews it.', '');
+    for (const { path, area } of verdict.humanOnly) {
+      lines.push(`- \`${escapeCell(path)}\` (${area})`);
+    }
+    lines.push('');
+  }
   if (verdict.findings.length > 0) {
     lines.push('| Severity | Rule | Path | Finding |', '| --- | --- | --- | --- |');
     for (const finding of verdict.findings) {

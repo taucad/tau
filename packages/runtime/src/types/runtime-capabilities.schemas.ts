@@ -79,6 +79,14 @@ const contentCapabilitySchema = z
   })
   .catchall(z.unknown());
 
+/** An options form on the wire: its JSON Schema and defaults (export, render and evaluate options). */
+const optionsCapabilitySchema = z
+  .object({
+    schema: z.custom<JSONSchema7>(isJsonSchema),
+    defaults: z.record(z.string(), z.custom<unknown>(isWireJson)),
+  })
+  .catchall(z.unknown());
+
 const exportRouteSchema = z
   .object({
     targetFormat: z.string().min(1),
@@ -86,26 +94,17 @@ const exportRouteSchema = z
     sourceFormat: z.string().min(1),
     transcoderId: z.string().optional(),
     fidelity: z.enum(exportFidelityValues),
-    exportOptions: z
-      .object({
-        schema: z.custom<JSONSchema7>(isJsonSchema),
-        defaults: z.record(z.string(), z.custom<unknown>(isWireJson)),
-      })
-      .catchall(z.unknown()),
+    exportOptions: optionsCapabilitySchema,
     content: contentCapabilitySchema.optional(),
   })
   .catchall(z.unknown());
 
 const renderCapabilitySchema = z
   .object({
-    renderOptions: z
-      .object({
-        schema: z.custom<JSONSchema7>(isJsonSchema),
-        defaults: z.record(z.string(), z.custom<unknown>(isWireJson)),
-      })
-      .catchall(z.unknown()),
+    renderOptions: optionsCapabilitySchema,
     content: contentCapabilitySchema.optional(),
     cancellation: z.literal('cooperative').optional(),
+    evaluateOptions: optionsCapabilitySchema.optional(),
   })
   .catchall(z.unknown());
 

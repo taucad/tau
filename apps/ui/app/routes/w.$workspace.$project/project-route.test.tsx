@@ -1473,10 +1473,13 @@ describe('project route session identity', () => {
 
 /** Every route state the gate published, in render order. */
 const publishedKinds: string[] = [];
+/** The same, as the values themselves, for their identity. */
+const publishedStates: Array<ProjectRouteState | undefined> = [];
 
 function RouteStateProbe(): React.JSX.Element {
   const state: ProjectRouteState | undefined = useProjectRouteState();
   publishedKinds.push(state?.kind ?? 'none');
+  publishedStates.push(state);
   return <span data-testid='route-state'>{state?.kind ?? 'none'}</span>;
 }
 
@@ -1973,9 +1976,24 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-2' });
     expect(editorMarker).toEqual({ mounts: 1, unmounts: 0 });
     expect(noticeKinds).toEqual([]);
-    expect(publishedKinds.length).toBeGreaterThan(0);
+    /* The gate keeps one state value while it says the same (U2), so the probe may not render again: read the DOM. */
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
     expect(publishedKinds.filter((kind) => kind !== 'editor')).toEqual([]);
     expect(getProjectRouteAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('should publish one route state value while the chat in the URL changes and the state does not (U2)', async () => {
+    renderHost('/w/ws/alpha?chat=chat-1');
+    await flushTasks();
+    const editor = publishedStates.at(-1);
+    expect(editor).toMatchObject({ kind: 'editor', projectId: projectA });
+    publishedStates.length = 0;
+
+    await navigateTo('/w/ws/alpha?chat=chat-2');
+
+    expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-2' });
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
+    expect(publishedStates.filter((state) => state !== editor)).toEqual([]);
   });
 
   it("should keep one editor mount and render no notice when the editor's focused chat replaces the URL", async () => {
@@ -1999,7 +2017,8 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-3' });
     expect(editorMarker).toEqual({ mounts: 1, unmounts: 0 });
     expect(noticeKinds).toEqual([]);
-    expect(publishedKinds.length).toBeGreaterThan(0);
+    /* The gate keeps one state value while it says the same (U2), so the probe may not render again: read the DOM. */
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
     expect(publishedKinds.filter((kind) => kind !== 'editor')).toEqual([]);
   });
 });

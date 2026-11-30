@@ -1047,11 +1047,7 @@
     {
       // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
       // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.
-      "files": [
-        "apps/ui/app/hooks/active-chat-provider.tsx",
-        "apps/ui/app/routes/w.$workspace.$project/project-route.tsx",
-        "apps/ui/app/routes/import.$/route.tsx"
-      ],
+      "files": ["apps/ui/app/hooks/active-chat-provider.tsx", "apps/ui/app/routes/import.$/route.tsx"],
       "rules": {
         "tau-lint/no-identity-selector": "off"
       }

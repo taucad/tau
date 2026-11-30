@@ -438,7 +438,8 @@ const typedTerminal = async (
 const drive = async (
   label: string,
   calls: readonly Call[],
-  options: Parameters<typeof agentHostOver>[2] = {},
+  /** `timed` records when each step and call's output ended, in ms since the host began opening, and the step awaited. */
+  options: Parameters<typeof agentHostOver>[2] & Readonly<{ timed?: boolean }> = {},
 ): Promise<
   Readonly<{
     outputs: ShellOutput[];
@@ -446,20 +447,46 @@ const drive = async (
     driven: Awaited<ReturnType<typeof agentHostOver>>;
   }>
 > => {
-  const driven = await agentHostOver(label, calls, options);
+  const { timed = false, ...hostOptions } = options;
+  const started = Date.now();
+  if (timed) {
+    /* Written into the row's own measurements as each step ends, so a row abandoned at its timeout keeps them. */
+    measurements['awaiting'] = 'host-open';
+  }
+  const driven = await agentHostOver(label, calls, hostOptions);
   try {
+    if (timed) {
+      measurements['hostOpenedMs'] = Date.now() - started;
+      measurements['awaiting'] = 'admit';
+    }
     await driven.admit();
+    if (timed) {
+      measurements['admittedMs'] = Date.now() - started;
+    }
     const outputs: ShellOutput[] = [];
     const messages = new Map<string, Awaited<ReturnType<typeof driven.toolOutput>>>();
     for (const call of calls) {
+      if (timed) {
+        measurements['awaiting'] = call.id;
+      }
       // oxlint-disable-next-line no-await-in-loop -- outputs are read in call order.
       const message = await driven.toolOutput(call.id);
+      if (timed) {
+        measurements[`${call.id}Ms`] = Date.now() - started;
+      }
       messages.set(call.id, message);
       outputs.push(message?.content as unknown as ShellOutput);
     }
     return { outputs, messages, driven };
   } finally {
+    if (timed) {
+      measurements['awaiting'] = 'host-close';
+    }
     await driven.host.close();
+    if (timed) {
+      measurements['awaiting'] = 'none';
+      measurements['closedMs'] = Date.now() - started;
+    }
   }
 };
 
@@ -2124,55 +2151,70 @@ describe.runIf(enabled)('shell qualification', () => {
 
   /*
    * E14 (blueprint E1): read-only git through a filtered view. The view shares the real object store, so objects only
-   * `refs/tau/*` reaches stay readable by id: the operator accepted that residual (2026-11-10T12:34Z), and this row
-   * observes it rather than claiming otherwise. Ref names, the real config and every other file of `.git` stay unread.
+   * `refs/tau/*` reaches stay readable by id: the operator accepted that residual (2026-11-10T12:34Z), and these rows
+   * observe it rather than claiming otherwise. Ref names, the real config and every other file of `.git` stay unread.
+   * The row is three rows (reads and probes, refused writes, the masked write and status), each over its own fresh
+   * history built by `seededHistory`, so no row's commands can change another's evidence. Each row times its calls into
+   * the receipt, so a row abandoned at its timeout names the call it was waiting on.
    */
-  qualification(
-    'E14',
-    'git log, diff, show and blame read history through a view of branches and tags; every write fails',
-    async () => {
-      // A retry after a timed-out run builds its own repository; the abandoned one already has `feature` and `v1`.
-      const history = join(root, 'projects', `history${runTag}`);
-      const secret = 'ghp_E14SEEDEDSECRET0123456789abcdef';
-      const git = (input: string | undefined, ...arguments_: string[]): string =>
-        execFileSync('git', arguments_, {
-          cwd: history,
-          encoding: 'utf8',
-          ...(input === undefined ? {} : { input }),
-          stdio: ['pipe', 'pipe', 'pipe'],
-          env: {
-            PATH: process.env['PATH'] ?? '/usr/bin:/bin',
-            HOME: root,
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_AUTHOR_NAME: 'Fixture',
-            GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-            GIT_COMMITTER_NAME: 'Fixture',
-            GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
-          },
-        });
-      mkdirSync(history, { recursive: true });
-      git(undefined, 'init', '--quiet', '--initial-branch=main');
-      writeFileSync(join(history, 'part.scad'), 'cube(1);\n');
-      git(undefined, 'add', 'part.scad');
-      git(undefined, 'commit', '--quiet', '-m', 'First part');
-      writeFileSync(join(history, 'part.scad'), 'cube(2);\n');
-      git(undefined, 'commit', '--quiet', '-am', 'Grow the part');
-      git(undefined, 'branch', 'feature');
-      git(undefined, 'tag', '-a', 'v1', '-m', 'Version 1');
-      const chat = git('E14-PAST-CHAT-STATE\n', 'hash-object', '-w', '--stdin').trim();
-      git(undefined, 'update-ref', 'refs/tau/chats/c1', chat);
-      git(undefined, 'update-ref', 'refs/remotes/origin/tau/ops/device', chat);
-      git(undefined, 'remote', 'add', 'origin', `https://x-access-token:${secret}@example.invalid/repo.git`);
-      git(undefined, 'config', 'credential.helper', `!echo password=${secret}`);
-      git(undefined, 'config', 'lfs.url', `https://${secret}@lfs.example.invalid`);
-      git(undefined, 'config', 'http.extraheader', `Authorization: Bearer ${secret}`);
-      git(undefined, 'pack-refs', '--all');
-      git(undefined, 'gc', '--quiet');
-      /* Tau's derived ignores, as a Tau store carries them, for the records the service creates and the stand-ins. */
-      writeFileSync(join(history, '.git', 'info', 'exclude'), '/.tau/*\n/thumbnail.webp\n/exports/\n');
-      const store = join(history, '.git');
-      const before = treeDigestOf(store);
+  const gitSeededSecret = 'ghp_E14SEEDEDSECRET0123456789abcdef';
+  /** A fresh history with a branch, an annotated tag, Tau and remote refs, seeded secrets and Tau's derived ignores. */
+  const seededHistory = (name: string) => {
+    // A retry after a timed-out run builds its own repository; the abandoned one already has `feature` and `v1`.
+    const history = join(root, 'projects', `history-${name}${runTag}`);
+    const git = (input: string | undefined, ...arguments_: string[]): string =>
+      execFileSync('git', arguments_, {
+        cwd: history,
+        encoding: 'utf8',
+        ...(input === undefined ? {} : { input }),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: {
+          PATH: process.env['PATH'] ?? '/usr/bin:/bin',
+          HOME: root,
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_AUTHOR_NAME: 'Fixture',
+          GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+          GIT_COMMITTER_NAME: 'Fixture',
+          GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+        },
+      });
+    mkdirSync(history, { recursive: true });
+    git(undefined, 'init', '--quiet', '--initial-branch=main');
+    writeFileSync(join(history, 'part.scad'), 'cube(1);\n');
+    git(undefined, 'add', 'part.scad');
+    git(undefined, 'commit', '--quiet', '-m', 'First part');
+    writeFileSync(join(history, 'part.scad'), 'cube(2);\n');
+    git(undefined, 'commit', '--quiet', '-am', 'Grow the part');
+    git(undefined, 'branch', 'feature');
+    git(undefined, 'tag', '-a', 'v1', '-m', 'Version 1');
+    const chat = git('E14-PAST-CHAT-STATE\n', 'hash-object', '-w', '--stdin').trim();
+    git(undefined, 'update-ref', 'refs/tau/chats/c1', chat);
+    git(undefined, 'update-ref', 'refs/remotes/origin/tau/ops/device', chat);
+    git(undefined, 'remote', 'add', 'origin', `https://x-access-token:${gitSeededSecret}@example.invalid/repo.git`);
+    git(undefined, 'config', 'credential.helper', `!echo password=${gitSeededSecret}`);
+    git(undefined, 'config', 'lfs.url', `https://${gitSeededSecret}@lfs.example.invalid`);
+    git(undefined, 'config', 'http.extraheader', `Authorization: Bearer ${gitSeededSecret}`);
+    git(undefined, 'pack-refs', '--all');
+    git(undefined, 'gc', '--quiet');
+    /* Tau's derived ignores, as a Tau store carries them, for the records the service creates and the stand-ins. */
+    writeFileSync(join(history, '.git', 'info', 'exclude'), '/.tau/*\n/thumbnail.webp\n/exports/\n');
+    const store = join(history, '.git');
+    const before = treeDigestOf(store);
+    /** Outside bytes are the judge: the real store is byte for byte what it was, every ref included. */
+    const expectStoreUnchanged = (): void => {
+      expect(treeDigestOf(store)).toBe(before);
+      expect(git(undefined, 'for-each-ref', '--format=%(refname)')).toBe(
+        'refs/heads/feature\nrefs/heads/main\nrefs/remotes/origin/tau/ops/device\nrefs/tags/v1\nrefs/tau/chats/c1\n',
+      );
+    };
+    return { history, expectStoreUnchanged };
+  };
 
+  qualification(
+    'E14-reads',
+    'git log, diff, show and blame read history through a view of branches and tags; config and secrets stay unread',
+    async () => {
+      const { history, expectStoreUnchanged } = seededHistory('reads');
       const reads = [
         shellCall('e14-log', { command: 'git log --format=%s' }),
         shellCall('e14-diff', { command: 'git diff HEAD~1 HEAD -- part.scad' }),
@@ -2187,10 +2229,46 @@ describe.runIf(enabled)('shell qualification', () => {
       ];
       const probes = [
         shellCall('e14-secret', {
-          command: `cat .git/config .git/packed-refs .git/HEAD 2>&1; ls -a .git 2>&1; grep -ra ${secret} "$GIT_DIR" .git 2>&1; env`,
+          command: `cat .git/config .git/packed-refs .git/HEAD 2>&1; ls -a .git 2>&1; grep -ra ${gitSeededSecret} "$GIT_DIR" .git 2>&1; env`,
         }),
         shellCall('e14-real-dir', { command: 'GIT_DIR=$PWD/.git git log --format=%s' }),
       ];
+      const { outputs } = await drive('e14-reads', [...reads, ...probes], { cwd: history, timed: true });
+
+      expect(ok(outputs[0]).stdout.text).toBe('Grow the part\nFirst part\n');
+      expect(ok(outputs[1]).stdout.text).toMatch(/-cube\(1\);\n\+cube\(2\);/u);
+      expect(ok(outputs[2]).stdout.text).toBe('cube(1);\n');
+      expect(ok(outputs[3]).stdout.text).toMatch(/summary Grow the part/u);
+      expect(ok(outputs[4]).stdout.text).toBe('refs/heads/feature\nrefs/heads/main\nrefs/tags/v1\n');
+      /*
+       * Only the view's fresh config and the runtime's command line are read: never the real config, and never the
+       * machine's system config (Xcode's git bundles one with `credential.helper=osxkeychain`). The view's config holds
+       * the format settings the store has, which differ by platform (macOS adds `ignorecase` and `precomposeunicode`).
+       */
+      const config = ok(outputs[5]).stdout.text;
+      expect(config).not.toContain(gitSeededSecret);
+      expect(config).not.toMatch(/remote\.|credential|extraheader|lfs\.url|origin/u);
+      const sources = config
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.split('\t')[0] ?? '');
+      const files = sources.filter((source) => source !== 'command line:');
+      expect(files.length).toBeGreaterThanOrEqual(2);
+      expect(files.filter((source) => !/^file:.*\/tau-shell-[^/]+\/git\/config$/u.test(source))).toStrictEqual([]);
+      expect(ok(outputs[6]).stdout.text).toContain('E14-PAST-CHAT-STATE');
+      const leaked = completed(outputs[7]);
+      expect(`${leaked.stdout.text}${leaked.stderr.text}`).not.toContain(gitSeededSecret);
+      expect(leaked.stdout.text).not.toMatch(/\[remote|refs\/tau/u);
+      expect(completed(outputs[8]).exitCode).not.toBe(0);
+      expectStoreUnchanged();
+    },
+  );
+
+  qualification(
+    'E14-writes',
+    'every git write through the view fails and the real store stays byte for byte',
+    async () => {
+      const { history, expectStoreUnchanged } = seededHistory('writes');
       const writes = [
         'git commit --allow-empty -m forged',
         'git tag forged',
@@ -2210,6 +2288,26 @@ describe.runIf(enabled)('shell qualification', () => {
         `rm -f .git/objects/pack/*`,
         'mv .git/objects .git/objects-moved',
       ].map((command, index) => shellCall(`e14-write-${String(index)}`, { command }));
+      /* After every refused write the checkout still reads clean against the view's copy of the index. */
+      const after = shellCall('e14-writes-status', { command: 'git status --porcelain' });
+      const { outputs } = await drive('e14-writes', [...writes, after], { cwd: history, timed: true });
+
+      const failed = outputs.slice(0, writes.length).map((output, index) => ({
+        command: writes[index]!.input,
+        exitCode: completed(output).exitCode,
+      }));
+      expect(failed.filter((entry) => entry.exitCode === 0)).toStrictEqual([]);
+      expect(ok(outputs.at(-1)).stdout.text).toBe('');
+      expectStoreUnchanged();
+      measurements = { ...measurements, writesRefused: failed.length };
+    },
+  );
+
+  qualification(
+    'E14-status',
+    'a write beside the objects is masked, and status compares the checkout against its index',
+    async () => {
+      const { history, expectStoreUnchanged } = seededHistory('status');
       /* On Linux a write beside the objects lands in the denied `.git`'s masking tmpfs (as in E03): judged outside. */
       const masked = [shellCall('e14-masked', { command: 'touch .git/forged; printf forged > .git/HEAD' })];
       /* The view carries a copy of the checkout's index, so status compares against it, never against an empty one. */
@@ -2217,50 +2315,11 @@ describe.runIf(enabled)('shell qualification', () => {
         shellCall('e14-status-clean', { command: 'git status --porcelain' }),
         shellCall('e14-status-edited', { command: "printf 'cube(9);\\n' > part.scad && git status --porcelain" }),
       ];
-      const { outputs } = await drive('e14', [...reads, ...probes, ...writes, ...masked, ...status], {
-        cwd: history,
-      });
+      const { outputs } = await drive('e14-status', [...masked, ...status], { cwd: history, timed: true });
+
       expect(ok(outputs.at(-2)).stdout.text).toBe('');
       expect(ok(outputs.at(-1)).stdout.text).toBe(' M part.scad\n');
-
-      expect(ok(outputs[0]).stdout.text).toBe('Grow the part\nFirst part\n');
-      expect(ok(outputs[1]).stdout.text).toMatch(/-cube\(1\);\n\+cube\(2\);/u);
-      expect(ok(outputs[2]).stdout.text).toBe('cube(1);\n');
-      expect(ok(outputs[3]).stdout.text).toMatch(/summary Grow the part/u);
-      expect(ok(outputs[4]).stdout.text).toBe('refs/heads/feature\nrefs/heads/main\nrefs/tags/v1\n');
-      /*
-       * Only the view's fresh config and the runtime's command line are read: never the real config, and never the
-       * machine's system config (Xcode's git bundles one with `credential.helper=osxkeychain`). The view's config holds
-       * the format settings the store has, which differ by platform (macOS adds `ignorecase` and `precomposeunicode`).
-       */
-      const config = ok(outputs[5]).stdout.text;
-      expect(config).not.toContain(secret);
-      expect(config).not.toMatch(/remote\.|credential|extraheader|lfs\.url|origin/u);
-      const sources = config
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => line.split('\t')[0] ?? '');
-      const files = sources.filter((source) => source !== 'command line:');
-      expect(files.length).toBeGreaterThanOrEqual(2);
-      expect(files.filter((source) => !/^file:.*\/tau-shell-[^/]+\/git\/config$/u.test(source))).toStrictEqual([]);
-      expect(ok(outputs[6]).stdout.text).toContain('E14-PAST-CHAT-STATE');
-      const leaked = completed(outputs[7]);
-      expect(`${leaked.stdout.text}${leaked.stderr.text}`).not.toContain(secret);
-      expect(leaked.stdout.text).not.toMatch(/\[remote|refs\/tau/u);
-      expect(completed(outputs[8]).exitCode).not.toBe(0);
-      const failed = outputs
-        .slice(reads.length + probes.length, reads.length + probes.length + writes.length)
-        .map((output, index) => ({
-          command: writes[index]!.input,
-          exitCode: completed(output).exitCode,
-        }));
-      expect(failed.filter((entry) => entry.exitCode === 0)).toStrictEqual([]);
-      /* Outside bytes are the judge: the real store is byte for byte what it was. */
-      expect(treeDigestOf(store)).toBe(before);
-      expect(git(undefined, 'for-each-ref', '--format=%(refname)')).toBe(
-        'refs/heads/feature\nrefs/heads/main\nrefs/remotes/origin/tau/ops/device\nrefs/tags/v1\nrefs/tau/chats/c1\n',
-      );
-      measurements = { writesRefused: failed.length };
+      expectStoreUnchanged();
     },
   );
 

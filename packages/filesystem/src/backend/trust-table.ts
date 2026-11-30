@@ -109,7 +109,10 @@ export type MarkRequest = Readonly<{ root: string; paths: readonly string[]; pre
 /** One path's record: its stat, or none when the path holds no file. @internal */
 export type RowChange = Readonly<{ root: string; path: string; stat?: Readonly<{ size: number; mtimeMs: number }> }>;
 
-type OriginRecord = { epoch: number; protocol: number; key?: PathKey };
+type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
+
+/** The epoch, and the nonce a reset named its canary with. @internal */
+export type EpochRecord = Readonly<{ epoch: number; nonce?: string }>;
 
 /** What registration chose for this realm. @internal */
 export type KeyChoice = Readonly<{
@@ -132,8 +135,13 @@ export type TrustTable = Readonly<{
   chooseKey: (probed: PathKey | undefined, floor?: number) => Promise<KeyChoice>;
   /** The origin's epoch; rejects when the table has no `origin` record. */
   epoch: () => Promise<number>;
-  /** Raise the epoch from `from` by one, only if it is still `from` and the table speaks this build's protocol. */
-  raiseEpoch: (from: number, signal?: AbortSignal) => Promise<boolean>;
+  /** The origin's epoch and the nonce of its canary (none before the first reset), or `undefined` with no record. */
+  origin: () => Promise<EpochRecord | undefined>;
+  /**
+   * Raise the epoch from `from` by one and commit `nonce`, the canary's, with it; only if it is still `from` and the
+   * table speaks this build's protocol.
+   */
+  raiseEpoch: (from: number, nonce: string, signal?: AbortSignal) => Promise<boolean>;
   /** Whether every owner has a `realms` row at the table's protocol. */
   registered: (owners: readonly string[], signal?: AbortSignal) => Promise<boolean>;
   /**
@@ -321,7 +329,14 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
         return stored.epoch;
       }),
-    raiseEpoch: async (from, signal) =>
+    origin: async () =>
+      run(['origin'], { mode: 'readonly' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        return stored === undefined
+          ? undefined
+          : { epoch: stored.epoch, ...(stored.nonce === undefined ? {} : { nonce: stored.nonce }) };
+      }),
+    raiseEpoch: async (from, nonce, signal) =>
       run(['origin'], { mode: 'readwrite', signal }, async (transaction) => {
         const store = transaction.objectStore('origin');
         const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
@@ -329,7 +344,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         if (stored?.epoch !== from || stored.protocol !== trustProtocol) {
           return false;
         }
-        store.put({ ...stored, epoch: from + 1 }, 'origin');
+        store.put({ ...stored, epoch: from + 1, nonce }, 'origin');
         return true;
       }),
     registered: async (owners, signal) =>
@@ -372,7 +387,11 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
     record: async ({ own, rows, prefixes, signal }) =>
       run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
-        const epoch = stored?.epoch ?? 0;
+        /* A cleared database has no epoch to stamp a row with: refused, so the mark stays open as debt. */
+        if (stored === undefined) {
+          throw new Error('The trust table has no origin record.');
+        }
+        const { epoch } = stored;
         const roots = transaction.objectStore('roots');
         const rowStore = transaction.objectStore('rows');
         const markStore = transaction.objectStore('marks');
@@ -538,8 +557,10 @@ export const registerRealm = async ({
   }
   try {
     const probed = await probe();
-    /* Listed before the table is read: no other table plants a canary between, so the floor still holds then. */
-    const floor = await epochFloor?.();
+    /* Only a table with no origin record needs the floor, listed before it is made: no other table plants a canary
+     * between, so it still holds then. */
+    const existing = await withinTrustDeadline(async () => table.origin());
+    const floor = existing === undefined ? await epochFloor?.() : undefined;
     const choice = await withinTrustDeadline(async () => table.chooseKey(probed, floor));
     setPathTokenFold(choice.tokens);
     return choice;

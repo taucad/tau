@@ -465,9 +465,14 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
 /**
  * Settle a scope's marks once its write settled. A write that succeeded is recorded. A write that threw is not: what
  * it left on disk is unknown, so its own marks stay open as debt (counted once) and no other realm's mark is touched.
- * That only removes trust; recovery (sub-lane 5) measures the paths.
+ * That only removes trust; recovery (sub-lane 5) measures the paths. A write that never ran (a sibling scope was
+ * refused) wrote nothing, so its marks are removed with no row; one whose removal fails is debt.
+ *
+ * @param open - The scope.
+ * @param succeeded - Whether the write resolved.
+ * @param ran - Whether the write was started at all.
  */
-const settleScope = async (open: OpenWriteScope, succeeded: boolean): Promise<void> => {
+const settleScope = async (open: OpenWriteScope, succeeded: boolean, ran: boolean): Promise<void> => {
   const bound = (open.provider as ScopeSlot)[trustSlot];
   if (open.unmarked === true) {
     leaveUnmarked(bound!.realm);
@@ -478,9 +483,20 @@ const settleScope = async (open: OpenWriteScope, succeeded: boolean): Promise<vo
   }
   if (succeeded) {
     await recordScope(open, table, bound);
-  } else {
-    workerTimings.count('trust.debt');
+    return;
   }
+  const { marks } = open.marked;
+  try {
+    if (
+      !ran &&
+      (await recordWithinDeadline(async (signal) => table.record({ own: marks, rows: [], prefixes: [], signal })))
+    ) {
+      return;
+    }
+  } catch (error) {
+    console.warn('[filesystem] The marks of a write that never ran stay open.', error);
+  }
+  workerTimings.count('trust.debt');
 };
 
 /**
@@ -503,6 +519,7 @@ export const withWriteScopes = async <Result>(
   const closers: Array<() => void> = [];
   const opened: OpenWriteScope[] = [];
   let succeeded = false;
+  let ran = false;
   try {
     for (const [provider, scope] of scopes) {
       const slot = provider as ScopeSlot;
@@ -519,6 +536,7 @@ export const withWriteScopes = async <Result>(
     if (refused !== undefined) {
       throw refused.reason as Error;
     }
+    ran = true;
     const result = await write(opened);
     succeeded = true;
     return result;
@@ -526,7 +544,7 @@ export const withWriteScopes = async <Result>(
     for (const close of closers) {
       close();
     }
-    await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded)));
+    await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded, ran)));
   }
 };
 

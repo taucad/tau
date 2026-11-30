@@ -755,8 +755,6 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
       projectId: 'project-1',
       filesystem: () => filesystem,
       clock: stoppedClock(),
-      /* A stopped clock never passes the floor between mints (D11). */
-      mintFloor: 0,
       identity: {
         via: 'browser',
         resolve: () => ({ kind: 'agent', id: 'model-1', runId: 'run-1', onBehalfOf: testPerson }),

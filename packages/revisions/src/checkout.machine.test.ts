@@ -1,19 +1,20 @@
 import { createActor } from 'xstate';
 import { getSimplePaths } from 'xstate/graph';
 import type { AnyEventObject, AnyMachineSnapshot } from 'xstate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import * as machineModule from '#checkout.machine.js';
 import {
   checkoutIgnoredEvents,
   checkoutMachine,
-  checkoutMintFloorMilliseconds,
   checkoutQueuedCutLimit,
   checkoutWaitWindowMilliseconds,
   satisfiesCut,
   selectCheckoutDirty,
 } from '#checkout.machine.js';
 import type { CheckoutFenceActorInput, CheckoutMachineEvent } from '#checkout.machine.js';
+import { syncMachine } from '#sync.machine.js';
+import type { SyncActors } from '#sync.machine.js';
 import type { TurnCutOf } from '#turn.types.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import {
@@ -86,6 +87,9 @@ import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths'
  *     every other request waits, and a queued one can still be withdrawn
  * 35  a rebase whose todo runs commands holds every mint like any other, and the
  *     parent hears when a look finds that fact changed (LP7)
+ * 36  saves with distinct trees inside one second are one mint each, each reading
+ *     clean as soon as it published; the sync machine pushes the burst once
+ *     (D11 as amended: pushes are debounced, mints are not)
  * --  `getSimplePaths` generates no state value the table above leaves unexercised
  */
 
@@ -111,15 +115,15 @@ const start = (
     headTreeId?: string;
     branch?: string;
     idleWindow?: number;
-    mintFloor?: number;
     unborn?: boolean;
+    clock?: StepClock;
   }>,
 ): Harness => {
   const guard = guardActors({ ignore: { checkout: checkoutIgnoredEvents } });
   const promises = createFakePromiseActors();
   const callbacks = createFakeCallbackActors();
   const parent = createFakeParent();
-  const clock = new StepClock();
+  const clock = options?.clock ?? new StepClock();
   const actor = createActor(
     checkoutMachine.provide({
       actors: {
@@ -140,8 +144,6 @@ const start = (
         headRevisionId: options?.unborn === true ? undefined : 'rev-1',
         headTreeId: options?.unborn === true ? undefined : (options?.headTreeId ?? headTreeId),
         ...(options?.idleWindow === undefined ? {} : { idleWindow: options.idleWindow }),
-        /* The floor between mints has its own tests; elsewhere a mint leaves as soon as it published. */
-        mintFloor: options?.mintFloor ?? 0,
         parentRef: parent.ref,
       },
     },
@@ -1370,8 +1372,6 @@ describe('checkoutMachine', () => {
       '{"minting":"cutting"}',
       '{"minting":"writing"}',
       '{"minting":"publishing"}',
-      '{"spacing":"settled"}',
-      '{"spacing":"edited"}',
     ]);
     const generated = new Set(paths.map((path) => JSON.stringify(path.state.value)));
 
@@ -1447,7 +1447,6 @@ describe('checkoutMachine', () => {
       'checkout.stale',
       'checkout.clean.differs',
       'checkout.dirty.matched',
-      'checkout.spacing.routing',
       'checkout.waiting.done',
     ]);
     expect(unreachedStates(checkoutMachine, options).filter((id) => !transient.has(id))).toEqual([]);
@@ -1549,197 +1548,96 @@ describe('checkoutMachine changed paths (E1)', () => {
   });
 });
 
-describe('checkoutMachine mint floor (D11)', () => {
-  /* A published mint, with the floor running: requested by `r-1`, its cut taking `a.ts` at generation 1. */
-  const published = async (): Promise<Harness> => {
-    const harness = start({ mintFloor: checkoutMintFloorMilliseconds });
-    harness.actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    harness.actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
-    await mintToCas(harness);
-    harness.promises.settle('casHead', { output: { status: 'updated', head: 'rev-2' } });
-    await flush();
-    return harness;
+describe('checkoutMachine mints are not paced (D11 as amended)', () => {
+  /* A sync scheduler over scripted effects, on the checkout's clock, opened onto a remote that is up to date. */
+  const startSync = async (clock: StepClock) => {
+    const effects = createFakePromiseActors();
+    const holds = createFakeCallbackActors();
+    effects.script('readPending', { output: { version: 1, entries: [] } });
+    effects.script('readRemote', { output: { remote: 'tau' } });
+    const actors: SyncActors = {
+      readPending: effects.actor('readPending'),
+      writePending: effects.actor('writePending'),
+      readRemote: effects.actor('readRemote'),
+      push: effects.actor('push'),
+      fetch: effects.actor('fetch'),
+      projectRecords: effects.actor('projectRecords'),
+      fastForward: effects.actor('fastForward'),
+      merge: effects.actor('merge'),
+      connectivity: holds.actor('connectivity'),
+      remoteMoves: holds.actor('remoteMoves'),
+    };
+    const sync = createActor(syncMachine.provide({ actors }), { clock, input: { projectId: 'project-1' } });
+    sync.start();
+    await vi.waitFor(() => {
+      expect(effects.running('fetch')).toBe(1);
+    });
+    effects.settle('fetch', { output: { leases: { 'refs/heads/main': 'rev-1' }, integration: 'upToDate' } });
+    await vi.waitFor(() => {
+      expect(sync.getSnapshot().matches('backedUp')).toBe(true);
+    });
+    return { sync, effects };
   };
 
-  it('should hold the next mint for the floor, with the fence already released', async () => {
-    const harness = await published();
-    const { actor, callbacks, clock, parent } = harness;
+  it('should mint each of five saves with distinct trees inside one second, and push them once', async () => {
+    const clock = new StepClock();
+    const harness = start({ clock });
+    const { actor, callbacks, promises, parent } = harness;
+    const { sync, effects } = await startSync(clock);
+    const saves = 5;
+    const startedAt = clock.now();
 
-    expect(actor.getSnapshot().matches({ spacing: 'settled' })).toBe(true);
-    expect(actor.getSnapshot().hasTag('dirty')).toBe(false);
-    expect(callbacks.active('fence')).toBe(0);
-    expect(answersOf(parent.events).map((event) => event.type)).toEqual(['revisionMinted']);
-
-    actor.send({ type: 'cut', requestId: 'r-2', trigger: 'save', leaseIds: [] });
-    clock.advance(checkoutMintFloorMilliseconds - 1);
-    expect(actor.getSnapshot().matches('spacing')).toBe(true);
-    expect(callbacks.active('fence')).toBe(0);
-
-    clock.advance(1);
-    expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
-    expect(callbacks.active('fence')).toBe(1);
-
-    actor.stop();
-  });
-
-  it('should rest clean once the floor passes with nothing asked', async () => {
-    const harness = await published();
-    harness.clock.advance(checkoutMintFloorMilliseconds);
-
-    expect(harness.actor.getSnapshot().matches('clean')).toBe(true);
-
-    harness.actor.stop();
-  });
-
-  it('should make the ambient requests that arrive during the floor one mint, answering each', async () => {
-    const harness = await published();
-    const { actor, promises, clock, parent } = harness;
-
-    actor.send({ type: 'changed', paths: ['b.ts'], generation: 2 });
-    actor.send({ type: 'cut', requestId: 's-2', trigger: 'save', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 's-3', trigger: 'save', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 'i-1', trigger: 'idle', leaseIds: [] });
-    clock.advance(checkoutMintFloorMilliseconds);
-    harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: 'tree-3', cutId: 'cut-2' } });
-    await flush();
-    promises.settle('writeRevision', { output: { status: 'written', revisionId: 'rev-3' } });
-    await flush();
-    promises.settle('casHead', { output: { status: 'updated', head: 'rev-3' } });
-    await flush();
-
-    expect(promises.inputsFor('cut')).toHaveLength(2);
-    expect(promises.inputsFor('casHead')).toHaveLength(2);
-    expect(answersOf(parent.events).map((event): unknown => [event['requestId'], event['revisionId']])).toEqual([
-      ['r-1', 'rev-2'],
-      ['s-2', 'rev-3'],
-      ['s-3', 'rev-3'],
-      ['i-1', 'rev-3'],
-    ]);
-
-    actor.stop();
-  });
-
-  /* Mint the request at the head of the queue once the floor lets it start, and publish it as `revision`. */
-  const mintNext = async (harness: Harness, revision: string): Promise<void> => {
-    const { actor, callbacks, clock, promises } = harness;
-    if (actor.getSnapshot().matches('spacing')) {
-      clock.advance(checkoutMintFloorMilliseconds);
-    }
-    expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
-    callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: `tree-${revision}`, cutId: `cut-${revision}` } });
-    await flush();
-    promises.settle('writeRevision', { output: { status: 'written', revisionId: revision } });
-    await flush();
-    promises.settle('casHead', { output: { status: 'updated', head: revision } });
-    await flush();
-  };
-
-  it('should keep a turn’s cut apart from the ambient ones queued beside it during the floor, one floor apart each', async () => {
-    const harness = await published();
-    const { actor, promises, parent } = harness;
-
-    actor.send({ type: 'cut', requestId: 's-2', trigger: 'save', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 't-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
-    actor.send({ type: 'cut', requestId: 's-3', trigger: 'save', leaseIds: [] });
-    await mintNext(harness, 'rev-3');
-    await mintNext(harness, 'rev-4');
-    await mintNext(harness, 'rev-5');
-
-    expect(promises.inputsFor('cut').map((input) => (input as Readonly<{ trigger: string }>).trigger)).toEqual([
-      'save',
-      'save',
-      'turn',
-      'save',
-    ]);
-    expect(answersOf(parent.events).map((event): unknown => [event['requestId'], event['revisionId']])).toEqual([
-      ['r-1', 'rev-2'],
-      ['s-2', 'rev-3'],
-      ['t-1', 'rev-4'],
-      ['s-3', 'rev-5'],
-    ]);
-    expect(actor.getSnapshot().matches('spacing')).toBe(true);
-
-    actor.stop();
-  });
-
-  it.each(['close', 'hidden'] as const)(
-    'should not hold a %s cut for the floor: the page may be gone',
-    async (trigger) => {
-      const harness = await published();
-      const { actor, callbacks } = harness;
-
-      actor.send({ type: 'cut', requestId: 'leaving', trigger, leaseIds: [] });
-
+    /* oxlint-disable no-await-in-loop -- Each save is one sequential gesture: the next one starts after the last published. */
+    for (let index = 0; index < saves; index += 1) {
+      const revision = `rev-${String(index + 2)}`;
+      actor.send({ type: 'changed', paths: [`f${String(index)}.ts`], generation: index + 1 });
+      actor.send({ type: 'cut', requestId: `s-${String(index)}`, trigger: 'save', leaseIds: [] });
       expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
-      expect(callbacks.active('fence')).toBe(1);
+      callbacks.sendBack('fence', { type: 'fenceGranted' });
+      promises.settle('cut', { output: { treeId: `tree-${revision}`, cutId: `cut-${revision}` } });
+      await flush();
+      promises.settle('writeRevision', { output: { status: 'written', revisionId: revision } });
+      await flush();
+      promises.settle('casHead', { output: { status: 'updated', head: revision } });
+      await flush();
 
-      actor.stop();
-    },
-  );
+      /* "Saved" at once: no floor holds the checkout, and it never reads dirty after its own mint. */
+      expect(actor.getSnapshot().matches('clean')).toBe(true);
+      expect(actor.getSnapshot().hasTag('dirty')).toBe(false);
+      expect(parent.events.findLast((event) => event.type === 'checkoutStatusChanged')?.['status']).toBe('clean');
+      /* The root forwards every mint to the scheduler, which alone decides when to push (D28). */
+      const minted = parent.events.findLast((event) => event.type === 'revisionMinted');
+      sync.send({
+        type: 'revisionMinted',
+        checkoutId: 'checkout-1',
+        trigger: 'save',
+        revisionId: String(minted?.['revisionId']),
+        branch: 'main',
+      });
+      clock.advance(150);
+    }
+    /* oxlint-enable no-await-in-loop */
 
-  it('should take the ambient requests queued before a close into the close’s own mint', async () => {
-    const harness = await published();
-    const { actor, parent } = harness;
-
-    actor.send({ type: 'cut', requestId: 's-2', trigger: 'save', leaseIds: [] });
-    expect(actor.getSnapshot().matches('spacing')).toBe(true);
-    actor.send({ type: 'cut', requestId: 'c-1', trigger: 'close', leaseIds: [] });
-    await mintNext(harness, 'rev-3');
-
+    expect(clock.now() - startedAt).toBeLessThan(1000);
     expect(
-      answersOf(parent.events).map((event): unknown => [event['requestId'], event['trigger'], event['revisionId']]),
-    ).toEqual([
-      ['r-1', 'save', 'rev-2'],
-      ['s-2', 'save', 'rev-3'],
-      ['c-1', 'close', 'rev-3'],
+      promises.inputsFor('casHead').map((input) => (input as Readonly<{ expectedHead: string }>).expectedHead),
+    ).toEqual(['rev-1', 'rev-2', 'rev-3', 'rev-4', 'rev-5']);
+    expect(answersOf(parent.events).map((event): unknown => [event['requestId'], event['revisionId']])).toEqual([
+      ['s-0', 'rev-2'],
+      ['s-1', 'rev-3'],
+      ['s-2', 'rev-4'],
+      ['s-3', 'rev-5'],
+      ['s-4', 'rev-6'],
     ]);
+    expect(effects.running('push')).toBe(0);
 
-    actor.stop();
-  });
+    clock.advance(2000);
+    await vi.waitFor(() => {
+      expect(effects.running('push')).toBe(1);
+    });
+    expect(effects.inputsFor('push')).toHaveLength(1);
 
-  it('should report a write during the floor and leave dirty, comparing it', async () => {
-    const harness = await published();
-    const { actor, clock, parent } = harness;
-
-    actor.send({ type: 'changed', paths: ['b.ts'], generation: 2 });
-    expect(actor.getSnapshot().matches({ spacing: 'edited' })).toBe(true);
-    expect(actor.getSnapshot().hasTag('dirty')).toBe(true);
-    expect(parent.events.findLast((event) => event.type === 'checkoutStatusChanged')?.['status']).toBe('dirty');
-
-    clock.advance(checkoutMintFloorMilliseconds);
-    expect(actor.getSnapshot().matches('dirty')).toBe(true);
-    expect(actor.getSnapshot().context.changedPaths).toEqual(['b.ts']);
-
-    actor.stop();
-  });
-
-  it('should re-read a head that moved during the floor once it has passed', async () => {
-    const harness = await published();
-    const { actor, clock, promises } = harness;
-
-    actor.send({ type: 'headMoved' });
-    expect(actor.getSnapshot().matches('spacing')).toBe(true);
-    expect(promises.running('readHead')).toBe(0);
-
-    clock.advance(checkoutMintFloorMilliseconds);
-    expect(actor.getSnapshot().matches('rereading')).toBe(true);
-
-    actor.stop();
-  });
-
-  it('should not wait after a mint that published nothing', async () => {
-    const harness = start({ mintFloor: checkoutMintFloorMilliseconds });
-    const { actor, promises } = harness;
-
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
-    harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    promises.settle('cut', { output: { treeId: headTreeId, cutId: 'cut-1' } });
-    await flush();
-
-    expect(actor.getSnapshot().matches('spacing')).toBe(false);
-
+    sync.stop();
     actor.stop();
   });
 });

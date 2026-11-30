@@ -98,14 +98,6 @@
       "owner": "W5"
     },
     {
-      "id": "REVISIONS-MINT-FLOOR",
-      "bound": "Floor between a checkout's published mints, 1 second (D11); requests queue meanwhile, and close and hidden cuts skip it",
-      "site": "packages/revisions/src/checkout.machine.ts",
-      "token": "mintFloor",
-      "class": "Debounce",
-      "owner": "filesystem redesign W6.4"
-    },
-    {
       "id": "REVISIONS-GIT-WAIT",
       "bound": "Re-probe while the person's own Git operation holds the checkout (a rebase, merge, cherry-pick or held index.lock), every 2 seconds; the save waits and resumes when it ends, and nothing times out",
       "site": "packages/revisions/src/checkout.machine.ts",

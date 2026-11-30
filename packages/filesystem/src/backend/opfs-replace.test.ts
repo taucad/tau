@@ -96,8 +96,9 @@ const write = async (root: Root, name: string, bytes: Uint8Array<ArrayBuffer>): 
 
 /**
  * Wrap the staged file's handle, the one a realm creates in its own staging directory, so `at` throws `failure`
- * before it runs (or, for `moved`, after the move). A kill also makes every later removal hang, as a dead process
- * runs no cleanup; a kill inside `move` on a Firefox engine first leaves the target empty or absent.
+ * before it runs (or, for `moved`, after the move). A kill models a dead process and its disk: every later browser
+ * call of the writer never settles, bytes written to the staged file since its last `flush()` are lost, and a kill
+ * inside `move` on a Firefox engine first leaves the target empty or absent.
  */
 const injectAtStaged = (
   at: Step,
@@ -105,22 +106,31 @@ const injectAtStaged = (
   options: Readonly<{ kill: boolean; engine?: Engine }>,
 ): { fired: () => boolean } => {
   let fired = false;
+  /* Undoes what the staged file was given since its last flush; set once its sync handle opens. */
+  let loseUnflushed = (): void => undefined;
   const fire = (): never => {
     fired = true;
+    if (options.kill) {
+      loseUnflushed();
+    }
     throw failure();
   };
+  const dead = (): boolean => options.kill && fired;
+  const never = async (): Promise<never> =>
+    new Promise<never>(() => {
+      // A dead process: never settles.
+    });
   vi.spyOn(directoryProto, 'removeEntry').mockImplementation(async function (this: Directory, ...rest) {
-    return options.kill && fired
-      ? new Promise<never>(() => {
-          // A dead process runs no cleanup: never settles.
-        })
-      : originalRemoveEntry.apply(this, rest);
+    return dead() ? never() : originalRemoveEntry.apply(this, rest);
   });
   vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
     this: Directory,
     name: string,
     open?: { create?: boolean },
   ) {
+    if (dead()) {
+      return never();
+    }
     if (this.name !== realmOwnerId || open?.create !== true) {
       return originalGetFileHandle.call(this, name, open);
     }
@@ -134,16 +144,45 @@ const injectAtStaged = (
         fire();
       }
       const sync = await acquire();
-      for (const method of ['write', 'flush'] as const) {
-        const original = sync[method].bind(sync) as (...arguments_: unknown[]) => unknown;
-        Object.defineProperty(sync, method, {
-          value: (...arguments_: unknown[]): unknown => (at === method ? fire() : original(...arguments_)),
-        });
-      }
+      const store = sync.write.bind(sync);
+      const truncate = sync.truncate.bind(sync);
+      const flush = sync.flush.bind(sync);
+      /* The staged file is new: what survives a kill is what it held at its last flush. */
+      let durable = new Uint8Array(0);
+      let written = new Uint8Array(0);
+      loseUnflushed = (): void => {
+        truncate(0);
+        store(durable, { at: 0 });
+      };
+      Object.defineProperty(sync, 'write', {
+        value: (bytes: Uint8Array<ArrayBuffer>, writeOptions?: { at?: number }): number => {
+          if (at === 'write') {
+            fire();
+          }
+          const offset = writeOptions?.at ?? 0;
+          const grown = new Uint8Array(Math.max(written.byteLength, offset + bytes.byteLength));
+          grown.set(written);
+          grown.set(bytes, offset);
+          written = grown;
+          return store(bytes, writeOptions);
+        },
+      });
+      Object.defineProperty(sync, 'flush', {
+        value: (): void => {
+          if (at === 'flush') {
+            fire();
+          }
+          flush();
+          durable = written;
+        },
+      });
       return sync;
     };
     const move = handle.move!;
     handle.move = async (destination, target): Promise<void> => {
+      if (dead()) {
+        return never();
+      }
       if (at === 'move') {
         if (options.engine?.killInMove === 'empty') {
           const emptied = await originalGetFileHandle.call(destination, target, { create: true });

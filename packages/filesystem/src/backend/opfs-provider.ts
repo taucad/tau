@@ -666,7 +666,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
       return await this._stageAndMoveUnmapped(data, destination);
     } catch (error) {
       throw isNoSpace(error)
-        ? Object.assign(this._errno('ENOSPC', 'no space left on device', path), { cause: error })
+        ? /* Marked so a batch reports it `failed`: the staged file is gone and the target untouched. */
+          Object.assign(this._errno('ENOSPC', 'no space left on device', path), { cause: error, refused: true })
         : error;
     }
   }

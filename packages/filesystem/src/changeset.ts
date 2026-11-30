@@ -217,32 +217,22 @@ export type BatchReceipt = Readonly<{
 export type BatchOptions = Readonly<{ signal?: AbortSignal }>;
 
 /** Errno codes a provider raises when it refuses an entry before mutating anything. */
-const refusalCodes = new Set([
-  'EEXIST',
-  'ENOENT',
-  'EISDIR',
-  'ENOTDIR',
-  'ENOTEMPTY',
-  'EINVAL',
-  'EPERM',
-  'EBUSY',
-  /* An OPFS staged write that found no space removed its staged file and left the target untouched. */
-  'ENOSPC',
-]);
+const refusalCodes = new Set(['EEXIST', 'ENOENT', 'EISDIR', 'ENOTDIR', 'ENOTEMPTY', 'EINVAL', 'EPERM', 'EBUSY']);
 
 /**
  * Whether a provider error is a refusal that changed nothing.
  *
  * @param error - What a batch entry raised.
- * @returns `true` for an errno refusal or an abort before the entry began.
+ * @returns `true` for an errno refusal, an error its provider marks `refused` (an OPFS staged write that found no
+ *   space, its target untouched), or an abort before the entry began.
  * @public
  */
 export const isRefusal = (error: unknown): boolean => {
   if (typeof error !== 'object' || error === null) {
     return false;
   }
-  const { code, name } = error as { code?: unknown; name?: unknown };
-  return (typeof code === 'string' && refusalCodes.has(code)) || name === 'AbortError';
+  const { code, name, refused } = error as { code?: unknown; name?: unknown; refused?: unknown };
+  return refused === true || (typeof code === 'string' && refusalCodes.has(code)) || name === 'AbortError';
 };
 
 /**

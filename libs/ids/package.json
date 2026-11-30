@@ -33,8 +33,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./src/testing.ts",
-    "./package.json": "./package.json"
+    "./testing": "./src/testing.ts"
   },
   "publishConfig": {
     "exports": {
@@ -47,8 +46,7 @@
         "types": "./dist/testing.d.mts",
         "import": "./dist/testing.mjs",
         "default": "./dist/testing.mjs"
-      },
-      "./package.json": "./package.json"
+      }
     },
     "imports": {}
   },

@@ -84,7 +84,7 @@ describe('clientMetricEntrySchema', () => {
     ).toBe(false);
   });
 
-  it('should accept worker span totals by span name, and refuse an unknown name or a negative total', () => {
+  it('should accept worker span totals by span name, drop an unknown name and refuse a negative total', () => {
     const fetch = {
       name: IngestEntryName.LFS_FETCH,
       duration: 6000,
@@ -104,9 +104,13 @@ describe('clientMetricEntrySchema', () => {
       detail: { phase: 'first_view', cache: 'cold', spans: { 'apply.hold': 900 } },
     };
     expect(clientMetricEntrySchema.parse(open)).toEqual(open);
+    /* A newer page's span the API does not know yet is dropped, and the entry still lands (API before UI). */
     expect(
-      clientMetricEntrySchema.safeParse({ ...open, detail: { ...open.detail, spans: { 'models/a.step': 1 } } }).success,
-    ).toBe(false);
+      clientMetricEntrySchema.parse({
+        ...open,
+        detail: { ...open.detail, spans: { 'apply.hold': 900, 'models/a.step': 1, 'open.later': 4 } },
+      }),
+    ).toEqual(open);
     expect(
       clientMetricEntrySchema.safeParse({ ...fetch, detail: { ...fetch.detail, spans: { 'lfs.store': -1 } } }).success,
     ).toBe(false);
@@ -119,6 +123,8 @@ describe('clientMetricEntrySchema', () => {
       detail: { phase: 'first_view', cache: 'cold' },
     };
     expect(clientMetricEntrySchema.parse(entry)).toEqual(entry);
+    const model = { ...entry, detail: { ...entry.detail, phase: 'model_rendered' } };
+    expect(clientMetricEntrySchema.parse(model)).toEqual(model);
     expect(clientMetricEntrySchema.safeParse({ ...entry, detail: { ...entry.detail, phase: 'proj_1' } }).success).toBe(
       false,
     );

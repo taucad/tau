@@ -51,7 +51,10 @@ vi.mock('@taucad/files-ui/hooks/use-file-tree', () => ({
 vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Enter' }),
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: () => undefined }));
+vi.mock('#hooks/use-revision-status.js', () => ({
+  useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
+}));
 vi.mock('@taucad/files-ui/filesystem/file-operation-participants', () => ({
   mountFileOperationParticipants: () => () => undefined,
 }));

@@ -29,6 +29,7 @@ export default defineConfig({
     include: testEntries,
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: '../../out/test-results/terminal-renderer',

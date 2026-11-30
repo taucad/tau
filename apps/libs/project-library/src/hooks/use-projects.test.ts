@@ -249,6 +249,44 @@ describe('useProjects readiness', () => {
   });
 });
 
+describe('useProjects reference stability (U2)', () => {
+  afterEach(() => {
+    query.data = undefined;
+  });
+
+  it('should return the same projects array across renders before the listing answers', () => {
+    const { result, rerender } = renderHook(() => useProjects());
+    const first = result.current.projects;
+
+    rerender();
+
+    expect(result.current.projects).toBe(first);
+  });
+
+  it('should return the same projects array across renders while the listing is unchanged', () => {
+    query.data = {
+      projects: [
+        {
+          projectId: 'proj-1',
+          manifest: { name: 'One' },
+          library: { lastActivityAt: 1 },
+          locator: { backend: 'opfs' },
+        },
+      ],
+      conflicts: [],
+      recoveries: [],
+      workspaceBindingRepairs: [],
+    };
+    const { result, rerender } = renderHook(() => useProjects());
+    const first = result.current.projects;
+
+    rerender();
+
+    expect(first).toMatchObject([{ id: 'proj-1', name: 'One' }]);
+    expect(result.current.projects).toBe(first);
+  });
+});
+
 describe('useProjects deletion', () => {
   afterEach(() => {
     registry.reset();

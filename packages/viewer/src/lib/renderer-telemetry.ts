@@ -27,9 +27,11 @@ import {
 import type { ViewerTelemetryEvent } from '#lib/viewer-events.js';
 
 /**
- * Subscribe to the viewer's closed events (context loss and restore, first frame, long-frame bursts, geometry
- * downloads). The viewer only emits; the host decides whether anything is reported. Nothing about the scene is in an
- * event.
+ * Subscribe to the viewer's closed events (the page's first renderer, context loss and restore, first frame,
+ * long-frame bursts, geometry downloads). A subscriber that joins after the first renderer receives its
+ * `renderer-created` at once, so each subscriber sees it exactly once. Count it only from a subscriber that lives as
+ * long as the page: one that unsubscribes and subscribes again receives the replay again. The viewer only emits; the
+ * host decides whether anything is reported. Nothing about the scene is in an event.
  *
  * @param handler - Called once per event; a throw is contained.
  * @returns The unsubscribe.

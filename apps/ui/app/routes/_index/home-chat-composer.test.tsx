@@ -31,7 +31,7 @@ const composer = {
 vi.mock('#hooks/active-chat-provider.js', () => ({ useChatComposer: () => composer }));
 
 const composerModule = vi.hoisted(() => ({
-  /** Every held import: a fresh module graph (`vi.resetModules`) evaluates the mocked module again. */
+  /** Every held import of the mocked rich composer. */
   resolvers: [] as Array<() => void>,
   resolve(): void {
     for (const resolve of this.resolvers.splice(0)) {
@@ -41,8 +41,7 @@ const composerModule = vi.hoisted(() => ({
   adopted: [] as EarlyChatInput[],
   requests: 0,
 }));
-/* The mocked rich composer's module, counted on every evaluation; JSX-free so it can be hoisted beside vi.mock. */
-const richComposerModule = vi.hoisted(() => async () => {
+const richComposerMock = vi.hoisted(() => async () => {
   composerModule.requests += 1;
   // The import the component under test awaits; held open so the pre-composer window is observable.
   await new Promise<void>((resolve) => {
@@ -55,7 +54,7 @@ const richComposerModule = vi.hoisted(() => async () => {
     },
   };
 });
-vi.mock('#components/chat/new-project-chat-composer.js', richComposerModule);
+vi.mock('#components/chat/new-project-chat-composer.js', richComposerMock);
 
 describe('Home chat composer', () => {
   beforeEach(() => {
@@ -66,8 +65,8 @@ describe('Home chat composer', () => {
   /* PL5: the rich composer's chunk is fetched when Home's module evaluates, beside hydration, not after it mounts. */
   it("should request the rich composer when Home's module evaluates in a browser, before anything mounts", async () => {
     vi.resetModules();
-    /* Registered again: once an earlier test has settled the held import, the mock's result outlives the reset. */
-    vi.doMock('#components/chat/new-project-chat-composer.js', richComposerModule);
+    // `vi.resetModules` keeps a module mock's evaluated factory, so the fresh graph gets the mock registered again.
+    vi.doMock('#components/chat/new-project-chat-composer.js', richComposerMock);
     composerModule.requests = 0;
     await import('#routes/_index/home-chat-composer.js');
     await vi.waitFor(() => {

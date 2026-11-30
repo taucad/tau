@@ -6,7 +6,7 @@ import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { useProject } from '#hooks/use-project.js';
-import { ActiveChatProvider } from '#hooks/active-chat-provider.js';
+import { ActiveChatProvider, useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { ChatSignInReturn } from '#routes/w.$workspace.$project/chat-sign-in-return.js';
 import { ENV } from '#environment.config.js';
@@ -52,6 +52,23 @@ export function FocusedChatErrorPanel({ error }: { readonly error: Error }): Rea
   );
 }
 
+/* The chat's session-scoped hosts, beside the panes while a session is in scope, so their arrival moves no pane. */
+const sessionHosts = (
+  <>
+    {/* The chat's one turn host: it owns the agent-host binding and the
+        bodyless body factory, which every consumer of `useCadChatClient`
+        used to write over each other. */}
+    <ChatTurnHost />
+    {/* The chat's one owner of a return from sign-in: the card that sends the person there only arms it. */}
+    <ChatSignInReturn />
+    {ENV.TAU_DEBUG ? (
+      <Suspense fallback={null}>
+        <DebugProbes />
+      </Suspense>
+    ) : null}
+  </>
+);
+
 /**
  * Provider mount for the editor surface. Sole owner of
  * `<ActiveChatProvider>` so every session-required consumer in the
@@ -59,22 +76,20 @@ export function FocusedChatErrorPanel({ error }: { readonly error: Error }): Rea
  * (`ChatHistory`), file tree, parameters, etc. — sees the same live
  * `Chat` instance.
  *
- * Gating policy:
- * - On cold start, the parent (`ChatInterfaceDesktop` / `Mobile`) already
- *   defers mounting via its own `isEditorReady` placeholder, so by the
- *   time this gate runs the editor machine is in `ready` and Layer 1
- *   may have deferred optional chat discovery. The model and files can mount
- *   without an active chat; session-required controls wait for a real ID.
- * - During runtime ensure (`ready.operation.ensuringFocusedChat`),
- *   `focusedChatId` may be transiently `undefined`. We keep the
- *   previous `chatId` mounted via `lastValidChatId` so the provider
- *   (and the entire Allotment / Dockview subtree below it) does NOT
- *   unmount during the ensure window — the chat pane's
- *   {@link ChatHistoryGate} handles its own skeleton independently.
- * - The `fallback` slot covers the rare first-frame corner where the
- *   parent gate flips ready but `focusedChatId` has not yet propagated
- *   to this component (in practice the same render covers both because
- *   the machine sets `focusedChatId` before reaching `ready`).
+ * The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b, design Finding 6):
+ * every state below renders the same elements above the panes, so the focused chat arriving after the panes mounted
+ * (a chat project's records land last) remounts none of the panes, the viewer included. Inside a pane, a part that
+ * reads the chat's session gates on `useChatSessionInScope()`, since for one pass the chat id is set and no session is
+ * in scope. One sub-pane still remounts when the session arrives: the Print panel (`AvailablePrintPanel`), whose
+ * approval bridge is render data from the chat's session hooks, which take no absent chat.
+ *
+ * - Before the editor is `ready` with no chat: the `fallback`, in the panes' place.
+ * - `ready` with no chat yet (optional chat discovery deferred): the panes, with no session in scope; the
+ *   chat pane's {@link ChatHistoryGate} draws its own wait, and session-required controls wait for a real ID.
+ * - During runtime ensure (`ready.operation.ensuringFocusedChat`), `focusedChatId` may be transiently `undefined`.
+ *   The previous `chatId` stays bound via `lastValidChatId`.
+ * - The `fallback` is also the fallback of the session's own Suspense boundary, below the provider, so a suspension
+ *   in the layout never hides the provider and releases the session.
  */
 export function ChatInterfaceSessionGate({
   children,
@@ -98,36 +113,29 @@ export function ChatInterfaceSessionGate({
 
   const effectiveChatId = focusedChatId ?? lastValidChatId;
   const isReady = useSelector(editorRef, (state) => state.matches('ready'));
-  if (!effectiveChatId && isReady) {
-    // oxlint-disable-next-line react/jsx-no-useless-fragment -- panes can load before optional chat discovery
-    return <>{children}</>;
-  }
-
-  if (!effectiveChatId) {
-    // oxlint-disable-next-line react/jsx-no-useless-fragment -- forwarding raw fallback
-    return <>{fallback}</>;
-  }
 
   return (
-    <ActiveChatProvider chatId={effectiveChatId} projectId={projectId}>
-      {/* The chat's one turn host: it owns the agent-host binding and the
-          bodyless body factory, which every consumer of `useCadChatClient`
-          used to write over each other. */}
-      <ChatTurnHost />
-      {/* The chat's one owner of a return from sign-in: the card that sends the person there only arms it. */}
-      <ChatSignInReturn />
-      {ENV.TAU_DEBUG ? (
-        <Suspense fallback={null}>
-          <DebugProbes />
-        </Suspense>
-      ) : null}
-      {children}
+    <ActiveChatProvider
+      chatId={effectiveChatId}
+      projectId={projectId}
+      sessionHosts={sessionHosts}
+      placeholder={effectiveChatId === undefined && !isReady ? fallback : undefined}
+    >
+      {/* The session's own boundary, below the provider and the turn host, which own the session's lifetime: a
+          resource first rendered in the layout's subtree after the session is acquired (a stylesheet with a
+          precedence, a lazy chunk) hides only the layout here. A boundary above the provider would hide the provider
+          too, and its hide releases the session's last view, so the store disposes it (Progressive Loading Policy
+          rule 9). The fallback is the gate's own marker in the layout's place: the frame shows through, its composer
+          box keeps the served input, and the hidden layout's marker leaves the accessibility tree with it. */}
+      <Suspense fallback={fallback}>{children}</Suspense>
     </ActiveChatProvider>
   );
 }
 
 /**
- * Visual gate for the chat pane. Decides between the lane's frame (while
+ * Visual gate for the chat pane. It gates the whole lane, transcript and composer together; STO-25 E2d splits it into
+ * the input lane (typing from the route fact, Send to the outbox) and the transcript lane (design revision 8).
+ * Decides between the lane's frame (while
  * the project opens, with the transcript's shape, or while the editor
  * machine is re-ensuring the focused chat), the typed error panel (when
  * ensure rejected), or the pane's real content.
@@ -156,6 +164,8 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
   const isUnresolved = useSelector(editorRef, (state) =>
     state.matches({ ready: { operation: 'focusedChatUnresolved' } }),
   );
+  /* The pane's content reads the chat's session, which the session gate's provider puts in scope once acquired. */
+  const hasSession = useChatSessionInScope();
 
   if (availability !== 'ready') {
     /* The lane keeps its frame through the open and its feed draws the transcript's shape; the viewer says the open
@@ -199,8 +209,9 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
     return <FocusedChatErrorPanel error={focusedChatError} />;
   }
 
-  if (isEnsuring) {
-    /* The focused chat is being established again: the same frame and shape, no words. */
+  if (isEnsuring || !hasSession) {
+    /* The focused chat is being established again, or its session is not in scope yet: the same frame and shape, no
+       words. */
     return (
       <ChatLaneFrame>
         <PaneWaitSkeleton shape='transcript' label='Chat' />

@@ -309,7 +309,7 @@ describe('RevisionStatusAction', () => {
     const trigger = await screen.findByRole('button', {
       name: 'Open History. You are on main. Saved on this device.',
     });
-    expect(trigger).toHaveTextContent(/^main$/u);
+    expect(trigger).toMatchTextContent(/^main$/u);
   });
 
   /*
@@ -330,9 +330,9 @@ describe('RevisionStatusAction', () => {
     const trigger = await screen.findByRole('button', {
       name: 'Open History. You are on main. Saved on this device.',
     });
-    expect(trigger).toHaveTextContent(/^main$/u);
+    expect(trigger).toMatchTextContent(/^main$/u);
     expect(trigger.querySelector('[data-slot="revision-icon"]')).toHaveClass('lucide-history');
-    expect(trigger).not.toHaveTextContent(/Viewing|Rev 3/u);
+    expect(trigger).not.toMatchTextContent(/Viewing|Rev 3/u);
   });
 
   /* D100: signed out, this device withholds its GitHub credential, so GitHub refused nothing. */
@@ -400,7 +400,7 @@ describe('RevisionStatusAction', () => {
     const trigger = await screen.findByRole('button', { name: /Unsaved changes\.$/u });
     await reach(user);
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^main · Unsaved changes$/u);
+    expect(await screen.findByRole('tooltip')).toMatchTextContent(/^main · Unsaved changes$/u);
     expect(trigger).toHaveAccessibleDescription('main · Unsaved changes');
     expect(document.querySelector('[data-slot="revision-card"], [data-slot="hover-card-content"]')).toBeNull();
     expect(screen.queryByText('Motor mount holes')).not.toBeInTheDocument();
@@ -415,7 +415,7 @@ describe('RevisionStatusAction', () => {
     await screen.findByRole('button', { name: /^Open History\./u });
     await user.tab();
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Setting up · Loading history…$/u);
+    expect(await screen.findByRole('tooltip')).toMatchTextContent(/^Setting up · Loading history…$/u);
   });
 
   it('offers Switch to the chat’s branch only while the chat works there, and switches (M2)', async () => {
@@ -439,7 +439,7 @@ describe('RevisionStatusAction', () => {
     const switchTo = screen.getByRole('button', { name: 'Switch to bracket-fillet' });
     expect(switchTo.nextElementSibling).toBe(screen.getByRole('button', { name: /^Open History\./u }));
     await user.hover(switchTo);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^This chat is working on bracket-fillet$/u);
+    expect(await screen.findByRole('tooltip')).toMatchTextContent(/^This chat is working on bracket-fillet$/u);
     await user.click(switchTo);
 
     expect(revisionStatusHarness.commands.pinTo).toHaveBeenCalledWith('co-2');
@@ -460,7 +460,7 @@ describe('RevisionStatusAction', () => {
 
     const trigger = screen.getByRole('button', { name: 'Open History. Setting up. Loading history…' });
     expect(trigger).toHaveTextContent('Setting up');
-    expect(trigger).not.toHaveTextContent(/main|Nothing saved/u);
+    expect(trigger).not.toMatchTextContent(/main|Nothing saved/u);
   });
 
   it('says the conflicted line in its name, and draws the amber GitMerge (HQ1, HQ2)', async () => {

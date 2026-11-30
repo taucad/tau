@@ -20,7 +20,7 @@
  * Usage:
  *   node scripts/src/flake-repro-cli.ts gate --modes repeat --attempts 20 --minutes 60 [--summary <file>]
  *   node scripts/src/flake-repro-cli.ts browsers --project <p> --target <t> --file <path> --test <name> [--command-index <n>]
- *   node scripts/src/flake-repro-cli.ts run --project <p> --target <t> --file <path> --test <full name>
+ *   node scripts/src/flake-repro-cli.ts run --project <p> --target <t> --file <path> --test <name, titles joined by ' > '>
  *     [--modes repeat,shuffle] [--attempts 20] [--seed 1] [--command-index <n>] [--deadline <epoch s>]
  *     [--out out/flake-repro] [--summary <file>] [--attempt-timeout 900] [--copies <n>] [--heap-mb 384]
  *     [--net-latency-ms 300] [--probe-seeds 6] [--ref <ref>] [--sha <sha>]
@@ -247,7 +247,13 @@ const searchPolluter = async (
     variant,
     failing,
     probeSeeds,
-  }: { readonly variant: Variant; readonly failing: Attempt; readonly probeSeeds: number },
+    vitestMajor,
+  }: {
+    readonly variant: Variant;
+    readonly failing: Attempt;
+    readonly probeSeeds: number;
+    readonly vitestMajor: number;
+  },
 ): Promise<PolluterSearch> => {
   const scope = variant.variant === 'project' ? 'project' : 'file';
   const units = pollutionUnits(await attemptReport(context.out, variant, failing.index), {
@@ -265,7 +271,12 @@ const searchPolluter = async (
       const shuffle = ['--sequence.shuffle', `--sequence.seed=${seed}`];
       const args =
         scope === 'file'
-          ? [context.identity.file, '--testNamePattern', namePattern([...set, context.identity.test]), ...shuffle]
+          ? [
+              context.identity.file,
+              '--testNamePattern',
+              namePattern([...set, context.identity.test], vitestMajor),
+              ...shuffle,
+            ]
           : ['--no-file-parallelism', ...set, context.identity.file, ...shuffle];
       const plan: AttemptPlan = {
         seed,
@@ -339,7 +350,12 @@ export const reproduce = async (
     if (variant.mode === 'shuffle' && failing) {
       log(`→ ${variantKey(variant)}: searching for the polluter from seed ${failing.seed}`);
       // oxlint-disable-next-line no-await-in-loop -- one search at a time, for the same reason as the attempts
-      polluter = await searchPolluter(context, { variant, failing, probeSeeds: options.probeSeeds });
+      polluter = await searchPolluter(context, {
+        variant,
+        failing,
+        probeSeeds: options.probeSeeds,
+        vitestMajor: options.vitestMajor,
+      });
       log(`✓ polluter: ${polluter.polluter ?? `not isolated (${polluter.note ?? ''})`}`);
     }
     rows.push(
@@ -440,15 +456,18 @@ const faketimeLibraries = [
 
 const onPath = (command: string): boolean => spawnSync('sh', ['-c', `command -v ${command}`]).status === 0;
 
-const environment = (root: string): Record<string, string | number | undefined> => {
-  let vitest: string | undefined;
+/** The installed Vitest's version at this ref, or undefined when it cannot be read. */
+const vitestVersion = (root: string): string | undefined => {
   try {
-    vitest = (
-      JSON.parse(readFileSync(resolve(root, 'node_modules/vitest/package.json'), 'utf8')) as { version: string }
-    ).version;
+    return (JSON.parse(readFileSync(resolve(root, 'node_modules/vitest/package.json'), 'utf8')) as { version: string })
+      .version;
   } catch {
-    vitest = undefined;
+    return undefined;
   }
+};
+
+const environment = (root: string): Record<string, string | number | undefined> => {
+  const vitest = vitestVersion(root);
   return {
     os: `${os.platform()} ${os.release()}`,
     arch: os.arch(),
@@ -543,6 +562,8 @@ const runCommand = async (values: Record<string, string | undefined>): Promise<n
     seed,
     file,
     test: identity.test,
+    // An unreadable version is taken as current: the harness runs refs from before the upgrade, never after it.
+    vitestMajor: Number.parseInt(vitestVersion(root) ?? '5', 10),
     copies: integer(values['copies'], {
       name: 'copies',
       minimum: 2,

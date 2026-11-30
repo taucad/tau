@@ -1,7 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isProjectPath, useWorkspaceFrameState } from '#components/layout/use-workspace-frame-state.js';
+import { useProjectOpenStart } from '#hooks/use-project-open-mark.js';
+import { openWaitContext } from '#hooks/use-wait-start.js';
 
 /*
  * F11 (A15b2): the shell draws the workspace frame from the router's own state, so a click on a project draws it
@@ -13,6 +15,9 @@ function Probe(): React.JSX.Element {
   const { drawn, pending, pathname } = useWorkspaceFrameState();
   return <output data-testid='frame-state'>{`${String(drawn)} ${String(pending)} ${pathname}`}</output>;
 }
+
+/* The frame's own open start for a destination: the route's commit, later than the click. */
+const frame = { startedAt: 5000, isRevealed: false } as const;
 
 const readState = (): string => screen.getByTestId('frame-state').textContent;
 
@@ -112,5 +117,50 @@ describe('useWorkspaceFrameState', () => {
       await held;
     });
     expect(readState()).toBe('false false /');
+  });
+
+  /* STO-25 E0: a project open reached by a client navigation counts from the router's start, not the route's commit. */
+  it('starts a project open reached by a client navigation when the router starts it', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(4200);
+    let release: () => void = () => undefined;
+    const held = new Promise<unknown>((resolve) => {
+      release = () => {
+        resolve(null);
+      };
+    });
+    function OpenStart(): React.JSX.Element {
+      return <output data-testid='open-start'>{String(useProjectOpenStart())}</output>;
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'project',
+          path: '/w/:workspace/:project',
+          element: (
+            <openWaitContext.Provider value={frame}>
+              <Probe />
+              <OpenStart />
+            </openWaitContext.Provider>
+          ),
+          loader: async ({ params }) => (params['project'] === 'b' ? held : null),
+        },
+      ],
+      { initialEntries: ['/w/home/a'], hydrationData: { loaderData: { project: null } } },
+    );
+    render(<RouterProvider router={router} />);
+    expect(screen.getByTestId('open-start').textContent).toBe('5000');
+
+    await act(async () => {
+      void router.navigate('/w/home/b');
+      await Promise.resolve();
+    });
+    now.mockReturnValue(4900);
+    await act(async () => {
+      release();
+      await held;
+    });
+    expect(router.state.location.pathname).toBe('/w/home/b');
+    expect(screen.getByTestId('open-start').textContent).toBe('4200');
+    now.mockRestore();
   });
 });

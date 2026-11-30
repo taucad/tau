@@ -55,12 +55,15 @@ const main = async (): Promise<void> => {
     { mode: 0o755 },
   );
   const script = process.env['TAU_APT_ENROLLMENT_SCRIPT'] ?? join(import.meta.dirname, 'configure-linux-apt.sh');
-  const run = (operation: string, options: { fingerprint?: string; deniedProbe?: string } = {}) =>
+  const run = (
+    operation: string,
+    options: { fingerprint?: string; deniedProbe?: string; channel?: 'production' | 'staging' } = {},
+  ) =>
     spawnSync(
       'bash',
       [
         script,
-        'staging',
+        options.channel ?? 'staging',
         operation,
         ...(['--manual', '--automatic'].includes(operation) ? [publicKey, options.fingerprint ?? fingerprint] : []),
       ],
@@ -188,6 +191,20 @@ const main = async (): Promise<void> => {
   assert.equal(await readFile(profile, 'utf8'), 'retained project');
   assert.equal(await readFile(other, 'utf8'), otherPolicy);
   assert.match(await readFile(calls, 'utf8'), /update --error-on=any/u);
+  const productionSource = '/etc/apt/sources.list.d/tau.sources';
+  const productionKeyring = '/etc/apt/keyrings/tau.gpg';
+  const productionEnrolled = run('--manual', { channel: 'production' });
+  assert.equal(productionEnrolled.status, 0, productionEnrolled.stderr);
+  const productionText = await readFile(productionSource, 'utf8');
+  assert.match(productionText, /^# Managed by Tau APT enrollment v1\n/u);
+  assert.match(productionText, /^URIs: https:\/\/downloads\.tau\.new\/apt$/mu);
+  assert.match(productionText, /^Suites: stable$/mu);
+  assert.match(productionText, /^Signed-By: \/etc\/apt\/keyrings\/tau\.gpg$/mu);
+  const productionKey = await readFile(productionKeyring);
+  assert.ok(productionKey.length > 0);
+  assert.equal(await readFile(source).catch(() => null), null, 'Production enrollment leaves staging untouched');
+  assert.equal(run('--remove-repository', { channel: 'production' }).status, 0);
+  assert.equal(await readFile(productionSource).catch(() => null), null);
   console.log(
     'PASS real enrollment script/GPG/APT parsing; controlled scheduler refusals, scoped opt-in and preservation. Public repository and live timers not qualified.',
   );

@@ -98,14 +98,6 @@
       "owner": "W5"
     },
     {
-      "id": "REVISIONS-MINT-FLOOR",
-      "bound": "Floor between a checkout's published mints, 1 second (D11); requests queue meanwhile, and close and hidden cuts skip it",
-      "site": "packages/revisions/src/checkout.machine.ts",
-      "token": "mintFloor",
-      "class": "Debounce",
-      "owner": "filesystem redesign W6.4"
-    },
-    {
       "id": "REVISIONS-GIT-WAIT",
       "bound": "Re-probe while the person's own Git operation holds the checkout (a rebase, merge, cherry-pick or held index.lock), every 2 seconds; the save waits and resumes when it ends, and nothing times out",
       "site": "packages/revisions/src/checkout.machine.ts",
@@ -530,7 +522,7 @@
       "id": "E5",
       "bound": "Socket open",
       "site": "apps/ui/app/lib/agent-host-placement.ts",
-      "token": "settle(new Error('The agent host did not answer in time.'))",
+      "token": "settle(new Error('That computer didn’t answer in time.'))",
       "class": "External edge",
       "owner": "W4"
     },
@@ -849,6 +841,30 @@
       "owner": "W6"
     },
     {
+      "id": "CLAIM-REFUSAL-RETRY",
+      "bound": "claimRefusalRetryMilliseconds: a claim refused WRITER_LOCKED after M2's grant is retried for at most the still-closing bound (chatClosingWaitMilliseconds, 10 s), then M2 relinquishes and releases the lock; any other refusal releases at once (HA4, AR3-6)",
+      "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",
+      "token": "delay: context.claimRefusalRetry",
+      "class": "Liveness",
+      "owner": "HA4"
+    },
+    {
+      "id": "CLAIM-RETRY",
+      "bound": "claimRetryMilliseconds: the pause before M2 claims a chat again after a WRITER_LOCKED claim refusal (1 s), within CLAIM-REFUSAL-RETRY (HA4)",
+      "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",
+      "token": "delay: context.claimRetry",
+      "class": "Backoff",
+      "owner": "HA4"
+    },
+    {
+      "id": "NODE-CLAIM-RETRY",
+      "bound": "Node reconcile: a claim refused WRITER_LOCKED is claimed again after claimRetryMilliseconds (1 s) until claimRefusalRetryMilliseconds (10 s) has passed; ends early on close; unref'd (HA4)",
+      "site": "packages/agent-host/src/launchers/node/node-leadership.ts",
+      "token": "setTimeout(resolve, claimRetry)",
+      "class": "Backoff",
+      "owner": "HA4"
+    },
+    {
       "id": "D14",
       "bound": "A project filesystem bridge's hello (15 s), so a hung provide or rebridge cannot hold its project's order",
       "site": "apps/ui/app/workers/agent-host.impl.ts",
@@ -952,6 +968,14 @@
       "token": "observed.cueTimer = setTimeout",
       "class": "Debounce",
       "owner": "host attachment reliability HA2"
+    },
+    {
+      "id": "HA5-R1-HOLD",
+      "bound": "R1 (a remote computer this page cannot read) shows only once the chat's remote read has stayed lost or refused for reconnectingCueMilliseconds (2 s), its retries included; a read that attaches ends the hold. A debounce on the read's status, not a silence detector (HA5 I6)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "observed.unreachableTimer = setTimeout",
+      "class": "Debounce",
+      "owner": "host attachment reliability HA5"
     },
     {
       "id": "HA2-OVERLAY-REDIAL",

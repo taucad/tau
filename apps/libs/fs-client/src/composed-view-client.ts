@@ -19,6 +19,23 @@ import type { WorkspacePathResolver } from '#workspace-path-resolver.js';
 export type FileWithDigest = Readonly<{ data: Uint8Array<ArrayBuffer>; sha256: string }>;
 
 /**
+ * What `readChildren` asks of each child of one directory (project-library fast path FW6): the bytes of `read`, and,
+ * only of a child where every one of those is missing, which of `probe` are there. A `probe` whose last segment is
+ * `*<suffix>` is there when its directory lists an entry with that suffix.
+ *
+ * @public
+ */
+export type ReadChildrenOptions = Readonly<{ read: readonly string[]; probe?: readonly string[] }>;
+
+/**
+ * One child `readChildren` answers: its name, each `read` file's bytes or `'missing'` in request order, and the
+ * `probe` names found. A child with none of the files and none of the probes is left out.
+ *
+ * @public
+ */
+export type ReadChildrenRow = [name: string, files: Array<Uint8Array<ArrayBuffer> | 'missing'>, present: string[]];
+
+/**
  * The rooted half of a filesystem bridge proxy opened as a composed view.
  *
  * Structural on purpose: the only implementation is a bridge proxy, and naming
@@ -50,6 +67,11 @@ export type ComposedViewProxy = {
   writeFileChecked(input: Omit<AuthorityCheckedFileWrite, 'signal'>): Promise<CheckedFileWriteResult>;
   /** One read's bytes and the authority's SHA-256 of them (charter D17); absent on a peer that predates it. */
   readFileWithDigest?(path: string): Promise<FileWithDigest>;
+  /**
+   * One directory's children and a few named files in each, in one call (FW6); a missing directory answers no rows.
+   * Absent on a peer that predates it.
+   */
+  readChildren?(path: string, options: ReadChildrenOptions): Promise<ReadChildrenRow[]>;
   deleteFileChecked(input: {
     path: string;
     preconditions: readonly FileWritePrecondition[];

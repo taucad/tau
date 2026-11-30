@@ -41,7 +41,11 @@ export type ProjectLibraryFileManager = Readonly<{
     | 'verifyAbsent'
     | 'probeProjectDirectories'
   >;
-  recordFiles: Pick<RootedContentClient, 'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir'>;
+  /** `readChildren`, where the connection serves it, lists a project's chats in one call (fast path FW6). */
+  recordFiles: Pick<
+    RootedContentClient,
+    'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir' | 'readChildren'
+  >;
   /**
    * The same records over connections that declared the background lane (fast path FW4): the reads nobody waits on one
    * by one, library-state recovery and the all-chats read, so they yield to every interactive call. `recordFiles` when
@@ -49,7 +53,7 @@ export type ProjectLibraryFileManager = Readonly<{
    */
   backgroundRecordFiles?: Pick<
     RootedContentClient,
-    'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir'
+    'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir' | 'readChildren'
   >;
   workspace: Readonly<{ syncProjectRoots: () => Promise<void> }>;
   workerChangeChannel: WorkerChangeChannel | undefined;

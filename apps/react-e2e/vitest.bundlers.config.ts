@@ -41,6 +41,7 @@ export default defineConfig({
     hookTimeout: 300_000,
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ actionTimeout: 120_000, launchOptions: { channel: 'chromium' } }),

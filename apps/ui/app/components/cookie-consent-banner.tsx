@@ -59,7 +59,7 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
         <strong className='font-semibold'>Help us improve Tau?</strong>
         <br />
         <span className='text-muted-foreground'>
-          Allow optional analytics, including session recording. Your choice also applies to the Tau website.{' '}
+          Allow optional analytics.{' '}
           <a href={legalUrl('cookies')} target='_blank' rel='noopener noreferrer' className='underline'>
             Cookie policy
           </a>

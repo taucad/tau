@@ -14,7 +14,11 @@ import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { randomUuid } from '@taucad/utils/id';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import { createBrowserGeoSpecWorker } from '#services/browser-geospec-worker.js';
-import type { GeoSpecRunnerWorkerRequest, GeoSpecRunnerWorkerResponse } from '#workers/geospec-runner.types.js';
+import type {
+  GeoSpecRunnerStartPhase,
+  GeoSpecRunnerWorkerRequest,
+  GeoSpecRunnerWorkerResponse,
+} from '#workers/geospec-runner.types.js';
 import type { RuntimeIngestEntry } from '@taucad/telemetry/client';
 import type { WorkerTelemetry } from '#telemetry/worker-forwarding.js';
 
@@ -52,7 +56,10 @@ export type GeoSpecWorkerRpcClientOptions = {
    * Absent where the page would not record, so the runner maps nothing.
    */
   telemetry?: WorkerTelemetry;
-  /** Milliseconds to wait for worker initialization before failing in-flight runs. */
+  /**
+   * Milliseconds one start attempt may take before its worker is terminated. A `runTests` call makes up to
+   * {@link geoSpecStartAttempts} attempts.
+   */
   initTimeout?: number;
   /** Milliseconds to wait after cooperative abort before hard-resetting the worker. */
   abortGrace?: number;
@@ -64,6 +71,12 @@ export type GeoSpecWorkerRpcClientOptions = {
 };
 
 export type GeoSpecWorkerRpcClient = RpcGeoSpecClient & {
+  /**
+   * Start the runner worker ahead of the first run, so the start is not inside a `runTests` call. Does nothing when a
+   * worker is started or starting, or after `close`. A failed warm-up is silent: the next `runTests` starts again.
+   * A warmed worker no run uses is released after the idle window like any other.
+   */
+  warm(): void;
   close(): Promise<void>;
 };
 
@@ -92,22 +105,35 @@ const defaultAbortGrace = 5000;
  */
 const defaultIdleTimeout = 60_000;
 /**
- * Milliseconds. Worker startup is a fetch plus module evaluation — measured in
- * hundreds of milliseconds — so a startup that has not finished by now is hung,
- * and waiting longer only buys a less useful error.
+ * Milliseconds one start attempt may take. A start is more than a script fetch: the worker loads its implementation
+ * graph, answers a filesystem bridge handshake, loads the GeoSpec engine, runner and config modules, connects a
+ * runtime client of its own (which starts a kernel worker) and initializes the engine's WebAssembly
+ * (`GeoSpecRunnerStartPhase`).
+ *
+ * Measured in `geospec-runner-start.browser.test.ts` (headless Chromium on a four-CPU cloud container against the
+ * Vite dev server, four runs, 2026-11-29; other jobs shared the container and its load was not controlled): 4.2, 4.4,
+ * 6.4 and 9.1 s. The runtime connect is the longest phase at 2.3 to 4.3 s, then the implementation graph at 1.2 to
+ * 2.9 s and the engine at 0.3 to 1.2 s; the bridge and the three modules are under 0.2 s each. The earlier bound of
+ * 10 s assumed hundreds of milliseconds, so a start beside a busy main thread and the agent's own kernel start ran
+ * past it three times in a row (chat step economy review). This bound is about three times the slowest start
+ * measured. No production figure exists yet; the timeout message names the last phase reached so the next one can be
+ * read from a failed call.
  */
-const defaultInitTimeout = 10_000;
+const defaultInitTimeout = 30_000;
+/** Start attempts one `runTests` call makes: the first, and one host-side retry on a fresh worker. */
+const geoSpecStartAttempts = 2;
 /**
- * The longest a started `runTests` call can take before resolving: a full
- * startup timeout, then the host's longest run budget, then the abort grace.
- * No outer RPC budget bounds a browser-placed tool call, so this is the bound.
+ * The longest a started `runTests` call can take before resolving: every
+ * startup attempt timing out, or the last one succeeding at its bound, then
+ * the host's longest run budget, then the abort grace. No outer RPC budget
+ * bounds a browser-placed tool call, so this is the bound.
  *
  * @param maxRunBudget - The host's longest run budget. Milliseconds.
  * @returns The bound. Milliseconds.
  * @public
  */
 export const geoSpecClientWorstCaseTimeout = (maxRunBudget: number = geoSpecDefaultMaxRunBudget): number =>
-  defaultInitTimeout + maxRunBudget + defaultAbortGrace;
+  geoSpecStartAttempts * defaultInitTimeout + maxRunBudget + defaultAbortGrace;
 
 const createRequestId = (): string => randomUuid();
 
@@ -119,6 +145,48 @@ const errorResult = (message: string): RunGeoSpecTestsRpcResult => ({
 
 const createTimeoutMessage = (runBudget: number): string => `GeoSpec run exceeded its ${runBudget} ms run budget.`;
 
+const cancelledMessage = 'GeoSpec request cancelled.';
+const clientClosedMessage = 'GeoSpec worker client closed.';
+
+/** A start attempt that ran past its bound, as opposed to one the worker or the client ended. */
+class GeoSpecStartTimeoutError extends Error {
+  public override readonly name = 'GeoSpecStartTimeoutError';
+}
+
+/** No worker could be constructed at all (the desktop build refuses to): nothing a second attempt would change. */
+class GeoSpecRunnerUnavailableError extends Error {
+  public override readonly name = 'GeoSpecRunnerUnavailableError';
+}
+
+type StartPhaseMark = Readonly<{ phase: GeoSpecRunnerStartPhase; elapsed: number }>;
+
+/** How far a start that timed out got: the phases its worker reported, with milliseconds since the attempt began. */
+const describeStartPhases = (marks: readonly StartPhaseMark[]): string => {
+  const last = marks.at(-1);
+  if (last === undefined) {
+    return 'no start phase reached: the worker script never answered';
+  }
+  const timeline = marks.map(({ phase, elapsed }) => `${phase} ${Math.round(elapsed)} ms`).join(', ');
+  return `last start phase reached: ${last.phase} (${timeline})`;
+};
+
+/**
+ * The answer when every start attempt failed. It carries no `retryable`, and says so in words, because a model that
+ * reads only "failed" calls again and each call costs the full start bound twice.
+ */
+const startFailureResult = (error: unknown): RunGeoSpecTestsRpcResult => {
+  const cause = error instanceof Error ? error.message : 'GeoSpec worker failed to start.';
+  return {
+    success: false,
+    errorCode:
+      error instanceof GeoSpecStartTimeoutError ? rpcClientErrorCode.operationTimeout : rpcClientErrorCode.unknown,
+    message:
+      `The GeoSpec test runner did not start after ${geoSpecStartAttempts} attempts. No test was run, so there is ` +
+      'no verdict for the model or its tests. This is a host fault, not a fault in the project. Running the tests ' +
+      `again in this turn will not help. Last start failure: ${cause}`,
+  };
+};
+
 export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOptions): GeoSpecWorkerRpcClient => {
   let worker: Worker | undefined;
   let sessionId: string | undefined;
@@ -129,6 +197,9 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
   let closeRequestId: string | undefined;
   let resolveClose: (() => void) | undefined;
   let initTimeoutId: ReturnType<typeof globalThis.setTimeout> | undefined;
+  /** The current start attempt: when it began (`performance.now()`) and the phases its worker has reported. */
+  let startBeganAt = 0;
+  let startPhases: StartPhaseMark[] = [];
   let idleTimeoutId: ReturnType<typeof globalThis.setTimeout> | undefined;
   let fileSystemBridge: FileSystemBridgeConnection | undefined;
   let closed = false;
@@ -175,7 +246,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     if (!pending) {
       return;
     }
-    const settledResult = pending.signal?.aborted ? errorResult('GeoSpec request cancelled.') : result;
+    const settledResult = pending.signal?.aborted ? errorResult(cancelledMessage) : result;
     clearPendingRun(requestId);
     pending.resolve(settledResult);
   };
@@ -253,8 +324,8 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     clearInitialize();
   };
 
-  const terminateWorker = (message: string): void => {
-    rejectInitialize?.(new Error(message));
+  const terminateWorker = (message: string, startError: Error = new Error(message)): void => {
+    rejectInitialize?.(startError);
     failAllPendingRuns(message);
     worker?.terminate();
     detachWorker();
@@ -325,6 +396,13 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
       return;
     }
 
+    if (message.type === 'start-phase') {
+      if (message.requestId === initializeRequestId) {
+        startPhases.push({ phase: message.phase, elapsed: performance.now() - startBeganAt });
+      }
+      return;
+    }
+
     if (message.type === 'initialized') {
       if (message.requestId !== initializeRequestId) {
         return;
@@ -391,7 +469,13 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
       return requireSessionId();
     }
 
-    worker = (options.createWorker ?? createBrowserGeoSpecWorker)();
+    try {
+      worker = (options.createWorker ?? createBrowserGeoSpecWorker)();
+    } catch (error) {
+      throw new GeoSpecRunnerUnavailableError(
+        error instanceof Error ? error.message : 'GeoSpec worker is unavailable.',
+      );
+    }
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
 
@@ -405,8 +489,11 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
       resolveInitialize = resolve;
       rejectInitialize = reject;
     });
+    startBeganAt = performance.now();
+    startPhases = [];
     initTimeoutId = globalThis.setTimeout(() => {
-      terminateWorker(`GeoSpec worker initialization timed out after ${initTimeout}ms.`);
+      const message = `GeoSpec worker initialization timed out after ${initTimeout}ms (${describeStartPhases(startPhases)}).`;
+      terminateWorker(message, new GeoSpecStartTimeoutError(message));
     }, initTimeout);
 
     try {
@@ -493,9 +580,88 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     }, pending.runBudget);
   }
 
+  /** Let a start nobody waits on any more finish quietly; a worker it leaves with no run idles out. */
+  const settleUnwatched = async (start: Promise<string>): Promise<void> => {
+    try {
+      await start;
+      armIdleTimeout();
+    } catch {
+      /* The failure belongs to no call: whoever starts next makes a fresh attempt. */
+    }
+  };
+
+  /**
+   * One start attempt, given up on as soon as `signal` aborts. The start itself is shared with other calls and is
+   * left to finish.
+   */
+  const startOrAbort = async (signal: AbortSignal | undefined): Promise<string | undefined> => {
+    const start = ensureInitialized();
+    if (signal === undefined) {
+      return start;
+    }
+    let onAbort = (): void => undefined;
+    const aborted = new Promise<undefined>((resolve) => {
+      onAbort = () => {
+        resolve(undefined);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      const startedSessionId = await Promise.race([start, aborted]);
+      if (startedSessionId === undefined) {
+        void settleUnwatched(start);
+      }
+      return startedSessionId;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  };
+
+  /**
+   * Start the worker for one call: a first attempt, then one more on a fresh worker when it fails. A failed start
+   * terminates its worker, so the retry begins from the HTTP and code caches the first attempt filled.
+   */
+  const startForRun = async (
+    signal: AbortSignal | undefined,
+  ): Promise<Readonly<{ sessionId: string }> | Readonly<{ failure: RunGeoSpecTestsRpcResult }>> => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < geoSpecStartAttempts; attempt++) {
+      if (closed) {
+        // Before any attempt this is a call on a closed client; after one, the close is what failed it.
+        return { failure: errorResult(attempt === 0 ? 'GeoSpec worker client is closed.' : clientClosedMessage) };
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the retry starts only after the first attempt failed.
+        const startedSessionId = await startOrAbort(signal);
+        if (startedSessionId === undefined || signal?.aborted) {
+          armIdleTimeout();
+          return { failure: errorResult(cancelledMessage) };
+        }
+        return { sessionId: startedSessionId };
+      } catch (error) {
+        lastError = error;
+        if (signal?.aborted) {
+          return { failure: errorResult(cancelledMessage) };
+        }
+        if (error instanceof GeoSpecRunnerUnavailableError) {
+          return { failure: errorResult(error.message) };
+        }
+      }
+    }
+    return { failure: closed ? errorResult(clientClosedMessage) : startFailureResult(lastError) };
+  };
+
+  const warm = (): void => {
+    if (closed || sessionId !== undefined || initializePromise !== undefined) {
+      return;
+    }
+    // A failed warm-up is silent: the next run makes its own attempts.
+    void settleUnwatched(ensureInitialized());
+  };
+
   const runTests: RpcGeoSpecClient['runTests'] = async (args, context) => {
     if (context?.signal?.aborted) {
-      return errorResult('GeoSpec request cancelled.');
+      return errorResult(cancelledMessage);
     }
     const overLimit = geoSpecHostLimitProblem(args, hostLimits);
     if (overLimit !== undefined) {
@@ -523,26 +689,21 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
       };
       candidateFetchInFlight = fetchCandidates();
     }
-    let activeSessionId: string;
-    try {
-      activeSessionId = await ensureInitialized();
-    } catch (error) {
-      return errorResult(error instanceof Error ? error.message : 'GeoSpec worker failed to start.');
+    const started = await startForRun(context?.signal);
+    if ('failure' in started) {
+      return started.failure;
     }
+    const activeSessionId = started.sessionId;
 
     if (!worker) {
       return errorResult('GeoSpec worker is not available.');
-    }
-    if (context?.signal?.aborted) {
-      armIdleTimeout();
-      return errorResult('GeoSpec request cancelled.');
     }
 
     const activeWorker = worker;
     const requestId = createRequestId();
     return new Promise<RunGeoSpecTestsRpcResult>((resolve) => {
       const abortListener = (): void => {
-        abortRunRequest({ requestId, activeWorker, activeSessionId, reason: 'GeoSpec request cancelled.' });
+        abortRunRequest({ requestId, activeWorker, activeSessionId, reason: cancelledMessage });
       };
       const pending: PendingRun = {
         resolve,
@@ -578,8 +739,8 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
 
   const close = async (): Promise<void> => {
     closed = true;
-    rejectInitialize?.(new Error('GeoSpec worker client closed.'));
-    failAllPendingRuns('GeoSpec worker client closed.');
+    rejectInitialize?.(new Error(clientClosedMessage));
+    failAllPendingRuns(clientClosedMessage);
 
     if (!worker) {
       detachWorker();
@@ -617,6 +778,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
 
   return {
     runTests,
+    warm,
     close,
   };
 };

@@ -97,17 +97,23 @@ export const expectNoDesktopAnalytics = (session: DesktopSession): void => {
   expect(session.analyticsRequests).toEqual([]);
 };
 
-/** Assert the shell resolved the seeded credential into a real session. */
+/**
+ * Assert the shell resolved its credential into a real session.
+ *
+ * Read `/v1/account/session`, the route the desktop renderer's own `useSession` reads (#2981, Principal ruling P2).
+ * A packaged build holds an OAuth access token, which no Better Auth route accepts, so `/v1/auth/get-session`
+ * answers `null` there even when the app is signed in; the account route answers a seeded development token too.
+ */
 export const expectSignedIn = async (page: Page): Promise<void> => {
   const session = await page.evaluate(async () => {
     const environment = (globalThis as unknown as { ENV: Record<string, string> }).ENV;
-    const response = await fetch(`${environment['TAU_API_URL']!}/v1/auth/get-session`);
+    const response = await fetch(`${environment['TAU_API_URL']!}/v1/account/session`);
     const body = await response.text();
     return { body: body.slice(0, 200), ok: response.ok, status: response.status };
   });
   /* `ok` first: a CORS rejection or a 5xx body is neither `'null'` nor a
    * session, and asserting only "not null" passed both. */
-  expect(session.ok, `get-session answered HTTP ${String(session.status)}: ${session.body}`).toBe(true);
+  expect(session.ok, `account session answered HTTP ${String(session.status)}: ${session.body}`).toBe(true);
   expect(session.body, 'the desktop shell is not authenticated').not.toBe('null');
 };
 
@@ -509,12 +515,17 @@ const renderCycleState = async (page: Page): Promise<{ readonly busy: boolean; r
       return { busy: installed.busy, completed: installed.completed };
     }
 
-    /* `ChatViewerStatus` renders the CAD machine's own loading phase — and
-     * nothing else — as `<span>{phase}…</span>` (one U+2026), one per open viewer pane. */
+    /* `ChatViewerStatus` draws a running build as a `WaitIndicator` pill whose label
+     * reads "Rendering…" (one U+2026), one per open viewer pane (#2832, #2857). When
+     * a build that showed its pill ends, the pill turns `data-state="holding"` and
+     * keeps the words in the DOM, hidden by CSS, until the next build starts. So
+     * only a `waiting` pill is a running build: a held one is a finished build. */
     const isBusy = (): boolean =>
-      [...document.querySelectorAll('span')].some((element) =>
-        /^(?:buffering|connecting|rendering)…$/u.test(element.textContent.trim().toLowerCase()),
-      );
+      [
+        ...document.querySelectorAll(
+          '[data-slot="wait-indicator"][data-state="waiting"] [data-slot="wait-indicator-label"]',
+        ),
+      ].some((element) => /^(?:buffering|connecting|rendering)…$/u.test(element.textContent.trim().toLowerCase()));
     const state = { busy: isBusy(), completed: 0 };
     const observer = new MutationObserver(() => {
       const busy = isBusy();
@@ -526,7 +537,14 @@ const renderCycleState = async (page: Page): Promise<{ readonly busy: boolean; r
         state.completed += 1;
       }
     });
-    observer.observe(document.body, { characterData: true, childList: true, subtree: true });
+    /* A build that ends while its pill shows moves `waiting` → `holding` in place, which is an attribute change. */
+    observer.observe(document.body, {
+      attributeFilter: ['data-state'],
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
     scope.__tauRenderCycles = state;
     return { busy: state.busy, completed: state.completed };
   });
@@ -543,8 +561,8 @@ const renderCycleState = async (page: Page): Promise<{ readonly busy: boolean; r
  * The surviving witness is the CAD machine's own lifecycle: `buffering`,
  * `connecting` and `rendering` are tagged `cad-loading`
  * (`apps/ui/app/machines/cad.machine.ts:675`, `:793`, `:841`), and
- * `ChatViewerStatus` paints that phase into the DOM
- * (`apps/ui/app/routes/w.$workspace.$project/chat-viewer-status.tsx:22-34`). A
+ * `ChatViewerStatus` paints that phase into the DOM as a "Rendering…" pill that
+ * is `waiting` while the build runs (`apps/ui/app/routes/w.$workspace.$project/chat-viewer-status.tsx`). A
  * watcher-driven re-render therefore takes the page busy and back to idle
  * exactly once. A `MutationObserver` records that transition even when it is
  * shorter than a poll interval, which a plain locator poll cannot do — the same

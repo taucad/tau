@@ -273,9 +273,11 @@ export const applyClientTextMutation = async ({
     recovered.replacementBytes,
   );
   if (recoveredCommit.status === 'conflict') {
+    /* The authority holds the path's claim from read to commit, so this host's own tool calls cannot land here.
+     * A second conflict means a writer outside its queue: the person typing, another tab, another process. */
     return failure(
       rpcClientErrorCode.editConflict,
-      'The file changed again before the edit could commit. Read it again.',
+      `${path} was changed outside this chat's tools (for example in the editor) after this edit read it. Read it again.`,
     );
   }
   const verification = verifyCommit(recoveredCommit, recovered);

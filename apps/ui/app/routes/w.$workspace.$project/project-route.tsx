@@ -16,7 +16,12 @@ import {
 } from '#routes/w.$workspace.$project/project-route-intent.js';
 import type { ProjectRouteIntentRoute } from '#routes/w.$workspace.$project/project-route-intent.js';
 import { useFocus, useLiveProjectIds, useSessions } from '#hooks/use-sessions.js';
-import { selectFocusTarget, selectProjectRouteState } from '#machines/focus.route-state.js';
+import {
+  sameFocusTarget,
+  sameProjectRouteState,
+  selectFocusTarget,
+  selectProjectRouteState,
+} from '#machines/focus.route-state.js';
 import type { CommittedProjectRoute, FocusRegistryView } from '#machines/focus.route-state.js';
 import type { FocusRouteCommand } from '#machines/focus.machine.js';
 import type { SessionsMachineContext } from '#machines/sessions.machine.js';
@@ -71,16 +76,20 @@ export function ProjectRouteGate({
 }): React.ReactNode {
   const { focus } = useFocus();
   const sessions = useSessions();
-  const focusSnapshot = useSelector(focus, (snapshot) => snapshot);
   const registry = useSelector(sessions, (snapshot) => selectFocusRegistryView(snapshot.context), sameRegistryView);
   const liveProjectIds = useLiveProjectIds();
 
   /*
    * W1/W2: one derived state, published once. The shell renders for every state; the route component below the
-   * outlet picks between the editor and a notice.
+   * outlet picks between the editor and a notice. It is a context value, so it keeps its identity while focus moves
+   * under an unchanged state (U2).
    */
-  const state = selectProjectRouteState(focusSnapshot, registry, committed);
-  const { target, retained, moving } = selectFocusTarget(focusSnapshot);
+  const state = useSelector(
+    focus,
+    (snapshot) => selectProjectRouteState(snapshot, registry, committed),
+    sameProjectRouteState,
+  );
+  const { target, retained, moving } = useSelector(focus, selectFocusTarget, sameFocusTarget);
   /* Memoised because it is a context value: a new identity on every render would re-render every notice. */
   const handleRetryLoad = useCallback((): void => {
     focus.send({ type: 'retry' });

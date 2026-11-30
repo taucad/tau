@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import { annotationLimits } from '@taucad/chat/annotations';
 import type { AnnotationComment } from '@taucad/chat/annotations';
 import { Button } from '@taucad/ui/components/button';
+import { Textarea } from '@taucad/ui/components/textarea';
 import { partLabelOf } from '#components/comments/draft-comments.js';
 import { DictationControl, DictationFeedback } from '#components/dictation/dictation-controls.js';
 import { useDictation } from '#components/dictation/use-dictation.js';
@@ -13,6 +14,23 @@ import { useDictation } from '#components/dictation/use-dictation.js';
 const outdatedNote = 'The model has changed since this comment.';
 
 /**
+ * The note under a pin on a section cap whose cut is not showing, with the action that shows it again.
+ *
+ * @param props - What turning the section on does.
+ * @returns The note.
+ */
+function SectionOffNote({ onShowSection }: { readonly onShowSection: () => void }): React.JSX.Element {
+  return (
+    <div className='flex items-center gap-2'>
+      <p className='min-w-0 flex-1 text-xs text-muted-foreground'>This pin is on a section cut that is not showing.</p>
+      <Button variant='outline' size='xs' onClick={onShowSection}>
+        Turn section on
+      </Button>
+    </div>
+  );
+}
+
+/**
  * A sent or edited comment's card: its words, to read.
  *
  * @param props - The comment, and whether its model has changed since.
@@ -21,9 +39,12 @@ const outdatedNote = 'The model has changed since this comment.';
 export function ReadOnlyCommentCard({
   comment,
   isOutdated,
+  onShowSection,
 }: {
   readonly comment: AnnotationComment;
   readonly isOutdated: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
 }): React.JSX.Element {
   return (
     <div className='flex flex-col gap-2' data-comment-ui=''>
@@ -37,6 +58,7 @@ export function ReadOnlyCommentCard({
       </div>
       <p className='text-sm break-words whitespace-pre-wrap'>{comment.text}</p>
       {isOutdated ? <p className='text-xs text-muted-foreground'>{outdatedNote}</p> : null}
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
     </div>
   );
 }
@@ -54,6 +76,7 @@ export function CommentCard({
   onDone,
   onMove,
   isOutdated,
+  onShowSection,
   hasDoneButton = false,
 }: {
   readonly comment: AnnotationComment;
@@ -63,6 +86,8 @@ export function CommentCard({
   /** Starts a move without a drag; a pin that cannot move has none. */
   readonly onMove?: () => void;
   readonly isOutdated: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
   /** A Done button beside the microphone, for a phone, whose keyboard's return key is not always Enter. */
   readonly hasDoneButton?: boolean;
 }): React.JSX.Element {
@@ -108,7 +133,7 @@ export function CommentCard({
           Remove
         </Button>
       </div>
-      <textarea
+      <Textarea
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the card opens from the person's own click, to be typed in.
         autoFocus
         rows={3}
@@ -116,7 +141,7 @@ export function CommentCard({
         value={comment.text}
         aria-label={`Comment ${comment.number}`}
         placeholder='What should change here?'
-        className='w-full resize-none rounded-md border border-border bg-background p-2 text-sm outline-none focus-visible:focus-outline'
+        className='min-h-0 resize-none p-2'
         onChange={(event) => {
           onText(event.target.value);
         }}
@@ -128,6 +153,7 @@ export function CommentCard({
         }}
       />
       <DictationFeedback transcript={dictation.transcript} />
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
       <div className='flex items-center gap-2'>
         <p className='min-w-0 flex-1 text-xs text-muted-foreground'>
           {isOutdated ? `${outdatedNote} ` : ''}Sent with your next message. Enter to finish.

@@ -382,6 +382,8 @@ vi.mock('#hooks/use-revision-status.js', () => {
     useRevisionClient: () => undefined,
     useRevisionClientStatus: useStatus,
     useRevisionStatus: useStatus,
+    useRevisionStatusFacet: <Facet,>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+      select(useStatus()),
     useProjectRole: () => 'owner',
     useRevisionCommands: () => ({ connectRemote: async () => undefined, syncNow: () => undefined }),
   };
@@ -462,6 +464,7 @@ vi.mock('#routes/w.$workspace.$project/workspace-frame.js', async (importOrigina
 vi.mock('#hooks/active-chat-provider.js', () => ({
   ActiveChatProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   useOptionalChatComposer: () => undefined,
+  useChatSessionInScope: () => false,
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));

@@ -170,8 +170,11 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       expect(capture.byteLength).toBeGreaterThan(100);
     }
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
-    await page.getByRole('button', { name: 'Ran tests', exact: true }).click();
-    await expectVisible(page.getByText('Tested 2 requirements', { exact: true }), 300_000);
+    /* The fixture says a line before every tool, so each tool is a group of one and its row names itself
+     * (`isSole`, #2816): the test run reads "Tested 2 requirements", not a "Ran tests" group line. */
+    const testRun = page.getByRole('button', { name: /^Tested 2 requirements\b/u });
+    await expectVisible(testRun, 300_000);
+    await testRun.click();
     const results = page.locator('[data-target-file="checks.geospec.ts"]');
     const passingRequirement = results.getByText(/keeps the cylinder watertight$/u);
     const failingRequirement = results.getByText(/reports an intentionally impossible volume$/u);
@@ -211,6 +214,12 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expectVisible(page.getByText(gatewayFixtureFinalText, { exact: true }), 120_000);
+    // A reload rests the finished turn folded again (#2860).
+    const replayedFold = page.getByRole('button', { name: /^Worked\b/u }).last();
+    await expectVisible(replayedFold);
+    if ((await replayedFold.getAttribute('aria-expanded')) !== 'true') {
+      await replayedFold.click();
+    }
     const replayedScreenshotActivities = page.getByRole('button', { name: 'Captured images', exact: true });
     for (const activity of await replayedScreenshotActivities.all()) {
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
@@ -218,7 +227,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     }
     await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u }));
     await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of drawing\.ts/u }));
-    await page.getByRole('button', { name: 'Ran tests', exact: true }).click();
+    await page.getByRole('button', { name: /^Tested 2 requirements\b/u }).click();
     const replayedResults = page.locator('[data-target-file="checks.geospec.ts"]');
     await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     await expectVisible(replayedResults.getByText(/reports an intentionally impossible volume$/u));
@@ -438,8 +447,8 @@ it('accepts the project Runtime mesh', async () => {
       .getByRole('button', { name: /^Worked\b/u })
       .last()
       .click();
-    await page.getByRole('button', { name: /^(?:Edited files, )?ran tests$/iu }).click();
-    await expectVisible(page.getByText('Tested 3 requirements', { exact: true }));
+    // Each tool is a group of one here too, so the test run's own row opens its checks.
+    await page.getByRole('button', { name: /^Tested 3 requirements\b/u }).click();
     await expectVisible(page.getByText('1. rejects the impossible fixed box volume', { exact: true }));
     const requestCount = fixture.gatewayRequests.length;
     await page.reload({ waitUntil: 'domcontentloaded' });

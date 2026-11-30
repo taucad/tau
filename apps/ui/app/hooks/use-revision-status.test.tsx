@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { useEffect } from 'react';
@@ -31,6 +31,7 @@ import {
   revisionClientTestApi,
   useRevisionClient,
   useRevisionCommands,
+  useRevisionStatusFacet,
 } from '#hooks/use-revision-status.js';
 import { startSessionRevisionsStandIn } from '#runtime/session-revisions.fixture.js';
 import type { fileManagerMachine as realFileManagerMachine } from '#machines/file-manager.machine.js';
@@ -830,11 +831,11 @@ describe('the page client of the worker revision root', () => {
     const revisionClient = getRevisionClient({ projectId, worker });
     const shownFrames = (): unknown[] =>
       messages.filter((message) => (message as { command?: string }).command === 'firstViewShown');
-    revisionClient.firstViewShown?.();
+    revisionClient.firstViewShown?.(2400);
     expect(shownFrames()).toEqual([]);
 
     revisionClient.open();
-    expect(shownFrames()).toEqual([{ command: 'firstViewShown' }]);
+    expect(shownFrames()).toEqual([{ command: 'firstViewShown', durationMilliseconds: 2400 }]);
     revisionClient.close();
   });
 
@@ -946,6 +947,94 @@ describe('the page client of the worker revision root', () => {
     } satisfies WorkerRevisionResponse);
     await expect(currentRequest).resolves.toEqual([]);
     revisionClient.close();
+  });
+
+  it('should share what did not change between two status frames, and keep a repeated frame whole (U2)', () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const frame = (headRevisionId: string) => ({
+      type: 'status',
+      status: { projectId, headRevisionId, remote: { kind: 'none' }, branches: [{ name: 'main' }] },
+    });
+
+    ports[0]?.postMessage(frame('revision-1'));
+    const first = revisionClient.status();
+    ports[0]?.postMessage(frame('revision-1'));
+    const repeated = revisionClient.status();
+    ports[0]?.postMessage(frame('revision-2'));
+    const next = revisionClient.status();
+
+    expect(repeated).toBe(first);
+    expect(next).toMatchObject({ headRevisionId: 'revision-2' });
+    expect(next?.remote).toBe(first?.remote);
+    expect(next?.branches).toBe(first?.branches);
+    revisionClient.close();
+  });
+
+  it('should re-render a facet reader only when its facet changes (U2)', () => {
+    const { worker, ports } = controlledWorker();
+    act(() => {
+      fileManagerRef.send({ type: 'worker', worker });
+    });
+    let renders = 0;
+    const { result, unmount } = renderHook(() => {
+      renders += 1;
+      return useRevisionStatusFacet((status) => status?.remote.kind);
+    });
+    getRevisionClient({ projectId, worker }).open();
+    const frame = (headRevisionId: string, kind: string) => ({
+      type: 'status',
+      status: { projectId, headRevisionId, remote: { kind } },
+    });
+
+    act(() => {
+      ports[0]?.postMessage(frame('revision-1', 'none'));
+    });
+    const settled = renders;
+    act(() => {
+      ports[0]?.postMessage(frame('revision-2', 'none'));
+    });
+
+    expect(result.current).toBe('none');
+    expect(renders).toBe(settled);
+    act(() => {
+      ports[0]?.postMessage(frame('revision-2', 'tau'));
+    });
+    expect(result.current).toBe('tau');
+    unmount();
+    act(() => {
+      fileManagerRef.send({ type: 'worker', worker: undefined });
+    });
+    getRevisionClient({ projectId, worker }).close();
+  });
+
+  it('should share what did not change between two status frames of a host root (U2)', async () => {
+    const value = (headRevisionId: string) => ({ projectId, headRevisionId, remote: { kind: 'none' } });
+    const release = Promise.withResolvers<void>();
+    const channel = revisionChannel({
+      revision: async () => ({ result: null, status: value('revision-1') }),
+      async *revisionEvents() {
+        yield { kind: 'status', value: value('revision-1') };
+        await release.promise;
+        yield { kind: 'status', value: value('revision-2') };
+      },
+      close: vi.fn(),
+    });
+    const client = createHostRevisionClient({ projectId, connect: async () => channel });
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ headRevisionId: 'revision-1' });
+    });
+    const first = client.status();
+
+    release.resolve();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ headRevisionId: 'revision-2' });
+    });
+
+    expect(client.status()?.remote).toBe(first?.remote);
+    client.close();
   });
 
   it('should ignore a delayed projection from the retired connection after reopening on the same worker', () => {

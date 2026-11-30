@@ -432,9 +432,36 @@ export function createBillingStripeClient(input: {
   return stripe;
 }
 
+/** Stripe object types (`event.data.object.object`) whose events the source reconciler claims and decides. */
+export const reconciledStripeSourceTypes: readonly string[] = [
+  'payment_intent',
+  'checkout.session',
+  'invoice',
+  'subscription',
+  'charge',
+  'refund',
+  'dispute',
+];
+
 /** Reports whether this exact client was constructed for a validated loopback fixture origin. */
 export function isLoopbackBillingStripeClient(stripe: Stripe): boolean {
   return loopbackClients.has(stripe);
+}
+
+/**
+ * Whether a Stripe read failed because Stripe no longer has the object: a `404` with code `resource_missing`, as
+ * after a test clock or test data is deleted. A `resource_missing` on a create's parameter is a `400`, and any other
+ * failure may be transient, so neither counts.
+ *
+ * @param error - What a Stripe call threw.
+ * @returns The Stripe error code to record when the object is gone, otherwise undefined.
+ */
+export function stripeResourceMissingCode(error: unknown): 'resource_missing' | undefined {
+  return error instanceof StripeClient.errors.StripeError &&
+    error.statusCode === 404 &&
+    error.code === 'resource_missing'
+    ? 'resource_missing'
+    : undefined;
 }
 
 /** Dispatches an already-persisted immutable provider leg exactly once. */

@@ -19,6 +19,7 @@ export default defineConfig({
     include: ['src/graphics/svg/svg-viewer.browser.test.tsx', 'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: '../../out/tscircuit-closeout/browser-failures',

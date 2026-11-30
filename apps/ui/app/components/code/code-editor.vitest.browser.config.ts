@@ -35,6 +35,7 @@ export default defineConfig({
     retry: testRetry(),
     include: ['app/components/code/code-editor.browser.test.tsx'],
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: fileURLToPath(new URL('../../../../../out/test-results/code-editor', import.meta.url)),

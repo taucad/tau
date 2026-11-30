@@ -34,6 +34,7 @@ import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { fromNodeFs } from '@taucad/runtime/filesystem/node';
 import { createSqliteComputeEngine, fromSqlite } from '@taucad/runtime/node';
 import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
+import { glbShape } from './glb-shape.mts';
 import { qualifyPhaseChannel, qualifyRuntime } from './qualify-runtime.mts';
 import {
   fullMatrixSteps,
@@ -101,7 +102,10 @@ const contentFor = (token: ContentToken) =>
 
 const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 
-/** GLB summary: whole-file hash (the I1 byte-parity identity) plus mesh and triangle counts for diagnosis. */
+/**
+ * GLB summary: whole-file hash (the I1 byte-parity identity), mesh and triangle counts for diagnosis, and the shape
+ * (topology and geometry) the suite compares on hosts other than the one the bytes were pinned on.
+ */
 const glbStats = (bytes: Uint8Array) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const jsonLength = view.getUint32(12, true);
@@ -120,6 +124,7 @@ const glbStats = (bytes: Uint8Array) => {
     meshes: json.meshes?.length ?? 0,
     nodes: json.nodes?.length ?? 0,
     triangles,
+    shape: glbShape(bytes),
   };
 };
 

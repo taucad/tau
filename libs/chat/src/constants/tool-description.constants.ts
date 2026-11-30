@@ -104,7 +104,7 @@ Use these annotations when reasoning about orientation, handedness, opposite fac
 Use this tool when the user's task matches a skill listed in the system prompt or selected by the user. The tool resolves the selected skill through the client skill resolver, reads only that skill's instructions, records skill usage through the use_skill tool call, and returns raw markdown for you to follow.
 
 When NOT to use:
-- Do not call for every available skill up front.
+- Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.
 - Do not use read_file to activate a skill; use this tool so skill usage is visible in the transcript.
 - Do not call for unknown skills unless the user explicitly named a newly installed skill.`,
   [toolName.readFile]: `Read the contents of a file from the project filesystem.

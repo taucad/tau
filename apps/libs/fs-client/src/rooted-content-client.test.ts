@@ -22,7 +22,9 @@ const rootedAddressArbitrary = oneof(
 );
 
 /** One recording connection per root, so a row can assert both the root and the namespace. */
-const recordingOpener = (): {
+const recordingOpener = (
+  serves: Readonly<{ readChildren?: boolean }> = {},
+): {
   readonly open: (root: string, consumer: string, options?: RootedConnectionOptions) => Promise<RootedConnection>;
   readonly opened: Map<string, RootedFiles>;
   readonly disposed: string[];
@@ -54,6 +56,9 @@ const recordingOpener = (): {
         unlink: vi.fn().mockResolvedValue(undefined),
         rmdir: vi.fn().mockResolvedValue(undefined),
         move: vi.fn().mockResolvedValue({ type: 'file', size: 5, mtimeMs: 1 }),
+        ...(serves.readChildren === true
+          ? { readChildren: vi.fn().mockResolvedValue([['c1', [encoder.encode('{}')], []]]) }
+          : {}),
       } as unknown as RootedFiles;
       opened.set(root, files);
       return {
@@ -122,6 +127,28 @@ describe('rooted content client', () => {
     await client.readdir('/projects/proj_a');
 
     expect(callsOn(opener.opened.get('/projects/proj_a'), 'readdir')).toEqual([['']]);
+  });
+
+  it("should ask a project's own root for its chats' children in one call, in the root's namespace", async () => {
+    const opener = recordingOpener({ readChildren: true });
+    const client = createRootedContentClient({ open: opener.open }).files('working-copy');
+    const options = { read: ['chat.json'], probe: ['events.jsonl', 'events/*.jsonl'] };
+
+    const rows = await client.readChildren?.('/projects/proj_a/.tau/chats', options);
+
+    expect(opener.opens).toEqual(['/projects/proj_a']);
+    expect(callsOn(opener.opened.get('/projects/proj_a'), 'readChildren')).toEqual([['.tau/chats', options]]);
+    expect(rows).toEqual([['c1', [encoder.encode('{}')], []]]);
+  });
+
+  it('should refuse readChildren with ENOTSUP over a connection that serves none', async () => {
+    const opener = recordingOpener();
+    const client = createRootedContentClient({ open: opener.open }).files('working-copy');
+
+    await expect(client.readChildren?.('/projects/proj_a/.tau/chats', { read: ['chat.json'] })).rejects.toMatchObject({
+      code: 'ENOTSUP',
+    });
+    expect(callsOn(opener.opened.get('/projects/proj_a'), 'readdir')).toEqual([]);
   });
 
   it('should open one connection per root and reuse it', async () => {

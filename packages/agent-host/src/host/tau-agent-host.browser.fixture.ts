@@ -1,3 +1,4 @@
+import { sharedRead } from '#harness/harness.fixture.js';
 import { createOpfsEventLog } from '#browser.js';
 import { createTauAgentHost } from '@taucad/agent-host';
 import { ScriptedParityModelTransport, scriptedParityResponses } from '#host/scripted-model.fixture.js';
@@ -25,6 +26,7 @@ const readTool: ToolRegistry = {
         required: ['targetFile'],
         additionalProperties: false,
       },
+      ...sharedRead,
     },
   ],
   invoke: async () => ({ content: { content: 'worker fixture' }, isError: false }),

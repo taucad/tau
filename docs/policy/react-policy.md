@@ -3,7 +3,7 @@ title: 'React Policy'
 description: 'Component composition, memoization, state management, and hook patterns for keeping React rendering efficient and predictable across Tau UI surfaces.'
 status: active
 created: '2026-03-19'
-updated: '2026-11-13'
+updated: '2026-11-29'
 related:
   - docs/policy/ui-policy.md
   - docs/policy/rendering-policy.md
@@ -11,6 +11,7 @@ related:
   - docs/research/chat-rendering-audit.md
   - docs/policy/xstate-policy.md
   - docs/research/graphics-event-driven-state-charter.md
+  - docs/research/phone-open-chat-session-restart.md
 ---
 
 # React Policy
@@ -179,6 +180,30 @@ const { status, messages, drafts } = useChatSelector((state) => ({
 State should live in the closest common ancestor of the components that read or write it. Do not lift state to a provider or context unless 3+ distant components need it.
 
 **Why**: Lifting state too high causes unnecessary re-renders of intermediate components that don't use the state.
+
+### 3.4 Keep an External Resource's Identity in State, Not the Resource
+
+A hook that holds a resource an external store owns (a session, an actor, a lease) keeps its identity in React state and resolves the live object from the store. When it re-acquires the resource, it serves the store's live object at once, not the one its state kept.
+
+**Why**: Hidden content (a Suspense boundary that suspends again, `<Activity mode="hidden">`) keeps its state but runs its effect cleanups, so a released resource can be disposed by its store while the state still holds it.
+
+CORRECT:
+
+```typescript
+const live = store.get(acquired.chatId);
+if (live !== acquired.session) {
+  publish(live);
+}
+```
+
+INCORRECT:
+
+```typescript
+// After a hide, `acquired.session` may be one the store has disposed.
+return acquired.session;
+```
+
+`useChatSession` publishes the store's live session at once when it re-acquires a chat and asserts in development that the session it serves is the store's; `use-chat-session.test.tsx` checks it across a hide and show.
 
 ## 4. Component Composition
 
@@ -366,6 +391,7 @@ Do not construct keys from a combination of the item and its index (`${item.id}-
 - Treating a hook dependency array as notification that an external mutable value changed
 - Listing a hook dependency that the callback never reads
 - Destructuring store selectors into multiple fields (creates a new object reference)
+- Serving an external store's resource from React state after a hide, instead of the store's live one
 - `useMemo` or `useCallback` with no dependencies (`[]`) on values that never change — hoist to module scope instead
 - Passing `children` through `memo()` boundaries without verifying children stability
 - In the graphics scope, an effect that sends, subscribes or starts a timer, or a render-time `getSnapshot()` read
@@ -383,6 +409,7 @@ Do not construct keys from a combination of the item and its index (`${item.id}-
 - [ ] External-store changes arrive through state, context, `useSyncExternalStore`, or a selector snapshot
 - [ ] Every listed hook dependency is read by its callback
 - [ ] State is colocated with its closest consumer
+- [ ] A hook holding an external store's resource resolves the live object from the store after it re-acquires
 - [ ] In the graphics scope, no effect sends, subscribes or times; host elements reach actors by ref callback; reads at an event go through a `select*` reader
 
 ## References

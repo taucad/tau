@@ -77,8 +77,8 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
       cancellation_confirmed_at, no_charge_evidence, error_code, next_attempt_at) ON billing.billing_provider_leg TO tau_billing_runtime`;
     await transaction`GRANT UPDATE (state, attempts, next_attempt_at, error_code, claim_generation, lease_until)
       ON billing.stripe_event_inbox TO tau_billing_runtime`;
-    await transaction`GRANT UPDATE (generation, lease_until, state, next_attempt_at, error_code)
-      ON billing.billing_stripe_source TO tau_billing_runtime`;
+    await transaction`GRANT UPDATE (generation, lease_until, state, next_attempt_at, error_code, outcome, stripe_status,
+      outcome_evidence) ON billing.billing_stripe_source TO tau_billing_runtime`;
     await transaction`REVOKE ALL ON public.subscription, public.subscription_extension FROM PUBLIC`;
     await transaction`ALTER TABLE public.subscription ENABLE ROW LEVEL SECURITY`;
     await transaction`ALTER TABLE public.subscription_extension ENABLE ROW LEVEL SECURITY`;
@@ -431,7 +431,8 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
           IF (OLD.state = 'done' AND to_jsonb(OLD) IS DISTINCT FROM to_jsonb(NEW)) OR NEW.claim_generation < OLD.claim_generation OR NEW.attempts < OLD.attempts
           THEN RAISE EXCEPTION 'stale inbox claim' USING ERRCODE = '23514'; END IF;
         WHEN 'billing_stripe_source' THEN
-          mutable := ARRAY['generation','lease_until','state','next_attempt_at','error_code'];
+          mutable := ARRAY['generation','lease_until','state','next_attempt_at','error_code','outcome','stripe_status',
+            'outcome_evidence'];
           IF NEW.generation < OLD.generation THEN RAISE EXCEPTION 'stale source claim' USING ERRCODE = '23514'; END IF;
         WHEN 'billing_reload_consent' THEN
           mutable := ARRAY['checkout_session_id','setup_intent_id','payment_method_id','payment_method','consented_at',

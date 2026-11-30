@@ -8,7 +8,7 @@ import { channelOf, readDownloadChannel } from '#app/download.server.js';
 import { loader as loadMarketingPage } from '#app/route-loader.server.js';
 
 /**
- * The marketing page's data, plus what the channel's downloads origin publishes (decision D6): the installer catalog,
+ * The marketing page's data, plus what the channel's downloads origin publishes: the installer catalog,
  * whether the Intel beta DMG is there, and whether the APT source file is. Read with a short cache; a failure renders
  * the page's failure state.
  */

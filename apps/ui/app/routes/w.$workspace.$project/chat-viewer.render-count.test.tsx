@@ -92,6 +92,8 @@ const graphicsLikeMachine = setup({
       enableAxes: boolean;
       enableMatcap: boolean;
       upDirection: 'z';
+      /** The section is off: no cut caps are committed. */
+      committedSectionCuts: readonly never[];
     }>(),
     events: eventSchemas<{ type: 'updateArtifact'; artifact: Artifact; hash: string; sourceFile: string }>(),
   },
@@ -107,6 +109,7 @@ const graphicsLikeMachine = setup({
     enableAxes: true,
     enableMatcap: false,
     upDirection: 'z',
+    committedSectionCuts: [],
   },
   on: {
     updateArtifact: {

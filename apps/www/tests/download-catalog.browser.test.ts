@@ -60,7 +60,10 @@ import { hydrateRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { DownloadContent } from './src/download-page.tsx';
 const root = document.getElementById('root');
-hydrateRoot(root, createElement(MemoryRouter, null, createElement(DownloadContent, { state: JSON.parse(root.dataset.state) })));
+const render = (state) => createElement(MemoryRouter, null, createElement(DownloadContent, { state }));
+const app = hydrateRoot(root, render(JSON.parse(root.dataset.state)));
+// A later loader result on the same mount, as a revalidation delivers it.
+globalThis.renderDownloads = (state) => app.render(render(state));
 `;
 
 /** A separately qualified Mac-only staging catalog, as the Mac-only publisher writes it. */
@@ -110,9 +113,13 @@ type Visit = {
   readonly catalog?: unknown;
   /** The channel's Intel beta DMG probe status; unset, the probe cannot reach the downloads origin. */
   readonly betaDmg?: number;
-  /** The channel's APT source file status (release work P1); unset, 404. */
+  /** The channel's APT source file status; unset, 404. */
   readonly aptSources?: number;
   readonly hash?: string;
+  /** The channel the server read, when it differs from the one the page is served on. */
+  readonly serverChannel?: 'staging' | 'production';
+  /** `false` opens the server's markup with scripts disabled, as a visitor without JavaScript sees it. */
+  readonly javaScript?: false;
 };
 
 describe('download page in a browser', () => {
@@ -120,7 +127,7 @@ describe('download page in a browser', () => {
   let script: string;
   let css: string;
   /**
-   * The server's render: the state the route loader reads (decision D6) and the markup it produces from it.
+   * The server's render: the state the route loader reads and the markup it produces from it.
    * @param state - What the server read from the channel.
    * @returns The body, with the state the client hydrates from.
    */
@@ -157,9 +164,11 @@ describe('download page in a browser', () => {
   const open = async (visit: Visit = {}) => {
     const origin = visit.origin ?? 'https://tau.new';
     const enabled = visit.enabled ?? true;
-    const downloads = origin === 'https://taucad.dev' ? 'https://downloads.taucad.dev' : 'https://downloads.tau.new';
+    const serverChannel = visit.serverChannel ?? (origin === 'https://taucad.dev' ? 'staging' : 'production');
+    const downloads = serverChannel === 'staging' ? 'https://downloads.taucad.dev' : 'https://downloads.tau.new';
     const context = await browser.newContext({
       viewport: visit.viewport ?? { width: 1280, height: 900 },
+      ...(visit.javaScript === false ? { javaScriptEnabled: false } : {}),
     });
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
       origin,
@@ -209,7 +218,7 @@ describe('download page in a browser', () => {
     };
     clearDownloadChannelCache();
     const state = await readDownloadChannel({
-      channel: origin === 'https://taucad.dev' ? 'staging' : 'production',
+      channel: serverChannel,
       isEnabled: enabled,
       fetcher,
     });
@@ -224,8 +233,10 @@ describe('download page in a browser', () => {
       }),
     );
     await page.goto(`${origin}/download/${visit.hash ?? ''}`);
-    await page.addScriptTag({ content: script });
-    await page.locator('[data-download-state="settled"]').waitFor();
+    if (visit.javaScript !== false) {
+      await page.addScriptTag({ content: script });
+      await page.locator('[data-download-state="settled"]').waitFor();
+    }
     return {
       page,
       requests,
@@ -249,7 +260,9 @@ describe('download page in a browser', () => {
   const disclosures = async (page: Page) =>
     page
       .locator('.installer-guide details')
-      .evaluateAll((nodes) => nodes.map((node) => [node.id, node.hasAttribute('open')]));
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [(node as HTMLElement).dataset['platformReference'], node.hasAttribute('open')]),
+      );
   const macZips = async (page: Page): Promise<string[]> => {
     const all = await links(page);
     return all.flatMap((link) => /\/Tau-macos-(arm64|x64)\.zip$/u.exec(new URL(link.href).pathname)?.slice(1) ?? []);
@@ -351,7 +364,7 @@ describe('download page in a browser', () => {
     await close();
   }, 60_000);
 
-  it('leads with the Intel beta when Chromium reports an Intel Mac (decision D2)', async () => {
+  it('leads with the Intel beta when Chromium reports an Intel Mac', async () => {
     const { page, close } = await open({
       catalog: appleSiliconOnly(),
       architecture: 'x86',
@@ -378,7 +391,7 @@ describe('download page in a browser', () => {
     expect(await hero(windows.page).locator('a[data-host-download="direct"]').getAttribute('href')).toBe(
       `${base}/Tau-win32-x64.exe`,
     );
-    // The installer opens Tau when it finishes (decision D7).
+    // The installer opens Tau when it finishes.
     expect(await windows.page.locator('.download-grid .install-steps li').last().textContent()).toBe(
       'Tau opens when the install finishes. Sign in.',
     );
@@ -420,8 +433,10 @@ describe('download page in a browser', () => {
       document.body.append(link);
     });
     await page.getByRole('link', { name: 'Windows section' }).click();
-    expect(await page.locator('details#windows').getAttribute('open')).not.toBeNull();
-    const commands = page.locator('details#linux pre[aria-label="AppImage, for other distributions"]');
+    expect(await page.locator('details[data-platform-reference="windows"]').getAttribute('open')).not.toBeNull();
+    const commands = page.locator(
+      'details[data-platform-reference="linux"] pre[aria-label="AppImage, for other distributions"]',
+    );
     expect(await commands.textContent()).toBe('chmod +x Tau-linux-x64.AppImage\n./Tau-linux-x64.AppImage');
     await commands.focus();
     await page.keyboard.press('Tab');
@@ -439,9 +454,9 @@ describe('download page in a browser', () => {
     expect(await block.textContent()).toBe(aptCommands('production'));
     expect(await block.textContent()).toBe(
       [
-        'sudo wget -qO /etc/apt/sources.list.d/tau.sources \\',
-        '  https://downloads.tau.new/apt/tau.sources',
-        'sudo apt update && sudo apt install tau',
+        'wget -qO /tmp/tau.sources https://downloads.tau.new/apt/tau.sources &&',
+        '  sudo install -m 644 /tmp/tau.sources /etc/apt/sources.list.d/ &&',
+        '  sudo apt update && sudo apt install tau',
       ].join('\n'),
     );
     await block.focus();
@@ -460,10 +475,74 @@ describe('download page in a browser', () => {
 
     const mac = await open({ host: 'mac', catalog: appleSiliconOnly(), aptSources: 200 });
     await mac.page.getByRole('link', { name: 'Install on Linux with APT' }).click();
-    expect(await mac.page.locator('details#linux').getAttribute('open')).not.toBeNull();
-    expect(await mac.page.locator('details#linux pre[aria-label="Install with APT"]').isVisible()).toBe(true);
-    expect(await read(mac.page.locator('details#linux'))).toContain(`Key fingerprint: ${aptKey}`);
+    expect(await mac.page.locator('details[data-platform-reference="linux"]').getAttribute('open')).not.toBeNull();
+    expect(
+      await mac.page.locator('details[data-platform-reference="linux"] pre[aria-label="Install with APT"]').isVisible(),
+    ).toBe(true);
+    expect(await read(mac.page.locator('details[data-platform-reference="linux"]'))).toContain(
+      `Key fingerprint: ${aptKey}`,
+    );
     await mac.close();
+  }, 60_000);
+
+  it('opens the section a #linux link names without JavaScript', async () => {
+    const { page, close } = await open({
+      host: 'mac',
+      catalog: appleSiliconOnly(),
+      aptSources: 200,
+      javaScript: false,
+    });
+    expect(await page.locator('details[data-platform-reference="linux"]').getAttribute('open')).toBeNull();
+    await page.locator('#downloads a[href="#linux"]').click();
+    await expect
+      .poll(async () => page.locator('details[data-platform-reference="linux"]').getAttribute('open'))
+      .not.toBeNull();
+    expect(await page.locator('details[open]').count()).toBe(1);
+    await close();
+  }, 60_000);
+
+  it('ignores a malformed fragment and still applies the visitor', async () => {
+    const { page, errors, close } = await open({ host: 'windows', catalog: appleSiliconOnly(), hash: '#%' });
+    expect(await hero(page).locator('a[data-host-download="direct"]').textContent()).toContain('Download for Windows');
+    expect(await page.locator('details[open]').count()).toBe(0);
+    expect(errors).toEqual([]);
+    await close();
+  }, 60_000);
+
+  it('follows a later loader result on the same mount', async () => {
+    const { page, close } = await open({ host: 'mac', catalog: appleSiliconOnly() });
+    expect(await page.locator('a[data-download-platform="mac"]').count()).toBeGreaterThan(0);
+    const withdrawn: DownloadChannelState = {
+      channel: 'production',
+      catalog: 'failed',
+      hasIntelDmg: false,
+      hasAptSources: false,
+      aptFingerprint: undefined,
+    };
+    await page.evaluate((state) => {
+      (globalThis as unknown as { renderDownloads: (value: unknown) => void }).renderDownloads(state);
+    }, withdrawn);
+    await page.locator('[data-download-state="settled"]').waitFor();
+    await expect.poll(async () => page.locator('a[data-download-platform="mac"]').count()).toBe(0);
+    expect(await page.getByRole('alert').first().textContent()).toBe('Couldn’t load the Mac download.');
+    await close();
+  }, 60_000);
+
+  it('drops what the server read for another channel than the page is on', async () => {
+    // The server read production, which publishes its APT source file; the page is on staging, whose files the
+    // browser cannot reach here, so nothing production published is offered.
+    const { page, close } = await open({
+      host: 'linux',
+      origin: 'https://taucad.dev',
+      serverChannel: 'production',
+      catalog: appleSiliconOnly(),
+      aptSources: 200,
+    });
+    await expect.poll(async () => page.locator('pre[aria-label="Install with APT"]').count()).toBe(0);
+    expect(await text(page)).not.toContain(aptKey);
+    const followed = await links(page);
+    expect(followed.filter(({ href }) => href.startsWith('https://downloads.tau.new/'))).toEqual([]);
+    await close();
   }, 60_000);
 
   it('keeps the catalog off by default, with no Mac file and nothing to retry', async () => {
@@ -628,7 +707,9 @@ describe('download page in a browser', () => {
         .find((platform) => platform.lane === 'linux')!
         .catalog.routes.find((route) => route.route === 'linux-appimage')!
         .artifacts.find((artifact) => artifact.kind === 'linux-appimage')!;
-      expect(await page.locator('details#linux .digest').textContent()).toBe(appImage.sha256);
+      expect(await page.locator('details[data-platform-reference="linux"] .digest').textContent()).toBe(
+        appImage.sha256,
+      );
       expect(await page.locator('a[href$=".deb"]').count()).toBe(0);
       await close();
     },
@@ -693,18 +774,26 @@ describe('download page in a browser', () => {
     async (width) => {
       const widths = await Promise.all(
         (['mac', 'windows', 'linux', 'iphone'] as const).map(async (host) => {
-          const { page, close } = await open({ host, catalog: live('staging'), viewport: { width, height: 844 } });
+          const { page, close } = await open({
+            host,
+            origin: 'https://taucad.dev',
+            catalog: live('staging'),
+            viewport: { width, height: 844 },
+          });
           await page.evaluate(() => {
             for (const details of document.querySelectorAll('details')) {
               details.open = true;
             }
           });
           const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+          // The staging catalog is admitted, so the widest content (each file's SHA-256) is what is measured.
+          const digests = await page.locator('.installer-guide .digest').count();
           await close();
-          return [host, scrollWidth] as const;
+          return [host, scrollWidth, digests] as const;
         }),
       );
       expect(widths.filter(([, scrollWidth]) => scrollWidth > width)).toEqual([]);
+      expect(widths.filter((measured) => measured[2] === 0)).toEqual([]);
     },
     120_000,
   );

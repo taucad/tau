@@ -336,7 +336,7 @@ export function ThreeCanvasInstance({
       const created = canvasHostCreated(held);
       // R3F types its renderer as WebGL even when the factory supplies WebGPU.
       const renderer = state.gl as RendererInstance;
-      viewerRendererCreated(created.backend, () => ({
+      viewerRendererCreated(created.tier, () => ({
         geometries: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
       }));

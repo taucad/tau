@@ -6797,6 +6797,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../core/project
+      '@taucad/rpc':
+        specifier: workspace:*
+        version: link:../rpc
       '@taucad/slicer':
         specifier: workspace:*
         version: link:../plugins/slicer

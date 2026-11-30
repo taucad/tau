@@ -133,10 +133,16 @@ export const comparesFor = (github: Client, branch: string): Compares => ({
   chains: new Map(),
 });
 
+/** Commits per page of a queue chain compare: the API's largest page. */
+const chainPageSize = 100;
+/** The most pages of one queue chain: 1000 commits, far beyond any merge-queue depth. */
+export const maximumChainPages = 10;
+
 /**
  * The commits from a merge group's base back to `branch` that are not on it: the queue entries the group was stacked
- * on, newest last, whether they landed since or were evicted. Empty when the compare fails (a commit GitHub no longer
- * has), which leaves only the direct base to {@link isInherited}.
+ * on, newest last, whether they landed since or were evicted. It reads every page of the compare, up to
+ * {@link maximumChainPages}. A page that fails ends the chain at the pages read; when the first fails (a commit GitHub
+ * no longer has) it is empty, which leaves only the direct base to {@link isInherited}.
  */
 export const queueChain = async (compares: Compares, base: string): Promise<string[]> => {
   const { github, branch, chains } = compares;
@@ -145,15 +151,25 @@ export const queueChain = async (compares: Compares, base: string): Promise<stri
     return cached;
   }
   const fetchChain = async (): Promise<string[]> => {
-    try {
-      // `commits` is the history reachable from `base` and not from `branch`, oldest first.
-      const body = await github.get<{ commits?: Array<{ sha: string }> }>(
-        `/repos/${github.repository}/compare/${encodeURIComponent(branch)}...${base}?per_page=100`,
-      );
-      return (body.commits ?? []).map((commit) => commit.sha);
-    } catch {
-      return [];
+    const chain: string[] = [];
+    for (let page = 1; page <= maximumChainPages; page += 1) {
+      let commits: Array<{ sha: string }>;
+      try {
+        // `commits` is the history reachable from `base` and not from `branch`, oldest first.
+        // oxlint-disable-next-line no-await-in-loop -- pages are read in order until a short one
+        const body = await github.get<{ commits?: Array<{ sha: string }> }>(
+          `/repos/${github.repository}/compare/${encodeURIComponent(branch)}...${base}?per_page=${chainPageSize}&page=${page}`,
+        );
+        commits = body.commits ?? [];
+      } catch {
+        return chain;
+      }
+      chain.push(...commits.map((commit) => commit.sha));
+      if (commits.length < chainPageSize) {
+        return chain;
+      }
     }
+    return chain;
   };
   const pending = fetchChain();
   chains.set(base, pending);

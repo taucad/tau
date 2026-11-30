@@ -123,7 +123,8 @@ const ledger2944 = (): { state: LedgerState; candidate: LineageCandidate } => {
 
 const prDiff = { files: [{ filename: 'apps/ui/app/chat.tsx', sha: 'aaa' }] };
 const compare = (base: string, head: string): string => `/repos/taucad/tau/compare/${base}...${head}?per_page=300`;
-const chainOf = (base: string): string => `/repos/taucad/tau/compare/main...${base}?per_page=100`;
+const chainOf = (base: string, page = 1): string =>
+  `/repos/taucad/tau/compare/main...${base}?per_page=100&page=${page}`;
 
 describe('confirmCandidate', () => {
   it('should leave the #2944 failure to the evicted entry two groups ahead of its base', async () => {
@@ -175,5 +176,28 @@ describe('queueChain', () => {
     await expect(queueChain(compares, entry2924)).resolves.toEqual([entry2922, entry2909, entry2924]);
     await expect(queueChain(compares, entry2924)).resolves.toEqual([entry2922, entry2909, entry2924]);
     expect(paths).toEqual([chainOf(entry2924)]);
+  });
+
+  it('should read every page of a long chain, so a failed commit on page 2 is found', async () => {
+    const { state, candidate } = ledger2944();
+    const filler = Array.from({ length: 100 }, (_, index) => ({
+      sha: commit(`f${index.toString(16).padStart(3, '0')}`),
+    }));
+    const { github, paths } = fakeClient({
+      [chainOf(entry2924)]: { commits: filler },
+      [chainOf(entry2924, 2)]: { commits: [{ sha: entry2909 }, { sha: entry2924 }] },
+    });
+    const compares = comparesFor(github, 'main');
+    await expect(queueChain(compares, entry2924)).resolves.toHaveLength(102);
+    await expect(confirmCandidate(compares, state, candidate)).resolves.toBeUndefined();
+    expect(paths).toEqual([chainOf(entry2924), chainOf(entry2924, 2)]);
+  });
+
+  it('should keep the pages read when a later page fails', async () => {
+    const filler = Array.from({ length: 100 }, (_, index) => ({
+      sha: commit(`f${index.toString(16).padStart(3, '0')}`),
+    }));
+    const { github } = fakeClient({ [chainOf(entry2924)]: { commits: filler } });
+    await expect(queueChain(comparesFor(github, 'main'), entry2924)).resolves.toEqual(filler.map(({ sha }) => sha));
   });
 });

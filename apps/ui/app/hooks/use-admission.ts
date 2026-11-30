@@ -10,10 +10,11 @@
  *
  * @module
  */
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
 import type { AdmissionContext, AdmissionUnit } from '#machines/admission.logic.js';
 import type { AdmissionKit } from '#runtime/project-runtime.admission.js';
+import type { OutboxView } from '#runtime/project-runtime.outbox.js';
 
 /** Whether a unit's pane mounts: `open` (admitted, or no fold), `waiting`, or `chunkFailed` (the viewer's failure). @public */
 export type AdmissionGate = 'open' | 'waiting' | 'chunkFailed';
@@ -111,4 +112,75 @@ export const useAdmissionCommitRef = (
     [kit, report, source, units, urgent],
   );
   return report === undefined ? undefined : commitRef;
+};
+
+/**
+ * A ref callback that hands the input lane (E2d) the page's served composer input: the element it is attached to
+ * marks the page that shows this project, so the lane listens to that page's input and no other project's lane does.
+ * Without a running fold with an input lane it is `undefined`, and the caller renders no element.
+ *
+ * @returns The ref callback, or `undefined`.
+ * @public
+ */
+// oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+export const useAdmissionOutboxRef = (): ((element: HTMLElement | null) => void) | undefined => {
+  const outbox = useAdmissionKit()?.outbox;
+  const outboxRef = useCallback(
+    // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+    (element: HTMLElement | null) => {
+      outbox?.attach(element !== null);
+    },
+    [outbox],
+  );
+  return outbox === undefined ? undefined : outboxRef;
+};
+
+/**
+ * Whether the open project's fold runs the input lane (E2d, the `admissionOrder` flag): its served input's text is
+ * unbound, and keeps a different stored draft of the chat it binds to.
+ *
+ * @returns True with an input lane.
+ * @public
+ */
+export const useAdmissionInputLane = (): boolean => useAdmissionKit()?.outbox !== undefined;
+
+const noOutbox = (): (() => void) => () => undefined;
+const noView = (): undefined => undefined;
+
+/**
+ * What the input lane (E2d) shows before the chat binds: the outbox's unsent messages.
+ *
+ * @returns The view, or `undefined` without a running fold with an input lane.
+ * @public
+ */
+export const useAdmissionOutboxView = (): OutboxView | undefined => {
+  const outbox = useAdmissionKit()?.outbox;
+  return useSyncExternalStore(outbox?.subscribe ?? noOutbox, outbox?.getSnapshot ?? noView, noView);
+};
+
+/** Why the input lane's queued messages wait: the chats, the chat, the binding deadline, or nothing yet. @public */
+export type AdmissionQueuedWait = 'chats' | 'chat' | 'stalled' | 'none';
+
+/**
+ * Why queued messages still wait (E2d, P37): the chats failed to load, the focused chat failed to open, or the
+ * composer-binding deadline ran out; `none` while they simply wait, or without a fold.
+ *
+ * @returns The typed reason.
+ * @public
+ */
+export const useAdmissionQueuedWait = (): AdmissionQueuedWait => {
+  const kit = useAdmissionKit();
+  return useSelector(kit?.ref, (snapshot): AdmissionQueuedWait => {
+    const context = selectContext(kit, snapshot);
+    if (context === undefined) {
+      return 'none';
+    }
+    if (context.chats === 'failed' && !context.chatsOnce) {
+      return 'chats';
+    }
+    if (context.focused === 'error') {
+      return 'chat';
+    }
+    return context.bindingStalled && context.chatsOnce ? 'stalled' : 'none';
+  });
 };

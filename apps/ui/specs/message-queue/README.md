@@ -88,11 +88,38 @@ The final implementation also stops the queue actor and aborts command work sync
 
 Optional filesystem observation is composed only when supported. Watch errors hold delivery and explicit retry rechecks availability; a missing machine effect is separately reported as a composition error. The model allows observation to lag forever and therefore makes no progress guarantee for an environment without a watcher. Prepared retry additionally holds behind an unrelated live run, narrowing the modeled recovery behavior.
 
+## Sends queued before the chat binds (STO-25 E2d)
+
+A Send made before a project's chat binds, on a route that names no chat, waits in the per-project pending record
+(`pending-sends.ts`). On the bind it moves into that chat's queue, under the pending lock and then the queue lock: the
+item is stamped with the chat, appended unless the queue already holds its id or request id or the chat's ledger
+applied its request id, and then removed from the pending record. An ordinary move is a submitted gesture reaching the
+queue, as `Persist` already models. The stamp and the sending tab's id (`movingTo`, `tab`) live only in the pending
+record. Neither is written to a chat queue.
+
+The new case is a move run again after a crash, when the chat's projection has not caught up, so the move cannot read
+the ledger's `applied`. It can append again a send the chat already accepted and acknowledged, unprepared and under the
+same request id. The model adds this as the environment action `Reappend(m)`, once per run in this bound (the
+messages are symmetric), enabled by `ReplayMove`.
+The store's answer is `DropApplied(t, m)`. Under the delivery lock, once the tab's log read shows the request applied
+(`ledger.applied[requestId]`, read only from a caught-up projection), the advance ends an unprepared, unsteered entry
+with no receipt. `Prepare` then never chooses an unsteered entry the tab already knows was applied
+(`DropAppliedFirst`), and `NoStaleResend` checks this with a monotone monitor. As in the code, a steered entry is not
+ended. It is prepared and sent again by its key, and `AtMostOnceCharge` covers that send. When the tab's read has not yet shown the request, a re-appended entry may still
+be prepared and sent. That send is a retry of an accepted key, which `Deliver` never accepts again, so
+`AtMostOnceCharge` still holds: the host answers it as already applied. The `stale-resend` witness removes
+`DropAppliedFirst` and fails on `NoStaleResend`.
+
+The re-append multiplies the explored space: with two tabs the target took 284 s against 52 s without it, past the
+pull-request tier's budget. So `target` keeps `ReplayMove = FALSE` and its space. `replay-move` checks the target's
+twelve invariants with the re-append and one tab on every pull request. `replay-move-wide` checks the same with two
+tabs in the nightly tier.
+
 ## Invariants and deliberate counterexamples
 
 | Configuration            | Required result                      | Removed safeguard                                                                   |
 | ------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `target`                 | All eleven invariants pass           | None                                                                                |
+| `target`                 | All twelve invariants pass           | None                                                                                |
 | `today`                  | `SubmitPreservesRun` violation       | Ordinary submit interrupts the active run, reproducing the prior interaction        |
 | `duplicate`              | `AtMostOnceCharge` violation         | A lost-ACK retry invents a fresh acceptance identity                                |
 | `lost-payload`           | `PayloadSurvives` violation          | Submit does not durably store the queued payload                                    |
@@ -103,6 +130,9 @@ Optional filesystem observation is composed only when supported. Watch errors ho
 | `late-terminal-capture`  | `NoEarlyDelivery` violation          | A pre-stop gesture gains permission while its queue save awaits                     |
 | `withdraw-releases-held` | `HeldWaitsForPerson` violation       | A send queued behind one taken back with Stop leaves without the person's Send now  |
 | `refuse-accepted`        | `ComposerExclusive` violation        | A send the host accepted, then refused on a later try, goes back to the composer    |
+| `replay-move`            | All twelve invariants pass           | None; a crash-replayed move re-appends an acknowledged send (one tab)               |
+| `replay-move-wide`       | All twelve invariants pass (nightly) | None; as `replay-move`, with two tabs                                               |
+| `stale-resend`           | `NoStaleResend` violation            | The advance prepares a re-appended send its log read already shows applied          |
 
 The target additionally checks unique queue membership, persistence of prepared payloads and FIFO delivery unless explicitly steering an item. Pause always prevents first delivery. Stop and failure preserve older ordinary queued work; only a newly captured exact-run permission can authorize the FIFO head before a later normal completion. Retries of an already accepted item do not count as a new delivery or charge.
 

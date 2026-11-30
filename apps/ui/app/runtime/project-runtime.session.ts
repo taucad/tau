@@ -26,6 +26,7 @@ import { closeProjectRuntime, selectProjectKernelRefusal } from '#machines/proje
 import { refuseCloseWhileRecording } from '@taucad/editor-ui/lib/editor-document-session';
 import { inspect as developmentInspect } from '#machines/inspector.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { OutboxPorts } from '#runtime/project-runtime.outbox.js';
 import type {
   SessionRuntime,
   SessionRuntimeChat,
@@ -101,6 +102,11 @@ export type SessionProjectRuntimePorts = Readonly<{
    * `admissionOrder` flag on, the admission fold also follows the focused chat's transcript here (E2c).
    */
   chatSessions: Pick<ChatSessionStore, 'noteCreatedEmpty' | 'get' | 'subscribeChat' | 'subscribeMembership'>;
+  /**
+   * E2d, with the `admissionOrder` flag on: the chat store's outbox, where the input lane writes a Send made before the
+   * chat binds. Without it Send waits for the composer, as before.
+   */
+  outbox?: Omit<OutboxPorts, 'served'>;
   /** The cache whose chat listings say whether a requested chat is already known. */
   queryClient: QueryClient;
   /** The device's choices now (`choices`, A6b). */
@@ -353,6 +359,7 @@ export function openSessionProjectRuntime(
           admission: {
             loadViewerChunk,
             chats: ports.chatSessions,
+            ...(ports.outbox === undefined ? {} : { outbox: ports.outbox }),
             revisionClient: () => peekRevisionClient(projectId),
             subscribeRevisionClients,
           },

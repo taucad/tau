@@ -12,13 +12,16 @@
  *             memory   the library default: compute `memory`, kernel defaults
  *             durable  compute `durable` over a node:sqlite store (`--store <dir>`, fresh unless --keepStore)
  * --scenario  matrix   live document, one step per token (`--steps`, default base,A,base,B,base,comment,literal,original)
+ *             edits    PicoVoxel models: the four edit scripts of SP-0 (`EditScript` in qualify-corpus.mts), each step
+ *                      a preview, an exact GLB or an STL export; counts are read from `picovoxel.run-main` and
+ *                      `picovoxel.render-output`
  *             scrub    live document; the scrub ladder sent back to back as transient frames, the last value
  *                      committed, then a revisit of base
  *             agent    fresh lifecycle: nine tool calls (open, act, close) on one unchanged build
  *             history  `--histories N` cache histories in sequence, each a new client: a random prefix of
  *                      steps (seeded by `--seed`), then every target of `--targets` in random order
  * --content   ui (edges + topology, the editor's default) | bare | edges, for matrix, scrub and history
- * --wasm      single (default; deterministic) | multi | auto
+ * --wasm      single (default; deterministic; PicoVoxel's `serial`) | serial | multi | auto
  *
  * Counts (model runs, tessellations, store writes) are deterministic and are what CI asserts; wall times
  * are recorded as data only.
@@ -37,6 +40,7 @@ import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
 import { glbShape } from './glb-shape.mts';
 import { qualifyPhaseChannel, qualifyRuntime } from './qualify-runtime.mts';
 import {
+  applyOnce,
   fullMatrixSteps,
   geometryKey,
   qualifyModelOf,
@@ -44,6 +48,8 @@ import {
   resolveStep,
   sourceState,
   stepTokens,
+  type ScriptEdit,
+  type SourceEdit,
   type StepToken,
 } from './qualify-corpus.mts';
 
@@ -75,13 +81,17 @@ const { values } = parseArgs({
 });
 
 const model = qualifyModelOf(values.model ?? '');
-if (!model)
-  throw new Error(`unknown model ${values.model}; known: ${Object.keys(qualifyModels).join(', ')}, or a fixture`);
+if (!model) throw new Error(`unknown model ${values.model}; known: the models and fixtures of qualify-corpus.mts`);
+const picovoxelModel = model.kernel === 'picovoxel';
 const arm = values.arm as 'off' | 'memory' | 'durable';
 if (!['off', 'memory', 'durable'].includes(arm)) throw new Error(`unknown arm ${arm}`);
-const scenario = values.scenario as 'matrix' | 'scrub' | 'agent' | 'history' | 'abort';
-if (!['matrix', 'scrub', 'agent', 'history', 'abort'].includes(scenario))
+const scenario = values.scenario as 'matrix' | 'scrub' | 'agent' | 'history' | 'abort' | 'edits';
+if (!['matrix', 'scrub', 'agent', 'history', 'abort', 'edits'].includes(scenario))
   throw new Error(`unknown scenario ${scenario}`);
+if (scenario === 'edits' && !model.edits) throw new Error(`${model.name} has no edit scripts`);
+// The abort scenario's phases are Replicad spans.
+if (scenario === 'abort' && picovoxelModel) throw new Error('the abort scenario runs Replicad models only');
+if (!['single', 'serial', 'multi', 'auto'].includes(values.wasm!)) throw new Error(`unknown wasm ${values.wasm}`);
 const transport = scenario === 'abort' ? 'worker' : (values.transport as 'in-process' | 'worker');
 if (transport === 'worker' && arm === 'durable')
   throw new Error('the worker transport runs the off and memory arms only');
@@ -212,18 +222,73 @@ const publications = (telemetry: any[]) => {
   }
   return byStatus;
 };
-/** storeWrites: compute publications that settled `stored` (a write of the build or mesh to the compute store). */
-const countsOf = (spans: Record<string, { count: number }>, published: Record<string, number>) => ({
-  modelRuns: spans['replicad.run-main']?.count ?? 0,
-  tessellations: spans['replicad.render-output']?.count ?? 0,
-  storeWrites: published['stored'] ?? 0,
-});
+/**
+ * What the PicoVoxel kernel ran in one step, from its own spans (PicoVoxel compute-reuse blueprint § 7):
+ * - builds: `picovoxel.run-main` spans by lane, delivered or superseded;
+ * - calls: one `lane:main+kernel` per delivered build, the build's facade calls in the author's `main()` and in the
+ *   kernel's normalization (trim, mesh, `gridHash`, mechanism);
+ * - main: the delivered build's `main()` calls by `Facade.method`, as sorted `Facade.method=count` pairs: the
+ *   recompute set;
+ * - meshed: Voxels parts the delivered builds meshed (`picovoxel.render-output` `partsMeshed`); reused: parts they
+ *   took from an earlier build (`partsReused`);
+ * - superseded: builds a newer edit stopped, which report no counts.
+ */
+const picovoxelWorkOf = (telemetry: any[]) => {
+  const builds = { fast: 0, exact: 0 };
+  const calls: string[] = [];
+  const main: string[] = [];
+  let meshed = 0;
+  let reused = 0;
+  let superseded = 0;
+  for (const entry of telemetry) {
+    const detail = entry.detail ?? entry.attributes ?? {};
+    if (entry.name === 'picovoxel.run-main') {
+      builds[detail.lane as 'fast' | 'exact'] += 1;
+      if (detail.outcome === 'superseded') superseded += 1;
+      if (detail.outcome !== 'delivered') continue;
+      calls.push(`${detail.lane}:${detail['main.calls']}+${detail['kernel.calls']}`);
+      main.push(
+        Object.entries(detail)
+          .filter(([key]) => key.startsWith('main.') && key !== 'main.calls')
+          .map(([key, count]) => `${key.slice('main.'.length, -'.calls'.length)}=${String(count)}`)
+          .sort()
+          .join(','),
+      );
+    }
+    if (entry.name === 'picovoxel.render-output' && detail.outcome === 'delivered') {
+      meshed += detail.partsMeshed;
+      reused += detail.partsReused;
+    }
+  }
+  return { builds, calls, main, meshed, reused, superseded };
+};
+
+/**
+ * storeWrites: compute publications that settled `stored` (a write of the build or mesh to the compute store).
+ * Replicad: modelRuns are `replicad.run-main` spans, tessellations `replicad.render-output` spans. PicoVoxel meshes in
+ * its build: modelRuns are delivered builds, tessellations the parts they meshed.
+ */
+const countsOf = (telemetry: any[], spans: Record<string, { count: number }>, published: Record<string, number>) => {
+  if (!picovoxelModel)
+    return {
+      modelRuns: spans['replicad.run-main']?.count ?? 0,
+      tessellations: spans['replicad.render-output']?.count ?? 0,
+      storeWrites: published['stored'] ?? 0,
+    };
+  const work = picovoxelWorkOf(telemetry);
+  return { modelRuns: work.calls.length, tessellations: work.meshed, storeWrites: published['stored'] ?? 0 };
+};
 
 process.env['TAU_QUALIFY_ARM'] = arm;
 process.env['TAU_QUALIFY_WASM'] = values.wasm;
+process.env['TAU_QUALIFY_KERNEL'] = model.kernel ?? 'replicad';
 const runtime =
   transport === 'in-process'
-    ? await qualifyRuntime({ arm, wasm: values.wasm as 'single' | 'multi' | 'auto' })
+    ? await qualifyRuntime({
+        arm,
+        wasm: values.wasm as 'single' | 'serial' | 'multi' | 'auto',
+        kernel: model.kernel ?? 'replicad',
+      })
     : undefined;
 
 /** A fresh client over the scratch project. Hides `fs.watch` so a source rewrite cannot supersede a timed render. */
@@ -323,7 +388,8 @@ const measure = async (
     ...fields,
     wallMs,
     load,
-    counts: countsOf(spans, published),
+    counts: countsOf(state.telemetry, spans, published),
+    ...(picovoxelModel ? { work: picovoxelWorkOf(state.telemetry) } : {}),
     output,
     publications: published,
     spans,
@@ -333,7 +399,7 @@ const measure = async (
   report.steps.push(step);
   writeReport();
   console.error(
-    `[qualify] ${model.name} ${arm}/${scenario} ${JSON.stringify(fields)}: ${wallMs.toFixed(0)} ms ${JSON.stringify(step.counts)} ${(output as any)?.sha256?.slice(0, 12) ?? ''}`,
+    `[qualify] ${model.name} ${arm}/${scenario} ${JSON.stringify(fields)}: ${wallMs.toFixed(0)} ms ${JSON.stringify(step.counts)} ${step.work ? `${step.work.calls.join(',')} ` : ''}${(output as any)?.sha256?.slice(0, 12) ?? ''}`,
   );
   return step;
 };
@@ -382,8 +448,121 @@ const prng = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
+/**
+ * An export's files hashed as one identity: each file's name, then its bytes, in the order the export returned them
+ * (a multi-part STL is one file per part).
+ */
+const exportOf = async (document: any, format: 'glb' | 'stl') => {
+  const result = await document.export(format);
+  if (!result.success) throw new Error(`${format} export failed: ${JSON.stringify(result.issues).slice(0, 1500)}`);
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for (const file of result.files) {
+    hash.update(file.name);
+    hash.update(file.bytes);
+    bytes += file.bytes.byteLength;
+  }
+  return { files: result.files.length, bytes, sha256: hash.digest('hex') };
+};
+
+/**
+ * The `edits` scenario (PicoVoxel compute-reuse charter SP-0, promoted by blueprint BP-0): the model's four edit
+ * scripts on one client, in `EditScript`'s order. The live document carries (d), (a) and (b); (c) and (p) write the
+ * files and open a document per call, as an agent's `edit_file` then `evaluate_model` and `exportModel` do.
+ */
+const editsScenario = async (content: ContentToken) => {
+  const script = model.edits!;
+  const base = model.params.base;
+  const viewOptions = contentFor(content) ? { content: contentFor(content) } : {};
+  let files = original;
+  const apply = (edits: readonly SourceEdit[]) => {
+    const next = edits.reduce(applyOnce, files);
+    const stage = Object.fromEntries(Object.entries(next).filter(([path, text]) => files[path] !== text));
+    writeTree(next);
+    files = next;
+    return stage;
+  };
+  const revert = () => {
+    const stage = Object.fromEntries(Object.entries(original).filter(([path, text]) => files[path] !== text));
+    writeTree(original);
+    files = original;
+    return stage;
+  };
+  const { client, state } = openClient();
+  await client.connect();
+  const step = (name: string, act: () => Promise<unknown>) => measure(state, { token: name }, act);
+  const fresh = () => client.open({ source: { path: model.mainFile }, parameters: base, watch: false });
+  try {
+    const document = client.open({ source: { path: model.mainFile }, parameters: base, watch: false });
+    const view = document.view('model', viewOptions);
+    const update = async (change: Record<string, unknown>) => {
+      const outcome = await document.update(change);
+      if (outcome?.superseded) throw new Error('update superseded');
+      return renderView(view);
+    };
+    const edit = (change: ScriptEdit) =>
+      change.kind === 'param'
+        ? update({ parameters: { ...base, ...change.parameters } })
+        : update({ stage: apply(change.edits), parameters: base });
+    const undo = (change: ScriptEdit) =>
+      change.kind === 'param' ? update({ parameters: base }) : update({ stage: revert(), parameters: base });
+    // (d) cold: render, then the exact GLB and STL.
+    await step('open', () => renderView(view));
+    await step('d-glb', () => exportOf(document, 'glb'));
+    await step('d-stl', () => exportOf(document, 'stl'));
+    // (a) leaf parameter, its exact GLB, the revert; (b) the unrelated edit likewise.
+    for (const [id, change] of [
+      ['a', script.leaf],
+      ['b', script.unrelated],
+    ] as const) {
+      if (!change) continue;
+      await step(`${id}-preview`, () => edit(change));
+      await step(`${id}-exact`, () => exportOf(document, 'glb'));
+      await step(`${id}-revert`, () => undo(change));
+    }
+    view.close();
+    document.close();
+    // (c) the agent's edit on a document per call, then (d) warm: the base again on a fresh document.
+    for (const [id, edits] of [
+      ['c', script.agent],
+      ['p', script.pilot],
+    ] as const) {
+      if (!edits) continue;
+      apply(edits);
+      const edited = fresh();
+      const editedView = edited.view('model', viewOptions);
+      try {
+        await step(`${id}-preview`, () => renderView(editedView));
+        await step(`${id}-exact`, () => exportOf(edited, 'glb'));
+      } finally {
+        editedView.close();
+        edited.close();
+        revert();
+      }
+      if (id === 'p') continue;
+      const warm = fresh();
+      const warmView = warm.view('model', viewOptions);
+      try {
+        await step('c-revert', () => renderView(warmView));
+        await step('d-warm-glb', () => exportOf(warm, 'glb'));
+        await step('d-warm-stl', () => exportOf(warm, 'stl'));
+      } finally {
+        warmView.close();
+        warm.close();
+      }
+    }
+  } finally {
+    revert();
+    await client.shutdown({ drain: true });
+  }
+};
+
 const run = async () => {
   const content = values.content as ContentToken;
+  if (scenario === 'edits') {
+    await editsScenario(content);
+    return;
+  }
   if (scenario === 'matrix') {
     const { client, state } = openClient();
     await client.connect();

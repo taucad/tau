@@ -277,10 +277,11 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .map((command) => (typeof command === 'string' ? command : command.command))
       .map((command) => / -t '([^']+)'$/u.exec(command)?.[1])
       .find((pattern) => pattern !== undefined);
-  /** The desktop-e2e test:e2e files red on an e2e-nightly from 11-22 to 11-25, with their owner issues. */
-  const heldOut: Record<string, string> = {
-    'src/desktop-adaptive-mode.spec.ts': '#2891',
-  };
+  /**
+   * The desktop-e2e test:e2e files held out while red, with their owner issues. None is left: #2891 and #2754 re-admitted
+   * the last ones.
+   */
+  const heldOut: Record<string, string> = {};
   /** Files over a family's bound on their own, each its own row with the file alone (re-admitted after #2754). */
   const ownRows: Record<string, string> = {
     'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',

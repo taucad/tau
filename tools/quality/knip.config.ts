@@ -321,11 +321,15 @@ const config: KnipConfig = {
       entry: [
         // `runner.ts` spawns `run-arm.mts` behind the `hooks.mjs` loader, which registers `hook-impl.mjs`.
         'src/compute-baseline/harness/{run-arm.mts,hooks.mjs,hook-impl.mjs}',
+        // The qualification driver and test spawn `qualify-arm.mts` by path; its abort scenario starts `qualify-worker.mts`.
+        'src/compute-baseline/harness/{qualify-arm.mts,qualify-worker.mts}',
         // Child processes the two-process tests start by path.
         'src/fixtures/{parameter-set-close,websocket-api-server}.ts',
         // Workers the benchmark scripts fork by path.
         'scripts/benchmark-bundler-{product-worker,worker}.mts',
       ],
+      // Model sources the qualification copies into a scratch project for a kernel to bundle; nothing imports them.
+      ignore: ['src/compute-baseline/harness/fixtures/**'],
     },
     'apps/ui': {
       entry: [

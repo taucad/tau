@@ -39,6 +39,7 @@ import type { WorkspaceUnavailableReason } from '#machines/file-manager.machine.
 import { directoryPicker, webAccessDirectoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Label } from '@taucad/ui/components/label';
+import { Button } from '@taucad/ui/components/button';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 
 const subscribeToNothing = (): (() => void) => () => undefined;
@@ -226,14 +227,14 @@ export function WorkspaceUnavailableRecovery({
                         ))}
                       </SelectContent>
                     </Select>
-                    <button
+                    <Button
                       type='button'
-                      className='inline-flex h-9 items-center rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-50'
+                      variant='outline'
                       disabled={!pickedWorkspaceId || pickedWorkspaceId === workspaceId || isBusy}
                       onClick={handleSwitchToExisting}
                     >
                       Switch
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : undefined}

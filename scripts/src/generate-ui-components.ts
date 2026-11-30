@@ -70,7 +70,17 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
   },
   {
     title: 'Buttons and toggles',
-    entries: ['button', 'button-group', 'copy-button', 'toggle', 'toggle-group', 'actions', 'nested-action.variants'],
+    entries: [
+      'button',
+      'button-base',
+      'menu-item-button',
+      'button-group',
+      'copy-button',
+      'toggle',
+      'toggle-group',
+      'actions',
+      'nested-action.variants',
+    ],
   },
   {
     title: 'Menus and commands',

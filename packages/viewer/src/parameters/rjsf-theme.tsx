@@ -19,6 +19,7 @@ import { projectParameterField } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { ParametersBoolean } from '#parameters/parameters-boolean.jsx';
 import { ParameterSelect } from '#parameters/parameter-select.jsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -313,9 +314,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         <div className='flex min-w-0 shrink-0 items-center gap-1.5 @[240px]/parameter:w-[40%]'>
           <div className='flex min-w-0 items-center gap-0.5'>
             {isSwitchRow ? (
-              <label htmlFor={id} className={cn('min-w-0', !isSwitchDisabled && 'cursor-action')}>
+              <Label htmlFor={id} className={cn('min-w-0', !isSwitchDisabled && 'cursor-action')}>
                 {fieldName}
-              </label>
+              </Label>
             ) : (
               fieldName
             )}

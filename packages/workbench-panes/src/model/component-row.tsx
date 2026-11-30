@@ -1,9 +1,10 @@
 import { memo, useId } from 'react';
 import { Box, Eye, EyeOff, Target } from 'lucide-react';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
+import { Button, buttonVariants } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ContextMenu, ContextMenuTrigger } from '@taucad/ui/components/context-menu';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { MaterialSwatch } from '@taucad/viewer/cad/material-swatch';
@@ -156,14 +157,17 @@ export const ComponentRow = memo(function ComponentRow({
   const isolationAction = getIsolationAction({ isIsolated, nodeName: node.name, unitId, componentId: node.id });
   const VisibilityIcon = visibilityAction.Icon;
   /* The sidebar row's action: 24 px with the nested-action tone (nested-action surfaces R5). */
-  const actionButtonClassName = nestedActionVariants({
-    className: cn(
-      'flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0',
-      'focus-visible:bg-nested-action-hover focus-visible:text-foreground focus-visible:opacity-100 focus-visible:focus-outline',
-      /* Hover reveals the actions for a mouse; touch and coarse-pointer tablets always show them (I2, D12). */
-      'group-hover/part:opacity-100 group-focus-within/part:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100 pointer-coarse:opacity-100',
-      (isHovered || isIsolated) && 'opacity-100',
-    ),
+  /* Hover reveals the actions for a mouse; touch and coarse-pointer tablets always show them (I2, D12). */
+  const actionRevealClassName = cn(
+    'opacity-0 focus-visible:opacity-100',
+    'group-hover/part:opacity-100 group-focus-within/part:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100 pointer-coarse:opacity-100',
+    (isHovered || isIsolated) && 'opacity-100',
+  );
+  /* The menu trigger draws the same 24 px nested action through the host's dropdown, which takes a class. */
+  const actionButtonClassName = buttonVariants({
+    variant: 'nested',
+    size: 'icon-xs',
+    className: actionRevealClassName,
   });
   const guideCount = Math.max(0, node.depth - rootDepth - 1);
   const openPartGallery = source?.openPartGallery;
@@ -271,12 +275,11 @@ export const ComponentRow = memo(function ComponentRow({
           onDecoded={preview?.bytes ? () => onPreviewDecoded?.(node.id, preview.bytes!) : undefined}
         />
       ) : undefined}
-      <button
-        type='button'
+      <ButtonBase
         data-model-part-button=''
         data-model-component-id={node.id}
         tabIndex={activeRowId === undefined || activeRowId === node.id ? 0 : -1}
-        className='flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm text-left outline-none focus-visible:focus-outline'
+        className='flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm text-left'
         // The name stays the part's (and whether it is hidden) as its preview loads and fails; the preview status is
         // the button's description, so a row is found by its name whatever its preview is doing.
         aria-label={isHidden ? `${node.name}, hidden` : node.name}
@@ -314,7 +317,7 @@ export const ComponentRow = memo(function ComponentRow({
         ) : undefined}
         {/* A hidden part is labelled, not only dimmed (PN-TREE-2). */}
         {isHidden ? <span className='shrink-0 text-xs text-muted-foreground'>Hidden</span> : undefined}
-      </button>
+      </ButtonBase>
       {/* Hidden, so the status is read once, as the selection button's description, not again as row text. */}
       {previewStatus === undefined ? undefined : (
         <span hidden id={previewStatusId}>
@@ -323,27 +326,31 @@ export const ComponentRow = memo(function ComponentRow({
       )}
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <Button
             type='button'
+            variant='nested'
+            size='icon-xs'
             tabIndex={-1}
             /* A hidden part keeps its Show action in view, so it can be brought back without hover. */
-            className={cn(actionButtonClassName, isHidden && 'opacity-100')}
+            className={cn(actionRevealClassName, isHidden && 'opacity-100')}
             aria-label={visibilityAction.ariaLabel}
             onClick={() => {
               graphicsRef.send(visibilityAction.event);
             }}
           >
             <VisibilityIcon className='size-3.5' />
-          </button>
+          </Button>
         </TooltipTrigger>
         <TooltipContent>{visibilityAction.tooltip}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <Button
             type='button'
+            variant='nested'
+            size='icon-xs'
             tabIndex={-1}
-            className={cn(actionButtonClassName, isolationAction.className)}
+            className={cn(actionRevealClassName, isolationAction.className)}
             aria-label={isolationAction.ariaLabel}
             aria-pressed={isolationAction.pressed}
             onClick={() => {
@@ -351,7 +358,7 @@ export const ComponentRow = memo(function ComponentRow({
             }}
           >
             <Target className='size-3.5' />
-          </button>
+          </Button>
         </TooltipTrigger>
         <TooltipContent>{isolationAction.tooltip}</TooltipContent>
       </Tooltip>

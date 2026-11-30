@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 73 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 75 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -14,7 +14,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/label`: Associate visible text with a form control.
   - Exports: `Label`
 - `@taucad/ui/components/input`: Render a native input with Tau focus, invalid, and disabled states.
-  - Exports: `Input`
+  - Exports: `Input`, `inputVariants`
+  - Variants (`inputVariants`): variant `default`, `inline` (default `default`)
 - `@taucad/ui/components/input-group`: Groups an input with inline or block addons and actions.
   - Exports: `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`
   - Variants (`inputGroupAddonVariants`): align `inline-start`, `inline-end`, `block-start`, `block-end` (default `inline-start`)
@@ -79,7 +80,13 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
-  - Variants (`buttonVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link` (default `default`); size `default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch` (default `default`)
+  - Variants (`buttonVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested` (default `default`); size `default`, `xs`, `sm`, `lg`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`)
+- `@taucad/ui/components/button-base`: An unstyled native button that owns behaviour only: `type='button'` by default, the shared focus outline, the disabled state and `asChild`.
+  - Exports: `buttonBaseClass`, `ButtonBase`
+  - Types: `ButtonBaseProperties`
+- `@taucad/ui/components/menu-item-button`: A full-width button that reads as a menu row, for a picker, sheet or suggestion list that is not a Radix menu.
+  - Exports: `MenuItemButton`
+  - Types: `MenuItemButtonProperties`
 - `@taucad/ui/components/button-group`: Group related controls under native `group` semantics.
   - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
   - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`)
@@ -142,8 +149,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `HoverCard`, `HoverCardTrigger`, `HoverCardContent`, `HoverCardPortal`
 - `@taucad/ui/components/tooltip`: Coordinate one trigger and tooltip content pair.
   - Exports: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`
-- `@taucad/ui/components/info-tooltip`: An info glyph that explains its neighbour in a tooltip.
+- `@taucad/ui/components/info-tooltip`: A glyph that explains its neighbour in a tooltip.
   - Exports: `InfoTooltip`
+  - Types: `InfoTooltipProperties`
 - `@taucad/ui/components/coach-mark`: A small non-modal card placed beside the control it explains, for product tours and first-run hints.
   - Exports: `CoachMark`
   - Types: `CoachMarkAnchor`, `CoachMarkProps`
@@ -243,7 +251,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/avatar`: Render an image with a delayed fallback.
   - Exports: `Avatar`, `AvatarImage`, `AvatarFallback`
 - `@taucad/ui/components/table`: Render a horizontally scrollable native data table.
-  - Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
+  - Exports: `tableHeadVariants`, `tableCellVariants`, `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
+  - Types: `TableDensity`
+  - Variants (`tableHeadVariants`): density `default`, `compact` (default `default`)
+  - Variants (`tableCellVariants`): density `default`, `compact` (default `default`)
 - `@taucad/ui-kit/components/data-table`: _No doc comment._
   - Exports: `DataTable`, `DataTableVirtualized`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`
   - No doc comment: `DataTable`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`

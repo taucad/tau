@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { CadPreviewGraphicsOptions } from '#components/cad-preview.js';
 import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Card } from '@taucad/ui/components/card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -78,15 +79,14 @@ export function ProjectCard({
       {...properties}
     >
       {to === undefined ? (
-        <button
-          type='button'
-          className='absolute inset-0 z-10 rounded-xl focus-visible:focus-outline'
+        <ButtonBase
+          className='absolute inset-0 z-10 rounded-xl'
           disabled={isOpening}
           aria-busy={isOpening}
           onClick={onOpen}
         >
           <span className='sr-only'>{linkLabel}</span>
-        </button>
+        </ButtonBase>
       ) : (
         <Link
           to={to}

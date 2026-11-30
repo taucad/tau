@@ -88,19 +88,9 @@ function FlagRow({ flag }: { readonly flag: LocalFeatureFlagName }): React.JSX.E
   return (
     <SettingsRow
       settingId={`flag-${flag}`}
-      title={
-        <label htmlFor={id} className='cursor-action'>
-          {definition.label}
-        </label>
-      }
-      description={
-        <span className='flex flex-col gap-0.5'>
-          <label htmlFor={id} className='cursor-action'>
-            {definition.description}
-          </label>
-          {flag === 'webGpu' ? <RendererStatus shouldPreferWebGpu={flags.webGpu} /> : null}
-        </span>
-      }
+      htmlFor={id}
+      title={definition.label}
+      description={definition.description}
       control={
         <Switch
           id={id}
@@ -111,7 +101,10 @@ function FlagRow({ flag }: { readonly flag: LocalFeatureFlagName }): React.JSX.E
           }}
         />
       }
-    />
+    >
+      {/* A status line under the row, outside the label, so reading it does not toggle the switch. */}
+      {flag === 'webGpu' ? <RendererStatus shouldPreferWebGpu={flags.webGpu} /> : null}
+    </SettingsRow>
   );
 }
 

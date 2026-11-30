@@ -2352,9 +2352,9 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     expect(detailDelay(captionText())).toBe('3000ms');
   });
 
-  it('should keep the caption on the wait’s clock when the stage mounts part way through it', () => {
-    /* A download of the model files the open already bore starts the stage's clock 1,000 ms back: the pill is
-       showing, and the caption's delay is the 2 s it still has to go. */
+  it('should start the stage’s own clock when it mounts part way through the open', () => {
+    /* T9: the open no longer waits for the model's files, so a download the stage finds as it mounts starts its clock
+       there, with the full indicator delay: a download that ends within it shows nothing. */
     mockSessionAvailability = 'pending';
     mockViewSettings = { 'view-1': { entryPath: helperEntryPath, graphicsSettings: defaultGraphicsSettings } };
     mockFileTree = new Map([[helperEntryPath, { type: 'file', name: helperEntryPath }]]);
@@ -2368,8 +2368,8 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
     /* A wait the open bore is the open's: it says the open's one label. */
     expect(pill()).toHaveTextContent('Opening project…');
     expect(captionText()).toHaveTextContent('189 of 295 files, 44.8 MB of 70.0 MB');
-    expect(pill()).toHaveStyle('--wait-reveal-delay: 0ms');
-    expect(detailDelay(captionText())).toBe('2000ms');
+    expect(pill()).toHaveStyle('--wait-reveal-delay: 1000ms');
+    expect(detailDelay(captionText())).toBe('3000ms');
   });
 
   it('should offer the slow words and "Try again" only after 10 s in which the download made no progress', () => {

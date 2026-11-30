@@ -13,7 +13,12 @@
  * - the multi-thread WASM build renders the same bytes as the single-thread build;
  * - an edit that supersedes a running build (worker transport) renders the reuse-off bytes of the committed
  *   value; how long the superseded build kept running is recorded as data only;
- * - the work per step (model runs, tessellations, store writes) equals the pinned counts.
+ * - the work per step (model runs, tessellations, store writes) equals the pinned counts;
+ * - PicoVoxel (PicoVoxel compute-reuse blueprint § 6, gate Q1): on sphere-minus-beams, lead-screw-stage and the
+ *   layered fixture, every step of the four edit scripts and of the matrix runs the pinned builds, facade calls by
+ *   method (the recompute set) and meshed parts read from the kernel's `picovoxel.run-main` and
+ *   `picovoxel.render-output` spans, on every arm and on both fast-lane artifacts, and renders the reuse-off bytes.
+ *   The reuse arms are pinned at today's counts, so each later package turns a pin in its own change.
  *
  * Timings are recorded by the full campaign (`pnpm nx compute-qualify runtime-e2e`) as data, never asserted
  * here. A change that moves a pinned hash or count fails this suite on purpose: it is updated only together
@@ -25,7 +30,12 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GlbShape, ShapeTolerance } from '#compute-baseline/harness/glb-shape.mts';
 import { shapeDepartures } from '#compute-baseline/harness/glb-shape.mts';
-import type { QualifyCounts, QualifyOptions, QualifyReport } from '#compute-baseline/qualification-runner.js';
+import type {
+  PicovoxelWork,
+  QualifyCounts,
+  QualifyOptions,
+  QualifyReport,
+} from '#compute-baseline/qualification-runner.js';
 import { qualifyScratch, runQualifyArm } from '#compute-baseline/qualification-runner.js';
 
 type ScenarioCounts = {
@@ -51,12 +61,24 @@ type ModelPins = {
   readonly counts: Readonly<Record<string, ScenarioCounts>>;
 };
 
+/** One step of a PicoVoxel scenario as pinned: its counts and what the kernel ran. */
+type PicovoxelStepPin = { readonly counts: QualifyCounts; readonly work: PicovoxelWork };
+
+type PicovoxelModelPins = {
+  /** The serial reuse-off arm's bytes per step. */
+  readonly off: Readonly<
+    Record<'edits' | 'matrix', ReadonlyArray<{ readonly token: string; readonly sha256: string }>>
+  >;
+  readonly counts: Readonly<Record<string, Readonly<Partial<Record<'edits' | 'matrix', readonly PicovoxelStepPin[]>>>>>;
+};
+
 type Pins = {
   readonly campaign: string;
   /** `<platform>-<arch>` the pinned bytes were captured on. */
   readonly referencePlatform: string;
   readonly shapeTolerance: ShapeTolerance;
   readonly models: Readonly<Record<string, ModelPins>>;
+  readonly picovoxelModels: Readonly<Record<string, PicovoxelModelPins>>;
 };
 
 const pins = JSON.parse(readFileSync(join(import.meta.dirname, 'qualification-baselines.json'), 'utf8')) as Pins;
@@ -296,5 +318,111 @@ describe('compute reuse qualification: spur-gearbox matrix parity', () => {
 
   it('should render every matrix step with reuse on byte-equal to reuse off', () => {
     expect(hashes(memory)).toEqual(hashes(off));
+  });
+});
+
+/**
+ * PicoVoxel gate Q1 (blueprint § 6.2) and the scenarios every later gate runs in: the four edit scripts on the off,
+ * memory and durable arms, each on the serial and the auto fast-lane artifact, and the matrix (base, A, base, B, base,
+ * a comment-only edit, a one-literal edit, the revert) on the off and memory arms. rover-wheel is campaign only (I3).
+ */
+const picovoxelCiModels = ['sphere-minus-beams', 'lead-screw-stage', 'picovoxel-layered'] as const;
+const picovoxelArms = ['off', 'memory', 'durable'] as const;
+const picovoxelArtifacts = ['serial', 'auto'] as const;
+
+describe.each(picovoxelCiModels)('compute reuse qualification: PicoVoxel %s', (model) => {
+  const modelPins = pins.picovoxelModels[model]!;
+  let workspace: string;
+  let reports: Record<string, QualifyReport>;
+
+  beforeAll(async () => {
+    workspace = await qualifyScratch(model);
+    const options: QualifyOptions[] = [
+      ...picovoxelArms.flatMap((arm) =>
+        picovoxelArtifacts.map((wasm): QualifyOptions => ({ model, arm, scenario: 'edits', wasm })),
+      ),
+      { model, arm: 'off', scenario: 'matrix', wasm: 'serial' },
+      { model, arm: 'memory', scenario: 'matrix', wasm: 'serial' },
+    ];
+    const results = await runAll(options, workspace);
+    reports = Object.fromEntries(
+      results.map((report, index) => [`${report.scenario}.${report.arm}.${options[index]!.wasm}`, report]),
+    );
+  }, 1_800_000);
+
+  afterAll(async () => {
+    if (workspace) {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  /** A step's pinned record: what the kernel ran and the step's counts. */
+  const work = (report: QualifyReport): PicovoxelStepPin[] =>
+    report.steps.map((step) => ({ counts: step.counts, work: step.work! }));
+  const tokens = (report: QualifyReport): string[] => report.steps.map((step) => step.token);
+
+  it('should render the pinned reuse-off bytes on every step of the edit scripts and the matrix', () => {
+    for (const scenario of ['edits', 'matrix'] as const) {
+      const report = reports[`${scenario}.off.serial`]!;
+      expect(tokens(report)).toEqual(modelPins.off[scenario].map((step) => step.token));
+      if (onReferencePlatform) {
+        expect(hashes(report)).toEqual(modelPins.off[scenario].map((step) => step.sha256));
+      }
+    }
+  });
+
+  it.each(picovoxelArms)(
+    'should run the pinned builds, calls by method and meshed parts per step with reuse %s',
+    (arm) => {
+      expect(work(reports[`edits.${arm}.serial`]!)).toEqual(modelPins.counts[arm]!.edits);
+      if (arm !== 'durable') {
+        expect(work(reports[`matrix.${arm}.serial`]!)).toEqual(modelPins.counts[arm]!.matrix);
+      }
+    },
+  );
+
+  it.each(picovoxelArms)(
+    'should run the same work and render the same bytes on the auto fast-lane artifact as on serial with reuse %s',
+    (arm) => {
+      const serial = reports[`edits.${arm}.serial`]!;
+      const auto = reports[`edits.${arm}.auto`]!;
+      expect(work(auto)).toEqual(work(serial));
+      expect(hashes(auto)).toEqual(hashes(serial));
+    },
+  );
+
+  it('should render every step with reuse on byte-equal to reuse off', () => {
+    const off = hashes(reports['edits.off.serial']!);
+    for (const arm of ['memory', 'durable']) {
+      for (const wasm of picovoxelArtifacts) {
+        expect(hashes(reports[`edits.${arm}.${wasm}`]!), `${arm} ${wasm}`).toEqual(off);
+      }
+    }
+    expect(hashes(reports['matrix.memory.serial']!)).toEqual(hashes(reports['matrix.off.serial']!));
+  });
+
+  it('should render a comment-only edit as the base bytes and a literal edit as different bytes', () => {
+    const { steps } = reports['matrix.off.serial']!;
+    const base = steps.find((step) => step.token === 'base')!.output!.sha256;
+    expect(steps.find((step) => step.token === 'comment')!.output!.sha256).toBe(base);
+    expect(steps.find((step) => step.token === 'literal')!.output!.sha256).not.toBe(base);
+  });
+
+  it('should report every build it ran and none that a newer edit superseded', () => {
+    for (const report of Object.values(reports)) {
+      for (const step of report.steps) {
+        // Every build that opened finished with a report: the in-process host supersedes nothing here.
+        expect(step.work!.superseded, `${report.scenario} ${report.arm} ${step.token}`).toBe(0);
+        expect(step.work!.calls, `${report.scenario} ${report.arm} ${step.token}`).toHaveLength(
+          step.work!.builds.fast + step.work!.builds.exact,
+        );
+      }
+    }
+  });
+
+  it('should do no compute store work with reuse off', () => {
+    for (const key of ['edits.off.serial', 'edits.off.auto', 'matrix.off.serial']) {
+      expect(reports[key]!.steps.every((step) => step.counts.storeWrites === 0)).toBe(true);
+    }
   });
 });

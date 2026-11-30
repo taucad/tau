@@ -23,6 +23,18 @@ describe('branded-id-signature', () => {
     ruleTester.run('branded-id-signature', brandedIdSignatureRule, {
       valid: inSource([
         {
+          code: 'export type P = { componentIds: string[]; agentId: string; labelElementId: string };',
+          name: 'E not-ids, plurals and DOM element ids',
+        },
+        {
+          code: 'export function F() { const fieldId = useId(); } export type Props = { fieldId: string };',
+          name: 'E a name bound to useId',
+        },
+        {
+          code: 'export const f = useCb((rId: string) => rId);',
+          name: 'a callback passed inside an exported initializer',
+        },
+        {
           code: 'export class C { private open(kId: string) {} #close(lId: string) {} private get mId(): string { return ""; } }',
           name: 'private and # methods and accessors',
         },
@@ -75,6 +87,16 @@ describe('branded-id-signature', () => {
         },
       ]),
       invalid: inSource([
+        {
+          code: 'type Context = { chatId: string }; export const machine = setup({ types: { context: {} as Context } });',
+          errors: [{ messageId: 'plainId' }],
+          name: 'a local type an exported initializer names inside a call',
+        },
+        {
+          code: 'export type T = { hostId: string & {} };',
+          errors: [{ messageId: 'plainId' }],
+          name: 'string & {} is a string',
+        },
         // The review probes (packages/probe/src/sig.ts):
         {
           code: 'type Local = { aId: string }; type Deeper = { inner: Local }; export function f1(o: Deeper): void {}',

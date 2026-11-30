@@ -21,7 +21,8 @@ describe('id-declaration', () => {
     ruleTester.run('id-declaration', idDeclarationRule, {
       valid: [
         {
-          code: "export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(f);",
+          // The blueprint's case wrote `idSchema(f)`; a kind schema's format is now a format call or a same-file const.
+          code: "export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }));",
           filename: owner,
         },
         // oxlint-disable-next-line no-template-curly-in-string -- TypeScript source holding a template literal type
@@ -32,7 +33,7 @@ describe('id-declaration', () => {
         { code: 'const projectId = projectIdSchema.parse(value);', filename: test },
         // Beyond the blueprint's cases:
         {
-          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; const migrated: IdSchema<ProjectId> = idSchema(f);",
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; const format = opaqueIdFormat({ noun: 'key', maxLength: 64 }); const migrated: IdSchema<ProjectId> = idSchema(format);",
           filename: owner,
           name: 'a module-private schema of a kind declared here',
         },
@@ -88,14 +89,35 @@ describe('id-declaration', () => {
         { code: 'const id = value as ProjectName;', filename: other, name: 'a cast to a type that is not a kind' },
         { code: 'const id = value as const;', filename: other },
         {
-          code: "import type { Id } from './graph'; type Mine = Id<'Node'>;",
-          filename: other,
-          name: "a type named Id that is not the helper's",
+          code: "export { idPrefix, generatePrefixedId, randomUuid } from '@taucad/ids';",
+          filename: 'libs/utils/src/id.utils.ts',
+          name: 'A re-exporting the table and mints',
         },
         {
-          code: "import { idSchema } from './local'; const s = idSchema(x);",
-          filename: other,
-          name: 'another idSchema',
+          code: "import { idSchema } from '@taucad/ids'; const x = { idSchema: 1 }; y.idSchema;",
+          filename: owner,
+          name: 'A a key and a member named idSchema',
+        },
+        {
+          code: "export type DigestId = Id<'DigestId'>; export const digestIdSchema: IdSchema<DigestId> = idSchema(sha256DigestFormat({ noun: 'digest' }));",
+          filename: owner,
+          name: 'G a digest format',
+        },
+        {
+          code: 'export function g(x: string): ProjectId; export function g(x: string): ProjectId { return projectIdSchema.parse(x); }',
+          filename: owner,
+          name: 'B an overload whose implementation returns the kind too',
+        },
+        { code: 'export const a = value as unknown;', filename: owner, name: 'B widening to unknown' },
+        {
+          code: "export type PaneId = 'a' | 'b'; export const isPaneId = (x: string): x is PaneId => x === 'a';",
+          filename: owner,
+          name: 'a guard to a closed set declared in this module',
+        },
+        {
+          code: 'export const kernelIds = ["a"] as const; export type KernelId = (typeof kernelIds)[number]; export const isKernelId = (x: string): x is KernelId => true;',
+          filename: owner,
+          name: 'a guard to a closed set read off a value in this module',
         },
         {
           code: 'export type Descriptor<Id extends string> = { id: Id; of: Wrapper<Id> }; export type Of<Id extends string> = Map<Id, Id>;',
@@ -117,6 +139,112 @@ describe('id-declaration', () => {
         { code: 'const id = value as ProjectId;', filename: helper, name: 'the helper itself' },
       ],
       invalid: [
+        {
+          code: "const p: ProjectId = 'x' as never;",
+          filename: test,
+          errors: [{ messageId: 'castToId' }],
+          name: 'as never into a kind in a test',
+        },
+        // Re-review MAJOR A: the helper re-exported or passed around.
+        {
+          code: "export * from '@taucad/ids';",
+          filename: 'libs/utils/src/x.ts',
+          errors: [{ messageId: 'helperExport' }],
+        },
+        {
+          code: "export { idSchema, Id, idPrefix } from '@taucad/ids';",
+          filename: 'libs/utils/src/x.ts',
+          errors: [{ messageId: 'helperExport' }, { messageId: 'helperExport' }],
+        },
+        {
+          code: "import { idSchema } from '@taucad/ids'; export { idSchema };",
+          filename: owner,
+          errors: [{ messageId: 'helperValue' }],
+        },
+        {
+          code: "import { idSchema } from '@taucad/ids'; const make = idSchema; register(idSchema);",
+          filename: owner,
+          errors: [{ messageId: 'helperValue' }, { messageId: 'helperValue' }],
+        },
+        {
+          code: "import type { Id } from './graph'; type Mine = Id<'Node'>;",
+          filename: other,
+          errors: [{ messageId: 'helperImport' }],
+          name: 'A a type named Id from another module',
+        },
+        {
+          code: "import { idSchema } from './local'; const s = idSchema(x);",
+          filename: other,
+          errors: [{ messageId: 'helperImport' }],
+          name: 'A an idSchema from another module',
+        },
+        // Re-review MAJOR B: forging without a visible cast.
+        {
+          code: 'export function f(x: string): ProjectId; export function f(x: string): string { return x; }',
+          filename: owner,
+          errors: [{ messageId: 'overloadToId' }],
+          name: 'B an overload returning a kind its implementation does not',
+        },
+        {
+          code: 'export class C { make(x: string): ChatId; make(x: string): string { return x; } }',
+          filename: owner,
+          errors: [{ messageId: 'overloadToId' }],
+          name: 'B a method overload',
+        },
+        {
+          code: 'export const f = (): ProjectId => value as never; ids.push(raw as any); target = raw as never; rows.map((r) => r.id as never);',
+          filename: owner,
+          errors: [
+            { messageId: 'erasedCast' },
+            { messageId: 'erasedCast' },
+            { messageId: 'erasedCast' },
+            { messageId: 'erasedCast' },
+          ],
+          name: 'B as never and as any outside a double cast',
+        },
+        {
+          code: "export const p = 'x' as unknown as ProjectId;",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }],
+          name: 'B a double cast reports once, at the kind',
+        },
+        {
+          code: 'export const p = cast<ProjectId>(raw); const [s] = useState<ChatId>(); export const q = new Thing<RunId>();',
+          filename: owner,
+          errors: [{ messageId: 'typeArgumentToId' }, { messageId: 'typeArgumentToId' }],
+          name: 'B type arguments holding a kind on any callee',
+        },
+        {
+          code: 'declare const p: ProjectId; declare function mint(): ChatId;',
+          filename: owner,
+          errors: [{ messageId: 'declaredKind' }, { messageId: 'declaredKind' }],
+          name: 'B ambient declarations of a kind',
+        },
+        // Closed-set guards: only a closed set declared here is exempt.
+        {
+          code: "import type { KernelId } from './kernels'; export const isKernelId = (x: string): x is KernelId => true;",
+          filename: owner,
+          errors: [{ messageId: 'guardToId' }],
+        },
+        {
+          code: "export type PaneId = 'a' | 'b'; export const p = 'a' as PaneId;",
+          filename: owner,
+          errors: [{ messageId: 'castToId' }],
+          name: 'a cast to a local closed set',
+        },
+        // Re-review MINOR G: a kind schema's format.
+        {
+          code: "export type P = Id<'P'>; export const pIdSchema: IdSchema<P> = idSchema(z.string());",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'G a format that is not one of the helper formats',
+        },
+        {
+          code: "import { fmt } from './formats'; export type P = Id<'P'>; export const pIdSchema: IdSchema<P> = idSchema(fmt);",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'G a format imported from another module',
+        },
         // The review probes (packages/probe/src/decl.ts):
         {
           code: "export type ProjectId = Id<'ProjectId'>; type Alias = ProjectId; export const a1: IdSchema<Alias> = idSchema(z.string());",
@@ -255,7 +383,7 @@ describe('id-declaration', () => {
         {
           code: "export const p: ProjectId = 'x' as never;",
           filename: owner,
-          errors: [{ messageId: 'castToId' }],
+          errors: [{ messageId: 'erasedCast' }],
           name: 'as never initialising a kind',
         },
         {
@@ -333,13 +461,13 @@ describe('id-declaration', () => {
           errors: [{ messageId: 'aliasShape' }],
         },
         {
-          code: 'export let projectIdSchema: IdSchema<ProjectId> = idSchema(f); export type ProjectId = Id<"ProjectId">;',
+          code: 'export let projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: "p", maxLength: 9 })); export type ProjectId = Id<"ProjectId">;',
           filename: owner,
           errors: [{ messageId: 'schemaShape' }],
           name: 'a let',
         },
         {
-          code: "export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(f).describe('x');",
+          code: "export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 })).describe('x');",
           filename: owner,
           errors: [{ messageId: 'kindName' }, { messageId: 'schemaShape' }],
           name: 'a wrapped idSchema call',

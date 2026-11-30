@@ -71,8 +71,8 @@ describe('branded-id-field', () => {
           name: 'a getter returning a kind schema; a method is not a field',
         },
         {
-          code: "import { z as zod } from 'zod'; const z = other; z.object({ projectId: z.string() });",
-          name: 'a local z that is not zod, in a module that renames zod',
+          code: 'z.object({ componentIds: z.array(z.string()), agentId: z.string(), inputElementId: z.string() })',
+          name: 'E not-ids, their plurals and DOM element ids',
         },
         { code: 'z.object({ [key]: z.string() })', name: 'a computed key' },
         {
@@ -102,6 +102,25 @@ describe('branded-id-field', () => {
         },
       ]),
       invalid: inSource([
+        // Re-review MINOR D:
+        {
+          code: "import { z as zod } from 'zod'; const z = other; z.object({ projectId: z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'D z is Zod whatever binds it',
+        },
+        {
+          code: "import { z } from './my-zod'; z.object({ projectId: z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'D z imported from another module',
+        },
+        { code: "export * from 'zod';", errors: [{ messageId: 'zodReexport' }] },
+        { code: "export { z as zz } from 'zod/v4';", errors: [{ messageId: 'zodReexport' }] },
+        { code: "export * as zz from 'zod';", errors: [{ messageId: 'zodReexport' }] },
+        {
+          code: 'const fields = { hostId: identitySchema };',
+          errors: [{ messageId: 'notAKind' }],
+          name: 'D a schema-named value in a module that does not import zod',
+        },
         // The review probes (packages/probe/src/field.ts):
         {
           code: "import { z } from 'zod'; const shape = { aId: z.string() }; export const s1 = z.object(shape);",

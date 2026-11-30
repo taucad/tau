@@ -41,7 +41,20 @@ export const NOT_IDS = new Set([
   'canvasId',
   'filamentId',
   'queueId',
+  // An agent catalog key (`claude`, `codex`) a person picks from, not an id minted for one entity.
+  'agentId',
 ]);
+
+/** A DOM element id (`labelElementId`): React's `useId` or the author picks it, and it never leaves the page. */
+const DOM_ELEMENT_ID = /ElementIds?$/u;
+
+/**
+ * The singular of a plural id name (`componentIds` → `componentId`), so a not-id's plural is not an id either.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+const singularOf = (name) => name.replace(/Ids$/u, 'Id').replace(/IDs$/u, 'ID');
 
 /** The JSON schema of the `notIds` and `snakeCase` options rules 1 and 2 share. */
 export const idNameOptionsSchema = {
@@ -58,11 +71,14 @@ export const idNameOptionsSchema = {
  *
  * @param {string} name - A property, parameter or field name.
  * @param {IdNameOptions} options - The rule's options.
- * @returns {boolean} `true` for an id name not listed in {@link NOT_IDS} or the `notIds` option.
+ * @returns {boolean} `true` for an id name whose singular is not listed in {@link NOT_IDS} or the `notIds` option and
+ *   that names no DOM element.
  */
 export const isIdName = (name, options) =>
-  !NOT_IDS.has(name) &&
+  !NOT_IDS.has(singularOf(name)) &&
   !(options.notIds ?? []).includes(name) &&
+  !(options.notIds ?? []).includes(singularOf(name)) &&
+  !DOM_ELEMENT_ID.test(name) &&
   (CAMEL_ID_NAME.test(name) || (options.snakeCase === true && SNAKE_ID_NAME.test(name)));
 
 /**
@@ -103,11 +119,11 @@ const WRAPPER_FUNCTIONS = new Set(['array', 'optional', 'nullable', 'nullish', '
 const CLOSED_SET_FUNCTIONS = new Set(['enum', 'literal', 'nativeEnum']);
 
 /** Modules whose exports are Zod's: `zod`, its subpaths and the workspace's `zod-latest` alias. */
-const ZOD_MODULE = /^zod(?:-latest)?(?:\/|$)/u;
+export const ZOD_MODULE = /^zod(?:-latest)?(?:\/|$)/u;
 
 /**
- * The local names a module binds to Zod. `z` is Zod's unless the module binds it to something else, so a snippet
- * with no import still reads as Zod.
+ * The local names a module binds to Zod. `z` is always Zod's, whatever binds it, so neither a snippet with no import
+ * nor a `z` re-exported through another module escapes.
  *
  * @typedef {{ namespaces: Set<string>; functions: Map<string, string>; importsZod: boolean }} ZodBindings
  * @returns {ZodBindings}
@@ -116,8 +132,7 @@ export const createZodBindings = () => ({ namespaces: new Set(['z']), functions:
 
 /**
  * Record a module's imports in `bindings`: `import { z } from 'zod'` (renamed or not), `import * as Z from 'zod'`,
- * `import Z from 'zod'` and named functions such as `import { string } from 'zod'`. A local `z` bound to another
- * module is not Zod's.
+ * `import Z from 'zod'` and named functions such as `import { string } from 'zod'`.
  *
  * @param {ZodBindings} bindings
  * @param {any} node - An `ImportDeclaration`.
@@ -127,7 +142,6 @@ export const observeZodImport = (bindings, node) => {
   for (const specifier of node.specifiers) {
     const local = specifier.local.name;
     if (!isZod) {
-      bindings.namespaces.delete(local);
       continue;
     }
     bindings.importsZod = true;
@@ -138,18 +152,6 @@ export const observeZodImport = (bindings, node) => {
     } else {
       bindings.functions.set(local, imported);
     }
-  }
-};
-
-/**
- * Forget `z` as Zod's when the module declares its own `z` (`const z = other`).
- *
- * @param {ZodBindings} bindings
- * @param {string} name - A name the module declares.
- */
-export const observeLocalBinding = (bindings, name) => {
-  if (!bindings.functions.has(name)) {
-    bindings.namespaces.delete(name);
   }
 };
 

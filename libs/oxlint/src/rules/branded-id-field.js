@@ -11,7 +11,7 @@ import {
   isIdName,
   isKindSchemaReference,
   isZodRooted,
-  observeLocalBinding,
+  ZOD_MODULE,
   observeZodImport,
   referenceName,
   stripTypeWrappers,
@@ -67,11 +67,14 @@ export const brandedIdFieldRule = {
       description:
         "Require an id field in a Zod object to use its kind's schema (TypeScript policy § 14). A field named like an " +
         'id whose value is a Zod schema built in place, or a shared schema that is not a kind, is reported: in a Zod ' +
-        'object or extend call, and in any object literal of a module that imports Zod (a shape kept in a variable).',
+        'object or extend call, and in any other object literal (a shape kept in a variable): values built with Zod in a ' +
+        'module that imports it, and values named like a schema anywhere. A re-export of Zod is reported too.',
     },
     messages: {
       inlineId:
         "`{{key}}` holds an id: use its kind's schema ({{suggestion}} from the module that owns it) instead of `{{found}}`.",
+      zodReexport:
+        'Import Zod from `zod` where it is used; a re-export hides which names are Zod from the branded-id rules.',
       notAKind:
         "`{{key}}` holds an id: `{{found}}` is not an id kind's schema. Use the kind's schema ({{suggestion}} from the module that owns it); a kind schema's name ends in `IdSchema`, `IdsSchema` or `DigestSchema`.",
     },
@@ -144,16 +147,31 @@ export const brandedIdFieldRule = {
       return inShape || zodConsts.has(name) || name.endsWith('Schema') ? 'notAKind' : undefined;
     };
 
+    /**
+     * Report a re-export of Zod: through it a module would bind Zod under names the rules cannot see.
+     *
+     * @param {any} node - An `ExportAllDeclaration` or `ExportNamedDeclaration`.
+     */
+    const reportZodReexport = (node) => {
+      const source = node.source?.value;
+      if (typeof source === 'string' && ZOD_MODULE.test(source)) {
+        context.report({ node, messageId: 'zodReexport' });
+      }
+    };
+
     return {
       ImportDeclaration(node) {
         observeZodImport(bindings, node);
       },
+      ExportAllDeclaration(/** @type {any} */ node) {
+        reportZodReexport(node);
+      },
+      ExportNamedDeclaration(/** @type {any} */ node) {
+        reportZodReexport(node);
+      },
       VariableDeclarator(/** @type {any} */ node) {
-        if (node.id.type === 'Identifier') {
-          observeLocalBinding(bindings, node.id.name);
-          if (node.init !== null && node.init !== undefined) {
-            properties.push({ zodConst: node.id.name, init: node.init });
-          }
+        if (node.id.type === 'Identifier' && node.init !== null && node.init !== undefined) {
+          properties.push({ zodConst: node.id.name, init: node.init });
         }
       },
       Property(/** @type {any} */ property) {
@@ -177,10 +195,11 @@ export const brandedIdFieldRule = {
             continue;
           }
           const inShape = isShape(property.parent);
-          if (!inShape && !bindings.importsZod) {
+          const finding = classify(value, inShape);
+          // Outside a shape, a module that does not import Zod is judged only on values named like a schema.
+          if (!inShape && !bindings.importsZod && finding === 'inlineId') {
             continue;
           }
-          const finding = classify(value, inShape);
           if (finding === undefined) {
             continue;
           }

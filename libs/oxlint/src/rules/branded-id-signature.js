@@ -67,6 +67,16 @@ const isPlainStringType = (type) => {
     case 'TSUnionType': {
       return type.types.some((/** @type {any} */ member) => isPlainStringType(member));
     }
+    case 'TSIntersectionType': {
+      // `string & {}` keeps editor completions for a union but is still any string.
+      return (
+        type.types.some((/** @type {any} */ member) => member.type === 'TSStringKeyword') &&
+        type.types.every(
+          (/** @type {any} */ member) =>
+            member.type === 'TSStringKeyword' || (member.type === 'TSTypeLiteral' && member.members.length === 0),
+        )
+      );
+    }
     default: {
       return false;
     }
@@ -146,6 +156,8 @@ export const brandedIdSignatureRule = {
     const exportedNames = new Set();
     /** @type {Array<{ node: any; name: string; annotation: any }>} */
     const candidates = [];
+    /** Names bound to React's `useId()`: DOM element ids, not ids. */
+    const domIds = new Set();
     /** Every type reference by name, kept to find the local types an exported signature reaches. */
     /** @type {any[]} */
     const typeReferences = [];
@@ -201,8 +213,19 @@ export const brandedIdSignatureRule = {
     };
 
     /**
+     * Whether a declaration is a local type an exported signature reaches.
+     *
+     * @param {any} node
+     * @returns {boolean}
+     */
+    const isReachedLocalType = (node) =>
+      (node.type === 'TSTypeAliasDeclaration' || node.type === 'TSInterfaceDeclaration') &&
+      reachedLocalTypes.has(node.id.name) &&
+      node.parent?.type !== 'ExportNamedDeclaration';
+
+    /**
      * Whether `node` is part of an exported signature: inside an exported declaration (or a local type one reaches)
-     * and not inside a function body.
+     * and not inside a function body or a callback passed to a call.
      *
      * @param {any} node
      * @returns {boolean}
@@ -213,14 +236,18 @@ export const brandedIdSignatureRule = {
         if (FUNCTION_LIKE.has(current.type) && current.body === child) {
           return false;
         }
+        // A callback passed to a call inside an exported initializer (`useCb((rId: string) => …)`) is not a signature.
+        if (
+          (current.type === 'CallExpression' || current.type === 'NewExpression') &&
+          current.arguments.includes(child) &&
+          FUNCTION_LIKE.has(child.type)
+        ) {
+          return false;
+        }
         if (current.type === 'ExportDefaultDeclaration') {
           return true;
         }
-        if (
-          (current.type === 'TSTypeAliasDeclaration' || current.type === 'TSInterfaceDeclaration') &&
-          reachedLocalTypes.has(current.id.name) &&
-          current.parent?.type !== 'ExportNamedDeclaration'
-        ) {
+        if (isReachedLocalType(current)) {
           return true;
         }
         if (DECLARATIONS.has(current.type)) {
@@ -246,6 +273,9 @@ export const brandedIdSignatureRule = {
      * @param {any} annotation
      */
     const consider = (node, name, annotation) => {
+      if (domIds.has(name)) {
+        return;
+      }
       if (annotation !== undefined && annotation !== null && isIdName(name, options) && isPlainStringType(annotation)) {
         candidates.push({ node, name, annotation });
       }
@@ -317,6 +347,17 @@ export const brandedIdSignatureRule = {
           consider(node, key, node.value.params[0]?.typeAnnotation?.typeAnnotation);
         }
       },
+      VariableDeclarator(/** @type {any} */ node) {
+        const callee = node.init?.type === 'CallExpression' ? node.init.callee : undefined;
+        const isUseId =
+          (callee?.type === 'Identifier' && callee.name === 'useId') ||
+          (callee?.type === 'MemberExpression' &&
+            callee.property.type === 'Identifier' &&
+            callee.property.name === 'useId');
+        if (isUseId && node.id.type === 'Identifier') {
+          domIds.add(node.id.name);
+        }
+      },
       TSTypeReference(/** @type {any} */ node) {
         if (node.typeName.type === 'Identifier') {
           typeReferences.push(node);
@@ -335,7 +376,7 @@ export const brandedIdSignatureRule = {
       'Program:exit'() {
         findReachedLocalTypes();
         for (const { node, name, annotation } of candidates) {
-          if (isExportedSignature(node)) {
+          if (!domIds.has(name) && isExportedSignature(node)) {
             const kind = suggestedKind(name);
             context.report({
               node,

@@ -19,6 +19,30 @@ const HELPER_MODULE = '@taucad/ids';
 /** The helper's exports that make a kind; imported by name, never renamed. */
 const HELPER_EXPORTS = new Set(['Id', 'IdSchema', 'idSchema']);
 
+/** Parents under which an identifier is a name, not a reference to a value. */
+const NOT_REFERENCES = new Set([
+  'ImportSpecifier',
+  'ImportDefaultSpecifier',
+  'ImportNamespaceSpecifier',
+  'TSQualifiedName',
+  'TSTypeReference',
+  'TSPropertySignature',
+  'MethodDefinition',
+  'PropertyDefinition',
+]);
+
+/** The helper's formats: a kind schema's argument is one of these, or a same-file const of one. */
+const FORMATS = new Set(['prefixedIdFormat', 'opaqueIdFormat', 'sha256DigestFormat']);
+
+/**
+ * Whether a call makes one of the helper's formats.
+ *
+ * @param {any} node
+ * @returns {boolean}
+ */
+const isFormatCall = (node) =>
+  node?.type === 'CallExpression' && node.callee.type === 'Identifier' && FORMATS.has(node.callee.name);
+
 /** A type whose name says it is an id kind: it ends in `Id` or `Ids` after a lowercase letter or digit, or in `Digest`. */
 const KIND_TYPE_NAME = /[\da-z](?:Id|Ids)$|Digest$/u;
 
@@ -208,12 +232,24 @@ export const idDeclarationRule = {
         "A type guard that narrows to `{{type}}` makes an id kind without parsing. Use the kind's schema (`safeParse`).",
       zodKind:
         "`{{type}}` makes a Zod schema of an id kind outside `idSchema(…)`. Declare the kind's schema with `idSchema` in its owner and import it.",
+      helperExport:
+        '`@taucad/ids` exports its helper to owner modules only; a re-export of `{{name}}` lets kinds be made where the rules cannot see.',
+      helperValue:
+        '`idSchema` is only called, where a kind is declared; held in a value it makes kinds the rules cannot see.',
+      overloadToId:
+        'This overload returns `{{type}}` while its implementation does not, which makes an id kind without parsing.',
+      erasedCast:
+        '`as {{type}}` assigns to any type, an id kind included, without parsing. Parse the value, or write `as unknown as T` for a non-id `T`.',
+      typeArgumentToId:
+        '`{{type}}` is given an id kind as a type argument, which makes the kind without parsing. Pass a parsed value instead.',
+      declaredKind:
+        "An ambient declaration typed `{{type}}` makes an id kind with no value behind it. Import the owner's schema or mint.",
       helperImport:
-        'Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed, so the rules can see every kind made.',
+        'Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed, and from no other module, so the rules can see every kind made.',
       aliasShape:
         "`Id<…>` declares a kind only as the whole of `export type Name = Id<'Name'>` (or `Id<'Name', Base>`), with the brand equal to the alias name.",
       schemaShape:
-        '`idSchema(…)` makes a kind schema only as the initializer of a `const` annotated `IdSchema<Kind>`, with `Kind` declared in this module as `Id<…>`.',
+        '`idSchema(…)` makes a kind schema only as the initializer of a `const` annotated `IdSchema<Kind>`, with `Kind` declared in this module as `Id<…>`, over a format call (`prefixedIdFormat`, `opaqueIdFormat`, `sha256DigestFormat`) or a const of one in this module.',
       kindName:
         '`{{name}}` is named like an id kind but is not one. Declare a kind with `Id<…>` and its schema with `idSchema(…)`, or make it a closed set (`z.enum`, a literal union).',
     },
@@ -239,6 +275,13 @@ export const idDeclarationRule = {
     const kindSchemas = new Set();
     /** @type {Array<() => void>} */
     const deferred = [];
+    /** Consts of this module initialised with a helper format. */
+    const formatConsts = new Set();
+    /** Aliases of this module that are closed sets: they cannot be a string and hold no kind. */
+    const closedAliases = new Set();
+    /** Function and method overloads and implementations, by scope and name. */
+    /** @type {Array<{ node: any; scope: any; name: string; returnType: any; isImplementation: boolean }>} */
+    const signatures = [];
 
     /**
      * @param {string} name
@@ -300,13 +343,63 @@ export const idDeclarationRule = {
         reportCast(node, node.typeAnnotation);
         return;
       }
+      const { type } = node.typeAnnotation;
+      // The intermediate of `x as unknown as T` is judged by the outer cast.
+      const isIntermediate =
+        (node.parent?.type === 'TSAsExpression' || node.parent?.type === 'TSTypeAssertion') &&
+        node.parent.expression === node;
+      if (isSource && !isIntermediate && (type === 'TSNeverKeyword' || type === 'TSAnyKeyword')) {
+        context.report({ node, messageId: 'erasedCast', data: { type: sourceCode.getText(node.typeAnnotation) } });
+        return;
+      }
       // `value as never` (or `any`, `unknown`) initialising a binding typed with a kind.
-      const erased = ['TSNeverKeyword', 'TSAnyKeyword', 'TSUnknownKeyword'].includes(node.typeAnnotation.type);
+      const erased = ['TSNeverKeyword', 'TSAnyKeyword', 'TSUnknownKeyword'].includes(type);
       const declarator = node.parent;
       const annotation =
         declarator?.type === 'VariableDeclarator' ? declarator.id.typeAnnotation?.typeAnnotation : undefined;
       if (erased && declarator.init === node && annotation !== undefined && holdsKind(annotation)) {
         reportCast(node, annotation);
+      }
+    };
+
+    /**
+     * Record a function or method signature, to compare overloads with their implementation.
+     *
+     * @param {any} node - The declaration, or the method definition.
+     * @param {any} functionNode - The function node holding `returnType` and `body`.
+     * @param {string | undefined} name
+     */
+    const recordSignature = (node, functionNode, name) => {
+      if (name !== undefined) {
+        const scope = node.parent?.type === 'ExportNamedDeclaration' ? node.parent.parent : node.parent;
+        signatures.push({
+          node,
+          scope,
+          name,
+          returnType: functionNode.returnType?.typeAnnotation,
+          isImplementation: functionNode.body !== null && functionNode.body !== undefined,
+        });
+      }
+    };
+
+    const checkOverloads = () => {
+      for (const overload of signatures) {
+        if (overload.isImplementation || overload.returnType === undefined || !holdsKind(overload.returnType)) {
+          continue;
+        }
+        const implementation = signatures.find(
+          (entry) => entry.isImplementation && entry.scope === overload.scope && entry.name === overload.name,
+        );
+        if (
+          implementation !== undefined &&
+          (implementation.returnType === undefined || !holdsKind(implementation.returnType))
+        ) {
+          context.report({
+            node: overload.node,
+            messageId: 'overloadToId',
+            data: { type: sourceCode.getText(overload.returnType) },
+          });
+        }
       }
     };
 
@@ -319,12 +412,24 @@ export const idDeclarationRule = {
      */
     const isShapedSchema = (node) => {
       const declarator = node.parent;
-      const annotation = declarator?.id?.typeAnnotation?.typeAnnotation;
+      const isConstInitializer =
+        declarator?.type === 'VariableDeclarator' && declarator.init === node && declarator.parent?.kind === 'const';
+      return (
+        isConstInitializer &&
+        isKindAnnotation(declarator.id?.typeAnnotation?.typeAnnotation) &&
+        isFormatArgument(node.arguments[0])
+      );
+    };
+
+    /**
+     * Whether an annotation is the helper's `IdSchema<Kind>`, with `Kind` declared in this module as `Id<…>`.
+     *
+     * @param {any} annotation
+     * @returns {boolean}
+     */
+    const isKindAnnotation = (annotation) => {
       const kind = annotation?.typeArguments?.params?.[0];
       return (
-        declarator?.type === 'VariableDeclarator' &&
-        declarator.init === node &&
-        declarator.parent?.kind === 'const' &&
         annotation?.type === 'TSTypeReference' &&
         annotation.typeName.type === 'Identifier' &&
         annotation.typeName.name === 'IdSchema' &&
@@ -334,6 +439,15 @@ export const idDeclarationRule = {
         declaredKinds.has(kind.typeName.name)
       );
     };
+
+    /**
+     * Whether a kind schema's argument is a helper format call, or a const of this module initialised with one.
+     *
+     * @param {any} argument
+     * @returns {boolean}
+     */
+    const isFormatArgument = (argument) =>
+      isFormatCall(argument) || (argument?.type === 'Identifier' && formatConsts.has(argument.name));
 
     /**
      * @param {any} node
@@ -406,6 +520,65 @@ export const idDeclarationRule = {
         isClosedSetSchema(init, zod) ||
         isKindSchemaReference(init, zod));
 
+    /**
+     * Whether an identifier named `idSchema` refers to the value other than by calling it: not a call's callee, an
+     * import, a re-export from a module, a declaration's name, a non-computed key or member, or a type position.
+     *
+     * @param {any} node
+     * @returns {boolean}
+     */
+    const isReferenceToHelper = (node) => {
+      const { parent } = node;
+      if (parent === undefined || parent === null || NOT_REFERENCES.has(parent.type)) {
+        return false;
+      }
+      switch (parent.type) {
+        case 'CallExpression': {
+          return parent.callee !== node;
+        }
+        case 'VariableDeclarator': {
+          return parent.init === node;
+        }
+        case 'MemberExpression': {
+          return parent.object === node || parent.computed;
+        }
+        case 'Property': {
+          return parent.value === node;
+        }
+        case 'ExportSpecifier': {
+          return parent.local === node && (parent.parent?.source === null || parent.parent?.source === undefined);
+        }
+        default: {
+          return true;
+        }
+      }
+    };
+
+    /**
+     * Report an ambient `declare const` typed with a kind.
+     *
+     * @param {any} declaration - A `VariableDeclaration` with `declare`.
+     */
+    const checkAmbient = (declaration) => {
+      if (!isSource) {
+        return;
+      }
+      for (const declarator of declaration.declarations) {
+        const annotation = declarator.id.typeAnnotation?.typeAnnotation;
+        if (annotation !== undefined) {
+          deferred.push(() => {
+            if (holdsKind(annotation)) {
+              context.report({
+                node: declarator,
+                messageId: 'declaredKind',
+                data: { type: sourceCode.getText(annotation) },
+              });
+            }
+          });
+        }
+      }
+    };
+
     return {
       ImportDeclaration(/** @type {any} */ node) {
         observeZodImport(zod, node);
@@ -418,6 +591,8 @@ export const idDeclarationRule = {
             context.report({ node: specifier, messageId: 'helperImport' });
           } else if (fromHelper && HELPER_EXPORTS.has(imported) && imported !== local) {
             context.report({ node: specifier, messageId: 'helperImport' });
+          } else if (!fromHelper && (HELPER_EXPORTS.has(local) || HELPER_EXPORTS.has(imported))) {
+            context.report({ node: specifier, messageId: 'helperImport' });
           }
           if (helperNames.has(local)) {
             helperNames.set(local, fromHelper && imported === local);
@@ -429,6 +604,67 @@ export const idDeclarationRule = {
             kindSchemas.add(local);
           }
         }
+      },
+      ExportAllDeclaration(/** @type {any} */ node) {
+        if (node.source.value === HELPER_MODULE) {
+          context.report({ node, messageId: 'helperExport', data: { name: '*' } });
+        }
+      },
+      ExportNamedDeclaration(/** @type {any} */ node) {
+        if (node.source?.value === HELPER_MODULE) {
+          for (const specifier of node.specifiers) {
+            const name = specifier.local.name ?? specifier.local.value;
+            if (HELPER_EXPORTS.has(name)) {
+              context.report({ node: specifier, messageId: 'helperExport', data: { name } });
+            }
+          }
+        }
+        if (node.declaration?.type === 'VariableDeclaration' && node.declaration.declare === true) {
+          checkAmbient(node.declaration);
+        }
+      },
+      VariableDeclaration(/** @type {any} */ node) {
+        if (node.declare === true && node.parent?.type !== 'ExportNamedDeclaration') {
+          checkAmbient(node);
+        }
+      },
+      TSDeclareFunction(/** @type {any} */ node) {
+        if (node.declare === true) {
+          if (isSource && node.returnType !== undefined) {
+            deferred.push(() => {
+              if (holdsKind(node.returnType.typeAnnotation)) {
+                context.report({
+                  node,
+                  messageId: 'declaredKind',
+                  data: { type: sourceCode.getText(node.returnType.typeAnnotation) },
+                });
+              }
+            });
+          }
+          return;
+        }
+        recordSignature(node, node, node.id?.name);
+      },
+      FunctionDeclaration(/** @type {any} */ node) {
+        recordSignature(node, node, node.id?.name);
+      },
+      MethodDefinition(/** @type {any} */ node) {
+        const name = node.computed ? undefined : (node.key.name ?? node.key.value);
+        recordSignature(
+          node,
+          node.value,
+          name === undefined ? undefined : `${node.static ? 'static ' : ''}${String(name)}`,
+        );
+      },
+      Identifier(/** @type {any} */ node) {
+        if (!isSource || node.name !== 'idSchema' || !isReferenceToHelper(node)) {
+          return;
+        }
+        deferred.push(() => {
+          if (isHelper('idSchema')) {
+            context.report({ node, messageId: 'helperValue' });
+          }
+        });
       },
       ExportSpecifier(/** @type {any} */ node) {
         const exported = node.exported.name ?? node.exported.value;
@@ -444,6 +680,12 @@ export const idDeclarationRule = {
         deferred.unshift(() => {
           if (isIdReference(node.typeAnnotation)) {
             declaredKinds.add(node.id.name);
+          }
+        });
+        deferred.push(() => {
+          const rhs = node.typeAnnotation;
+          if (!isIdReference(rhs) && !canBeString(rhs, declaredTypeParameters(node)) && !holdsKind(rhs)) {
+            closedAliases.add(node.id.name);
           }
         });
         if (isSource && KIND_ALIAS_NAME.test(node.id.name)) {
@@ -480,7 +722,11 @@ export const idDeclarationRule = {
         const type = node.typeAnnotation?.typeAnnotation;
         if (isSource && type !== undefined && type !== null) {
           deferred.push(() => {
-            if (holdsKind(type)) {
+            const isLocalClosedSet =
+              type.type === 'TSTypeReference' &&
+              type.typeName.type === 'Identifier' &&
+              closedAliases.has(type.typeName.name);
+            if (!isLocalClosedSet && holdsKind(type)) {
               context.report({ node, messageId: 'guardToId', data: { type: sourceCode.getText(type) } });
             }
           });
@@ -510,11 +756,13 @@ export const idDeclarationRule = {
         const typeArguments = node.typeArguments?.params ?? [];
         if (typeArguments.length > 0) {
           deferred.push(() => {
-            if (
-              zodFunctionName(node, zod) !== undefined &&
-              typeArguments.some((/** @type {any} */ type) => holdsKind(type))
-            ) {
-              context.report({ node, messageId: 'zodKind', data: { type: sourceCode.getText(node.callee) } });
+            if (typeArguments.some((/** @type {any} */ type) => holdsKind(type))) {
+              const isZod = zodFunctionName(node, zod) !== undefined;
+              context.report({
+                node,
+                messageId: isZod ? 'zodKind' : 'typeArgumentToId',
+                data: { type: sourceCode.getText(isZod ? node.callee : node.typeArguments) },
+              });
             }
           });
         }
@@ -563,6 +811,9 @@ export const idDeclarationRule = {
       },
       VariableDeclarator(/** @type {any} */ node) {
         recordKindSchema(node);
+        if (node.id.type === 'Identifier' && node.parent?.kind === 'const' && isFormatCall(node.init)) {
+          formatConsts.add(node.id.name);
+        }
         if (!isSource) {
           return;
         }
@@ -576,6 +827,7 @@ export const idDeclarationRule = {
         for (const check of deferred) {
           check();
         }
+        checkOverloads();
       },
     };
   },

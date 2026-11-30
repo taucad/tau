@@ -1,4 +1,4 @@
-import { emptyChatLedger, foldChatLedger } from '@taucad/agent-host';
+import { emptyChatLedger, foldChatLedger, parseEventLog } from '@taucad/agent-host';
 
 /** A reduced desktop-log message with its original run identity. */
 export type DurableMessage = {
@@ -11,11 +11,15 @@ export type DurableMessage = {
   readonly isError?: boolean;
 };
 
-/** Reduce message replacements without losing the run that appended the message. */
+/**
+ * Reduce message replacements without losing the run that appended the message. The rows are read as the host reads
+ * them: a chat log is written compactly (WP-17, #2943), and a replacement whose content did not change says
+ * `contentKept` in place of its content, which `parseEventLog` restores.
+ */
 export const durableMessages = (events: string): readonly DurableMessage[] => {
   const messages = new Map<string, DurableMessage>();
-  for (const line of events.split('\n').filter((line) => line.trim() !== '')) {
-    const event = JSON.parse(line) as {
+  for (const row of parseEventLog(events)) {
+    const event = row as unknown as {
       type: string;
       runId: string;
       message?: DurableMessage;

@@ -40,15 +40,20 @@ export const desktopE2EProviderStubUrl = process.env['TAU_E2E_PROVIDER_STUB_URL'
  */
 export const desktopE2EProviderStubKey = 'desktop-e2e-provider-stub-key';
 
-/**
- * Whether the desktop artifact was built with Cloud plan actions enabled.
- * Set this for Cloud desktop acceptance; the regular Nx tier builds a self-host
- * desktop before setting TAU_CLOUD_ENABLED for its web UI and API commands.
- */
-export const desktopE2EDesktopCloudEnabled = process.env['TAU_E2E_DESKTOP_CLOUD_ENABLED'] === 'true';
-
 /** Whether this run must use a completed package and externally isolated services. */
 export const desktopE2ECompletedArtifact = process.env['TAU_E2E_COMPLETED_ARTIFACT'] === 'true';
+
+/**
+ * Whether this run's API answers its deployment route as funded, so every client shows the Cloud surfaces (plan
+ * actions such as Upgrade).
+ *
+ * The UI has no compiled mode (adaptive app deployment mode W8 and W12, `docs/FLAGS.md`): the desktop renderer reads
+ * the answer at run time. `global-setup.ts` starts the API with `TAU_CLOUD_ENABLED=true` except under
+ * `TAU_E2E_API_SELF_HOST`, and except for a completed artifact that does not name the isolated cloud gateway.
+ */
+export const desktopE2EApiFunded =
+  process.env['TAU_E2E_API_SELF_HOST'] !== 'true' &&
+  (!desktopE2ECompletedArtifact || process.env['TAU_E2E_COMPLETED_CLOUD_GATEWAY'] === 'true');
 
 /** The exact packaged executable selected by a completed-artifact run. */
 export const desktopE2EPackagedExecutable = (): string => {

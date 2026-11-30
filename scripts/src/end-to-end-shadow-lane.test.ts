@@ -280,9 +280,11 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   /** The desktop-e2e test:e2e files red on an e2e-nightly from 11-22 to 11-25, with their owner issues. */
   const heldOut: Record<string, string> = {
     'src/desktop-adaptive-mode.spec.ts': '#2891',
-    'src/sync-refusals.spec.ts': '#2754',
-    'src/desktop-share-link-copy.spec.ts': '#2754',
-    'src/desktop-print-dry-run.spec.ts': '#2754',
+  };
+  /** Files over a family's bound on their own, each its own row with the file alone (re-admitted after #2754). */
+  const ownRows: Record<string, string> = {
+    'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',
+    'test:e2e:sync-refusals': 'src/sync-refusals.spec.ts',
   };
 
   it('should register the desktop families as shadow rows selected by the desktop lane', () => {
@@ -290,7 +292,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       | (Target & { readonly metadata?: { readonly lane?: string } })
       | undefined;
     expect(shadowRows?.executor).toBe('nx:noop');
-    expect(shadowRows?.dependsOn).toEqual([...families, ...Object.keys(twoClientRows)]);
+    expect(shadowRows?.dependsOn).toEqual([...families, ...Object.keys(twoClientRows), ...Object.keys(ownRows)]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
     expect(desktop[queueTarget]).toBeUndefined();
     // The lane exists and selects the tag:ci:desktop projects.
@@ -301,17 +303,24 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
 
   it('should split test:e2e into families, the two-client rows and held-out files that together are every file it runs, once', () => {
     const whole = specsOf(desktop['test:e2e']);
-    const split = [...families, 'test:e2e:print'].flatMap((family) => specsOf(desktop[family]));
+    const split = [...families, ...Object.keys(ownRows)].flatMap((family) => specsOf(desktop[family]));
     expect(split.length).toBe(new Set(split).size);
     for (const spec of split) {
       expect(whole, spec).toContain(spec);
     }
-    // Two-client and sync-refusals keep their own operator target, test:e2e:two-client; print has its own.
+    // Two-client and sync-refusals keep their own operator target, test:e2e:two-client.
     expect(specsOf(desktop['test:e2e:two-client'])).toEqual(['src/two-client.spec.ts', 'src/sync-refusals.spec.ts']);
-    expect(specsOf(desktop['test:e2e:print'])).toEqual(['src/desktop-print-dry-run.spec.ts']);
+    for (const [name, file] of Object.entries(ownRows)) {
+      expect(specsOf(desktop[name]), name).toEqual([file]);
+    }
     const familyFiles = families.flatMap((family) => specsOf(desktop[family]));
-    expect(familyFiles.filter((spec) => spec in heldOut || spec === twoClientFile)).toEqual([]);
-    expect([...familyFiles, twoClientFile, ...Object.keys(heldOut)].toSorted()).toEqual([...whole].toSorted());
+    const rowFiles = Object.values(ownRows);
+    expect(familyFiles.filter((spec) => spec in heldOut || spec === twoClientFile || rowFiles.includes(spec))).toEqual(
+      [],
+    );
+    expect([...familyFiles, ...rowFiles, twoClientFile, ...Object.keys(heldOut)].toSorted()).toEqual(
+      [...whole].toSorted(),
+    );
   });
 
   it('should split two-client into rows by its top-level describe blocks, each block in one row, and hold out only the red one', () => {
@@ -336,7 +345,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
 
   it('should run each desktop row as test:e2e runs its files', () => {
     const suite = desktop['test:e2e'];
-    for (const name of [...families, ...Object.keys(twoClientRows), 'test:e2e:print']) {
+    for (const name of [...families, ...Object.keys(twoClientRows), ...Object.keys(ownRows)]) {
       const target = desktop[name];
       expect(target?.dependsOn, name).toEqual(suite?.dependsOn);
       expect(target?.options?.env, name).toEqual(suite?.options?.env);

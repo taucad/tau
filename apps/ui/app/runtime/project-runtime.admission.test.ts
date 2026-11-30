@@ -79,6 +79,52 @@ const startEditor = () => {
   return editor;
 };
 
+/* A value a test sets, followed as an actor is: its snapshot and each change. */
+const followable = <T>(initial: T) => {
+  let current = initial;
+  const listeners = new Set<(snapshot: T) => void>();
+  return {
+    getSnapshot: () => current,
+    subscribe: (listener: (snapshot: T) => void) => {
+      listeners.add(listener);
+      return {
+        unsubscribe: () => {
+          listeners.delete(listener);
+        },
+      };
+    },
+    set: (next: T) => {
+      current = next;
+      for (const listener of listeners) {
+        listener(next);
+      }
+    },
+    listeners: () => listeners.size,
+  };
+};
+
+/* The project's views: each view's graphics and its canvas, as the project actor holds them. */
+const createViews = () => {
+  const canvas = followable<{ value: string }>({ value: 'creating' });
+  const graphics = followable<{ context: { canvas: { ref: typeof canvas } | undefined } }>({
+    context: { canvas: undefined },
+  });
+  const project = followable<{ context: { viewGraphics: ReadonlyMap<string, typeof graphics> } }>({
+    context: { viewGraphics: new Map() },
+  });
+  return {
+    project,
+    addView: () => {
+      project.set({ context: { viewGraphics: new Map([['view_1', graphics]]) } });
+    },
+    attachCanvas: () => {
+      graphics.set({ context: { canvas: { ref: canvas } } });
+    },
+    canvas,
+    listeners: () => project.listeners() + graphics.listeners() + canvas.listeners(),
+  };
+};
+
 const setup = (chunk: Promise<unknown>) => {
   const { client, publish } = createClient();
   let registered: AdmissionRevisionClient | undefined;
@@ -108,11 +154,15 @@ const setup = (chunk: Promise<unknown>) => {
   };
   const admission = createActor(admissionLogic).start();
   const editor = startEditor();
-  const facts = createActor(createAdmissionFactsLogic(ports), { input: { admission, editor } }).start();
+  const views = createViews();
+  const facts = createActor(createAdmissionFactsLogic(ports), {
+    input: { admission, editor, project: views.project },
+  }).start();
   return {
     admission,
     editor,
     facts,
+    views,
     registerClient: () => {
       registered = client;
       for (const listener of clientListeners) {
@@ -193,6 +243,63 @@ describe('admission facts', () => {
     run.editor.stop();
   });
 
+  /* Ready chunk, readable entry, urgent outputs committed: the viewer runs. */
+  const runViewer = async () => {
+    const run = setup(Promise.resolve());
+    await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'ready');
+    run.registerClient();
+    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.admission.send({
+      type: 'admission.urgentCommitted',
+      outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),
+    });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
+    return run;
+  };
+
+  it("should end the viewer unit at its canvas's first presented frame, not at the pane's mount", async () => {
+    const run = await runViewer();
+    run.views.addView();
+    run.views.attachCanvas();
+    run.views.canvas.set({ value: 'ready' });
+    /* The renderer exists, but nothing has reached the screen yet. */
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
+    run.views.canvas.set({ value: 'presented' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('committed');
+    expect(run.admission.getSnapshot().context.units.workbench).toBe('running');
+    run.facts.stop();
+    expect(run.views.listeners()).toBe(0);
+    run.editor.stop();
+  });
+
+  it('should end the viewer unit as soon as it runs when a canvas already presented', async () => {
+    const run = setup(Promise.resolve());
+    run.views.addView();
+    run.views.attachCanvas();
+    run.views.canvas.set({ value: 'presented' });
+    await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'ready');
+    run.registerClient();
+    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.admission.send({
+      type: 'admission.urgentCommitted',
+      outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),
+    });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('committed');
+    run.facts.stop();
+    run.editor.stop();
+  });
+
+  it('should fail the viewer unit when its renderer could not start', async () => {
+    const run = await runViewer();
+    run.views.addView();
+    run.views.attachCanvas();
+    run.views.canvas.set({ value: 'failed' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('failed');
+    expect(run.admission.getSnapshot().context.units.workbench).toBe('running');
+    run.facts.stop();
+    run.editor.stop();
+  });
+
   it('should be a noop without a fold', () => {
     const loadViewerChunk = vi.fn(async () => undefined);
     const editor = startEditor();
@@ -207,7 +314,7 @@ describe('admission facts', () => {
         revisionClient: () => undefined,
         subscribeRevisionClients: () => () => undefined,
       }),
-      { input: { admission: undefined, editor } },
+      { input: { admission: undefined, editor, project: createViews().project } },
     ).start();
     expect(loadViewerChunk).not.toHaveBeenCalled();
     facts.stop();

@@ -241,6 +241,36 @@ describe('createProjectRuntime', () => {
     actor.stop();
   });
 
+  it('should spawn the admission fold and its facts child only when given their ports (E2c)', async () => {
+    const start = (admission: Parameters<typeof createProjectRuntime>[0]['admission']) =>
+      createProjectRuntime({
+        projectId: project.id,
+        fileManager: {
+          fileManagerRef: createFileManager(createContent().service),
+          parameterFiles: fixedPort(mock<ParameterFilesClient>()),
+        },
+        library: createLibrary(),
+        ...profileOptions('editor'),
+        input: { shouldLoadModelOnStart: false },
+        clock: new StepClock(),
+        ...(admission === undefined ? {} : { admission }),
+      }).actor.start();
+    const off = start(undefined);
+    expect(Object.keys(off.getSnapshot().children)).not.toContain('admission');
+    expect(Object.keys(off.getSnapshot().children)).not.toContain('admissionFacts');
+    const on = start({
+      loadViewerChunk: async () => undefined,
+      chats: { get: () => undefined, subscribeChat: () => () => undefined, subscribeMembership: () => () => undefined },
+      revisionClient: () => undefined,
+      subscribeRevisionClients: () => () => undefined,
+    });
+    expect(Object.keys(on.getSnapshot().children)).toEqual(expect.arrayContaining(['admission', 'admissionFacts']));
+    await settle();
+    expect(on.getSnapshot().context.admissionRef?.getSnapshot().context.route).toBe('ok');
+    off.stop();
+    on.stop();
+  });
+
   it.each(['editor', 'shared'] as const)(
     'should compose, start and stop the %s profile with no React',
     async (profile) => {

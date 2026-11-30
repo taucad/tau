@@ -330,10 +330,20 @@ export const projectRuntimeMachine = setup({
     // The editor's lanes are its defaults until `load` hydrates them: the layout awaits the ones it loads.
     const { desktopLayout } = editorRef.getSnapshot().context.panelState;
     const lanes = { chat: desktopLayout.chatOpen, workbench: desktopLayout.workbenchOpen };
+    const projectRef = spawn(actors.project, { id: 'project', input: input.project });
+    /* E2c: the fold and the child that feeds it exist only with the `admissionOrder` flag; the child lives as long as
+     * the root, beside the actors it follows. */
+    const admissionRef = input.admission === true ? spawn(actors.admission, { id: 'admission' }) : undefined;
+    if (admissionRef !== undefined) {
+      spawn(actors.admissionFacts, {
+        id: 'admissionFacts',
+        input: { admission: admissionRef, editor: editorRef, project: projectRef },
+      });
+    }
     return {
       projectId: input.projectId,
       profile: input.profile,
-      projectRef: spawn(actors.project, { id: 'project', input: input.project }),
+      projectRef,
       editorRef,
       layoutRef:
         input.layout === undefined
@@ -342,7 +352,7 @@ export const projectRuntimeMachine = setup({
               id: 'workbenchLayout',
               input: { ...input.layout, workbenchOpen: lanes.workbench, lanes, awaitsLanes: true },
             }),
-      admissionRef: input.admission === true ? spawn(actors.admission, { id: 'admission' }) : undefined,
+      admissionRef,
       manifestObservationError: undefined,
       fault: undefined,
     };
@@ -410,12 +420,6 @@ export const projectRuntimeMachine = setup({
           id: 'entriesRecord',
           src: 'entriesRecord',
           input: ({ context }) => ({ project: context.projectRef }),
-          onError: recordFault,
-        },
-        {
-          id: 'admissionFacts',
-          src: 'admissionFacts',
-          input: ({ context }) => ({ admission: context.admissionRef, editor: context.editorRef }),
           onError: recordFault,
         },
       ],

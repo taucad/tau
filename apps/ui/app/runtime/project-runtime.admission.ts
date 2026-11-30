@@ -13,6 +13,7 @@
  * | `chunk` | The viewer chunk's shared import (`loadChatViewer`), started on the route fact |
  * | `checkout`, `readiness`, `treeWriteFailed`, `remote`, `chats` | The project's revision projection, one report per change, so a new checkout's reading arrives with it |
  * | `focused` | The editor's focused chat: its id, its ensure, its error |
+ * | `unitCommitted` / `unitFailed` (viewer) | Any view's canvas reaching its first presented frame, or failing to start its renderer |
  * | `history` | The focused chat's transcript load state (`ChatSession.transcript`, I21); no session yet reads `loading` |
  *
  * `writable` and `importFailed` are E4c's: nothing emits them yet, so they stay at the fold's defaults.
@@ -56,8 +57,31 @@ export type ProjectAdmissionPorts = Readonly<{
   subscribeRevisionClients: (listener: () => void) => () => void;
 }>;
 
-/** The facts child's input: the fold it reports to and the editor it reads the focused chat from. @public */
-export type AdmissionFactsInput = Readonly<{ admission: AdmissionRef | undefined; editor: EditorRef }>;
+/** An actor the child follows: its snapshot now and each change. @public */
+export type AdmissionFollowable<Snapshot> = Readonly<{
+  getSnapshot: () => Snapshot;
+  subscribe: (listener: (snapshot: Snapshot) => void) => Readonly<{ unsubscribe: () => void }>;
+}>;
+
+/** A view's canvas actor, as the child reads it: its state (`creating → ready → presented ; lost ; failed`). @public */
+export type AdmissionCanvas = AdmissionFollowable<Readonly<{ value: unknown }>>;
+
+/** A view's graphics actor, as the child reads it: the canvas its surface attached. @public */
+export type AdmissionGraphics = AdmissionFollowable<
+  Readonly<{ context: Readonly<{ canvas: Readonly<{ ref: AdmissionCanvas }> | undefined }> }>
+>;
+
+/** The project actor, as the child reads it: each view's graphics. @public */
+export type AdmissionProject = AdmissionFollowable<
+  Readonly<{ context: Readonly<{ viewGraphics: ReadonlyMap<string, AdmissionGraphics> }> }>
+>;
+
+/** The facts child's input: the fold it reports to, the editor (focused chat) and the project (views' canvases). @public */
+export type AdmissionFactsInput = Readonly<{
+  admission: AdmissionRef | undefined;
+  editor: EditorRef;
+  project: AdmissionProject;
+}>;
 
 /**
  * The revision facts of one projection, in one report: the checkout and its reading together (the emitter contract: a
@@ -103,7 +127,7 @@ const historyByTranscript = { loading: 'loading', loaded: 'nonEmpty', empty: 'em
 export const createAdmissionFactsLogic = (
   ports: ProjectAdmissionPorts | undefined,
 ): CallbackActorLogic<{ type: 'never' }, AdmissionFactsInput> =>
-  createCallbackLogic<{ type: 'never' }, AdmissionFactsInput>(({ input: { admission, editor } }) => {
+  createCallbackLogic<{ type: 'never' }, AdmissionFactsInput>(({ input: { admission, editor, project } }) => {
     if (admission === undefined || ports === undefined) {
       return undefined;
     }
@@ -170,8 +194,11 @@ export const createAdmissionFactsLogic = (
     const unsubscribeMembership = ports.chats.subscribeMembership(readHistory);
     readEditor(editor.getSnapshot());
 
+    const stopViewer = followViewerCanvases(admission, project);
+
     return () => {
       stopped = true;
+      stopViewer();
       unsubscribeClients();
       unsubscribeStatus?.();
       editorSubscription.unsubscribe();
@@ -179,6 +206,64 @@ export const createAdmissionFactsLogic = (
       unsubscribeChat?.();
     };
   });
+
+/* What a canvas state says of the viewer unit: its scene reached the screen, its renderer failed, or neither yet. */
+const canvasOutcome = (canvas: AdmissionCanvas): 'presented' | 'failed' | undefined => {
+  const { value } = canvas.getSnapshot();
+  return value === 'presented' || value === 'failed' ? value : undefined;
+};
+
+/**
+ * Ends the viewer unit at the first presented frame of any view's canvas (`canvas.machine`: `presented` is the first
+ * frame with area on the screen), and fails it when a renderer could not start, so the unit ends at the scene's commit
+ * rather than the pane's (the R3F canvas builds its renderer after the pane mounts). It reads the canvases each time
+ * the fold, the project's views, a view's canvas or a canvas's state changes, and reports only while the viewer runs.
+ */
+const followViewerCanvases = (admission: AdmissionRef, project: AdmissionProject): (() => void) => {
+  const followed = new Map<AdmissionFollowable<unknown>, Readonly<{ unsubscribe: () => void }>>();
+  let canvases: readonly AdmissionCanvas[] = [];
+  const report = (): void => {
+    if (admission.getSnapshot().context.units.viewer !== 'running') {
+      return;
+    }
+    const outcomes = new Set(canvases.map((canvas) => canvasOutcome(canvas)));
+    if (outcomes.has('presented')) {
+      admission.send({ type: 'admission.unitCommitted', unit: 'viewer' });
+    } else if (outcomes.has('failed')) {
+      admission.send({ type: 'admission.unitFailed', unit: 'viewer' });
+    }
+  };
+  /* Follows exactly the project, its views' graphics and their canvases, and reports. */
+  const refresh = (): void => {
+    const graphics = [...project.getSnapshot().context.viewGraphics.values()];
+    canvases = graphics.flatMap((view) => {
+      const canvas = view.getSnapshot().context.canvas?.ref;
+      return canvas === undefined ? [] : [canvas];
+    });
+    const wanted = new Set<AdmissionFollowable<unknown>>([project, ...graphics, ...canvases]);
+    for (const [actor, subscription] of followed) {
+      if (!wanted.has(actor)) {
+        subscription.unsubscribe();
+        followed.delete(actor);
+      }
+    }
+    for (const actor of wanted) {
+      if (!followed.has(actor)) {
+        followed.set(actor, actor.subscribe(refresh));
+      }
+    }
+    report();
+  };
+  const fold = admission.subscribe(report);
+  refresh();
+  return () => {
+    fold.unsubscribe();
+    for (const subscription of followed.values()) {
+      subscription.unsubscribe();
+    }
+    followed.clear();
+  };
+};
 
 /** The default slot: no fold, nothing to feed (MC-R8). */
 export const noAdmissionFacts: CallbackActorLogic<{ type: 'never' }, AdmissionFactsInput> = createCallbackLogic<

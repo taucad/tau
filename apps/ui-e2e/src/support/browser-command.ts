@@ -520,7 +520,7 @@ export const uiOpenTarget: BrowserCommand<
 
 /** The page stopped answering mid-capture (closed or navigated away); not a capture fault. */
 class ChatLogPageReadError extends Error {
-  constructor(cause: unknown) {
+  public constructor(cause: unknown) {
     super('The page closed while its chat logs were captured.', { cause });
   }
 }

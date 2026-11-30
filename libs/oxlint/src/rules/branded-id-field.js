@@ -1,16 +1,20 @@
 /**
  * @typedef {import('eslint').Rule.RuleModule} RuleModule
- * @typedef {import('estree').Node} Node
- * @typedef {import('estree').Property} Property
  * @typedef {import('../utils/branded-ids.utils.js').IdNameOptions} IdNameOptions
  */
 
 import {
+  createZodBindings,
   idNameOptionsSchema,
   idScope,
   isClosedSetSchema,
   isIdName,
   isKindSchemaReference,
+  isZodRooted,
+  observeLocalBinding,
+  observeZodImport,
+  referenceName,
+  stripTypeWrappers,
   unwrapSchema,
   zodFunctionName,
 } from '../utils/branded-ids.utils.js';
@@ -18,41 +22,16 @@ import {
 /** Zod functions whose first argument is an object's shape. */
 const OBJECT_FUNCTIONS = new Set(['object', 'strictObject', 'looseObject']);
 
-/** Methods that extend a schema's shape. */
+/** Methods whose first argument extends a schema's shape, on any receiver. */
 const EXTEND_METHODS = new Set(['extend', 'safeExtend']);
 
 /** The longest `found` text a report quotes. */
 const MAX_FOUND_LENGTH = 60;
 
 /**
- * Whether `call` takes a Zod object shape as its first argument: `z.object({…})`, `z.strictObject({…})`,
- * `z.looseObject({…})`, or `.extend({…})` / `.safeExtend({…})` on an identifier ending in `Schema`.
- *
- * @param {Node} call
- * @returns {boolean}
- */
-const takesShape = (call) => {
-  if (call.type !== 'CallExpression') {
-    return false;
-  }
-  const zodName = zodFunctionName(call);
-  if (zodName !== undefined) {
-    return OBJECT_FUNCTIONS.has(zodName);
-  }
-  return (
-    call.callee.type === 'MemberExpression' &&
-    !call.callee.computed &&
-    call.callee.property.type === 'Identifier' &&
-    EXTEND_METHODS.has(call.callee.property.name) &&
-    call.callee.object.type === 'Identifier' &&
-    call.callee.object.name.endsWith('Schema')
-  );
-};
-
-/**
  * The key of a non-computed property: an identifier or a string literal.
  *
- * @param {Property} property
+ * @param {any} property
  * @returns {string | undefined}
  */
 const keyName = (property) => {
@@ -66,56 +45,18 @@ const keyName = (property) => {
 };
 
 /**
- * Whether a method chain starts at a `z.` call: `z.string().min(1)`, `z.string().regex(…)`.
+ * The schema a property holds: its value, or the single expression a getter returns. A method holds none.
  *
- * @param {Node} node
- * @returns {boolean}
+ * @param {any} property
+ * @returns {any}
  */
-const zodRooted = (node) => {
-  let current = node;
-  while (current.type === 'CallExpression' && current.callee.type === 'MemberExpression') {
-    if (zodFunctionName(current) !== undefined) {
-      return true;
-    }
-    current = current.callee.object;
+const heldValue = (property) => {
+  if (property.kind === 'get') {
+    const body = property.value.body?.body ?? [];
+    const returned = body.find((/** @type {any} */ statement) => statement.type === 'ReturnStatement');
+    return returned?.argument ?? undefined;
   }
-  return false;
-};
-
-/**
- * Whether `property` is a member of the shape a Zod object call takes.
- *
- * @param {Property} property
- * @returns {boolean}
- */
-const isShapeProperty = (property) => {
-  const shape = /** @type {Node} */ (property).parent;
-  const call = shape?.parent;
-  return (
-    shape?.type === 'ObjectExpression' &&
-    call !== undefined &&
-    takesShape(call) &&
-    call.type === 'CallExpression' &&
-    call.arguments[0] === shape
-  );
-};
-
-/**
- * What an id field's value is: `inlineId` for a `z.` schema, `notAKind` for a reference to a schema that is not a
- * kind's, and `undefined` for a kind schema, a closed set, or a value the rule cannot judge (a factory call).
- *
- * @param {Node} value
- * @returns {'inlineId' | 'notAKind' | undefined}
- */
-const classify = (value) => {
-  if (isKindSchemaReference(value) || isClosedSetSchema(value)) {
-    return undefined;
-  }
-  const inner = unwrapSchema(value);
-  if (inner.type === 'CallExpression') {
-    return zodFunctionName(inner) !== undefined || zodRooted(inner) ? 'inlineId' : undefined;
-  }
-  return inner.type === 'Identifier' || inner.type === 'MemberExpression' ? 'notAKind' : undefined;
+  return property.kind === 'init' && !property.method ? property.value : undefined;
 };
 
 /** @type {RuleModule} */
@@ -125,7 +66,8 @@ export const brandedIdFieldRule = {
     docs: {
       description:
         "Require an id field in a Zod object to use its kind's schema (TypeScript policy § 14). A field named like an " +
-        'id whose value is an inline `z.` schema or a shared schema that is not a kind is reported.',
+        'id whose value is a Zod schema built in place, or a shared schema that is not a kind, is reported: in a Zod ' +
+        'object or extend call, and in any object literal of a module that imports Zod (a shape kept in a variable).',
     },
     messages: {
       inlineId:
@@ -142,23 +84,112 @@ export const brandedIdFieldRule = {
     /** @type {IdNameOptions} */
     const options = context.options[0] ?? {};
     const { sourceCode } = context;
+    const bindings = createZodBindings();
+    /** Local names bound to a Zod schema built in place (`const nonEmptyString = z.string().min(1)`). */
+    const zodConsts = new Set();
+    /** @type {any[]} */
+    const properties = [];
+
+    /**
+     * Whether an object literal is the shape a Zod object or extend call takes.
+     *
+     * @param {any} object
+     * @returns {boolean}
+     */
+    const isShape = (object) => {
+      let child = object;
+      let { parent } = object;
+      while (
+        parent?.type === 'TSAsExpression' ||
+        parent?.type === 'TSSatisfiesExpression' ||
+        parent?.type === 'TSTypeAssertion'
+      ) {
+        child = parent;
+        ({ parent } = parent);
+      }
+      if (parent?.type !== 'CallExpression' || parent.arguments[0] !== child) {
+        return false;
+      }
+      const zodName = zodFunctionName(parent, bindings);
+      if (zodName !== undefined) {
+        return OBJECT_FUNCTIONS.has(zodName);
+      }
+      return (
+        parent.callee.type === 'MemberExpression' &&
+        !parent.callee.computed &&
+        parent.callee.property.type === 'Identifier' &&
+        EXTEND_METHODS.has(parent.callee.property.name)
+      );
+    };
+
+    /**
+     * What an id field's value is: `inlineId` for a Zod schema built in place, `notAKind` for a reference to a
+     * schema that is not a kind's, and `undefined` for a kind schema, a closed set, or a value the rule cannot judge.
+     *
+     * @param {any} value
+     * @param {boolean} inShape
+     * @returns {'inlineId' | 'notAKind' | undefined}
+     */
+    const classify = (value, inShape) => {
+      if (isKindSchemaReference(value, bindings) || isClosedSetSchema(value, bindings)) {
+        return undefined;
+      }
+      if (isZodRooted(value, bindings)) {
+        return 'inlineId';
+      }
+      const name = referenceName(unwrapSchema(value, bindings));
+      if (name === undefined) {
+        return undefined;
+      }
+      return inShape || zodConsts.has(name) || name.endsWith('Schema') ? 'notAKind' : undefined;
+    };
 
     return {
-      /** @param {Property} property */
-      Property(property) {
-        const key = keyName(property);
-        if (key === undefined || !isIdName(key, options) || !isShapeProperty(property)) {
-          return;
+      ImportDeclaration(node) {
+        observeZodImport(bindings, node);
+      },
+      VariableDeclarator(/** @type {any} */ node) {
+        if (node.id.type === 'Identifier') {
+          observeLocalBinding(bindings, node.id.name);
+          if (node.init !== null && node.init !== undefined) {
+            properties.push({ zodConst: node.id.name, init: node.init });
+          }
         }
-        const finding = classify(property.value);
-        if (finding === undefined) {
-          return;
+      },
+      Property(/** @type {any} */ property) {
+        if (property.parent?.type === 'ObjectExpression') {
+          properties.push({ property });
         }
-        const text = sourceCode.getText(property.value);
-        const found = text.length > MAX_FOUND_LENGTH ? `${text.slice(0, MAX_FOUND_LENGTH - 1)}…` : text;
-        const stem = key.endsWith('Ids') ? key.slice(0, -1) : key;
-        const suggestion = key === 'id' || key === 'ids' ? 'the one' : `\`${stem}Schema\``;
-        context.report({ node: property, messageId: finding, data: { key, found, suggestion } });
+      },
+      'Program:exit'() {
+        for (const entry of properties) {
+          if (entry.zodConst !== undefined && isZodRooted(entry.init, bindings)) {
+            zodConsts.add(entry.zodConst);
+          }
+        }
+        for (const { property } of properties) {
+          if (property === undefined) {
+            continue;
+          }
+          const key = keyName(property);
+          const value = heldValue(property);
+          if (key === undefined || value === undefined || !isIdName(key, options)) {
+            continue;
+          }
+          const inShape = isShape(property.parent);
+          if (!inShape && !bindings.importsZod) {
+            continue;
+          }
+          const finding = classify(value, inShape);
+          if (finding === undefined) {
+            continue;
+          }
+          const text = sourceCode.getText(stripTypeWrappers(value));
+          const found = text.length > MAX_FOUND_LENGTH ? `${text.slice(0, MAX_FOUND_LENGTH - 1)}…` : text;
+          const stem = key.replace(/IDs$/u, 'ID').replace(/Ids$/u, 'Id');
+          const suggestion = /^[a-z][\da-z]*[A-Z]/u.test(key) ? `\`${stem}Schema\`` : 'the one';
+          context.report({ node: property, messageId: finding, data: { key, found, suggestion } });
+        }
       },
     };
   },

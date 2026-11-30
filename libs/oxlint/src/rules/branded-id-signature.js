@@ -30,9 +30,12 @@ const FUNCTION_LIKE = new Set([
   'TSConstructSignatureDeclaration',
 ]);
 
+/** Generic collections whose one type argument is what they hold. */
+const COLLECTIONS = new Set(['Array', 'ReadonlyArray', 'Set', 'ReadonlySet', 'Readonly']);
+
 /**
- * Whether a type is `string`, `string[]`, `readonly string[]`, `Array<string>`, `ReadonlyArray<string>`, a template
- * literal type, or a union of those with `undefined` or `null`.
+ * Whether a type holds a plain string id: `string`, `String`, a template literal type, an array, set or readonly
+ * view of one, or a union with one (a union with `string` collapses to `string`, whatever else it names).
  *
  * @param {any} type - A type annotation node.
  * @returns {boolean}
@@ -44,7 +47,7 @@ const isPlainStringType = (type) => {
       return true;
     }
     case 'TSArrayType': {
-      return type.elementType.type === 'TSStringKeyword';
+      return isPlainStringType(type.elementType);
     }
     case 'TSTypeOperator': {
       return (
@@ -53,18 +56,16 @@ const isPlainStringType = (type) => {
     }
     case 'TSTypeReference': {
       const parameters = type.typeArguments?.params ?? [];
+      if (type.typeName.type !== 'Identifier') {
+        return false;
+      }
       return (
-        type.typeName.type === 'Identifier' &&
-        (type.typeName.name === 'Array' || type.typeName.name === 'ReadonlyArray') &&
-        parameters.length === 1 &&
-        parameters[0].type === 'TSStringKeyword'
+        type.typeName.name === 'String' ||
+        (COLLECTIONS.has(type.typeName.name) && parameters.length === 1 && isPlainStringType(parameters[0]))
       );
     }
     case 'TSUnionType': {
-      const nonNullish = type.types.filter(
-        (/** @type {any} */ member) => member.type !== 'TSUndefinedKeyword' && member.type !== 'TSNullKeyword',
-      );
-      return nonNullish.length > 0 && nonNullish.every((/** @type {any} */ member) => isPlainStringType(member));
+      return type.types.some((/** @type {any} */ member) => isPlainStringType(member));
     }
     default: {
       return false;
@@ -86,11 +87,39 @@ const parameterBinding = (parameter) => {
         ? parameter.left
         : parameter;
   const binding = target?.type === 'AssignmentPattern' ? target.left : target;
+  if (binding?.type === 'RestElement' && binding.argument.type === 'Identifier') {
+    const annotation = binding.typeAnnotation ?? binding.argument.typeAnnotation;
+    return annotation ? { name: binding.argument.name, annotation: annotation.typeAnnotation } : undefined;
+  }
   if (binding?.type !== 'Identifier' || binding.typeAnnotation === undefined || binding.typeAnnotation === null) {
     return undefined;
   }
   return { name: binding.name, annotation: binding.typeAnnotation.typeAnnotation };
 };
+
+/**
+ * The key of a non-computed member: an identifier or a string literal. A `#private` key has none.
+ *
+ * @param {any} node
+ * @returns {string | undefined}
+ */
+const memberKey = (node) => {
+  if (node.computed) {
+    return undefined;
+  }
+  if (node.key.type === 'Identifier') {
+    return node.key.name;
+  }
+  return node.key.type === 'Literal' && typeof node.key.value === 'string' ? node.key.value : undefined;
+};
+
+/**
+ * Whether a class member is private: `private` or a `#name`.
+ *
+ * @param {any} node
+ * @returns {boolean}
+ */
+const isPrivateMember = (node) => node.accessibility === 'private' || node.key?.type === 'PrivateIdentifier';
 
 /** @type {RuleModule} */
 export const brandedIdSignatureRule = {
@@ -117,10 +146,63 @@ export const brandedIdSignatureRule = {
     const exportedNames = new Set();
     /** @type {Array<{ node: any; name: string; annotation: any }>} */
     const candidates = [];
+    /** Every type reference by name, kept to find the local types an exported signature reaches. */
+    /** @type {any[]} */
+    const typeReferences = [];
+    /** Local type aliases and interfaces by name. */
+    const localTypes = new Map();
+    /** The local types an exported signature reaches, directly or through other local types. */
+    const reachedLocalTypes = new Set();
 
     /**
-     * The exported declaration `node` is a signature of, or `undefined` when it sits in a local declaration or a
-     * function body.
+     * The local type declaration `node` sits in, if any.
+     *
+     * @param {any} node
+     * @returns {string | undefined}
+     */
+    const enclosingLocalType = (node) => {
+      for (let current = node.parent; current; current = current.parent) {
+        if (
+          (current.type === 'TSTypeAliasDeclaration' || current.type === 'TSInterfaceDeclaration') &&
+          localTypes.has(current.id.name)
+        ) {
+          return current.id.name;
+        }
+      }
+      return undefined;
+    };
+
+    const findReachedLocalTypes = () => {
+      /** @type {Map<string, Set<string>>} */
+      const edges = new Map();
+      const roots = new Set();
+      for (const reference of typeReferences) {
+        const { name } = reference.typeName;
+        if (!localTypes.has(name)) {
+          continue;
+        }
+        const from = enclosingLocalType(reference);
+        if (from === undefined) {
+          if (isExportedSignature(reference)) {
+            roots.add(name);
+          }
+        } else {
+          edges.set(from, new Set([...(edges.get(from) ?? []), name]));
+        }
+      }
+      const queue = [...roots];
+      while (queue.length > 0) {
+        const name = queue.shift();
+        if (!reachedLocalTypes.has(name)) {
+          reachedLocalTypes.add(name);
+          queue.push(...(edges.get(name) ?? []));
+        }
+      }
+    };
+
+    /**
+     * Whether `node` is part of an exported signature: inside an exported declaration (or a local type one reaches)
+     * and not inside a function body.
      *
      * @param {any} node
      * @returns {boolean}
@@ -130,6 +212,16 @@ export const brandedIdSignatureRule = {
       for (let current = node.parent; current; child = current, current = current.parent) {
         if (FUNCTION_LIKE.has(current.type) && current.body === child) {
           return false;
+        }
+        if (current.type === 'ExportDefaultDeclaration') {
+          return true;
+        }
+        if (
+          (current.type === 'TSTypeAliasDeclaration' || current.type === 'TSInterfaceDeclaration') &&
+          reachedLocalTypes.has(current.id.name) &&
+          current.parent?.type !== 'ExportNamedDeclaration'
+        ) {
+          return true;
         }
         if (DECLARATIONS.has(current.type)) {
           const { parent } = current;
@@ -161,6 +253,13 @@ export const brandedIdSignatureRule = {
 
     /** @param {any} node - A function-like node. */
     const considerParameters = (node) => {
+      const { parent } = node;
+      const isPrivateMethod =
+        (parent?.type === 'MethodDefinition' || parent?.type === 'TSAbstractMethodDefinition') &&
+        isPrivateMember(parent);
+      if (isPrivateMethod) {
+        return;
+      }
       for (const parameter of node.params ?? []) {
         if (parameter.type === 'TSParameterProperty' && parameter.accessibility === 'private') {
           continue;
@@ -189,16 +288,52 @@ export const brandedIdSignatureRule = {
         }
       },
       TSPropertySignature(/** @type {any} */ node) {
-        if (!node.computed && node.key.type === 'Identifier') {
-          consider(node, node.key.name, node.typeAnnotation?.typeAnnotation);
+        const key = memberKey(node);
+        if (key !== undefined) {
+          consider(node, key, node.typeAnnotation?.typeAnnotation);
         }
       },
-      PropertyDefinition(/** @type {any} */ node) {
-        if (!node.computed && node.key.type === 'Identifier' && node.accessibility !== 'private') {
-          consider(node, node.key.name, node.typeAnnotation?.typeAnnotation);
+      ...Object.fromEntries(
+        ['PropertyDefinition', 'AccessorProperty', 'TSAbstractPropertyDefinition', 'TSAbstractAccessorProperty'].map(
+          (type) => [
+            type,
+            (/** @type {any} */ node) => {
+              const key = memberKey(node);
+              if (key !== undefined && !isPrivateMember(node)) {
+                consider(node, key, node.typeAnnotation?.typeAnnotation);
+              }
+            },
+          ],
+        ),
+      ),
+      MethodDefinition(/** @type {any} */ node) {
+        const key = memberKey(node);
+        if (key === undefined || isPrivateMember(node)) {
+          return;
+        }
+        if (node.kind === 'get') {
+          consider(node, key, node.value.returnType?.typeAnnotation);
+        } else if (node.kind === 'set') {
+          consider(node, key, node.value.params[0]?.typeAnnotation?.typeAnnotation);
+        }
+      },
+      TSTypeReference(/** @type {any} */ node) {
+        if (node.typeName.type === 'Identifier') {
+          typeReferences.push(node);
+        }
+      },
+      TSTypeAliasDeclaration(/** @type {any} */ node) {
+        if (node.parent?.type !== 'ExportNamedDeclaration') {
+          localTypes.set(node.id.name, node);
+        }
+      },
+      TSInterfaceDeclaration(/** @type {any} */ node) {
+        if (node.parent?.type !== 'ExportNamedDeclaration') {
+          localTypes.set(node.id.name, node);
         }
       },
       'Program:exit'() {
+        findReachedLocalTypes();
         for (const { node, name, annotation } of candidates) {
           if (isExportedSignature(node)) {
             const kind = suggestedKind(name);

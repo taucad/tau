@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, it } from 'vitest';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
@@ -47,7 +48,32 @@ describe('branded-id-field', () => {
         },
         { code: "z.object({ providerId: z.literal('openai').optional() })", name: 'a literal' },
         { code: 'z.object({ projectId: makeProjectIdField() })', name: 'an unknown factory call is not judged' },
-        { code: 'other.extend({ projectId: z.string() })', name: 'extend on a value that is not a schema' },
+        {
+          code: 'z.object({ projectId: z.string() })',
+          filename: '/outside-any-workspace/apps/ui/app/x.ts',
+          name: 'an absolute path with no nx.json above it is outside the workspace',
+        },
+        {
+          code: 'z.object({ projectId: z.string() })',
+          filename: path.join(process.cwd(), 'scripts/apps/ui/x.ts'),
+          name: 'an apps directory below the workspace root is not apps/',
+        },
+        {
+          code: "import { z } from 'zod'; const row = { projectId, chatId: input.chatId, runId: makeRunId() };",
+          name: 'plain data in a module that imports zod',
+        },
+        {
+          code: "import { z } from 'zod'; z.object({ kindId: z.nativeEnum(Kind), hostId: z.literal(['a', 'b']) });",
+          name: 'nativeEnum and multi-literal closed sets',
+        },
+        {
+          code: "import { z } from 'zod'; z.object({ get chatId() { return chatIdSchema; }, runId() { return z.string(); } });",
+          name: 'a getter returning a kind schema; a method is not a field',
+        },
+        {
+          code: "import { z as zod } from 'zod'; const z = other; z.object({ projectId: z.string() });",
+          name: 'a local z that is not zod, in a module that renames zod',
+        },
         { code: 'z.object({ [key]: z.string() })', name: 'a computed key' },
         {
           code: 'z.object({ projectId: z.string() })',
@@ -76,6 +102,94 @@ describe('branded-id-field', () => {
         },
       ]),
       invalid: inSource([
+        // The review probes (packages/probe/src/field.ts):
+        {
+          code: "import { z } from 'zod'; const shape = { aId: z.string() }; export const s1 = z.object(shape);",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F1 a shape in a variable',
+        },
+        {
+          code: "import { z } from 'zod'; const base = { aId: nonEmpty }; const nonEmpty = z.string().min(1); z.object({ ...base });",
+          errors: [{ messageId: 'notAKind' }],
+          name: 'F2 a spread shape whose field is a local zod const',
+        },
+        {
+          code: "import { z as zod } from 'zod'; zod.object({ bId: zod.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F3 a renamed z',
+        },
+        {
+          code: "import * as Z from 'zod'; Z.object({ cId: Z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F4 a namespace import',
+        },
+        {
+          code: "import { z, string } from 'zod'; z.object({ dId: string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F5 a named function import',
+        },
+        {
+          code: 'z.object({ projectId: z.string() })',
+          filename: path.join(process.cwd(), 'packages/agent-host/src/wire/commands.schema.ts'),
+          errors: [{ messageId: 'inlineId' }],
+          name: 'an absolute path is read relative to the workspace root (its nx.json)',
+        },
+        { code: 'z.object({ eId: z.coerce.string() })', errors: [{ messageId: 'inlineId' }], name: 'F6 coerce' },
+        {
+          code: 'z.object({}).extend({ fId: z.string() })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F7 extend on a call',
+        },
+        {
+          code: 'Base.extend({ gId: z.string() })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F8 extend on any receiver',
+        },
+        {
+          code: 'other.safeExtend({ projectId: z.string() })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'safeExtend on a value whose name does not say schema',
+        },
+        {
+          code: 'z.object({ get iId() { return z.string(); } })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F10 a getter',
+        },
+        {
+          code: 'z.object({ jId: z.string() } as const)',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F11 a shape with as const',
+        },
+        {
+          code: 'z.object({ userID: z.string(), ID: z.string(), _id: z.string(), userIDs: z.array(z.string()) })',
+          errors: [
+            { messageId: 'inlineId' },
+            { messageId: 'inlineId' },
+            { messageId: 'inlineId' },
+            { messageId: 'inlineId' },
+          ],
+          name: 'ID, IDs and _id spellings',
+        },
+        {
+          code: "z.object({ rId: z.union([z.string(), z.literal('x')]), sId: z.literal('a').or(z.string()), tId: z.templateLiteral(['p_', z.string()]) })",
+          errors: [{ messageId: 'inlineId' }, { messageId: 'inlineId' }, { messageId: 'inlineId' }],
+          name: 'open unions and template literals are not closed sets',
+        },
+        {
+          code: "import { z } from 'zod'; const envelope = { runId: nonEmptyString }; const nonEmptyString = z.string().min(1);",
+          errors: [{ messageId: 'notAKind' }],
+          name: 'an envelope shape spread elsewhere (agent-host event-schema)',
+        },
+        {
+          code: "import { z } from 'zod'; const request = { requestId: id }; const id = z.string();",
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a field shape of a protocol (runtime-document-protocol)',
+        },
+        {
+          code: "import { z } from 'zod'; const fields = { hostId: identitySchema };",
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a schema-named reference outside a zod call',
+        },
         {
           code: 'z.object({ projectId: z.string().regex(/^proj_/u).optional() })',
           errors: [{ messageId: 'inlineId' }],
@@ -108,6 +222,11 @@ describe('branded-id-field', () => {
           code: "z.looseObject({ 'requestId': z.string().min(1).max(128) })",
           errors: [{ messageId: 'inlineId' }],
           name: 'a string key',
+        },
+        {
+          code: 'other.extend({ projectId: z.string() })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'extend on any value',
         },
         { code: 'baseSchema.safeExtend({ runId: nonEmptyString.optional() })', errors: [{ messageId: 'notAKind' }] },
         { code: 'z.object({ accountId: billing.financialIdentitySchema })', errors: [{ messageId: 'notAKind' }] },

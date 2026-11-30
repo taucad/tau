@@ -22,6 +22,15 @@ describe('branded-id-signature', () => {
   it('requires an id in an exported signature to be typed with its kind', () => {
     ruleTester.run('branded-id-signature', brandedIdSignatureRule, {
       valid: inSource([
+        {
+          code: 'export class C { private open(kId: string) {} #close(lId: string) {} private get mId(): string { return ""; } }',
+          name: 'private and # methods and accessors',
+        },
+        {
+          code: 'type Local = { aId: string }; export function f(o: Other): void {}',
+          name: 'a local type no export reaches',
+        },
+
         { code: 'export type Row = { projectId: ProjectId; routeId?: WorkingCopyId };' },
         { code: 'export const open = (chatId: ChatId): void => {};' },
         { code: 'type Local = { projectId: string };', name: 'not exported' },
@@ -66,6 +75,49 @@ describe('branded-id-signature', () => {
         },
       ]),
       invalid: inSource([
+        // The review probes (packages/probe/src/sig.ts):
+        {
+          code: 'type Local = { aId: string }; type Deeper = { inner: Local }; export function f1(o: Deeper): void {}',
+          errors: [{ messageId: 'plainId' }],
+          name: 'S1 a local type an exported signature reaches',
+        },
+        {
+          code: 'export function f2(...bIds: string[]): void {}',
+          errors: [{ messageId: 'plainId' }],
+          name: 'S2 a rest parameter',
+        },
+        {
+          code: 'export default (cId: string) => cId;',
+          errors: [{ messageId: 'plainId' }],
+          name: 'S3 a default arrow',
+        },
+        { code: "export type T4 = { 'dId': string };", errors: [{ messageId: 'plainId' }], name: 'S4 a string key' },
+        {
+          code: 'export type T5 = { eIds: Set<string>; fIds: ReadonlyArray<string>; gIds: Readonly<string[]>; hIds: ReadonlySet<string> };',
+          errors: [
+            { messageId: 'plainId' },
+            { messageId: 'plainId' },
+            { messageId: 'plainId' },
+            { messageId: 'plainId' },
+          ],
+          name: 'S5 sets and readonly arrays',
+        },
+        {
+          code: 'export type T6 = { hId: string | ProjectId };',
+          errors: [{ messageId: 'plainId' }],
+          name: 'S6 a union that collapses to string',
+        },
+        {
+          code: "export class C8 { get jId(): string { return ''; } accessor lId: string = ''; set nId(value: string) {} }",
+          errors: [{ messageId: 'plainId' }, { messageId: 'plainId' }, { messageId: 'plainId' }],
+          name: 'S8 getters, setters and accessors',
+        },
+        {
+          code: 'export type T13 = { sId: String };',
+          errors: [{ messageId: 'plainId' }],
+          name: 'S13 the String wrapper',
+        },
+
         { code: 'export type Row = { projectId: string };', errors: [{ messageId: 'plainId' }] },
         { code: 'export interface Run { runId?: string | undefined }', errors: [{ messageId: 'plainId' }] },
         { code: 'export function load(projectId: string) {}', errors: [{ messageId: 'plainId' }] },

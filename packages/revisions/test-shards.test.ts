@@ -59,7 +59,9 @@ describe('revisions:test shards', () => {
     for (const [index, name] of shardTargets.entries()) {
       expect(targets[name]?.options).toEqual({
         cwd: '{projectRoot}',
-        command: `../../node_modules/.bin/vitest run --config test-shards.test.config.ts --shard=${index + 1}/${count}`,
+        // A bare `vitest`, which Nx resolves from the workspace `node_modules/.bin` on every OS: the Windows unit
+        // rows run these targets through `cmd.exe`, which cannot run a `../../node_modules/.bin/vitest` path.
+        command: `vitest run --config test-shards.test.config.ts --shard=${index + 1}/${count}`,
       });
     }
   });

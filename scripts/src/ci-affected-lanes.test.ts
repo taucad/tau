@@ -2264,7 +2264,7 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
   });
 
   it('should run one job per row, its task with the lane timeouts, named by its label', () => {
-    const unit = windows.jobs['unit'];
+    const { unit } = windows.jobs;
     expect(unit?.name).toBe(`Windows unit (${expression('matrix.row.label')})`);
     expect(unit?.strategy?.matrix?.['row']).toBe(expression('fromJSON(needs.plan.outputs.rows)'));
     const test = unit?.steps?.find((step) => step.env?.['TASK'] !== undefined);

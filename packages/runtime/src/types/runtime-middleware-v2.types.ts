@@ -34,6 +34,11 @@ export type MiddlewareDependency = Readonly<{
   path: string;
   affects: ReadonlyArray<'describe' | 'evaluate' | 'render' | 'export'>;
   watchDebounce?: number;
+  /**
+   * `'parameters'`: the file reaches the kernel only through the parameters this middleware's
+   * `resolveParameters` returns. The runtime watches it and keys those resolved parameters, not its bytes.
+   */
+  keyedBy?: 'parameters';
 }>;
 /** Services available during middleware dependency resolution. @public */
 export type MiddlewareDependencyServices<Options extends Record<string, unknown> = Record<string, unknown>> = Readonly<{
@@ -47,6 +52,16 @@ export type MiddlewareResolveHook<Options extends Record<string, unknown> = Reco
   input: ResolveInput,
   services: MiddlewareDependencyServices<Options>,
 ) => MiddlewareDependency[] | Promise<MiddlewareDependency[]>;
+/**
+ * Resolve the parameters an evaluation receives, before any key is computed. Hooks run outermost first, each on
+ * the previous hook's result, and before `wrapEvaluate`; the runtime computes the evaluation's keys between the
+ * two, from what the last hook returns. A hook that reads a file declares it from `resolve` with
+ * `keyedBy: 'parameters'`, so the file is watched but keyed only through the parameters returned here. @public
+ */
+export type ResolveParametersHook<Options extends Record<string, unknown> = Record<string, unknown>> = (
+  input: Readonly<{ entryPath: string; parameters: Record<string, unknown> }>,
+  services: MiddlewareDependencyServices<Options>,
+) => Record<string, unknown> | Promise<Record<string, unknown>>;
 /** Operation-scoped services and typed middleware state. @public */
 export type KernelMiddlewareServices<
   State extends Record<string, unknown> = Record<string, unknown>,
@@ -158,6 +173,14 @@ export type KernelMiddlewareV2<
   stateSchema?: StateSchema;
   optionsSchema?: OptionsSchema;
   resolve?: MiddlewareResolveHook<z.output<OptionsSchema>>;
+  resolveParameters?: ResolveParametersHook<z.output<OptionsSchema>>;
+  /**
+   * `true`: `wrapEvaluate` hands its input's parameters on unchanged and never branches on them. When every
+   * enabled evaluate wrapper declares it, the runtime keys the parameters as the kernel will receive them (with
+   * defaults merged), so an omitted value and its explicit default share a key; otherwise it keys them as resolved.
+   * It is never inferred: `mutates: false` does not imply it.
+   */
+  preservesParameters?: boolean;
   wrapDescribe?: WrapDescribeHook<z.output<StateSchema>, z.output<OptionsSchema>>;
   wrapEvaluate?: WrapEvaluateHook<z.output<StateSchema>, z.output<OptionsSchema>>;
   wrapRender?: WrapRenderHook<z.output<StateSchema>, z.output<OptionsSchema>, ViewContentKeys<Content>>;

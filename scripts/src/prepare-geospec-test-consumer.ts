@@ -2,7 +2,8 @@
  * Prepare one current installed GeoSpec test consumer; never import or probe products.
  * Usage: node scripts/src/prepare-geospec-test-consumer.ts <receipt.json>
  * Inputs: completed SDK dependency builds, and the `geospec` and `geospec-engine` catalog pins with
- * their pnpm-lock.yaml integrity; both install from the npm registry at exactly those pins.
+ * their pnpm-lock.yaml integrity; both install from the npm registry at exactly those pins. The consumer's
+ * Vitest is the `geospec-consumer` catalog's pin, the line geospec's adapter peer accepts.
  * Output: retained consumer and initial SDK/framework receipts.
  * Environment: existing Node/pnpm/npm/tar/git on PATH and registry access; no build or install scripts run.
  * Exit: 0 prepared and inventoried; 1 missing inputs, incomplete closure or install failure.
@@ -128,6 +129,7 @@ const main = async (): Promise<void> => {
   rmSync(receiptPath, { force: true });
   const catalog = load(readFileSync(join(repositoryRoot, 'pnpm-workspace.yaml'), 'utf8')) as {
     catalog: Record<string, unknown>;
+    catalogs?: Record<string, Record<string, unknown> | undefined>;
   };
   const lockfile = load(readFileSync(join(repositoryRoot, 'pnpm-lock.yaml'), 'utf8')) as {
     packages?: Record<string, { resolution?: { integrity?: string } }>;
@@ -326,8 +328,12 @@ const main = async (): Promise<void> => {
   for (const name of ['package.json', 'package-lock.json']) {
     writeFileSync(join(temporaryRoot, `sdk-${name}`), readFileSync(join(consumerRoot, name)));
   }
-  const vitestVersion = catalog.catalog['vitest'];
-  assert.ok(typeof vitestVersion === 'string' && /^\d+\.\d+\.\d+$/.test(vitestVersion), 'Pin an exact Vitest version');
+  /* The consumer runs the Vitest geospec's adapter peer accepts, pinned in the `geospec-consumer` catalog. */
+  const vitestVersion = catalog.catalogs?.['geospec-consumer']?.['vitest'];
+  assert.ok(
+    typeof vitestVersion === 'string' && /^\d+\.\d+\.\d+$/.test(vitestVersion),
+    'Pin an exact Vitest version in the geospec-consumer catalog',
+  );
   run(
     'npm',
     ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--save-dev', '--save-exact', `vitest@${vitestVersion}`],

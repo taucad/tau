@@ -160,7 +160,7 @@ const prepare = async (fault?: Fault) => {
   add('/repo/scripts/src/prepare-geospec-test-consumer.ts', source);
   add(
     '/repo/pnpm-workspace.yaml',
-    `catalog:\n  vitest: 4.1.11\n  ${engine}: ${enginePin}\n  ${geospec}: ${geospecPin}\n`,
+    `catalog:\n  vitest: 5.1.2\n  ${engine}: ${enginePin}\n  ${geospec}: ${geospecPin}\ncatalogs:\n  geospec-consumer:\n    vitest: 4.1.11\n`,
   );
   add(
     '/repo/pnpm-lock.yaml',

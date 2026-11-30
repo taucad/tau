@@ -116,9 +116,48 @@ const readArtifact = async (github: Client, artifact: Artifact, directory: strin
   }
 };
 
-type Compares = {
+/** The compares one invocation fetches, cached by range. */
+export type Compares = {
   readonly github: Client;
   readonly cache: Map<string, Promise<ComparedFile[] | undefined>>;
+  /** The branch the merge queue lands on (`--branch`): a queue chain is walked back to it. */
+  readonly branch: string;
+  /** {@link queueChain} results, by base. */
+  readonly chains: Map<string, Promise<string[]>>;
+};
+
+export const comparesFor = (github: Client, branch: string): Compares => ({
+  github,
+  cache: new Map(),
+  branch,
+  chains: new Map(),
+});
+
+/**
+ * The commits from a merge group's base back to `branch` that are not on it: the queue entries the group was stacked
+ * on, newest last, whether they landed since or were evicted. Empty when the compare fails (a commit GitHub no longer
+ * has), which leaves only the direct base to {@link isInherited}.
+ */
+export const queueChain = async (compares: Compares, base: string): Promise<string[]> => {
+  const { github, branch, chains } = compares;
+  const cached = chains.get(base);
+  if (cached) {
+    return cached;
+  }
+  const fetchChain = async (): Promise<string[]> => {
+    try {
+      // `commits` is the history reachable from `base` and not from `branch`, oldest first.
+      const body = await github.get<{ commits?: Array<{ sha: string }> }>(
+        `/repos/${github.repository}/compare/${encodeURIComponent(branch)}...${base}?per_page=100`,
+      );
+      return (body.commits ?? []).map((commit) => commit.sha);
+    } catch {
+      return [];
+    }
+  };
+  const pending = fetchChain();
+  chains.set(base, pending);
+  return pending;
 };
 
 type RunOutcomes = { readonly artifacts: number; readonly rows: OutcomeRow[]; readonly problems: string[] };
@@ -167,14 +206,21 @@ const compareFiles = async (
   return pending;
 };
 
-/** Confirm one lineage candidate through compares; the event when it became one. */
-const confirmCandidate = async (
+/**
+ * Confirm one lineage candidate through compares; the event when it became one. A queue candidate whose failing group
+ * was stacked on a group that failed the test, directly or further ahead, is inherited and records nothing.
+ */
+export const confirmCandidate = async (
   compares: Compares,
   state: LedgerState,
   candidate: LineageCandidate,
 ): Promise<FlakeEvent | undefined> => {
   if (candidate.pass.kind === 'queue') {
     if (isInherited(state, candidate)) {
+      return undefined;
+    }
+    const { base } = candidate.failure;
+    if (base !== undefined && isInherited(state, candidate, await queueChain(compares, base))) {
       return undefined;
     }
     const [failed, passed] = await Promise.all([
@@ -290,7 +336,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   console.error(`${pending.length} runs to ingest; this invocation takes ${batch.length}`);
 
   const directory = await mkdtemp(join(tmpdir(), 'flake-ledger-'));
-  const compares: Compares = { github, cache: new Map() };
+  const compares = comparesFor(github, values.branch);
   const events: Array<{ id: string; event: FlakeEvent }> = [];
   const rejectedLines: string[] = [];
   const ingested: number[] = [];

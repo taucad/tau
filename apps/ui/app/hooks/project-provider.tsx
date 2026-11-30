@@ -26,12 +26,14 @@ import { selectRuntimeChatSessions, selectRuntimeLeases, selectRuntimeProjectLib
 import type { LeaseEntry } from '#runtime/leases.js';
 import {
   createProjectRuntime,
+  selectAdmission,
   selectEditorRef,
   selectManifestObservationError,
   selectProjectRef,
 } from '#runtime/project-runtime.js';
 import type { ObservablePort, ProjectRuntimeActor, ProjectRuntimeProfileOptions } from '#runtime/project-runtime.js';
 import { createProjectViewRecords } from '#runtime/project-runtime.view-records.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
 import { createEntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import type { EntriesRecordSnapshot } from '#workbench-records/entries-record-session.js';
 import { sessionProjectRuntimeOf } from '#runtime/project-runtime.session.js';
@@ -318,6 +320,8 @@ function ProjectRuntimeView({
   /* The root spawned both with itself and never replaces them. */
   const actorRef = useSelector(actor, selectProjectRef);
   const editorRef = useSelector(actor, selectEditorRef);
+  /* E2c: the admission fold, while the `admissionOrder` flag spawned one; its own context, so panes reading it stay put. */
+  const admission = useSelector(actor, selectAdmission);
 
   const parameterService = useSyncExternalStore(
     runtime.parameterService.subscribe,
@@ -564,5 +568,9 @@ function ProjectRuntimeView({
     getMainFilename,
   ]);
 
-  return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
+  return (
+    <ProjectContext.Provider value={value}>
+      <admissionRefContext.Provider value={admission}>{children}</admissionRefContext.Provider>
+    </ProjectContext.Provider>
+  );
 }

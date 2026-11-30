@@ -775,8 +775,8 @@ catalogs:
       specifier: 2.4.5
       version: 2.4.5
     picovoxel:
-      specifier: 0.3.0
-      version: 0.3.0
+      specifier: 0.4.0
+      version: 0.4.0
     pino-pretty:
       specifier: ^13.1.3
       version: 13.2.0
@@ -5893,7 +5893,7 @@ importers:
         version: 0.1.192
       picovoxel:
         specifier: 'catalog:'
-        version: 0.3.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
 
   libs/chat:
     dependencies:
@@ -6147,7 +6147,7 @@ importers:
         version: 3.4.1(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.0.15))(esbuild-wasm@0.28.2)
       picovoxel:
         specifier: 'catalog:'
-        version: 0.3.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
       replicad:
         specifier: npm:@taulabs/replicad@1.2.1-beta.1
         version: '@taulabs/replicad@1.2.1-beta.1'
@@ -7548,7 +7548,7 @@ importers:
         version: link:../../kinematics
       picovoxel:
         specifier: 'catalog:'
-        version: 0.3.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
+        version: 0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
     devDependencies:
       '@taucad/esbuild':
         specifier: workspace:*
@@ -25063,8 +25063,8 @@ packages:
     resolution: {integrity: sha512-0Z++uU8mvB0EvCPAEUq9BGiPcSravzJ+RPdXfjYlzXffqsogisiKRQqI6ctrSSJ6n985vxrgKtQ5n4sRINcJZg==}
     engines: {node: '>=18.0.0'}
 
-  picovoxel@0.3.0:
-    resolution: {integrity: sha512-j7GLp6yPEgzZ2jE5XnHLXp0G4j+R/ULDbU17XCW6visu8cMbiBXMXF99ILC4rwQLwffAjueKwrRM+Z72t2CnWg==}
+  picovoxel@0.4.0:
+    resolution: {integrity: sha512-V9cToAI2ejXCiNysQD/cNxVytQ9K0/YQ78bTboMWFp6KHHSdr88paSsBxyWECAuAe/DeLuEALyS3JuCNW4rRJg==}
     engines: {node: '>=22.14.0'}
     peerDependencies:
       three: '>=0.160'
@@ -47517,7 +47517,7 @@ snapshots:
 
   picospinner@3.1.2: {}
 
-  picovoxel@0.3.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
+  picovoxel@0.4.0(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)):
     optionalDependencies:
       three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
 

@@ -236,13 +236,15 @@ jobs:
           # quarantined from the test lanes, and it is affected by most of the workspace, so the selector's project is
           # kept only when a project the qualification measures is affected (COMPUTE_QUALIFY_LANE_PROJECTS) or a file it
           # reads outside the graph changed (COMPUTE_QUALIFY_LANE_PATHS: the harness and the pinned example models).
-          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "runtime", "middleware", "occt-core", "esbuild"]'
+          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "picovoxel", "runtime", "middleware", "occt-core", "esbuild"]'
           COMPUTE_QUALIFY_LANE_PATHS: >-
             ["apps/runtime-e2e/src/compute-baseline",
              "apps/runtime-e2e/project.json",
              "libs/tau-examples/src/kernels/replicad/gridfinity-box",
              "libs/tau-examples/src/kernels/replicad/six-axis-arm",
-             "libs/tau-examples/src/kernels/replicad/spur-gearbox"]
+             "libs/tau-examples/src/kernels/replicad/spur-gearbox",
+             "libs/tau-examples/src/kernels/picovoxel/sphere-minus-beams",
+             "libs/tau-examples/src/kernels/picovoxel/lead-screw-stage"]
           NATIVE_DARWIN_LANE_PATHS: >-
             [".github/workflows/native-darwin.yml",
              "scripts/src/check-standalone-project.ts",
@@ -396,21 +398,23 @@ jobs:
             jq -r --argjson selectors "$LANE_SELECTORS" \
               'to_entries[] | select($selectors[.key].queue == "never") | "Merge queue (never) \(.key): \(.value | tojson)"' <<< "$lanes"
           fi
-          # A project whose `test:e2e:shadow` names a `metadata.lane` (CI decomposition DC-27: desktop-e2e, `desktop`)
-          # keeps its shadow rows only when that lane selected a project or the entry changes a file the project owns,
-          # not whenever the project is affected: desktop-e2e depends on ui-e2e, so a `ui` change alone affects it.
+          # A project whose `test:e2e:shadow` or `test:e2e:queue` names a `metadata.lane` (CI decomposition DC-27:
+          # desktop-e2e, `desktop`) keeps those rows only when that lane selected a project or the entry changes a file
+          # the project owns, not whenever the project is affected: desktop-e2e depends on ui-e2e, so a `ui` change alone
+          # affects it. DC-27's desktop rows are selected by `tag:ci:desktop` as shadow rows and once they gate alike.
           lanes=$(printf '%s\n' "$entry_files" \
             | jq -cRn --argjson lanes "$lanes" --argjson selectors "$LANE_SELECTORS" \
                 --slurpfile graph "$RUNNER_TEMP/graph.json" "$owner_def"'
               ([inputs | select(. != "") | owner]) as $touched
               | $graph[0].graph.nodes as $nodes
-              | $lanes | ."e2e-shadow" |= map(. as $project
-                  | ($nodes[$project].data.targets["test:e2e:shadow"].metadata.lane // null) as $lane
-                  | if $lane == null then $project
-                    elif $selectors[$lane] == null then
-                      error("\($project):test:e2e:shadow names lane \($lane | tojson), which is not a lane of this plan")
-                    elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
-                    else empty end)')
+              | reduce ({"e2e-queue": "test:e2e:queue", "e2e-shadow": "test:e2e:shadow"} | to_entries[]) as $rows ($lanes;
+                  .[$rows.key] |= map(. as $project
+                    | $nodes[$project].data.targets[$rows.value].metadata.lane as $lane
+                    | if $lane == null then $project
+                      elif ($lane | type) != "string" or $selectors[$lane] == null then
+                        error("\($project):\($rows.value) names lane \($lane | tojson), which is not a lane of this plan")
+                      elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
+                      else empty end))')
           jq -r 'to_entries[] | "Affected \(.key): \(.value | tojson)"' <<< "$lanes"
           # What `nx affected` selected, for `lanes.json` below.
           selected=$lanes
@@ -464,7 +468,6 @@ jobs:
           shell_projects=$(jq -c '.shell' <<< "$lanes")
           windows_unit=$(flag windows-unit)
           windows_unit_projects=$(jq -c '."windows-unit"' <<< "$lanes")
-          e2e_queue=$(flag e2e-queue)
           # One row per ratcheted suite of the selected projects: each entry of a project's `test:e2e:queue`
           # `dependsOn` is a target of that project, run unsharded (an `e2e-chat-logs` merge of shards is the
           # nightly's alone), so anything else fails the plan rather than drop a suite.
@@ -477,7 +480,6 @@ jobs:
                   elif ($targets[.].metadata.shards // 1) > 1 then
                     error("\($project):\(.) declares shards; the e2e-queue lane runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-"))} end]' <<< "$lanes")
-          e2e_shadow=$(flag e2e-shadow)
           # One row per shadow suite of the selected projects, checked as the ratchet's rows are, and never a suite its
           # project also lists in `test:e2e:queue` (a suite gates or is on probation, never both). `browsers` is what the
           # row installs: the suite's `metadata.browsers`, else all three, as an `e2e-queue` row.
@@ -493,6 +495,10 @@ jobs:
                     error("\($project):\(.) declares shards; the e2e-shadow lane runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
                     browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' <<< "$lanes")
+          # A project whose rows were all promoted keeps an empty `test:e2e:shadow`: the lane runs only when a row is left,
+          # since an empty matrix fails the job. The same holds for the ratchet's rows.
+          e2e_shadow=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_shadow_suites")
+          e2e_queue=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_suites")
           # Package checks (`pkgcheck`): every affected project with a `pkgcheck`, `audit-public-surface` or
           # `readme-quickstart` target, under no pull-request or merge-queue rule (as the lane ran them before it
           # waited for this plan), dealt by measured seconds into one shard per 600 s, at most four. A push that
@@ -1498,7 +1504,7 @@ jobs:
         suite: ${{ fromJSON(needs.plan.outputs.e2e-queue-suites) }}
     env:
       # The suites that open no chat, so capture no chat log for the empty-capture rule to find: e2e-nightly.yml's list.
-      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive"]'
+      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-1", "test:e2e:journey-viewer-4", "test:e2e:journey-viewer-6", "test:e2e:onboarding", "test:e2e:sync-refusals"]'
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -1579,6 +1585,7 @@ jobs:
           name: e2e-queue-diagnostics-${{ matrix.suite.slug }}
           path: |
             out/test-results/vitest-browser
+            out/test-results/desktop-e2e
             out/test-results/filesystem-scenarios
             out/test-results/chat-logs
             out/reports/formal

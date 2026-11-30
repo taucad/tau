@@ -428,7 +428,6 @@ export const SliderInput = ({
             {visibleValue}
           </span>
         )}
-        {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- the SliderInput primitive draws its own number field. */}
         <input
           ref={inputRef}
           id={inputId}

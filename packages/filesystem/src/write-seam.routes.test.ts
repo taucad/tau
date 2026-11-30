@@ -12,12 +12,37 @@ import { stageImport } from '#importer/staging.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
 import type { StorageRootConfig } from '#mount-table.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { instrumentWrites, isVersionedPath, isVersionedRootPath } from '#testing/instrumented-provider.js';
+import { instrumentWrites } from '#testing/instrumented-provider.js';
 import type { InstrumentedWrites } from '#testing/instrumented-provider.js';
 import { createWorkspaceFileService, encoder } from '#testing/workspace-service-harness.js';
 import type { WorkspaceHarness } from '#testing/workspace-service-harness.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { FileSystemProvider } from '#types.js';
+import { exactPathKey, openTrustTable } from '#backend/trust-table.js';
+import type { TrustTable } from '#backend/trust-table.js';
+import { bindTrust, isVersionedPath, isVersionedRootPath } from '#write-seam.js';
+
+let databaseSequence = 0;
+
+/**
+ * Bind a provider to a fresh trust table, so the gate asks for an open mark, not only an open scope.
+ *
+ * @returns The table.
+ */
+const bound = (provider: FileSystemProvider, layout: 'project' | 'project-directories'): TrustTable => {
+  const table = openTrustTable(`tau-fs-trust-routes-${databaseSequence++}`)!;
+  /* Its `origin` record, as registration makes it; opened first on the connection, so it commits before any record. */
+  void table.chooseKey(exactPathKey);
+  bindTrust(provider, {
+    table,
+    realm: 'realm-routes',
+    key: exactPathKey,
+    layout,
+    policy: tauPathPolicy,
+    storageRootKey: 'routes',
+  });
+  return table;
+};
 
 /** A root that is one project. */
 const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path);
@@ -25,16 +50,18 @@ const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path
 const versionedInRoot = (path: string): boolean => isVersionedRootPath(tauPathPolicy, path);
 
 /**
- * Every writer route in `packages/filesystem` reaches its provider through the write seam (STO-25 E1a, sub-lane 1).
- * Each route is driven through the authority over an instrumented provider; the gate is 0 writes to a versioned path
- * that no open scope names. Revisions writes reach these same routes through rooted views.
+ * Every writer route in `packages/filesystem` reaches its provider through the write seam (STO-25 E1a, sub-lanes 1 and
+ * 2). Each route is driven through the authority over an instrumented provider bound to the trust table; the gate is
+ * 0 writes to a versioned path that no open mark names. Revisions writes reach these same routes through rooted views.
  */
 describe('writer routes through the write seam', () => {
   let context: WorkspaceHarness;
   let writes: InstrumentedWrites;
+  let table: TrustTable;
 
   beforeEach(async () => {
     context = await createWorkspaceFileService();
+    table = bound(context.provider, 'project');
     writes = instrumentWrites(context.provider, versioned);
   });
 
@@ -56,6 +83,11 @@ describe('writer routes through the write seam', () => {
     await service.rmdir('/empty', { recursive: true });
 
     expect(writes.unmarked()).toEqual([]);
+    /* Every mark was recorded: none is left open, and the one file left has its row. */
+    const root = await context.provider.readFile('.tau/index/root-id', 'utf8');
+    const rows = await table.rows(root.trim());
+    expect(await table.marks(root.trim())).toEqual([]);
+    expect(rows.map(({ path }) => path)).toEqual(['log.txt']);
   });
 
   it('should scope a checked write and delete, with and without the provider check', async () => {
@@ -111,13 +143,45 @@ describe('writer routes through the write seam', () => {
     await rooted.setFileMode!('tool/run.sh', '100755');
 
     expect(writes.unmarked()).toEqual([]);
-    /* It holds no path token, so the seam scopes it as unscoped. */
-    expect(writes.unscoped()).toEqual(['tool/run.sh']);
+    /* It takes the path's token itself now (fix round 1), so it is scoped, not unscoped. */
+    expect(writes.unscoped()).toEqual([]);
+  });
+
+  it("should take the path's token for a rooted view's file mode before it marks and records it", async () => {
+    const { service, provider } = context;
+    const setFileMode = vi.fn(async (): Promise<void> => undefined);
+    Object.assign(provider, { setFileMode });
+    const rooted = service.createRootedFileSystem('/');
+    await rooted.writeFile('tool/run.sh', '#!/bin/sh\n');
+    let release: (() => void) | undefined;
+    let held: (() => void) | undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const holder = navigator.locks.request('tau-fs-write:memory:0:tool/run.sh', async () => {
+      held?.();
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    await holding;
+
+    const setting = rooted.setFileMode!('tool/run.sh', '100755');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+    expect(setFileMode).not.toHaveBeenCalled();
+    release?.();
+    await Promise.all([holder, setting]);
+
+    expect(setFileMode).toHaveBeenCalledWith('tool/run.sh', '100755');
+    expect(writes.unmarked()).toEqual([]);
   });
 
   it('should scope a move between two providers on both providers, and a copy on the second', async () => {
     const { service, mountTable } = context;
     const other = new MemoryProvider();
+    bound(other, 'project');
     mountTable.mount('/other', other, { class: 'authored', backend: 'memory', storageRootKey: 'memory:other' });
     const otherWrites = instrumentWrites(other, versioned);
     await service.writeFiles({
@@ -136,6 +200,7 @@ describe('writer routes through the write seam', () => {
 
   it('should scope a changeset applied straight to a bare provider', async () => {
     const bare = new MemoryProvider();
+    bound(bare, 'project');
     const bareWrites = instrumentWrites(bare, versioned);
     await applyChangesetToProvider(bare, {
       entries: [
@@ -159,6 +224,7 @@ describe('writer routes through the write seam', () => {
 
     beforeEach(async () => {
       provider = await context.providerRegistry.getProvider(scope);
+      bound(provider, 'project-directories');
       rootWrites = instrumentWrites(provider, versionedInRoot);
     });
 

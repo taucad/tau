@@ -13,8 +13,14 @@ import { z } from 'zod';
 import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
 import { projectRoute } from '#project-routes.js';
 import { workerTimings } from '#worker-timings.js';
+import { foldedToken, pathTokenFold } from '#backend/trust-table.js';
 
 const lockPrefix = 'tau-fs-write:';
+/**
+ * Folded path tokens (STO-25 E1a, registration): their own prefix, so a folded token never has an exact token's name.
+ * For an all-lower-case path the two would otherwise be one name, and Web Locks are not re-entrant.
+ */
+const foldedLockPrefix = 'tau-fs-path-fold:';
 const channelName = 'tau-fs-changes';
 
 const canonicalAuthorityPathSchema = z.string().refine((value) => {
@@ -121,7 +127,18 @@ export const withCrossTabLocks = async <T>(
   if (typeof navigator === 'undefined' || !('locks' in navigator)) {
     return operation();
   }
-  const sorted = normalizeLockClaims(paths);
+  const exact = normalizeLockClaims(paths);
+  /* Where registration chose a folded key, the folded tokens first, sorted by folded name, then the exact tokens in
+   * the old order: one total order for every tab, and an older tab that locks the exact token still excluded. */
+  const fold = pathTokenFold();
+  const folded =
+    fold === undefined
+      ? []
+      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: foldedToken(fold, token), shared })));
+  const sorted = [
+    ...folded.map((claim) => ({ ...claim, name: `${foldedLockPrefix}${claim.token}` })),
+    ...exact.map((claim) => ({ ...claim, name: `${lockPrefix}${claim.token}` })),
+  ];
   workerTimings.count('locks.set');
   workerTimings.count('locks.token', sorted.length);
   /* Each request is issued from inside the previous one's callback. Chromium
@@ -135,7 +152,7 @@ export const withCrossTabLocks = async <T>(
     }
     let requesting = true;
     const granted = navigator.locks.request(
-      `${lockPrefix}${claim.token}`,
+      claim.name,
       { mode: claim.shared === true ? 'shared' : 'exclusive' },
       async () => {
         const links = requesting ? synchronousLinks + 1 : 0;

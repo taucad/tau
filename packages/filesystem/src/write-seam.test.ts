@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { instrumentWrites, isVersionedPath, isVersionedRootPath } from '#testing/instrumented-provider.js';
-import { openWriteScopes, withWriteScope, withWriteScopes } from '#write-seam.js';
+import { instrumentWrites } from '#testing/instrumented-provider.js';
+import { isVersionedPath, isVersionedRootPath, openWriteScopes, withWriteScope, withWriteScopes } from '#write-seam.js';
 
 /** A root that is one project. */
 const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path);

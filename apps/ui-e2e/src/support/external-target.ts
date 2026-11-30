@@ -224,6 +224,8 @@ declare module 'vitest' {
     crossOriginIsolation: boolean;
     /** DP18: the exact STL and GLB of `picovoxel.sphere-minus-beams` every host exports (tau-examples `exact-pins.json`). */
     picovoxelExactPins: Readonly<Record<'stl' | 'glb', { readonly sha256: string; readonly bytes: number }>>;
+    /** BP-0: per PicoVoxel model and reuse-off edit step, the `lane:main+kernel` calls of each delivered build (runtime-e2e pins). */
+    picovoxelReuseOffCalls: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
     /**
      * T15: the prepared PicoGK browser bundle the UI build embedded, and a sample of its files as
      * its own manifest records them; undefined when no bundle was staged for this run.

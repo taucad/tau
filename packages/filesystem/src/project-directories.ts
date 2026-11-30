@@ -2155,7 +2155,7 @@ export class ProjectDirectories {
   private async _removeHusk(provider: FileSystemProvider, path: string): Promise<void> {
     const entries = await readDirectoryEntries(provider, path);
     /* Under the delete's exclusive physical token on the directory, so a prefix scope, not an unscoped one. */
-    await withWriteScope(provider, { paths: [], prefixes: [path] }, async () => {
+    await withWriteScope(provider, { paths: [], prefixes: [path], origin: 'remove-root' }, async () => {
       await Promise.all(entries.map(async (entry) => provider.rmdir(joinRelativePath(path, entry.name))));
       await provider.rmdir(path);
     });
@@ -2806,8 +2806,9 @@ export class ProjectDirectories {
     const manifestPath = joinRelativePath(directoryPath, 'tau.json');
     const identityPath = joinRelativePath(directoryPath, projectIdentityPath);
     const stateDirectory = joinRelativePath(directoryPath, '.tau');
-    /* The removal of the whole project, its restore of the identity record included, is one subtree. */
-    await withWriteScope(provider, { paths: [], prefixes: [directoryPath] }, async () => {
+    /* The removal of the whole project, its restore of the identity record included, is one subtree: it drops the
+     * root's rows and marks (origin `remove-root`). */
+    await withWriteScope(provider, { paths: [], prefixes: [directoryPath], origin: 'remove-root' }, async () => {
       if (manifest !== undefined) {
         await provider.unlink(manifestPath);
       }

@@ -2283,39 +2283,50 @@ export const uiReadTarget: BrowserCommand<
   [selector: string, options?: TargetReadOptions, surface?: TargetSurface],
   TargetState
 > = async (commandContext, selector, options, surface) => {
-  const page = pageFor(sessionFor(commandContext), surface);
-  const locator = page.locator(selector);
-  const count = await locator.count();
-  if (count === 0) {
-    return {
-      attributes: {},
-      className: '',
-      count,
-      focused: false,
-      text: null,
-      visible: false,
-    };
-  }
-  const first = locator.first();
-  const attributes = Object.fromEntries(
-    await Promise.all((options?.attributes ?? []).map(async (name) => [name, await first.getAttribute(name)] as const)),
-  );
-  let value: string | undefined;
+  /*
+   * One read never waits. Every spec polls this, mostly for a change: an element appearing, leaving or re-rendering.
+   * Locator getters such as `getAttribute` wait up to the context's 10 s action timeout for the selector to match
+   * again, so a read that counted an element which then left blocked for 10 s and threw. Vitest 4's `expect.poll`
+   * waited for it and then made one more attempt past its deadline; Vitest 5 rejects at the deadline instead, so the
+   * blocked read failed the wait (#3077). The read takes the matches present now as handles and reads the first one.
+   */
+  const handles = await pageFor(sessionFor(commandContext), surface).locator(selector).elementHandles();
+  const [first] = handles;
   try {
-    value = await first.inputValue();
-  } catch {
-    // Non-input elements have no value.
+    if (!first) {
+      return {
+        attributes: {},
+        className: '',
+        count: 0,
+        focused: false,
+        text: null,
+        visible: false,
+      };
+    }
+    const attributes = Object.fromEntries(
+      await Promise.all(
+        (options?.attributes ?? []).map(async (name) => [name, await first.getAttribute(name)] as const),
+      ),
+    );
+    let value: string | undefined;
+    try {
+      value = await first.inputValue();
+    } catch {
+      // Non-input elements have no value.
+    }
+    return {
+      attributes,
+      boundingBox: (await first.boundingBox()) ?? undefined,
+      className: (await first.getAttribute('class')) ?? '',
+      count: handles.length,
+      focused: await first.evaluate((element) => element === document.activeElement),
+      text: await first.textContent(),
+      value,
+      visible: await first.isVisible(),
+    };
+  } finally {
+    await Promise.all(handles.map(async (handle) => handle.dispose()));
   }
-  return {
-    attributes,
-    boundingBox: (await first.boundingBox()) ?? undefined,
-    className: (await first.getAttribute('class')) ?? '',
-    count,
-    focused: await first.evaluate((element) => element === document.activeElement),
-    text: await first.textContent(),
-    value,
-    visible: await first.isVisible(),
-  };
 };
 
 export const uiEvaluateTarget: BrowserCommand<

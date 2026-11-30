@@ -223,3 +223,50 @@ it('should align controlled and initially open selects and preserve forwarded re
     rect(screen.getByLabelText('Initially open')),
   );
 });
+
+it('should choose typed labels from the closed trigger as a native select does', async () => {
+  const ControlledSelect = () => {
+    const [value, setValue] = useState('point-distance');
+    return (
+      <>
+        <Select value={value} onValueChange={setValue}>
+          <SelectTrigger aria-label='Operation'>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value='point-distance'>Point distance</SelectItem>
+            <SelectItem value='minimum-distance'>Minimum distance</SelectItem>
+            <SelectItem value='extent-x'>X extent</SelectItem>
+          </SelectContent>
+        </Select>
+        <button type='button'>Next field</button>
+      </>
+    );
+  };
+  render(<ControlledSelect />);
+  const trigger = () => screen.getByRole('combobox', { name: 'Operation' });
+  // Keyboard focus only: no pointer has touched the trigger, as for a keyboard user.
+  trigger().focus();
+
+  // Space with no typeahead running opens the list.
+  await userEvent.keyboard(' ');
+  await expect.element(page.getByRole('listbox')).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
+  expect(trigger()).toHaveFocus();
+
+  // A space inside a typeahead belongs to the search; it must not press the trigger as a button and open the list.
+  await userEvent.keyboard('X extent');
+  expect(trigger()).toHaveTextContent('X extent');
+  expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('listbox')).toBeNull();
+
+  // Leaving the select ends its search, so a label typed on returning (well inside a second) is a search of its own.
+  await userEvent.keyboard('{Tab}');
+  expect(screen.getByRole('button', { name: 'Next field' })).toHaveFocus();
+  trigger().focus();
+  await userEvent.keyboard('Minimum distance');
+  expect(trigger()).toHaveTextContent('Minimum distance');
+  expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('listbox')).toBeNull();
+});

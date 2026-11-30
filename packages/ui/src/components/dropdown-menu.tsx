@@ -48,6 +48,7 @@ import {
   dropdownMenuDrawerContext as DropdownMenuDrawerContext,
   useIsDropdownMenuDrawer,
 } from '#hooks/dropdown-menu-drawer.js';
+import { interactiveHostContext as InteractiveHostContext } from '#hooks/interactive-host.js';
 
 /**
  * Owns the open state and focus lifecycle for a dropdown menu.
@@ -73,14 +74,18 @@ function DropdownMenu({
   readonly isResponsive?: boolean;
 }): React.JSX.Element {
   const isMobile = useIsMobile();
-  if (isResponsive && isMobile) {
-    return <DropdownMenuDrawer {...properties} />;
-  }
   return (
-    // A menu inside a responsive menu's drawer is a menu again: its parts must not take the drawer's forms.
-    <DropdownMenuDrawerContext.Provider value={undefined}>
-      <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...properties} />
-    </DropdownMenuDrawerContext.Provider>
+    // The trigger and every row are already controls, so a part that is a button elsewhere renders as content here.
+    <InteractiveHostContext.Provider value>
+      {isResponsive && isMobile ? (
+        <DropdownMenuDrawer {...properties} />
+      ) : (
+        // A menu inside a responsive menu's drawer is a menu again: its parts must not take the drawer's forms.
+        <DropdownMenuDrawerContext.Provider value={undefined}>
+          <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...properties} />
+        </DropdownMenuDrawerContext.Provider>
+      )}
+    </InteractiveHostContext.Provider>
   );
 }
 

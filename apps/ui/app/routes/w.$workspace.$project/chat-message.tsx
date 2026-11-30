@@ -49,6 +49,7 @@ import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-ra
 import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
 import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { Checkbox } from '@taucad/ui/components/checkbox';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
@@ -187,10 +188,9 @@ function ChatMessageAcpPlan({
               key={`${entry.content}-${String(index)}`}
               className='flex items-start gap-2 text-xs text-muted-foreground'
             >
-              <input
-                type='checkbox'
+              <Checkbox
                 checked={entry.status === 'completed'}
-                readOnly
+                aria-readonly
                 tabIndex={-1}
                 aria-label={`${sanitizeAgentText(entry.content, 500)} (${entry.status.replace('_', ' ')})`}
                 className='mt-0.5 size-3.5 shrink-0 rounded-sm'

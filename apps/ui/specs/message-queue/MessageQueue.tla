@@ -4,7 +4,7 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 CONSTANTS Messages, Tabs, Durable, QuietSubmit, StableIdentity,
           ObserveBarrier, TargetedCancel, TerminalBeforeSend,
           RequireTerminalIntent, CaptureTerminalAtSubmit, HoldBehindWithdraw,
-          RefuseOnlyUnapplied
+          RefuseOnlyUnapplied, DropAppliedFirst, ReplayMove
 VARIABLE s
 vars == <<s>>
 None == "none"
@@ -38,7 +38,8 @@ Init == s = [queue |-> <<>>, saved |-> <<>>, submitted |-> {}, prepared |-> None
              earlyDelivery |-> FALSE, earlySteer |-> FALSE, outOfOrder |-> FALSE,
              steerItem |-> None, target |-> None,
              cancelPending |-> {}, wrongCancellation |-> FALSE, submitInterrupted |-> FALSE,
-             composer |-> {}, held |-> {}, heldDelivery |-> FALSE, takenBack |-> {}]
+             composer |-> {}, held |-> {}, heldDelivery |-> FALSE, takenBack |-> {},
+             reappended |-> {}, staleResend |-> FALSE]
 \* Capture authorization at UI submit entry before attachment promotion, then
 \* forward the same intent through execution lookup and storage lock awaits.
 Submit(t, m) == /\ t \in s.alive /\ m \notin s.submitted /\ s.pending = None
@@ -93,9 +94,15 @@ Cancel(t) == LET victim == IF TargetedCancel THEN s.target ELSE s.observed[t].ru
                        !.wrongCancellation = @ \/ (victim # s.target)]
 FinishCancel(r) == /\ r \in s.cancelPending /\ Live(s.phase[r])
                    /\ s' = [s EXCEPT !.phase[r] = "cancelled"]
+\* STO-25 E2d: the advance first ends every unprepared, unsteered entry the tab's log read shows applied
+\* (`DropApplied`), so it never prepares one again. A steered entry is not ended: it is prepared and sent again by its
+\* key, which `Deliver` never accepts twice (`AtMostOnceCharge`).
+KnownApplied(t) == Accepted \cap s.observed[t].known
 Prepare(t) == /\ t \in s.alive /\ s.owner = None /\ Len(s.queue) > 0
               /\ s.prepared = None /\ Ready(t)
-              /\ s' = [s EXCEPT !.owner = t, !.prepared = Chosen]
+              /\ (~DropAppliedFirst \/ Chosen \notin KnownApplied(t) \/ Chosen = s.steerItem)
+              /\ s' = [s EXCEPT !.owner = t, !.prepared = Chosen,
+                   !.staleResend = @ \/ (Chosen \in KnownApplied(t) /\ Chosen # s.steerItem)]
 Recover(t) == /\ t \in s.alive /\ s.owner = None /\ s.prepared # None
               /\ s' = [s EXCEPT !.owner = t]
 \* The host may refuse any delivery (`refused`, effect `not-applied`): it is counted and accepts nothing.
@@ -162,6 +169,20 @@ Withdraw(t, m) == /\ t \in s.alive /\ m \in Members(s.queue)
 TakeBack(m) == /\ m \in Accepted /\ m = s.active /\ Live(s.phase[m]) /\ m \notin s.takenBack
                /\ s' = [s EXCEPT !.phase[m] = "cancelled", !.takenBack = @ \cup {m}, !.composer = @ \cup {m},
                     !.held = @ \cup (Members(s.queue) \ {s.prepared, s.steerItem})]
+\* STO-25 E2d: the per-project pending record moves into the chat's queue on the chat's bind. An ordinary move appends a
+\* submitted gesture, as `Persist` does. A move replayed after a crash, whose dedupe could not read the chat's ledger,
+\* can append again a send the chat already accepted and acknowledged, unprepared and under the same request id: the
+\* environment's `Reappend`, once in this bound (the messages are symmetric, so either one).
+Reappend(m) == /\ ReplayMove /\ m \in Accepted /\ m \in s.submitted /\ m \notin Members(s.queue) /\ m # s.prepared
+               /\ s.reappended = {} /\ s.pending = None
+               /\ s' = [s EXCEPT !.queue = Append(@, m), !.saved = IF Durable THEN Append(@, m) ELSE @,
+                    !.reappended = @ \cup {m}]
+\* Under the delivery lock, once the tab's log read shows an unprepared, unsteered entry's request applied (the
+\* store's `ledger.applied[requestId]`, read only from a caught-up projection), the advance ends it with no receipt.
+DropApplied(t, m) == /\ t \in s.alive /\ s.owner = None /\ m \in Members(s.queue) /\ m # s.prepared
+                     /\ m # s.steerItem /\ m \in KnownApplied(t)
+                     /\ s' = [s EXCEPT !.queue = Remove(@, m), !.saved = IF Durable THEN Remove(@, m) ELSE @,
+                          !.held = @ \ {m}]
 LoseAck(t) == /\ t = s.owner /\ s.prepared \in Accepted
               /\ s' = [s EXCEPT !.owner = None]
 \* PERF-5: a delivery the host refused with an owner wait (RH-R17) lets go of the delivery lock and keeps the command;
@@ -195,10 +216,10 @@ Reopen(t) == /\ t \notin s.alive /\ s' = [s EXCEPT !.alive = @ \cup {t}]
 Next == Persist \/ Complete \/ Pause \/ Resume \/ Stop \/ Fail
         \/ (\E t \in Tabs : Observe(t) \/ Prepare(t) \/ Recover(t) \/ Deliver(t)
              \/ Acknowledge(t) \/ LoseAck(t) \/ Yield(t) \/ Refuse(t) \/ Crash(t) \/ Reopen(t) \/ Cancel(t)
-             \/ (\E m \in Messages : Submit(t, m) \/ Steer(t, m) \/ Withdraw(t, m)
+             \/ (\E m \in Messages : Submit(t, m) \/ Steer(t, m) \/ Withdraw(t, m) \/ DropApplied(t, m)
                  \/ (\E n \in Messages \cup {None} : Reorder(t, m, n))))
         \/ (\E r \in Runs : FinishCancel(r))
-        \/ (\E m \in Messages : TakeBack(m))
+        \/ (\E m \in Messages : TakeBack(m) \/ Reappend(m))
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ s.queue \in Seq(Messages) /\ s.saved \in Seq(Messages)
           /\ s.submitted \subseteq Messages /\ s.active \in Runs
@@ -212,6 +233,7 @@ TypeOK == /\ s.queue \in Seq(Messages) /\ s.saved \in Seq(Messages)
           /\ s.afterTerminal \in [Messages -> Runs \cup {None}]
           /\ Len(s.queue) = Cardinality(Members(s.queue))
           /\ s.composer \subseteq Messages /\ s.held \subseteq Messages /\ s.takenBack \subseteq Messages
+          /\ s.reappended \subseteq Messages
 PayloadSurvives == s.submitted \subseteq Members(s.queue) \cup Accepted
 PreparedPayloadSurvives == s.prepared = None \/ s.prepared \in Members(s.queue)
 AtMostOnceCharge == \A m \in Messages : Cardinality({key \in s.accepted : key[1] = m}) <= 1
@@ -230,6 +252,8 @@ ComposerExclusive == s.composer \cap (((Members(s.queue) \cup {s.prepared}) \ Ac
                                       \cup (Accepted \ s.takenBack) \cup {s.pending}) = {}
 \* Work queued behind a taken-back send leaves only when the person sends it now.
 HeldWaitsForPerson == ~s.heldDelivery
+\* A tab never prepares an unsteered send its own log read already shows applied (STO-25 E2d).
+NoStaleResend == ~s.staleResend
 Quiescent == s.pending = None /\ s.queue = <<>> /\ s.prepared = None /\ s.owner = None
 Symmetry == {messages @@ tabs : messages \in Permutations(Messages), tabs \in Permutations(Tabs)}
 =============================================================================

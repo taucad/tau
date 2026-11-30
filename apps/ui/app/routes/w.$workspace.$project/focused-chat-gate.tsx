@@ -12,6 +12,7 @@ import { ChatSignInReturn } from '#routes/w.$workspace.$project/chat-sign-in-ret
 import { ENV } from '#environment.config.js';
 import { ChatLaneFrame } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { useAdmissionCommitRef } from '#hooks/use-admission.js';
 
 /* Debug-only probes for the e2e specs, with the headless capture recipe: their own chunk (progressive loading PL5). */
 const DebugProbes = lazyCode(async () => {
@@ -147,6 +148,27 @@ export function ChatInterfaceSessionGate({
  * session and crash the editor route (see provider-hoist plan).
  */
 export function ChatHistoryGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  const content = useChatHistoryGateContent(children);
+  /* E2c (`admissionOrder` flag): the transcript lane reports the urgent outputs to the admission fold from the commit
+   * it renders in, below the reveal and the session gate (rule 2); without the flag there is no ref and no element. */
+  const urgentRef = useAdmissionCommitRef(noUnits, true);
+  return (
+    <>
+      {urgentRef === undefined ? null : <span hidden ref={urgentRef} />}
+      {content}
+    </>
+  );
+}
+
+const noUnits = [] as const;
+
+/**
+ * What the chat lane shows now, as {@link ChatHistoryGate} decides it.
+ *
+ * @param children - The pane's real content.
+ * @returns The lane's content.
+ */
+function useChatHistoryGateContent(children: React.ReactNode): React.JSX.Element {
   const { editorRef } = useProject();
   /* Open on the chats' own records (SP2h), never on a partial history (I7): not on the whole apply. */
   const availability = useProjectAvailability('chats');

@@ -7,20 +7,23 @@
  *
  * @module
  */
-import { useCallback } from 'react';
+import { createContext, useCallback, useContext } from 'react';
 import { useSelector } from '@xstate/react';
 import { admissionUnits, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionUnit } from '#machines/admission.logic.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
-import type { ProjectRuntime } from '#runtime/project-runtime.js';
-import { useProject } from '#hooks/use-project.js';
 
 /** Whether a unit's pane mounts: `open` (admitted, or no fold), `waiting`, or `chunkFailed` (the viewer's failure). @public */
 export type AdmissionGate = 'open' | 'waiting' | 'chunkFailed';
 
-/* The fold is spawned with the runtime and never replaced, so one read is enough. */
-const selectAdmission = (runtime: ProjectRuntime | undefined): AdmissionRef | undefined =>
-  runtime?.actor.getSnapshot().context.admissionRef;
+/**
+ * The open project's admission fold, `undefined` while the `admissionOrder` flag is off. The project's provider gives it
+ * once: the runtime spawns the fold with itself and never replaces it, so a pane reading it never re-renders for
+ * another change of the project.
+ *
+ * @public
+ */
+export const AdmissionRefContext = createContext<AdmissionRef | undefined>(undefined);
 
 /* No fold, no context: the snapshot is not read at all then. */
 const selectContext = (
@@ -29,11 +32,7 @@ const selectContext = (
 ): AdmissionContext | undefined => (admission === undefined ? undefined : snapshot?.context);
 
 /** @returns The open project's admission fold, if the `admissionOrder` flag spawned one. */
-const useAdmissionRef = (): AdmissionRef | undefined => {
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- The optional project is absent outside a project route.
-  const runtime = useProject({ enableNoContext: true })?.projectRuntime;
-  return selectAdmission(runtime);
-};
+const useAdmissionRef = (): AdmissionRef | undefined => useContext(AdmissionRefContext);
 
 /**
  * Whether a unit's pane may mount now.

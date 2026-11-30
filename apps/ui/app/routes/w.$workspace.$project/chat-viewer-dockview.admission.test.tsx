@@ -1,27 +1,21 @@
 // @vitest-environment jsdom
 /**
- * E2c-2 (`admissionOrder` flag): the page admits the heavy units one at a time behind the urgent lanes' commit, each
- * reported from the commit it lands in, and a failed viewer chunk shows the viewer's failure, not a blank pane. The
- * layout stands in for a workspace layout (it reports the urgent outputs and ends `other`); the viewer pane is the real
- * one.
+ * E2c-2 (`admissionOrder` flag): the page admits the heavy units one at a time behind the urgent lanes' commit, and a
+ * failed viewer chunk shows the viewer's failure, not a blank pane. The transcript lane and the workbench lane are stand-
+ * ins that report as the real ones do; the viewer pane is the real one, and its canvas's first presented frame (the
+ * runtime's facts child, `project-runtime.admission.test.ts`) ends its unit, not its mount.
  */
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
-import type { IDockviewPanelProps } from 'dockview-react';
+import type { DockviewApi, IDockviewPanelProps } from 'dockview-react';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
-import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
-import { ViewerPanel } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { AdmissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import { ViewerPanel, dockShowsViewer } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 
-const project = vi.hoisted(() => ({ admission: undefined as AdmissionRef | undefined }));
-
-vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({
-    projectRuntime: { actor: { getSnapshot: () => ({ context: { admissionRef: project.admission } }) } },
-  }),
-}));
 vi.mock('#routes/w.$workspace.$project/chat-viewer.js', () => ({ ChatViewer: () => <div>Model</div> }));
 
 /* The one panel the viewer pane is given: always visible. */
@@ -32,20 +26,31 @@ const panel = {
 
 const workbenchUnit = ['workbench'] as const;
 const layoutUnits = ['other'] as const;
+const noUnits = [] as const;
 
-function Layout(): React.JSX.Element {
-  const layoutRef = useAdmissionCommitRef(layoutUnits, true);
+/* The transcript lane: it reports the urgent outputs from its own commit, as `ChatHistoryGate` does. */
+function TranscriptLane(): React.JSX.Element | undefined {
+  const urgentRef = useAdmissionCommitRef(noUnits, true);
+  return urgentRef === undefined ? undefined : <span hidden ref={urgentRef} />;
+}
+
+function Layout({ hasTranscript = true }: { readonly hasTranscript?: boolean }): React.JSX.Element {
+  const layoutRef = useAdmissionCommitRef(layoutUnits);
   const workbench = useAdmissionGate('workbench');
   const workbenchRef = useAdmissionCommitRef(workbenchUnit);
   return (
     <>
       {layoutRef === undefined ? null : <span hidden ref={layoutRef} />}
+      {hasTranscript ? <TranscriptLane /> : null}
       {workbench === 'open' ? <div>Workbench</div> : null}
       {workbenchRef === undefined ? null : <span hidden ref={workbenchRef} />}
       <ViewerPanel properties={panel} profile='editor' />
     </>
   );
 }
+
+const renderWith = (admission: AdmissionRef | undefined, element: React.JSX.Element) =>
+  render(<AdmissionRefContext.Provider value={admission}>{element}</AdmissionRefContext.Provider>);
 
 const running = (context: AdmissionContext): AdmissionUnit[] =>
   (['viewer', 'workbench', 'other'] as const).filter((unit) => context.units[unit] === 'running');
@@ -78,21 +83,17 @@ const report = (admission: AdmissionRef, facts: Partial<AdmissionFacts>): void =
   });
 };
 
-afterEach(() => {
-  project.admission = undefined;
-});
-
 describe('admission order (E2c)', () => {
   it('should admit the units one at a time, each only behind the committed urgent outputs', async () => {
     const admission = createActor(admissionLogic).start();
-    project.admission = admission;
     const trace = follow(admission);
     report(admission, { route: 'ok', chunk: 'loading', checkout: 'c1', readiness: 'entryReady' });
     /* The entry is readable, but no urgent outputs are on screen yet: nothing starts. */
     expect(running(admission.getSnapshot().context)).toEqual([]);
 
-    render(<Layout />);
-    /* The layout's commit reported the urgent outputs; the workbench ran and its commit ended it; `other` followed. */
+    renderWith(admission, <Layout />);
+    /* The transcript lane's commit reported the urgent outputs; the workbench ran and its commit ended it; `other`
+     * followed. */
     expect(screen.getByText('Workbench')).toBeDefined();
     expect(admission.getSnapshot().context.units).toEqual({
       viewer: 'waiting',
@@ -103,17 +104,29 @@ describe('admission order (E2c)', () => {
 
     report(admission, { chunk: 'ready' });
     expect(await screen.findByText('Model')).toBeDefined();
+    /* The pane mounted, but the scene has not reached the screen: its canvas's first frame ends the unit. */
+    expect(admission.getSnapshot().context.units.viewer).toBe('running');
+    act(() => {
+      admission.send({ type: 'admission.unitCommitted', unit: 'viewer' });
+    });
     expect(admission.getSnapshot().context.units.viewer).toBe('committed');
     expect(trace.starts).toEqual(['workbench', 'other', 'viewer']);
     expect(trace.violations).toEqual([]);
   });
 
+  it('should start no unit while the transcript lane has not committed the urgent outputs', () => {
+    const admission = createActor(admissionLogic).start();
+    report(admission, { route: 'ok', chunk: 'ready', checkout: 'c1', readiness: 'entryReady' });
+    renderWith(admission, <Layout hasTranscript={false} />);
+    expect(running(admission.getSnapshot().context)).toEqual([]);
+    expect(screen.queryByText('Workbench')).toBeNull();
+  });
+
   it('should show the viewer failure when its chunk failed, and go on with the other units', () => {
     const admission = createActor(admissionLogic).start();
-    project.admission = admission;
     report(admission, { route: 'ok', chunk: 'failed', checkout: 'c1', readiness: 'entryReady' });
 
-    render(<Layout />);
+    renderWith(admission, <Layout />);
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load the viewer");
     expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
     expect(admission.getSnapshot().context.units).toEqual({
@@ -123,8 +136,25 @@ describe('admission order (E2c)', () => {
     });
   });
 
+  it('should draw the workbench frame, busy and named, until the workbench unit is admitted', () => {
+    render(<>{workbenchLane({ admission: 'waiting', commitRef: undefined, onApiChange: () => undefined })}</>);
+    const body = screen.getByRole('group', { name: 'Workbench' });
+    expect(body.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('group', { name: 'Workbench tabs' })).toBeDefined();
+  });
+
+  it('should leave the viewer unit to a shown view, and end it from an empty dock only', () => {
+    const viewer = (isVisible: boolean) => ({ params: { viewId: 'v', entryPath: 'main.ts' }, api: { isVisible } });
+    const launcher = { params: { mode: 'launcher' }, api: { isVisible: true } };
+    const dock = (panels: readonly unknown[]) => ({ panels }) as unknown as Pick<DockviewApi, 'panels'>;
+    expect(dockShowsViewer(dock([launcher, viewer(true)]))).toBe(true);
+    /* A viewer behind the launcher in its group draws nothing, so the launcher ends the unit. */
+    expect(dockShowsViewer(dock([launcher, viewer(false)]))).toBe(false);
+    expect(dockShowsViewer(dock([]))).toBe(false);
+  });
+
   it('should mount every pane at once and report nothing without a fold (the flag off)', async () => {
-    const { container } = render(<Layout />);
+    const { container } = renderWith(undefined, <Layout />);
     expect(screen.getByText('Workbench')).toBeDefined();
     expect(await screen.findByText('Model')).toBeDefined();
     expect(container.querySelector('span[hidden]')).toBeNull();

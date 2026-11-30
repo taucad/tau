@@ -96,8 +96,20 @@ const ChatViewer = lazyCode(async () => {
   return { default: module.ChatViewer };
 });
 
-/* The admission unit a viewer pane reports (E2c). */
+/* The admission unit an empty viewer dock ends (E2c), and none. */
 const viewerUnit = ['viewer'] as const;
+const noUnits = [] as const;
+
+/**
+ * Whether the dock shows a view now: a visible viewer panel, whose canvas then ends the viewer unit at its first
+ * presented frame (E2c). Without one, the dock's empty state or launcher ends it, since nothing heavy will mount.
+ *
+ * @param api - The viewer dock.
+ * @returns Whether a viewer panel is visible.
+ * @internal
+ */
+export const dockShowsViewer = (api: Pick<DockviewApi, 'panels'>): boolean =>
+  api.panels.some((panel) => isViewerPanelParameters(panel.params) && panel.api.isVisible);
 
 /**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
@@ -160,9 +172,9 @@ export function ViewerPanel({
    * 100 px minimum inside a 1 px lane, and a canvas mounted there takes that box's aspect and keeps it for frames after
    * the lanes settle. Until then the panel shows the viewer's frame, which has no size of its own to keep. */
   const isLayoutReady = useWorkspaceLayoutReady();
-  /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. */
+  /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. Its
+   * canvas's first presented frame ends the unit (the runtime's admission facts child), not this pane's mount. */
   const admission = useAdmissionGate('viewer');
-  const commitRef = useAdmissionCommitRef(viewerUnit);
   if (!isVisible) {
     return undefined;
   }
@@ -174,8 +186,6 @@ export function ViewerPanel({
     <div ref={viewerAnchor} className='size-full'>
       <Suspense fallback={<ViewerFrame />}>
         <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
-        {/* Inside the boundary, so it reports the commit the viewer itself lands in. */}
-        {commitRef === undefined ? null : <span hidden ref={commitRef} />}
       </Suspense>
     </div>
   ) : (
@@ -609,8 +619,8 @@ function useLayoutReadSettled(): boolean {
  */
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
-  /* E2c: a viewer with no view to show has nothing heavy to mount, so its empty state ends the viewer unit. */
-  const commitRef = useAdmissionCommitRef(viewerUnit);
+  /* E2c: a dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
+  const commitRef = useAdmissionCommitRef(dockShowsViewer(containerApi) ? noUnits : viewerUnit);
   if (!isSettled) {
     return undefined;
   }
@@ -634,8 +644,8 @@ function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.J
 }
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
-  /* E2c: as the watermark, a launcher in the viewer's place ends the viewer unit. */
-  const commitRef = useAdmissionCommitRef(viewerUnit);
+  /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
+  const commitRef = useAdmissionCommitRef(dockShowsViewer(properties.containerApi) ? noUnits : viewerUnit);
   return (
     <>
       {commitRef === undefined ? null : <span hidden ref={commitRef} />}

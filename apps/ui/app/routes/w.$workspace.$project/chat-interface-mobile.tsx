@@ -302,6 +302,7 @@ function snapPointLength(point: number | string | null): string {
 
 /* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
 const layoutUnits = ['workbench', 'other'] as const;
+const noUnits = [] as const;
 
 /**
  * A sheet that starts where it rests. Vaul paints a sheet with snap points first at `--initial-transform` (100%, below
@@ -538,9 +539,12 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     activeSnapPoint,
     handleSnapChange,
   } = useChatInterfaceState();
-  /* E2c (`admissionOrder` flag): the layout reports the urgent lanes' outputs from its own commit and ends the units it
-   * has no pane for. Without the flag the ref does not exist. */
-  const layoutCommitRef = useAdmissionCommitRef(layoutUnits, true);
+  /* E2c (`admissionOrder` flag): the layout ends the units it has no pane for. The urgent outputs are reported by the
+   * transcript lane (`ChatHistoryGate`) while the sheet shows it, and otherwise by the shown workspace's own commit,
+   * below the reveal and the session gate. Without the flag no ref exists. */
+  const layoutCommitRef = useAdmissionCommitRef(layoutUnits);
+  const isTranscriptMounted = drawerOpen && activeTab === 'chat';
+  const shellCommitRef = useAdmissionCommitRef(noUnits, !isTranscriptMounted);
   const chatCue = useChatCue();
   const [viewerApi, setViewerApi] = useState<DockviewApi>();
   const [viewerFileActions, setViewerFileActions] = useState<ViewerFileActions>();
@@ -694,6 +698,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                 // No entrance on load (U9, LI5): the workspace paints in its final state over the phone frame's boxes.
               )}
             >
+              {isTranscriptMounted || shellCommitRef === undefined ? null : <span hidden ref={shellCommitRef} />}
               {/* W2 (D2, EQ2 = H1): the project's top bar — sidebar, title with status line, Share. */}
               <MobileProjectTopBar />
               {/* Main viewer - always visible. Its box changes size in one step: an animated size

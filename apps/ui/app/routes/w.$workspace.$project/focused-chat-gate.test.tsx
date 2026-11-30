@@ -11,6 +11,9 @@ import {
 import { ChatLaneFrame } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { ActiveChatProvider } from '#hooks/active-chat-provider.js';
+import { createActor } from 'xstate';
+import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
+import { AdmissionRefContext } from '#hooks/use-admission.js';
 
 type StateValue = string | { [key: string]: StateValue };
 
@@ -79,8 +82,11 @@ vi.mock('#hooks/use-project.js', () => ({
 }));
 vi.mock('#hooks/use-sessions.js', () => ({ useSessions: () => ({}) }));
 
+/* The editor double answers every selector, except the admission fold's, which answers from its own snapshot. */
+const admissionFolds = vi.hoisted(() => new Set<unknown>());
 vi.mock('@xstate/react', () => ({
-  useSelector: (_reference: unknown, selector: (state: unknown) => unknown) => selector(mockState.current),
+  useSelector: (reference: { getSnapshot: () => unknown } | undefined, selector: (state: unknown) => unknown) =>
+    selector(reference !== undefined && admissionFolds.has(reference) ? reference.getSnapshot() : mockState.current),
 }));
 
 /* The chat's turn host owns the agent-host binding and the bodyless body
@@ -210,6 +216,37 @@ function SessionScope({ children }: { readonly children: React.ReactNode }): Rea
 const renderInSession = (ui: React.ReactElement): ReturnType<typeof render> => render(ui, { wrapper: SessionScope });
 
 describe('ChatHistoryGate', () => {
+  /* E2c rule 2: the transcript lane, under the session gate, reports the urgent outputs from its own commit. */
+  it('should report the urgent outputs to the admission fold from the commit the lane renders', () => {
+    const admission = createActor(admissionLogic).start();
+    admissionFolds.add(admission);
+    admission.send({ type: 'admission.facts', facts: { route: 'ok', checkout: 'c1', readiness: 'entryReady' } });
+    expect(admission.getSnapshot().context.committed).toBeUndefined();
+    availability.chats = 'preparing';
+    mockState.current = buildState({ value: 'loading' });
+    render(
+      <AdmissionRefContext.Provider value={admission}>
+        <ChatHistoryGate>
+          <div data-testid='chat-pane-child'>chat content</div>
+        </ChatHistoryGate>
+      </AdmissionRefContext.Provider>,
+    );
+    const { context } = admission.getSnapshot();
+    expect(context.committed).toBe(urgentKey(selectAdmissionOutputs(context)));
+    expect(context.units.workbench).toBe('running');
+  });
+
+  it('should report nothing without a fold (the flag off)', () => {
+    availability.chats = 'preparing';
+    mockState.current = buildState({ value: 'loading' });
+    const { container } = render(
+      <ChatHistoryGate>
+        <div data-testid='chat-pane-child'>chat content</div>
+      </ChatHistoryGate>,
+    );
+    expect(container.querySelector('span[hidden]')).toBeNull();
+  });
+
   /* The pane's content reads the chat's session: while the focused chat is known and its session is not in scope
    * yet, the lane keeps its frame and the transcript's shape (STO-25 E2b). */
   it('should keep the lane frame while the focused chat’s session is not in scope', () => {

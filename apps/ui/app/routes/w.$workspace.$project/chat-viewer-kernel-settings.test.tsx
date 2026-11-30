@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { workbenchRecords } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
@@ -80,6 +80,12 @@ const savedRecord = (): ViewRecord => {
 };
 
 describe('viewer kernel settings', () => {
+  /* Every test starts with a record that accepts the write, whichever runs first. */
+  beforeEach(() => {
+    mockState.edit.mockReset();
+    mockState.edit.mockResolvedValue(true);
+  });
+
   it('shows evaluate options at their usual value and re-evaluates with an edit once it rests', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     cadActor.send.mockClear();
@@ -122,8 +128,6 @@ describe('viewer kernel settings', () => {
     vi.useRealTimers();
     setLiveViewOptions('pane-1', undefined);
     mockState.record = undefined;
-    mockState.edit.mockReset();
-    mockState.edit.mockResolvedValue(true);
   });
 
   it('offers no Kernel settings for a view without options', () => {

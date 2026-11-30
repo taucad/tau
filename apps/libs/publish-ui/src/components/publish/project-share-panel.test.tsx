@@ -1741,6 +1741,11 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
   beforeEach(() => {
     planIs('free');
     revisionStatusHarness.reset();
+    /* Radix Select opens through pointer capture and scrolls its option into view, which jsdom lacks. */
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
     globalThis.fetch = vi.fn().mockResolvedValue(mockJsonResponse(unpublishedEnvelope));
   });
 

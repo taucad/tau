@@ -136,6 +136,11 @@
 \* provider the path policy (its `trustPolicy`) that binds it to that table. A bound provider's first versioned write in
 \* a directory reads, or makes, `<dir>/.tau/index/root-id` through the same tap: inside `.tau/index`, not evidence the
 \* index takes. Every action and verdict is unchanged.
+\* Lost node host (2026-11-30, served-folder TS-2): when the node filesystem channel closes, `provider-registry.ts`
+\* names the node roots whose providers it disposed, and `external-change-ingest.ts` releases each one's observation
+\* and publishes it `unreachable` (Home is left as it is). A re-check admits it again through the existing path,
+\* which colds the root's index (`cold(root, 'reset')`), so nothing the dead host reported is trusted. No new
+\* evidence reaches the index: every action and verdict is unchanged.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Dirs,         \* project directories: the immediate children of one root

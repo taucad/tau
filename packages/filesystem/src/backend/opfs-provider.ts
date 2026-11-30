@@ -14,7 +14,7 @@ import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
 import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
-import { bindTrust } from '#write-seam.js';
+import { bindTrust, openWriteScopes, scopeCovers } from '#write-seam.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
 import { workerTimings } from '#worker-timings.js';
@@ -302,7 +302,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       if (hasDomName(error, 'NotFoundError')) {
         return 'parent-gone';
       }
-      throw this._moveError(error, replace.stagedName, replace.path);
+      throw this._moveError(error, replace.path, replace.path);
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
     return 'completed';
@@ -346,8 +346,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * holds the new bytes ({@link OPFSProvider.completeReplaceFromSibling}).
    * `createWritable` is never used for it.
    *
-   * When the staged write finds no space the write is refused `ENOSPC`,
-   * naming its path, with the file untouched.
+   * When the staged write finds no space, an edit that does not grow the
+   * file is written in place, as main writes it; anything else, a tree write
+   * included, is refused `ENOSPC` naming its path, with the file untouched.
    *
    * @param path - The file's path.
    * @param bytes - Its full new contents.
@@ -363,9 +364,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
       throw this._eisdir(path);
     }
     const { directoryHandle: directory, createdDirectories } = await this._openDirectoryForWrite(segments.join('/'));
+    let existing: FileSystemFileHandle | undefined;
     try {
       try {
-        await directory.getFileHandle(name);
+        existing = await directory.getFileHandle(name);
       } catch (error) {
         if (hasDomName(error, 'TypeMismatchError')) {
           throw this._eisdir(path);
@@ -374,10 +376,31 @@ export class OPFSProvider extends FileSystemAccessProvider {
           throw error;
         }
       }
-      /* ponytail: a full disk refuses every staged write, the file untouched. The spec's in-place write for an edit
-       * that does not grow the file ships with the mark's in-place flag (the write seam's marks, recovered by sub-lane
-       * 5); without it a kill there leaves a torn file that nothing flags (P30). */
-      return await this._stageAndMove(bytes, { directory, name }, path);
+      let staged: boolean;
+      try {
+        staged = await this._stageAndMove(bytes, { directory, name }, path);
+      } catch (error) {
+        if (
+          existing === undefined ||
+          (error as { code?: unknown }).code !== 'ENOSPC' ||
+          !this._isEdit([...segments, name].join('/')) ||
+          bytes.byteLength > (await this._sizeOf(existing))
+        ) {
+          throw error;
+        }
+        /* ponytail: an edit that does not grow the file is written in place at a full disk, as main writes every
+         * edit, so a save that succeeds whole today still does. The spec writes it under the same mark flagged in
+         * place, so a kill here is flagged rather than recorded torn (P30). That flag (the write seam's marks,
+         * recovered by sub-lane 5) must land before E1b trusts rows; until then nothing trusts rows, so an unflagged
+         * in-place write is no worse than main. */
+        await this._writeBytes(existing, bytes);
+        return true;
+      }
+      if (!staged) {
+        /* Written the old way by the caller, which makes and, on failure, removes its own parents. */
+        await this._cleanupCreatedDirectories(createdDirectories);
+      }
+      return staged;
     } catch (error) {
       await this._cleanupCreatedDirectories(createdDirectories);
       throw error;
@@ -556,8 +579,68 @@ export class OPFSProvider extends FileSystemAccessProvider {
    */
   private _downgrade(reason: string, cause?: unknown): false {
     workerTimings.count('fs.replace.downgraded');
+    const name = cause === undefined ? 'unsupported' : (cause as { name?: unknown }).name;
+    workerTimings.count(
+      name === 'unsupported' ||
+        name === 'NoModificationAllowedError' ||
+        name === 'InvalidStateError' ||
+        name === 'TypeMismatchError' ||
+        name === 'NotFoundError' ||
+        name === 'SecurityError'
+        ? `fs.replace.downgraded.${name}`
+        : 'fs.replace.downgraded.other',
+    );
     console.warn(`[filesystem] An OPFS replace did not stage: ${reason}.`, cause);
     return false;
+  }
+
+  /**
+   * Whether a write to `path` is an edit: no scope open on this provider that names it says otherwise.
+   *
+   * @param path - The provider path, trimmed.
+   * @returns Whether the write's origin is `edit`.
+   */
+  private _isEdit(path: string): boolean {
+    return openWriteScopes(this).every(
+      (scope) => !scopeCovers(scope, path) || scope.origin === undefined || scope.origin === 'edit',
+    );
+  }
+
+  /**
+   * The size a file holds now.
+   *
+   * @param handle - The file.
+   * @returns Its length in bytes.
+   */
+  private async _sizeOf(handle: FileSystemFileHandle): Promise<number> {
+    const file = await handle.getFile();
+    return file.size;
+  }
+
+  /**
+   * Count a dead owner's staging directory the sweep kept, and the bytes its files hold, so the quota leftovers wait
+   * for sub-lane 5 in plain sight.
+   *
+   * @param staging - The staging directory.
+   * @param owner - The kept owner's directory name.
+   */
+  private async _countKept(staging: FileSystemDirectoryHandle, owner: string): Promise<void> {
+    workerTimings.count('fs.staging.kept');
+    try {
+      const directory = (await staging.getDirectoryHandle(owner)) as FileSystemDirectoryHandle & {
+        entries(): AsyncIterable<[string, FileSystemFileHandle | FileSystemDirectoryHandle]>;
+      };
+      let bytes = 0;
+      for await (const [, entry] of directory.entries()) {
+        if (entry.kind === 'file') {
+          // oxlint-disable-next-line no-await-in-loop -- a kept directory holds a few staged files.
+          bytes += await this._sizeOf(entry);
+        }
+      }
+      workerTimings.count('fs.staging.keptBytes', bytes);
+    } catch {
+      // Its bytes go uncounted; the directory is still counted.
+    }
   }
 
   /**
@@ -700,8 +783,16 @@ export class OPFSProvider extends FileSystemAccessProvider {
             !owner.startsWith(importStagingPrefix) &&
             !(this._trustPolicy !== undefined && owner.startsWith(canaryPrefix)),
         )
-        /* Not recursive: a directory that still holds a staged file refuses, and is kept. */
-        .map(async (owner) => staging?.removeEntry(owner).catch(() => undefined)),
+        /* Not recursive: a directory that still holds a staged file refuses, and is kept, counted. */
+        .map(async (owner) => {
+          try {
+            await staging?.removeEntry(owner);
+          } catch (error) {
+            if (hasDomName(error, 'InvalidModificationError')) {
+              await this._countKept(staging!, owner);
+            }
+          }
+        }),
     );
     await this._verifyUncommitted(live, records);
   }
@@ -721,7 +812,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
     path = destination.name,
   ): Promise<boolean> {
     try {
-      return await this._stageAndMoveUnmapped(data, destination);
+      return await this._stageAndMoveUnmapped(data, destination, path);
     } catch (error) {
       throw isNoSpace(error)
         ? /* Marked so a batch reports it `failed`: the staged file is gone and the target untouched. */
@@ -733,6 +824,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
   private async _stageAndMoveUnmapped(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
     destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    path: string,
   ): Promise<boolean> {
     let size = data instanceof Blob ? data.size : data instanceof ReadableStream ? 0 : data.byteLength;
     const stagedName = randomUuid();
@@ -798,7 +890,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       try {
         await staged.move(destination.directory, destination.name);
       } catch (error) {
-        throw this._moveError(error, stagedName, destination.name);
+        throw this._moveError(error, path, path);
       }
       return true;
     } catch (error) {

@@ -277,16 +277,23 @@ describe('a replace whose staged write finds no space', () => {
   const quota = (): Error => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
   const quotaSteps = ['stage', 'open', 'write', 'flush'] as const;
 
-  it.each(quotaSteps)('refuses an edit that shrinks the file, untouched, naming its path (%s)', async (step) => {
+  it.each(quotaSteps)('writes an edit that does not grow the file in place, as main does (%s)', async (step) => {
     const { root, provider } = await mount();
     await write(root, 'doc.bin', before);
     injectAtStaged(step, quota, { kill: false });
 
-    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
-    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toThrow("'doc.bin'");
+    await provider.writeFile('doc.bin', shrunk);
 
-    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('refuses an edit that grows the file naming its path', async () => {
+    const { provider, root } = await mount();
+    await write(root, 'doc.bin', before);
+    injectAtStaged('write', quota, { kill: false });
+
+    await expect(provider.writeFile('doc.bin', grown)).rejects.toThrow("'doc.bin'");
   });
 
   it.each(quotaSteps)('refuses an edit that grows the file, untouched (%s)', async (step) => {
@@ -344,9 +351,9 @@ describe('a replace whose staged write finds no space', () => {
     });
 
     await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'ENOSPC' });
-    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
+    await provider.writeFile('doc.bin', shrunk);
 
-    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
   });
 
   it('treats a staged file that holds less than its writes reported as a full disk (D5)', async () => {
@@ -573,6 +580,21 @@ describe('the next start’s sweep of a dead realm', () => {
     expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
   });
 
+  it('counts the dead owner directories it keeps, and their bytes', async () => {
+    const counter = (name: 'fs.staging.kept' | 'fs.staging.keptBytes'): number =>
+      workerTimings.summarize(0).counters[name]?.total ?? 0;
+    const kept = counter('fs.staging.kept');
+    const keptBytes = counter('fs.staging.keptBytes');
+    const root = createMockRootHandle({ nativeMove: true });
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    await ownerDirectory(root, 'empty-realm', true);
+
+    await mountSweeping(root);
+
+    expect(counter('fs.staging.kept') - kept).toBe(1);
+    expect(counter('fs.staging.keptBytes') - keptBytes).toBe(grown.byteLength);
+  });
+
   it('removes a dead realm’s empty staging directory', async () => {
     const root = createMockRootHandle({ nativeMove: true });
     await ownerDirectory(root, 'dead-realm', true);
@@ -584,8 +606,12 @@ describe('the next start’s sweep of a dead realm', () => {
 });
 
 describe('a replace whose primitives fail for a reason other than space', () => {
-  const downgrades = (): (() => number) => {
-    const total = (): number => workerTimings.summarize(0).counters['fs.replace.downgraded']?.total ?? 0;
+  const downgrades = (
+    counter: 'fs.replace.downgraded' | `fs.replace.downgraded.${string}` = 'fs.replace.downgraded',
+  ): (() => number) => {
+    const total = (): number =>
+      (workerTimings.summarize(0).counters as Readonly<Record<string, { total: number } | undefined>>)[counter]
+        ?.total ?? 0;
     const start = total();
     return () => total() - start;
   };
@@ -629,6 +655,7 @@ describe('a replace whose primitives fail for a reason other than space', () => 
 
   it('writes an edit the old way, counted, when the staged file’s sync handle will not open', async () => {
     const counted = downgrades();
+    const named = downgrades('fs.replace.downgraded.NoModificationAllowedError');
     const { root, provider } = await mount();
     await write(root, 'doc.bin', before);
     injectAtStaged('open', () => new DOMException('busy', 'NoModificationAllowedError'), { kill: false });
@@ -637,7 +664,33 @@ describe('a replace whose primitives fail for a reason other than space', () => 
 
     expect(equal(await read(root, 'doc.bin'), grown)).toBe(true);
     expect(counted()).toBe(1);
+    expect(named()).toBe(1);
     expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('removes the parents a downgraded edit made when its old-way write then fails', async () => {
+    const { root, provider } = await mount();
+    await write(root, '.tau', fill(1, 1));
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (name === 'doc.bin') {
+        const refuse = async (): Promise<never> => {
+          throw new DOMException('refused', 'InvalidStateError');
+        };
+        handle.createSyncAccessHandle = refuse;
+        Object.defineProperty(handle, 'createWritable', { value: refuse });
+      }
+      return handle;
+    });
+
+    await expect(provider.writeFile('made/deeper/doc.bin', grown)).rejects.toThrow('refused');
+
+    vi.restoreAllMocks();
+    await expect(root.getDirectoryHandle('made')).rejects.toThrow();
   });
 
   it('writes an edit the old way, counted, when a file named .tau blocks the staging directory (D2)', async () => {
@@ -651,14 +704,17 @@ describe('a replace whose primitives fail for a reason other than space', () => 
     expect(counted()).toBe(1);
   });
 
-  it('types a move the engine refuses as EBUSY, the target untouched', async () => {
+  it('types a move the engine refuses as EBUSY naming the full path, the target untouched', async () => {
     const { root, provider } = await mount();
-    await write(root, 'doc.bin', before);
+    await root.getDirectoryHandle('nested', { create: true });
+    const nested = await root.getDirectoryHandle('nested');
+    await write(nested, 'doc.bin', before);
     injectAtStaged('move', () => new DOMException('locked', 'NoModificationAllowedError'), { kill: false });
 
-    await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'EBUSY' });
+    await expect(provider.writeFile('nested/doc.bin', grown)).rejects.toMatchObject({ code: 'EBUSY' });
+    await expect(provider.writeFile('nested/doc.bin', grown)).rejects.toThrow("'nested/doc.bin'");
 
-    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
+    expect(equal(await read(nested, 'doc.bin'), before)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
   });
 });

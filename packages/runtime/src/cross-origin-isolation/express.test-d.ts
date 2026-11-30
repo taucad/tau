@@ -1,7 +1,10 @@
+import { test } from 'vitest';
 import type { RequestHandler } from 'express';
 
 import { coiMiddleware } from '#cross-origin-isolation/express.js';
 
-const expressHandler: RequestHandler = coiMiddleware();
+test('express types', () => {
+  const expressHandler: RequestHandler = coiMiddleware();
 
-void expressHandler;
+  void expressHandler;
+});

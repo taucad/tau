@@ -10,6 +10,7 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import {
   SidebarGroup,
@@ -457,15 +458,14 @@ function SettingsNavigationItems({
                         isActive={destination?.section === activeSection && destination.id === entry.id}
                         className={cn(isMobile && 'h-11')}
                       >
-                        <button
-                          type='button'
+                        <ButtonBase
                           data-return-focus={`setting:${entry.id}`}
                           onClick={() => {
                             navigate(section.id, entry.id);
                           }}
                         >
                           <span>{entry.label}</span>
-                        </button>
+                        </ButtonBase>
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
                   ))}

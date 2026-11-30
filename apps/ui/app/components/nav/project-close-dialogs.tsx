@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -141,16 +142,15 @@ function BudgetCandidate({
    * runs are working. A live project with neither is idle. */
   const doing = row.attention > 0 ? 'needs you' : row.runs > 0 ? pluralize(row.runs, 'run') : 'idle';
   return (
-    <button
-      type='button'
-      className='flex w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-left text-sm hover:bg-accent focus-visible:focus-outline'
+    <ButtonBase
+      className='flex w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-left text-sm hover:bg-accent'
       onClick={() => {
         onChoose(projectId);
       }}
     >
       <span className='truncate'>{`Close ${name} and open`}</span>
       <span className='shrink-0 text-xs text-muted-foreground'>{doing}</span>
-    </button>
+    </ButtonBase>
   );
 }
 

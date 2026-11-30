@@ -81,6 +81,12 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
   - Variants (`buttonVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested` (default `default`); size `default`, `xs`, `sm`, `lg`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`)
+- `@taucad/ui/components/button-base`: An unstyled native button that owns behaviour only: `type='button'` by default, the shared focus outline, the disabled state and `asChild`.
+  - Exports: `buttonBaseClass`, `ButtonBase`
+  - Types: `ButtonBaseProperties`
+- `@taucad/ui/components/menu-item-button`: A full-width button that reads as a menu row, for a picker, sheet or suggestion list that is not a Radix menu.
+  - Exports: `MenuItemButton`
+  - Types: `MenuItemButtonProperties`
 - `@taucad/ui/components/button-group`: Group related controls under native `group` semantics.
   - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
   - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`)
@@ -313,12 +319,3 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - No doc comment: `tauLogoPathData`, `Tau`
 - `@taucad/ui-kit/icons/thought-bubble`: Lucide-style thought bubble proposed for reasoning activity.
   - Exports: `ThoughtBubble`
-
-## Unclassified (add to a group in scripts/src/generate-ui-components.ts)
-
-- `@taucad/ui/components/button-base`: An unstyled native button that owns behaviour only: `type='button'` by default, the shared focus outline, the disabled state and `asChild`.
-  - Exports: `buttonBaseClass`, `ButtonBase`
-  - Types: `ButtonBaseProperties`
-- `@taucad/ui/components/menu-item-button`: A full-width button that reads as a menu row, for a picker, sheet or suggestion list that is not a Radix menu.
-  - Exports: `MenuItemButton`
-  - Types: `MenuItemButtonProperties`

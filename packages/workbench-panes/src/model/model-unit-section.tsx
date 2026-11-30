@@ -4,6 +4,7 @@ import { useSelector } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import type { PaneviewPanelApi } from 'dockview-react';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
+import { Button } from '@taucad/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
@@ -582,16 +583,18 @@ function MissingPartList({
 }): React.JSX.Element {
   const renderItem = useCallback(
     (_index: number, id: string) => (
-      <button
+      <Button
         type='button'
-        className='block w-full truncate rounded-sm px-2 py-1 text-left text-xs hover:bg-sidebar-accent focus-visible:focus-outline'
+        variant='ghost'
+        size='xs'
+        className='w-full justify-start rounded-sm text-left font-normal hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
         onClick={() => {
           graphicsRef.send({ type: 'selectModelComponent', unitId, componentId: id, source: 'explorer' });
           onReveal?.({ entryPath, unitId, componentId: id });
         }}
       >
-        {manifest.nodesById[id]?.name ?? id}
-      </button>
+        <span className='truncate'>{manifest.nodesById[id]?.name ?? id}</span>
+      </Button>
     ),
     [entryPath, graphicsRef, manifest, onReveal, unitId],
   );

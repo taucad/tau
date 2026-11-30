@@ -28,10 +28,16 @@ describe('no-trivial-button-base', () => {
         { name: 'asChild', code: '<ButtonBase asChild><a href="/x">Open</a></ButtonBase>' },
         { name: 'asChild with text', code: '<ButtonBase asChild>Open</ButtonBase>' },
         { name: 'no children', code: '<ButtonBase />' },
+        { name: 'a lone element that is not an icon', code: '<ButtonBase><ContextChip item={item} /></ButtonBase>' },
         { name: 'a namespaced ButtonBase is not the component', code: '<Ui.ButtonBase>Save</Ui.ButtonBase>' },
       ],
       invalid: [
         { name: 'a text label', code: '<ButtonBase>Save</ButtonBase>', errors: [violation] },
+        {
+          name: 'a lone lucide glyph',
+          code: "import { X } from 'lucide-react';\nconst a = <ButtonBase><X /></ButtonBase>;",
+          errors: [violation],
+        },
         { name: 'a string expression', code: "<ButtonBase>{'Save'}</ButtonBase>", errors: [violation] },
         { name: 'a label variable', code: '<ButtonBase>{label}</ButtonBase>', errors: [violation] },
         { name: 'a template literal', code: `<ButtonBase>{\`Save \${name}\`}</ButtonBase>`, errors: [violation] },

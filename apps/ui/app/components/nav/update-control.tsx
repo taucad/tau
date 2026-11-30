@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { Loader } from '@taucad/ui/components/loader';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { cn } from '@taucad/ui/utils/cn';
 import {
   SidebarNotice,
@@ -65,13 +66,12 @@ export function UpdateControl({
   return (
     <SidebarNotice labelledBy={titleId}>
       <SidebarNoticeHeader>
-        <button
-          type='button'
+        <ButtonBase
           aria-label={title}
           aria-expanded={isOpen}
           aria-controls={detailsId}
           className={cn(
-            'flex h-6 w-full items-center gap-2 pr-7 text-left outline-hidden hover:bg-sidebar-accent focus-visible:focus-outline',
+            'flex h-6 w-full items-center gap-2 pr-7 text-left hover:bg-sidebar-accent',
             sidebarNoticeInnerRadius,
           )}
           onClick={() => {
@@ -84,7 +84,7 @@ export function UpdateControl({
           <span id={titleId} className={sidebarNoticeTitle}>
             {title}
           </span>
-        </button>
+        </ButtonBase>
         <SidebarNoticeCorner className='pointer-events-none'>
           <ChevronRight aria-hidden className={cn('transition-transform', isOpen && 'rotate-90')} />
         </SidebarNoticeCorner>

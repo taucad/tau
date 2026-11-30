@@ -5,8 +5,9 @@
 /*
  * `ButtonBase` is the unstyled button for a whole surface with its own content (a card, a tile, a row). A text label
  * or a single icon is the `Button` component, which owns the variants, sizes and icon spacing. A `ButtonBase` whose
- * children, ignoring whitespace, are only text or string expressions, or one lone self-closing element (an icon),
- * is reported. `asChild` hands the rendering to its child, so it is left alone. The primitives under
+ * children, ignoring whitespace, are only text or string expressions, or one lone self-closing icon, is reported.
+ * An icon is an element named `svg`, `Icon` or `*Icon`, or one imported from `lucide-react` or an `icons` module;
+ * any other lone element (a chip, a thumbnail) is the surface's own content. `asChild` hands the rendering to its child, so it is left alone. The primitives under
  * `packages/ui/src/components/**` are exempt in `.oxlintrc.json`.
  */
 
@@ -17,8 +18,11 @@ const isTextExpression = (expression) =>
   expression.type === 'Identifier' ||
   expression.type === 'MemberExpression';
 
+const ICON_NAME = /(?:^svg$|Icon$)/u;
+const ICON_SOURCE = /(?:^lucide-react$|(?:^|\/)icons?(?:\/|$))/u;
+
 /** The kind of a child that counts, or undefined for whitespace and empty expressions. */
-const childKind = (child) => {
+const childKind = (child, iconImports) => {
   if (child.type === 'JSXText') {
     return child.value.trim() === '' ? undefined : 'text';
   }
@@ -29,7 +33,9 @@ const childKind = (child) => {
     return isTextExpression(child.expression) ? 'text' : 'other';
   }
   if (child.type === 'JSXElement' && child.openingElement.selfClosing) {
-    return 'icon';
+    const { name } = child.openingElement;
+    const isIcon = name.type === 'JSXIdentifier' && (ICON_NAME.test(name.name) || iconImports.has(name.name));
+    return isIcon ? 'icon' : 'other';
   }
   return 'other';
 };
@@ -53,13 +59,22 @@ export const noTrivialButtonBaseRule = {
     schema: [],
   },
   create(context) {
+    /** @type {Set<string>} */
+    const iconImports = new Set();
     return {
+      ImportDeclaration(node) {
+        if (typeof node.source.value === 'string' && ICON_SOURCE.test(node.source.value)) {
+          for (const specifier of node.specifiers) {
+            iconImports.add(specifier.local.name);
+          }
+        }
+      },
       JSXElement(node) {
         const opening = node.openingElement;
         if (opening.name.type !== 'JSXIdentifier' || opening.name.name !== 'ButtonBase' || hasAsChild(opening)) {
           return;
         }
-        const kinds = node.children.map(childKind).filter((kind) => kind !== undefined);
+        const kinds = node.children.map((child) => childKind(child, iconImports)).filter((kind) => kind !== undefined);
         if (kinds.length === 0 || kinds.includes('other')) {
           return;
         }

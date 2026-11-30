@@ -3,6 +3,7 @@ import { isQuestionAnswerValid } from '@taucad/chat';
 import type { AskedQuestion, QuestionValue, QuestionReply } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { Loader } from '@taucad/ui/components/loader';
 
 type PendingAction = { kind: 'option'; value: string } | { kind: 'send' | 'confirm' | 'skip' };
@@ -141,9 +142,9 @@ export function TypedQuestionField({
       ) : null}
       {(question.allowsText || question.options.length === 0) && field?.type !== 'boolean' ? (
         <div className='flex min-w-0 flex-col gap-1'>
-          <label htmlFor={inputId} className='text-xs'>
+          <Label htmlFor={inputId} className='text-xs font-normal'>
             Your answer{field?.required === false ? ' (optional)' : ''}
-          </label>
+          </Label>
           <div className='flex gap-2'>
             <Input
               id={inputId}

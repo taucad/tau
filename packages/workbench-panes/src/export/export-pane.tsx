@@ -15,7 +15,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { FormatFileIcon } from '@taucad/ui/components/format-badge';
 import { Label } from '@taucad/ui/components/label';
-import { menuItemVariants } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { cn } from '@taucad/ui/utils/cn';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
@@ -547,13 +547,13 @@ function FormatSelector({
             onOpenChange={setIsMoreOpen}
             onSelect={handleSelect}
           >
-            <button type='button' className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}>
+            <MenuItemButton>
               <span className='flex-1 text-left'>More formats</span>
               {isMoreSelected ? (
                 <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
               ) : null}
               <ChevronRight className='size-3.5 shrink-0 text-muted-foreground' />
-            </button>
+            </MenuItemButton>
           </ComboBoxResponsive>
         </div>
       </>

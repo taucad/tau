@@ -52,6 +52,7 @@ import { noAccentHoverRule } from './rules/no-accent-hover.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
 import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
+import { noTrivialButtonBaseRule } from './rules/no-trivial-button-base.js';
 import { requireCoarsePointerFieldTextRule } from './rules/require-coarse-pointer-field-text.js';
 import { noRawHeadingTypeRule } from './rules/no-raw-heading-type.js';
 import { noRaisedOverlayLayerRule } from './rules/no-raised-overlay-layer.js';
@@ -65,7 +66,7 @@ import { noPinnedTestOrderRule } from './rules/no-pinned-test-order.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.38.0',
+    version: '1.39.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -114,6 +115,7 @@ const plugin = {
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,
     'no-raw-text-field': noRawTextFieldRule,
     'no-raw-ui-element': noRawUiElementRule,
+    'no-trivial-button-base': noTrivialButtonBaseRule,
     'no-raw-heading-type': noRawHeadingTypeRule,
     'no-raised-overlay-layer': noRaisedOverlayLayerRule,
     'no-plugin-default-export': noPluginDefaultExportRule,

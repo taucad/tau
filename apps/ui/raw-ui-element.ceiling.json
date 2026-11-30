@@ -1,7 +1,15 @@
 {
   "app/calibration-preview.tsx": 2,
+  "app/components/auth/additional-field.tsx": {
+    "textFields": 1,
+    "reason": "An invisible, unfocusable field that only carries required validation."
+  },
   "app/components/auth/settings/account/user-profile.tsx": 1,
   "app/components/chat/chat-agent-sheet.tsx": 5,
+  "app/components/chat/chat-early-input.tsx": {
+    "textFields": 1,
+    "reason": "Served before any bundle loads, so no component can render it (R11); it carries the composer text classes."
+  },
   "app/components/chat/chat-model-selector.funded.tsx": 1,
   "app/components/chat/chat-textarea-image-strip.tsx": 4,
   "app/components/chat/chat-tool-file-operation.tsx": 1,

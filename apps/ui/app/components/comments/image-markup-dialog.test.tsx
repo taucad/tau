@@ -203,16 +203,34 @@ describe('ImageMarkupDialog', () => {
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     click(surface, [0.75, 0.5]);
-    // The first card had no words: the second pin took its place.
-    expect(store.state.annotations?.comments.map(({ number }) => number)).toEqual([2]);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 2' }), { target: { value: 'Keep' } });
+    // The first card had no words: the second pin took its place, and its number.
+    expect(store.state.annotations?.comments.map(({ number }) => number)).toEqual([1]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Keep' } });
     click(surface, [0.5, 0.2]);
     act(() => {
       closeDialog();
     });
     expect(store.state.annotations?.comments.map(({ number, text }) => ({ number, text }))).toEqual([
-      { number: 2, text: 'Keep' },
+      { number: 1, text: 'Keep' },
     ]);
+  });
+
+  it('should open the card asked for when an empty card before it goes and the numbers close up', () => {
+    store.set({
+      ...blank(),
+      comments: [
+        { number: 1, text: '', image: 'img-1', at: [0.2, 0.2] },
+        { number: 2, text: 'Keep', image: 'img-1', at: [0.6, 0.6] },
+      ],
+    });
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Comment 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Comment 2: Keep' }));
+
+    expect(store.state.annotations?.comments.map(({ number, text }) => ({ number, text }))).toEqual([
+      { number: 1, text: 'Keep' },
+    ]);
+    expect(screen.getByRole('textbox', { name: 'Comment 1' })).toHaveValue('Keep');
   });
 
   it('should hold undo while a pin is being dragged', () => {

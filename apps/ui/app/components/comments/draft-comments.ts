@@ -1,4 +1,4 @@
-import { emptyAnnotations } from '@taucad/chat/annotations';
+import { emptyAnnotations, renumberComments } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
   AnnotationCamera,
@@ -48,14 +48,14 @@ export type PlacedPin = Readonly<{
 }>;
 
 /**
- * The number the next comment takes. A number is never given twice in a draft, even after its comment was removed
- * (charter I6).
+ * The number the next comment takes: one after the last. Comments run 1 to n and close up after a delete (charter I6),
+ * so this is the count plus one; a draft kept from before still with a gap takes the number after its highest.
  *
  * @param annotations - The draft's record.
  * @returns The next number.
  */
 export const nextCommentNumber = (annotations: MessageAnnotations | undefined): number =>
-  Math.max(annotations?.nextNumber ?? 1, 1 + Math.max(0, ...(annotations?.comments ?? []).map(({ number }) => number)));
+  1 + Math.max(0, ...(annotations?.comments ?? []).map(({ number }) => number));
 
 const isSameScene = (a: AnnotationView, b: PinScene): boolean =>
   a.path === b.path &&
@@ -162,7 +162,6 @@ export function placePin(annotations: MessageAnnotations | undefined, placement:
       ...current,
       comments: [...carried, comment],
       images: shared ? images : [...images, image],
-      nextNumber: number + 1,
     },
     number,
     imageId: image.id,
@@ -214,7 +213,8 @@ export function movePin(
       orphanedAttachments: [],
     };
   }
-  const { annotations: without, orphanedAttachments } = removeComments(
+  // The pin leaves without the others closing up: it comes back under its own number.
+  const { annotations: without, orphanedAttachments } = withoutComments(
     annotations,
     (comment) => comment.number === number,
   );
@@ -222,11 +222,10 @@ export function movePin(
   return {
     annotations: {
       ...placed.annotations,
-      // The moved pin keeps its number and words, so the counter does not advance.
+      // The moved pin keeps its number and words.
       comments: placed.annotations.comments
         .map((comment) => (comment.number === placed.number ? { ...comment, number, text: moving.text } : comment))
         .toSorted((a, b) => a.number - b.number),
-      nextNumber: nextCommentNumber(annotations),
     },
     imageId: placed.imageId,
     needsPicture: placed.needsPicture,
@@ -255,19 +254,15 @@ export type RemovedComments = Readonly<{
   annotations: MessageAnnotations;
   /** The attachment URLs of pin pictures no comment is pinned on any more: the draft drops them too. */
   orphanedAttachments: readonly string[];
+  /** The numbers the removed comments had: a number held elsewhere is mapped with `numberAfterRemoval`. */
+  removed: readonly number[];
 }>;
 
-/**
- * Removes comments. A picture taken only for pins goes with its last pin; an image the person attached stays.
- *
- * @param annotations - The record.
- * @param remove - Picks the comments to remove.
- * @returns The next record and the pictures to drop from the draft.
- */
-export function removeComments(
+/** Removes comments and the pin pictures left empty, leaving the other numbers as they are. */
+const withoutComments = (
   annotations: MessageAnnotations,
   remove: (comment: AnnotationComment) => boolean,
-): RemovedComments {
+): RemovedComments => {
   const comments = annotations.comments.filter((comment) => !remove(comment));
   const pinned = new Set(comments.map((comment) => comment.image));
   const isOrphan = (image: AnnotatedImage): boolean =>
@@ -276,21 +271,39 @@ export function removeComments(
   return {
     annotations: { ...annotations, comments, images: annotations.images.filter((image) => !isOrphan(image)) },
     orphanedAttachments: orphans.flatMap((image) => (image.attachment === undefined ? [] : [image.attachment])),
+    removed: annotations.comments.filter((comment) => remove(comment)).map(({ number }) => number),
   };
+};
+
+/**
+ * Removes comments, and the later ones close up like a numbered list (charter I6). A picture taken only for pins goes
+ * with its last pin; an image the person attached stays.
+ *
+ * @param annotations - The record.
+ * @param remove - Picks the comments to remove.
+ * @returns The next record, the pictures to drop from the draft and the numbers removed.
+ */
+export function removeComments(
+  annotations: MessageAnnotations,
+  remove: (comment: AnnotationComment) => boolean,
+): RemovedComments {
+  const removed = withoutComments(annotations, remove);
+  return { ...removed, annotations: renumberComments(removed.annotations) };
 }
 
 /**
  * The record a message is sent with: a comment without words says nothing, so it and a picture taken only for it stay
- * behind, and the draft-only counter is dropped.
+ * behind, the others close up to run 1 to n, and a legacy draft counter is dropped.
  *
  * @param annotations - The draft's record.
  * @returns The record to send and the pictures to leave out of the message.
  */
 export function sendableAnnotations(annotations: MessageAnnotations): RemovedComments {
-  const { annotations: kept, orphanedAttachments } = removeComments(
-    annotations,
-    (comment) => comment.text.trim().length === 0,
-  );
+  const {
+    annotations: kept,
+    orphanedAttachments,
+    removed,
+  } = removeComments(annotations, (comment) => comment.text.trim().length === 0);
   const { nextNumber: _draftOnly, ...sent } = kept;
   return {
     annotations: {
@@ -300,6 +313,7 @@ export function sendableAnnotations(annotations: MessageAnnotations): RemovedCom
       images: sent.images.filter((image) => image.attachment !== undefined),
     },
     orphanedAttachments,
+    removed,
   };
 }
 

@@ -303,13 +303,25 @@ describe('NodeFsProvider confined to one child', () => {
         renameSync(join(parent, 'served'), join(parent, 'moved-away'));
       },
     ],
-  ])('should never watch above the served folder once it is %s under an open watch', async (_case, remove) => {
+  ])('should never watch above the served folder once it is %s under an open watch', async (removal, remove) => {
     const parent = createParent();
     const provider = confined(parent);
     const subscribe = vi.spyOn(parcelWatcher, 'subscribe');
     const events: NodeFsWatchEvent[] = [];
     await provider.watch({ paths: [''], recursive: true }, (event) => events.push(event));
     await provider.watch({ paths: ['served/src/main.ts'], recursive: false }, (event) => events.push(event));
+
+    const served = join(parent, 'served');
+    const outsideServed = (): string[] =>
+      subscribe.mock.calls.map(([directory]) => directory).filter((directory) => !directory.startsWith(served));
+
+    if (removal === 'moved' && process.platform === 'win32') {
+      /* Windows refuses to rename a directory that has an open watch handle, so the folder cannot move out from
+       * under the watch there. */
+      expect(() => remove(parent)).toThrow(expect.objectContaining({ code: 'EPERM' }));
+      expect(outsideServed()).toEqual([]);
+      return;
+    }
 
     remove(parent);
     await vi.waitFor(
@@ -331,9 +343,6 @@ describe('NodeFsProvider confined to one child', () => {
       { timeout: 10_000, interval: 250 },
     );
 
-    const served = join(parent, 'served');
-    expect(
-      subscribe.mock.calls.map(([directory]) => directory).filter((directory) => !directory.startsWith(served)),
-    ).toEqual([]);
+    expect(outsideServed()).toEqual([]);
   });
 });

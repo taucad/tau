@@ -34,7 +34,7 @@
       ],
       "outputs": ["{workspaceRoot}/out/test-results/{projectName}/test-shard-1.outcomes.jsonl"],
       "metadata": {
-        "description": "Shard 1 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
+        "description": "Shard 1 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json; test-shards.test.seconds.win32.json on the Windows unit rows). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -53,7 +53,7 @@
       ],
       "outputs": ["{workspaceRoot}/out/test-results/{projectName}/test-shard-2.outcomes.jsonl"],
       "metadata": {
-        "description": "Shard 2 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
+        "description": "Shard 2 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json; test-shards.test.seconds.win32.json on the Windows unit rows). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -72,7 +72,7 @@
       ],
       "outputs": ["{workspaceRoot}/out/test-results/{projectName}/test-shard-3.outcomes.jsonl"],
       "metadata": {
-        "description": "Shard 3 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
+        "description": "Shard 3 of 3 of revisions:test for the CI test lanes: the files test-shards.test-utils.ts deals to it by measured seconds (test-shards.test.seconds.json; test-shards.test.seconds.win32.json on the Windows unit rows). The 3 shards together run every file of revisions:test exactly once (test-shards.test.ts); revisions:test itself still runs them all."
       },
       "options": {
         "cwd": "{projectRoot}",

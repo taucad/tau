@@ -53,6 +53,7 @@ export default defineConfig({
       // Not post-processing-antialias.browser.test.tsx: it runs alone (post-processing-antialias.vitest.browser.config.ts).
       'src/graphics/three/ao-denoise.browser.test.ts',
       'src/graphics/three/gtao-falloff.browser.test.ts',
+      'src/graphics/three/transparent-surface-ao.browser.test.tsx',
       'src/graphics/three/ao-normal.browser.test.ts',
       'src/graphics/three/materials/infinite-grid-material.browser.test.ts',
       'src/graphics/three/fxaa.browser.test.ts',

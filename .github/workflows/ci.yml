@@ -91,7 +91,7 @@ jobs:
       shell: ${{ steps.plan.outputs.shell }}
       shell-projects: ${{ steps.plan.outputs.shell-projects }}
       windows-unit: ${{ steps.plan.outputs.windows-unit }}
-      windows-unit-projects: ${{ steps.plan.outputs.windows-unit-projects }}
+      windows-unit-rows: ${{ steps.plan.outputs.windows-unit-rows }}
       e2e-queue: ${{ steps.plan.outputs.e2e-queue }}
       e2e-queue-suites: ${{ steps.plan.outputs.e2e-queue-suites }}
       e2e-shadow: ${{ steps.plan.outputs.e2e-shadow }}
@@ -467,7 +467,20 @@ jobs:
           shell=$(flag shell)
           shell_projects=$(jq -c '.shell' <<< "$lanes")
           windows_unit=$(flag windows-unit)
-          windows_unit_projects=$(jq -c '."windows-unit"' <<< "$lanes")
+          # Windows unit rows (`windows-unit`): one per selected project's `test`, a project with `test:shard-<n>`
+          # targets as one row per shard instead (CI decomposition P-E C, the 240 s rule), so `revisions`, at
+          # 23.8 min the longest gating job as one row, runs as its three shards. The shards partition its files
+          # (packages/revisions/test-shards.test.ts). `windows-unit.yml` deals a dispatch or labelled run alike.
+          windows_unit_rows=$(jq -c --argjson projects "$(jq -c '."windows-unit"' <<< "$lanes")" '
+            .graph.nodes as $nodes
+            | [$projects[] as $project
+               | ([$nodes[$project].data.targets // {} | keys[] | select(test("^test:shard-[1-9][0-9]*$"))]
+                  | sort_by(ltrimstr("test:shard-") | tonumber)) as $shards
+               | if ($shards | length) > 0
+                 then ($shards | length) as $count | $shards[]
+                   | {task: "\($project):\(.)", label: "\($project) \(ltrimstr("test:shard-"))/\($count)"}
+                 else {task: "\($project):test", label: $project} end]' "$RUNNER_TEMP/graph.json")
+          echo "Windows unit rows: $windows_unit_rows"
           # One row per ratcheted suite of the selected projects: each entry of a project's `test:e2e:queue`
           # `dependsOn` is a target of that project, run unsharded (an `e2e-chat-logs` merge of shards is the
           # nightly's alone), so anything else fails the plan rather than drop a suite.
@@ -549,7 +562,7 @@ jobs:
             echo "shell=$shell"
             echo "shell-projects=$shell_projects"
             echo "windows-unit=$windows_unit"
-            echo "windows-unit-projects=$windows_unit_projects"
+            echo "windows-unit-rows=$windows_unit_rows"
             echo "e2e-queue=$e2e_queue"
             echo "e2e-queue-suites=$e2e_queue_suites"
             echo "e2e-shadow=$e2e_shadow"
@@ -1394,7 +1407,8 @@ jobs:
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
 
   # The Windows unit rows (`windows-unit.yml`, Windows desktop production readiness R2): the `test` target of
-  # each affected `tag:ci:windows-unit` project on `windows-2025`, one job per project. A pull request runs the
+  # each affected `tag:ci:windows-unit` project on `windows-2025`, one job per project, or per `test:shard-<n>`
+  # target of a project that declares them (the plan's `windows-unit-rows`). A pull request runs the
   # projects that own a file of its diff (`pr: touched`); the merge queue runs every affected one, so a change
   # that reaches a tagged project only through a dependency is caught before it lands. Hosted Windows runners
   # only, never macOS. A push to `main` reuses the queue verdict. The required check waits for it.
@@ -1409,7 +1423,7 @@ jobs:
     uses: ./.github/workflows/windows-unit.yml
     with:
       ref: ${{ github.sha }}
-      projects: ${{ needs.plan.outputs.windows-unit-projects }}
+      rows: ${{ needs.plan.outputs.windows-unit-rows }}
     secrets:
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
 

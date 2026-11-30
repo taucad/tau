@@ -7,12 +7,14 @@
  *     <campaign dir> [--pins apps/runtime-e2e/src/compute-baseline/qualification-baselines.json] [--writePins <file>] [--json <file>]
  *
  * --pins       compare `off` hashes and every arm's counts against the pinned baselines and report drift
+ *              (PicoVoxel models: `picovoxelModels`, the `edits` and `matrix` scenarios on the serial artifact)
  * --writePins  write the campaign's `off` hashes and per-arm counts as a pins file. Only for a deliberate
  *              baseline change: a pin is never regenerated to turn a failing gate green.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { qualifyModelOf } from './qualify-corpus.mts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -45,10 +47,22 @@ const matrixKind = (step: any) => {
   return step.token; // comment, literal
 };
 
-const models: string[] = [...new Set<string>(reports.map((run: any) => run.model))];
+const isPicovoxel = (model: string) => qualifyModelOf(model)?.kernel === 'picovoxel';
+const models: string[] = [...new Set<string>(reports.map((run: any) => run.model))].filter(
+  (model) => !isPicovoxel(model),
+);
+const picovoxelModels: string[] = [...new Set<string>(reports.map((run: any) => run.model))].filter(isPicovoxel);
 const arms: string[] = [...new Set<string>(reports.map((run: any) => run.arm))];
-const of = (model: string, scenario: string, arm: string) =>
-  reports.filter((run: any) => run.model === model && run.scenario === scenario && run.arm === arm);
+/** The WASM build a run used; PicoVoxel's `serial` is Replicad's `single`, and a run before the field is single. */
+const wasmOf = (run: any) => (run.wasm === undefined || run.wasm === 'single' ? 'serial' : run.wasm);
+const of = (model: string, scenario: string, arm: string, wasm?: string) =>
+  reports.filter(
+    (run: any) =>
+      run.model === model &&
+      run.scenario === scenario &&
+      run.arm === arm &&
+      (wasm === undefined || wasmOf(run) === wasm),
+  );
 
 const lines: string[] = [];
 const out = (line = '') => lines.push(line);
@@ -264,6 +278,81 @@ if (loads.length)
     `Load average (1 min) across measured steps: median ${median(loads).toFixed(1)}, min ${Math.min(...loads).toFixed(1)}, max ${Math.max(...loads).toFixed(1)}.`,
   );
 
+// ---- PicoVoxel: the edit scripts and the matrix, from the kernel's own spans
+/** One step's deterministic signature: the builds' calls, parts meshed, store writes and the output's hash. */
+const picovoxelSignature = (step: any) =>
+  `${step.work.calls.join(',') || '0'}/${step.work.meshed}/${step.counts.storeWrites}/${step.output?.sha256?.slice(0, 12) ?? '—'}`;
+const picovoxelRecord = (step: any) => ({ counts: step.counts, work: step.work });
+if (picovoxelModels.length > 0) {
+  out('## PicoVoxel edit scripts and matrix (deterministic; asserted in CI)');
+  out();
+  out(
+    'Per step as `calls/meshed/storeWrites/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`). `auto` must equal `serial` step for step, and every arm must render the off bytes.',
+  );
+  out();
+  out('| model | scenario | arm | wasm | per step | off bytes | = serial |');
+  out('| --- | --- | --- | --- | --- | --- | --- |');
+  for (const model of picovoxelModels) {
+    for (const scenario of ['edits', 'matrix']) {
+      const reference = of(model, scenario, 'off', 'serial')[0]?.report.steps ?? [];
+      for (const arm of arms) {
+        for (const wasm of ['serial', 'auto', 'multi']) {
+          for (const run of of(model, scenario, arm, wasm)) {
+            const steps = run.report.steps;
+            const bytes = steps.every(
+              (step: any, index: number) => step.output?.sha256 === reference[index]?.output?.sha256,
+            );
+            const serial = of(model, scenario, arm, 'serial')[0]?.report.steps ?? [];
+            const sameAsSerial = steps.every(
+              (step: any, index: number) =>
+                JSON.stringify(picovoxelRecord(step)) === JSON.stringify(picovoxelRecord(serial[index] ?? {})),
+            );
+            if (!bytes) parityFailures += 1;
+            ((summary.picovoxel ??= {})[model] ??= {})[`${scenario}.${arm}.${wasm}.p${run.pair}`] = {
+              steps: steps.map((step: any) => ({ token: step.token, ...picovoxelRecord(step) })),
+              bytesEqualOff: bytes,
+              equalSerial: sameAsSerial,
+            };
+            out(
+              `| ${model} | ${scenario} | ${arm} | ${wasm} | ${steps.map((step: any) => `${step.token} ${picovoxelSignature(step)}`).join('; ')} | ${bytes ? 'yes' : 'NO'} | ${sameAsSerial ? 'yes' : 'NO'} |`,
+            );
+          }
+        }
+      }
+    }
+  }
+  out();
+}
+
+/** PicoVoxel pins: the serial off arm's hashes, and every arm's counts and work, per scenario. */
+const picovoxelPinsOf = () =>
+  Object.fromEntries(
+    picovoxelModels.map((model) => [
+      model,
+      {
+        off: Object.fromEntries(
+          ['edits', 'matrix'].flatMap((scenario) => {
+            const run = of(model, scenario, 'off', 'serial')[0];
+            return run
+              ? [[scenario, run.report.steps.map((step: any) => ({ token: step.token, sha256: step.output.sha256 }))]]
+              : [];
+          }),
+        ),
+        counts: Object.fromEntries(
+          arms.map((arm) => [
+            arm,
+            Object.fromEntries(
+              ['edits', 'matrix'].flatMap((scenario) => {
+                const run = of(model, scenario, arm, 'serial')[0];
+                return run ? [[scenario, run.report.steps.map(picovoxelRecord)]] : [];
+              }),
+            ),
+          ]),
+        ),
+      },
+    ]),
+  );
+
 // ---- pins
 const pinsOf = () => {
   const pins: any = { campaign: index.stamp, host: index.host.cpu, models: {} };
@@ -322,10 +411,29 @@ if (values.pins) {
         )
           drift.push(`${model}: ${arm} ${scenario} counts differ from the pins`);
   }
+  const pinnedPicovoxel = pinned.picovoxelModels ?? {};
+  for (const [model, have] of Object.entries<any>(picovoxelPinsOf())) {
+    const want = pinnedPicovoxel[model];
+    if (!want) {
+      drift.push(`${model}: not pinned`);
+      continue;
+    }
+    for (const scenario of Object.keys(have.off))
+      if (JSON.stringify(have.off[scenario]) !== JSON.stringify(want.off?.[scenario]))
+        drift.push(`${model}: off ${scenario} hashes differ from the pins`);
+    for (const arm of Object.keys(have.counts))
+      for (const scenario of Object.keys(have.counts[arm]))
+        if (JSON.stringify(have.counts[arm][scenario]) !== JSON.stringify(want.counts?.[arm]?.[scenario]))
+          drift.push(`${model}: ${arm} ${scenario} counts differ from the pins`);
+  }
   for (const line of drift.length ? drift : ['none']) out(`- ${line}`);
   summary.drift = drift;
 }
-if (values.writePins) writeFileSync(values.writePins, `${JSON.stringify(pinsOf(), null, 1)}\n`);
+if (values.writePins)
+  writeFileSync(
+    values.writePins,
+    `${JSON.stringify({ ...pinsOf(), ...(picovoxelModels.length > 0 ? { picovoxelModels: picovoxelPinsOf() } : {}) }, null, 1)}\n`,
+  );
 summary.parityFailures = parityFailures;
 summary.historyFailures = historyFailures;
 if (values.json) writeFileSync(values.json, JSON.stringify(summary, null, 1));

@@ -20,6 +20,22 @@ export type QualifyCounts = {
   readonly storeWrites: number;
 };
 
+/** What the PicoVoxel kernel ran in one step (`picovoxelWorkOf` in `harness/qualify-arm.mts`). */
+export type PicovoxelWork = {
+  /** `picovoxel.run-main` spans by lane, delivered or superseded. */
+  readonly builds: { readonly fast: number; readonly exact: number };
+  /** One `lane:main+kernel` per delivered build: its facade calls in the author's `main()` and in the kernel. */
+  readonly calls: readonly string[];
+  /** Per delivered build, its `main()` calls by `Facade.method` as sorted `Facade.method=count` pairs. */
+  readonly main: readonly string[];
+  /** Voxels parts the delivered builds meshed. */
+  readonly meshed: number;
+  /** Parts the delivered builds took from an earlier build. */
+  readonly reused: number;
+  /** Builds a newer edit stopped; they report no counts. */
+  readonly superseded: number;
+};
+
 export type QualifyStep = {
   readonly index: number;
   readonly token: string;
@@ -45,9 +61,13 @@ export type QualifyStep = {
     readonly nextBuildAfterIssue?: number;
   };
   readonly counts: QualifyCounts;
+  /** What the PicoVoxel kernel ran in the step, from its spans; PicoVoxel models only. */
+  readonly work?: PicovoxelWork;
   readonly output?: {
     readonly sha256?: string;
     readonly triangles?: number;
+    /** Files of an export step (`edits`); the hash covers each file's name and bytes, in order. */
+    readonly files?: number;
     readonly evaluated?: boolean;
     /** Topology and geometry of the rendered GLB, compared across hosts where bytes may differ. */
     readonly shape?: GlbShape;
@@ -66,8 +86,9 @@ export type QualifyReport = {
 export type QualifyOptions = {
   readonly model: string;
   readonly arm: 'off' | 'memory' | 'durable';
-  readonly scenario: 'matrix' | 'scrub' | 'agent' | 'history' | 'abort';
-  readonly wasm?: 'single' | 'multi';
+  readonly scenario: 'matrix' | 'scrub' | 'agent' | 'history' | 'abort' | 'edits';
+  /** `single` is PicoVoxel's `serial`; `auto` selects PicoVoxel's multi artifact for its fast lane on Node. */
+  readonly wasm?: 'single' | 'serial' | 'multi' | 'auto';
   readonly steps?: readonly string[];
   readonly histories?: number;
   readonly seed?: number;

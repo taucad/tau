@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { mock } from 'vitest-mock-extended';
@@ -12,8 +12,28 @@ import type * as SidebarStatusModule from '#hooks/use-sidebar-status.js';
 const projectStatusName =
   /^(Needs your decision|Offline|Sign in to continue|Project unavailable|Couldn’t back up|Downloading files…|Preparing files…|Couldn’t load chats|Loading chats…|Opening project…|Checking for changes…|Backing up changes…)$/u;
 const mockUseProjects = vi.fn();
-const mockCloudIntent = vi.fn();
-vi.mock('#hooks/use-cloud-projects.js', () => ({ useTauCloudIntent: () => mockCloudIntent() as string | undefined }));
+/* The Tau Cloud intent as a store the row subscribes to, as the real hook is: a mounted row hears it change. */
+const cloudIntent = vi.hoisted(() => {
+  let value: string | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    get: (): string | undefined => value,
+    set: (next: string | undefined): void => {
+      value = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+});
+vi.mock('#hooks/use-cloud-projects.js', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return { useTauCloudIntent: () => useSyncExternalStore(cloudIntent.subscribe, cloudIntent.get) };
+});
 const mockCreateChat = vi.fn();
 const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
 const mockIsProjectExpanded = vi.fn();
@@ -248,7 +268,7 @@ describe('ProjectNavigation', () => {
     search = '';
     pendingLocation = undefined;
     mockUseProjects.mockReturnValue(projectsResult);
-    mockCloudIntent.mockReturnValue(undefined);
+    cloudIntent.set(undefined);
     mockIsProjectExpanded.mockImplementation((_projectId: string, active: boolean) => active);
     mockSetProjectDisclosure.mockResolvedValue(undefined);
     mockNavigate.mockResolvedValue(undefined);
@@ -265,7 +285,7 @@ describe('ProjectNavigation', () => {
   });
 
   it('blocks both new-chat paths until the first remote checkout is ready', async () => {
-    mockCloudIntent.mockReturnValue('open');
+    cloudIntent.set('open');
     const { rerender } = render(<ProjectNavigation />);
     const newChat = screen.getByRole('button', { name: 'New chat in One' });
     expect(newChat).toHaveAttribute('aria-disabled', 'true');
@@ -274,6 +294,19 @@ describe('ProjectNavigation', () => {
     expect(
       screen.getAllByRole('button', { name: /^New chat$/u }).every((button) => button.hasAttribute('disabled')),
     ).toBe(true);
+    /* The intent is a subscription, as the real hook is: the mounted row updates in place, with no new key (U2). */
+    act(() => {
+      cloudIntent.set(undefined);
+    });
+    rerender(<ProjectNavigation />);
+    expect(screen.getByRole('button', { name: 'New chat in One' })).toBe(newChat);
+    expect(newChat).toHaveAttribute('aria-disabled', 'false');
+
+    /* A synced remote alone does not unblock a pending open. The row stand-in is not a subscription, and a row renders
+     * only when its props or subscriptions change, so the list is mounted again to read it. */
+    act(() => {
+      cloudIntent.set('open');
+    });
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
       sync: {
@@ -287,13 +320,13 @@ describe('ProjectNavigation', () => {
         reason: undefined,
       } satisfies SyncFacet,
     }));
-    /* The row's hooks are stand-ins, not subscriptions, and a row renders only when its props change (U2): mount the
-     * list again to read them. */
     rerender(<ProjectNavigation key='synced' />);
-    expect(screen.getByRole('button', { name: 'New chat in One' })).toHaveAttribute('aria-disabled', 'true');
-    mockCloudIntent.mockReturnValue(undefined);
-    rerender(<ProjectNavigation key='opened' />);
-    expect(screen.getByRole('button', { name: 'New chat in One' })).toHaveAttribute('aria-disabled', 'false');
+    const syncedNewChat = screen.getByRole('button', { name: 'New chat in One' });
+    expect(syncedNewChat).toHaveAttribute('aria-disabled', 'true');
+    act(() => {
+      cloudIntent.set(undefined);
+    });
+    expect(syncedNewChat).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
   });
 

@@ -162,6 +162,12 @@ export type RevisionStatusProjection = Readonly<{
    * fill and the apply bracket settles it, monotonic within one tree.
    */
   readiness?: ProjectReadiness;
+  /**
+   * The last write of another revision's tree into the selected checkout failed, so that tree was never written whole
+   * (`ReadinessSource.treeWriteFailed`). Absent while no such write failed; never `false`. Like `readiness`, the host that settles
+   * the reading sets it; the admission fold reads it (STO-25 E2c).
+   */
+  treeWriteFailed?: boolean;
 }>;
 
 /**

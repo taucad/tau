@@ -43,8 +43,33 @@ import { isKnownChatId } from '#runtime/project-runtime.helpers.js';
 import { createProjectViewRecords } from '#runtime/project-runtime.view-records.js';
 import type { ProjectViewRecords } from '#runtime/project-runtime.view-records.js';
 import { createEntriesRecordSession } from '#workbench-records/entries-record-session.js';
+import { isFeatureEnabled } from '#flags/feature-flags.js';
+import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-ui/services/revision-client-registry';
 import type { EntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import type { ViewRecordHost } from '#workbench-records/view-record-session.js';
+
+/*
+ * The viewer chunk's one import, which the viewer dock's module hands over when it loads (E2c). The admission fold
+ * fetches the chunk through it and reports its arrival, and this module, in the app runtime's graph, names neither the
+ * dock nor the chunk: naming them here would put their preload lists in the runtime's chunk (G3).
+ */
+const viewerChunk = Promise.withResolvers<() => Promise<unknown>>();
+
+/**
+ * Hand over the viewer chunk's one import (the viewer dock's module, at load); the first one handed over is kept.
+ *
+ * @param load - The import, shared with the viewer pane's `lazy`.
+ * @public
+ */
+export const provideViewerChunk = (load: () => Promise<unknown>): void => {
+  viewerChunk.resolve(load);
+};
+
+/* The viewer chunk, once the dock's module has handed its import over. */
+const loadViewerChunk = async (): Promise<unknown> => {
+  const load = await viewerChunk.promise;
+  return load();
+};
 
 /** What a provider is a view of: the runtime, its view records and its entries record session. @public */
 export type ProjectRuntimeViewSource = Readonly<{
@@ -71,8 +96,11 @@ export type SessionRuntimeChoices = Pick<
  */
 export type SessionProjectRuntimePorts = Readonly<{
   library: ProjectRuntimeLibrary;
-  /** Told of a chat the focused-chat ensure created empty, so it shows empty at once (A12, I21). */
-  chatSessions: Pick<ChatSessionStore, 'noteCreatedEmpty'>;
+  /**
+   * Told of a chat the focused-chat ensure created empty, so it shows empty at once (A12, I21); with the
+   * `admissionOrder` flag on, the admission fold also follows the focused chat's transcript here (E2c).
+   */
+  chatSessions: Pick<ChatSessionStore, 'noteCreatedEmpty' | 'get' | 'subscribeChat' | 'subscribeMembership'>;
   /** The cache whose chat listings say whether a requested chat is already known. */
   queryClient: QueryClient;
   /** The device's choices now (`choices`, A6b). */
@@ -319,6 +347,17 @@ export function openSessionProjectRuntime(
     fileManager: { fileManagerRef, parameterFiles },
     library: ports.library,
     chatSessions: ports.chatSessions,
+    /* E2c: with the `admissionOrder` flag on, the fold admits the panes; off, the runtime spawns no fold. */
+    ...(isFeatureEnabled('admissionOrder')
+      ? {
+          admission: {
+            loadViewerChunk,
+            chats: ports.chatSessions,
+            revisionClient: () => peekRevisionClient(projectId),
+            subscribeRevisionClients,
+          },
+        }
+      : {}),
     profile: 'editor',
     viewRecordPorts: viewRecords.ports,
     entriesRecord,

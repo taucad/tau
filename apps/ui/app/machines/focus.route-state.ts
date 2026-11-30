@@ -181,11 +181,17 @@ export const sameProjectRouteState = (
   );
 };
 
+type FocusTarget = ReturnType<typeof selectFocusTarget>;
+/* Every field of a reading, so a field added to it cannot be left out of the comparison. */
+const focusTargetFields = { target: true, retained: true, moving: true } as const satisfies Record<
+  keyof FocusTarget,
+  true
+>;
+const focusTargetKeys = Object.keys(focusTargetFields) as ReadonlyArray<keyof FocusTarget>;
+
 /** Whether two readings of {@link selectFocusTarget} are the same. @public */
-export const sameFocusTarget = (
-  left: ReturnType<typeof selectFocusTarget>,
-  right: ReturnType<typeof selectFocusTarget>,
-): boolean => left.target === right.target && left.retained === right.retained && left.moving === right.moving;
+export const sameFocusTarget = (left: FocusTarget, right: FocusTarget): boolean =>
+  focusTargetKeys.every((key) => left[key] === right[key]);
 
 /**
  * The project whose session is the focused one, whether it is kept behind the route's state, and whether the route is

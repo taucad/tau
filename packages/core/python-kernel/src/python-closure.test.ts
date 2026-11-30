@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
 import type { ClosureReceipt, InstalledFile, SealClosureInput } from '@taucad/runtime/preparation/node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPythonSeal,
@@ -279,6 +279,97 @@ describe('createPythonSeal', () => {
       executablePath: join(input.root, 'python', 'python.exe'),
       executableSha256: hex('e'),
       readablePaths: [input.root],
+    });
+  });
+
+  describe('a file the Windows compile is denied', () => {
+    const windowsClosure = (): SealClosureInput =>
+      closure(['python/python.exe', 'python/python313.dll', 'python/Lib/site-packages/ezdxf/math/triangulation.py']);
+    // CPython reports a failed access check and a sharing violation alike (route qualification run 46377868240).
+    const denied = exited(
+      1,
+      "*** Error compiling '...triangulation.py'...\nPermissionError: [Errno 13] Permission denied: '...triangulation.py'",
+    );
+    const pauses = () => {
+      const waits: number[] = [];
+      const pause = async (milliseconds: number, signal: AbortSignal): Promise<void> => {
+        signal.throwIfAborted();
+        waits.push(milliseconds);
+      };
+      return { waits, pause };
+    };
+    const windowsSeal = (run: ReturnType<typeof runner>['run'], pause: ReturnType<typeof pauses>['pause']) =>
+      createPythonSeal({ worker, selfTestImports: ['example', 'numpy'], compileRetryPause: pause }, run, 'win32');
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should compile again in a fresh sandbox launch after a bounded wait, and warn with the cause', async () => {
+      const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const input = windowsClosure();
+      const { waits, pause } = pauses();
+      const { commands, run } = runner([
+        () => denied,
+        compileInto(input.root, 'python/Lib/site-packages/ezdxf/math/__pycache__/triangulation.cpython-313.pyc'),
+        () => exited(0),
+      ]);
+
+      await expect(windowsSeal(run, pause)(input)).resolves.toBeUndefined();
+
+      expect(commands.map(({ commandId }) => commandId)).toEqual([
+        'Example compileall#engine',
+        'Example compileall#engine',
+        'Example self-test#engine',
+      ]);
+      // Each attempt stages its own interpreter, so each is its own launch.
+      expect(commands[0]!.executablePath).not.toBe(commands[1]!.executablePath);
+      expect(waits).toEqual([2000]);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('denied a file on attempt 1'), {
+        code: 'TAU_PYTHON_SEAL_COMPILE_RETRY',
+      });
+      expect(warn.mock.calls[0]![0]).toContain('PermissionError: [Errno 13]');
+    });
+
+    it('should refuse after two retries and name the first denial', async () => {
+      vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const { waits, pause } = pauses();
+      const { commands, run } = runner([() => denied, () => denied, () => denied]);
+
+      await expect(windowsSeal(run, pause)(windowsClosure())).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringContaining('after 2 retried file denials; the first: ') as string,
+      });
+      expect(waits).toEqual([2000, 5000]);
+      expect(commands).toHaveLength(3);
+    });
+
+    it('should stop when preparation is cancelled during the wait', async () => {
+      vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const controller = new AbortController();
+      controller.abort(new Error('cancelled'));
+      const { pause } = pauses();
+      const { commands, run } = runner([() => denied]);
+
+      await expect(windowsSeal(run, pause)({ ...windowsClosure(), signal: controller.signal })).rejects.toThrow(
+        'cancelled',
+      );
+      expect(commands).toHaveLength(1);
+    });
+
+    it('should not retry a denial off Windows, nor another Windows failure', async () => {
+      const once = runner([() => denied]);
+      await expect(seal(once.run)(closure(['python/bin/python3']))).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+      });
+      expect(once.commands).toHaveLength(1);
+
+      const { waits, pause } = pauses();
+      const syntax = runner([() => exited(1, 'SyntaxError: bad')]);
+      await expect(windowsSeal(syntax.run, pause)(windowsClosure())).rejects.toThrow(/exited 1: SyntaxError: bad$/u);
+      expect(syntax.commands).toHaveLength(1);
+      expect(waits).toEqual([]);
     });
   });
 

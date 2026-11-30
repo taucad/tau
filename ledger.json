@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-30T08:24:11.854Z",
+  "updatedAt": "2026-11-30T08:51:00.653Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -10141,6 +10141,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46384322407,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3104",
+      "sha": "f94f5c538e904205b32c8a46dd91795fb7eb981e",
+      "at": "2026-11-30T08:50:47Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1609,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -11601,25 +11614,25 @@
       }
     },
     "scripts:test": {
-      "executions": 331,
-      "tests": 488501,
+      "executions": 332,
+      "tests": 490052,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-30T08:18:02Z",
+      "lastSeen": "2026-11-30T08:50:47Z",
       "targets": {
-        "test linux-x64": 285
+        "test linux-x64": 286
       }
     },
     "scripts:test:e2e": {
-      "executions": 351,
-      "tests": 20358,
+      "executions": 352,
+      "tests": 20416,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-11-30T08:18:02Z",
+      "lastSeen": "2026-11-30T08:50:47Z",
       "targets": {
-        "test:e2e linux-x64": 306
+        "test:e2e linux-x64": 307
       }
     },
     "settings-ui:test": {
@@ -14959,18 +14972,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-11-30T08:18:02Z",
+      "lastSeen": "2026-11-30T08:50:47Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 291,
+      "executions": 292,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 286,
+      "passStreak": 287,
       "variants": {
         "linux-x64": {
-          "executions": 291,
+          "executions": 292,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-11-30T08:18:02Z"
+          "lastSeen": "2026-11-30T08:50:47Z"
         }
       },
       "events": [],
@@ -15013,14 +15026,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 15966918894937801464",
         "linux-x64 17809311106017230745",
         "linux-x64 11411105866599870995",
         "linux-x64 18415501753484592822",
         "linux-x64 377913377528584092",
         "linux-x64 13753521793502361722",
         "linux-x64 18373138584534567518",
-        "linux-x64 15664886329780630608"
+        "linux-x64 15664886329780630608",
+        "linux-x64 17321337768218495051"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",

@@ -536,6 +536,11 @@
   },
   {
     "file": "apps/ui-e2e/vitest.config.ts",
+    "target": "apps/runtime-e2e/src/compute-baseline/qualification-baselines.json",
+    "reason": "ui-e2e asserts the PicoVoxel reuse-off pins runtime-e2e owns, so the browser and Node legs share one source"
+  },
+  {
+    "file": "apps/ui-e2e/vitest.config.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
   },

@@ -79,9 +79,13 @@ describe('flake repro workflow', () => {
     }
   });
 
+  // A dispatched input is a string in expressions and `timeout-minutes` refuses a string before any job starts,
+  // so the input is parsed first (runs 45867807471 and 45981809732 failed with no jobs without it).
   it('caps each dispatch at its minutes, at most the dispatch limit', () => {
     expect(job?.['timeout-minutes']).toBe(
-      expression(`inputs.minutes <= ${limits.dispatchMinutes} && inputs.minutes || ${limits.dispatchMinutes}`),
+      expression(
+        `fromJSON(inputs.minutes) <= ${limits.dispatchMinutes} && fromJSON(inputs.minutes) || ${limits.dispatchMinutes}`,
+      ),
     );
     expect(steps[0]?.run).toContain(`MINUTES < ${limits.dispatchMinutes} ? MINUTES : ${limits.dispatchMinutes}`);
   });

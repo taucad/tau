@@ -406,10 +406,9 @@ The held-out files now:
 | `desktop-e2e`                           | desktop-adaptive-mode                                         | #2891        |
 | `desktop-e2e`                           | desktop-onboarding-offline, two-client                        | #2285        |
 | `desktop-e2e`                           | desktop-share-link-copy, sync-refusals, desktop-print-dry-run | #2754        |
-| `ui-e2e` (`test:e2e:browser-host-chat`) | chat-isolated-workspace                                       | #2283        |
 | `ui-e2e` (`test:e2e:browser-host-chat`) | browser-agent-host                                            | #2890, #2297 |
 
-A held-out file joins its row when its issue closes. The project's `metadata.description` is the source of truth, and this table follows it.
+A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969). The project's `metadata.description` is the source of truth, and this table follows it.
 
 ### 16.7 Order Independence
 

@@ -345,6 +345,7 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       'desktop-e2e test:e2e:project',
       'desktop-e2e test:e2e:print',
       'ui-e2e test:e2e:browser-host-chat',
+      'ui-e2e test:e2e:browser-host-isolated-workspace',
     ]) {
       expect(labels, row).not.toContain(row);
     }

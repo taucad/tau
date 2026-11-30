@@ -27,6 +27,7 @@ import { useProjectRouteState } from '#routes/w.$workspace.$project/project-rout
 import type * as ProjectWorkspaceWarmupModule from '#lib/project-workspace-warmup.js';
 import type * as FocusedProjectViewModule from '#routes/w.$workspace.$project/focused-project-view.js';
 import type * as ProjectSyncPlaceholderModule from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import type * as ProjectOpenMarkModule from '#hooks/use-project-open-mark.js';
 
 /*
  * A6d: each session's `project` child builds its runtime; a stand-in records what the session handed it: the chat
@@ -357,6 +358,12 @@ vi.mock('#routes/w.$workspace.$project/focused-project-view.js', async (importOr
     ),
   };
 });
+/* The open start reads the router's location, which this suite does not render; the open marks are measured elsewhere
+ * (`use-project-open-mark.test.tsx`). */
+vi.mock('#hooks/use-project-open-mark.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProjectOpenMarkModule>()),
+  useProjectOpenStart: () => undefined,
+}));
 /* The session's focus as its subtree shows it: the binding announces sync for the focused project only. */
 vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', async (importOriginal) => ({
   ...(await importOriginal<typeof ProjectSyncPlaceholderModule>()),

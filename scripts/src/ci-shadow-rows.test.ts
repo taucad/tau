@@ -303,6 +303,9 @@ describe('the shadow-row registry', () => {
       'test:e2e:service-worker',
       'test:e2e:browser-host-chat',
       'test:e2e:browser-host-isolated-workspace',
+      'test:e2e:browser-agent-host-1',
+      'test:e2e:browser-agent-host-2',
+      'test:e2e:browser-agent-host-3',
     ]) {
       expect(placed(ui, target), `ui-e2e:${target}`).toBe(1);
     }
@@ -314,7 +317,9 @@ describe('the shadow-row registry', () => {
       'test:e2e:chat',
       'test:e2e:onboarding',
       'test:e2e:print',
-      'test:e2e:project',
+      'test:e2e:project-quit',
+      'test:e2e:project-recovery',
+      'test:e2e:project-workbench',
       'test:e2e:sync-refusals',
       'test:e2e:two-client-browser',
       'test:e2e:two-client-continue',

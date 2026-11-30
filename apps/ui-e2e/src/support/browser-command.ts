@@ -1,6 +1,7 @@
 /* oxlint-disable max-params, no-await-in-loop, no-eval, no-restricted-imports, tau-lint/no-bare-time-identifier, typescript/consistent-type-definitions, typescript/no-restricted-types -- Vitest command callbacks add their context parameter to the explicit external-target contract, and config-time modules cannot use test aliases. `no-eval` is the external-target contract itself: `evaluateTarget`, `evaluateTargetLocator` and `waitForTarget` take a function SOURCE across the browser↔node command boundary — nothing else survives that serialization — and the page reconstitutes it. The sources are spec literals, never page-derived input. */
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -11,8 +12,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import type { BrowserCommand, BrowserCommandContext } from 'vitest/node';
-import { captureChatLogs, chatLogDestination, writeChatLogs } from '@taucad/formal/capture';
-import type { CapturedChatLog } from '@taucad/formal/capture';
+import { captureChatLogs, chatLogDestination, writeChatLog } from '@taucad/formal/capture';
 import { localDatabaseName } from '@taucad/utils/worktree-database';
 import type {
   AgentHostGatewayFixtureOptions,
@@ -518,15 +518,29 @@ export const uiOpenTarget: BrowserCommand<
   sessions.set(commandContext.sessionId, session);
 };
 
+/** The page stopped answering mid-capture (closed or navigated away); not a capture fault. */
+class ChatLogPageReadError extends Error {
+  public constructor(cause: unknown) {
+    super('The page closed while its chat logs were captured.', { cause });
+  }
+}
+
+/** Bytes of one chat log moved per page round trip, so no log is ever held whole in this process. */
+const chatLogChunkBytes = 1_048_576;
+
 /**
- * Every `.tau/chats/<chatId>/events.jsonl` in the page's OPFS, the same walk
- * `readHomeGlobText` does. A closed or navigated-away page yields nothing: capture
- * is evidence for `formal:logs`, never a reason to fail teardown.
+ * Copies every `.tau/chats/<chatId>/events.jsonl` in the page's OPFS, the same walk
+ * `readHomeGlobText` does, to `destination`. Each log is streamed in bounded chunks: a
+ * 1000-turn history is over 130 MB, and returning it from one `page.evaluate` held several
+ * copies of it in this process at once (e2e-nightly 46302771008 ran out of memory there).
+ * A closed or navigated-away page yields nothing: capture is evidence for `formal:logs`,
+ * never a reason to fail teardown.
  */
-const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> => {
+const captureOpfsChatLogs = async (page: TargetPage, destination: string): Promise<void> => {
+  let logs: Array<{ chatId: string; size: number }>;
   try {
-    return await page.evaluate(async () => {
-      const found: Array<{ chatId: string; text: string }> = [];
+    logs = await page.evaluate(async () => {
+      const found: Array<{ chatId: string; file: File }> = [];
       const walk = async (directory: FileSystemDirectoryHandle, depth: number): Promise<void> => {
         for await (const handle of directory.values()) {
           if (handle.kind !== 'directory') {
@@ -538,8 +552,7 @@ const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> =>
               const file =
                 chat.kind === 'directory' ? await chat.getFileHandle('events.jsonl').catch(() => undefined) : undefined;
               if (file) {
-                const blob = await file.getFile();
-                found.push({ chatId: chat.name, text: await blob.text() });
+                found.push({ chatId: chat.name, file: await file.getFile() });
               }
             }
           } else if (depth > 0) {
@@ -548,10 +561,57 @@ const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> =>
         }
       };
       await walk(await navigator.storage.getDirectory(), 3);
-      return found;
+      (globalThis as typeof globalThis & { __tauChatLogCapture?: File[] }).__tauChatLogCapture = found.map(
+        ({ file }) => file,
+      );
+      return found.map(({ chatId, file }) => ({ chatId, size: file.size }));
     });
   } catch {
-    return [];
+    return;
+  }
+  const chunks = async function* (index: number, size: number): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+    for (let offset = 0; offset < size; offset += chatLogChunkBytes) {
+      const dataUrl = await page
+        .evaluate(
+          async ({ index: fileIndex, start, end }) => {
+            const file = (globalThis as typeof globalThis & { __tauChatLogCapture: File[] }).__tauChatLogCapture[
+              fileIndex
+            ]!;
+            return new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.addEventListener('load', () => {
+                resolve(reader.result as string);
+              });
+              reader.addEventListener('error', () => {
+                reject(reader.error ?? new Error('Chat log chunk read failed.'));
+              });
+              reader.readAsDataURL(file.slice(start, end));
+            });
+          },
+          { index, start: offset, end: Math.min(offset + chatLogChunkBytes, size) },
+        )
+        .catch((error: unknown) => {
+          throw new ChatLogPageReadError(error);
+        });
+      const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+      yield new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+  };
+  try {
+    for (const [index, { chatId, size }] of logs.entries()) {
+      await writeChatLog(destination, chatId, chunks(index, size));
+    }
+  } catch (error) {
+    // A page that closed mid-capture yields no further logs (writeChatLog removed the partial one); a write fault still fails.
+    if (!(error instanceof ChatLogPageReadError)) {
+      throw error;
+    }
+  } finally {
+    await page
+      .evaluate(() => {
+        delete (globalThis as typeof globalThis & { __tauChatLogCapture?: File[] }).__tauChatLogCapture;
+      })
+      .catch(() => undefined);
   }
 };
 
@@ -565,7 +625,7 @@ export const uiCloseTarget: BrowserCommand = async (commandContext) => {
    * session wrote, from OPFS and from the daemon's workspace, before disposal
    * removes them. `formal:logs` validates the copies against ChatLog.tla. */
   const logs = chatLogDestination('ui-e2e', commandContext.testPath);
-  await writeChatLogs(logs, await readOpfsChatLogs(session.primary));
+  await captureOpfsChatLogs(session.primary, logs);
   const daemon = tauServeFixtures.get(commandContext.sessionId);
   if (daemon) {
     await captureChatLogs(daemon.workspace, logs);
@@ -3901,13 +3961,15 @@ export const uiWriteArtifactChunk: BrowserCommand<
   } finally {
     await file.close();
   }
-  if (
-    finalSha256 !== undefined &&
-    createHash('sha256')
-      .update(await readFile(destination))
-      .digest('hex') !== finalSha256
-  ) {
-    throw new Error('Fixture artifact final byte proof failed.');
+  if (finalSha256 !== undefined) {
+    // Stream the proof: reading the whole artifact back would hold every byte in native memory at once.
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(destination, { highWaterMark: 65_536 })) {
+      hash.update(chunk as Buffer);
+    }
+    if (hash.digest('hex') !== finalSha256) {
+      throw new Error('Fixture artifact final byte proof failed.');
+    }
   }
 };
 

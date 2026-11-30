@@ -1,15 +1,8 @@
 import { constants, existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 const defaultWorkspaceRoot = path.resolve(import.meta.dirname, '../../..');
-
-/**
- * One chat's log text, as read from a place Node cannot walk (OPFS through a page).
- *
- * @public
- */
-export type CapturedChatLog = { readonly chatId: string; readonly text: string };
 
 /**
  * Where a project's captured logs go: `out/test-results/chat-logs/<project>/<spec>/` (FM-R14),
@@ -89,18 +82,30 @@ export const captureChatLogs = async (root: string, destination: string): Promis
 };
 
 /**
- * Writes logs read elsewhere (OPFS) to `<destination>/<chatId>.<n>.jsonl`.
+ * Streams one log read elsewhere (OPFS, through a page) to `<destination>/<chatId>.<n>.jsonl`,
+ * one bounded chunk at a time, so a long history is never held whole in the capturing process.
+ * When `chunks` throws, the partial file is removed and the error is rethrown.
  *
  * @public
  */
-export const writeChatLogs = async (destination: string, logs: readonly CapturedChatLog[]): Promise<void> => {
-  if (logs.length === 0) {
-    return;
-  }
+export const writeChatLog = async (
+  destination: string,
+  chatId: string,
+  chunks: AsyncIterable<Uint8Array<ArrayBuffer>>,
+): Promise<void> => {
   await mkdir(destination, { recursive: true });
-  await Promise.all(
-    logs.map(async ({ chatId, text }) =>
-      writeIndexed(destination, chatId, async (file) => writeFile(file, text, { flag: 'wx' })),
-    ),
-  );
+  await writeIndexed(destination, chatId, async (file) => {
+    const handle = await open(file, 'wx');
+    try {
+      for await (const chunk of chunks) {
+        await handle.write(chunk);
+      }
+    } catch (error) {
+      // A partial log would read as a truncated history to `formal:logs`; keep none instead.
+      await handle.close();
+      await rm(file, { force: true });
+      throw error;
+    }
+    await handle.close();
+  });
 };

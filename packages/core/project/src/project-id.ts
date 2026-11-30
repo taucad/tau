@@ -14,18 +14,13 @@
 import { idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { z } from 'zod';
+import { projectIdSchema } from '#project-id-schema.js';
+import type { ProjectId } from '#project-id-schema.js';
 
-/** The id of a project, as its directory's identity record and the cloud carry it. @public */
-export type ProjectId = Id<'ProjectId'>;
-
-/**
- * Validates and brands a project id: `proj_` followed by 21 letters or digits. A working-copy key is refused (I12).
- *
- * @public
- */
-export const projectIdSchema: IdSchema<ProjectId> = idSchema(
-  prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
-);
+/* oxlint-disable no-barrel-files/no-barrel-files -- the subpath keeps both kinds; the root loads only the project id's module. */
+export { projectIdSchema } from '#project-id-schema.js';
+export type { ProjectId } from '#project-id-schema.js';
+/* oxlint-enable no-barrel-files/no-barrel-files */
 
 /** The device-local key of one working copy: one project directory on this device. @public */
 export type WorkingCopyId = Id<'WorkingCopyId'>;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { projectIdSchema } from '#project-id.js';
+import { projectIdSchema } from '#project-id-schema.js';
 
 /** Generated, unversioned identity record relative to a project root. @public */
 export const projectIdentityPath = '.tau/project.json';

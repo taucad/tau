@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { projectIdSchema } from '#project-id.js';
-import type { ProjectId } from '#project-id.js';
+import { projectIdSchema } from '#project-id-schema.js';
+import type { ProjectId } from '#project-id-schema.js';
 
 /** Canonical JSON Schema URL embedded in every `tau.json`. @public */
 export const projectManifestSchemaUrl = 'https://tau.new/schemas/tau-v1.json';

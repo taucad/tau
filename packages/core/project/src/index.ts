@@ -9,8 +9,8 @@ export {
   projectToManifest,
   serializeProjectManifest,
 } from '#project-manifest.js';
-export { projectIdSchema } from '#project-id.js';
-export type { ProjectId } from '#project-id.js';
+export { projectIdSchema } from '#project-id-schema.js';
+export type { ProjectId } from '#project-id-schema.js';
 export type {
   LegacyProjectManifestConversionResult,
   ProjectManifest,

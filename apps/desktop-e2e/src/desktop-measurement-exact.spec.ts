@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { afterEach, expect, test } from 'vitest';
 
@@ -33,8 +34,23 @@ type NativeReply = {
 
 let session: DesktopSession | undefined;
 let seededEmail: string | undefined;
+/** The services probe's outcome and latency in this attempt, kept for a failure's diagnostics. */
+let probeReceipt: Readonly<Record<string, unknown>> = { status: 'not-started' };
 
-afterEach(async () => {
+afterEach(async ({ task }) => {
+  /* A failure keeps main's and the services utility's shared desktop.log and the probe's latency: the machines hello
+   * waits on the machine host's first-use open, and only that log says whether it was slow or never finished. */
+  if (session && task.result?.state === 'fail') {
+    const directory = await session
+      .capture(`measurement-exact-attempt-${String(task.result.retryCount ?? 0)}`)
+      .catch(() => undefined);
+    if (directory !== undefined) {
+      await writeFile(join(directory, 'services-probe.json'), JSON.stringify(probeReceipt), 'utf8').catch(
+        () => undefined,
+      );
+    }
+  }
+  probeReceipt = { status: 'not-started' };
   if (session) {
     try {
       await restoreGeometryHost(session);
@@ -165,7 +181,21 @@ test('[completed-artifact] packaged exact AP242 host first use, held-boundary ca
   expect(firstEvents.some((event) => event.kind === 'native-entry' && event.capability === 'minimumDistance')).toBe(
     true,
   );
-  expect(await probeServicesHost(session)).toBeLessThan(10_000);
+  const probeStarted = Date.now();
+  probeReceipt = { status: 'pending' };
+  let probeMilliseconds: number;
+  try {
+    probeMilliseconds = await probeServicesHost(session);
+  } catch (error) {
+    probeReceipt = {
+      status: 'failed',
+      elapsedMilliseconds: Date.now() - probeStarted,
+      error: error instanceof Error ? error.message : String(error),
+    };
+    throw error;
+  }
+  probeReceipt = { status: 'answered', elapsedMilliseconds: probeMilliseconds };
+  expect(probeMilliseconds).toBeLessThan(10_000);
 
   const runsBefore = firstEvents.filter((event) => event.kind === 'run').length;
   await startExact(session, { id: 2, bytes: small, names: ['cubeA', 'cubeB'] });

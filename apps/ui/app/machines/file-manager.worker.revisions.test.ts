@@ -3332,14 +3332,20 @@ describe('readiness liveness over every writer (INV)', () => {
     await writer(
       'restore',
       async () => {
-        /* A restore that lost its compare-and-swap to another mint says so and is asked again, as the person would. */
+        /*
+         * A restore that lost its compare-and-swap to another mint says so and is asked again, as the person would:
+         * before its files land (`CAS_LOST`), or after, when its own cut loses and the files stay unrecorded. A cut that
+         * failed for any other reason shares the unrecorded code but is not a lost race, so it is not asked again.
+         */
         const lost = (): number =>
           alpha.frames.filter(
             (frame) =>
               frame.type === 'toast' &&
               frame.toast.type === 'error' &&
               frame.toast.subject === 'restore' &&
-              frame.toast.code === 'CAS_LOST',
+              (frame.toast.code === 'CAS_LOST' ||
+                (frame.toast.code === 'RESTORE_UNRECORDED' &&
+                  frame.toast.message.includes('something else changed this project first'))),
           ).length;
         let asked = lost();
         alpha.send({ command: 'restore', revisionId: saved ?? '' });
@@ -3350,6 +3356,28 @@ describe('readiness liveness over every writer (INV)', () => {
               alpha.send({ command: 'restore', revisionId: saved ?? '' });
             }
             expect(await project.readFile('main.ts', 'utf8')).toBe('b');
+          },
+          { timeout: settleBound },
+        );
+        /*
+         * The files land before the restore's own cut (restore.machine: apply, then mint): the restore is done once
+         * it has settled and main's head holds the restored file. The pull builds another device's revision on this
+         * head, so a cut still in flight would move main under the pull, which then refuses or conflicts with the
+         * stale tip. A cut that lost its race leaves the files unrecorded; asked again, the restore's first cut
+         * records them, so main's head is the signal rather than `undoable`, which only the restore's own row sets.
+         */
+        await vi.waitFor(
+          async () => {
+            if (lost() > asked) {
+              asked = lost();
+              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+            }
+            expect(root.status().restore.busy).toBe(false);
+            const local = ports.at(-1);
+            const head = await local?.readRef('main');
+            const tree = head === undefined ? undefined : await local?.readTree(head);
+            const restored = tree?.get('main.ts');
+            expect(restored === undefined ? undefined : new TextDecoder().decode(restored)).toBe('b');
           },
           { timeout: settleBound },
         );

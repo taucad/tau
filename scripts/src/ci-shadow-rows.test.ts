@@ -273,7 +273,9 @@ describe('the shadow-row registry', () => {
     expect(keys.filter((key) => key.startsWith('desktop-e2e:'))).toEqual([
       'desktop-e2e:test:e2e:chat',
       'desktop-e2e:test:e2e:onboarding',
+      'desktop-e2e:test:e2e:print',
       'desktop-e2e:test:e2e:project',
+      'desktop-e2e:test:e2e:sync-refusals',
       'desktop-e2e:test:e2e:two-client-continue',
       'desktop-e2e:test:e2e:two-client-live',
     ]);

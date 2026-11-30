@@ -344,6 +344,7 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       'desktop-e2e test:e2e:chat',
       'desktop-e2e test:e2e:project',
       'desktop-e2e test:e2e:print',
+      'desktop-e2e test:e2e:sync-refusals',
       'desktop-e2e test:e2e:two-client-live',
       'desktop-e2e test:e2e:two-client-continue',
       'ui-e2e test:e2e:browser-host-chat',

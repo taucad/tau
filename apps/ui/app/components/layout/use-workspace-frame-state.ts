@@ -82,6 +82,7 @@ export function useWorkspaceFrameState(): WorkspaceFrameState {
     [router],
   );
   const destination = useSyncExternalStore(
+    /* Also records a navigation to a project's start (STO-25 E0). */
     subscribe,
     () => (router === undefined ? committed : (router.state.navigation.location ?? router.state.location).pathname),
     () => committed,

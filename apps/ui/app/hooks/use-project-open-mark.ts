@@ -101,7 +101,9 @@ export function useMainViewerOpenMarks(
   const isCanvasPresented = useSelector(canvasRef, (snapshot) => snapshot?.matches('presented') ?? false);
   /* The latest committed model's first frame: one from before this open ended before its start and measures nothing,
    * and the open's first is measured in the commit that sees it, which a later model's frame cannot precede. Another
-   * viewer does not read it, so its frames render nothing here. */
+   * viewer does not read it, so its frames render nothing here. Accepted gap: a viewer that becomes main during the open
+   * (a person's action mid-open) can read the previous file's latest frame; following it would re-render every other
+   * viewer on each frame, which the render-count gate forbids. */
   const modelFrameAt = useSelector(isMain ? graphicsActor : undefined, (snapshot) => snapshot?.context.modelFrameAt);
   useProjectOpenMark('canvas.presented', isMain && isCanvasPresented);
   useProjectOpenMark('model.rendered', isMain && modelFrameAt !== undefined, modelFrameAt);

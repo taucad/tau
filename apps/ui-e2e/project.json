@@ -43,18 +43,20 @@
         "test:e2e:journey-mobile-1",
         "test:e2e:journey-mobile-2",
         "test:e2e:journey-mobile-3",
-        "test:e2e:journey-project-1",
         "test:e2e:journey-project-2",
         "test:e2e:journey-project-3",
         "test:e2e:journey-project-4",
+        "test:e2e:journey-project-5",
+        "test:e2e:journey-project-6",
         "test:e2e:journey-shell-1",
         "test:e2e:journey-shell-2",
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
         "test:e2e:journey-viewer-3",
-        "test:e2e:journey-viewer-4",
         "test:e2e:journey-viewer-5",
         "test:e2e:journey-viewer-6",
+        "test:e2e:journey-viewer-7",
+        "test:e2e:journey-viewer-8",
         "test:e2e:browser-host-chat",
         "test:e2e:browser-host-isolated-workspace"
       ],
@@ -305,27 +307,6 @@
         }
       }
     },
-    "test:e2e:journey-project-1": {
-      "executor": "nx:run-commands",
-      "metadata": {
-        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): 4 spec files that passed on nights M and N, about 5.93 min of specs (at most 6.5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs.",
-        "browsers": ["chromium"]
-      },
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "parallel": false,
-        "commands": [
-          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
-          "vitest run --config apps/ui-e2e/vitest.config.ts src/app-state-orchestration.spec.ts src/language-service-laziness.spec.ts src/project-open-first-paint.spec.ts src/share-pane.spec.ts"
-        ],
-        "env": {
-          "TAU_CLOUD_ENABLED": "false",
-          "TAU_API_URL": "http://localhost:4000",
-          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
-          "TAU_FRONTEND_URL": "http://localhost:3000"
-        }
-      }
-    },
     "test:e2e:journey-project-2": {
       "executor": "nx:run-commands",
       "metadata": {
@@ -380,6 +361,48 @@
         "commands": [
           { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
           "vitest run --config apps/ui-e2e/vitest.config.ts src/filesystem-projection-metadata.spec.ts src/filesystem-projection-retained.spec.ts src/project-creation-location.spec.ts src/project-editor-layout.spec.ts src/project-shell-visual-matrix.spec.ts src/revision-sync-offline.spec.ts"
+        ],
+        "env": {
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:journey-project-5": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): app state orchestration, one file of about 3.5 min of specs (p90 4.4). test:e2e:journey-project-1 was split by spec family into test:e2e:journey-project-5 and test:e2e:journey-project-6, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.1 min over +14, p90 job 9.1 min). Spec times are the Vitest durations of its files in its 22 green merge-group runs on 11-30; the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs. It opens projects and never a chat, so it is in SUITES_WITHOUT_CHAT.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "parallel": false,
+        "commands": [
+          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
+          "vitest run --config apps/ui-e2e/vitest.config.ts src/app-state-orchestration.spec.ts"
+        ],
+        "env": {
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:journey-project-6": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): opening and sharing a project (the share pane, language-service laziness and the first paint of an open), 3 files of about 1.6 min of specs (p90 2.0). test:e2e:journey-project-1 was split by spec family into test:e2e:journey-project-5 and test:e2e:journey-project-6, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.1 min over +14, p90 job 9.1 min). Spec times are the Vitest durations of its files in its 22 green merge-group runs on 11-30; the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs. It opens projects and never a chat, so it is in SUITES_WITHOUT_CHAT.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "parallel": false,
+        "commands": [
+          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
+          "vitest run --config apps/ui-e2e/vitest.config.ts src/share-pane.spec.ts src/language-service-laziness.spec.ts src/project-open-first-paint.spec.ts"
         ],
         "env": {
           "TAU_CLOUD_ENABLED": "false",
@@ -494,27 +517,6 @@
         }
       }
     },
-    "test:e2e:journey-viewer-4": {
-      "executor": "nx:run-commands",
-      "metadata": {
-        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): 5 spec files that passed on nights M and N, about 6.1 min of specs (at most 6.5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs.",
-        "browsers": ["chromium", "firefox", "webkit"]
-      },
-      "options": {
-        "cwd": "{workspaceRoot}",
-        "parallel": false,
-        "commands": [
-          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
-          "vitest run --config apps/ui-e2e/vitest.config.ts src/involute-gear-section-view.spec.ts src/picovoxel-multi.spec.ts src/section-view-orbit-performance-diagnostics.spec.ts src/telemetry-pane.spec.ts src/viewer-ar.spec.ts"
-        ],
-        "env": {
-          "TAU_CLOUD_ENABLED": "false",
-          "TAU_API_URL": "http://localhost:4000",
-          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
-          "TAU_FRONTEND_URL": "http://localhost:3000"
-        }
-      }
-    },
     "test:e2e:journey-viewer-5": {
       "executor": "nx:run-commands",
       "metadata": {
@@ -548,6 +550,48 @@
         "commands": [
           { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
           "vitest run --config apps/ui-e2e/vitest.config.ts src/shader-fixture.spec.ts src/viewer-trackpad-pinch.spec.ts src/webgpu-qualification.spec.ts"
+        ],
+        "env": {
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:journey-viewer-7": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): the section view (its orbit performance diagnostics and the involute gear section), 2 files of about 3.0 min of specs (p90 3.8). test:e2e:journey-viewer-4 was split by spec family into test:e2e:journey-viewer-7 and test:e2e:journey-viewer-8, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.3 min over +14, p90 job 9.0 min). Spec times are the Vitest durations of its files in its 22 green merge-group runs on 11-30; the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs. It opens viewers and never a chat, so it is in SUITES_WITHOUT_CHAT.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "parallel": false,
+        "commands": [
+          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
+          "vitest run --config apps/ui-e2e/vitest.config.ts src/section-view-orbit-performance-diagnostics.spec.ts src/involute-gear-section-view.spec.ts"
+        ],
+        "env": {
+          "TAU_CLOUD_ENABLED": "false",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:journey-viewer-8": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): viewer panes and targets (AR, the telemetry pane and PicoVoxel on each browser), 3 files of about 1.9 min of specs (p90 2.4). test:e2e:journey-viewer-4 was split by spec family into test:e2e:journey-viewer-7 and test:e2e:journey-viewer-8, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.3 min over +14, p90 job 9.0 min). Spec times are the Vitest durations of its files in its 22 green merge-group runs on 11-30; the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs. It opens viewers and never a chat, so it is in SUITES_WITHOUT_CHAT.",
+        "browsers": ["chromium", "firefox", "webkit"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "parallel": false,
+        "commands": [
+          { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
+          "vitest run --config apps/ui-e2e/vitest.config.ts src/viewer-ar.spec.ts src/telemetry-pane.spec.ts src/picovoxel-multi.spec.ts"
         ],
         "env": {
           "TAU_CLOUD_ENABLED": "false",

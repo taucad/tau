@@ -259,7 +259,14 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .map((command) => (typeof command === 'string' ? command : command.command))
       .filter((command) => /(?:^|\/)vitest run /u.test(command))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
-  const families = ['test:e2e:onboarding', 'test:e2e:chat', 'test:e2e:project'];
+  /** The project family runs as three rows split by spec family (held by ruling 4 as one row, test:e2e:project). */
+  const families = [
+    'test:e2e:onboarding',
+    'test:e2e:chat',
+    'test:e2e:project-recovery',
+    'test:e2e:project-quit',
+    'test:e2e:project-workbench',
+  ];
   /**
    * The rows of two-client.spec.ts, split by its top-level describe blocks (re-admitted after #2285): each row's
    * blocks, in file order.
@@ -463,5 +470,107 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   it('should keep the desktop diagnostics of a shadow row, as the nightly does', () => {
     const upload = step(lane, 'Upload Vitest Browser diagnostics');
     expect(upload?.with?.['path']).toContain('out/test-results/desktop-e2e');
+  });
+});
+
+describe('the rows held by ruling 4 at their bar, split by spec family', () => {
+  /*
+   * Global review ruling 4 holds a row whose p90 end is over +14 min or whose p90 job is over 12 min. Three rows had
+   * passed 100 straight runs and were held on their end (ledger `timings`, 70 green merge-group runs): each is split
+   * by spec family into rows of its files, every file in exactly one, and its name is retired so the new rows start
+   * their count afresh. The comments give each new row's spec time: the median and p90 Vitest duration of its files in
+   * the old row's 22 green merge-group runs on 11-30.
+   */
+  const targetsOf = (file: string): Record<string, Target> =>
+    (JSON.parse(read(file)) as { readonly targets: Record<string, Target> }).targets;
+  const specsOf = (target: Target | undefined): readonly string[] =>
+    (target?.options?.commands ?? [])
+      .map((command) => (typeof command === 'string' ? command : command.command))
+      .filter((command) => /(?:^|\/)vitest run /u.test(command))
+      .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
+  const splits = [
+    {
+      file: 'apps/desktop-e2e/project.json',
+      // Held at p90 end +15.1 min, p90 job 9.4 min; #3111 added desktop-share-link-copy.
+      retired: 'test:e2e:project',
+      rows: {
+        // 1.9 min (p90 2.0).
+        'test:e2e:project-recovery': ['src/desktop-missing-folder-recovery.spec.ts'],
+        // 1.5 min (p90 1.5).
+        'test:e2e:project-quit': ['src/desktop-record-recovery.spec.ts', 'src/desktop-quit-hold.spec.ts'],
+        // 1.4 min (p90 1.6).
+        'test:e2e:project-workbench': [
+          'src/desktop-arrange-workbench.spec.ts',
+          'src/desktop-kernel-freshness.spec.ts',
+          'src/desktop-revision-author.spec.ts',
+          'src/desktop-share-link-copy.spec.ts',
+        ],
+      },
+    },
+    {
+      file: 'apps/ui-e2e/project.json',
+      // Held at p90 end +15.1 min, p90 job 9.1 min.
+      retired: 'test:e2e:journey-project-1',
+      rows: {
+        // 3.5 min (p90 4.4).
+        'test:e2e:journey-project-5': ['src/app-state-orchestration.spec.ts'],
+        // 1.6 min (p90 2.0).
+        'test:e2e:journey-project-6': [
+          'src/share-pane.spec.ts',
+          'src/language-service-laziness.spec.ts',
+          'src/project-open-first-paint.spec.ts',
+        ],
+      },
+    },
+    {
+      file: 'apps/ui-e2e/project.json',
+      // Held at p90 end +15.3 min, p90 job 9.0 min.
+      retired: 'test:e2e:journey-viewer-4',
+      rows: {
+        // 3.0 min (p90 3.8).
+        'test:e2e:journey-viewer-7': [
+          'src/section-view-orbit-performance-diagnostics.spec.ts',
+          'src/involute-gear-section-view.spec.ts',
+        ],
+        // 1.9 min (p90 2.4).
+        'test:e2e:journey-viewer-8': [
+          'src/viewer-ar.spec.ts',
+          'src/telemetry-pane.spec.ts',
+          'src/picovoxel-multi.spec.ts',
+        ],
+      },
+    },
+  ] as const;
+
+  it('should retire each held row and run its files in the rows of its split, each file in exactly one', () => {
+    for (const { file, retired, rows } of splits) {
+      const targets = targetsOf(file);
+      expect(Object.keys(targets), retired).not.toContain(retired);
+      for (const [name, files] of Object.entries(rows)) {
+        expect(specsOf(targets[name]), name).toEqual(files);
+      }
+      const files = Object.values(rows).flat();
+      expect(files.length, retired).toBe(new Set(files).size);
+      // Each new row is a shadow row or a gating one; the family tests above keep each file in one family row.
+      const listed = [targets[shadowTarget], targets[queueTarget]].flatMap((row) =>
+        (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'),
+      );
+      expect(listed, retired).not.toContain(retired);
+      for (const name of Object.keys(rows)) {
+        expect(
+          listed.filter((row) => row === name),
+          name,
+        ).toHaveLength(1);
+      }
+    }
+  });
+
+  it('should name no retired row in the workflows that list suites by target', () => {
+    for (const workflow of ['ci.yml', 'e2e-nightly.yml', 'release-gate.yml']) {
+      const text = read(`.github/workflows/${workflow}`);
+      for (const { retired } of splits) {
+        expect(text, `${workflow}: ${retired}`).not.toMatch(new RegExp(`${retired}(?![-\\w])`, 'u'));
+      }
+    }
   });
 });

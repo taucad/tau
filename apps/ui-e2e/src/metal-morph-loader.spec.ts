@@ -495,12 +495,9 @@ test.describe('metal morph loader', () => {
     await expect
       .poll(async () => readSpinnerDiagnostics().then((diagnostics) => diagnostics?.subscriberCount))
       .toBe(chatRowSpinnerCount);
-    // Force the toggle: the switch sits below a stage that never stops moving, so the harness would wait
-    // for a stability the page does not offer.
-    await target.click(selectors.getByLabelText('Render 40 px and 96 px spinners'), {
-      force: true,
-      timeout: 15_000,
-    });
+    // Toggle from the keyboard, as a keyboard user does. On a software adapter the stage keeps the GPU busy, and a
+    // pointer click took 9 to 11 s locally; a forced click on the switch was lost in two runs of eight.
+    await target.press(selectors.getByLabelText('Render 40 px and 96 px spinners'), 'Space');
   };
 
   for (const backend of ['webgpu', 'webgl'] as const satisfies readonly LoaderBackend[]) {
@@ -537,7 +534,9 @@ test.describe('metal morph loader', () => {
           Array.from({ length: chatRowSpinnerCount + 2 }, () => ({ state: 'pending', hasStandIn: true })),
         );
         const diagnostics = await readSpinnerDiagnostics();
-        expect(diagnostics).toMatchObject({ backend: undefined, frameCount: 0, isLooping: false });
+        // No renderer, so no backend: the bridge's JSON drops the undefined field.
+        expect(diagnostics?.backend).toBeUndefined();
+        expect(diagnostics).toMatchObject({ frameCount: 0, isLooping: false });
         expect(await sampleSpinnerCoverage(), 'no frame is copied into a flat spinner').toBe(0);
         await target.writeArtifact(`metal-morph-spinner-diagnostics-${backend}.json`, JSON.stringify(diagnostics));
         return;

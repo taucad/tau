@@ -117,10 +117,10 @@
     }
   },
   "dependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/json-schema": "workspace:*",
     "@taucad/types": "workspace:*",
-    "cdn-resolve": "catalog:",
-    "nanoid": "catalog:"
+    "cdn-resolve": "catalog:"
   },
   "imports": {
     "#*.js": "./src/*.ts",

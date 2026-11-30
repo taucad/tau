@@ -1,0 +1,7 @@
+[
+  {
+    "name": "total (ESM JS) — measured 1.3 kB brotli on 2026-11-30 (helper, formats, the prefix table and the mints; each owner bundles only what it imports)",
+    "path": "dist/**/*.mjs",
+    "limit": "1.5 kB"
+  }
+]

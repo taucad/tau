@@ -277,7 +277,9 @@ export const runProblems = (name: string, { run, report }: Evidence): string[] =
 };
 
 const sameIdentity = (a: ReproReport, b: ReproReport): boolean =>
-  ['project', 'target', 'file', 'test'].every((field) => a.identity?.[field] === b.identity?.[field]);
+  ['project', 'target', 'file', 'test'].every(
+    (field) => typeof a.identity?.[field] === 'string' && a.identity[field] === b.identity?.[field],
+  );
 
 /** The counted attempts and failures of the unreproduced rule's modes, and the modes that did not run. */
 const unreproducedTally = (report: ReproReport): { attempts: number; failures: number; absent: string[] } => {

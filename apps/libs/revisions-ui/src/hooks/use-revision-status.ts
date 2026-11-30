@@ -314,7 +314,10 @@ export type RevisionCommands = Readonly<{
  * @public
  */
 export type RevisionStatusServices = Readonly<{
-  /** Whether a native host, not the file-manager worker, serves this build's revision roots (the desktop build). */
+  /**
+   * Whether a native host, not the file-manager worker, serves this page's revision roots: Tau Desktop's launcher, or
+   * the daemon that served a `tau serve` page.
+   */
   hostServesRevisions: () => boolean;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
   apiBaseUrl: () => string;
@@ -332,8 +335,8 @@ export type RevisionStatusServices = Readonly<{
     /** The sentence the Sync region shows for a failed mint. */
     errorMessage: (error: unknown) => string;
   }>;
-  /** Open the desktop agent host's channel for one project's on-disk root. */
-  openDesktopChannel: (projectId: string) => Promise<AgentChannelClient>;
+  /** Open the native host's channel for one project's on-disk root ({@link RevisionStatusServices.hostServesRevisions}). */
+  openHostChannel: (projectId: string) => Promise<AgentChannelClient>;
   /** Every client's toasts reach this, whichever page surface shows them (SB4). */
   reportToast: (toast: RevisionToast) => void;
   /** The page's telemetry consent (PR-7), or `undefined` with no page composition (SSR). */
@@ -430,7 +433,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       listeners.emit();
     };
     const connect =
-      input.connect ?? (async (): Promise<AgentChannelClient> => services.openDesktopChannel(input.projectId));
+      input.connect ?? (async (): Promise<AgentChannelClient> => services.openHostChannel(input.projectId));
     const opened = async (): Promise<AgentChannelClient> => {
       if (opening !== undefined) {
         return opening;

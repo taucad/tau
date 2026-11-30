@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AgentHostPlacementError,
   assertOriginServesProject,
+  localAgentHostId,
+  openProjectAgentHostChannel,
   resetOriginAgentHostAnswer,
   servedFolderRefusal,
 } from '#lib/agent-host-placement.js';
@@ -114,5 +116,77 @@ describe('assertOriginServesProject', () => {
       }),
     ).resolves.toBeUndefined();
     expect(readConfig).not.toHaveBeenCalled();
+  });
+});
+
+/** An open socket that records the URL it was dialled on and answers nothing. */
+const recordingSocket =
+  (urls: string[]) =>
+  (url: string): WebSocket => {
+    urls.push(url);
+    return {
+      readyState: 1,
+      binaryType: 'arraybuffer',
+      send: () => undefined,
+      close: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as WebSocket;
+  };
+
+describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
+  it('should name the project root and id on the origin upgrade, as desktop names them to its launcher', async () => {
+    const urls: string[] = [];
+    const client = await openProjectAgentHostChannel('origin', 'proj_1', {
+      origin: 'http://127.0.0.1:7777',
+      createSocket: recordingSocket(urls),
+      readConfig: config(diskProject('/Users/x/parts', 'lamp')),
+    });
+
+    expect(urls).toHaveLength(1);
+    const url = new URL(urls[0]!);
+    expect(url.origin + url.pathname).toBe('ws://127.0.0.1:7777/agent');
+    expect(url.searchParams.get('root')).toBe(served);
+    expect(url.searchParams.get('project')).toBe('proj_1');
+    client.close();
+  });
+
+  it('should dial the origin by id alone for a project with no root on disk, so its chats stay readable', async () => {
+    const urls: string[] = [];
+    const client = await openProjectAgentHostChannel('origin', 'proj_1', {
+      origin: 'http://127.0.0.1:7777',
+      createSocket: recordingSocket(urls),
+      readConfig: config(browserProject),
+    });
+
+    expect(urls).toEqual(['ws://127.0.0.1:7777/agent']);
+    client.close();
+  });
+});
+
+describe('localAgentHostId', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should be the page worker on a page no daemon served', () => {
+    vi.stubGlobal('document', { cookie: '' });
+    vi.stubGlobal('location', { host: '127.0.0.1:7777', origin: 'http://127.0.0.1:7777' });
+
+    expect(localAgentHostId()).toBeUndefined();
+  });
+
+  it('should be the daemon that served the page, by its marker cookie (N2)', () => {
+    vi.stubGlobal('document', { cookie: 'tau_host_served=127.0.0.1%3A7777' });
+    vi.stubGlobal('location', { host: '127.0.0.1:7777', origin: 'http://127.0.0.1:7777' });
+
+    expect(localAgentHostId()).toBe('origin');
+  });
+
+  it('should not take a marker another port on the same name set', () => {
+    vi.stubGlobal('document', { cookie: 'tau_host_served=127.0.0.1%3A8888' });
+    vi.stubGlobal('location', { host: '127.0.0.1:7777', origin: 'http://127.0.0.1:7777' });
+
+    expect(localAgentHostId()).toBeUndefined();
   });
 });

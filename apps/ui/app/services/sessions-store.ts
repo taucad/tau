@@ -25,6 +25,7 @@ import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, EventObject } from 'xstate';
 import { FileManagerNotReadyError } from '@taucad/ui-core/filesystem/workspace-errors';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { liveProjectBudgetFor, sessionsMachine } from '#machines/sessions.machine.js';
 import { isMemoryConstrainedDevice } from '@taucad/ui-core/lib/device-memory-class';
 import type {
@@ -951,10 +952,10 @@ export type SessionsOpenAhead = (gesture: SessionsOpenAheadGesture) => () => voi
  * none, after a budget decline, or held on an answer that opens nothing, after a start failure); when the registry's
  * session for it fails, closes or goes; when who is signed in changes; or when the gesture itself releases it. A
  * release never closes a client a session holds (`openRevisionsAheadOfSession`), so once a session's `revisions` child
- * took the client these are no-ops. The desktop's revisions are its host's, so nothing starts there; nor before the
- * shared worker exists.
+ * took the client these are no-ops. The desktop's revisions are its host's, as a served page's are its daemon's, so
+ * nothing starts there; nor before the shared worker exists.
  *
- * @param input - The `revisions` module loader, the shared worker, focus, the registry and whether this is the desktop.
+ * @param input - The `revisions` module loader, the shared worker, focus, the registry and whether a host serves revisions.
  * @returns The gesture's entry point.
  * @public
  */
@@ -964,15 +965,18 @@ export const createSessionsOpenAhead = (
     worker: () => Worker | undefined;
     focus: SessionsObservable<SessionsAheadFocusView>;
     registry: SessionsObservable<SessionsAheadRegistryView>;
-    /** The desktop build; read from the bridge unless a row says. */
-    desktop?: boolean;
+    /**
+     * A native host serves this page's revision roots: Tau Desktop's launcher, or the daemon that served a `tau serve`
+     * page. Read from the bridge and the served page's marker unless a row says.
+     */
+    hostServesRevisions?: boolean;
   }>,
 ): SessionsOpenAhead => {
   const load = loadOnce(input.loadRevisions);
   let current: Readonly<{ projectId: string; release: () => void }> | undefined;
   return (gesture) => {
     const worker = input.worker();
-    if ((input.desktop ?? isDesktopTarget) || worker === undefined) {
+    if ((input.hostServesRevisions ?? (isDesktopTarget || isServedPage())) || worker === undefined) {
       return () => undefined;
     }
     if (current?.projectId === gesture.projectId) {

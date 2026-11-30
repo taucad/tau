@@ -74,7 +74,7 @@ import { useModels } from '#hooks/use-models.js';
 import type { Model } from '#hooks/use-models.js';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
-import { daemonPlacementOf } from '#lib/agent-host-placement.js';
+import { daemonPlacementOf, localAgentHostId } from '#lib/agent-host-placement.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { externalAgentRefusalReasons } from '@taucad/chat-ui/utils/external-agent';
 import { ariaKeyShortcuts, formatKeyCombination } from '@taucad/ui/utils/keys';
@@ -750,8 +750,9 @@ const useRunsOn = (
     return { setting: undefined, notice: undefined };
   }
   const options: readonly Option[] = [
-    /* D18: the desktop build never constructs the browser worker, so it never offers the browser. */
-    ...(isDesktopTarget() ? [] : [{ id: 'browser', name: 'This browser' }]),
+    /* D18: a page whose local host is native never offers the browser worker: the desktop build never constructs it,
+     * and a page `tau serve` served runs its one project on the daemon (served-folder TS-4, N2). */
+    ...(localAgentHostId() === undefined ? [{ id: 'browser', name: 'This browser' }] : []),
     ...(canSelectExecution
       ? placements.map((placement) => ({
           id: placement.hostId,
@@ -788,9 +789,10 @@ const useRunsOn = (
             if (execution.kind !== 'tau') {
               return;
             }
-            /* Dropping `hostId` is what returns a chat to this browser's own host. */
-            const { hostId: _hostId, ...browser } = execution;
-            setActiveExecution(next === 'browser' ? browser : { ...browser, hostId: next });
+            /* Dropping `hostId` is what returns a chat to this page's local host: its worker, Tau Desktop's launcher, or the
+             * daemon that served it. */
+            const { hostId: _hostId, ...local } = execution;
+            setActiveExecution(next === 'browser' || next === localAgentHostId() ? local : { ...local, hostId: next });
           },
         };
   return { setting, notice };

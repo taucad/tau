@@ -275,7 +275,7 @@ describe('writer routes through the write seam', () => {
       expect(rootWrites.unmarked()).toEqual([]);
     });
 
-    it('should scope the file modes a staged import places', async () => {
+    it('should place a staged import, its folders, moves and file modes, under one scope', async () => {
       rootWrites.restore();
       Object.assign(provider, { setFileMode: async (): Promise<void> => undefined });
       const zip = new JSZip();
@@ -308,6 +308,8 @@ describe('writer routes through the write seam', () => {
 
       expect(setFileMode).toHaveBeenCalledWith('imported/run.sh', '100755');
       expect(rootWrites.unmarked()).toEqual([]);
+      /* Only the manifest, written off the changesets by design, is unscoped (the writer table). */
+      expect(rootWrites.unscoped()).toEqual(['imported/tau.json']);
     });
   });
 });

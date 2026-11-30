@@ -226,6 +226,18 @@ describe('trust table rows and marks', () => {
     expect(marks.map(({ realm, paths }) => [realm, paths])).toEqual([['realm-dead', ['b.ts']]]);
   });
 
+  it('P9 (record part): a later record removes an older mark whose notes name no staged sibling (an append)', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'log.txt', 'one\n');
+    const root = await rootIdOf(provider);
+    const [mark] = await deadMark(table, { root, paths: ['log.txt'], prefixes: [] });
+    await table.note({ mark: mark!, path: 'log.txt', note: { prior: 4, size: 9 } });
+
+    await write(provider, 'log.txt', 'two\n');
+
+    expect(await table.marks(root)).toEqual([]);
+  });
+
   it('P9 (token part): two writers to one path are serialised by its token, and each record removes its mark', async () => {
     const { provider, table } = boundProject();
     const order: string[] = [];

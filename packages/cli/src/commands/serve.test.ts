@@ -73,6 +73,10 @@ vi.mock('#native-kernels.js', () => ({
 const roots: string[] = [];
 
 afterEach(async () => {
+  /* The counters are shared module state, so a shuffled order must not carry one test's opens into another. */
+  nativeKernels.opened = 0;
+  nativeKernels.reports.length = 0;
+  vi.clearAllMocks();
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 

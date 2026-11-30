@@ -390,8 +390,9 @@ describe.runIf(enabled)('terminal concern conformance', () => {
   conformance('T03', 'Ctrl-C interrupts the foreground job and the shell survives', async () => {
     const pane = openPane();
     await opened(pane);
-    pane.send({ type: 'input', data: 'sleep 60\r' });
-    await delay(800);
+    /* The job announces itself once it is the foreground process, then becomes `sleep` in place, so the key reaches
+     * that job and never a shell still starting (the services-host row on MAC-X, staging run 1991: no prompt 800 ms after `opened`). */
+    await pane.run(`sh -c 'echo "JOB-$((2*4))"; exec sleep 60'`, 'JOB-8');
     pane.send({ type: 'input', data: '\u0003' });
     await pane.run('echo "INT-$?-$((5*5))"', 'INT-130-25');
     pane.send({ type: 'close' });
@@ -401,8 +402,7 @@ describe.runIf(enabled)('terminal concern conformance', () => {
   conformance('T04', 'Ctrl-Z stops the foreground job and fg resumes it (job control)', async () => {
     const pane = openPane();
     await opened(pane);
-    pane.send({ type: 'input', data: 'sleep 60\r' });
-    await delay(800);
+    await pane.run(`sh -c 'echo "JOB-$((3*4))"; exec sleep 60'`, 'JOB-12');
     pane.send({ type: 'input', data: '\u001A' });
     await pane.run('jobs -s | grep -c sleep | sed "s/^/STOPPED-/"', 'STOPPED-1');
     pane.send({ type: 'input', data: 'fg\r' });

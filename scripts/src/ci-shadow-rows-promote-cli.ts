@@ -133,16 +133,36 @@ const runTables = (tables: ReadonlyArray<{ readonly key: string; readonly lines:
   });
 };
 
-/** The proposal's body: each row's count, the runs it was counted over, and what the reviewer has to do. */
-export const promotionBody = (
-  proposal: Proposal,
-  options: {
-    readonly repository: string;
-    readonly server?: string;
-    /** The token is `tau-flake-bot`'s, so the pull request starts CI by itself; otherwise the reviewer reruns it. */
-    readonly startsCi?: boolean;
-  },
-): string => {
+type BodyOptions = {
+  readonly repository: string;
+  readonly server?: string;
+  /** The token is `tau-flake-bot`'s, so the pull request starts CI by itself; otherwise the reviewer reruns it. */
+  readonly startsCi?: boolean;
+};
+
+/** GitHub's limit on a pull request body; a longer one is refused with HTTP 422. */
+export const maximumBodyCharacters = 65_536;
+
+/**
+ * The proposal's body: each row's count, the runs it was counted over (as many tables as fit), and what the reviewer
+ * has to do. When that is over GitHub's limit, each row keeps one line and the runs stay in the ledger; when even that
+ * does not fit, it throws, before the run closes a pull request or moves a branch.
+ */
+export const promotionBody = (proposal: Proposal, options: BodyOptions): string => {
+  const full = bodyOf(proposal, options, false);
+  if (full.length <= maximumBodyCharacters) {
+    return full;
+  }
+  const compact = bodyOf(proposal, options, true);
+  if (compact.length > maximumBodyCharacters) {
+    throw new Error(
+      `the proposal for ${proposal.project} needs ${compact.length} characters even in short, over GitHub's ${maximumBodyCharacters}`,
+    );
+  }
+  return compact;
+};
+
+const bodyOf = (proposal: Proposal, options: BodyOptions, compact: boolean): string => {
   const server = options.server ?? 'https://github.com';
   const rows = proposal.rows.map(({ row, state }) => {
     const counted = countedRuns(state);
@@ -152,9 +172,10 @@ export const promotionBody = (
   return [
     `${rows.length === 1 ? 'This shadow row' : `These ${rows.length} shadow rows of \`${proposal.project}\``} met the Q1 bar of ${shadowBar} consecutive passing runs (CI flake quarantine blueprint FQ-13). This moves ${rows.length === 1 ? 'it' : 'them'} from \`${shadowTarget}\` to \`${queueTarget}\` in \`${proposal.projectFile}\`, so ${rows.length === 1 ? 'it gates' : 'they gate'} the merge queue.`,
     '',
-    ...rows.map(
-      ({ row, state, retried }) =>
-        `- \`${shadowRowKey(row)}\` passed ${state.streak} consecutive runs; ${state.runs} runs counted since ${state.firstSeen.slice(0, 10)}${state.lastFailure ? `, the last failure in run ${state.lastFailure.run} (${state.lastFailure.at.slice(0, 10)})` : ', none failed'}. ${retried.length > 0 ? `${retried.length} of the passing runs passed a test on its recorded retry (${retried.reduce((sum, record) => sum + record.retried, 0)} retried passes); each is a flake event in the ledger.` : 'No test passed on a retry in them.'}`,
+    ...rows.map(({ row, state, retried }) =>
+      compact
+        ? `- \`${shadowRowKey(row)}\`: ${state.streak} consecutive passing runs`
+        : `- \`${shadowRowKey(row)}\` passed ${state.streak} consecutive runs; ${state.runs} runs counted since ${state.firstSeen.slice(0, 10)}${state.lastFailure ? `, the last failure in run ${state.lastFailure.run} (${state.lastFailure.at.slice(0, 10)})` : ', none failed'}. ${retried.length > 0 ? `${retried.length} of the passing runs passed a test on its recorded retry (${retried.reduce((sum, record) => sum + record.retried, 0)} retried passes); each is a flake event in the ledger.` : 'No test passed on a retry in them.'}`,
     ),
     '',
     `The flake ledger counted them (\`ledger.json\` on the \`${stateBranch}\` branch, \`shadowRows\`).`,
@@ -165,24 +186,26 @@ export const promotionBody = (
     '',
     `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
     '',
-    ...runTables(
-      rows.map(({ row, counted }) => ({
-        key: shadowRowKey(row),
-        lines: [
-          `<details><summary>\`${shadowRowKey(row)}\`: the ${counted.length} runs counted</summary>`,
-          '',
-          '| Run | Attempt | Completed | Tests | Retried passes |',
-          '| --- | ---: | --- | ---: | ---: |',
-          ...counted.map(
-            (record) =>
-              `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
-          ),
-          '',
-          '</details>',
-          '',
-        ],
-      })),
-    ),
+    ...(compact
+      ? [`The runs counted for each row are its \`history\` in the ledger's \`shadowRows\`.`, '']
+      : runTables(
+          rows.map(({ row, counted }) => ({
+            key: shadowRowKey(row),
+            lines: [
+              `<details><summary>\`${shadowRowKey(row)}\`: the ${counted.length} runs counted</summary>`,
+              '',
+              '| Run | Attempt | Completed | Tests | Retried passes |',
+              '| --- | ---: | --- | ---: | ---: |',
+              ...counted.map(
+                (record) =>
+                  `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
+              ),
+              '',
+              '</details>',
+              '',
+            ],
+          })),
+        )),
     rowsMarker(proposalKeys(proposal)),
     '',
     'Opened by `.github/workflows/shadow-row-promotion.yml` (`scripts/src/ci-shadow-rows-promote-cli.ts`).',
@@ -469,6 +492,9 @@ export const propose = async (
   if (action.kind !== 'open' && action.kind !== 'supersede') {
     return settle(github, { project, action: action.kind, existing, listed, dryRun });
   }
+  // The body is built first: one that cannot fit fails the run before it reads or writes anything.
+  const title = promotionTitle(proposal);
+  const body = promotionBody(proposal, { repository: github.repository, startsCi });
   const tip = await github.get<{ object: { sha: string } }>(`${repo}/git/ref/heads/${base}`);
   const text = await github.getText(
     `${repo}/contents/${proposal.projectFile}?ref=${tip.object.sha}`,
@@ -478,8 +504,6 @@ export const propose = async (
   for (const { row } of proposal.rows) {
     edited = promoteProjectJson(edited, row.target);
   }
-  const title = promotionTitle(proposal);
-  const body = promotionBody(proposal, { repository: github.repository, startsCi });
   if (dryRun) {
     console.log(`--- ${proposal.projectFile} (${title})\n${edited}`);
     return {

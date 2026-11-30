@@ -12,6 +12,7 @@ import { entryBranchPrefix } from '#ci-flake-quarantine-entry.js';
 import { expiryBranchPrefix, releaseBranchPrefix } from '#ci-flake-quarantine-release.js';
 import {
   closedByWorkflowMarker,
+  maximumBodyCharacters,
   promotionBody,
   promotionBranch,
   promotionBranchPrefix,
@@ -871,6 +872,36 @@ describe('proposing a promotion through the REST API', () => {
     // The tables that fit are kept; the rest point to the ledger.
     expect(body.match(/<details>/gu)?.length).toBeGreaterThan(0);
     expect(body).toContain("are its `history` in the ledger's `shadowRows`");
+  });
+
+  it('should shorten a body over the limit to one line a row, and refuse one that cannot fit before writing', async () => {
+    const [first] = ready();
+    if (!first) {
+      throw new Error('no row');
+    }
+    const rowsOf = (count: number, width: number): Proposal => ({
+      project: 'ui-e2e',
+      projectFile: 'apps/ui-e2e/project.json',
+      rows: Array.from({ length: count }, (_, index) => ({
+        row: { ...first.row, target: `test:e2e:${String(index).padStart(width, '0')}` },
+        state: first.state,
+      })),
+    });
+    // Every row's summary line alone is over the limit here, so each row keeps a short line and the runs stay in the ledger.
+    const many = promotionBody(rowsOf(300, 4), { repository: 'taucad/tau' });
+    expect(many.length).toBeLessThanOrEqual(maximumBodyCharacters);
+    expect(rowsOfBody(many)).toHaveLength(300);
+    expect(many).not.toContain('<details>');
+    expect(many).toContain('`ui-e2e:test:e2e:0299`: 109 consecutive passing runs');
+    // Too many rows even for that: the run fails before it closes a pull request or moves a branch.
+    const tooMany = rowsOf(1000, 200);
+    expect(() => promotionBody(tooMany, { repository: 'taucad/tau' })).toThrow("over GitHub's 65536");
+    const { github, calls } = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(['x']) }],
+    });
+    await expect(propose(github, { ...input, proposal: tooMany })).rejects.toThrow("over GitHub's 65536");
+    expect(writes(calls)).toEqual([]);
   });
 
   it('should write nothing on a dry run, and keep the branch when workflows may not open pull requests', async () => {

@@ -237,14 +237,17 @@ describe('a replace whose staged write finds no space', () => {
   const quota = (): Error => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
   const quotaSteps = ['stage', 'open', 'write', 'flush'] as const;
 
-  it.each(quotaSteps)('writes an edit that shrinks the file in place (%s)', async (step) => {
+  it.each(quotaSteps)('refuses an edit that shrinks the file, untouched, naming its path (%s)', async (step) => {
     const { root, provider } = await mount();
     await write(root, 'doc.bin', before);
     injectAtStaged(step, quota, { kill: false });
 
-    await provider.writeFile('doc.bin', shrunk);
+    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({
+      code: 'ENOSPC',
+      message: expect.stringContaining("'doc.bin'"),
+    });
 
-    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
   });
 
@@ -303,9 +306,9 @@ describe('a replace whose staged write finds no space', () => {
     });
 
     await expect(provider.writeFile('doc.bin', grown)).rejects.toMatchObject({ code: 'ENOSPC' });
-    await provider.writeFile('doc.bin', shrunk);
+    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
 
-    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+    expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
   });
 
   it('treats a staged file that holds less than was written as a full disk', async () => {
@@ -346,15 +349,16 @@ describe('a replace whose staged write finds no space', () => {
     expect(await stagedCount(root)).toBe(0);
   });
 
-  it('writes a large batch edit that does not grow the file in place', async () => {
+  it('refuses a large batch edit that does not grow the file, untouched', async () => {
     const { root, provider } = await mount();
-    await write(root, 'doc.bin', fill(opfsLargeWriteBytes + 1, 1));
+    const larger = fill(opfsLargeWriteBytes + 1, 1);
+    await write(root, 'doc.bin', larger);
     injectAtStaged('write', quota, { kill: false });
 
     const [receipt] = await provider.applyBatch([{ op: 'write', path: 'doc.bin', data: large }]);
 
-    expect(receipt).toMatchObject({ outcome: 'applied' });
-    expect(equal(await read(root, 'doc.bin'), large)).toBe(true);
+    expect(receipt).toMatchObject({ outcome: 'failed', error: { code: 'ENOSPC' } });
+    expect(equal(await read(root, 'doc.bin'), larger)).toBe(true);
   });
 
   it('refuses a tree write batch that would shrink the file, untouched', async () => {

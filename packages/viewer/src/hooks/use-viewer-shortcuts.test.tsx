@@ -9,6 +9,8 @@ import { GraphicsProvider, useCameraSelector } from '#hooks/use-graphics.jsx';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { useViewerShortcuts } from '#hooks/use-viewer-shortcuts.js';
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
+import { CommentPinsProvider } from '#cad/comment-pins.jsx';
+import type { CommentPinsHost } from '#cad/comment-pins.jsx';
 import type { ViewerViewFields } from '#cad/viewer-view-fields.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 
@@ -22,6 +24,7 @@ afterEach(() => {
   }
   announced.clear();
   chips.clear();
+  commentHosts.clear();
   vi.restoreAllMocks();
 });
 
@@ -69,6 +72,9 @@ const announced = new Map<string, string[]>();
 const announcementsOf = (label: string): string[] => announced.get(label) ?? [];
 /** The cut chips each viewer's bar shows, by viewer label, as the section row renders them. */
 const chips = new Map<string, readonly string[]>();
+/** The comment pins host each viewer has, by viewer label: without one, the viewer has no Comment tool. */
+const commentHosts = new Map<string, CommentPinsHost>();
+const commentHost: CommentPinsHost = { pins: [], onPlace: () => undefined };
 
 /** A viewer frame with a bar holding a button and a text field, as the bar mounts the shortcuts. */
 function Viewer({ label }: Readonly<{ label: string }>): React.JSX.Element {
@@ -98,7 +104,9 @@ const renderViewers = (...viewers: ReadonlyArray<readonly [string, GraphicsActor
       {viewers.map(([label, actor, viewFields]) => (
         <GraphicsProvider key={label} graphicsRef={actor}>
           <ViewerViewFieldsProvider value={viewFields}>
-            <Viewer label={label} />
+            <CommentPinsProvider host={commentHosts.get(label)}>
+              <Viewer label={label} />
+            </CommentPinsProvider>
           </ViewerViewFieldsProvider>
         </GraphicsProvider>
       ))}
@@ -246,6 +254,43 @@ describe('useViewerShortcuts', () => {
 
       await user.keyboard('sm');
       expect(actor.getSnapshot().context).toMatchObject({ isSectionViewActive: false, isMeasureActive: false });
+    });
+
+    it('should toggle Comment with C where the viewer has comment pins, ending Measure, and ignore C typed into a field', async () => {
+      const actor = startGraphics();
+      actor.send({ type: 'setMeasureActive', payload: true });
+      commentHosts.set('Viewer', commentHost);
+      const user = userEvent.setup();
+      renderViewers(['Viewer', actor]);
+      hoverViewer('Viewer');
+
+      focus(screen.getByRole('textbox', { name: 'Viewer field' }));
+      await user.keyboard('c');
+      expect(actor.getSnapshot().context).toMatchObject({ isCommentActive: false, isMeasureActive: true });
+
+      focus(screen.getByRole('button', { name: 'Viewer control' }));
+      await user.keyboard('c');
+      expect(actor.getSnapshot().context).toMatchObject({ isCommentActive: true, isMeasureActive: false });
+
+      await user.keyboard('c');
+      expect(actor.getSnapshot().context.isCommentActive).toBe(false);
+      expect(announcementsOf('Viewer')).toEqual(['Comment on', 'Comment off']);
+    });
+
+    it('should leave C alone where the viewer has no comment pins', async () => {
+      const actor = startGraphics();
+      const send = recordSends(actor);
+      const user = userEvent.setup();
+      renderViewers(['Viewer', actor]);
+      hoverViewer('Viewer');
+
+      const passedOn = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+      await user.keyboard('c');
+      document.body.dispatchEvent(passedOn);
+
+      expect(pressedShortcuts(send)).toEqual([]);
+      expect(passedOn.defaultPrevented).toBe(false);
+      expect(actor.getSnapshot().context.isCommentActive).toBe(false);
     });
 
     it('should step back with Escape: a pending point, then Measure, then Section', async () => {

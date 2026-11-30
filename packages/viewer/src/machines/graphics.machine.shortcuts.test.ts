@@ -118,6 +118,18 @@ describe('graphics viewer shortcuts', () => {
     expect(press(startGraphics(0), pressOf('measure'))).toBe('measureNeedsModel');
   });
 
+  it('should toggle Comment, ending Measure, and need a model to start it', () => {
+    const actor = startGraphics();
+    actor.send({ type: 'setMeasureActive', payload: true });
+
+    expect(press(actor, pressOf('comment'))).toBe('commentOn');
+    expect(actor.getSnapshot().context).toMatchObject({ isCommentActive: true, isMeasureActive: false });
+    expect(press(actor, pressOf('comment'))).toBe('commentOff');
+    expect(actor.getSnapshot().context.isCommentActive).toBe(false);
+
+    expect(press(startGraphics(0), pressOf('comment'))).toBe('commentNeedsModel');
+  });
+
   it('should toggle the grid', () => {
     const actor = startGraphics();
     const isShown = actor.getSnapshot().context.enableGrid;

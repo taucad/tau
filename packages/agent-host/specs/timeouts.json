@@ -530,7 +530,7 @@
       "id": "E5",
       "bound": "Socket open",
       "site": "apps/ui/app/lib/agent-host-placement.ts",
-      "token": "settle(new Error('The agent host did not answer in time.'))",
+      "token": "settle(new Error('That computer didn’t answer in time.'))",
       "class": "External edge",
       "owner": "W4"
     },
@@ -976,6 +976,14 @@
       "token": "observed.cueTimer = setTimeout",
       "class": "Debounce",
       "owner": "host attachment reliability HA2"
+    },
+    {
+      "id": "HA5-R1-HOLD",
+      "bound": "R1 (a remote computer this page cannot read) shows only once the chat's remote read has stayed lost or refused for reconnectingCueMilliseconds (2 s), its retries included; a read that attaches ends the hold. A debounce on the read's status, not a silence detector (HA5 I6)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "observed.unreachableTimer = setTimeout",
+      "class": "Debounce",
+      "owner": "host attachment reliability HA5"
     },
     {
       "id": "HA2-OVERLAY-REDIAL",

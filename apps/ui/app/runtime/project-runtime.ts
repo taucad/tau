@@ -89,6 +89,9 @@ import {
   createProjectLayoutHost,
   createProjectShellPort,
 } from '#runtime/project-runtime.layout.js';
+import { admissionLogic } from '#machines/admission.logic.js';
+import { createAdmissionFactsLogic, noAdmissionFacts } from '#runtime/project-runtime.admission.js';
+import type { AdmissionRef, ProjectAdmissionPorts } from '#runtime/project-runtime.admission.js';
 import type {
   LayoutBridgeInput,
   ProjectLayoutHost,
@@ -180,6 +183,11 @@ export type ProjectRuntimeOptions = Readonly<{
   previewParameterService?: ParameterSetService;
   /** The chat store, told of a chat the focused-chat ensure created empty so it shows empty at once (A12, I21). */
   chatSessions?: Pick<ChatSessionStore, 'noteCreatedEmpty'>;
+  /**
+   * The admission fold's ports, given only while the `admissionOrder` flag is on (STO-25 E2c): the runtime then spawns
+   * the fold and the child that feeds it. Omitted, neither exists and every pane mounts as it always has.
+   */
+  admission?: ProjectAdmissionPorts;
 }> &
   ProjectRuntimeProfileOptions &
   Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect' | 'onRejectedEvent'>;
@@ -194,6 +202,8 @@ type ProjectRuntimeInput = Readonly<{
    * so it awaits them: the bridge seeds them once the editor is ready.
    */
   layout?: Omit<WorkbenchLayoutInput, 'workbenchOpen' | 'lanes' | 'awaitsLanes'> | undefined;
+  /** Whether the runtime spawns the admission fold (the `admissionOrder` flag, E2c). */
+  admission?: boolean;
 }>;
 
 export type ProjectRuntimeContext = {
@@ -203,6 +213,8 @@ export type ProjectRuntimeContext = {
   editorRef: ActorRefFrom<typeof editorMachine>;
   /** The workbench layout of a project that writes view records (A8b); spawned with the root. */
   layoutRef: WorkbenchLayoutRef | undefined;
+  /** The admission fold (E2c), while the `admissionOrder` flag is on; spawned with the root and never replaced. */
+  admissionRef: AdmissionRef | undefined;
   /** Why `tau.json` is not being followed, while its observation is closed or failed. */
   manifestObservationError: string | undefined;
   /** The first defect the root `onError` caught; later ones are usually its consequences (MC-R12, D23). */
@@ -270,6 +282,8 @@ export const projectRuntimeActors = {
   entriesRecord,
   workbenchLayout: workbenchLayoutMachine,
   layoutBridge,
+  admission: admissionLogic,
+  admissionFacts: noAdmissionFacts,
 };
 
 const describeFault = (error: unknown): string =>
@@ -328,6 +342,7 @@ export const projectRuntimeMachine = setup({
               id: 'workbenchLayout',
               input: { ...input.layout, workbenchOpen: lanes.workbench, lanes, awaitsLanes: true },
             }),
+      admissionRef: input.admission === true ? spawn(actors.admission, { id: 'admission' }) : undefined,
       manifestObservationError: undefined,
       fault: undefined,
     };
@@ -395,6 +410,12 @@ export const projectRuntimeMachine = setup({
           id: 'entriesRecord',
           src: 'entriesRecord',
           input: ({ context }) => ({ project: context.projectRef }),
+          onError: recordFault,
+        },
+        {
+          id: 'admissionFacts',
+          src: 'admissionFacts',
+          input: ({ context }) => ({ admission: context.admissionRef, editor: context.editorRef }),
           onError: recordFault,
         },
       ],
@@ -525,6 +546,9 @@ export const selectEditorRef = (snapshot: ProjectRuntimeSnapshot): ActorRefFrom<
   snapshot.context.editorRef;
 export const selectWorkbenchLayoutRef = (snapshot: ProjectRuntimeSnapshot): WorkbenchLayoutRef | undefined =>
   snapshot.context.layoutRef;
+/** The admission fold, while the `admissionOrder` flag is on (E2c). */
+export const selectAdmissionRef = (snapshot: ProjectRuntimeSnapshot): AdmissionRef | undefined =>
+  snapshot.context.admissionRef;
 export const selectManifestObservationError = (snapshot: ProjectRuntimeSnapshot): string | undefined =>
   snapshot.context.manifestObservationError;
 export const selectProjectRuntimeFault = (snapshot: ProjectRuntimeSnapshot): string | undefined =>
@@ -1126,6 +1150,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
           : createEntriesRecordLogic({ session: options.entriesRecord, producers }),
       layoutBridge: createLayoutBridgeLogic({ shell, host: layoutHost }),
       workbenchLayout: layoutHost?.logic ?? workbenchLayoutMachine,
+      admissionFacts: createAdmissionFactsLogic(options.admission),
     },
   });
 
@@ -1151,6 +1176,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         ...(options.requestedChatId === undefined ? {} : { requestedChatId: options.requestedChatId }),
       },
       layout: layoutHost === undefined ? undefined : layoutHost.input,
+      admission: options.admission !== undefined,
     },
   });
   /* The layout registers its flush at creation (A8b; the flush-ownership table of plan § 4 A7): every leave, close and

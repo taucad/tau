@@ -1,6 +1,8 @@
 import type * as ChatInterfaceDesktopModule from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 import type * as ChatInterfaceMobileModule from '#routes/w.$workspace.$project/chat-interface-mobile.js';
+import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
 
 /**
  * The workspace layouts' imports, shared by the layout's `lazy` and the open's warm-up (STO-25 SP5).
@@ -59,6 +61,26 @@ export const loadChatInterfaceDesktop: LayoutLoad<typeof ChatInterfaceDesktopMod
 export const loadChatInterfaceMobile: LayoutLoad<typeof ChatInterfaceMobileModule> = sharedLoad(async () =>
   loadCode(async () => import('#routes/w.$workspace.$project/chat-interface-mobile.js')),
 );
+
+/**
+ * The viewer's own chunk (three.js, the viewer package and the runtime client; progressive loading PL5, rule 10), shared
+ * by the viewer pane's `lazy` and the admission fold's route fact (STO-25 E2c), which starts it on the route and
+ * reports its arrival or failure. Each layout's viewer pane holds it, the phone's included.
+ *
+ * @returns The viewer's module.
+ */
+export const loadChatViewer: LayoutLoad<typeof ChatViewerModule> = sharedLoad(async () => {
+  // `tau.load.viewer.chunk`: how long the deferred viewer took to arrive, for the harness.
+  const span = pageProjectOpenPerformance().begin('viewer.chunk');
+  try {
+    const module = await loadCode(async () => import('#routes/w.$workspace.$project/chat-viewer.js'));
+    span.finish('ok');
+    return module;
+  } catch (error) {
+    span.finish('error');
+    throw error;
+  }
+});
 
 /* `useIsMobile`'s query (`@taucad/ui/hooks/use-mobile`): the layout this viewport mounts is the one warmed. */
 const phoneViewportQuery = '(max-width: 767px)';

@@ -43,6 +43,9 @@ import { isKnownChatId } from '#runtime/project-runtime.helpers.js';
 import { createProjectViewRecords } from '#runtime/project-runtime.view-records.js';
 import type { ProjectViewRecords } from '#runtime/project-runtime.view-records.js';
 import { createEntriesRecordSession } from '#workbench-records/entries-record-session.js';
+import { isFeatureEnabled } from '#flags/feature-flags.js';
+import { loadChatViewer } from '#routes/w.$workspace.$project/chat-interface-layouts.js';
+import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-ui/services/revision-client-registry';
 import type { EntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import type { ViewRecordHost } from '#workbench-records/view-record-session.js';
 
@@ -71,8 +74,11 @@ export type SessionRuntimeChoices = Pick<
  */
 export type SessionProjectRuntimePorts = Readonly<{
   library: ProjectRuntimeLibrary;
-  /** Told of a chat the focused-chat ensure created empty, so it shows empty at once (A12, I21). */
-  chatSessions: Pick<ChatSessionStore, 'noteCreatedEmpty'>;
+  /**
+   * Told of a chat the focused-chat ensure created empty, so it shows empty at once (A12, I21); with the
+   * `admissionOrder` flag on, the admission fold also follows the focused chat's transcript here (E2c).
+   */
+  chatSessions: Pick<ChatSessionStore, 'noteCreatedEmpty' | 'get' | 'subscribeChat' | 'subscribeMembership'>;
   /** The cache whose chat listings say whether a requested chat is already known. */
   queryClient: QueryClient;
   /** The device's choices now (`choices`, A6b). */
@@ -319,6 +325,17 @@ export function openSessionProjectRuntime(
     fileManager: { fileManagerRef, parameterFiles },
     library: ports.library,
     chatSessions: ports.chatSessions,
+    /* E2c: with the `admissionOrder` flag on, the fold admits the panes; off, the runtime spawns no fold. */
+    ...(isFeatureEnabled('admissionOrder')
+      ? {
+          admission: {
+            loadViewerChunk: loadChatViewer,
+            chats: ports.chatSessions,
+            revisionClient: () => peekRevisionClient(projectId),
+            subscribeRevisionClients,
+          },
+        }
+      : {}),
     profile: 'editor',
     viewRecordPorts: viewRecords.ports,
     entriesRecord,

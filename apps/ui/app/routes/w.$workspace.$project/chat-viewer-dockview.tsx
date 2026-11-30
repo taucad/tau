@@ -61,7 +61,7 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { useCommandPaletteItems } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
-import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
+import { loadChatViewer } from '#routes/w.$workspace.$project/chat-interface-layouts.js';
 import {
   createViewerAdapterFactsPort,
   ensureViewerGroup,
@@ -82,24 +82,22 @@ import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { projectOpenCopy } from '#lib/project-open-copy.js';
+import { Button } from '@taucad/ui/components/button';
+import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
 
 /*
  * The viewer is deferred (progressive loading PL5, rule 10): three.js, the viewer package and the runtime client
  * load when a viewer pane first mounts, and the model appears in the pane's frame when it is ready. There is no
- * cached picture of the model (operator ruling).
+ * cached picture of the model (operator ruling). With the `admissionOrder` flag on, the import starts on the route
+ * fact instead (`loadChatViewer`, E2c), and the pane mounts once the admission fold admits the viewer unit.
  */
 const ChatViewer = lazyCode(async () => {
-  // `tau.load.viewer.chunk`: how long the deferred viewer took to arrive, for the harness.
-  const span = pageProjectOpenPerformance().begin('viewer.chunk');
-  try {
-    const module = await import('#routes/w.$workspace.$project/chat-viewer.js');
-    span.finish('ok');
-    return { default: module.ChatViewer };
-  } catch (error) {
-    span.finish('error');
-    throw error;
-  }
+  const module = await loadChatViewer();
+  return { default: module.ChatViewer };
 });
+
+/* The admission unit a viewer pane reports (E2c). */
+const viewerUnit = ['viewer'] as const;
 
 /**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
@@ -130,9 +128,11 @@ function getDragDataTransfer(event: DragEvent | PointerEvent): DataTransfer | un
 }
 
 /**
- * Viewer panel component rendered inside each Dockview panel.
+ * Viewer panel component rendered inside each Dockview panel. Exported for its admission test only.
+ *
+ * @internal
  */
-function ViewerPanel({
+export function ViewerPanel({
   properties,
   profile,
 }: {
@@ -160,18 +160,55 @@ function ViewerPanel({
    * 100 px minimum inside a 1 px lane, and a canvas mounted there takes that box's aspect and keeps it for frames after
    * the lanes settle. Until then the panel shows the viewer's frame, which has no size of its own to keep. */
   const isLayoutReady = useWorkspaceLayoutReady();
+  /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. */
+  const admission = useAdmissionGate('viewer');
+  const commitRef = useAdmissionCommitRef(viewerUnit);
   if (!isVisible) {
     return undefined;
   }
-  return isLayoutReady ? (
+  if (admission === 'chunkFailed') {
+    return <ViewerChunkFailed />;
+  }
+  return isLayoutReady && admission === 'open' ? (
     /* The product tour's Look around tip hangs from this viewer's corner; the first viewer on the page is used. */
     <div ref={viewerAnchor} className='size-full'>
       <Suspense fallback={<ViewerFrame />}>
         <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
+        {/* Inside the boundary, so it reports the commit the viewer itself lands in. */}
+        {commitRef === undefined ? null : <span hidden ref={commitRef} />}
       </Suspense>
     </div>
   ) : (
     <ViewerFrame />
+  );
+}
+
+/**
+ * The viewer's failure when its chunk could not load (E2c rule 4: the viewer unit fails at once on a failed chunk), in
+ * the pane's own box rather than a blank pane. A realm keeps a module that failed to load (`loadCode`), so the way back
+ * is a reload, which the page's recovery may already be offering.
+ */
+function ViewerChunkFailed(): React.JSX.Element {
+  return (
+    <div
+      role='alert'
+      data-slot='viewer-chunk-failed'
+      className='flex size-full flex-col items-center justify-center gap-4 p-6 text-center'
+    >
+      <div className='space-y-1'>
+        <p className='text-sm font-medium'>Couldn&apos;t load the viewer</p>
+        <p className='text-xs text-muted-foreground'>Reload the page to try again.</p>
+      </div>
+      <Button
+        variant='outline'
+        size='sm'
+        onClick={() => {
+          globalThis.location.reload();
+        }}
+      >
+        Reload
+      </Button>
+    </div>
   );
 }
 
@@ -572,35 +609,45 @@ function useLayoutReadSettled(): boolean {
  */
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
+  /* E2c: a viewer with no view to show has nothing heavy to mount, so its empty state ends the viewer unit. */
+  const commitRef = useAdmissionCommitRef(viewerUnit);
   if (!isSettled) {
     return undefined;
   }
   return (
-    <ViewerEmptyState
-      containerApi={containerApi}
-      group={group as DockviewGroupPanel | undefined}
-      closeLabel='Close split'
-      onClose={
-        group && containerApi.groups.length > 1
-          ? () => {
-              group.api.close();
-            }
-          : undefined
-      }
-    />
+    <>
+      {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+      <ViewerEmptyState
+        containerApi={containerApi}
+        group={group as DockviewGroupPanel | undefined}
+        closeLabel='Close split'
+        onClose={
+          group && containerApi.groups.length > 1
+            ? () => {
+                group.api.close();
+              }
+            : undefined
+        }
+      />
+    </>
   );
 }
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
+  /* E2c: as the watermark, a launcher in the viewer's place ends the viewer unit. */
+  const commitRef = useAdmissionCommitRef(viewerUnit);
   return (
-    <ViewerEmptyState
-      containerApi={properties.containerApi}
-      group={properties.api.group}
-      placeholderId={properties.api.id}
-      onClose={() => {
-        properties.api.close();
-      }}
-    />
+    <>
+      {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+      <ViewerEmptyState
+        containerApi={properties.containerApi}
+        group={properties.api.group}
+        placeholderId={properties.api.id}
+        onClose={() => {
+          properties.api.close();
+        }}
+      />
+    </>
   );
 }
 

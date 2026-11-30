@@ -6,6 +6,7 @@ import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
 import { cn } from '@taucad/ui/utils/cn';
+import { useAdmissionCommitRef } from '#hooks/use-admission.js';
 import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import { mobileWorkbenchNavigationHeight } from '#components/mobile-workbench-navigation.js';
 import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
@@ -299,6 +300,9 @@ function snapPointLength(point: number | string | null): string {
   return typeof point === 'string' ? point : `${Number(point)} * 100dvh`;
 }
 
+/* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
+const layoutUnits = ['workbench', 'other'] as const;
+
 /**
  * A sheet that starts where it rests. Vaul paints a sheet with snap points first at `--initial-transform` (100%, below
  * the screen), then moves it to its detent, `--snap-point-height`, with a transition once its effects run: on load that
@@ -534,6 +538,9 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     activeSnapPoint,
     handleSnapChange,
   } = useChatInterfaceState();
+  /* E2c (`admissionOrder` flag): the layout reports the urgent lanes' outputs from its own commit and ends the units it
+   * has no pane for. Without the flag the ref does not exist. */
+  const layoutCommitRef = useAdmissionCommitRef(layoutUnits, true);
   const chatCue = useChatCue();
   const [viewerApi, setViewerApi] = useState<DockviewApi>();
   const [viewerFileActions, setViewerFileActions] = useState<ViewerFileActions>();
@@ -661,6 +668,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
           dock), it would re-suspend that boundary after the session was acquired, and the hide would release and
           dispose it (Progressive Loading Policy rule 9). */}
       <DockviewStyles />
+      {layoutCommitRef === undefined ? null : <span hidden ref={layoutCommitRef} />}
       <OpenWaitReveal isRevealed={isLayoutRestored}>
         {/* The chat's composer adopts the frame's native input (PL6) in the commit that shows the workspace: before it the
           workspace is drawn but not shown, and the frame's input is the one to type in. */}

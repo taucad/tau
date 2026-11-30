@@ -34,8 +34,13 @@ import {
   tightWorkspaceWidth,
 } from '@taucad/ui-core/constants/editor.constants';
 import { cn } from '@taucad/ui/utils/cn';
+import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
 
 export const compactWorkspaceWidth = 1120;
+
+/* E2c: the workbench lane is the workbench unit; the desktop has no pane of its own for `other`. */
+const workbenchUnit = ['workbench'] as const;
+const layoutUnits = ['other'] as const;
 
 /**
  * Reserve the titlebar-controls width in front of the top-left group's tab
@@ -71,6 +76,11 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const chatVisible = desktopLayout.chatOpen && (!isCompact || compactAuxiliary === 'chat');
   const workbenchVisible = desktopLayout.workbenchOpen && (!isCompact || compactAuxiliary === 'workbench');
   const lanes = useMemo(() => ({ chat: chatVisible, workbench: workbenchVisible }), [chatVisible, workbenchVisible]);
+  /* E2c (`admissionOrder` flag): the layout reports the urgent lanes' outputs from its own commit, and ends `other`;
+   * the workbench dock waits for its unit. Without the flag the gate is open and neither ref exists. */
+  const layoutCommitRef = useAdmissionCommitRef(layoutUnits, true);
+  const workbenchAdmission = useAdmissionGate('workbench');
+  const workbenchCommitRef = useAdmissionCommitRef(workbenchUnit);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -225,6 +235,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
            * until a composer adopts its input, hides and keeps the text (PL6). */
           data-chat-lane={areLanesReady ? (chatVisible ? 'shown' : 'hidden') : undefined}
         >
+          {layoutCommitRef === undefined ? null : <span hidden ref={layoutCommitRef} />}
           {isClient && isEditorReady ? (
             <div className='absolute top-1 right-1 z-10 flex gap-1'>
               <WorkbenchToggle
@@ -301,7 +312,13 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                         priority={LayoutPriority.Low}
                         visible={workbenchVisible}
                       >
-                        <WorkbenchDockview onApiChange={setWorkbenchApi} />
+                        {workbenchAdmission === 'open' ? (
+                          <WorkbenchDockview onApiChange={setWorkbenchApi} />
+                        ) : (
+                          /* The dock's frame, until the fold admits the workbench unit. */
+                          <div aria-busy='true' data-slot='workbench-frame' className='size-full' />
+                        )}
+                        {workbenchCommitRef === undefined ? null : <span hidden ref={workbenchCommitRef} />}
                       </Allotment.Pane>
                     </Allotment>
                   ) : (

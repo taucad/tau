@@ -141,7 +141,10 @@ type BodyOptions = {
 };
 
 /** GitHub's limit on a pull request body; a longer one is refused with HTTP 422. */
-export const maximumBodyCharacters = 65_536;
+export const gitHubBodyLimit = 65_536;
+
+/** The characters a proposal's body may take: GitHub's limit, less room for the mark {@link close} adds. */
+export const maximumBodyCharacters = gitHubBodyLimit - 64;
 
 /**
  * The proposal's body: each row's count, the runs it was counted over (as many tables as fit), and what the reviewer
@@ -156,7 +159,7 @@ export const promotionBody = (proposal: Proposal, options: BodyOptions): string 
   const compact = bodyOf(proposal, options, true);
   if (compact.length > maximumBodyCharacters) {
     throw new Error(
-      `the proposal for ${proposal.project} needs ${compact.length} characters even in short, over GitHub's ${maximumBodyCharacters}`,
+      `the proposal for ${proposal.project} needs ${compact.length} characters even in short, over the ${maximumBodyCharacters} a body may take (GitHub's limit is ${gitHubBodyLimit})`,
     );
   }
   return compact;
@@ -359,7 +362,8 @@ const comment = async (github: Client, number: number, body: string): Promise<vo
 const close = async (github: Client, existing: { readonly number: number; readonly body: string }): Promise<void> => {
   await github.send('PATCH', `/repos/${github.repository}/pulls/${existing.number}`, {
     state: 'closed',
-    body: `${existing.body}\n${closedByWorkflowMarker}\n`,
+    // A body written before the room was reserved is cut, not refused: the mark matters more than its tail now.
+    body: `${existing.body.slice(0, gitHubBodyLimit - closedByWorkflowMarker.length - 2)}\n${closedByWorkflowMarker}\n`,
   });
 };
 

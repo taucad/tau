@@ -895,13 +895,28 @@ describe('proposing a promotion through the REST API', () => {
     expect(many).toContain('`ui-e2e:test:e2e:0299`: 109 consecutive passing runs');
     // Too many rows even for that: the run fails before it closes a pull request or moves a branch.
     const tooMany = rowsOf(1000, 200);
-    expect(() => promotionBody(tooMany, { repository: 'taucad/tau' })).toThrow("over GitHub's 65536");
+    expect(() => promotionBody(tooMany, { repository: 'taucad/tau' })).toThrow("GitHub's limit is 65536");
     const { github, calls } = fake({
       branch: true,
       pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(['x']) }],
     });
-    await expect(propose(github, { ...input, proposal: tooMany })).rejects.toThrow("over GitHub's 65536");
+    await expect(propose(github, { ...input, proposal: tooMany })).rejects.toThrow("GitHub's limit is 65536");
     expect(writes(calls)).toEqual([]);
+  });
+
+  it('should close a proposal whose body is at the limit within it, marked as closed by the workflow', async () => {
+    expect(maximumBodyCharacters + closedByWorkflowMarker.length + 2).toBeLessThanOrEqual(65_536);
+    const full = `${rowsMarker(['ui-e2e:test:e2e:journey-a'])}${'x'.repeat(65_536)}`.slice(0, 65_536);
+    const { github, calls } = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: full }],
+    });
+    await propose(github, { ...input, proposal: { ...proposal(), rows: [] } });
+    const closing = calls.find(({ method, path }) => method === 'PATCH' && path.endsWith('/pulls/9'))?.body as
+      | { body: string }
+      | undefined;
+    expect(closing?.body.length).toBeLessThanOrEqual(65_536);
+    expect(closing?.body).toContain(closedByWorkflowMarker);
   });
 
   it('should write nothing on a dry run, and keep the branch when workflows may not open pull requests', async () => {

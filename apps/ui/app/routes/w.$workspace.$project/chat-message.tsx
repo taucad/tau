@@ -990,6 +990,12 @@ export const ChatMessage = memo(function ({
   const isDeparting = useChatSelector((state) => state.departingMessageId === messageId);
   const isEditable = isUser && !isDeparting;
   const isCollapsedUserMessage = isUser && !isEditing;
+  const sentAnnotations = useMemo(
+    () => (isUser ? annotationsOf(displayMessage?.metadata) : undefined),
+    [displayMessage?.metadata, isUser],
+  );
+  // Pictures and comments follow a request's words, so its words are never clipped to a preview that would hide them.
+  const showsWholeRequest = fileParts.length > 0 || (sentAnnotations?.comments.length ?? 0) > 0;
 
   const collapsedUserRows = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -997,8 +1003,8 @@ export const ChatMessage = memo(function ({
     }
 
     const rows: string[] = [];
-    const rowLimit = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
-    let remaining = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
+    const rowLimit = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
+    let remaining = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
     for (const part of displayMessage.parts) {
       if (part.type !== 'text' || remaining === 0 || rows.length > rowLimit) {
         continue;
@@ -1015,13 +1021,13 @@ export const ChatMessage = memo(function ({
       }
     }
 
-    // Pictures alone (a comment-only request) have no words, so no empty row under them.
-    if (fileParts.length > 0 && rows.every((row) => row === '')) {
+    // Pictures or comments alone (a comment-only request) have no words, so no empty row under them.
+    if (showsWholeRequest && rows.every((row) => row === '')) {
       return [];
     }
 
     return rows.length > 0 ? rows.slice(0, rowLimit + 1) : [''];
-  }, [displayMessage, fileParts.length, isCollapsedUserMessage]);
+  }, [displayMessage, isCollapsedUserMessage, showsWholeRequest]);
 
   const collapsedUserCharacterCount = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -1042,7 +1048,7 @@ export const ChatMessage = memo(function ({
     isCollapsedUserMessage &&
     (collapsedUserRows.length > userMessageCollapseRowThreshold ||
       collapsedUserCharacterCount > userMessageCollapseCharacterThreshold);
-  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && fileParts.length === 0;
+  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && !showsWholeRequest;
 
   const inlineParts = displayMessage?.parts ?? [];
 
@@ -1194,9 +1200,7 @@ export const ChatMessage = memo(function ({
                   endedAt={displayMessage.metadata?.endedAt ?? undefined}
                 />
               )}
-              {isUser ? (
-                <SentComments messageId={messageId} annotations={annotationsOf(displayMessage.metadata)} />
-              ) : null}
+              {isUser ? <SentComments messageId={messageId} annotations={sentAnnotations} /> : null}
             </ChatMessageSurface>
           </When>
           {footer}

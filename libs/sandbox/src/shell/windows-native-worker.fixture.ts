@@ -573,6 +573,235 @@ export const journalUnderDenialConformance = async (context: NativeWorkerContext
 };
 
 /**
+ * Run NW06: a worker granted folders inside another live launch's denied path. Tau keeps every native closure under
+ * its user data, which every shell launch (the services probe included) denies whole, and a seal step compiles a
+ * closure there while a shell may be live. The worker reads and writes its own grants in either start order, the
+ * denying launch still cannot read them, and both ending leaves every path as before.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ * @param order - Whether the denying launch starts before the granted worker or after it.
+ */
+export const grantUnderDenialConformance = async (
+  context: NativeWorkerContext,
+  order: 'denial-first' | 'grant-first',
+): Promise<void> => {
+  const { sddlOf } = context;
+  const setup = concurrencySetup(context, `nw06-${order}`);
+  const madeA = setup.folders('a');
+  mkdirSync(join(setup.base, 'user-data', 'b-private'), { recursive: true });
+  mkdirSync(join(setup.base, 'user-data', 'b-artifacts'), { recursive: true });
+  const userData = realpathSync.native(join(setup.base, 'user-data'));
+  const madeB = {
+    own: realpathSync.native(join(userData, 'b-private')),
+    artifacts: realpathSync.native(join(userData, 'b-artifacts')),
+    secret: join(userData, 'b-private', 'secret.txt'),
+    nonce: randomUUID(),
+  };
+  writeFileSync(madeB.secret, madeB.nonce);
+  const watched = [...setup.watched, userData, madeB.own, madeB.secret, madeB.artifacts];
+  const before = sddlOf(watched);
+  const first = order === 'denial-first' ? await setup.start('a', madeA, { denied: [userData] }) : undefined;
+  const b = await setup.start('b', madeB);
+  const a = first ?? (await setup.start('a', madeA, { denied: [userData] }));
+
+  assertMatches(
+    await setup.ask(b, [
+      { op: 'read', path: madeB.secret },
+      { op: 'write', path: join(madeB.artifacts, 'b.txt'), text: madeB.nonce },
+    ]),
+    [
+      { op: 'read', ok: true, text: madeB.nonce },
+      { op: 'write', ok: true },
+    ],
+  );
+  assertMatches(await setup.ask(a, [{ op: 'read', path: madeB.secret }]), [{ op: 'read', ok: false }]);
+  await setup.finish(a);
+  await setup.finish(b);
+
+  assert.deepEqual(sddlOf(watched), before);
+};
+
+/**
+ * Run NW07: a worker reading its granted files without pause while another launch denies, then restores, the large
+ * folder they lie in (Tau's user data, which every shell launch denies whole, holds every native closure). Every read
+ * the worker makes while the other launch starts and ends must succeed.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ */
+export const grantDuringDenialConformance = async (context: NativeWorkerContext): Promise<void> => {
+  const setup = concurrencySetup(context, 'nw07');
+  const madeA = setup.folders('a');
+  const userDataPath = join(setup.base, 'user-data');
+  for (let index = 0; index < 4000; index += 1) {
+    const folder = join(userDataPath, 'bulk', String(index % 40));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
+  }
+  mkdirSync(join(userDataPath, 'b-private', 'lib'), { recursive: true });
+  mkdirSync(join(userDataPath, 'b-artifacts'), { recursive: true });
+  const userData = realpathSync.native(userDataPath);
+  const own = realpathSync.native(join(userData, 'b-private'));
+  const files = Array.from({ length: 200 }, (_, index) => join(own, 'lib', `${String(index)}.py`));
+  for (const file of files) {
+    writeFileSync(file, file);
+  }
+  const madeB = {
+    own,
+    artifacts: realpathSync.native(join(userData, 'b-artifacts')),
+    secret: join(own, 'secret.txt'),
+    nonce: randomUUID(),
+  };
+  writeFileSync(madeB.secret, madeB.nonce);
+  const b = await setup.start('b', madeB);
+  const failed: string[] = [];
+  const state = { denying: true };
+  const reading = (async () => {
+    while (state.denying) {
+      // oxlint-disable-next-line no-await-in-loop -- one batch at a time: the worker answers in order.
+      const answers = await setup.ask(
+        b,
+        files.map((path) => ({ op: 'read', path })),
+      );
+      for (const [index, answer] of answers.entries()) {
+        if (answer['ok'] !== true) {
+          failed.push(files[index]!);
+        }
+      }
+    }
+  })();
+  try {
+    for (let round = 0; round < 3; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- the denying launch starts and ends once per round.
+      const a = await setup.start('a', madeA, { denied: [userData] });
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(a);
+    }
+  } finally {
+    state.denying = false;
+    await reading;
+  }
+
+  assert.deepEqual([...new Set(failed)].slice(0, 5), []);
+  await setup.finish(b);
+};
+
+/**
+ * Run NW08: the seal step's shape. The parent creates and fills a closure folder under Tau's user data before the
+ * worker is granted it writable (so the worker holds its Low label and capability grant there), and the worker reads
+ * its files, loads fresh libraries from it and starts an executable from it without pause, while another launch that
+ * denies the whole user-data tree starts four to six seconds into the loop, stays a while, and restores, twice. Every
+ * read and load must succeed and every start must end as the one before the denial did. The closure's label is
+ * recorded before, during and after each denial (`icacls`), to show whether the deny walk touches it.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ */
+export const writableGrantDuringDenialConformance = async (context: NativeWorkerContext): Promise<void> => {
+  const { pause, systemRoot, workerProbe, recordHelperDiagnostic } = context;
+  const setup = concurrencySetup(context, 'nw08');
+  const madeA = setup.folders('a');
+  const userDataPath = join(setup.base, 'user-data');
+  for (let index = 0; index < 4000; index += 1) {
+    const folder = join(userDataPath, 'bulk', String(index % 40));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
+  }
+  const closurePath = join(userDataPath, 'dependencies', 'tmp', 'attempt', '0');
+  mkdirSync(join(closurePath, 'python', 'Lib', 'encodings'), { recursive: true });
+  mkdirSync(join(userDataPath, 'b-private'), { recursive: true });
+  const userData = realpathSync.native(userDataPath);
+  const closure = realpathSync.native(closurePath);
+  const sources = Array.from({ length: 200 }, (_, index) =>
+    join(closure, 'python', 'Lib', index % 2 === 0 ? 'encodings' : '', `${String(index)}.py`),
+  );
+  for (const file of sources) {
+    writeFileSync(file, file);
+  }
+  const libraries = Array.from({ length: 120 }, (_, index) => join(closure, 'python', `library-${String(index)}.dll`));
+  for (const library of libraries) {
+    copyFileSync(join(systemRoot, 'System32', 'version.dll'), library);
+  }
+  const child = join(closure, 'python', 'child.exe');
+  copyFileSync(workerProbe, child);
+  const own = realpathSync.native(join(userData, 'b-private'));
+  const madeB = { own, artifacts: closure, secret: join(own, 'secret.txt'), nonce: randomUUID() };
+  writeFileSync(madeB.secret, madeB.nonce);
+  const label = (stage: string): void => {
+    const lines = spawnSync('icacls', [sources[0]!], { encoding: 'utf8' })
+      .stdout.split(/\r?\n/u)
+      .filter((line) => /Mandatory Label|\(D|\(I\)/u.test(line));
+    recordHelperDiagnostic(`NW08 ${stage}: ${lines.map((line) => line.trim()).join(' | ')}`);
+  };
+  const b = await setup.start('b', madeB);
+  label('granted');
+  const [baseline] = await setup.ask(b, [{ op: 'spawn', path: child }]);
+  recordHelperDiagnostic(`NW08 spawn before any denial: ${JSON.stringify(baseline)}`);
+  const failed: string[] = [];
+  const state = { denying: true, next: 0 };
+  const reading = (async () => {
+    while (state.denying) {
+      const library = libraries[state.next % libraries.length]!;
+      state.next += 1;
+      const requests = [
+        ...sources.map((path) => ({ op: 'read', path })),
+        { op: 'load', path: library },
+        { op: 'spawn', path: child },
+      ];
+      // oxlint-disable-next-line no-await-in-loop -- one batch at a time: the worker answers in order.
+      const answers = await setup.ask(b, requests);
+      for (const [index, answer] of answers.entries()) {
+        const request = requests[index]!;
+        const expected = request.op === 'spawn' ? JSON.stringify(baseline) : undefined;
+        if (expected === undefined ? answer['ok'] !== true : JSON.stringify(answer) !== expected) {
+          failed.push(`${request.op} ${request.path}: ${JSON.stringify(answer)}`);
+        }
+      }
+    }
+  })();
+  const denial: { active?: Worker } = {};
+  const outcome: { error?: Error } = {};
+  try {
+    try {
+      for (const denialStartMilliseconds of [4000, 6000]) {
+        // oxlint-disable-next-line no-await-in-loop -- each denial starts a while into the loop, as the probe does.
+        await pause(denialStartMilliseconds);
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        denial.active = await setup.start('a', madeA, { denied: [userData] });
+        label('denied');
+        // oxlint-disable-next-line no-await-in-loop -- the denying launch stays a while, as a probe's shell does.
+        await pause(8000);
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        await setup.finish(denial.active);
+        denial.active = undefined;
+        label('restored');
+      }
+      await pause(2000);
+    } finally {
+      state.denying = false;
+      await reading;
+    }
+    recordHelperDiagnostic(`NW08 batches: ${String(state.next)}`);
+
+    assert.deepEqual(failed.slice(0, 8), []);
+  } catch (error) {
+    outcome.error = error instanceof Error ? error : new Error(String(error));
+  }
+  /* The denying launch, if a failure left it live, then the worker; a failed cleanup never hides the row's failure. */
+  for (const live of [denial.active, b]) {
+    if (live !== undefined) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the denying launch ends before the worker.
+        await setup.finish(live);
+      } catch (error) {
+        outcome.error ??= error instanceof Error ? error : new Error(String(error));
+      }
+    }
+  }
+  if (outcome.error !== undefined) {
+    throw outcome.error;
+  }
+};
+
+/**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
  * @param context - Builds the suite's context when a row runs (its root exists only then).
@@ -605,6 +834,26 @@ export const nativeWorkerRows = (
     'NW05',
     "a worker's journal inside another live worker's denied path starts and restores in either order; inside a granted one it is refused",
     async () => journalUnderDenialConformance(context()),
+  ],
+  [
+    'NW06',
+    "a worker granted folders inside another live launch's denied path reads and writes them, started after that launch",
+    async () => grantUnderDenialConformance(context(), 'denial-first'),
+  ],
+  [
+    'NW06b',
+    "a worker granted folders inside another live launch's denied path keeps them when that launch starts after it",
+    async () => grantUnderDenialConformance(context(), 'grant-first'),
+  ],
+  [
+    'NW07',
+    "a worker's every read of its granted files succeeds while another launch denies and restores the large folder they lie in",
+    async () => grantDuringDenialConformance(context()),
+  ],
+  [
+    'NW08',
+    "a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it",
+    async () => writableGrantDuringDenialConformance(context()),
   ],
 ];
 

@@ -112,6 +112,9 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  *
  * - `io.background.stalled`: background provider calls still in flight after the stall deadline, whose slots the I/O
  *   lanes released (FW4): a hung mount shows here.
+ * - `trust.unmarked`: writes the trust table did not mark (STO-25 E1a): it refused or did not answer in time. Each is
+ *   written all the same.
+ * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
  *
  * The discovery index (fast-path blueprint FW2) moves the sweep, audit, cold and unretained counters.
  *
@@ -156,6 +159,21 @@ export const workerTimingCounters = [
   'discovery.rootCold.notice',
   'discovery.rootCold.bound',
   'io.background.stalled',
+  'trust.unmarked',
+  'trust.debt',
+  /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
+  'fs.replace.downgraded',
+  /* The same, by what refused: no primitive at all, or the refusal's DOMException name. */
+  'fs.replace.downgraded.unsupported',
+  'fs.replace.downgraded.NoModificationAllowedError',
+  'fs.replace.downgraded.InvalidStateError',
+  'fs.replace.downgraded.TypeMismatchError',
+  'fs.replace.downgraded.NotFoundError',
+  'fs.replace.downgraded.SecurityError',
+  'fs.replace.downgraded.other',
+  /* Dead owner staging directories the sweep kept because they hold staged files, and those files' bytes. */
+  'fs.staging.kept',
+  'fs.staging.keptBytes',
 ] as const;
 
 /** One counter's name. @public */

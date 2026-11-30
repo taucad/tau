@@ -188,6 +188,9 @@ export const webWorkerClient = (
   let channel: Channel<RuntimeDocumentProtocol> | undefined;
   let removeWorkerFailureListeners: (() => void) | undefined;
   let isClosed = false;
+  /* Set once the worker's hello lands: only a live session has delivered work to drain. */
+  let ready = false;
+  let shutdownPromise: Promise<void> | undefined;
 
   let resolveClosed: ((result: RuntimeTransportCloseResult) => void) | undefined;
   const closed = new Promise<RuntimeTransportCloseResult>((resolve) => {
@@ -280,6 +283,16 @@ export const webWorkerClient = (
       // worker used in unit tests never replies. The runtime client
       // will await readiness before issuing any RPC. Production
       // workers reply with `lh` on module load.
+      /* Readiness is observed separately: only a worker that said hello has delivered work to drain. */
+      const observeReadiness = async (hello: Promise<unknown>): Promise<void> => {
+        try {
+          await hello;
+          ready = true;
+        } catch {
+          /* Never ready: close terminates without a drain. */
+        }
+      };
+      void observeReadiness(channel.ready);
       return { channel };
     })();
     return openPromise;
@@ -345,7 +358,20 @@ export const webWorkerClient = (
       });
     },
     async close(): Promise<void> {
-      await finish({ cause: 'requested' });
+      /* Let the worker drain delivered publications (within its own drain budget) and clean up
+       * before the thread is terminated, as the Electron utility client does. */
+      shutdownPromise ??= (async () => {
+        try {
+          if (!isClosed && ready && channel) {
+            await channel.call('dispose', null);
+          }
+        } catch {
+          // A dead or failing worker must still be terminated.
+        } finally {
+          await finish({ cause: 'requested' });
+        }
+      })();
+      await shutdownPromise;
     },
     closed,
   };

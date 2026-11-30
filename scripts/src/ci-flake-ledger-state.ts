@@ -411,6 +411,11 @@ export type LedgerState = {
   /** Shadow rows' consecutive passing runs, by `<project>:<target>` (FQ-13, `ci-shadow-rows.ts`). */
   shadowRows?: Record<string, ShadowRowState>;
   /**
+   * The merge-group runs whose jobs were measured for the shadow rows' ruling 4 timings, newest kept
+   * (`recordShadowTimings`). Absent in a state written before it was added.
+   */
+  shadowTimedRuns?: number[];
+  /**
    * Each quarantined test's gating executions since its entry reached `main`, by entry (FQ-9,
    * `ci-flake-quarantine-release.ts` counts them): the count against the release bar.
    */
@@ -473,6 +478,7 @@ export const serializeState = (state: LedgerState): string =>
       tasks: byKey(state.tasks),
       identities: byKey(state.identities),
       ...(state.shadowRows ? { shadowRows: byKey(state.shadowRows) } : {}),
+      ...(state.shadowTimedRuns ? { shadowTimedRuns: [...state.shadowTimedRuns].sort((a, b) => a - b) } : {}),
       ...(state.quarantineTracks ? { quarantineTracks: byKey(state.quarantineTracks) } : {}),
       ...(state.retractions ? { retractions: byKey(state.retractions) } : {}),
     },

@@ -94,7 +94,7 @@ import {
 } from '#framework/document-abort-state.js';
 import { createRuntimeFileSystem } from '#filesystem/create-runtime-filesystem.js';
 import { createComputeCapabilityHost } from '#cache/kernel-compute-runtime.js';
-import type { ComputeCapabilityHost } from '#cache/kernel-compute-runtime.js';
+import type { ComputeCapabilityHost, DeferredPublicationFacet } from '#cache/kernel-compute-runtime.js';
 import { toJSONSchema, z } from 'zod';
 import { runtimeIssueSchema } from '#types/runtime-wire-common.schemas.js';
 import { toKernelIssueCode } from '#types/kernel-issue-codes.js';
@@ -3966,6 +3966,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       });
     }
     const nativeHandleKey = await this.computeDependencyHash(nativeHandleDependencies);
+    const editKey = await this.computeEditKey({
+      owner,
+      parameters: { ...entry.parameterDefaults, ...entry.parameters },
+      dependencyContext: options.dependencyContext,
+    });
     geoDepsSpan.end();
     const evaluationIdentityKey = createNativeHandleIdentityKey({
       file: entry.file,
@@ -3988,8 +3993,14 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       if (!this.kernelStoresNativeHandleForOwner(owner) || live?.buildPublication !== undefined) {
         return { status: 'off' };
       }
-      return this.trackBuildPublication(this.createComputeRuntime(this.operationSignal ?? neverAbortedSignal), () =>
-        terminal.ran ? evaluationSlot : undefined,
+      return this.trackBuildPublication(
+        this.createComputeRuntime(this.operationSignal ?? neverAbortedSignal, undefined, {
+          edit: editKey,
+          kind: 'build',
+          // The handle is not reachable from the value: charge the snapshot size the kernel reported.
+          charge: () => (terminal.ran ? (evaluationSlot.nativeHandleBytes ?? 0) : 0),
+        }),
+        () => (terminal.ran ? evaluationSlot : undefined),
       );
     };
 
@@ -4255,6 +4266,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       dependencies,
       dependencyHash,
       nativeHandleKey,
+      editKey,
       ...(nativeBuildInput ? { nativeBuildInput } : {}),
       owner,
     });
@@ -4418,6 +4430,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     dependencies: Dependency[];
     dependencyHash: string;
     nativeHandleKey?: string;
+    editKey?: string;
     owner: OperationOwner;
   }): RenderIdentity {
     return {
@@ -4431,6 +4444,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       dependencies: input.dependencies,
       dependencyHash: input.dependencyHash,
       nativeHandleKey: input.nativeHandleKey ?? input.dependencyHash,
+      ...(input.editKey === undefined ? {} : { editKey: input.editKey }),
     };
   }
 
@@ -5182,7 +5196,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
               onLog: this.onLog,
               middlewareName: middleware.name,
               filesystem: this.filesystem,
-              compute: this.createComputeRuntime(this.operationSignal ?? neverAbortedSignal, computeOperationId),
+              compute: this.createComputeRuntime(
+                this.operationSignal ?? neverAbortedSignal,
+                computeOperationId,
+                identity.editKey === undefined ? undefined : { edit: identity.editKey, kind: 'mesh' },
+              ),
               dependencies: identity.dependencies,
               dependencyHash: identity.dependencyHash,
               stateSchema: middleware.stateSchema,
@@ -5912,6 +5930,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     }
     const dependencyHash = await this.computeDependencyHash(dependencies);
     depsSpan.end();
+    const exportEditKey = options.renderArtifact?.identity.editKey ?? options.renderIdentity.editKey;
 
     const runtimes = new Map<string, KernelMiddlewareRuntime>();
     for (const { middleware, options: middlewareOptions, id } of options.activeMiddleware) {
@@ -5923,7 +5942,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
           onLog: this.onLog,
           middlewareName: middleware.name,
           filesystem: this.filesystem,
-          compute: this.createComputeRuntime(this.operationSignal ?? neverAbortedSignal),
+          compute: this.createComputeRuntime(
+            this.operationSignal ?? neverAbortedSignal,
+            undefined,
+            exportEditKey === undefined ? undefined : { edit: exportEditKey, kind: 'export' },
+          ),
           dependencies,
           dependencyHash,
           stateSchema: middleware.stateSchema,
@@ -8031,7 +8054,30 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     return facade;
   }
 
-  private createComputeRuntime(signal: AbortSignal, operationId: string = randomUuid()): KernelComputeCapability {
+  /**
+   * The content key of one edit (D9): the build's dependencies with every parameter default
+   * resolved, and without lane, view options, content or export format.
+   */
+  private async computeEditKey(input: {
+    owner: OperationOwner;
+    parameters: Record<string, unknown>;
+    dependencyContext?: DependencyResolutionContext;
+  }): Promise<string> {
+    const dependencies = await this.computeDependencies({
+      operations: ['evaluate'],
+      parameters: input.parameters,
+      resolvedMiddleware: [],
+      ...(input.dependencyContext ? { dependencyContext: input.dependencyContext } : {}),
+      owner: input.owner,
+    });
+    return this.computeDependencyHash(dependencies);
+  }
+
+  private createComputeRuntime(
+    signal: AbortSignal,
+    operationId: string = randomUuid(),
+    publication?: DeferredPublicationFacet,
+  ): KernelComputeCapability {
     this.computeHost ??= createComputeCapabilityHost({
       binding: this.computeBinding,
       workspace: 'worker',
@@ -8039,11 +8085,12 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         this.logger.warn(message);
       },
       isIdle: () => this.admittedOperations === 0,
-      onPublicationSettled: ({ actionDigest, operationId, status, reason, duration }) => {
+      onPublicationSettled: ({ actionDigest, operationId, status, reason, duration, ...measured }) => {
         this.tracer.startSpan('kernel.compute.publication', { operationId }).end({
           actionDigest,
           status,
           duration,
+          ...measured,
           ...(reason === undefined ? {} : { reason }),
         });
         // Background work settles after its operation flushed; report it now unless an admitted
@@ -8066,11 +8113,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       },
     });
     const capability = this.observeComputeReuse(
-      this.computeHost.capability(
-        signal,
-        operationId,
-        this.activeOperationHold === undefined ? undefined : { hold: this.activeOperationHold },
-      ),
+      this.computeHost.capability(signal, operationId, {
+        ...(this.activeOperationHold === undefined ? {} : { hold: this.activeOperationHold }),
+        ...(publication === undefined ? {} : { publication }),
+      }),
     );
     const release = this.projectionReleases.get(operationId);
     if (capability.status === 'off' || !release) {

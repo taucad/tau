@@ -91,6 +91,8 @@ describe('changesetReceipt', () => {
 describe('isRefusal', () => {
   it('should treat an errno that refuses before any I/O as a refusal and an I/O failure as not', () => {
     expect(isRefusal(Object.assign(new Error('EEXIST'), { code: 'EEXIST' }))).toBe(true);
+    expect(isRefusal(Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }))).toBe(false);
+    expect(isRefusal(Object.assign(new Error('ENOSPC'), { code: 'ENOSPC', refused: true }))).toBe(true);
     expect(isRefusal(Object.assign(new Error('EIO'), { code: 'EIO' }))).toBe(false);
   });
 });

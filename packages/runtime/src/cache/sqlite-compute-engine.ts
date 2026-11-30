@@ -25,10 +25,12 @@ import type { CapacityMeasurement } from '@taucad/filesystem';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   computeDiscoveryKey,
+  computeRetentionClass,
   divergentComputeActions,
   maximumDiscoveryCandidates,
   normalizeValidatedComputeEntries,
   opaqueWorkspaceName,
+  planComputeEviction,
   validateComputeEntry,
   validateComputeGetInput,
   validateComputePutInput,
@@ -334,20 +336,52 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
     return decision.code === 'capacity-unmeasured' ? 'refuse-unmeasured' : { evict: decision.shortfallBytes };
   };
 
-  /** Reclaim unleased entries up to `target` bytes. Rooted data is never a candidate (D26). */
+  /**
+   * Reclaim unleased entries up to `target` bytes. Rooted data is never a candidate (D26).
+   * Fenced records go first, then exports, meshes and builds, oldest (lowest rowid) first
+   * within each; a leaf a surviving record requires stays (planComputeEviction).
+   * @param store - The open store.
+   * @param target - Bytes to reclaim.
+   * @returns The bytes reclaimed.
+   */
   const evictUnleased = (store: Store, target: number): number => {
     const rows = store.db
       .prepare(
-        'SELECT r.action_digest AS actionDigest, r.byte_length AS byteLength FROM record r ' +
-          'WHERE NOT EXISTS (SELECT 1 FROM retained_content p WHERE p.content_digest = r.content_digest) LIMIT ?',
+        'SELECT r.action_digest AS actionDigest, r.content_digest AS contentDigest, r.byte_length AS byteLength, ' +
+          'r.action, r.generation, EXISTS (SELECT 1 FROM retained_content p WHERE p.content_digest = r.content_digest) AS leased ' +
+          'FROM record r ORDER BY r.rowid',
       )
-      .all(collectChunk) as Array<{ actionDigest: string; byteLength: number }>;
+      .all() as Array<{
+      actionDigest: string;
+      contentDigest: string;
+      byteLength: number;
+      action: string;
+      generation: number;
+      leased: number;
+    }>;
+    const required = Map.groupBy(
+      store.db
+        .prepare('SELECT action_digest AS actionDigest, content_digest AS contentDigest FROM dependency')
+        .all() as Array<{ actionDigest: string; contentDigest: string }>,
+      ({ actionDigest }) => actionDigest,
+    );
+    const plan = planComputeEviction(
+      rows.map((row) => ({
+        actionDigest: row.actionDigest,
+        contentDigest: row.contentDigest,
+        requiredContent: (required.get(row.actionDigest) ?? []).map(({ contentDigest }) => contentDigest),
+        retention:
+          row.generation === store.counters.generation
+            ? computeRetentionClass(JSON.parse(row.action) as ComputeAction)
+            : -1,
+        bytes: row.byteLength,
+        leased: row.leased !== 0,
+      })),
+      target,
+    );
     let reclaimed = 0;
-    for (const row of rows) {
-      if (reclaimed >= target) {
-        break;
-      }
-      reclaimed += deleteRecord(store, row.actionDigest);
+    for (const actionDigest of plan) {
+      reclaimed += deleteRecord(store, actionDigest);
     }
     writeCounters(store.db, store.counters);
     return reclaimed;

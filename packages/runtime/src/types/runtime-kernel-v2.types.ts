@@ -187,6 +187,12 @@ export type EvaluateOutput<Handle, Views, Exports> = Readonly<{
   };
   /** What the kernel reused in this build and what its costliest operations took; reported to hosts and agents. */
   build?: KernelBuildReport;
+  /**
+   * The size in bytes of this handle's snapshot, as the kernel estimates it. Only the compute
+   * runtime's publication guard reads it, to charge a queued build for the handle it keeps alive;
+   * absent, the build is charged 0.
+   */
+  nativeHandleBytes?: number;
 }>;
 /** Per-view render input narrowed by the selected view identifier. @public */
 export type RenderInput<Handle, Views> = {

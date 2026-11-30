@@ -753,6 +753,57 @@ describe('draftMachine', () => {
       }
     });
 
+    // STO-25 E2d (O6): unbound text typed before the chat bound becomes its draft and keeps a different stored draft.
+    describe('unbound text at bind (keepStored)', () => {
+      it('should keep a stored draft read after the adoption: the typed text, a blank line, then the stored draft', () => {
+        const { actor } = createHarness();
+        actor.start();
+        actor.send({ type: 'setDraftText', text: 'typed early', adoptedEdit: true, keepStored: true });
+        actor.send({ type: 'hydrateDraft', draft: recordDraft, toolChoice: 'required' });
+
+        expect(actor.getSnapshot().context).toMatchObject({
+          draftText: 'typed early\n\nstored prompt',
+          draftAttachments: [{ hash: hashA, mediaType: 'application/pdf', filename: 'spec.pdf' }],
+          draftToolChoice: 'required',
+        });
+        expect(actor.getSnapshot().context.mergeStoredDraft).toBeUndefined();
+        actor.stop();
+      });
+
+      it('should keep a stored draft read before the adoption, in one transaction', () => {
+        const { actor } = createHarness();
+        actor.start();
+        actor.send({ type: 'hydrateDraft', draft: recordDraft });
+        actor.send({ type: 'setDraftText', text: 'typed early', adoptedEdit: true, keepStored: true });
+
+        expect(actor.getSnapshot().context).toMatchObject({
+          draftText: 'typed early\n\nstored prompt',
+          draftAttachments: [{ hash: hashA }],
+        });
+        actor.stop();
+      });
+
+      it('should add nothing when the typed text already holds the stored draft (the painted draft, edited)', () => {
+        const { actor } = createHarness();
+        actor.start();
+        actor.send({ type: 'setDraftText', text: 'stored prompt, longer', adoptedEdit: true, keepStored: true });
+        actor.send({ type: 'hydrateDraft', draft: userMessage([{ type: 'text', text: 'stored prompt' }]) });
+
+        expect(actor.getSnapshot().context.draftText).toBe('stored prompt, longer');
+        actor.stop();
+      });
+
+      it('should load the stored draft as today for an empty unbound text', () => {
+        const { actor } = createHarness();
+        actor.start();
+        actor.send({ type: 'setDraftText', text: '', adoptedEdit: true, keepStored: true });
+        actor.send({ type: 'hydrateDraft', draft: recordDraft });
+
+        expect(actor.getSnapshot().context).toMatchObject({ draftText: 'stored prompt', touched: { draft: false } });
+        actor.stop();
+      });
+    });
+
     it('should populate every field on a pristine composer without persisting', async () => {
       const { actor, drafts, edits, selections, stored } = createHarness();
       actor.start();

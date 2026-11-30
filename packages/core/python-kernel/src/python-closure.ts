@@ -1,5 +1,6 @@
+import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative, sep, win32 } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { runInNativeSandbox } from '@taucad/native-process-core';
@@ -193,6 +194,84 @@ const wait = async (milliseconds: number, signal: AbortSignal): Promise<void> =>
   await sleep(milliseconds, undefined, { signal });
 };
 
+/** How many folders above the closure root a denial's descriptors reach: `0` → attempt → `tmp` → store → config → user data. */
+const descriptorAncestors = 5;
+
+/**
+ * The paths whose descriptors explain a refused Windows compile: the file CPython names as denied and each folder above
+ * it up to the closure root, the closure root's standard library (`encodings` is the first package the interpreter
+ * imports), the closure root, and the folders above it up to Tau's user data.
+ *
+ * @param root - The closure's real root.
+ * @param output - The refused compile's output.
+ * @returns Absolute paths, each once, nearest the denial first.
+ */
+export const windowsDenialPaths = (root: string, output: string): readonly string[] => {
+  const paths: string[] = [];
+  const denied = /Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1');
+  if (denied !== undefined && win32.isAbsolute(denied)) {
+    for (
+      let path = denied;
+      path.length > root.length && path.toLowerCase().startsWith(root.toLowerCase());
+      path = win32.dirname(path)
+    ) {
+      paths.push(path);
+    }
+  }
+  paths.push(win32.join(root, 'python', 'Lib', 'encodings'), win32.join(root, 'python', 'Lib'));
+  let ancestor = root;
+  for (let level = 0; level <= descriptorAncestors; level += 1) {
+    paths.push(ancestor);
+    ancestor = win32.dirname(ancestor);
+  }
+  return [...new Set(paths)];
+};
+
+/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Owner and DACL as SDDL, the mandatory
+ * label from icacls (reading it through Get-Acl would need the audit privilege), names only. */
+const describeScript = [
+  "$ErrorActionPreference = 'Stop'",
+  String.raw`$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"`,
+  '$described = foreach ($path in @($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
+  '  try {',
+  '    $acl = Get-Acl -LiteralPath $path',
+  String.raw`    $label = @(& $icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } })`,
+  '    [ordered]@{ path = $path; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
+  '  } catch {',
+  '    [ordered]@{ path = $path; unavailable = $_.Exception.Message }',
+  '  }',
+  '}',
+  'ConvertTo-Json -Compress -Depth 3 -InputObject @($described)',
+].join('\n');
+
+/**
+ * Describe paths on Windows through the system's own PowerShell (`%SystemRoot%`, never `PATH`), unsandboxed as the
+ * person, like the seal's other host-side reads: owner and DACL as SDDL and the mandatory label, as compact JSON.
+ *
+ * @param paths - Absolute paths.
+ * @returns The JSON, or why it could not be read.
+ */
+const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
+  const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
+  const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise((resolve) => {
+    execFile(
+      powershell,
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', describeScript],
+      {
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
+        env: { SystemRoot: systemRoot, TAU_DENIAL_PATHS: JSON.stringify(paths) },
+        timeout: 20_000,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+      },
+      (error, stdout) => {
+        resolve(error === null ? stdout.trim() : `unavailable: ${error.message}`);
+      },
+    );
+  });
+};
+
 /**
  * The files compileall may add are bytecode under `__pycache__`; anything else would make the tree depend on the run.
  * @param input - The closure being sealed, with its real root.
@@ -244,7 +323,8 @@ const stageWindowsCompiler = async (
  * closure links against.
  *
  * @param options - The kernel's worker, the modules its self-test imports, whether to compile bytecode (default
- *   `true`) and the wait before a retried Windows compile (tests replace it).
+ *   `true`), the wait before a retried Windows compile and the describer of a refused Windows compile's paths (tests
+ *   replace both).
  * @param run - The sandboxed command runner; tests replace it.
  * @param platform - The host platform, which lays out the closure; tests replace it.
  * @returns The seal step a preparation host runs; it throws `PreparationError` `EXTRACTION_REFUSED` when compilation
@@ -258,6 +338,7 @@ export const createPythonSeal =
       readonly selfTestImports: readonly [string, ...string[]];
       readonly compileall?: boolean;
       readonly compileRetryPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+      readonly describeDenial?: (paths: readonly string[]) => Promise<string>;
     },
     run: PythonSandboxRunner = runInNativeSandbox,
     platform: NodeJS.Platform = process.platform,
@@ -344,9 +425,14 @@ export const createPythonSeal =
           deniedAttempts.length === 0
             ? ''
             : ` (after ${String(deniedAttempts.length)} retried file denials; the first: ${deniedAttempts[0]!})`;
+        // A refusal on Windows records the descriptors of what was refused while the attempt's staging still exists.
+        const descriptors =
+          platform === 'win32'
+            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr))}`
+            : '';
         throw new PreparationError(
           'EXTRACTION_REFUSED',
-          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}${retried}`,
+          `Compiling the ${input.package} closure's bytecode exited ${String(compiled.exitCode ?? compiled.signal)}: ${tailOf(compiled.stdout + compiled.stderr)}${retried}${descriptors}`,
         );
       }
       await assertOnlyBytecodeAdded({ ...input, root });

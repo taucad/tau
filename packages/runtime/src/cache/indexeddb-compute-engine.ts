@@ -30,10 +30,12 @@ import { admitCapacityWrite, measureCapacityDomain } from '@taucad/filesystem';
 import type { CapacityMeasurement } from '@taucad/filesystem';
 import {
   computeDiscoveryKey,
+  computeRetentionClass,
   divergentComputeActions,
   maximumDiscoveryCandidates,
   normalizeValidatedComputeEntries,
   opaqueWorkspaceName,
+  planComputeEviction,
   validateComputeEntry,
   validateComputeGetInput,
   validateComputePutInput,
@@ -76,6 +78,8 @@ type RecordRow = {
   readonly action: string;
   readonly generation: number;
   readonly byteLength: number;
+  /** Insertion order within the store, the eviction tie-break inside a retention class. */
+  readonly sequence?: number;
 };
 
 type ContentRow = {
@@ -480,41 +484,49 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
     return row.byteLength;
   };
 
-  /** Reclaim unleased entries up to `target` bytes. Rooted data is never a candidate (D26). */
+  /**
+   * Reclaim unleased entries up to `target` bytes. Rooted data is never a candidate (D26).
+   * Fenced records go first, then exports, meshes and builds, oldest (lowest sequence) first
+   * within each; a leaf a surviving record requires stays (planComputeEviction).
+   * @param store - The open store.
+   * @param target - Bytes to reclaim.
+   * @returns The bytes reclaimed.
+   */
   const evictUnleased = async (store: Store, target: number): Promise<number> => {
     const transaction = store.db.transaction(
       ['record', 'content', 'dependency', 'root', 'meta', 'discovery', 'retainedContent'],
       'readwrite',
     );
     const counters = { ...store.counters };
+    const rows = (await request(transaction.objectStore('record').getAll())) as RecordRow[];
+    const dependencies = Map.groupBy(
+      (await request(transaction.objectStore('dependency').getAll())) as Array<{
+        actionDigest: string;
+        contentDigest: string;
+      }>,
+      ({ actionDigest }) => actionDigest,
+    );
+    const leased = new Set(
+      ((await request(transaction.objectStore('retainedContent').getAll())) as Array<{ contentDigest: string }>).map(
+        ({ contentDigest }) => contentDigest,
+      ),
+    );
+    // A record written before the sequence existed has none: it is the oldest.
+    rows.sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
+    const plan = planComputeEviction(
+      rows.map((row) => ({
+        actionDigest: row.actionDigest,
+        contentDigest: row.contentDigest,
+        requiredContent: (dependencies.get(row.actionDigest) ?? []).map(({ contentDigest }) => contentDigest),
+        retention:
+          row.generation === counters.generation ? computeRetentionClass(JSON.parse(row.action) as ComputeAction) : -1,
+        bytes: row.byteLength,
+        leased: leased.has(row.contentDigest),
+      })),
+      target,
+    );
     let reclaimed = 0;
-    const cursorRequest = transaction.objectStore('record').openKeyCursor();
-    const candidates: string[] = [];
-    await new Promise<void>((resolve, reject) => {
-      cursorRequest.addEventListener('success', () => {
-        const cursor = cursorRequest.result;
-        if (!cursor || candidates.length >= collectChunk) {
-          resolve();
-          return;
-        }
-        if (typeof cursor.key === 'string') {
-          candidates.push(cursor.key);
-        }
-        cursor.continue();
-      });
-      cursorRequest.addEventListener('error', () => {
-        reject(cursorRequest.error ?? new Error('IndexedDB cursor failed.'));
-      });
-    });
-    const retained = transaction.objectStore('retainedContent').index('contentDigest');
-    for (const actionDigest of candidates) {
-      if (reclaimed >= target) {
-        break;
-      }
-      const row = (await request(transaction.objectStore('record').get(actionDigest))) as RecordRow | undefined;
-      if (row && (await request(retained.getKey(row.contentDigest))) !== undefined) {
-        continue;
-      }
+    for (const actionDigest of plan) {
       reclaimed += await deleteRecord(transaction, counters, actionDigest);
     }
     writeCounters(transaction, counters);
@@ -711,6 +723,8 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
               transaction.abort();
               return { status: 'stale-generation', generation: asGeneration(counters.generation) };
             }
+            const meta = transaction.objectStore('meta');
+            let sequence = ((await request(meta.get('sequence'))) as { value: number } | undefined)?.value ?? 0;
             for (const digest of poisonedBatchActions) {
               await removeMemberships({ transaction, counters, indexName: 'rootAction', value: digest });
               await deleteRecord(transaction, counters, digest);
@@ -831,6 +845,7 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
                   action: canonicalizeComputeAction(entry.action),
                   generation: counters.generation,
                   byteLength: entry.bytes.byteLength,
+                  sequence: (sequence += 1),
                 } satisfies RecordRow);
                 for (const dependency of dependencies) {
                   dependenciesStore.put({ actionDigest: entry.actionDigest, contentDigest: dependency });
@@ -859,6 +874,7 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
                 await addRoot({ transaction, counters, retention: put.retention.name, actionDigest: digest });
               }
             }
+            meta.put({ key: 'sequence', value: sequence });
             writeCounters(transaction, counters);
             await completed(transaction);
           } catch (error) {

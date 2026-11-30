@@ -21,6 +21,7 @@ import {
   pythonLaunchSet,
   pythonOptionsFromClosure,
   shippedBytecodeExclusion,
+  windowsDenialPaths,
 } from '#python-closure.js';
 import { pythonKernelOptionsSchema } from '#python-kernel.js';
 import type { PythonKernelWorker } from '#python-kernel.js';
@@ -282,6 +283,75 @@ describe('createPythonSeal', () => {
     });
   });
 
+  describe('the descriptors a refused Windows compile records', () => {
+    const root = String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1\0`;
+
+    it('should name the denied file and each folder up to the closure root, the standard library, and the root up to user data', () => {
+      const output = String.raw`PermissionError: [Errno 13] Permission denied: 'C:\\Users\\person\\AppData\\Roaming\\Tau Staging\\config\\dependencies\\tmp\\a1\\0\\python\\Lib\\types.py'`;
+
+      expect(windowsDenialPaths(root, output)).toEqual([
+        `${root}\\python\\Lib\\types.py`,
+        `${root}\\python\\Lib`,
+        `${root}\\python`,
+        `${root}\\python\\Lib\\encodings`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should name only the standard library and the root up to user data when no file is named', () => {
+      expect(windowsDenialPaths(root, 'LookupError: no codec search functions registered')).toEqual([
+        `${root}\\python\\Lib\\encodings`,
+        `${root}\\python\\Lib`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should append what the describer reports to a Windows refusal, before the staging is removed', async () => {
+      const paths: Array<readonly string[]> = [];
+      const describeDenial = async (named: readonly string[]): Promise<string> => {
+        paths.push(named);
+        return '[{"path":"x","sddl":"D:(A;;FA;;;SY)"}]';
+      };
+      const { run } = runner([() => exited(1, 'LookupError: no codec search functions registered')]);
+      const input = closure(['python/python.exe']);
+
+      await expect(
+        createPythonSeal({ worker, selfTestImports: ['example'], describeDenial }, run, 'win32')(input),
+      ).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringMatching(
+          /\nWindows descriptors: \[\{"path":"x","sddl":"D:\(A;;FA;;;SY\)"\}\]$/u,
+        ) as string,
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toContain(realpathSync(input.root));
+    });
+
+    it('should not describe anything off Windows', async () => {
+      const describeDenial = vi.fn(async (): Promise<string> => '[]');
+      const { run } = runner([() => exited(1, 'boom')]);
+
+      await expect(
+        createPythonSeal(
+          { worker, selfTestImports: ['example'], describeDenial },
+          run,
+          'linux',
+        )(closure(['python/bin/python3'])),
+      ).rejects.toThrow(/exited 1: boom$/u);
+      expect(describeDenial).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a file the Windows compile is denied', () => {
     const windowsClosure = (): SealClosureInput =>
       closure(['python/python.exe', 'python/python313.dll', 'python/Lib/site-packages/ezdxf/math/triangulation.py']);
@@ -298,8 +368,17 @@ describe('createPythonSeal', () => {
       };
       return { waits, pause };
     };
+    const described: Array<readonly string[]> = [];
+    const describeDenial = async (paths: readonly string[]): Promise<string> => {
+      described.push(paths);
+      return '[]';
+    };
     const windowsSeal = (run: ReturnType<typeof runner>['run'], pause: ReturnType<typeof pauses>['pause']) =>
-      createPythonSeal({ worker, selfTestImports: ['example', 'numpy'], compileRetryPause: pause }, run, 'win32');
+      createPythonSeal(
+        { worker, selfTestImports: ['example', 'numpy'], compileRetryPause: pause, describeDenial },
+        run,
+        'win32',
+      );
 
     afterEach(() => {
       vi.restoreAllMocks();
@@ -367,7 +446,9 @@ describe('createPythonSeal', () => {
 
       const { waits, pause } = pauses();
       const syntax = runner([() => exited(1, 'SyntaxError: bad')]);
-      await expect(windowsSeal(syntax.run, pause)(windowsClosure())).rejects.toThrow(/exited 1: SyntaxError: bad$/u);
+      await expect(windowsSeal(syntax.run, pause)(windowsClosure())).rejects.toThrow(
+        /exited 1: SyntaxError: bad\nWindows descriptors: \[\]$/u,
+      );
       expect(syntax.commands).toHaveLength(1);
       expect(waits).toEqual([]);
     });

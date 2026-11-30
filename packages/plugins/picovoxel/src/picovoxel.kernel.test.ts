@@ -2005,6 +2005,26 @@ describe('picovoxel kernel', () => {
       await definition.onDispose!(context);
     }, 60_000);
 
+    it('should end a run-main span as failed when the attempt cannot start its runtime', async () => {
+      const runtime = createRuntime(sphere());
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      sessions.failStart = 'serial';
+      sessions.failStartCode = 'PICO_OUT_OF_MEMORY';
+
+      await expect(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      ).rejects.toMatchObject({ issues: [{ details: { picoCode: 'PICO_OUT_OF_MEMORY' } }] });
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'failed', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([]);
+      await definition.onDispose!(context);
+    });
+
     it('reports triangles, vertices, meshing time and the grid with a rendered voxel field', async () => {
       const { runtime, context, result } = await evaluate({ module: sphere(), parameters: { voxelSize: 1 } });
       try {

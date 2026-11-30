@@ -995,6 +995,11 @@
     "reason": "reads the composite action whose cache steps it checks; .github is not an Nx project"
   },
   {
+    "file": "scripts/src/generate-ui-components.ts",
+    "target": "docs/architecture/ui-components.md",
+    "reason": "reads the committed shared component catalogue to check it against its generated form; docs/ is not an Nx project"
+  },
+  {
     "file": "scripts/src/pinned-download.test.ts",
     "target": ".github/actions",
     "reason": "lists the composite actions whose file downloads it checks; .github is not an Nx project"

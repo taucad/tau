@@ -804,12 +804,6 @@ export const createComputeCapabilityHost = (input: {
     readonly kind?: DeferredPublicationKind;
     /** Estimated bytes its value held while queued. */
     readonly heldBytes?: number;
-    /** Encoded bytes (root and leaves) and milliseconds the encode (snapshot included) took, once run. */
-    readonly encodedBytes?: number;
-    readonly encodeDuration?: number;
-    /** Deferred tasks and their estimated held bytes at the moment it settled. */
-    readonly queued?: number;
-    readonly queuedBytes?: number;
   }) => void;
 }): ComputeCapabilityHost => {
   if (input.binding.mode === 'off') {
@@ -867,8 +861,6 @@ export const createComputeCapabilityHost = (input: {
   const edits = new WeakMap<AbortSignal, DeferredPublicationFacet>();
   /** Estimated held bytes of each computed value, from its compute until it is queued. */
   const estimates = new Map<ActionDigest, number>();
-  /** Encoded bytes and encode time of each action, once its task encoded. */
-  const encodings = new Map<ActionDigest, { readonly bytes: number; readonly duration: number }>();
   let sequence = 0;
   type DeferredPublication = {
     readonly task: ComputePublicationTask;
@@ -901,14 +893,6 @@ export const createComputeCapabilityHost = (input: {
       deferred.splice(index, 1);
     }
     releasePublication(entry.task.actionDigest);
-    const encoding = encodings.get(entry.task.actionDigest);
-    if (!deferred.some((queued) => queued.task.actionDigest === entry.task.actionDigest)) {
-      encodings.delete(entry.task.actionDigest);
-    }
-    let queuedBytes = 0;
-    for (const queued of deferred) {
-      queuedBytes += queued.heldBytes;
-    }
     input.onPublicationSettled?.({
       actionDigest: entry.task.actionDigest,
       operationId: entry.operationId,
@@ -918,9 +902,6 @@ export const createComputeCapabilityHost = (input: {
       ...(entry.edit === undefined ? {} : { edit: entry.edit }),
       ...(entry.kind === undefined ? {} : { kind: entry.kind }),
       heldBytes: entry.heldBytes,
-      ...(encoding === undefined ? {} : { encodedBytes: encoding.bytes, encodeDuration: encoding.duration }),
-      queued: deferred.length,
-      queuedBytes,
     });
   };
 
@@ -1647,21 +1628,6 @@ export const createComputeCapabilityHost = (input: {
               },
               codec: {
                 ...evaluation.codec,
-                encode: async (encodeInput) => {
-                  const started = Date.now();
-                  const encoded = await evaluation.codec.encode(encodeInput);
-                  let bytes = 0;
-                  if (encoded instanceof Uint8Array) {
-                    bytes = encoded.byteLength;
-                  } else {
-                    bytes = encoded.bytes.byteLength;
-                    for (const leaf of encoded.content) {
-                      bytes += leaf.byteLength;
-                    }
-                  }
-                  encodings.set(digest, { bytes, duration: Date.now() - started });
-                  return encoded;
-                },
                 decode: async (input) => {
                   if ((await liveGeneration()) !== generation) {
                     throw new CacheCorruptionError('Compute generation changed before cached decoding.');

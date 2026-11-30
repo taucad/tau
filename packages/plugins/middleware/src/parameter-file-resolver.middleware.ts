@@ -53,7 +53,8 @@ const inputValuesFrom = (content: string): Readonly<Record<string, JSONValue>> =
  * Each normalized runtime entry path maps to its canonical parameter record path. The active
  * group's values are merged below caller overrides, with arrays replaced rather than concatenated.
  *
- * The parameter file is included in dependency hashing and registered for watching.
+ * The parameter file is registered for watching and keyed through the parameters it resolves (`keyedBy:
+ * 'parameters'`): the runtime runs `resolveParameters` before any key, so its bytes are not hashed.
  * Missing files leave the request unchanged. Invalid or unsupported records
  * surface a stable diagnostic, and other read failures propagate so stale
  * handles, permission errors, and provider failures cannot be mistaken for an
@@ -75,28 +76,26 @@ export const parameterFileResolver = defineMiddleware({
         path: parameterEntryPath(entryPath),
         affects: ['evaluate'],
         watchDebounce: options.watchDebounce,
+        keyedBy: 'parameters',
       },
     ];
   },
 
-  async wrapEvaluate(input, handler, services) {
+  /* Resolved before the runtime keys the evaluation (the record is `keyedBy: 'parameters'`). */
+  async resolveParameters(input, services) {
     const parametersPath = parameterEntryPath(input.entryPath);
     let content: string;
     try {
       content = await services.filesystem.readFile(parametersPath, 'utf8');
     } catch (error) {
       if (isNotFoundError(error)) {
-        return handler(input);
+        return input.parameters;
       }
       throw error;
     }
-
     // `deepmerge` clones its inputs, so the memoised values are never handed out or mutated.
-    return handler({
-      ...input,
-      parameters: deepmerge(inputValuesFrom(content), input.parameters, {
-        arrayMerge: (_target: unknown[], source: unknown[]) => source,
-      }),
+    return deepmerge(inputValuesFrom(content), input.parameters, {
+      arrayMerge: (_target: unknown[], source: unknown[]) => source,
     });
   },
 });

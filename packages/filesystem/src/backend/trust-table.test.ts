@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { withCrossTabLocks } from '#cross-tab-coordinator.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { OPFSProvider } from '#backend/opfs-provider.js';
+import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import {
   exactPathKey,
+  foldedToken,
   keyedPath,
   openTrustTable,
   readRootId,
@@ -15,7 +18,7 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { workerTimings } from '#worker-timings.js';
-import { bindTrust, withWriteScope } from '#write-seam.js';
+import { bindTrust, isVersionedRootPath, marksCover, withWriteScope } from '#write-seam.js';
 
 const folded: PathKey = { case: 'folded', normalization: 'folded' };
 let databaseSequence = 0;
@@ -74,7 +77,7 @@ const openMarks = async (table: TrustTable, provider: MemoryProvider): Promise<T
 
 /** Open a mark for a realm that died before it recorded. */
 const deadMark = async (table: TrustTable, request: MarkRequest): Promise<TrustMark[]> =>
-  table.mark({ realm: 'realm-dead', requests: [request], origin: 'edit', key: exactPathKey });
+  table.mark({ realm: 'realm-dead', requests: [request], origin: 'edit' });
 
 const pause = async (milliseconds: number): Promise<void> =>
   new Promise((resolve) => {
@@ -167,16 +170,31 @@ describe('trust table rows and marks', () => {
   });
 
   it('P8 (mark part): a writer that dies after its mark leaves the mark open, naming its paths', async () => {
-    const { provider, table } = boundProject();
+    const name = `tau-fs-trust-test-${databaseSequence++}`;
+    const { provider } = boundProject({ table: openTrustTable(name)! });
     await write(provider, 'part.ts', 'old');
-    let markedDuringWrite: TrustMark[] = [];
-
-    /* The writer's realm dies inside the write: nothing after the mark runs, so its mark is what a reader finds. */
-    await withWriteScope(provider, { paths: ['part.ts'] }, async () => {
-      markedDuringWrite = await openMarks(table, provider);
+    const root = await rootIdOf(provider);
+    let marked: (() => void) | undefined;
+    const markOpen = new Promise<void>((resolve) => {
+      marked = resolve;
     });
 
-    expect(markedDuringWrite.map(({ paths }) => paths)).toEqual([['part.ts']]);
+    /* The writer's realm dies inside its write: the write never settles, so nothing after the mark ever runs. */
+    void withWriteScope(provider, { paths: ['part.ts'] }, async () => {
+      await provider.writeFile('part.ts', 'ne');
+      marked?.();
+      await new Promise<never>(() => {
+        // The realm is gone.
+      });
+    });
+    await markOpen;
+
+    /* Another tab's connection finds the mark, and the row the writer had before. */
+    const reader = openTrustTable(name)!;
+    const marks = await reader.marks(root);
+    const rows = await reader.rows(root);
+    expect(marks.map(({ realm, paths }) => [realm, paths])).toEqual([['realm-a', ['part.ts']]]);
+    expect(rows.map(({ size, version }) => [size, version])).toEqual([[3, 1]]);
   });
 
   it('P9 (record part): a later record removes the recorded path from an older mark and keeps its other paths', async () => {
@@ -293,8 +311,9 @@ describe('trust table rows and marks', () => {
 
     expect(await provider.readFile('main.ts', 'utf8')).toBe('saved');
     expect(counted('trust.unmarked')).toBe(1);
-    /* The late mark is open and nothing recorded it: the path stays untrusted until it is measured. */
+    /* The late mark is open and nothing recorded it: the path stays untrusted until it is measured, and it is debt. */
     expect(marks.map(({ paths }) => paths)).toEqual([['main.ts']]);
+    expect(counted('trust.debt')).toBe(1);
     expect(table.record).not.toHaveBeenCalled();
   });
 
@@ -556,5 +575,322 @@ describe('P35: the folded key on an engine that folds names', () => {
     await Promise.all([older, newer]);
 
     expect(order).toEqual(['older holds', 'older releases', 'newer writes']);
+  });
+});
+
+/** A second realm's view of the same storage: the same files, its own write scopes and binding. */
+const realmView = (storage: MemoryProvider): MemoryProvider => {
+  const slots = new Map<symbol, unknown>();
+  return new Proxy(storage, {
+    get: (target, property) => {
+      if (typeof property === 'symbol' && slots.has(property)) {
+        return slots.get(property);
+      }
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === 'function' ? (value as (...arguments_: unknown[]) => unknown).bind(target) : value;
+    },
+    set: (target, property, value) => {
+      if (typeof property === 'symbol') {
+        slots.set(property, value);
+        return true;
+      }
+      return Reflect.set(target, property, value, target);
+    },
+  });
+};
+
+/** Bind a provider that holds project directories. */
+const bindDirectories = (
+  provider: MemoryProvider,
+  options: Readonly<{ table?: TrustTable; realm?: string; key?: PathKey }> = {},
+): void => {
+  bindTrust(provider, {
+    ...(options.table === undefined ? {} : { table: options.table }),
+    realm: options.realm ?? 'realm-a',
+    key: options.key ?? exactPathKey,
+    layout: 'project-directories',
+    policy: tauPathPolicy,
+    storageRootKey: 'memory:root',
+  });
+};
+
+/** The `origin` record of a table's database, read as another connection would. */
+const originRecord = async (name: string): Promise<unknown> =>
+  new Promise((resolve) => {
+    const request = indexedDB.open(name);
+    request.addEventListener('success', () => {
+      const read = request.result.transaction('origin').objectStore('origin').get('origin');
+      read.addEventListener('success', () => {
+        request.result.close();
+        resolve(read.result);
+      });
+    });
+  });
+
+const removeRoot = async (provider: MemoryProvider, root: string): Promise<void> =>
+  withWriteScope(provider, { paths: [], prefixes: [root], origin: 'remove-root' }, async () => {
+    await provider.applyBatch([{ op: 'delete', path: root, kind: 'dir', recursive: true }]);
+  });
+
+/**
+ * The first review's fixes (STO-25 E1a sub-lane 2, fix round 1), one scenario each, red before the fix.
+ */
+describe('fix round 1', () => {
+  it('fix 1: a realm marks a root another realm removed and made again under its new id, not a cached dead one', async () => {
+    const storage = new MemoryProvider();
+    const table = newTable();
+    const first = realmView(storage);
+    const second = realmView(storage);
+    bindDirectories(first, { table, realm: 'realm-1' });
+    bindDirectories(second, { table, realm: 'realm-2' });
+    await write(first, 'proj/main.ts', 'aaaa');
+    const old = await rootIdOf(storage, 'proj');
+    await removeRoot(second, 'proj');
+    await write(second, 'proj/main.ts', 'bbbb');
+    const current = await rootIdOf(storage, 'proj');
+    let during: TrustMark[] = [];
+
+    await withWriteScope(first, { paths: ['proj/main.ts'] }, async () => {
+      during = await table.marks(current);
+      await first.writeFile('proj/main.ts', 'cccc');
+    });
+
+    expect(current).not.toBe(old);
+    expect(during.map(({ realm, paths }) => [realm, paths])).toEqual([['realm-1', ['proj/main.ts']]]);
+    const rows = await table.rows(current);
+    expect(rows.map(({ path, version }) => [path, version])).toEqual([['proj/main.ts', 2]]);
+    expect(await table.rows(old)).toEqual([]);
+  });
+
+  it('fix 1: a scope nested in the removal of a root with no id never makes one', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    await provider.writeFile('proj/src/a.ts', 'old');
+    bindDirectories(provider, { table });
+    let madeMidRemoval = true;
+
+    await withWriteScope(provider, { paths: [], prefixes: ['proj'], origin: 'remove-root' }, async () => {
+      /* As `_clearProjectDirectoryContents` does through `applyUnlocked`: an edit-origin batch inside the removal. */
+      await withWriteScope(provider, { paths: [], prefixes: ['proj/src'], unscoped: true }, async () =>
+        provider.applyBatch([{ op: 'delete', path: 'proj/src', kind: 'dir', recursive: true }]),
+      );
+      madeMidRemoval = await provider.exists('proj/.tau/index/root-id');
+      await provider.applyBatch([{ op: 'delete', path: 'proj', kind: 'dir', recursive: true }]);
+    });
+    await write(provider, 'proj/main.ts', 'new');
+
+    expect(madeMidRemoval).toBe(false);
+    expect(await rowPaths(table, await rootIdOf(provider, 'proj'))).toEqual(['proj/main.ts']);
+  });
+
+  it('fix 1: a checkout tree removed by a prefix scope and made again gets a fresh id on disk', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    bindDirectories(provider, { table });
+    const tree = '.tau/checkouts/proj/c1';
+    await write(provider, `${tree}/main.ts`, 'a');
+    const old = await rootIdOf(provider, tree);
+
+    await withWriteScope(provider, { paths: [], prefixes: [tree] }, async () =>
+      provider.applyBatch([{ op: 'delete', path: tree, kind: 'dir', recursive: true }]),
+    );
+    await write(provider, `${tree}/main.ts`, 'b');
+
+    const current = await rootIdOf(provider, tree);
+    expect(current).not.toBe(old);
+    expect(await rowPaths(table, current)).toEqual([`${tree}/main.ts`]);
+  });
+
+  it('fix 1: a removal whose mark misses its deadline leaves no cached id behind', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    bindDirectories(provider, { table });
+    await write(provider, 'proj/a.ts', 'a');
+    const old = await rootIdOf(provider, 'proj');
+    vi.spyOn(table, 'mark').mockRejectedValueOnce(new Error('deadline'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await removeRoot(provider, 'proj');
+    await write(provider, 'proj/b.ts', 'b');
+
+    const current = await rootIdOf(provider, 'proj');
+    expect(current).not.toBe(old);
+    expect(await rowPaths(table, current)).toEqual(['proj/b.ts']);
+  });
+
+  it('fix 2: a write that throws records nothing, leaves its own mark as debt and another realm mark untouched', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'p.ts', 'old');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: ['p.ts'], prefixes: [] });
+    const [before] = await table.rows(root);
+    const counted = countsFrom();
+
+    await expect(
+      withWriteScope(provider, { paths: ['p.ts'] }, async () => {
+        await provider.writeFile('p.ts', 'torn');
+        throw new Error('writeAll made invalid progress');
+      }),
+    ).rejects.toThrow('invalid progress');
+
+    const marks = await table.marks(root);
+    expect(marks.map(({ realm, paths }) => [realm, paths])).toEqual([
+      ['realm-a', ['p.ts']],
+      ['realm-dead', ['p.ts']],
+    ]);
+    expect(await table.rows(root)).toEqual([before]);
+    expect(counted('trust.debt')).toBe(1);
+    expect(counted('trust.unmarked')).toBe(0);
+  });
+
+  it('fix 3: a mark never writes the origin key, so a failed probe pins nothing', async () => {
+    const name = `tau-fs-trust-test-${databaseSequence++}`;
+    const table = openTrustTable(name)!;
+    const failed = await registerRealm({
+      table,
+      realm: 'realm-1',
+      holdOwner: async () => undefined,
+      probe: async () => undefined,
+    });
+    await deadMark(table, { root: 'r', paths: ['a.ts'], prefixes: [] });
+
+    expect(failed?.trusted).toBe(false);
+    expect(await originRecord(name)).toBeUndefined();
+    expect(await table.chooseKey(exactPathKey)).toEqual({ key: exactPathKey, tokens: exactPathKey, trusted: true });
+  });
+
+  it('fix 3: a realm bound without the table marks and records nothing, and counts every versioned write', async () => {
+    const provider = new MemoryProvider();
+    bindDirectories(provider);
+    const counted = countsFrom();
+
+    await write(provider, 'proj/a.ts', 'a');
+    await write(provider, 'proj/.git/HEAD', 'ref: refs/heads/main\n');
+
+    expect(counted('trust.unmarked')).toBe(1);
+    expect(counted('trust.debt')).toBe(0);
+    expect(await provider.exists('proj/.tau/index/root-id')).toBe(false);
+    expect(marksCover(provider, 'proj/a.ts')).toBe(false);
+  });
+
+  it('fix 3: registration that fails after the realm row returns no choice', async () => {
+    const table = newTable();
+    vi.spyOn(table, 'chooseKey').mockRejectedValue(new Error('aborted'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(
+      await registerRealm({
+        table,
+        realm: 'realm-1',
+        holdOwner: async () => undefined,
+        probe: async () => exactPathKey,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('fix 3: an OPFS realm whose probe cannot run is bound untrusted for its life and counts its writes', async () => {
+    const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
+    const open = root.getDirectoryHandle.bind(root);
+    /* The staging directory cannot be made, so the row-key probe cannot run. */
+    Object.assign(root, {
+      getDirectoryHandle: async (name: string, options?: FileSystemGetDirectoryOptions) =>
+        name === '.tau' && options?.create === true
+          ? Promise.reject(new DOMException('refused', 'InvalidStateError'))
+          : open(name, options),
+    });
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root }, locks: navigator.locks });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const provider = new OPFSProvider({ trustPolicy: tauPathPolicy });
+    await provider.initialize();
+    const counted = countsFrom();
+
+    await withWriteScope(provider, { paths: ['proj/a.ts'] }, async () => provider.writeFile('proj/a.ts', 'a'));
+
+    vi.unstubAllGlobals();
+    expect(counted('trust.unmarked')).toBe(1);
+    expect(await originRecord('tau-fs-trust')).toBeUndefined();
+    expect(await provider.exists('proj/.tau/index/root-id')).toBe(false);
+  });
+
+  it('fix 5: a record past its deadline does not commit after the locks are released', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const provider = new MemoryProvider();
+    let gate: (() => void) | undefined;
+    let committed = false;
+    const table = {
+      ...newTable(),
+      mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
+        requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
+      record: async ({ signal }): Promise<void> => {
+        await new Promise<void>((resolve) => {
+          gate = resolve;
+        });
+        signal?.throwIfAborted();
+        committed = true;
+      },
+    } satisfies TrustTable;
+    await provider.writeFile('.tau/index/root-id', 'root');
+    bindTrust(provider, {
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project',
+      policy: tauPathPolicy,
+      storageRootKey: 'memory:test',
+    });
+    const counted = countsFrom();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const saved = write(provider, 'main.ts', 'saved');
+    await vi.advanceTimersByTimeAsync(trustDeadlineMilliseconds);
+    await saved;
+    gate?.();
+    await vi.runAllTimersAsync();
+
+    expect(committed).toBe(false);
+    expect(counted('trust.debt')).toBe(1);
+  });
+
+  it('fix 5: a record whose deadline already passed opens no transaction', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.ts', 'a');
+    const root = await rootIdOf(provider);
+    const [mark] = await deadMark(table, { root, paths: ['a.ts'], prefixes: [] });
+    const cancelled = new AbortController();
+    cancelled.abort();
+
+    await expect(
+      table.record({ own: [mark!], rows: [{ root, path: 'a.ts' }], prefixes: [], signal: cancelled.signal }),
+    ).rejects.toThrow();
+
+    expect(await rowPaths(table, root)).toEqual(['a.ts']);
+    expect(await table.marks(root)).toHaveLength(1);
+  });
+
+  it('fix 6: rows keep spellings apart that lower case keeps apart, while tokens fold them', async () => {
+    const table = newTable();
+    const { provider } = boundProject({ table, key: folded });
+
+    await write(provider, 'Straße.ts', 'a');
+    await write(provider, 'STRASSE.ts', 'b');
+    await write(provider, 'ﬁle.ts', 'c');
+    await write(provider, 'file.ts', 'd');
+
+    expect(await rowPaths(table, await rootIdOf(provider))).toEqual(['file.ts', 'strasse.ts', 'straße.ts', 'ﬁle.ts']);
+    expect(foldedToken(folded, 'Straße.ts')).toBe(foldedToken(folded, 'STRASSE.ts'));
+    expect(foldedToken(folded, 'ﬁle.ts')).toBe(foldedToken(folded, 'file.ts'));
+  });
+
+  it('fix 7: the derived node_modules directory gets no marks, no rows and no root id', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    bindDirectories(provider, { table });
+    const counted = countsFrom();
+
+    await write(provider, 'tau-node-modules/pkg/index.d.ts', 'export {};');
+
+    expect(isVersionedRootPath(tauPathPolicy, 'tau-node-modules/pkg/index.d.ts')).toBe(false);
+    expect(await provider.exists('tau-node-modules/.tau/index/root-id')).toBe(false);
+    expect(counted('trust.unmarked')).toBe(0);
   });
 });

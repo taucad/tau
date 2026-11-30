@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
 import { projectRoute } from '#project-routes.js';
 import { workerTimings } from '#worker-timings.js';
-import { keyedPath, pathTokenFold } from '#backend/trust-table.js';
+import { foldedToken, pathTokenFold } from '#backend/trust-table.js';
 
 const lockPrefix = 'tau-fs-write:';
 /**
@@ -134,7 +134,7 @@ export const withCrossTabLocks = async <T>(
   const folded =
     fold === undefined
       ? []
-      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: keyedPath(fold, token), shared })));
+      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: foldedToken(fold, token), shared })));
   const sorted = [
     ...folded.map((claim) => ({ ...claim, name: `${foldedLockPrefix}${claim.token}` })),
     ...exact.map((claim) => ({ ...claim, name: `${lockPrefix}${claim.token}` })),

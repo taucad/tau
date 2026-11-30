@@ -10,8 +10,9 @@
  * On a provider bound to the trust table ({@link bindTrust}), the seam also runs the writer protocol's mark and record
  * (sub-lane 2): before the write it opens one mark per root naming the scope's versioned paths and prefixes, and after
  * the scope closes it stats each path and records its row, which removes the mark. A mark the table refuses, or does
- * not answer before its deadline, leaves the write unmarked: it is written all the same and counted. A record that
- * fails leaves its mark open, as the realm's debt. Nothing is trusted from the rows yet (E1b).
+ * not answer before its deadline, leaves the write unmarked: it is written all the same and counted. A write that
+ * throws is not recorded, and a record that fails is not retried: either leaves its mark open, as the realm's debt.
+ * Nothing is trusted from the rows yet (E1b).
  *
  * A scope lives in memory on the provider instance only while its write runs, so a test can tell which writes reached
  * a versioned path that no open mark names.
@@ -22,7 +23,7 @@ import type { BatchEntry } from '#changeset.js';
 import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
-import { keyedPath, readRootId, withinTrustDeadline } from '#backend/trust-table.js';
+import { keyedPath, readRootId, TrustDeadlineError, withinTrustDeadline } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, RowChange, TrustMark, TrustTable, WriteOrigin } from '#backend/trust-table.js';
 
 /**
@@ -85,7 +86,11 @@ type TrustLayout = 'project' | 'project-directories';
  * @internal
  */
 export type TrustBinding = Readonly<{
-  table: TrustTable;
+  /**
+   * The table; absent for a realm that cannot use it (it could not register, or its key is untrusted): such a realm
+   * marks and records nothing, and each of its writes to a versioned path is counted unmarked.
+   */
+  table?: TrustTable;
   /** This realm's owner id. */
   realm: string;
   /** The row key registration chose. */
@@ -96,11 +101,7 @@ export type TrustBinding = Readonly<{
   storageRootKey: string;
 }>;
 
-type Bound = TrustBinding & {
-  provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'>;
-  /** Root ids this realm has read or made, by root path. */
-  ids: Map<string, string>;
-};
+type Bound = TrustBinding & { provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'> };
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
@@ -109,6 +110,13 @@ const checkoutPath = /^(?<root>\.tau\/checkouts\/[^/]+\/[^/]+)(?:\/(?<rest>.*))?
 
 /** Whether a path is a root-level staging directory's or the old origin staging's, outside by path rule. */
 const isStaging = (relative: string): boolean => relative === '.tau-staging' || relative.startsWith('.tau-staging/');
+
+/**
+ * Top-level directories of a root of project directories that hold derived content, never a project: outside by path
+ * rule, so they get no marks, no rows and no `root-id`. `tau-node-modules` is where the web app's file-manager worker
+ * mounts `/node_modules` (its `providerBasePath`), the bundled type declarations it installs.
+ */
+const derivedDirectories: ReadonlySet<string> = new Set(['tau-node-modules']);
 
 /**
  * Whether a path of a root that is one project is versioned: the policy's answer for it, or, inside a linked
@@ -152,7 +160,11 @@ export const isVersionedRootPath = (policy: PathPolicy, path: string): boolean =
     return false;
   }
   const slash = relative.indexOf('/');
-  return slash !== -1 && isVersionedPath(policy, relative.slice(slash + 1));
+  return (
+    slash !== -1 &&
+    !derivedDirectories.has(relative.slice(0, slash)) &&
+    isVersionedPath(policy, relative.slice(slash + 1))
+  );
 };
 
 /**
@@ -169,7 +181,7 @@ const rootOf = (layout: TrustLayout, path: string): string | undefined => {
     return '';
   }
   const head = relative.split('/', 1)[0]!;
-  return head === '' || head === '.tau' || head === '.tau-staging' ? undefined : head;
+  return head === '' || head === '.tau' || head === '.tau-staging' || derivedDirectories.has(head) ? undefined : head;
 };
 
 /**
@@ -199,7 +211,7 @@ export const bindTrust = (
   provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'>,
   binding: TrustBinding,
 ): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, ids: new Map() };
+  (provider as ScopeSlot)[trustSlot] = { ...binding, provider };
 };
 
 /**
@@ -226,12 +238,42 @@ const originName = (origin: WriteOrigin | undefined): string =>
   origin === undefined ? 'edit' : typeof origin === 'string' ? origin : origin.treeWrite;
 
 /**
- * Open a scope's marks: one per root its versioned paths and prefixes fall in. A root with no id has no row to guard,
- * so it is covered without a mark; a scope that removes a whole root never makes it one. Never throws: a mark the
- * table refuses or does not answer in time leaves the write unmarked, counted.
+ * A write to a versioned path that no mark names: counted, and written all the same. A realm that cannot use the table
+ * (it could not register, or its key is untrusted) and a mark the table refused or did not answer in time both end
+ * here.
+ *
+ * ponytail: the count is the whole of it today. Sub-lane 3 takes the unmarked lock shared here and removes the
+ * canaries, so a writer the table cannot see voids trust instead of only being counted.
+ */
+const writeUnmarked = (): void => {
+  workerTimings.count('trust.unmarked');
+};
+
+/** A mark that missed its deadline and still commits is the realm's debt: counted once, when it lands. */
+const countLateMark = async (marking: Promise<unknown>): Promise<void> => {
+  try {
+    await marking;
+    workerTimings.count('trust.debt');
+  } catch {
+    // Refused after all: no mark, no debt.
+  }
+};
+
+/** Whether another scope open on the provider removes `root` as a whole, so a scope nested in it never makes its id. */
+const insideRemoval = (slot: ScopeSlot, root: string): boolean =>
+  [...(slot[openScopes] ?? [])].some(
+    ({ scope }) => scope.origin === 'remove-root' && (scope.prefixes ?? []).some((prefix) => trimmed(prefix) === root),
+  );
+
+/**
+ * Open a scope's marks: one per root its versioned paths and prefixes fall in. Each root's id is read afresh for the
+ * scope, never cached across scopes, so a root another realm removed and made again is marked under its new id. A
+ * root with no id has no row to guard, so it is covered without a mark; a scope that removes a whole root, or runs
+ * inside such a removal, never makes it one. Never throws: a write the table does not mark is written unmarked.
  */
 const markScope = async (open: OpenWriteScope): Promise<void> => {
-  const bound = (open.provider as ScopeSlot)[trustSlot];
+  const slot = open.provider as ScopeSlot;
+  const bound = slot[trustSlot];
   if (bound === undefined) {
     return;
   }
@@ -257,27 +299,24 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   if (named.size === 0) {
     return;
   }
+  const { table } = bound;
+  if (table === undefined) {
+    writeUnmarked();
+    return;
+  }
+  let marking: Promise<TrustMark[]> | undefined;
   try {
     const roots = [...named.keys()];
-    const ids = await withinTrustDeadline(
+    const ids = await withinTrustDeadline(async () =>
       Promise.all(
-        roots.map(async (root) => {
-          const known = bound.ids.get(root);
-          if (known !== undefined) {
-            return known;
-          }
-          const removesRoot = named.get(root)!.prefixes.includes(root);
-          const id = await readRootId({
+        roots.map(async (root) =>
+          readRootId({
             provider: bound.provider,
             lockName: `tau-fs-root-id:${bound.storageRootKey}/${root}`,
             root,
-            create: !removesRoot,
-          });
-          if (id !== undefined) {
-            bound.ids.set(root, id);
-          }
-          return id;
-        }),
+            create: !named.get(root)!.prefixes.includes(root) && !insideRemoval(slot, root),
+          }),
+        ),
       ),
     );
     const requests: MarkRequest[] = [];
@@ -294,37 +333,38 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
         });
       }
     }
-    const marks =
-      requests.length === 0
-        ? []
-        : await withinTrustDeadline(
-            bound.table.mark({ realm: bound.realm, requests, origin: originName(open.scope.origin), key: bound.key }),
-          );
+    if (requests.length > 0) {
+      marking = table.mark({ realm: bound.realm, requests, origin: originName(open.scope.origin) });
+    }
+    const marks = marking === undefined ? [] : await withinTrustDeadline(async () => marking!);
     open.marked = { marks, covered: new Set(roots), named: withIds };
   } catch (error) {
-    workerTimings.count('trust.unmarked');
+    if (error instanceof TrustDeadlineError && marking !== undefined) {
+      void countLateMark(marking);
+    }
+    writeUnmarked();
     console.warn('[filesystem] A write is unmarked: the trust table did not open its mark.', error);
   }
 };
 
 /**
- * Record a scope's rows once its write settled: stat each path it named and write its row, or remove the row of a path
- * that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A whole
- * root's removal drops the root's rows and marks. Never throws: a record that fails leaves the marks open, as debt.
+ * Record a scope's rows once its write succeeded: stat each path it named and write its row, or remove the row of a
+ * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
+ * whole root's removal drops the root's rows and marks. The table's deadline cancels a record not yet committed, so
+ * nothing lands after the caller's locks are released. Never throws: a record that fails leaves the marks open, as
+ * debt.
+ *
+ * ponytail: a debt stays open until a reader recovers it. Clearing it within the realm (measure the path under its
+ * token at the next successful transaction) is sub-lane 5's.
  */
-const recordScope = async (open: OpenWriteScope): Promise<void> => {
-  const bound = (open.provider as ScopeSlot)[trustSlot];
-  const { marked } = open;
-  if (bound === undefined || marked === undefined || marked.marks.length === 0) {
-    return;
-  }
+const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound): Promise<void> => {
+  const marked = open.marked!;
   try {
     if (open.scope.origin === 'remove-root') {
-      for (const [root, { id }] of marked.named) {
+      for (const { id } of marked.named.values()) {
         if (id !== undefined) {
-          bound.ids.delete(root);
           // oxlint-disable-next-line no-await-in-loop -- one root at a time; a removal names one.
-          await withinTrustDeadline(bound.table.dropRoot(id));
+          await withinTrustDeadline(async (signal) => table.dropRoot(id, signal));
         }
       }
       return;
@@ -357,7 +397,7 @@ const recordScope = async (open: OpenWriteScope): Promise<void> => {
         rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
       }
     }
-    await withinTrustDeadline(bound.table.record(marked.marks, rows, prefixes));
+    await withinTrustDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }));
   } catch (error) {
     workerTimings.count('trust.debt');
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
@@ -365,12 +405,30 @@ const recordScope = async (open: OpenWriteScope): Promise<void> => {
 };
 
 /**
+ * Settle a scope's marks once its write settled. A write that succeeded is recorded. A write that threw is not: what
+ * it left on disk is unknown, so its own marks stay open as debt (counted once) and no other realm's mark is touched.
+ * That only removes trust; recovery (sub-lane 5) measures the paths.
+ */
+const settleScope = async (open: OpenWriteScope, succeeded: boolean): Promise<void> => {
+  const bound = (open.provider as ScopeSlot)[trustSlot];
+  const table = bound?.table;
+  if (bound === undefined || table === undefined || open.marked === undefined || open.marked.marks.length === 0) {
+    return;
+  }
+  if (succeeded) {
+    await recordScope(open, table, bound);
+  } else {
+    workerTimings.count('trust.debt');
+  }
+};
+
+/**
  * Run `write` with each scope open on its provider until the write settles, whether it resolves or rejects.
  *
  * Each scope opens inside the `try` and leaves its closer as it opens, so a scope that fails to open closes those
- * before it. On a bound provider each scope's marks open before `write` runs, and its record runs after the scopes
- * close, whatever `write` did, still under the caller's lock set. Sub-lane 5 (recovery) moves the record inside,
- * before the close.
+ * before it. On a bound provider each scope's marks open before `write` runs; after the scopes close, still under the
+ * caller's lock set, a write that resolved is recorded and one that rejected leaves its marks open as debt. Sub-lane 5
+ * (recovery) moves the record inside, before the close.
  *
  * @internal
  * @param scopes - Each provider with what this lock set writes on it.
@@ -383,6 +441,7 @@ export const withWriteScopes = async <Result>(
 ): Promise<Result> => {
   const closers: Array<() => void> = [];
   const opened: OpenWriteScope[] = [];
+  let succeeded = false;
   try {
     for (const [provider, scope] of scopes) {
       const slot = provider as ScopeSlot;
@@ -394,12 +453,14 @@ export const withWriteScopes = async <Result>(
       opened.push(handle);
     }
     await Promise.all(opened.map(async (handle) => markScope(handle)));
-    return await write(opened);
+    const result = await write(opened);
+    succeeded = true;
+    return result;
   } finally {
     for (const close of closers) {
       close();
     }
-    await Promise.all(opened.map(async (handle) => recordScope(handle)));
+    await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded)));
   }
 };
 

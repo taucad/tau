@@ -1639,6 +1639,21 @@ export class MutationPipeline {
   }
 
   /**
+   * Hold the lock set a write to these paths takes while `operation` runs, for a write made off the pipeline (a rooted
+   * view's file mode), so it holds each path's token as every writer does.
+   *
+   * @param operations - Every resolved path the write touches.
+   * @param operation - The write.
+   * @returns Its result.
+   */
+  public async withPathLocks<T>(
+    operations: ReadonlyArray<{ path: string; resolution: MountResolution }>,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    return this._withClaims(this.lockClaims(operations), operation);
+  }
+
+  /**
    * Hold `claims` across tabs and in this realm's queue while `operation` runs.
    *
    * @param claims - Normalized lock claims.

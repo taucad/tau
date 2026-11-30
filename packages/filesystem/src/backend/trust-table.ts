@@ -53,7 +53,8 @@ export type PathKey = Readonly<{ case: 'exact' | 'folded'; normalization: 'exact
 export const exactPathKey: PathKey = { case: 'exact', normalization: 'exact' };
 
 /**
- * A path as a key spells it.
+ * A path as a key spells it, for rows and marks: NFC on a folded normalisation axis, lower case on a folded case axis.
+ * Lower case alone, so `ß` and `ss`, or `ﬁ` and `fi`, which an engine keeps apart, never share a row.
  *
  * @internal
  * @param key - The key.
@@ -62,6 +63,20 @@ export const exactPathKey: PathKey = { case: 'exact', normalization: 'exact' };
  */
 export const keyedPath = (key: PathKey, path: string): string => {
   const normalized = key.normalization === 'folded' ? path.normalize('NFC') : path;
+  return key.case === 'folded' ? normalized.toLowerCase() : normalized;
+};
+
+/**
+ * A lock token as a folded key spells it: coarser than {@link keyedPath} (full case folding through upper case), so
+ * every spelling an engine may fold onto one file shares a token. Over-folding a token only serialises more.
+ *
+ * @internal
+ * @param key - The fold.
+ * @param token - A lock token.
+ * @returns Its folded spelling.
+ */
+export const foldedToken = (key: PathKey, token: string): string => {
+  const normalized = key.normalization === 'folded' ? token.normalize('NFC') : token;
   return key.case === 'folded' ? normalized.toUpperCase().toLowerCase() : normalized;
 };
 
@@ -114,22 +129,24 @@ export type TrustTable = Readonly<{
   chooseKey: (probed: PathKey | undefined) => Promise<KeyChoice>;
   /**
    * Open one mark per request, in one transaction, for `realm` and its write's `origin`; refused when the table's
-   * protocol is newer. A table with no `origin` record takes `key` as its key.
+   * protocol is newer. It never writes `origin`: only {@link TrustTable.chooseKey} does, with a probed key.
    */
-  mark: (
-    input: Readonly<{ realm: string; requests: readonly MarkRequest[]; origin: string; key: PathKey }>,
-  ) => Promise<TrustMark[]>;
+  mark: (input: Readonly<{ realm: string; requests: readonly MarkRequest[]; origin: string }>) => Promise<TrustMark[]>;
   /**
    * In one transaction: raise each root's version, write and remove rows, remove the rows under each prefix, remove
-   * the writer's marks, and remove the recorded paths from every other mark of those roots.
+   * the writer's marks, and remove the recorded paths from every other mark of those roots. Once `signal` aborts
+   * (the deadline passed, and the writer's locks may be gone) the transaction is not opened, or not committed.
    */
   record: (
-    own: readonly TrustMark[],
-    rows: readonly RowChange[],
-    prefixes: ReadonlyArray<Readonly<{ root: string; prefix: string }>>,
+    input: Readonly<{
+      own: readonly TrustMark[];
+      rows: readonly RowChange[];
+      prefixes: ReadonlyArray<Readonly<{ root: string; prefix: string }>>;
+      signal?: AbortSignal;
+    }>,
   ) => Promise<void>;
-  /** Remove a root's rows, marks and version. */
-  dropRoot: (root: string) => Promise<void>;
+  /** Remove a root's rows, marks and version; not opened, or not committed, once `signal` aborts. */
+  dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
   /** Every row of a root. */
   rows: (root: string) => Promise<TrustRow[]>;
   /** Every open mark of a root. */
@@ -212,17 +229,22 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       throw error;
     }
   };
-  /** One transaction: its body's reads are awaited in order, and it resolves once the transaction commits. */
+  /**
+   * One transaction: its body's reads are awaited in order, and it resolves once the transaction commits. A cancelled
+   * `signal` refuses to open it, or aborts it before it commits.
+   */
   const run = async <Result>(
     stores: readonly string[],
-    mode: IDBTransactionMode,
+    { mode, signal }: Readonly<{ mode: IDBTransactionMode; signal?: AbortSignal }>,
     body: (transaction: IDBTransaction) => Promise<Result>,
   ): Promise<Result> => {
     const connection = await database();
+    signal?.throwIfAborted();
     const transaction = connection.transaction(stores, mode);
     const done = committed(transaction);
     try {
       const result = await body(transaction);
+      signal?.throwIfAborted();
       await done;
       return result;
     } catch (error) {
@@ -246,15 +268,17 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       : IDBKeyRange.bound([root, `${prefix}/`], [root, `${prefix}/￿`]);
   return {
     register: async (realm) =>
-      run(['realms'], 'readwrite', async (transaction) => {
+      run(['realms'], { mode: 'readwrite' }, async (transaction) => {
         transaction.objectStore('realms').put({ owner: realm, protocol: trustProtocol });
       }),
     chooseKey: async (probed) =>
-      run(['origin'], 'readwrite', async (transaction) => {
+      run(['origin'], { mode: 'readwrite' }, async (transaction) => {
         const store = transaction.objectStore('origin');
         const stored = (await settle(store.get('origin'))) as OriginRecord | undefined;
         const recorded = stored?.key;
         if (recorded === undefined && probed !== undefined) {
+          /* ponytail: a new table starts at epoch 0. Sub-lane 3 (the canary and the reset) chooses an initial epoch
+           * that no canary an older table left can match, as "no canary matches a new table's epoch" requires. */
           store.put({ epoch: stored?.epoch ?? 0, protocol: stored?.protocol ?? trustProtocol, key: probed }, 'origin');
         }
         return {
@@ -266,15 +290,11 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           trusted: probed === undefined ? recorded !== undefined : recorded === undefined || sameKey(recorded, probed),
         };
       }),
-    mark: async ({ realm, requests, origin, key }) =>
-      run(['origin', 'realms', 'roots', 'marks'], 'readwrite', async (transaction) => {
-        const originStore = transaction.objectStore('origin');
-        const stored = (await settle(originStore.get('origin'))) as OriginRecord | undefined;
+    mark: async ({ realm, requests, origin }) =>
+      run(['origin', 'realms', 'roots', 'marks'], { mode: 'readwrite' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
         if (stored !== undefined && stored.protocol > trustProtocol) {
           throw new Error(`The trust table speaks protocol ${stored.protocol}; this build speaks ${trustProtocol}.`);
-        }
-        if (stored === undefined) {
-          originStore.put({ epoch: 0, protocol: trustProtocol, key }, 'origin');
         }
         /* A cleared database lost the realm's row: write it again. */
         const realms = transaction.objectStore('realms');
@@ -294,8 +314,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
         return marks;
       }),
-    record: async (own, rows, prefixes) =>
-      run(['origin', 'roots', 'rows', 'marks'], 'readwrite', async (transaction) => {
+    record: async ({ own, rows, prefixes, signal }) =>
+      run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
         const epoch = stored?.epoch ?? 0;
         const roots = transaction.objectStore('roots');
@@ -352,8 +372,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           }
         }
       }),
-    dropRoot: async (root) =>
-      run(['roots', 'rows', 'marks'], 'readwrite', async (transaction) => {
+    dropRoot: async (root, signal) =>
+      run(['roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         transaction.objectStore('rows').delete(rowsUnder(root));
         transaction.objectStore('roots').delete(root);
         const markStore = transaction.objectStore('marks');
@@ -362,31 +382,42 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
       }),
     rows: async (root) =>
-      run(['rows'], 'readonly', async (transaction) =>
+      run(['rows'], { mode: 'readonly' }, async (transaction) =>
         settle(transaction.objectStore('rows').getAll(rowsUnder(root))),
       ) as Promise<TrustRow[]>,
     marks: async (root) =>
-      run(['marks'], 'readonly', async (transaction) =>
+      run(['marks'], { mode: 'readonly' }, async (transaction) =>
         settle(transaction.objectStore('marks').index('root').getAll(root)),
       ) as Promise<TrustMark[]>,
   };
 };
 
+/** What {@link withinTrustDeadline} rejects with when the deadline passes first. @internal */
+export class TrustDeadlineError extends Error {
+  public constructor() {
+    super('The trust table did not answer before its deadline.');
+    this.name = 'TrustDeadlineError';
+  }
+}
+
 /**
- * Settle `work`, or reject at the table's deadline; the work itself is left to finish.
+ * Settle `work`, or reject with {@link TrustDeadlineError} at the table's deadline. The work is handed a signal that
+ * aborts at the deadline: a transaction that honours it is not opened, or not committed, after it.
  *
  * @internal
- * @param work - A table transaction.
+ * @param work - A table transaction, given the deadline's signal.
  * @returns What it resolves to.
  */
-export const withinTrustDeadline = async <Result>(work: Promise<Result>): Promise<Result> => {
+export const withinTrustDeadline = async <Result>(work: (signal: AbortSignal) => Promise<Result>): Promise<Result> => {
+  const deadline = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      work,
+      work(deadline.signal),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error('The trust table did not answer before its deadline.'));
+          deadline.abort();
+          reject(new TrustDeadlineError());
         }, trustDeadlineMilliseconds);
       }),
     ]);
@@ -438,7 +469,7 @@ export const registerRealm = async ({
 }>): Promise<KeyChoice | undefined> => {
   let registered = true;
   try {
-    await withinTrustDeadline(table.register(realm));
+    await withinTrustDeadline(async () => table.register(realm));
   } catch (error) {
     registered = false;
     console.warn('[filesystem] The realm could not register in the trust table; it writes unmarked.', error);
@@ -448,7 +479,8 @@ export const registerRealm = async ({
     return undefined;
   }
   try {
-    const choice = await withinTrustDeadline(table.chooseKey(await probe()));
+    const probed = await probe();
+    const choice = await withinTrustDeadline(async () => table.chooseKey(probed));
     setPathTokenFold(choice.tokens);
     return choice;
   } catch (error) {

@@ -141,8 +141,39 @@ describe('writer routes through the write seam', () => {
     await rooted.setFileMode!('tool/run.sh', '100755');
 
     expect(writes.unmarked()).toEqual([]);
-    /* It holds no path token, so the seam scopes it as unscoped. */
-    expect(writes.unscoped()).toEqual(['tool/run.sh']);
+    /* It takes the path's token itself now (fix round 1), so it is scoped, not unscoped. */
+    expect(writes.unscoped()).toEqual([]);
+  });
+
+  it("should take the path's token for a rooted view's file mode before it marks and records it", async () => {
+    const { service, provider } = context;
+    const setFileMode = vi.fn(async (): Promise<void> => undefined);
+    Object.assign(provider, { setFileMode });
+    const rooted = service.createRootedFileSystem('/');
+    await rooted.writeFile('tool/run.sh', '#!/bin/sh\n');
+    let release: (() => void) | undefined;
+    let held: (() => void) | undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const holder = navigator.locks.request('tau-fs-write:memory:0:tool/run.sh', async () => {
+      held?.();
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    await holding;
+
+    const setting = rooted.setFileMode!('tool/run.sh', '100755');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+    expect(setFileMode).not.toHaveBeenCalled();
+    release?.();
+    await Promise.all([holder, setting]);
+
+    expect(setFileMode).toHaveBeenCalledWith('tool/run.sh', '100755');
+    expect(writes.unmarked()).toEqual([]);
   });
 
   it('should scope a move between two providers on both providers, and a copy on the second', async () => {

@@ -12,7 +12,7 @@ import { holdRealmOwner, liveRealmOwners, realmOwnerId } from '#backend/uncommit
 import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
-import { openTrustTable, registerRealm } from '#backend/trust-table.js';
+import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
 import { bindTrust } from '#write-seam.js';
 
@@ -409,28 +409,31 @@ export class OPFSProvider extends FileSystemAccessProvider {
   private async _register(): Promise<void> {
     trustTable ??= { table: openTrustTable() };
     const { table } = trustTable;
-    if (table === undefined || this._trustPolicy === undefined) {
+    if (this._trustPolicy === undefined) {
       await holdRealmOwner();
       return;
     }
-    realmRegistration ??= registerRealm({
-      table,
-      realm: realmOwnerId,
-      holdOwner: holdRealmOwner,
-      probe: async () => this._probeKey(),
-    });
-    const choice = await realmRegistration;
-    await holdRealmOwner();
-    if (choice !== undefined) {
-      bindTrust(this, {
+    if (table !== undefined) {
+      realmRegistration ??= registerRealm({
         table,
         realm: realmOwnerId,
-        key: choice.key,
-        layout: 'project-directories',
-        policy: this._trustPolicy,
-        storageRootKey: this._storageRoot,
+        holdOwner: holdRealmOwner,
+        probe: async () => this._probeKey(),
       });
     }
+    const choice = await realmRegistration;
+    await holdRealmOwner();
+    /* A realm with no table, or that could not register, or whose key is untrusted, is bound without the table for
+     * its life: it marks and records nothing, and every write to a versioned path is counted unmarked. */
+    const trusted = choice?.trusted === true;
+    bindTrust(this, {
+      ...(trusted ? { table } : {}),
+      realm: realmOwnerId,
+      key: choice?.key ?? exactPathKey,
+      layout: 'project-directories',
+      policy: this._trustPolicy,
+      storageRootKey: this._storageRoot,
+    });
   }
 
   /**

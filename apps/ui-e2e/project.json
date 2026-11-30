@@ -25,6 +25,7 @@
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
+        "test:e2e:journey-chat-4",
         "test:e2e:non-isolated"
       ],
       "metadata": {
@@ -38,7 +39,6 @@
         "test:e2e:journey-chat-1",
         "test:e2e:journey-chat-2",
         "test:e2e:journey-chat-3",
-        "test:e2e:journey-chat-4",
         "test:e2e:journey-chat-5",
         "test:e2e:journey-mobile-1",
         "test:e2e:journey-mobile-2",

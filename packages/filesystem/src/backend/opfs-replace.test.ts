@@ -282,10 +282,8 @@ describe('a replace whose staged write finds no space', () => {
     await write(root, 'doc.bin', before);
     injectAtStaged(step, quota, { kill: false });
 
-    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({
-      code: 'ENOSPC',
-      message: expect.stringContaining("'doc.bin'"),
-    });
+    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
+    await expect(provider.writeFile('doc.bin', shrunk)).rejects.toThrow("'doc.bin'");
 
     expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
     expect(await stagedCount(root)).toBe(0);

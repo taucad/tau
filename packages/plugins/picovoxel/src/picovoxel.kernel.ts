@@ -70,6 +70,8 @@ import {
 } from '#picovoxel.schemas.js';
 import { picovoxelBuild } from '#picovoxel-build.js';
 import { createOperationTier, residentSessionKey } from '#picovoxel-operation-tier.js';
+import { createPartMemo, createPartRun, measureVoxels, memoizedStl } from '#picovoxel-part-memo.js';
+import type { PartMemo, PartMemoInput } from '#picovoxel-part-memo.js';
 import type { OperationTier, OperationTierBuild, OperationTierReport } from '#picovoxel-operation-tier.js';
 import type { PicovoxelArtifact, PicovoxelLane, PicovoxelRegion } from '#picovoxel.schemas.js';
 
@@ -195,6 +197,11 @@ export type PicovoxelContext = {
    * serves a build only while the runtime's compute reuse is on.
    */
   readonly tier: OperationTier | undefined;
+  /**
+   * The per-part memo (BP-5): each delivered part's mesh, report figures, packed GLB nodes and STL bytes, kept across
+   * builds by the tier's name for its field. Absent with the tier; consulted only by a build the tier serves.
+   */
+  readonly partMemo: PartMemo | undefined;
 };
 
 /**
@@ -1039,7 +1046,8 @@ const snapshotTessellation = (value: unknown): TessellationReport | undefined =>
  * @param session.voxelSize - The session's voxel edge length in millimetres.
  * @param session.region - The crop box, when the build asked for one.
  * @param session.meshing - Adaptive meshing for Voxels parts, when the view asked for one.
- * @returns The durable native handle, and how many Voxels parts it meshed.
+ * @param session.memo - The per-part memo and the operation tier's names, when the tier serves the build (BP-5).
+ * @returns The durable native handle, and how many Voxels parts it meshed and how many the memo answered.
  */
 const normalizeResult = (
   result: unknown,
@@ -1048,9 +1056,19 @@ const normalizeResult = (
     voxelSize,
     region,
     meshing,
-  }: { readonly voxelSize: number; readonly region?: PicovoxelRegion; readonly meshing?: PicovoxelMeshing },
-): { readonly handle: PicovoxelNativeHandle; readonly meshed: number } => {
+    memo,
+  }: {
+    readonly voxelSize: number;
+    readonly region?: PicovoxelRegion;
+    readonly meshing?: PicovoxelMeshing;
+    readonly memo?: PartMemoInput;
+  },
+): { readonly handle: PicovoxelNativeHandle; readonly meshed: number; readonly reused: number } => {
   const session = { lane: sessionLane, adaptive: meshing !== undefined };
+  const memoParts =
+    memo === undefined
+      ? undefined
+      : createPartRun(memo, { voxelSize, region, meshing, session, hashMaxBytes: activeVoxelCountMaxBytes });
   const model = isRecordObject(result) && 'shapes' in result ? result : undefined;
   const modelShapes = model?.['shapes'];
   if (model && !Array.isArray(modelShapes)) {
@@ -1108,21 +1126,14 @@ const normalizeResult = (
           `PicoVoxel ${part.name} (output ${index + 1}) is an empty Voxels field. Return [] for an empty scene.`,
         );
       }
-      const started = performance.now();
-      const field = region === undefined ? shape : shape.trim({ min: region.min, max: region.max });
-      // A part the box misses entirely is outside the region, not an authoring error.
-      if (field.isEmpty) {
-        return undefined;
-      }
-      const snapshot = { ...snapshotMesh(meshPicovoxelField(field, meshing), part, session), ...appearance };
-      const elapsed = performance.now() - started;
-      // Read after meshing so the grid query never counts toward the reported meshing time.
-      const memoryBytes = field.memUsage;
-      const voxels =
-        memoryBytes <= activeVoxelCountMaxBytes
-          ? { activeVoxels: field.gridHash().activeVoxels, memoryBytes }
-          : { memoryBytes };
-      return { shape: snapshot, elapsed, voxels };
+      return measureVoxels(shape, {
+        part,
+        appearance,
+        region,
+        memo: memoParts,
+        hashMaxBytes: activeVoxelCountMaxBytes,
+        mesh: (field) => snapshotMesh(meshPicovoxelField(field, meshing), part, session),
+      });
     }
     throw new TypeError(
       `PicoVoxel main() result ${index + 1} must be Mesh, Voxels or { shape: Mesh | Voxels, name?: string, material?: Material }; received ${describeValue(shape)}.`,
@@ -1136,8 +1147,9 @@ const normalizeResult = (
       tessellation: tessellationOf(delivered, voxelSize, meshing),
       ...(region === undefined ? {} : { region: { min: [...region.min], max: [...region.max] } }),
     },
-    // Only a Voxels part is meshed; an authored Mesh is delivered as it is.
-    meshed: delivered.filter(({ voxels }) => voxels !== undefined).length,
+    // Only a Voxels part is meshed; an authored Mesh is delivered as it is. A part the memo answered was not meshed.
+    meshed: delivered.filter(({ voxels }) => voxels !== undefined).length - (memoParts?.reused() ?? 0),
+    reused: memoParts?.reused() ?? 0,
   };
 };
 
@@ -1503,6 +1515,7 @@ export const picovoxelKernel = defineKernel({
         options.computeReuse === false
           ? undefined
           : createOperationTier({ capacity: options.computeReuseBytes ?? Math.floor(options.recycleHeapBytes / 2) }),
+      partMemo: options.computeReuse === false ? undefined : createPartMemo(),
     };
   },
 
@@ -1615,8 +1628,20 @@ export const picovoxelKernel = defineKernel({
             tierBuild?.endMain();
             const { handle: nativeHandle } = await inSpan(
               runtime.tracer.startSpan('picovoxel.render-output', { stage: 'render-output', lane }),
-              () => normalizeResult(result, lane, { voxelSize, region: options.region, ...meshingOptions }),
-              (output) => ({ parts: output.handle.shapes.length, partsMeshed: output.meshed, partsReused: 0 }),
+              () =>
+                normalizeResult(result, lane, {
+                  voxelSize,
+                  region: options.region,
+                  ...meshingOptions,
+                  ...(tierBuild && context.partMemo && tier
+                    ? { memo: { parts: context.partMemo, identity: tier.identity } }
+                    : {}),
+                }),
+              (output) => ({
+                parts: output.handle.shapes.length,
+                partsMeshed: output.meshed,
+                partsReused: output.reused,
+              }),
             );
             const { mechanism, issues } = await readMechanismExport({
               module,
@@ -1727,11 +1752,12 @@ export const picovoxelKernel = defineKernel({
     }
   },
 
-  async render({ handle, content }) {
+  async render({ handle, content }, _runtime, context) {
     let issues: KernelIssue[] = [];
     return {
       content: picovoxelToGlb(handle, {
         includeTopology: content?.includeTopology === true,
+        ...(context.partMemo ? { partMemo: context.partMemo } : {}),
         onMechanismIssues: (warnings) => {
           issues = warnings;
         },
@@ -1869,6 +1895,7 @@ export const picovoxelKernel = defineKernel({
           coordinateSystem: input.options.coordinateSystem,
           unit: input.options.unit,
           includeTopology: input.content?.includeTopology === true,
+          ...(context.partMemo ? { partMemo: context.partMemo } : {}),
           onMechanismIssues: (warnings) => {
             issues = warnings;
           },
@@ -1894,14 +1921,21 @@ export const picovoxelKernel = defineKernel({
                 // with fast provenance. An exact export of an exact handle never stamps.
                 // `acceptLane` is PicoVoxel's own form of that consent (rider R2).
                 asBuffer(
-                  lane === 'fast' || shape.lane === 'fast'
-                    ? context.root.meshToStlBytes(
-                        shape.vertices,
-                        shape.triangles,
-                        { unit, scale, offset, acceptLane: 'fast' },
-                        'fast',
-                      )
-                    : context.root.meshToStlBytes(shape.vertices, shape.triangles, { unit, scale, offset }),
+                  memoizedStl(context.partMemo, {
+                    part: context.partMemo?.keyOf(shape.vertices),
+                    extra: JSON.stringify([unit, scale, offset, lane === 'fast' || shape.lane === 'fast']),
+                    build: () =>
+                      asBuffer(
+                        lane === 'fast' || shape.lane === 'fast'
+                          ? context.root.meshToStlBytes(
+                              shape.vertices,
+                              shape.triangles,
+                              { unit, scale, offset, acceptLane: 'fast' },
+                              'fast',
+                            )
+                          : context.root.meshToStlBytes(shape.vertices, shape.triangles, { unit, scale, offset }),
+                      ),
+                  }),
                 ),
               ),
             ),

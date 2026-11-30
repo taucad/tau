@@ -191,8 +191,14 @@ An explicitly fast STL export of such a view therefore replays a uniform fast bu
 
 Each kernel worker compiles each build's WebAssembly module once (or instantiates the module its host
 compiled for the same URL) and keeps one warm PicoVoxel runtime per build (the multi build's thread
-pool included); every render opens a fresh session on it and disposes it, together with any session
-the model created itself, when the render ends. A runtime is replaced after a WebAssembly trap or once
+pool included). While compute reuse is on (the runtime's `compute` status, and the kernel's
+`computeReuse` option, which follows it when omitted), fast and exact renders run on one resident session per
+build, lane and voxel size: the operation tier. A facade call whose inputs repeat a previous build's
+call returns that build's grid, so a rebuild after an edit recomputes only the operations the edit reached.
+The model's own `dispose()` of a resident session is a no-op. When a build ends, the least recently used
+grids beyond `computeReuseBytes` (half of `recycleHeapBytes` by default) are released, other sessions'
+first; the build's own grids always stay. With compute reuse off, every render opens a fresh session and
+disposes it, together with any session the model created itself, when the render ends. A runtime is replaced after a WebAssembly trap or once
 its heap, plus what the grid pager parked outside it, passes `recycleHeapBytes` (1.5 GiB by default; a phone
 host passes less); the replacement instantiates the module already compiled. Renders are
 cancelled cooperatively: a superseded render stops at its next PicoVoxel call.

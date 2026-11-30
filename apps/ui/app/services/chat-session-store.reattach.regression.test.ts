@@ -710,8 +710,15 @@ describe('host attachment reporting (HA0)', () => {
   it('should report a cold, hidden chat once, only after the loss outlasts its bound', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const report = vi.spyOn(chatReadReporter, 'report');
-    const coldHidden = (): unknown[] =>
-      report.mock.calls.filter(([code]) => code === 'chat.read.cold-hidden').map(([, observation]) => observation);
+    /* One per occurrence (the session), as the reporter sends them: a loss that outlasts a second bound under the
+     * runner's real time calls again for the same session, which the reporter drops. */
+    const coldHidden = (): unknown[] => [
+      ...new Map(
+        report.mock.calls
+          .filter(([code]) => code === 'chat.read.cold-hidden')
+          .map(([, observation]) => [observation.occurrence, observation] as const),
+      ).values(),
+    ];
     /* Nothing of the chat on this device's disk, so it keeps the host read, which the dead host loses. */
     const chat = open(createStore(createDisk({})), deadHost('PEER_GONE'));
     try {

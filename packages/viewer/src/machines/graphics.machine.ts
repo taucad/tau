@@ -284,7 +284,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
- *   `geometryCenter`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
+ *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
  *   `hoveredMeasurementId`, `measureSnapDistance`, every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
@@ -335,6 +335,8 @@ export interface GraphicsContext {
   geometryRadius: number;
   /** Physical geometry-bounds center in the Tau root frame, measured in metres. */
   geometryCenter: [number, number, number];
+  /** When the latest committed model's first frame was submitted, on the page's `performance.now()` clock. */
+  modelFrameAt?: number;
 
   // Visibility state
   enableSurfaces: boolean;
@@ -716,6 +718,8 @@ export type GraphicsEvent =
     }
   | { type: 'gltfPresentationFailed'; revision: number; key: string }
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
+  /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
+  | { type: 'gltfFirstFrame'; at: number }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -910,6 +914,7 @@ export const graphicsEventTypes = [
   'gltfPresentationCommitted',
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
+  'gltfFirstFrame',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -2409,6 +2414,7 @@ const graphicsMachineDefinition = setup({
           });
           return {};
         },
+        gltfFirstFrame: ({ event }) => ({ context: { modelFrameAt: event.at } }),
         sceneRadiusUpdated: ({ event }, enq) => {
           enq.emit({ type: 'geometryRadiusCalculated', radius: event.radius });
           return { context: { geometryRadius: event.radius, geometryCenter: event.centerMeters } };

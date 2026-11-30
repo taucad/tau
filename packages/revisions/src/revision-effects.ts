@@ -6564,106 +6564,115 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        */
       initialSync: fromAuthorityPromise<RemoteInitialSyncActorOutput, RemoteInitialSyncActorInput>(
         async ({ input, signal }) => {
-          const identity = await remoteIdentity(input.remote);
-          /* R6: `validating` hands straight to this state, so its listing is
-           * the one this fetch acts on — taken once, and only for the same
-           * recorded destination. */
-          const validated = validatedListing;
-          validatedListing = undefined;
-          const advertised =
-            validated !== undefined &&
-            validated.remote === input.remote &&
-            validated.identity !== undefined &&
-            validated.identity === identity
-              ? validated.refs
-              : await port.listRemoteRefs(input.remote, { signal });
-          signal.throwIfAborted();
-          const wanted = authoredFetchReferences(advertised, input.remote);
-          if (wanted.length > 0) {
-            await fetchAuthored({
-              remote: input.remote,
-              wanted,
-              advertised,
-              identity,
-              signal,
-            });
-          }
-          const remotes = await port.listRemotes();
-          const configured = remotes.find((remote) => remote.name === input.remote);
-          if (configured?.fetchOnly === true || configured?.provider === 'github') {
-            return {};
-          }
-          const active = await port.readHead();
-          const branch = active?.branch ?? input.branch;
-          const head = await port.readRef(branch);
-          /* A project whose branch is unborn has nothing to back up yet; the
-           * first revision pushes on its own debounce. One whose branch the
-           * remote already advertises at this head has nothing to send, and
-           * asking costs a second `info/refs` (D11). */
-          const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
-          if (head === undefined || remoteHead === head) {
-            return {};
-          }
-          /* Only a head that contains the remote's is offered: the remote's own
-           * fast-forward rule would refuse anything else, and an open that
-           * fails on that refusal never reaches the pull that integrates it.
-           * Behind or forked, the opening pull fast-forwards or merges, and
-           * the push after it sends the result. */
-          if (remoteHead !== undefined) {
-            const relation = await openingRelation(head, remoteHead);
-            if (relation === 'unrelated') {
-              await yieldUnrelatedLine(branch, head, remoteHead);
+          /* WP3: from the authored fetch's end (the import, its packs and refs) to this sync's own. */
+          let importedAt: number | undefined;
+          try {
+            const identity = await remoteIdentity(input.remote);
+            /* R6: `validating` hands straight to this state, so its listing is
+             * the one this fetch acts on — taken once, and only for the same
+             * recorded destination. */
+            const validated = validatedListing;
+            validatedListing = undefined;
+            const advertised =
+              validated !== undefined &&
+              validated.remote === input.remote &&
+              validated.identity !== undefined &&
+              validated.identity === identity
+                ? validated.refs
+                : await port.listRemoteRefs(input.remote, { signal });
+            signal.throwIfAborted();
+            const wanted = authoredFetchReferences(advertised, input.remote);
+            if (wanted.length > 0) {
+              await fetchAuthored({
+                remote: input.remote,
+                wanted,
+                advertised,
+                identity,
+                signal,
+              });
             }
-            if (relation !== 'ahead') {
+            importedAt = workerTimings.now();
+            const remotes = await port.listRemotes();
+            const configured = remotes.find((remote) => remote.name === input.remote);
+            if (configured?.fetchOnly === true || configured?.provider === 'github') {
               return {};
             }
-          }
-          const result = await (async () => {
-            try {
-              /* No lease on the first sync: nothing is being rewritten, so the
-               * remote's own fast-forward rule is the right refusal. W13's pushes
-               * carry `expected` (A32). */
-              return await port.push({
-                signal,
-                remote: input.remote,
-                refs: [{ name: `refs/heads/${branch}` }],
-                atomic: true,
-              });
-            } catch (error) {
-              /* Storage is the one refusal that is not a failed connection: the
-               * person keeps the remote and gets the file list (D16, P19). The
-               * machine turns this into `quotaRefused`; W13 forwards the same
-               * error from its own pushes. */
-              if (error instanceof LfsQuotaError) {
-                return error.refusal;
-              }
-              throw error;
+            const active = await port.readHead();
+            const branch = active?.branch ?? input.branch;
+            const head = await port.readRef(branch);
+            /* A project whose branch is unborn has nothing to back up yet; the
+             * first revision pushes on its own debounce. One whose branch the
+             * remote already advertises at this head has nothing to send, and
+             * asking costs a second `info/refs` (D11). */
+            const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
+            if (head === undefined || remoteHead === head) {
+              return {};
             }
-          })();
-          if ('paths' in result) {
-            /* The numbers the server sent travel with the file list (C13): they
-             * are what a storage meter can render, and they used to be parsed
-             * here and dropped one line later. */
-            const storage = {
-              ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
-              ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
-            };
-            return {
-              overQuota: result.paths,
-              message: result.message,
-              ...(Object.keys(storage).length === 0 ? {} : { storage }),
-            };
+            /* Only a head that contains the remote's is offered: the remote's own
+             * fast-forward rule would refuse anything else, and an open that
+             * fails on that refusal never reaches the pull that integrates it.
+             * Behind or forked, the opening pull fast-forwards or merges, and
+             * the push after it sends the result. */
+            if (remoteHead !== undefined) {
+              const relation = await openingRelation(head, remoteHead);
+              if (relation === 'unrelated') {
+                await yieldUnrelatedLine(branch, head, remoteHead);
+              }
+              if (relation !== 'ahead') {
+                return {};
+              }
+            }
+            const result = await (async () => {
+              try {
+                /* No lease on the first sync: nothing is being rewritten, so the
+                 * remote's own fast-forward rule is the right refusal. W13's pushes
+                 * carry `expected` (A32). */
+                return await port.push({
+                  signal,
+                  remote: input.remote,
+                  refs: [{ name: `refs/heads/${branch}` }],
+                  atomic: true,
+                });
+              } catch (error) {
+                /* Storage is the one refusal that is not a failed connection: the
+                 * person keeps the remote and gets the file list (D16, P19). The
+                 * machine turns this into `quotaRefused`; W13 forwards the same
+                 * error from its own pushes. */
+                if (error instanceof LfsQuotaError) {
+                  return error.refusal;
+                }
+                throw error;
+              }
+            })();
+            if ('paths' in result) {
+              /* The numbers the server sent travel with the file list (C13): they
+               * are what a storage meter can render, and they used to be parsed
+               * here and dropped one line later. */
+              const storage = {
+                ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
+                ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
+              };
+              return {
+                overQuota: result.paths,
+                message: result.message,
+                ...(Object.keys(storage).length === 0 ? {} : { storage }),
+              };
+            }
+            const refused = result.refs.find((entry) => entry.status === 'rejected');
+            if (refused !== undefined) {
+              /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
+               * download that did not finish. */
+              throw new RevisionPortError(
+                'REMOTE_REJECTED',
+                `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
+              );
+            }
+            return {};
+          } finally {
+            if (importedAt !== undefined) {
+              workerTimings.record('open.afterImport', importedAt);
+            }
           }
-          const refused = result.refs.find((entry) => entry.status === 'rejected');
-          if (refused !== undefined) {
-            /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
-             * download that did not finish. */
-            throw new RevisionPortError(
-              'REMOTE_REJECTED',
-              `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
-            );
-          }
-          return {};
         },
       ),
     },

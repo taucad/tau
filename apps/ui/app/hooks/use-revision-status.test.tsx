@@ -830,11 +830,11 @@ describe('the page client of the worker revision root', () => {
     const revisionClient = getRevisionClient({ projectId, worker });
     const shownFrames = (): unknown[] =>
       messages.filter((message) => (message as { command?: string }).command === 'firstViewShown');
-    revisionClient.firstViewShown?.();
+    revisionClient.firstViewShown?.(2400);
     expect(shownFrames()).toEqual([]);
 
     revisionClient.open();
-    expect(shownFrames()).toEqual([{ command: 'firstViewShown' }]);
+    expect(shownFrames()).toEqual([{ command: 'firstViewShown', durationMilliseconds: 2400 }]);
     revisionClient.close();
   });
 

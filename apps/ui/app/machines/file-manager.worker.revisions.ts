@@ -2087,8 +2087,13 @@ export type WorkerRevisionRegistryOptions = Readonly<{
   released?: (projectId: string) => void;
   /** Told each status one project's root publishes, from its first, for the host's open telemetry (STO-25). */
   observeStatus?: (projectId: string, status: RevisionStatusProjection) => void;
-  /** Told when a page says a project's Tau Cloud open shows its first view, for the host's open telemetry (STO-25). */
-  firstViewShown?: (projectId: string) => void;
+  /**
+   * Told when a page says a project's open reached its first view (STO-25 E0), for the host's open telemetry: the
+   * milliseconds from the open's start (the click, or navigation start) as the page's timeline measured them.
+   */
+  firstViewShown?: (projectId: string, durationMilliseconds: number) => void;
+  /** Told when a page says a project's open rendered its model (STO-25 E0), as {@link firstViewShown}. */
+  modelRendered?: (projectId: string, durationMilliseconds: number) => void;
   /** One rooted provider per checkout route. */
   filesystem: (root: string) => RootedFileSystem | Promise<RootedFileSystem>;
   /**
@@ -2586,10 +2591,12 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
           }
           return;
         }
-        if (data.command === 'firstViewShown') {
-          /* What the page shows, like focus: a reader shows nothing. */
-          if (!reader) {
-            options.firstViewShown?.(projectId);
+        if (data.command === 'firstViewShown' || data.command === 'modelRendered') {
+          /* What the page shows, like focus: a reader shows nothing. A duration that is not one is no mark. */
+          const { durationMilliseconds } = data;
+          if (!reader && Number.isFinite(durationMilliseconds) && durationMilliseconds >= 0) {
+            const reached = data.command === 'firstViewShown' ? options.firstViewShown : options.modelRendered;
+            reached?.(projectId, durationMilliseconds);
           }
           return;
         }

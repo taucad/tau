@@ -122,7 +122,7 @@ const harness = (
   wrapPort = (port: RevisionPort): RevisionPort => port,
   extra: Pick<
     WorkerRevisionRegistryOptions,
-    'servePlacement' | 'clock' | 'observeStatus' | 'firstViewShown' | 'safeMode'
+    'servePlacement' | 'clock' | 'observeStatus' | 'firstViewShown' | 'modelRendered' | 'safeMode'
   > & {
     onCreatePort?: (telemetryConsent: () => ReportingConsent | undefined) => void;
     observeFileEvents?: boolean;
@@ -153,6 +153,7 @@ const harness = (
     ...(extra.clock === undefined ? {} : { clock: extra.clock }),
     ...(extra.observeStatus === undefined ? {} : { observeStatus: extra.observeStatus }),
     ...(extra.firstViewShown === undefined ? {} : { firstViewShown: extra.firstViewShown }),
+    ...(extra.modelRendered === undefined ? {} : { modelRendered: extra.modelRendered }),
     ...(extra.safeMode === undefined ? {} : { safeMode: extra.safeMode }),
     createPort: (projectId, _credential, telemetryConsent) => {
       extra.onCreatePort?.(telemetryConsent);
@@ -383,19 +384,27 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(observed.at(-1)?.status).toEqual(root.status());
   });
 
-  it('should tell the host when the page says its first view shows, under its own project (STO-25)', async () => {
-    const shown: string[] = [];
+  it('should tell the host the open marks the page measured, under its own project (STO-25 E0)', async () => {
+    const shown: Array<readonly [string, string, number]> = [];
     const fixture = harness(['alpha'], (port) => port, {
-      firstViewShown: (projectId) => {
-        shown.push(projectId);
+      firstViewShown: (projectId, durationMilliseconds) => {
+        shown.push(['first_view', projectId, durationMilliseconds]);
+      },
+      modelRendered: (projectId, durationMilliseconds) => {
+        shown.push(['model_rendered', projectId, durationMilliseconds]);
       },
     });
     const client = await fixture.open('alpha');
     await client.settle();
     expect(shown).toEqual([]);
-    client.send({ command: 'firstViewShown' });
+    client.send({ command: 'firstViewShown', durationMilliseconds: 2400 });
+    client.send({ command: 'modelRendered', durationMilliseconds: Number.NaN });
+    client.send({ command: 'modelRendered', durationMilliseconds: 6100 });
     await client.settle();
-    expect(shown).toEqual(['alpha']);
+    expect(shown).toEqual([
+      ['first_view', 'alpha', 2400],
+      ['model_rendered', 'alpha', 6100],
+    ]);
   });
 
   it('should start one root per opened project and stop its actor when the last port closes', async () => {

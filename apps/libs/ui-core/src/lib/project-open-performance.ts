@@ -4,6 +4,8 @@ import { randomUuid } from '@taucad/utils/id';
  * User Timing phases shared by the project-opening measurement contract, each measured as `tau.load.<phase>`.
  * `input.accepted` (progressive loading PL6) runs from navigation start to the first frame in which a native input
  * that a rich surface later adopts could take text: the "first input accepted" mark of the load gate.
+ * `composer.usable`, `model.rendered` and `first.view` are the open marks ({@link projectOpenMarkPhases}), each
+ * measured from the open's start.
  */
 export type ProjectOpenPhase =
   | 'document'
@@ -31,6 +33,10 @@ export type ProjectOpenPhase =
   | 'model.preview'
   | 'model.current'
   | 'composer.mount'
+  | 'composer.usable'
+  | 'canvas.presented'
+  | 'model.rendered'
+  | 'first.view'
   | 'editor.runtime'
   | 'editor.mount'
   | 'viewer.chunk'
@@ -140,6 +146,10 @@ const phaseNames = new Set<ProjectOpenPhase>([
   'model.preview',
   'model.current',
   'composer.mount',
+  'composer.usable',
+  'canvas.presented',
+  'model.rendered',
+  'first.view',
   'editor.runtime',
   'editor.mount',
   'viewer.chunk',
@@ -521,4 +531,129 @@ export const pageProjectOpenEnvironment = (): ProjectOpenEnvironment | undefined
 /** Test seam: choose the page recorder again on the next {@link pageProjectOpenPerformance}. */
 export const resetPageProjectOpenPerformance = (): void => {
   pageRecorder = undefined;
+};
+
+/**
+ * The open marks of a project open (STO-25 E0), defined once for the page's telemetry and every harness. Each is a
+ * `tau.load.<phase>` measure in the page's timeline, the first `ok` one that ends at or after the open's start:
+ *
+ * - `composerUsable`: the composer accepts typing and Send (on a cold open Send queues, and the turn starts later).
+ *   Measured from the open's start.
+ * - `canvas`: the project's main viewer presented its canvas's first frame, not the canvas element. Measured from the
+ *   open's start; no other viewer's canvas counts.
+ * - `modelRendered`: the project's main viewer submitted its model's first frame. Measured from the open's start.
+ * - `firstView`: the later of `composerUsable` and `canvas` ({@link firstViewOf}); the page writes it as its own
+ *   measure from the open's start, so a harness reads the same moment the telemetry sends.
+ *
+ * @public
+ */
+export const projectOpenMarkPhases = {
+  composerUsable: 'composer.usable',
+  canvas: 'canvas.presented',
+  modelRendered: 'model.rendered',
+  firstView: 'first.view',
+} as const satisfies Record<string, ProjectOpenPhase>;
+
+/** The moments an open has reached, on the page's `performance.now()` clock; a mark not yet reached is absent. @public */
+export type ProjectOpenMarks = Readonly<{ composerUsable?: number; canvas?: number; modelRendered?: number }>;
+
+/**
+ * The open's first view: the later of composer usable and canvas, unknown until both are reached.
+ *
+ * @param marks - The moments the open has reached.
+ * @returns The first view's moment, or `undefined` while either mark is still to come.
+ * @public
+ */
+export const firstViewOf = (marks: ProjectOpenMarks): number | undefined =>
+  marks.composerUsable === undefined || marks.canvas === undefined
+    ? undefined
+    : Math.max(marks.composerUsable, marks.canvas);
+
+const markOfMeasure = new Map<string, keyof ProjectOpenMarks>([
+  [`tau.load.${projectOpenMarkPhases.composerUsable}`, 'composerUsable'],
+  [`tau.load.${projectOpenMarkPhases.canvas}`, 'canvas'],
+  [`tau.load.${projectOpenMarkPhases.modelRendered}`, 'modelRendered'],
+]);
+
+/**
+ * Fold one timeline entry into an open's marks: the first `ok` measure of a mark that ends at or after the open's start,
+ * and for the model rendered one that also starts there.
+ *
+ * @param marks - The marks so far.
+ * @param entry - A `measure` entry of the page's timeline.
+ * @param openStart - The open's start on the same clock.
+ * @returns The marks, with this entry's mark when it is the first of its kind; the same object otherwise.
+ * @public
+ */
+export const foldProjectOpenMark = (
+  marks: ProjectOpenMarks,
+  entry: Pick<PerformanceEntry, 'name' | 'startTime' | 'duration'> & { readonly detail?: unknown },
+  openStart: number,
+): ProjectOpenMarks => {
+  const mark = markOfMeasure.get(entry.name);
+  const end = entry.startTime + entry.duration;
+  const { detail } = entry;
+  const outcome: unknown = typeof detail === 'object' && detail !== null ? Reflect.get(detail, 'outcome') : undefined;
+  if (mark === undefined || marks[mark] !== undefined || outcome !== 'ok' || end < openStart) {
+    return marks;
+  }
+  /* Every mark is measured from its open's start, so a model rendered from another start is an earlier open's: its tree
+   * stays mounted under this open's loader, and its mesh can draw after this open started. */
+  if (mark === 'modelRendered' && entry.startTime !== openStart) {
+    return marks;
+  }
+  return { ...marks, [mark]: end };
+};
+
+/**
+ * Watch the page's timeline for one open's marks, from its start: the open's first view and its model rendered are
+ * each reported once, as milliseconds from the open's start, when the facts that make them are measured. The first view
+ * is also written as `tau.load.first.view`. Nothing is polled: the measures arrive through a buffered observer.
+ * Outside a page with `PerformanceObserver` nothing is observed.
+ *
+ * @param openStart - The open's start on the page's `performance.now()` clock: the click, or navigation start (0).
+ * @param report - Where each reached mark goes.
+ * @returns Stops watching.
+ * @public
+ */
+export const observeProjectOpenMarks = (
+  openStart: number,
+  report: Readonly<{ firstView: (milliseconds: number) => void; modelRendered: (milliseconds: number) => void }>,
+): (() => void) => {
+  if (typeof PerformanceObserver === 'undefined') {
+    return () => undefined;
+  }
+  let marks: ProjectOpenMarks = {};
+  let isFirstViewSent = false;
+  let isModelSent = false;
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntriesByType('measure')) {
+      marks = foldProjectOpenMark(marks, entry as PerformanceMeasure, openStart);
+    }
+    const firstView = firstViewOf(marks);
+    if (firstView !== undefined && !isFirstViewSent) {
+      isFirstViewSent = true;
+      pageProjectOpenPerformance().record(projectOpenMarkPhases.firstView, {
+        start: openStart,
+        end: firstView,
+        outcome: 'ok',
+      });
+      report.firstView(firstView - openStart);
+    }
+    if (marks.modelRendered !== undefined && !isModelSent) {
+      isModelSent = true;
+      report.modelRendered(marks.modelRendered - openStart);
+    }
+    if (isFirstViewSent && isModelSent) {
+      observer.disconnect();
+    }
+  });
+  try {
+    observer.observe({ type: 'measure', buffered: true });
+  } catch {
+    observer.disconnect();
+  }
+  return () => {
+    observer.disconnect();
+  };
 };

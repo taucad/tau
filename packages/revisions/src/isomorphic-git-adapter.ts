@@ -2540,6 +2540,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         await settleShallow([]);
       }
       /* Refs after objects: a tracking ref never names what this store lacks. */
+      const referencesAt = workerTimings.now();
       await Promise.all(
         fetchedHeads.map(async ([ref, oid]) =>
           writeRef({ fs, gitdir, ref: remoteTrackingRef(input.remote, ref), value: oid, force: true }),
@@ -2571,6 +2572,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           });
         }),
       );
+      workerTimings.record('import.refs', referencesAt);
       const tracked = await Promise.all(
         wanted.map(async (ref) => {
           const name = remoteTrackingRef(input.remote, ref);

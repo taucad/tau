@@ -14,17 +14,18 @@ afterEach(() => {
 });
 
 describe('graphics model first frame (STO-25 E0)', () => {
-  it('should emit the model first frame with the time the mesh submitted it', () => {
+  it('should hold the latest model first frame with the time the mesh submitted it', () => {
     const actor = createActor(
       graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
       { input: {} },
     ).start();
     actors.push(actor);
-    const heard: number[] = [];
-    actor.on('modelFramePresented', ({ at }) => heard.push(at));
+    expect(actor.getSnapshot().context.modelFrameAt).toBeUndefined();
 
     actor.send({ type: 'gltfFirstFrame', at: 1234.5 });
+    expect(actor.getSnapshot().context.modelFrameAt).toBe(1234.5);
 
-    expect(heard).toEqual([1234.5]);
+    actor.send({ type: 'gltfFirstFrame', at: 2000 });
+    expect(actor.getSnapshot().context.modelFrameAt).toBe(2000);
   });
 });

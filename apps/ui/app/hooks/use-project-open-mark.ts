@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
@@ -99,18 +99,10 @@ export function useMainViewerOpenMarks(
 ): void {
   const canvasRef = useSelector(graphicsActor, (snapshot) => snapshot?.context.canvas?.ref);
   const isCanvasPresented = useSelector(canvasRef, (snapshot) => snapshot?.matches('presented') ?? false);
-  const [modelFrameAt, setModelFrameAt] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (!isMain || graphicsActor === undefined) {
-      return undefined;
-    }
-    const subscription = graphicsActor.on('modelFramePresented', ({ at }) => {
-      setModelFrameAt((current) => current ?? at);
-    });
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [graphicsActor, isMain]);
+  /* The latest committed model's first frame: one from before this open ended before its start and measures nothing,
+   * and the open's first is measured in the commit that sees it, which a later model's frame cannot precede. Another
+   * viewer does not read it, so its frames render nothing here. */
+  const modelFrameAt = useSelector(isMain ? graphicsActor : undefined, (snapshot) => snapshot?.context.modelFrameAt);
   useProjectOpenMark('canvas.presented', isMain && isCanvasPresented);
   useProjectOpenMark('model.rendered', isMain && modelFrameAt !== undefined, modelFrameAt);
 }

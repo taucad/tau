@@ -120,7 +120,6 @@ describe('useMainViewerOpenMarks', () => {
   /* A viewer's graphics actor and its canvas child, as far as the hook reads them. */
   const viewer = () => {
     const listeners = new Set<() => void>();
-    const modelFrames = new Set<(event: { at: number }) => void>();
     let state = 'ready';
     const observe = (observer: unknown) => {
       const next = typeof observer === 'function' ? observer : (observer as { next: () => void }).next;
@@ -128,15 +127,10 @@ describe('useMainViewerOpenMarks', () => {
       return { unsubscribe: () => listeners.delete(next as () => void) };
     };
     const canvas = { getSnapshot: () => ({ matches: (value: string) => value === state }), subscribe: observe };
-    const snapshot = { context: { canvas: { ref: canvas } } };
-    const graphics = {
-      getSnapshot: () => snapshot,
-      subscribe: observe,
-      on: (_type: string, handler: (event: { at: number }) => void) => {
-        modelFrames.add(handler);
-        return { unsubscribe: () => modelFrames.delete(handler) };
-      },
+    let snapshot: { context: { canvas: { ref: typeof canvas }; modelFrameAt?: number } } = {
+      context: { canvas: { ref: canvas } },
     };
+    const graphics = { getSnapshot: () => snapshot, subscribe: observe };
     return {
       graphics: graphics as unknown as GraphicsActor,
       present: () => {
@@ -146,8 +140,9 @@ describe('useMainViewerOpenMarks', () => {
         }
       },
       modelFrame: (at: number) => {
-        for (const handler of modelFrames) {
-          handler({ at });
+        snapshot = { context: { ...snapshot.context, modelFrameAt: at } };
+        for (const listener of listeners) {
+          listener();
         }
       },
     };
@@ -177,6 +172,9 @@ describe('useMainViewerOpenMarks', () => {
     act(() => {
       main.present();
       main.modelFrame(1800);
+    });
+    /* A later model's first frame comes in a frame of its own. */
+    act(() => {
       main.modelFrame(2400);
     });
     expect(recorded).toEqual([

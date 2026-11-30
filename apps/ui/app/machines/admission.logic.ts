@@ -21,8 +21,13 @@
  * the open goes on without it (T9).
  *
  * `writable`, `importFailed` and `landedOnce`'s outside path are E4c's facts: the fold carries them as inputs, and the
- * turn and editor lanes stay on today's placement until E4c emits them. `chatBound` is the transcript and draft
- * binding; the composer keeps today's served input until E2d splits the chat lane.
+ * turn and editor lanes stay on today's placement until E4c emits them.
+ *
+ * The chat lane is two lanes (E2d, the outbox rule of End state C). The input lane takes typing from the route fact, as
+ * unbound text, and Send from `entryOnce` into the durable per-device outbox; it never reads `chatsOnce` or the focused
+ * chat, and only a different checkout disables Send again. The transcript lane is `chatBound` (the transcript and draft
+ * binding) and `transcript`. The composer-binding deadline (`bindingStalled`, 30 s from `chatsOnce`) only yields the
+ * transcript lane's typed failure, `laneFailed: 'stalled'`; it decides nothing else.
  *
  * The finite model this fold is checked against is `admission.model.test.ts` (a port of the design's
  * `admission-model.cjs`): its invariants are stated over history variables the fold cannot see.
@@ -56,6 +61,8 @@ export type AdmissionFacts = Readonly<{
   focused: 'none' | 'asked' | 'known' | 'error';
   history: 'none' | 'loading' | 'empty' | 'nonEmpty' | 'failed';
   chunk: 'idle' | 'loading' | 'ready' | 'failed';
+  /** E2d: the composer-binding deadline ran out (30 s from `chatsOnce`) before the chat bound. Reset with `chatsOnce`. */
+  bindingStalled: boolean;
 }>;
 
 /** The fold's context: the facts as last reported, the latches, the units and the urgent outputs last committed. @public */
@@ -92,8 +99,16 @@ export type AdmissionReason =
 export type AdmissionOutputs = Readonly<{
   shell: boolean;
   errorPage: boolean;
-  /** The transcript and draft binding (the model's composer). */
+  /** E2d input lane: the composer takes typing, as unbound text, from the route fact. */
+  inputTypeable: boolean;
+  /** E2d input lane: Send writes to the outbox, from `entryOnce`; never waits for the chats or the focused chat. */
+  inputSendable: boolean;
+  /** Why Send is not enabled: `opening`, or `importFailed` before `entryOnce`. */
+  inputReason: AdmissionReason;
+  /** The transcript and draft binding (the transcript lane). */
   chatBound: boolean;
+  /** The transcript lane's typed failure from the composer-binding deadline, while the chat is not bound. */
+  laneFailed: 'stalled' | undefined;
   transcript: AdmissionTranscript;
   chatError: boolean;
   turnMayStart: boolean;
@@ -130,6 +145,7 @@ export const initialAdmission: AdmissionContext = {
   focused: 'none',
   history: 'none',
   chunk: 'idle',
+  bindingStalled: false,
   entryOnce: false,
   chatsOnce: false,
   landedOnce: false,
@@ -149,6 +165,8 @@ const merge: AdmissionRules['merge'] = (context, facts) => {
     entryOnce: !otherCheckout && merged.entryOnce,
     landedOnce: !otherCheckout && merged.landedOnce,
     chatsOnce: !otherRemote && merged.chatsOnce,
+    // The deadline is started on `chatsOnce`: a new one starts it again.
+    bindingStalled: otherRemote ? (facts.bindingStalled ?? false) : merged.bindingStalled,
   };
 };
 
@@ -183,6 +201,20 @@ const turnWaitOf = (context: AdmissionContext, waiting: AdmissionReason, treeOpe
   return treeOpen ? 'treeWrite' : 'chat';
 };
 
+/* The input lane (E2d): typing on the route fact, Send on `entryOnce`, and never on the chats or the focused chat. */
+const inputLane = (
+  context: AdmissionContext,
+  shell: boolean,
+  waiting: AdmissionReason,
+): Pick<AdmissionOutputs, 'inputTypeable' | 'inputSendable' | 'inputReason'> => {
+  const inputSendable = shell && context.entryOnce;
+  return { inputTypeable: shell, inputSendable, inputReason: inputSendable ? 'none' : waiting };
+};
+
+/* The composer-binding deadline's typed failure: only while `chatsOnce` holds and the chat is not bound. */
+const laneFailedOf = (context: AdmissionContext, chatBound: boolean): AdmissionOutputs['laneFailed'] =>
+  context.bindingStalled && context.chatsOnce && !chatBound ? 'stalled' : undefined;
+
 const outputs: AdmissionRules['outputs'] = (context) => {
   const shell = context.route === 'ok';
   const chatBound = shell && context.entryOnce && context.chatsOnce && context.focused === 'known';
@@ -199,7 +231,9 @@ const outputs: AdmissionRules['outputs'] = (context) => {
   return {
     shell,
     errorPage: context.route === 'refused',
+    ...inputLane(context, shell, waiting),
     chatBound,
+    laneFailed: laneFailedOf(context, chatBound),
     transcript,
     chatError,
     turnMayStart,
@@ -219,7 +253,7 @@ const outputs: AdmissionRules['outputs'] = (context) => {
  * @public
  */
 export const urgentKey = (output: AdmissionOutputs): string =>
-  `${output.shell ? 1 : 0}${output.chatBound ? 1 : 0}${output.transcript}`;
+  `${output.shell ? 1 : 0}${output.inputSendable ? 1 : 0}${output.chatBound ? 1 : 0}${output.transcript}`;
 
 const mayStart: AdmissionRules['mayStart'] = (context, urgent) =>
   context.entryOnce && !anyRunning(context) && context.committed === urgent;

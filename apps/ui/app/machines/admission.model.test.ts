@@ -17,6 +17,11 @@
  *   already has keeps its mount across a new checkout, whose `entryReady` is still owed.
  * - The model's `historyReloads` changes the environment; a mutant of the fold must change the fold, so here it makes
  *   the transcript read the live chats facet, which also sends a shown history back to "loading" (S10).
+ *
+ * E2d reruns it with the chat lane split into input and transcript (design revision 8, the outbox rule): the input lane
+ * is enabled at `entryReady` and never by the chats or the focused chat (F6, F7, S11, and L1 with the input lane), and
+ * the composer-binding deadline is one more environment step, `binding.stalled`, that only yields the transcript
+ * lane's typed failure (F8, L1). The twelfth mutant guards the input on `chatsOnce`.
  */
 import { describe, expect, it } from 'vitest';
 import { foreignEventChanges } from '@taucad/xstate-testing/paths';
@@ -108,6 +113,14 @@ const mutantRules: Readonly<Record<string, AdmissionRules>> = {
     ...admissionRules,
     merge: (c, facts) => ({ ...admissionRules.merge(c, facts), entryOnce: c.entryOnce, landedOnce: c.landedOnce }),
   },
+  // E2d: the input lane guarded on `chatsOnce`, as the revision 6 chat lane was.
+  inputOnChatsOnce: {
+    ...admissionRules,
+    outputs: (c) => {
+      const o = admissionRules.outputs(c);
+      return { ...o, inputSendable: o.inputSendable && c.chatsOnce };
+    },
+  },
   // R4: two heavy units run together.
   twoUnitsTogether: {
     ...admissionRules,
@@ -133,6 +146,7 @@ const keyOf = ({ fold: c, hEntry, hChats, hLanded }: Model): string =>
     c.focused,
     c.history,
     c.chunk,
+    Number(c.bindingStalled),
     Number(c.entryOnce),
     Number(c.chatsOnce),
     Number(c.landedOnce),
@@ -273,6 +287,14 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
     if (c.history === 'failed') {
       facts('history.retry', { history: 'loading' });
     }
+    // The composer-binding deadline (E2d): 30 s after `chatsOnce` with the chat still not bound.
+    if (c.chatsOnce && !c.bindingStalled && !outputs(c).chatBound) {
+      facts('binding.stalled', { bindingStalled: true });
+    }
+    // A bind clears the deadline's failure; a later unbind starts it again.
+    if (c.bindingStalled && outputs(c).chatBound) {
+      facts('binding.cleared', { bindingStalled: false });
+    }
     // The viewer chunk.
     if (c.chunk === 'loading') {
       facts('chunk.ready', { chunk: 'ready' });
@@ -289,6 +311,12 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
       }
     }
     return out;
+  };
+
+  /* The composer-binding deadline yields its fact, and a bind clears it (E2d). */
+  const deadlineOwed = (c: AdmissionContext): boolean => {
+    const { chatBound } = outputs(c);
+    return c.bindingStalled ? chatBound : c.chatsOnce && !chatBound;
   };
 
   /* A pending ask yields its fact or its typed failure under weak fairness; retries carry no obligation. */
@@ -310,8 +338,19 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
       c.history === 'loading' ||
       c.chunk === 'loading' ||
       anyRunning(c) ||
-      c.committed !== urgent(c)
+      c.committed !== urgent(c) ||
+      deadlineOwed(c)
     );
+  };
+
+  /* The chat lane's two halves have ended (E2d): the input sends or says why, the transcript binds or fails typed. */
+  const chatLanesEnded = (c: AdmissionContext, blocked: boolean): Readonly<{ input: boolean; chat: boolean }> => {
+    const o = outputs(c);
+    return {
+      input: o.inputSendable || o.inputReason === 'importFailed' || blocked,
+      chat:
+        o.chatBound || o.chatError || o.laneFailed === 'stalled' || blocked || (!c.chatsOnce && c.chats === 'failed'),
+    };
   };
 
   /* L1: every lane has ended: enabled, or failed with a typed reason shown. */
@@ -326,12 +365,12 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
     const blocked = !hEntry && c.treeWriteFailed;
     const unitEnded = (unit: (typeof admissionUnits)[number]): boolean =>
       c.units[unit] === 'committed' || c.units[unit] === 'failed' || c.units[unit] === 'chunkFailed' || blocked;
-    const chat = o.chatBound || o.chatError || blocked || (!c.chatsOnce && c.chats === 'failed');
+    const { input, chat } = chatLanesEnded(c, blocked);
     const turn =
       o.turnMayStart || o.turnReason === 'importFailed' || o.turnReason === 'treeWriteFailed' || (!o.chatBound && chat);
     const editor =
       (o.closureEditable && o.outsideEditable) || o.editReason === 'importFailed' || c.treeWriteFailed || blocked;
-    return admissionUnits.every((unit) => unitEnded(unit)) && chat && turn && editor;
+    return admissionUnits.every((unit) => unitEnded(unit)) && input && chat && turn && editor;
   };
 
   const allowsUnbind = /^(chat\.switch|pull\.chatGone|remote\.change|checkout\.change)/; // S4's named exceptions
@@ -363,6 +402,15 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
     if (o.transcript === 'empty' && c.history !== 'empty') {
       bad('F5 "empty" without an empty history');
     }
+    if (o.inputSendable && !s.hEntry) {
+      bad('F6 Send before entryReady');
+    }
+    if (o.shell && s.hEntry && !o.inputSendable) {
+      bad('F7 Send not enabled at entryReady');
+    }
+    if (o.laneFailed !== undefined && !s.hChats) {
+      bad('F8 the binding deadline failed the lane before the chats');
+    }
     if (admissionUnits.filter((u) => c.units[u] === 'running').length > 1) {
       bad('S6 two units at once');
     }
@@ -382,6 +430,10 @@ const explore = (rules: AdmissionRules, start: Model): Report => {
         if (c.units[u] !== 'running' && n.fold.units[u] === 'running' && n.fold.committed !== urgent(n.fold)) {
           bad('S9 a unit started before the urgent lanes committed');
         }
+      }
+      // S11's exception: a new checkout's Send waits for its own entryReady.
+      if (o.inputSendable && !on.inputSendable && !label.startsWith('checkout.change')) {
+        bad('S11 Send disabled again');
       }
       if (c.writable && !n.fold.writable) {
         bad('S7 writable regressed');
@@ -503,12 +555,13 @@ describe('admission fold (MC-R20)', () => {
 
 describe('admission fold against its model (E2c)', () => {
   // The design's counts for its own fold are 163,532 / 106,487 / 24,047 (without a checkout change). With it, the real
-  // fold reaches 178,478 / 153,173 / 44,879 states; each floor is about 90% of that, so a model that stops exploring
-  // fails here rather than passing on a smaller space.
+  // fold reached 178,478 / 153,173 / 44,879 states; with E2d's split (the input lane and the binding deadline) it
+  // reaches 409,940 / 360,542 / 112,562. Each floor is about 90% of that, so a model that stops exploring fails here
+  // rather than passing on a smaller space.
   it.each([
-    ['cold', 160_000],
-    ['warm', 137_000],
-    ['local', 40_000],
+    ['cold', 369_000],
+    ['warm', 324_000],
+    ['local', 101_000],
   ] as const)(
     'should hold every invariant and both liveness properties from the %s start',
     (name, floor) => {
@@ -533,6 +586,7 @@ describe('admission fold against its model (E2c)', () => {
     ['unitStartsBeforeUrgentCommit', 'S9'],
     ['twoUnitsTogether', 'S6'],
     ['noCheckoutReset', 'F2b'],
+    ['inputOnChatsOnce', 'F7'],
   ] as const)(
     'should catch the %s mutant by %s',
     (mutant, property) => {

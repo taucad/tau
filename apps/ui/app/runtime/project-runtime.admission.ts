@@ -32,6 +32,8 @@ import type { ChatSessionStore } from '#services/chat-session-store.js';
 import { admissionLogic, admissionUnits, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
 import type { editorMachine } from '#machines/editor.machine.js';
+import { startOutboxLane } from '#runtime/project-runtime.outbox.js';
+import type { AdmissionOutbox, OutboxPorts } from '#runtime/project-runtime.outbox.js';
 
 /** The admission fold, as a child of its runtime. @public */
 export type AdmissionRef = ActorRefFrom<typeof admissionLogic>;
@@ -57,6 +59,8 @@ export type ProjectAdmissionPorts = Readonly<{
   /** The viewer's chunk: the one import its pane's `lazy` shares. */
   loadViewerChunk: () => Promise<unknown>;
   chats: Pick<ChatSessionStore, 'get' | 'subscribeChat' | 'subscribeMembership'>;
+  /** E2d: the input lane's Home filesystem and chat store; without them Send waits for the composer, as before. */
+  outbox?: OutboxPorts;
   /** The project's revision client, if its route has opened one. */
   revisionClient: () => AdmissionRevisionClient | undefined;
   /** Hear each change of which client the project has. @returns The unsubscription. */
@@ -363,6 +367,8 @@ export type AdmissionKit = Readonly<{
   urgentKey: (context: AdmissionContext) => string;
   commitUrgent: (outputs: string) => void;
   endUnit: (end: AdmissionEnd) => void;
+  /** E2d: the input lane, which sends to the outbox before the chat binds; absent without its ports. */
+  outbox: AdmissionOutbox | undefined;
 }>;
 
 /**
@@ -372,8 +378,9 @@ export type AdmissionKit = Readonly<{
  * @returns Its kit.
  * @public
  */
-export const admissionKitOf = (ref: AdmissionRef): AdmissionKit => ({
+export const admissionKitOf = (ref: AdmissionRef, outbox?: AdmissionOutbox): AdmissionKit => ({
   ref,
+  outbox,
   urgentKey: (context) => urgentKey(selectAdmissionOutputs(context)),
   commitUrgent: (outputs) => {
     commitAdmissionUrgent(ref, outputs);
@@ -399,8 +406,17 @@ export const startAdmission = (
 ): (() => void) => {
   const ref = createActor(admissionLogic).start();
   const facts = createActor(createAdmissionFactsLogic(ports), { input: { ...input, admission: ref } }).start();
-  started(admissionKitOf(ref));
+  const outbox =
+    ports.outbox === undefined
+      ? undefined
+      : startOutboxLane(ports.outbox, {
+          admission: ref,
+          editor: input.editor,
+          projectId: input.editor.getSnapshot().context.projectId,
+        });
+  started(admissionKitOf(ref, outbox));
   return () => {
+    outbox?.stop();
     facts.stop();
     ref.stop();
   };

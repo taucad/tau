@@ -91,7 +91,7 @@ import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { clearLedger } from '@taucad/chat-ui/services/rpc-ledger';
 import { parseErrorForPersistence } from '@taucad/chat-ui/utils/error.utils';
 import { waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
-import { buildEditedUserMessage, composeDraftText } from '#utils/chat.utils.js';
+import { buildEditedUserMessage, buildUserMessage, composeDraftText } from '#utils/chat.utils.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
@@ -143,6 +143,7 @@ import {
 } from '@taucad/chat-ui/services/chat-composer-trays';
 import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '@taucad/chat-ui/db/chat-message-queue-store';
+import { createPendingSendsStore, movePendingSends, pendingSendsPath } from '@taucad/chat-ui/db/pending-sends';
 import type {
   ChatMessageQueueIntent,
   ChatMessageQueueRecord,
@@ -2367,6 +2368,94 @@ export class ChatSessionStore {
       }
     }
     session.messageQueueRef.send({ type: 'retry' });
+  }
+
+  /**
+   * STO-25 E2d: the outbox a Send made before the chat binds goes to: the route's chat's queue when the route names
+   * one, else the project's pending record (`pending-sends.ts`). The input lane reaches it only through here, so its
+   * chunk holds no part of the outbox.
+   *
+   * @param projectId - The project.
+   * @param chatId - The route's chat, if it names one.
+   * @returns The record's store and path.
+   * @public
+   */
+  public earlyOutbox(
+    projectId: string,
+    chatId: string | undefined,
+  ): Readonly<{ store: ChatMessageQueueStore; path: string }> {
+    const { client, queueLock } = this.#deps;
+    return chatId === undefined
+      ? { store: createPendingSendsStore(client, projectId, queueLock), path: pendingSendsPath(projectId) }
+      : {
+          store: createChatMessageQueueStore(client, chatMessageQueuePath(projectId, chatId), queueLock),
+          path: chatMessageQueuePath(projectId, chatId),
+        };
+  }
+
+  /**
+   * STO-25 E2d: write a Send made before the chat binds to its early outbox ({@link earlyOutbox}), as a new message with
+   * its own request id, the id its start command will carry.
+   *
+   * @param projectId - The project.
+   * @param chatId - The route's chat, if it names one.
+   * @param text - What the person sent.
+   * @returns The record after the write.
+   * @public
+   */
+  public async queueEarlySend(
+    projectId: string,
+    chatId: string | undefined,
+    text: string,
+  ): Promise<ChatMessageQueueRecord> {
+    const message = buildUserMessage({ text });
+    return this.earlyOutbox(projectId, chatId).store.enqueue({
+      id: message.id,
+      requestId: generatePrefixedId(idPrefix.request),
+      message,
+    });
+  }
+
+  /**
+   * STO-25 E2d: watch an early outbox's record ({@link earlyOutbox}), across tabs.
+   *
+   * @param path - The record's path.
+   * @param listener - Told of each change.
+   * @returns The disposal, or `undefined` without a watch.
+   * @public
+   */
+  public watchEarlyOutbox(path: string, listener: () => void): (() => void) | undefined {
+    const watch = this.#deps.watchRecordFile?.(path, listener);
+    return watch === undefined
+      ? undefined
+      : () => {
+          watch.dispose();
+        };
+  }
+
+  /**
+   * STO-25 E2d: move the project's pending record into the chat `focusedChat` bound (`movePendingSends`), skipping what
+   * the chat's ledger already applied when its projection has caught up, and wake that chat's outbox.
+   *
+   * @param projectId - The project.
+   * @param chatId - The chat `focusedChat` bound.
+   * @returns Whether anything was stamped for this chat.
+   * @public
+   */
+  public async movePendingSends(projectId: string, chatId: string): Promise<boolean> {
+    const projection = this.#projectionContext(chatId);
+    const ledger = projection !== undefined && selectCaughtUp(projection) ? projection.ledger : undefined;
+    const { client, queueLock } = this.#deps;
+    const moved = await movePendingSends(client, {
+      projectId,
+      chatId,
+      ...(queueLock === undefined ? {} : { lock: queueLock }),
+      ...(ledger === undefined ? {} : { isApplied: (id: string) => ledger.applied[id] !== undefined }),
+    });
+    if (moved !== undefined) {
+      this.refreshMessageQueue(chatId);
+    }
+    return moved !== undefined;
   }
 
   /** Wake the durable outbox after admission or host history becomes available. */

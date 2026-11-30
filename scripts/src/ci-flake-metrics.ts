@@ -31,6 +31,9 @@
  * `flake-review.yml` runs; the escalations the ledger wrote, by reason; and the `flake-repro.yml` runs whose report
  * was `invalid` with the runner minutes they spent. "Share released without a human" stays the program's headline and
  * is printed above the table.
+ *
+ * The same rows feed the silent "Flake inbox" dashboard issue ({@link renderDashboard}, W12; operator decision E3 B: no
+ * digest), which `ci-flake-metrics-cli.ts --dashboard` rewrites on every ledger run.
  */
 import { dayNumber, parseQuarantine, quarantineBounds } from '@taucad/vitest-ci/quarantine';
 
@@ -524,6 +527,9 @@ const releaseOf = (inputs: MetricInputs): ReleaseStats | undefined =>
 
 const noRelease = `no release in the last ${returnWindowDays} days`;
 
+/** The inbox row, which the dashboard shows as its own table. */
+const inboxStatesMetric = 'Flake inbox by state; oldest in each';
+
 /** The metric that is the autonomous flake program's headline measure. */
 export const headlineMetric = 'Share released without a human';
 
@@ -708,7 +714,7 @@ const rowSpecs: readonly RowSpec[] = [
     },
   },
   {
-    metric: 'Flake inbox by state; oldest in each',
+    metric: inboxStatesMetric,
     phase2: '—',
     phase3: '—',
     source: 'Issues',
@@ -810,3 +816,98 @@ export const renderMetricsMarkdown = (rows: readonly MetricRow[], window: Window
     ),
     '',
   ].join('\n');
+
+/** The marker of the one dashboard issue (W12): its body carries it, so a run finds the issue it rewrites. */
+export const dashboardMarker = '<!-- flake-dashboard -->';
+/** The dashboard issue's title and label. */
+export const dashboardTitle = 'Flake inbox';
+export const dashboardLabel = 'flake:dashboard';
+
+/** Text from an issue (a test name, say) as an inert code span: no mention, link or reference can form in it. */
+const inert = (text: string): string => `\`${text.replaceAll('`', "'").replaceAll(/\s+/gu, ' ').slice(0, 120)}\``;
+
+/** The newest escalation reason the automation recorded on an issue. */
+const escalationReason = (issue: InboxIssue, automation: ReadonlySet<string>): EscalationReason | undefined =>
+  issue.comments
+    .filter((comment) => comment.author !== undefined && automation.has(comment.author))
+    .map((comment) => escalationReasonOf(comment.body))
+    .findLast((reason) => reason !== undefined);
+
+/**
+ * The dashboard issue's body (W12, E3 B: no digest): the headline measure, the inbox by state, what waits on the
+ * operator, and what left the inbox in the window. The ledger rewrites it silently: it carries no @-mention, and
+ * issue titles are inert code spans, so an edit notifies nobody.
+ */
+export const renderDashboard = (input: {
+  readonly rows: readonly MetricRow[];
+  readonly inbox: InboxInputs;
+  readonly window: Window;
+  readonly repository: string;
+}): string => {
+  const { rows, inbox, window } = input;
+  const now = new Date(window.to);
+  const issueLink = (issue: InboxIssue): string =>
+    `[#${issue.number}](${issue.url ?? `https://github.com/${input.repository}/issues/${issue.number}`})`;
+  const open = inbox.issues.filter((issue) => issue.state === 'open');
+  const states = [...inboxByState(open, now)];
+  const waiting = open.filter((issue) => inboxState(issue) === 'needsOperator');
+  const left = inbox.issues
+    .filter((issue) => issue.state === 'closed' && issue.closedAt !== undefined && inWindow(issue.closedAt, window))
+    .sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''));
+  const outcome = (issue: InboxIssue): string =>
+    issue.labels.includes('flake:released')
+      ? 'released'
+      : issue.labels.includes('flake:retracted')
+        ? 'retracted'
+        : 'closed';
+  const headline = rows.find((row) => row.metric === headlineMetric)?.value ?? 'not measured';
+  const measures = rows.filter((row) => row.metric !== headlineMetric && row.metric !== inboxStatesMetric);
+  return [
+    dashboardMarker,
+    `# ${dashboardTitle}`,
+    '',
+    `The flake ledger rewrites this issue on every run; it never comments, mentions or assigns. Escalations reach the owner on the issue itself. Last rewritten ${window.to.slice(0, 16)}Z.`,
+    '',
+    `**Headline: ${headlineMetric.toLowerCase()}:** ${cell(headline)}`,
+    '',
+    `## Inbox (${open.length} open)`,
+    '',
+    ...(states.length === 0
+      ? ['Empty.']
+      : [
+          '| State | Issues | Oldest in it |',
+          '| --- | --- | --- |',
+          ...states.map(([state, { count, oldest }]) => {
+            const issue = open.find((entry) => entry.number === oldest.issue);
+            return `| ${stateNames[state]} | ${count} | ${issue ? issueLink(issue) : `#${oldest.issue}`}, ${fixed(oldest.hours)} h |`;
+          }),
+        ]),
+    '',
+    `## Waiting on the operator (${waiting.length})`,
+    '',
+    ...(waiting.length === 0
+      ? ['Nothing.']
+      : waiting.map((issue) => {
+          const reason = escalationReason(issue, inbox.automation);
+          return `- ${issueLink(issue)} ${inert(issue.title ?? '')}: ${reason ?? 'not yet escalated'}, ${fixed(hoursSince(issue.stateSince ?? issue.createdAt, now))} h`;
+        })),
+    '',
+    `## Left the inbox since ${window.from.slice(0, 10)} (${left.length})`,
+    '',
+    ...(left.length === 0
+      ? ['Nothing.']
+      : left.map(
+          (issue) =>
+            `- ${issueLink(issue)} ${inert(issue.title ?? '')}: ${outcome(issue)} ${issue.closedAt?.slice(0, 10) ?? ''}`,
+        )),
+    '',
+    '## Measures',
+    '',
+    '| Metric | This window |',
+    '| --- | --- |',
+    ...measures
+      .filter((row) => !row.value.startsWith('not measured here'))
+      .map((row) => `| ${cell(row.metric)} | ${cell(row.value)} |`),
+    '',
+  ].join('\n');
+};

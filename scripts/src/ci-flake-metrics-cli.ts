@@ -10,9 +10,15 @@
  * that refused. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
  * workflows' jobs and reports (thousands of requests) are left to the weekly report, which shows every row.
  *
+ * `--dashboard` also rewrites the body of the one open "Flake inbox" issue (W12; operator decision E3 B: no digest),
+ * found by its label `flake:dashboard` and its marker in a body the automation wrote, and opens it when none exists. It
+ * never comments, mentions or assigns, and writes only when the body changed beyond its time. An edit notifies nobody;
+ * the opening does once, the repository's watchers. A dashboard someone closed is left closed (the switch to stop it).
+ * The REST API cannot pin an issue: pin it once by hand (or with the GraphQL `pinIssue` mutation).
+ *
  * Usage: node scripts/src/ci-flake-metrics-cli.ts [--days 7] [--state-branch flake-ledger] [--root .]
- *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300]
- * Env: GITHUB_TOKEN (`contents: read`, `issues: read`, `actions: read`), FLAKE_BOT_LOGIN (default
+ *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300] [--dashboard]
+ * Env: GITHUB_TOKEN (`contents: read`, `issues: read`, `actions: read`; `issues: write` with `--dashboard`), FLAKE_BOT_LOGIN (default
  * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
  * Exit codes: 0 written; 1 API failure; 2 usage.
  */
@@ -26,10 +32,18 @@ import { parseArgs } from 'node:util';
 
 import { utcDay } from '@taucad/vitest-ci/quarantine';
 
-import { client, GitHubError, listRuns, markerAuthors } from '#ci-github-client.js';
+import { client, GitHubError, isMarkerAuthor, listRuns, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
-import { metricRows, renderMetricsMarkdown, stressWorkflows } from '#ci-flake-metrics.js';
+import {
+  dashboardLabel,
+  dashboardMarker,
+  dashboardTitle,
+  metricRows,
+  renderDashboard,
+  renderMetricsMarkdown,
+  stressWorkflows,
+} from '#ci-flake-metrics.js';
 import type { InboxInputs, Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
 import {
   inboxLabel,
@@ -281,6 +295,70 @@ export const readInboxInputs = async (github: Client, window: Window): Promise<I
   };
 };
 
+type DashboardIssue = {
+  readonly number: number;
+  readonly state?: string;
+  readonly body?: string | undefined;
+  readonly user?: { readonly login?: string } | undefined;
+  readonly pull_request?: unknown;
+};
+
+/** A body without its "Last rewritten" time, so a run that changes nothing else writes nothing. */
+const timeless = (body: string): string => body.replace(/ Last rewritten \S+Z\./u, '');
+
+/**
+ * Find or open the dashboard issue and rewrite its body silently (W12). Only an issue the automation opened, with the
+ * marker, counts. An open one is rewritten when its body changed beyond its time; with none open, a closed one means
+ * someone stopped the dashboard and nothing is written; with none at all, one is opened.
+ */
+export const writeDashboard = async (
+  github: Client,
+  body: string,
+  authors: ReadonlySet<string> = markerAuthors(),
+): Promise<string> => {
+  const repo = `/repos/${github.repository}`;
+  const listed = await readPages<DashboardIssue>(
+    github,
+    `${repo}/issues?state=all&labels=${encodeURIComponent(dashboardLabel)}&sort=created&direction=asc`,
+  );
+  const ours = listed.filter(
+    (issue) =>
+      issue.pull_request === undefined &&
+      isMarkerAuthor(issue.user, authors) &&
+      (issue.body ?? '').includes(dashboardMarker),
+  );
+  const open = ours.find((issue) => issue.state === 'open');
+  if (open) {
+    if (timeless(open.body ?? '') === timeless(body)) {
+      return `Dashboard #${open.number} is current.`;
+    }
+    await github.send('PATCH', `${repo}/issues/${open.number}`, { body });
+    return `Rewrote dashboard #${open.number}.`;
+  }
+  const [closed] = ours;
+  if (closed) {
+    return `Dashboard #${closed.number} is closed: not rewritten. Reopen it to resume.`;
+  }
+  try {
+    await github.get(`${repo}/labels/${encodeURIComponent(dashboardLabel)}`);
+  } catch (error) {
+    if (!(error instanceof GitHubError) || error.status !== 404) {
+      throw error;
+    }
+    await github.send('POST', `${repo}/labels`, {
+      name: dashboardLabel,
+      color: 'c5def5',
+      description: 'The flake inbox dashboard the flake ledger rewrites (no digest, no notifications)',
+    });
+  }
+  const created = await github.send<{ number: number }>('POST', `${repo}/issues`, {
+    title: dashboardTitle,
+    body,
+    labels: [dashboardLabel],
+  });
+  return `Opened dashboard #${created.number}. The REST API cannot pin it: pin it once by hand.`;
+};
+
 const main = async (args: readonly string[]): Promise<number> => {
   let values;
   try {
@@ -296,6 +374,7 @@ const main = async (args: readonly string[]): Promise<number> => {
           default: process.env['GITHUB_STEP_SUMMARY'] ?? '',
         },
         'max-requests': { type: 'string', default: '300' },
+        dashboard: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
@@ -332,7 +411,10 @@ const main = async (args: readonly string[]): Promise<number> => {
     issues,
     inbox,
   });
-  const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}`;
+  const dashboard = values.dashboard
+    ? `\n${await writeDashboard(github, renderDashboard({ rows, inbox, window, repository: github.repository }))}\n`
+    : '';
+  const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}${dashboard}`;
   console.log(markdown);
   if (values.summary) {
     await appendFile(values.summary, `${markdown}\n`);

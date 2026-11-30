@@ -31,6 +31,7 @@ import type { Occupancy } from '#changeset-admission.js';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
+import { batchWriteScope, withWriteScope } from '#write-seam.js';
 
 const encoder = new TextEncoder();
 
@@ -222,8 +223,12 @@ export const applyChangesetToProvider = async (
     let results: BatchReceipt[];
     try {
       // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one applied.
-      results = await (provider.applyBatch?.(phaseEntries, options) ??
-        applyBatchWithPrimitives(provider, phaseEntries, options));
+      results = await withWriteScope(
+        provider,
+        batchWriteScope(phaseEntries),
+        async () =>
+          provider.applyBatch?.(phaseEntries, options) ?? applyBatchWithPrimitives(provider, phaseEntries, options),
+      );
     } catch (error) {
       results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));
     }

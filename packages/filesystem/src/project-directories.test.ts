@@ -1,6 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for tests
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
@@ -1510,11 +1510,91 @@ describe('WorkspaceFileService', () => {
   });
 });
 
+/**
+ * Await `pending` under fake timers, firing each timer as it comes due until it settles. A single advance fires only
+ * the timers armed before it ends; on Windows, Home's watch admission arms its probe's rewrite interval after real I/O,
+ * so a timer armed after the advance would never fire and the admission would never settle.
+ *
+ * @param pending - What the faked timers hold.
+ * @returns What `pending` settles with.
+ */
+const settleUnderFakeTimers = async <T>(pending: Promise<T>): Promise<T> => {
+  const outcome = { settled: false };
+  const observed = (async () => {
+    await Promise.allSettled([pending]);
+    outcome.settled = true;
+  })();
+  /* A row that timed out restores real timers in its teardown: its abandoned loop then stops here. */
+  while (!outcome.settled && vi.isFakeTimers()) {
+    // oxlint-disable-next-line no-await-in-loop -- Each turn fires the next due timer and yields one real macrotask.
+    await vi.advanceTimersToNextTimerAsync();
+  }
+  await observed;
+  return pending;
+};
+
+/**
+ * A Node-backed service over Home and a root whose watch never settles, torn down when the row finishes whatever its
+ * outcome. A teardown in the row's own `finally` never runs after a timeout, which left the `watch` spy installed:
+ * the retry's spy then captured the first as the native `watch` and called itself until the stack overflowed.
+ *
+ * @returns The two roots, the registry, the service, and a promise that resolves once the other root's watch is asked for.
+ */
+const discoveryOverHungRoot = (): {
+  home: string;
+  hung: string;
+  registry: ProviderRegistry;
+  nodeService: WorkspaceFileService;
+  hungWatchRequested: Promise<void>;
+} => {
+  const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
+  const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+  const nativeWatch = NodeFsProvider.prototype.watch;
+  /* Released at teardown, so the host can close; never during the row. */
+  const release = Promise.withResolvers<() => void>();
+  const hungWatchRequested = Promise.withResolvers<void>();
+  vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
+    async function (this: NodeFsProvider, request, handler) {
+      if (this.root === hung) {
+        hungWatchRequested.resolve();
+        return release.promise;
+      }
+      return nativeWatch.call(this, request, handler);
+    },
+  );
+  const { port1, port2 } = new MessageChannel();
+  const stopHost = serveNodeFsProvider(port2, {
+    policy: tauPathPolicy,
+    allowRoot: (candidate) => candidate === home || candidate === hung,
+  }).close;
+  const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
+  const nodeService = new WorkspaceFileService({
+    providerRegistry: registry,
+    resourceQueue: new ResourceQueue(),
+    eventBus: new ChangeEventBus(),
+    mountTable: new MountTable(),
+  });
+  onTestFinished(async () => {
+    vi.restoreAllMocks();
+    release.resolve(() => undefined);
+    try {
+      nodeService.dispose();
+      /* Under the row's clock still, so a timer Home's admission is waiting on fires. */
+      await stopHost();
+    } finally {
+      vi.useRealTimers();
+      port2.close();
+      rmSync(home, { recursive: true, force: true });
+      rmSync(hung, { recursive: true, force: true });
+    }
+  });
+  return { home, hung, registry, nodeService, hungWatchRequested: hungWatchRequested.promise };
+};
+
 describe('project discovery over unavailable roots (T-B13.3)', () => {
   it('should list Home and report a root that is not available as inaccessible without resolving its provider', async () => {
     const homeProjectId = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-    const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
-    const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+    const { home, hung, registry, nodeService } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
     const project: Project = {
       id: homeProjectId,
@@ -1526,130 +1606,60 @@ describe('project discovery over unavailable roots (T-B13.3)', () => {
       join(home, 'alpha', projectIdentityPath),
       serializeProjectIdentity({ version: 1, projectId: homeProjectId }),
     );
-    const nativeWatch = NodeFsProvider.prototype.watch;
-    /* Released at teardown, so the host can close; never during the row. */
-    const release = Promise.withResolvers<() => void>();
-    vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
-      async function (this: NodeFsProvider, request, handler) {
-        if (this.root === hung) {
-          return release.promise;
-        }
-        return nativeWatch.call(this, request, handler);
-      },
-    );
-    const { port1, port2 } = new MessageChannel();
-    const stopHost = serveNodeFsProvider(port2, {
-      policy: tauPathPolicy,
-      allowRoot: (candidate) => candidate === home || candidate === hung,
-    }).close;
-    const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
-    const nodeService = new WorkspaceFileService({
-      providerRegistry: registry,
-      resourceQueue: new ResourceQueue(),
-      eventBus: new ChangeEventBus(),
-      mountTable: new MountTable(),
-    });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const configured = nodeService.configureProjectRoots({
+    /* Fake time keeps real pace, so the timers of Home's own admission fire as they would; the row only jumps it. */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    /* The hung root's admission deadline is one of the timers fired here. */
+    await settleUnderFakeTimers(
+      nodeService.configureProjectRoots({
         projects: [],
         roots: [
           { backend: 'node', path: home },
           { backend: 'node', path: hung },
         ],
-      });
-      await vi.advanceTimersByTimeAsync(5000);
-      await configured;
-      vi.useRealTimers();
-      const getProvider = vi.spyOn(registry, 'getProvider');
+      }),
+    );
+    vi.useRealTimers();
+    const getProvider = vi.spyOn(registry, 'getProvider');
 
-      const result = await nodeService.listProjectManifests();
+    const result = await nodeService.listProjectManifests();
 
-      expect(result.entries.map((entry) => (entry.status === 'valid' ? entry.projectId : entry.status))).toEqual([
-        homeProjectId,
-      ]);
-      expect(result.roots).toEqual([
-        expect.objectContaining({ status: 'complete' }),
-        expect.objectContaining({ status: 'inaccessible', reason: 'unreachable' }),
-      ]);
-      expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-      release.resolve(() => undefined);
-      nodeService.dispose();
-      await stopHost();
-      port2.close();
-      rmSync(home, { recursive: true, force: true });
-      rmSync(hung, { recursive: true, force: true });
-    }
+    expect(result.entries.map((entry) => (entry.status === 'valid' ? entry.projectId : entry.status))).toEqual([
+      homeProjectId,
+    ]);
+    expect(result.roots).toEqual([
+      expect.objectContaining({ status: 'complete' }),
+      expect.objectContaining({ status: 'inaccessible', reason: 'unreachable' }),
+    ]);
+    expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
   });
 
   /* Review of #2384 (CodeRabbit): while a configuration admits a root, the root has no published state, so discovery
    * resolved its provider and listed it with no deadline. */
   it('should report a root still in admission as pending without resolving its provider', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
-    const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+    const { home, hung, registry, nodeService, hungWatchRequested } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
-    const nativeWatch = NodeFsProvider.prototype.watch;
-    /* Released at teardown, so the host can close; never during the row. */
-    const release = Promise.withResolvers<() => void>();
-    vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
-      async function (this: NodeFsProvider, request, handler) {
-        if (this.root === hung) {
-          return release.promise;
-        }
-        return nativeWatch.call(this, request, handler);
-      },
-    );
-    const { port1, port2 } = new MessageChannel();
-    const stopHost = serveNodeFsProvider(port2, {
-      policy: tauPathPolicy,
-      allowRoot: (candidate) => candidate === home || candidate === hung,
-    }).close;
-    const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
-    const nodeService = new WorkspaceFileService({
-      providerRegistry: registry,
-      resourceQueue: new ResourceQueue(),
-      eventBus: new ChangeEventBus(),
-      mountTable: new MountTable(),
+    /* Fake time keeps real pace, so the timers of Home's own admission fire as they would; the row only jumps it. */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const configured = nodeService.configureProjectRoots({
+      projects: [],
+      roots: [
+        { backend: 'node', path: home },
+        { backend: 'node', path: hung },
+      ],
     });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const configured = nodeService.configureProjectRoots({
-        projects: [],
-        roots: [
-          { backend: 'node', path: home },
-          { backend: 'node', path: hung },
-        ],
-      });
-      /* Home is admitted and the other root's probe is still pending: the configuration has not settled. */
-      for (let turn = 0; turn < 100; turn += 1) {
-        // oxlint-disable-next-line no-await-in-loop -- Each turn yields to the host's message port.
-        await new Promise<void>((resolve) => {
-          setImmediate(resolve);
-        });
-      }
-      const getProvider = vi.spyOn(registry, 'getProvider');
+    /* The other root's admission has reached its watch, which never settles: the configuration has not settled. The
+     * deadline fires 5 s of real time after the configuration began, so this row assumes Home's watch is admitted well
+     * inside that (on Windows its probe budget is also 5 s, spent only when the native watch reports nothing). */
+    await hungWatchRequested;
+    const getProvider = vi.spyOn(registry, 'getProvider');
 
-      const result = await nodeService.listProjectManifests();
+    const result = await nodeService.listProjectManifests();
 
-      expect(result.roots).toEqual([
-        expect.objectContaining({ status: 'complete' }),
-        expect.objectContaining({ status: 'inaccessible', reason: 'pending' }),
-      ]);
-      expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
-      await vi.advanceTimersByTimeAsync(5000);
-      await configured;
-    } finally {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-      release.resolve(() => undefined);
-      nodeService.dispose();
-      await stopHost();
-      port2.close();
-      rmSync(home, { recursive: true, force: true });
-      rmSync(hung, { recursive: true, force: true });
-    }
+    expect(result.roots).toEqual([
+      expect.objectContaining({ status: 'complete' }),
+      expect.objectContaining({ status: 'inaccessible', reason: 'pending' }),
+    ]);
+    expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
+    await settleUnderFakeTimers(configured);
   });
 });

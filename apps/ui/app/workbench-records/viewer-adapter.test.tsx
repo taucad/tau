@@ -37,6 +37,11 @@ import {
 } from '#workbench-records/viewer-adapter.js';
 import { isChangingQuietly } from '#components/panes/dockview-announcements.js';
 import type { ViewerAdapterFacts, ViewerAdapterInput } from '#workbench-records/viewer-adapter.js';
+import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
+import { useEmptyDockCommitRef } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 const group = (...views: string[]): ViewerNode => ({
   kind: 'group',
@@ -122,6 +127,10 @@ function mountLayout(device: WorkbenchLayoutDevice) {
     controller,
     commands,
     received,
+    /** The record child's own report. */
+    report(event: WorkbenchLayoutEvent) {
+      record.send!(event);
+    },
     publish(viewer: ViewerNode, refusal?: RecordRefusal) {
       const next = layoutOf(viewer);
       record.send!({
@@ -190,6 +199,11 @@ function startAdapter(input: ViewerAdapterInput) {
   return adapter;
 }
 
+/* The project's workspace, as far as the viewer dock reads it: its layout controller. */
+const workspaceOf = (
+  layoutController: ProjectWorkspaceContextValue['layoutController'],
+): ProjectWorkspaceContextValue => ({ layoutController }) as unknown as ProjectWorkspaceContextValue;
+
 const viewIds = (api: DockviewApi): string[] => api.panels.map((panel) => panel.id).sort();
 
 describe('viewer adapter (A8d)', () => {
@@ -249,6 +263,82 @@ describe('viewer adapter (A8d)', () => {
       );
       expect(harness.controller.viewerArranged?.()).toBe(true);
       expect(changes).toHaveBeenCalled();
+    },
+  );
+
+  it.each<[string, WorkbenchLayoutEvent]>([
+    [
+      'is missing',
+      {
+        type: 'recordPublished',
+        layout: undefined,
+        digest: 'missing',
+        origin: 'foreign',
+        refusal: undefined,
+        owed: false,
+      },
+    ],
+    [
+      'is refused',
+      {
+        type: 'recordPublished',
+        layout: undefined,
+        digest: 'sha256:bad',
+        origin: 'foreign',
+        refusal: { code: 'INVALID_RECORD', message: 'Not a layout' },
+        owed: false,
+      },
+    ],
+    [
+      'cannot be read',
+      {
+        type: 'recordHealthChanged',
+        health: { read: 'unavailable', unconfirmed: false, writing: false, error: 'EIO' },
+      },
+    ],
+  ])(
+    'should let the empty dock end the viewer unit once the first read settles with no arrangement: the record %s (E2c)',
+    async (_name, settled) => {
+      const harness = mountLayout('desktop');
+      const api = mountDock();
+      const project = mountProject();
+      const facts = createViewerAdapterFactsPort(baseFacts());
+      await act(async () => {
+        startAdapter({
+          api,
+          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        });
+      });
+      const admission = createActor(admissionLogic).start();
+      admission.send({
+        type: 'admission.facts',
+        facts: { route: 'ok', chunk: 'ready', checkout: 'c1', readiness: 'entryReady' },
+      });
+      admission.send({
+        type: 'admission.urgentCommitted',
+        outputs: urgentKey(selectAdmissionOutputs(admission.getSnapshot().context)),
+      });
+      function EmptyDock(): React.JSX.Element | undefined {
+        const commitRef = useEmptyDockCommitRef(api, 'dock.empty');
+        return commitRef === undefined ? undefined : <span hidden ref={commitRef} />;
+      }
+      const workspace = workspaceOf(harness.controller);
+      render(
+        <ProjectWorkspaceContext.Provider value={workspace}>
+          <admissionRefContext.Provider value={admission}>
+            <EmptyDock />
+          </admissionRefContext.Provider>
+        </ProjectWorkspaceContext.Provider>,
+      );
+      /* The first read has not settled: the dock is empty only because nothing has arranged it yet. */
+      expect(admission.getSnapshot().context.units.viewer).toBe('running');
+
+      await act(async () => {
+        harness.report(settled);
+      });
+      /* No arrangement will reach the dock: its emptiness is the record's, so the empty state ends the unit. */
+      expect(harness.controller.viewerArranged?.()).toBe(true);
+      expect(admission.getSnapshot().context.units.viewer).toBe('committed');
     },
   );
 

@@ -64,9 +64,10 @@ export type WorkbenchLayoutController = Readonly<{
   ready: () => boolean;
   /**
    * Whether the viewer adapter registered now has reported a `show` of the layout as on its screen (`adapterShown`,
-   * after its apply's `applied`): until then an empty viewer dock is the attach's, not the record's, so it may not end
-   * the viewer's admission unit (STO-25 E2c). Its changes reach {@link subscribe}. Absent where no layout actor runs:
-   * the dock is arranged at once.
+   * after its apply's `applied`), or the first read settled with no arrangement to show (missing, refused, unreadable):
+   * until then an empty viewer dock is the attach's, not the record's, so it may not end the viewer's admission unit
+   * (STO-25 E2c). Read on demand; its changes are layout changes, which reach {@link subscribe}. Absent where no layout
+   * actor runs: the dock is arranged at once.
    */
   viewerArranged?: () => boolean;
 }>;

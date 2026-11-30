@@ -26,7 +26,11 @@ import {
   viewIdsIn,
 } from '#runtime/project-runtime.layout.js';
 import type { ProjectLayoutHost, WorkbenchLayoutRef } from '#runtime/project-runtime.layout.js';
-import { selectAppliedLayoutDigest, selectLayoutReadSettled } from '#workbench-records/workbench-layout.machine.js';
+import {
+  selectAppliedLayoutDigest,
+  selectArrangement,
+  selectLayoutReadSettled,
+} from '#workbench-records/workbench-layout.machine.js';
 import { intentOf } from '#workbench-records/pane-intents.js';
 import type { LayoutAdapterId } from '#workbench-records/pane-intents.js';
 import type {
@@ -275,8 +279,11 @@ export function createWorkbenchLayoutControllerShim(
     }
   };
 
-  /* Whether the viewer adapter registered now has reported a show: the record arranged its dock (E2c). */
-  let viewerArranged = false;
+  /*
+   * Whether the viewer adapter registered now has reported a show (`viewerArranged`, E2c). Set before the report, whose
+   * layout change then tells the controller's readers, so the shim emits nothing of its own for it.
+   */
+  let viewerShown = false;
   const register = <Node extends ViewerNode | WorkbenchLaneNode>(
     adapter: LayoutAdapterId,
     apply: (node: Node, applied: (shown?: Node) => void) => void,
@@ -285,17 +292,16 @@ export function createWorkbenchLayoutControllerShim(
     onScreen.delete(adapter);
     if (adapter === 'viewer') {
       // A dock that registers now has not been shown the record's arrangement yet.
-      viewerArranged = false;
+      viewerShown = false;
     }
     // The route the adapter's deliveries are checked against.
     syncLayoutFacts(layout, host.facts());
-    /* Rule 4's report; the viewer's first one says the record has arranged this dock (`viewerArranged`, E2c). */
+    /* Rule 4's report. */
     const reportShown = (showId: number): void => {
-      layout.send({ type: 'adapterShown', adapter, showId });
-      if (adapter === 'viewer' && !viewerArranged) {
-        viewerArranged = true;
-        notify();
+      if (adapter === 'viewer') {
+        viewerShown = true;
       }
+      layout.send({ type: 'adapterShown', adapter, showId });
     };
     const subscriptions = [
       layout.on('show', (event) => {
@@ -383,9 +389,8 @@ export function createWorkbenchLayoutControllerShim(
         held.clear();
         workbenchApplying = undefined;
       }
-      if (adapter === 'viewer' && viewerArranged) {
-        viewerArranged = false;
-        notify();
+      if (adapter === 'viewer') {
+        viewerShown = false;
       }
       layout.send({ type: 'adapterDetached', adapter });
     };
@@ -450,7 +455,11 @@ export function createWorkbenchLayoutControllerShim(
       layout.send({ type: 'personEdited', adapter: 'workbench', node });
     },
     ready: () => selectLayoutReadSettled(layout.getSnapshot()),
-    viewerArranged: () => viewerArranged,
+    viewerArranged: () => {
+      // Shown its arrangement, or there is none to show: the first read settled missing, refused or unreadable.
+      const state = layout.getSnapshot();
+      return viewerShown || (selectLayoutReadSettled(state) && selectArrangement(state) === undefined);
+    },
     connectViewerIntents: (open) => {
       viewerOpener = open;
       return () => {

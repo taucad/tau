@@ -139,19 +139,17 @@ export const useDockShowsViewer = (api: Pick<DockviewApi, 'panels' | 'onDidLayou
 };
 
 /**
- * Whether the page's layout has landed its first arrangement in the viewer dock (`viewerArranged`). Without a fold (the
- * flag off) it follows nothing; without a layout actor the dock is arranged at once.
+ * Whether the page's layout has landed its first arrangement in the viewer dock, or has none to land
+ * (`viewerArranged`); without a layout actor the dock is arranged at once.
  */
 const useViewerArranged = (): boolean => {
-  const hasFold = useContext(admissionRefContext) !== undefined;
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- The optional workspace is absent in shared-profile embeds.
   const layoutController = useProjectWorkspace({ enableNoContext: true })?.layoutController;
   const subscribe = useCallback(
-    (onChange: () => void) =>
-      hasFold ? (layoutController?.subscribe(onChange) ?? (() => undefined)) : () => undefined,
-    [hasFold, layoutController],
+    (onChange: () => void) => layoutController?.subscribe(onChange) ?? (() => undefined),
+    [layoutController],
   );
-  const read = (): boolean => !hasFold || (layoutController?.viewerArranged?.() ?? true);
+  const read = (): boolean => layoutController?.viewerArranged?.() ?? true;
   return useSyncExternalStore(subscribe, read, read);
 };
 
@@ -174,6 +172,21 @@ export const useEmptyDockCommitRef = (
   const showsViewer = useDockShowsViewer(api);
   return useAdmissionCommitRef(isArranged && !showsViewer ? viewerUnit : noUnits, source);
 };
+
+/*
+ * The empty state's or launcher's commit report, rendered only with a fold: with the flag off the dock reads neither
+ * the workspace nor the layout for it.
+ */
+function EmptyDockReport({
+  api,
+  source,
+}: {
+  readonly api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>;
+  readonly source: string;
+}): React.JSX.Element | undefined {
+  const commitRef = useEmptyDockCommitRef(api, source);
+  return commitRef === undefined ? undefined : <span hidden ref={commitRef} />;
+}
 
 /**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
@@ -684,13 +697,13 @@ function useLayoutReadSettled(): boolean {
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
   /* E2c: an arranged dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
-  const commitRef = useEmptyDockCommitRef(containerApi, 'dock.empty');
+  const hasFold = useContext(admissionRefContext) !== undefined;
   if (!isSettled) {
     return undefined;
   }
   return (
     <>
-      {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+      {hasFold ? <EmptyDockReport api={containerApi} source='dock.empty' /> : null}
       <ViewerEmptyState
         containerApi={containerApi}
         group={group as DockviewGroupPanel | undefined}
@@ -709,10 +722,10 @@ function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.J
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
   /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
-  const commitRef = useEmptyDockCommitRef(properties.containerApi, 'dock.launcher');
+  const hasFold = useContext(admissionRefContext) !== undefined;
   return (
     <>
-      {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+      {hasFold ? <EmptyDockReport api={properties.containerApi} source='dock.launcher' /> : null}
       <ViewerEmptyState
         containerApi={properties.containerApi}
         group={properties.api.group}

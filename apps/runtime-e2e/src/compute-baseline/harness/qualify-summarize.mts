@@ -108,6 +108,13 @@ for (const model of models) {
 }
 out();
 
+// PicoVoxel history runs are read against the serial reuse-off matrix (CI's Q12 gate).
+for (const model of picovoxelModels) {
+  offHash[model] = {};
+  for (const step of of(model, 'matrix', 'off', 'serial')[0]?.report.steps ?? [])
+    offHash[model][step.geometry] ??= step.output.sha256;
+}
+
 // ---- history independence gate
 out('## History-independence gate');
 out();
@@ -117,7 +124,7 @@ out(
 out();
 out('| model | arm | histories | targets | mismatches | distinct hashes per geometry |');
 out('| --- | --- | --- | --- | --- | --- |');
-for (const model of models) {
+for (const model of [...models, ...picovoxelModels]) {
   for (const arm of arms) {
     for (const run of of(model, 'history', arm)) {
       const targets = run.report.steps.filter((step: any) => step.phase === 'target');
@@ -293,7 +300,7 @@ if (picovoxelModels.length > 0) {
   out('## PicoVoxel edit scripts and matrix (deterministic; asserted in CI)');
   out();
   out(
-    'Per step as `calls/meshed/storeWrites/[tier]/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`). `auto` must equal `serial` step for step, and every arm must render the off bytes.',
+    'Per step as `calls/meshed/storeWrites/[tier]/hash`: `calls` is one `lane:main+kernel` per delivered build (`picovoxel.run-main`), `meshed` the parts those builds meshed (`picovoxel.render-output`), `[tier]` the operation tier per delivered build as `lane:hits/misses/missesSeenBefore/opaque`. `auto` and `multi` must equal `serial` step for step (with reuse on, on the steps without an exact build: on a multi host each exact build starts on a fresh serial runtime, D-RT-18, so its tier misses), and every arm must render the off bytes; either miss is a parity failure.',
   );
   out();
   out('| model | scenario | arm | wasm | per step | off bytes | = serial |');
@@ -308,12 +315,20 @@ if (picovoxelModels.length > 0) {
             const bytes = steps.every(
               (step: any, index: number) => step.output?.sha256 === reference[index]?.output?.sha256,
             );
-            const serial = of(model, scenario, arm, 'serial')[0]?.report.steps ?? [];
-            const sameAsSerial = steps.every(
-              (step: any, index: number) =>
-                JSON.stringify(picovoxelRecord(step)) === JSON.stringify(picovoxelRecord(serial[index] ?? {})),
-            );
+            // `auto` and `multi` must do the serial artifact's work step for step; a campaign without the serial run has
+            // nothing to compare them with.
+            const serial = of(model, scenario, arm, 'serial')[0]?.report.steps;
+            const comparable = (step: any) => arm === 'off' || wasm === 'serial' || step.work.builds.exact === 0;
+            const sameAsSerial =
+              serial === undefined ||
+              (steps.length === serial.length &&
+                steps.every(
+                  (step: any, index: number) =>
+                    !comparable(step) ||
+                    JSON.stringify(picovoxelRecord(step)) === JSON.stringify(picovoxelRecord(serial[index])),
+                ));
             if (!bytes) parityFailures += 1;
+            if (!sameAsSerial) parityFailures += 1;
             ((summary.picovoxel ??= {})[model] ??= {})[`${scenario}.${arm}.${wasm}.p${run.pair}`] = {
               steps: steps.map((step: any) => ({ token: step.token, ...picovoxelRecord(step) })),
               bytesEqualOff: bytes,

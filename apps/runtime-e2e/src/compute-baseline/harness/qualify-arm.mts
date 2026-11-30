@@ -91,6 +91,9 @@ if (!['matrix', 'scrub', 'agent', 'history', 'abort', 'edits'].includes(scenario
 if (scenario === 'edits' && !model.edits) throw new Error(`${model.name} has no edit scripts`);
 // The abort scenario's phases are Replicad spans.
 if (scenario === 'abort' && picovoxelModel) throw new Error('the abort scenario runs Replicad models only');
+// qualify-summarize reads PicoVoxel runs of these scenarios only; any other would run and then go unreported.
+if (picovoxelModel && !['edits', 'matrix', 'scrub', 'history'].includes(scenario))
+  throw new Error(`PicoVoxel models run the edits, matrix, scrub and history scenarios only, not ${scenario}`);
 if (!['single', 'serial', 'multi', 'auto'].includes(values.wasm!)) throw new Error(`unknown wasm ${values.wasm}`);
 const transport = scenario === 'abort' ? 'worker' : (values.transport as 'in-process' | 'worker');
 if (transport === 'worker' && arm === 'durable')
@@ -412,7 +415,9 @@ const measure = async (
     wallMs,
     load,
     counts: countsOf(state.telemetry, spans, published),
-    ...(picovoxelModel ? { work: picovoxelWorkOf(state.telemetry), tierResident: tierResidentOf(state.telemetry) } : {}),
+    ...(picovoxelModel
+      ? { work: picovoxelWorkOf(state.telemetry), tierResident: tierResidentOf(state.telemetry) }
+      : {}),
     output,
     publications: published,
     spans,

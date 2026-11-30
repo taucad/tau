@@ -9,9 +9,11 @@ import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.
  * PicoVoxel compute reuse, browser leg (BP-0): drive the Node qualification's edit scripts through the editor — (d)
  * render then export, (a) a leaf parameter and (b) an unrelated edit — and read what each step ran from the kernel's
  * own telemetry. `picovoxel.run-main` spans carry the facade calls of every build (`main.calls`, `kernel.calls`) and
- * end `delivered` or `superseded`; the page leaves them through the Telemetry pane's Export trace download. The
- * `PicoVoxel session` console line counts the builds that started. Each arm is a reuse mode the page reads from its
- * stored preference; the off arm's calls equal the Node pins (`qualification-baselines.json`).
+ * end `delivered`, `superseded` or `failed`; the page leaves them through the Telemetry pane's Export trace download.
+ * A span covers its attempt from the session's open, and it ends inside the operation root that ran it, so a step ends
+ * when its own root is the last one the trace holds, ended `succeeded`: every build the step started has ended its span
+ * by then. Each arm is a reuse mode the page reads from its stored preference; the off arm's calls equal the Node pins
+ * (`qualification-baselines.json`).
  */
 type Arm = 'off' | 'memory' | 'durable';
 type Fixture = {
@@ -43,56 +45,30 @@ const fixtures: Record<string, Fixture> = {
 
 type StepRecord = {
   readonly step: string;
-  /** Milliseconds from the step's action to a quiet console. */
+  /** Milliseconds from the step's action to its end (see `settle`). */
   readonly wall: number;
-  /** Builds that started, from the `PicoVoxel session` console line. */
+  /** Build attempts by lane, from their `picovoxel.run-main` spans whatever their outcome. */
   readonly builds: { fast: number; exact: number };
   /** `lane:main+kernel` of every delivered build, from its `picovoxel.run-main` span. */
   readonly calls: readonly string[];
   /** Builds a newer edit superseded before they finished. */
   readonly superseded: number;
+  /**
+   * Attempts that ended `failed`, such as a multi-threaded runtime that ran out of memory before the kernel retried on
+   * the serial one.
+   */
+  readonly failed: number;
+  /** The outcome of the step's last `picovoxel.run-main` span, when it ran any. */
+  readonly last?: string;
   readonly output?: { readonly bytes: number; readonly sha256: string };
 };
 
-const kernelPrefix = '[Kernel:worker] ';
-const kernelLines = async (since: number): Promise<{ readonly lines: string[]; readonly total: number }> => {
-  const { consoleMessages } = await target.events();
-  return {
-    lines: consoleMessages
-      .slice(since)
-      .map(({ text }) => text)
-      .filter((text) => text.startsWith(kernelPrefix))
-      .map((text) => text.slice(kernelPrefix.length)),
-    total: consoleMessages.length,
-  };
-};
-
-/** Wait until the console has been quiet for `quietMs`, after at least `minimum` new kernel lines. */
-const settle = async (since: number, minimum: number, quietMs = 2500): Promise<string[]> => {
-  const deadline = Date.now() + 240_000;
-  let seen = -1;
-  let quietSince = Date.now();
-  for (;;) {
-    const { lines, total } = await kernelLines(since);
-    if (total !== seen) {
-      seen = total;
-      quietSince = Date.now();
-    } else if (lines.length >= minimum && Date.now() - quietSince >= quietMs) {
-      return lines;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`The console did not settle: ${lines.length} kernel lines after ${minimum} expected.`);
-    }
-    await target.delay(250);
-  }
-};
-
-const buildsOf = (lines: readonly string[]): StepRecord['builds'] => {
+const buildsOf = (runs: readonly SpanLine[]): StepRecord['builds'] => {
   const builds = { fast: 0, exact: 0 };
-  for (const line of lines) {
-    const session = /^PicoVoxel session variant=\S+ pthreads=\d+ lane=(fast|exact)/u.exec(line);
-    if (session) {
-      builds[session[1] as 'fast' | 'exact'] += 1;
+  for (const { detail } of runs) {
+    const lane = detail?.['lane'];
+    if (lane === 'fast' || lane === 'exact') {
+      builds[lane] += 1;
     }
   }
   return builds;
@@ -107,12 +83,14 @@ const openCommand = async (name: string): Promise<void> => {
 type SpanLine = { readonly name: string; readonly detail?: Readonly<Record<string, string | number | boolean>> };
 
 /**
- * The `picovoxel.run-main` spans the page buffered since the previous read. The buffer is a bounded ring, so each
- * step downloads it and keeps the records it has not seen: a record serializes to the same line in every export.
+ * The ended spans the page buffered since the previous read. The buffer is a bounded ring, so each read downloads it
+ * and keeps the records it has not seen: a record serializes to the same line in every export.
  */
-const runMainSpans = async (seen: Set<string>): Promise<SpanLine[]> => {
-  await openCommand('Open telemetry');
-  const exportTrace = selectors.getByRole('button', { name: 'Export trace' }).first();
+const exportTrace = selectors.getByRole('button', { name: 'Export trace' }).first();
+const freshSpans = async (seen: Set<string>): Promise<SpanLine[]> => {
+  if (!(await target.isVisible(exportTrace))) {
+    await openCommand('Open telemetry');
+  }
   await target.expectVisible(exportTrace, 60_000);
   const file = await target.download(exportTrace);
   expect(file.suggestedFilename).toBe('tau-trace.jsonl');
@@ -122,12 +100,40 @@ const runMainSpans = async (seen: Set<string>): Promise<SpanLine[]> => {
       continue;
     }
     seen.add(line);
-    const span = JSON.parse(line) as SpanLine;
-    if (span.name === 'picovoxel.run-main') {
-      fresh.push(span);
-    }
+    fresh.push(JSON.parse(line) as SpanLine);
   }
   return fresh;
+};
+
+/** The operation root a step's action ends with: an edit's render, or the export it downloads. */
+type StepRoot = 'kernel.render' | 'kernel.export';
+/** The client operations a step's action can start; each ends one root span (`operation-root.ts`). */
+const operationRoots = new Set(['kernel.evaluate', 'kernel.render', 'kernel.export']);
+
+/**
+ * Wait until every build the step started has ended: the last operation root the trace holds since the action is the
+ * step's own (`root`), ended `succeeded`. A `picovoxel.run-main` span ends inside the root that ran it, so every build
+ * of the step's operations is in the trace by then; a source edit that reaches the kernel only after the action
+ * returns is waited for, and an edit render a newer one superseded ends `cancelled`, so it never ends the step.
+ *
+ * @returns The step's `picovoxel.run-main` spans.
+ */
+const settle = async (root: StepRoot, seen: Set<string>): Promise<SpanLine[]> => {
+  const deadline = Date.now() + 240_000;
+  const spans: SpanLine[] = [];
+  for (;;) {
+    spans.push(...(await freshSpans(seen)));
+    const last = spans.findLast(({ name }) => operationRoots.has(name));
+    if (last?.name === root && last.detail?.['operation.outcome'] === 'succeeded') {
+      return spans.filter(({ name }) => name === 'picovoxel.run-main');
+    }
+    if (Date.now() > deadline) {
+      throw new Error(
+        `The step did not end: the last root is ${last?.name ?? 'none'} ${String(last?.detail?.['operation.outcome'])}, not ${root} succeeded.`,
+      );
+    }
+    await target.delay(500);
+  }
 };
 
 const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
@@ -166,31 +172,38 @@ const runEditScript = async (name: string, arm: Arm, steps: StepRecord[]): Promi
   const seen = new Set<string>();
   const measure = async (
     step: string,
-    minimum: number,
+    root: StepRoot,
     act: () => Promise<StepRecord['output'] | undefined>,
   ): Promise<void> => {
-    const { total: mark } = await kernelLines(0);
+    if (steps.length > 0) {
+      // Every record so far belongs to an earlier step, which settled; this step reads only what its action makes.
+      await freshSpans(seen);
+    }
     const started = performance.now();
     const output = await act();
-    const lines = await settle(mark, minimum);
+    const runs = await settle(root, seen);
     const wall = Math.round(performance.now() - started);
-    const spans = await runMainSpans(seen);
-    const delivered = spans.filter(({ detail }) => detail?.['outcome'] === 'delivered');
+    const outcomeCount = (outcome: string) => runs.filter(({ detail }) => detail?.['outcome'] === outcome).length;
+    const last = runs.at(-1)?.detail?.['outcome'];
     steps.push({
       step,
       wall,
-      builds: buildsOf(lines),
-      calls: delivered.map(
-        ({ detail }) =>
-          `${String(detail!['lane'])}:${String(detail!['main.calls'])}+${String(detail!['kernel.calls'])}`,
-      ),
-      superseded: spans.filter(({ detail }) => detail?.['outcome'] === 'superseded').length,
+      builds: buildsOf(runs),
+      calls: runs
+        .filter(({ detail }) => detail?.['outcome'] === 'delivered')
+        .map(
+          ({ detail }) =>
+            `${String(detail!['lane'])}:${String(detail!['main.calls'])}+${String(detail!['kernel.calls'])}`,
+        ),
+      superseded: outcomeCount('superseded'),
+      failed: outcomeCount('failed'),
+      ...(last === undefined ? {} : { last: String(last) }),
       ...(output ? { output } : {}),
     });
   };
 
   // (d) cold: open and render, then GLB and STL.
-  await measure('open', 1, async () => {
+  await measure('open', 'kernel.render', async () => {
     await target.navigate(`/__e2e/example-fixture?locator=${fixture.locator}`);
     await target.expectUrl(/\/w\/[^/]+\/[^/]+/u, 60_000);
     await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), 120_000);
@@ -201,22 +214,22 @@ const runEditScript = async (name: string, arm: Arm, steps: StepRecord[]): Promi
     return undefined;
   });
   expect(await target.evaluate(() => globalThis.localStorage.getItem('tau-compute-reuse-mode'))).toBe(arm);
-  await measure('d-glb', 1, async () => exportFile('glb'));
-  await measure('d-stl', 1, async () => exportFile('stl'));
+  await measure('d-glb', 'kernel.export', async () => exportFile('glb'));
+  await measure('d-stl', 'kernel.export', async () => exportFile('stl'));
   // (a) leaf parameter, its exact GLB, and the revert.
-  await measure('a-preview', 1, async () => {
+  await measure('a-preview', 'kernel.render', async () => {
     await setParameter(fixture.leaf.label, fixture.leaf.to);
     return undefined;
   });
-  await measure('a-exact', 1, async () => exportFile('glb'));
-  await measure('a-revert', 1, async () => {
+  await measure('a-exact', 'kernel.export', async () => exportFile('glb'));
+  await measure('a-revert', 'kernel.render', async () => {
     await setParameter(fixture.leaf.label, fixture.leaf.from);
     return undefined;
   });
   // (b) unrelated edit and its exact GLB; a parameter edit is reverted too.
   const { unrelated } = fixture;
   if (unrelated.kind === 'param') {
-    await measure('b-preview', 1, async () => {
+    await measure('b-preview', 'kernel.render', async () => {
       await setParameter(unrelated.label, unrelated.to);
       return undefined;
     });
@@ -224,16 +237,16 @@ const runEditScript = async (name: string, arm: Arm, steps: StepRecord[]): Promi
     const tree = await readWorkbenchTree();
     const original = tree[`/${fixture.mainFile}`];
     expect(original).toContain(unrelated.from);
-    await measure('b-preview', 0, async () => {
+    await measure('b-preview', 'kernel.render', async () => {
       await writeWorkbenchFile(fixture.mainFile, original!.replace(unrelated.from, unrelated.to));
       return undefined;
     });
     const edited = await readWorkbenchTree();
     expect(edited[`/${fixture.mainFile}`]).toContain(unrelated.to);
   }
-  await measure('b-exact', 1, async () => exportFile('glb'));
+  await measure('b-exact', 'kernel.export', async () => exportFile('glb'));
   if (unrelated.kind === 'param') {
-    await measure('b-revert', 1, async () => {
+    await measure('b-revert', 'kernel.render', async () => {
       await setParameter(unrelated.label, unrelated.from);
       return undefined;
     });
@@ -257,9 +270,12 @@ for (const [name, arm] of [
     } finally {
       await target.writeArtifact(`picovoxel-edits-${name}-${arm}.json`, `${JSON.stringify(steps, undefined, 1)}\n`);
     }
-    // Every build that started either delivered or was superseded by a newer edit.
     for (const step of steps) {
-      expect(step.calls.length + step.superseded, step.step).toBe(step.builds.fast + step.builds.exact);
+      // Every attempt ended exactly one way.
+      expect(step.calls.length + step.superseded + step.failed, step.step).toBe(step.builds.fast + step.builds.exact);
+      // A failed attempt counts only when a later attempt in the step recovered it (the serial retry after a multi
+      // runtime ran out of memory); a step whose last attempt failed stays a failure.
+      expect(step.last, step.step).not.toBe('failed');
     }
     if (arm === 'off') {
       // A superseded build is not pinned: whether an intermediate value starts one depends on input timing.

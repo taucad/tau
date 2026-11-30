@@ -1593,20 +1593,23 @@ export const picovoxelKernel = defineKernel({
         return tierReport;
       };
       try {
-        const voxelSize = resolveVoxelSize(parameters);
-        ({ pico, tierBuild } = await acquireSession(context, runtime, {
-          tier,
-          artifact: sessionArtifact,
-          lane,
-          voxelSize,
-        }));
-        runtime.logger.debug(
-          `PicoVoxel session variant=${sessionArtifact} pthreads=${pico.module.PThread?.runningWorkers.length ?? 0} lane=${pico.lane}`,
-        );
-        const session = pico;
+        // The span covers the session's open too, so an attempt whose runtime or session fails to start still ends one.
         const built = await inSpan(
           runtime.tracer.startSpan('picovoxel.run-main', { stage: 'voxels', lane, artifact: sessionArtifact }),
           async () => {
+            const voxelSize = resolveVoxelSize(parameters);
+            const acquired = await acquireSession(context, runtime, {
+              tier,
+              artifact: sessionArtifact,
+              lane,
+              voxelSize,
+            });
+            ({ tierBuild } = acquired);
+            const session = acquired.pico;
+            pico = session;
+            runtime.logger.debug(
+              `PicoVoxel session variant=${sessionArtifact} pthreads=${session.module.PThread?.runningWorkers.length ?? 0} lane=${session.lane}`,
+            );
             const result = await runMain(module, withAbortChecks(session), parameters);
             calls.phase = 'kernel';
             tierBuild?.endMain();
@@ -1646,7 +1649,7 @@ export const picovoxelKernel = defineKernel({
             ...(value.report === undefined ? {} : tierAttributes(value.report)),
           }),
         );
-        logSessionMemory(runtime.logger, session, sessionArtifact);
+        logSessionMemory(runtime.logger, pico!, sessionArtifact);
         // A call the tier answered from a resident entry was reused; every other call `main()` made was computed.
         const reused = built.report?.hits ?? 0;
         return {

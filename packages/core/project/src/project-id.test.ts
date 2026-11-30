@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { idPrefix } from '@taucad/ids';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
-import {
-  generateProjectId,
-  generateWorkingCopyId,
-  migratedWorkingCopyId,
-  projectIdSchema,
-  workingCopyIdSchema,
-  workingCopyKeysSchema,
-} from '#project-id.js';
+import * as projectIdModule from '#project-id.js';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema, workingCopyKeysSchema } from '#project-id.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
 const otherProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
 const mintedKey = examplePrefixedId(idPrefix.workingCopy, 'k');
+/* The mints are W7's (review M3): a key is a parse of a freshly generated value. */
+const generateWorkingCopyId = () => workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
 
 describe('projectIdSchema', () => {
   it('should accept a project id', () => {
@@ -43,21 +39,18 @@ describe('workingCopyIdSchema', () => {
   });
 });
 
-describe('the mints', () => {
-  it('should mint distinct project ids that the project schema accepts', () => {
-    const ids = new Set(Array.from({ length: 50 }, () => generateProjectId()));
-    expect(ids.size).toBe(50);
-    for (const id of ids) {
-      expect(projectIdSchema.safeParse(id).success).toBe(true);
-    }
+describe('the module', () => {
+  it('should export no mint until W7 mints keys in production (review M3)', () => {
+    expect(Object.keys(projectIdModule).toSorted()).toEqual([
+      'migratedWorkingCopyId',
+      'projectIdSchema',
+      'workingCopyIdSchema',
+      'workingCopyKeysSchema',
+    ]);
   });
 
-  it('should mint distinct working-copy keys with their own prefix', () => {
-    const keys = new Set(Array.from({ length: 50 }, () => generateWorkingCopyId()));
-    expect(keys.size).toBe(50);
-    for (const key of keys) {
-      expect(key).toMatch(/^wc_[\dA-Za-z]{21}$/u);
-    }
+  it('should accept a freshly generated key with its own prefix', () => {
+    expect(generateWorkingCopyId()).toMatch(/^wc_[\dA-Za-z]{21}$/u);
   });
 });
 
@@ -86,6 +79,12 @@ describe('workingCopyKeysSchema', () => {
     const result = workingCopyKeysSchema.safeParse({ workingCopyId: otherProjectId, projectId });
     expect(result.success).toBe(false);
     expect(result.error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['workingCopyId'] })]);
+  });
+
+  it('should refuse a key with the working-copy prefix but the wrong body, without throwing out of the transform', () => {
+    const result = workingCopyKeysSchema.safeParse({ workingCopyId: 'wc_short', projectId });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['workingCopyId'] })]);
   });
 
   it('should refuse a placeholder key and a placeholder project id', () => {

@@ -28,9 +28,9 @@ import type {
 } from '@taucad/filesystem';
 import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
-import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
-import { idPrefix } from '@taucad/ids';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
@@ -83,7 +83,7 @@ const listItemFixture = (
  * @public
  */
 export const createProjectListItemFixture = (input: ProjectListItemFixtureInput): ProjectListItem =>
-  listItemFixture(generateWorkingCopyId(), input.projectId, input);
+  listItemFixture(workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)), input.projectId, input);
 
 const migratedProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'migrated'));
 

@@ -1,12 +1,6 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { IdSchema } from '@taucad/ids';
-import {
-  generateProjectId,
-  generateWorkingCopyId,
-  migratedWorkingCopyId,
-  projectIdSchema,
-  workingCopyIdSchema,
-} from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { z } from 'zod';
 
@@ -46,8 +40,6 @@ describe('the schemas and mints', () => {
     expectTypeOf(projectIdSchema).toEqualTypeOf<IdSchema<ProjectId>>();
     expectTypeOf(workingCopyIdSchema).toEqualTypeOf<IdSchema<WorkingCopyId>>();
     expectTypeOf(projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa')).toEqualTypeOf<ProjectId>();
-    expectTypeOf(generateProjectId()).toEqualTypeOf<ProjectId>();
-    expectTypeOf(generateWorkingCopyId()).toEqualTypeOf<WorkingCopyId>();
   });
 
   it('should convert a project id to a key only through the named conversion', () => {

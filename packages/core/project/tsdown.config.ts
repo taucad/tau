@@ -19,7 +19,7 @@ const baseConfig: UserConfig = {
   minify: true,
   tsconfig: 'tsconfig.build.json',
   unbundle: true,
-  external: ['zod', 'jose', 'jszip', 'nanoid', 'xstate'],
+  external: ['zod', 'jose', 'jszip', 'xstate'],
 };
 
 const packageConfig: UserConfig = {

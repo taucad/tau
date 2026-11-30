@@ -5,19 +5,30 @@
     "limit": "100 kB"
   },
   {
-    "name": "manifest root closure (file-only; dependencies excluded)",
-    "path": ["dist/index.mjs", "dist/project-manifest.mjs"],
-    "limit": "1.5 kB"
+    "name": "manifest root closure (file-only; dependencies excluded): the root, the manifest, the project id and the bundled @taucad/ids files it loads. 2.05 kB brotli on Linux, 2026-11-30, measured over these seven files once project-id.ts and the bundled helper joined the closure (working copies W1, review M3); limit raised from 1.5 kB to 2.1 kB, within the agent band of npm-policy § 7",
+    "path": [
+      "dist/index.mjs",
+      "dist/project-manifest.mjs",
+      "dist/project-id.mjs",
+      "dist/libs/ids/src/id-prefix.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs"
+    ],
+    "limit": "2.1 kB"
   },
   {
-    "name": "identity closure (file-only; dependencies excluded)",
+    "name": "identity closure (file-only; dependencies excluded), with the project id and the bundled @taucad/ids it loads",
     "path": [
       "dist/identity.mjs",
       "dist/identity-record.mjs",
       "dist/identity.machine.mjs",
       "dist/identity-resolver.machine.mjs",
       "dist/identity-conversion.machine.mjs",
-      "dist/project-manifest.mjs"
+      "dist/project-manifest.mjs",
+      "dist/project-id.mjs",
+      "dist/libs/ids/src/id-prefix.mjs",
+      "dist/libs/ids/src/id-schema.mjs",
+      "dist/libs/ids/src/id-formats.mjs"
     ],
     "limit": "5.5 kB"
   }

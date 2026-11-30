@@ -11,7 +11,7 @@
  * parses. The two never assign to each other: a project id becomes a working-copy id only through
  * `migratedWorkingCopyId` or `workingCopyKeysSchema` (OQ3).
  */
-import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+import { idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { z } from 'zod';
 
@@ -27,14 +27,6 @@ export const projectIdSchema: IdSchema<ProjectId> = idSchema(
   prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
 );
 
-/**
- * Mints a project id.
- *
- * @returns A fresh project id.
- * @public
- */
-export const generateProjectId = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));
-
 /** The device-local key of one working copy: one project directory on this device. @public */
 export type WorkingCopyId = Id<'WorkingCopyId'>;
 
@@ -48,15 +40,6 @@ export const workingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(
   prefixedIdFormat({ prefix: idPrefix.workingCopy, noun: 'working-copy id' }),
 );
 
-/**
- * Mints a working-copy key, as every row created after the working-copies store upgrade takes (OQ3).
- *
- * @returns A fresh key that no project id equals.
- * @public
- */
-export const generateWorkingCopyId = (): WorkingCopyId =>
-  workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
-
 /*
  * Module-private: the only schema that brands a project-id-shaped string as a key. Its format is the project id's own
  * schema rather than a second `prefixedIdFormat` over `proj`, so the working-copy kind claims only its own prefix
@@ -65,6 +48,10 @@ export const generateWorkingCopyId = (): WorkingCopyId =>
 // oxlint-disable-next-line tau-lint/id-declaration -- OQ3: the one working-copy schema over the project id's own format.
 const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
 
+/*
+ * Neither this conversion nor `workingCopyKeysSchema` knows a row's origin. W7's `workingCopies` store must allow a key
+ * shaped like a project id only on a row whose origin is 'migrated' (OQ3); that is not enforced here.
+ */
 /**
  * The key of a migrated row: a row the device store's upgrade carried over keeps its project id as its key, so no
  * existing database, lock name or stored entry moves (OQ3). The one conversion between the two kinds.
@@ -75,7 +62,7 @@ const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
  */
 export const migratedWorkingCopyId = (projectId: ProjectId): WorkingCopyId => migratedKeySchema.parse(projectId);
 
-const mintedKeyPattern = /^wc_[\dA-Za-z]{21}$/u;
+const mintedKeyPrefix = `${idPrefix.workingCopy}_`;
 
 /**
  * Re-validates a stored row's two keys together: a minted key, or on a migrated row the row's own project id (OQ3,
@@ -89,9 +76,13 @@ export const workingCopyKeysSchema = z
   // oxlint-disable-next-line tau-lint/branded-id-field -- the transform below parses the key into its kind.
   .object({ workingCopyId: z.string(), projectId: projectIdSchema })
   .transform(({ workingCopyId, projectId }, context) => {
-    /* The pattern is tested before parsing: a failing parse builds an error, about a hundred times the cost. */
-    if (mintedKeyPattern.test(workingCopyId)) {
-      return { workingCopyId: workingCopyIdSchema.parse(workingCopyId), projectId };
+    /* Only a key with the working-copy prefix is parsed as one: a failing parse builds an error, about a hundred times
+     * the cost of the prefix test. A key that has the prefix but fails the format falls through to the issue below. */
+    if (workingCopyId.startsWith(mintedKeyPrefix)) {
+      const minted = workingCopyIdSchema.safeParse(workingCopyId);
+      if (minted.success) {
+        return { workingCopyId: minted.data, projectId };
+      }
     }
     if (workingCopyId === projectId) {
       return { workingCopyId: migratedWorkingCopyId(projectId), projectId };

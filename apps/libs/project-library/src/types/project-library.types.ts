@@ -60,7 +60,7 @@ export type ProjectListItem = Omit<Project, 'id'> & {
  * @throws {z.ZodError} When the entry's project id is not one, which discovery never yields.
  */
 export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): ProjectListItem => {
-  /* Discovery's entry carries a plain string until W2 brands it at the identity read; the row parses it here. */
+  /* Discovery's entry carries a plain string; W2 brands it at its source and removes this parse. */
   const projectId = projectIdSchema.parse(entry.projectId);
   return {
     ...entry.manifest,

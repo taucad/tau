@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -392,6 +393,11 @@ describe('raycastFirstVisibleMeshHit', () => {
 });
 
 describe('section caps', () => {
+  /** The three vertex indices of a non-indexed triangle. */
+  const triangleCorners = (faceIndex: number | undefined): [number, number, number] => {
+    const first = (faceIndex ?? -1) * 3;
+    return [first, first + 1, first + 2];
+  };
   /** A closed unit cube around `center`, single-sided like a model surface. */
   const cube = (center: readonly [number, number, number], size = 1): THREE.Mesh => {
     const geometry = new THREE.BoxGeometry(size, size, size).toNonIndexed();
@@ -439,7 +445,12 @@ describe('section caps', () => {
     expect(pick.hit?.point.z).toBeCloseTo(0);
     expect(pick.hit?.faceIndex).toBeUndefined();
     expect(pick.hit?.face?.normal.z).toBeCloseTo(1);
-    expect(pick.cap).toEqual({ cutId: 'cut-xy' });
+    expect(pick.cap?.cutId).toBe('cut-xy');
+    /* The body is named by the triangle the ray leaves it through: the cube's bottom face. */
+    const normal = new THREE.Triangle()
+      .setFromAttributeAndIndices(solid.geometry.getAttribute('position'), ...triangleCorners(pick.cap?.bodyFaceIndex))
+      .getNormal(new THREE.Vector3());
+    expect(normal.z).toBeCloseTo(-1);
   });
 
   it('should miss the cap beside the solid', () => {
@@ -473,6 +484,31 @@ describe('section caps', () => {
     });
     expect(pick.hit?.point.z).toBeCloseTo(-0.1);
     expect(pick.hit?.object).toBe(insert);
+  });
+
+  it('should name the innermost body of one mesh by a triangle of that body', () => {
+    /* One mesh holds two bodies: the housing's 12 triangles, then the insert's. */
+    const housing = cube([0, 0, -1], 3).geometry;
+    const insert = cube([0, 0, -0.1], 0.2).geometry;
+    const both = new THREE.Mesh(
+      mergeGeometries([housing, insert]),
+      new THREE.MeshBasicMaterial({ side: THREE.FrontSide }),
+    );
+    const cut: SectionCut = { id: 'low', kind: 'plane', plane: 'xy', offset: -0.1, isFlipped: false };
+    const throughInsert = raycastFirstVisibleMeshHit({
+      raycaster: down(),
+      meshes: [both],
+      clipping: clipOf(cut),
+      caps: true,
+    });
+    expect(throughInsert.cap?.bodyFaceIndex).toBeGreaterThanOrEqual(12);
+    const besideInsert = raycastFirstVisibleMeshHit({
+      raycaster: down(0.5),
+      meshes: [both],
+      clipping: clipOf(cut),
+      caps: true,
+    });
+    expect(besideInsert.cap?.bodyFaceIndex).toBeLessThan(12);
   });
 
   it('should stop on a cap below a removed part, and on the part itself without the cut', () => {

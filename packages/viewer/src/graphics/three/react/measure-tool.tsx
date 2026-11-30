@@ -678,10 +678,12 @@ export function MeasureTool(): React.JSX.Element {
 
       // Read here, not selected: a section drag step must not re-render the tool or reset its pointer coalescer.
       const clipping = resolveSectionViewRaycastClip(selectGraphicsContext(graphicsActor), renderFrame);
+      /* Caps stop the pointer's ray too, so a point can be placed on a cut face. */
       const firstPick = raycastFirstVisibleMeshHit({
         raycaster: raycasterRef.current,
         meshes: getCachedMeshes(),
         clipping,
+        caps: true,
       });
       replayWhenReady(firstPick);
       const firstIntersection = firstPick.hit;
@@ -747,6 +749,7 @@ export function MeasureTool(): React.JSX.Element {
           isKept: isKept ?? undefined,
           surfaceHit: firstIntersection?.object === mesh ? firstIntersection.point : undefined,
           faceIndex: firstIntersection?.object === mesh ? (firstIntersection.faceIndex ?? undefined) : undefined,
+          capBodyFaceIndex: firstIntersection?.object === mesh ? firstPick.cap?.bodyFaceIndex : undefined,
           isVisible,
         });
         for (const target of targets) {

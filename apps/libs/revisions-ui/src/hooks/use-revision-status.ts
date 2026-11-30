@@ -1894,22 +1894,41 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
 };
 
 /**
- * The one projection the page reads about revisions.
+ * One facet of a client's revision projection (U2): the reader re-renders only when what `select` returns changes
+ * identity, not on every frame. Frames share every unchanged facet with the one before, so `select` may return a facet
+ * of the projection (`status?.remote`) or a value derived to a primitive; never a new object or array.
  *
- * `Rev N` is not here: it is derived from the graph at read time (I3). The
- * remote facet is (W11b); sync *progress* arrives with `sync.machine` (W13).
- *
- * @returns The projection, or `undefined` before the root has answered.
+ * @param client - The client, or `undefined` before the worker is connected.
+ * @param select - Reads the facet from the projection, or from `undefined` before the root has answered.
+ * @returns The facet.
  * @public
  */
-export const useRevisionClientStatus = (client: RevisionClient | undefined): RevisionStatusProjection | undefined => {
+export const useRevisionClientFacet = <Facet>(
+  client: RevisionClient | undefined,
+  select: (status: RevisionStatusProjection | undefined) => Facet,
+): Facet => {
   const subscribe = useCallback(
     (listener: () => void) => client?.subscribe(listener) ?? ((): void => undefined),
     [client],
   );
   return useSyncExternalStore(
     subscribe,
-    () => client?.status(),
-    () => undefined,
+    () => select(client?.status()),
+    () => select(undefined),
   );
 };
+
+const wholeProjection = (status: RevisionStatusProjection | undefined): RevisionStatusProjection | undefined => status;
+
+/**
+ * The one projection the page reads about revisions.
+ *
+ * `Rev N` is not here: it is derived from the graph at read time (I3). The
+ * remote facet is (W11b); sync *progress* arrives with `sync.machine` (W13).
+ *
+ * @param client - The client, or `undefined` before the worker is connected.
+ * @returns The projection, or `undefined` before the root has answered.
+ * @public
+ */
+export const useRevisionClientStatus = (client: RevisionClient | undefined): RevisionStatusProjection | undefined =>
+  useRevisionClientFacet(client, wholeProjection);

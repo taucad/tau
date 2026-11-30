@@ -10,12 +10,13 @@
  * projects listing.
  */
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useMemo } from 'react';
 import { useSelector } from '@xstate/react';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import {
   createRevisionClients,
+  useRevisionClientFacet as useClientFacet,
   useRevisionClientStatus as useClientStatus,
 } from '@taucad/revisions-ui/hooks/use-revision-status';
 import type { RevisionCommands } from '@taucad/revisions-ui/hooks/use-revision-status';
@@ -138,20 +139,8 @@ export const useRevisionStatus = (): RevisionStatusProjection | undefined =>
  * @returns The facet.
  * @public
  */
-export const useRevisionStatusFacet = <Facet>(
-  select: (status: RevisionStatusProjection | undefined) => Facet,
-): Facet => {
-  const client = useRevisionClient();
-  const subscribe = useCallback(
-    (listener: () => void) => client?.subscribe(listener) ?? ((): void => undefined),
-    [client],
-  );
-  return useSyncExternalStore(
-    subscribe,
-    () => select(client?.status()),
-    () => select(undefined),
-  );
-};
+export const useRevisionStatusFacet = <Facet>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+  useClientFacet(useRevisionClient(), select);
 
 /**
  * The commands this project's revision root accepts.

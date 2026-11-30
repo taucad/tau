@@ -64,7 +64,7 @@ vi.mock('#routes/w.$workspace.$project/chat-history.js', async () => {
 });
 vi.mock('#routes/w.$workspace.$project/focused-chat-gate.js', () => ({
   ChatHistoryGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  ChatInterfaceSessionGate: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  ChatInterfaceSessionGate: ({ children }: React.PropsWithChildren) => <div data-testid='session-gate'>{children}</div>,
 }));
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
   ViewerDockview: () => {
@@ -546,6 +546,9 @@ describe('ChatInterfaceDesktop', () => {
 
     const sheet = screen.getByTestId('dockview-styles');
     expect(sheet.closest('[data-pane]')).toBeNull();
+    /* Nor under the session gate, whose provider a later suspension above it would hide and release (Progressive
+     * Loading Policy rule 9). */
+    expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
   });
 
   it('does not render a workspace-global Files toggle', async () => {

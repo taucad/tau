@@ -74,7 +74,10 @@ export function FocusedChatErrorPanel({ error }: { readonly error: Error }): Rea
  * - The `fallback` slot covers the rare first-frame corner where the
  *   parent gate flips ready but `focusedChatId` has not yet propagated
  *   to this component (in practice the same render covers both because
- *   the machine sets `focusedChatId` before reaching `ready`).
+ *   the machine sets `focusedChatId` before reaching `ready`). It is also
+ *   the fallback of the session's own Suspense boundary, below the
+ *   provider, so a suspension in the layout never hides the provider
+ *   and releases the session.
  */
 export function ChatInterfaceSessionGate({
   children,
@@ -121,7 +124,13 @@ export function ChatInterfaceSessionGate({
           <DebugProbes />
         </Suspense>
       ) : null}
-      {children}
+      {/* The session's own boundary, below the provider and the turn host, which own the session's lifetime: a
+          resource first rendered in the layout's subtree after the session is acquired (a stylesheet with a
+          precedence, a lazy chunk) hides only the layout here. A boundary above the provider would hide the provider
+          too, and its hide releases the session's last view, so the store disposes it (Progressive Loading Policy
+          rule 9). The fallback is the gate's own marker in the layout's place: the frame shows through, its composer
+          box keeps the served input, and the hidden layout's marker leaves the accessibility tree with it. */}
+      <Suspense fallback={fallback}>{children}</Suspense>
     </ActiveChatProvider>
   );
 }

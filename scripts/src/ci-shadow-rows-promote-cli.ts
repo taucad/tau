@@ -9,6 +9,11 @@
  * that moves every row of the project at the bar; its body lists the rows (and a marker the next run reads back),
  * their counts and the runs they were counted over.
  *
+ * **Ruling 4.** A row at the bar is proposed only when the ledger's timings of it (`timings` in `shadowRows`, measured
+ * by the ingestion from green merge-group runs) give a p90 end offset of at most +14 min and a p90 job of at most
+ * 12 min over at least 20 runs (`applyRuling4`). A held row stays a shadow row and is listed in the body and summary;
+ * "the rows at the bar" below means the rows ruling 4 lets through.
+ *
  * **Refresh: close and propose again, on the same branch.** Each run compares the rows at the bar with the newest
  * pull request from the project's branch:
  * - none, or a merged one: the branch is set to a new commit on the tip of `--base` and a pull request is opened;
@@ -48,17 +53,19 @@ import { client, GitHubError } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { branchStore, fileStore, stateBranch } from '#ci-flake-ledger-store.js';
 import {
+  measureRuling4,
   meetsShadowBar,
   promoteProjectJson,
   queueTarget,
   readShadowRegistry,
   renderShadowMarkdown,
+  ruling4,
   shadowBar,
   shadowRowKey,
   shadowTarget,
   streakFromHistory,
 } from '#ci-shadow-rows.js';
-import type { ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
+import type { Ruling4Measure, ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
 
 /**
  * The prefix of every proposal branch. It must not sit under a branch that exists: Git cannot create
@@ -79,7 +86,52 @@ export type Proposal = {
   readonly project: string;
   readonly projectFile: string;
   readonly rows: readonly ReadyRow[];
+  /** Rows of the project at the bar that ruling 4 holds back, listed in the body. */
+  readonly held?: readonly HeldRow[];
 };
+
+/** A row at the bar that ruling 4 holds: its timings are too few, or its p90 end or job is over the bound. */
+export type HeldRow = { readonly row: ShadowRow; readonly measure: Ruling4Measure };
+
+/**
+ * Split the rows at the bar by ruling 4 (CI decomposition global review): a row is proposed only when its p90 end
+ * offset is at most +14 min and its p90 job at most 12 min over at least 20 green merge-group runs (`measureRuling4`).
+ */
+export const applyRuling4 = (
+  ready: readonly ReadyRow[],
+): { readonly promote: ReadyRow[]; readonly held: HeldRow[] } => {
+  const promote: ReadyRow[] = [];
+  const held: HeldRow[] = [];
+  for (const entry of ready) {
+    const measure = measureRuling4(entry.state);
+    if (measure.held.length === 0) {
+      promote.push(entry);
+    } else {
+      held.push({ row: entry.row, measure });
+    }
+  }
+  return { promote, held };
+};
+
+const format = (value: number): string => (Number.isFinite(value) ? value.toFixed(1) : 'n/a');
+
+/** The body's "Held by ruling 4" section; none when nothing is held. */
+const heldSection = (held: readonly HeldRow[]): string[] =>
+  held.length === 0
+    ? []
+    : [
+        '### Held by ruling 4',
+        '',
+        `A row is proposed only when its p90 end offset is at most +${ruling4.maximumEndMinutes} min and its p90 job at most ${ruling4.maximumJobMinutes} min, over at least ${ruling4.minimumSamples} green merge-group runs (CI decomposition global review, ruling 4; the ledger's \`shadowRows\` \`timings\`). These rows of the project are at the bar and stay shadow rows:`,
+        '',
+        '| Row | Samples | p90 end (min) | p90 job (min) | Held because |',
+        '| --- | ---: | ---: | ---: | --- |',
+        ...held.map(
+          ({ row, measure }) =>
+            `| \`${shadowRowKey(row)}\` | ${measure.samples} | ${format(measure.endP90)} | ${format(measure.jobP90)} | ${measure.held.join('; ')} |`,
+        ),
+        '',
+      ];
 
 /** The proposal's title: `test(<project>): Gate …`, within the 72 characters of the policy. */
 export const promotionTitle = (proposal: Proposal): string => {
@@ -187,6 +239,7 @@ const bodyOf = (proposal: Proposal, options: BodyOptions, compact: boolean): str
       ? '**Promotion changes the gate, so this pull request is not merged automatically.** CI runs on it: review it, then enable auto-merge.'
       : '**Promotion changes the gate, so this pull request is not merged automatically.** It was opened with the workflow token, which starts no CI: close and reopen it to run CI, review, then enable auto-merge.',
     '',
+    ...heldSection(proposal.held ?? []),
     `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
     '',
     ...(compact
@@ -228,7 +281,11 @@ export const readyRows = (
   });
 
 /** One proposal per `project.json` that lists a shadow row, with its rows at the bar (none, for a project that has none). */
-export const proposalsOf = (registry: readonly ShadowRow[], ready: readonly ReadyRow[]): Proposal[] => {
+export const proposalsOf = (
+  registry: readonly ShadowRow[],
+  ready: readonly ReadyRow[],
+  held: readonly HeldRow[] = [],
+): Proposal[] => {
   const files = new Map<string, string>();
   for (const row of registry) {
     files.set(row.projectFile, row.project);
@@ -242,6 +299,9 @@ export const proposalsOf = (registry: readonly ShadowRow[], ready: readonly Read
       project,
       projectFile,
       rows: ready
+        .filter(({ row }) => row.projectFile === projectFile)
+        .toSorted((a, b) => a.row.target.localeCompare(b.row.target)),
+      held: held
         .filter(({ row }) => row.projectFile === projectFile)
         .toSorted((a, b) => a.row.target.localeCompare(b.row.target)),
     }));
@@ -576,7 +636,13 @@ const main = async (args: readonly string[]): Promise<number> => {
   const state = await store.read();
   const lines: string[] = [];
   if (state) {
-    for (const proposal of proposalsOf(registry.rows, readyRows(registry.rows, state.shadowRows))) {
+    const { promote, held } = applyRuling4(readyRows(registry.rows, state.shadowRows));
+    for (const { row, measure } of held) {
+      lines.push(
+        `- \`${shadowRowKey(row)}\`: at the bar, held by ruling 4 (${measure.samples} samples, p90 end ${format(measure.endP90)} min, p90 job ${format(measure.jobP90)} min: ${measure.held.join('; ')})`,
+      );
+    }
+    for (const proposal of proposalsOf(registry.rows, promote, held)) {
       // oxlint-disable-next-line no-await-in-loop -- one proposal at a time, in project order
       const outcome = await propose(github, {
         proposal,

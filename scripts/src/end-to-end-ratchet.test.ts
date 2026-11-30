@@ -212,8 +212,11 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
         'test:e2e:journey-viewer-4',
         'test:e2e:journey-viewer-6',
         'test:e2e:onboarding',
+        'test:e2e:sync-refusals',
       ]),
     );
+    // The print row sends prompts, so its chat logs are validated.
+    expect(JSON.parse(without)).not.toContain('test:e2e:print');
   });
 
   it('should run the adaptive web tier only in the merge queue, as a suite that opens no chat (ruling 11)', () => {

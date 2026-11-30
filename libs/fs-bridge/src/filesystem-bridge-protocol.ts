@@ -161,6 +161,31 @@ export type ReadManyResult = ReadonlyMap<string, Uint8Array<ArrayBuffer> | 'miss
 export type ReadManyWireRows = Array<[string, Uint8Array<ArrayBuffer> | 'missing']>;
 
 /**
+ * What `readChildren` asks of each child of one directory (project-library fast path FW6): the bytes of `read`, and,
+ * only of a child where every one of those is missing, which of `probe` are there.
+ *
+ * Each name is relative to the child. A `probe` whose last segment is `*` followed by a suffix (`events/*.jsonl`)
+ * is there when its directory lists an entry with that suffix; any other `probe` is there when it exists.
+ *
+ * @public
+ */
+export type ReadChildrenOptions = Readonly<{
+  read: readonly string[];
+  probe?: readonly string[];
+}>;
+
+/**
+ * One child `readChildren` answers: its name, each `read` file's bytes or `'missing'` in request order, and the
+ * `probe` names found there. A child where every `read` file is missing and no `probe` is found is left out.
+ *
+ * @public
+ */
+export type ReadChildrenRow = [name: string, files: Array<Uint8Array<ArrayBuffer> | 'missing'>, present: string[]];
+
+/** Most names one `readChildren` asks of each child, in `read` and in `probe` each. @public */
+export const maxReadChildrenNames = 16;
+
+/**
  * One changeset entry as the wire carries it: a write's bytes are in hand or a
  * `Blob`. A caller's `ReadableStream` is staged into a `Blob` on the caller's
  * side before the call, because a stream does not cross every transport the
@@ -492,6 +517,8 @@ export type FileSystemBridgeRuntimeService = FileSystemProvider &
      * `readFileStream` for ranges) on the host's side of the wire.
      */
     readMany?: (paths: readonly string[], options?: LongCall) => Promise<ReadManyWireRows>;
+    /* One directory's children and a few named files in each (FW6); derived from `readdir`, `readFile` and `exists`. */
+    readChildren?: (path: string, options: ReadChildrenOptions & LongCall) => Promise<ReadChildrenRow[]>;
     readRange?: (path: string, offset: number, length: number) => Promise<Uint8Array<ArrayBuffer>>;
     /* A file and its digest from one read (D17); derived from `readFile` where a host brings none. */
     readFileWithDigest?: (path: string) => Promise<FileWithDigest>;
@@ -648,6 +675,13 @@ export type FileSystemBridgeRootedCalls = MachineSettingsService &
      */
     readMany(paths: readonly string[], options?: LongCall): Promise<ReadManyResult>;
     /**
+     * One directory's children and the named files in each, in one call (project-library fast path FW6): each
+     * child's `read` files, or `'missing'`, and, where all of those are missing, which `probe` names are there. A
+     * missing `path` answers no rows rather than `ENOENT`. A long call, refused with `EFBIG` past
+     * {@link maxReadManyPaths} files or {@link maxReadManyBytes} bytes.
+     */
+    readChildren(path: string, options: ReadChildrenOptions & LongCall): Promise<ReadChildrenRow[]>;
+    /**
      * Bytes `[offset, offset + length)` of one file, clamped to its end; at most
      * {@link maxReadRangeBytes} per call.
      */
@@ -740,6 +774,13 @@ const rootedPathSchema = z.string().refine((value) => {
     return false;
   }
 });
+/* A name below one child of a `readChildren` directory: a non-empty rooted path. */
+const childNameSchema = rootedPathSchema.refine((value) => value !== '');
+/* A `readChildren` name list: bounded and without repeats, so each answer lines up with one name. */
+const childNamesSchema = z
+  .array(childNameSchema)
+  .max(maxReadChildrenNames)
+  .refine((names) => new Set(names).size === names.length);
 const projectDirectoryPathSchema = rootedPathSchema.refine(
   (value) => value !== '' && !value.includes('/') && !value.startsWith('.'),
 );
@@ -1697,6 +1738,18 @@ const callSchemas = {
         { message: `readMany answered more than ${String(maxReadManyBytes)} bytes` },
       ),
   },
+  /* Fast-path FW6: additive. A peer that predates it refuses the call, and its caller reads file by file. */
+  readChildren: {
+    args: z.tuple([
+      rootedPathSchema,
+      z.looseObject({
+        read: childNamesSchema.min(1),
+        probe: childNamesSchema.optional(),
+      }),
+    ]),
+    /* The host bounds the bytes as `readMany` does: the files are one `readMany`. */
+    result: z.array(z.tuple([z.string(), z.array(z.union([bytesSchema, z.literal('missing')])), z.array(z.string())])),
+  },
   readFileWithDigest: {
     args: z.tuple([rootedPathSchema]),
     result: z.object({ data: bytesSchema, sha256: sha256Schema }),
@@ -1799,6 +1852,7 @@ export const createFileSystemBridgeHello = (input: HelloInput): FileSystemBridge
  */
 export const fileSystemLongCalls: Readonly<Record<string, number | undefined>> = {
   readMany: 1,
+  readChildren: 1,
   hashFiles: 1,
   statTree: 1,
   search: 1,

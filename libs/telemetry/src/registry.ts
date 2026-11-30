@@ -808,6 +808,22 @@ export const TauMetrics = {
     attributes: z.object({ kind: z.string(), attributed: z.enum(['true', 'false']) }),
   }),
 
+  billingStripeSourceAttention: defineGauge({
+    name: 'tau.billing.stripe_source_attention',
+    unit: '{source}',
+    description:
+      'Stripe webhook sources stopped in attention by source type and outcome (waiting or error past the 72 h bound, or attention at once), after each hourly reconciliation (alert on > 0)',
+    attributes: z.object({ source_type: z.string(), outcome: z.enum(['waiting', 'attention', 'error']) }),
+  }),
+
+  billingStripeSourceAttentionAge: defineGauge({
+    name: 'tau.billing.stripe_source_attention_age_seconds',
+    unit: 's',
+    description:
+      'Age of the oldest undelivered event behind a Stripe webhook source in attention, by source type and outcome, after each hourly reconciliation; 0 when none is parked',
+    attributes: z.object({ source_type: z.string(), outcome: z.enum(['waiting', 'attention', 'error']) }),
+  }),
+
   billingFundedOperationRecoveries: defineCounter({
     name: 'tau.billing.funded_operation.recoveries',
     unit: '{operation}',

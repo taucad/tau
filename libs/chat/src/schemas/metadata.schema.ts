@@ -53,6 +53,14 @@ const fileReferenceSchema = z.union([
 export const maxSnapshotFileTreeEntries = 500;
 
 /**
+ * The largest `tau.json` a snapshot's `manifest` carries, in UTF-8 bytes (SN-1). A larger manifest is left for the
+ * agent to read.
+ *
+ * @public
+ */
+export const maxSnapshotManifestBytes = 2048;
+
+/**
  * The snapshot's `kernel` object (automatic kernel selection blueprint D4, AKS-7): what an external agent needs to
  * choose or keep a kernel. The snapshot reaches the vendor of an ACP agent, so an unavailable kernel carries only the
  * neutral reason and the object names no plan.
@@ -89,6 +97,17 @@ export const snapshotSchema = z.object({
   fileTree: z.array(fileTreeEntrySchema).optional(),
   /** How many files the bound left out of `fileTree`; absent when it lists them all. */
   fileTreeOmitted: z.number().int().positive().optional(),
+  /**
+   * Present, and `true`, only when `fileTree` is every file of the project: the bound cut none and the producer had
+   * read every project directory. The page reads directories as they are opened, so a tree with no omission count
+   * can still be partial; a snapshot without this mark, which is every older client's, is read as partial.
+   */
+  fileTreeComplete: z.literal(true).optional(),
+  /**
+   * The project manifest `tau.json` as its text, when it is at most {@link maxSnapshotManifestBytes} and valid
+   * UTF-8 (SN-1). The producer bounds it in bytes; a string of that many bytes has at most that many characters.
+   */
+  manifest: z.string().max(maxSnapshotManifestBytes).optional(),
   /** The file currently being rendered by the CAD engine */
   activeFile: z
     .union([

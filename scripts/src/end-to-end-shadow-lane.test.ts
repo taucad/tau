@@ -277,9 +277,13 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       'chat attachments across two clients',
       'a terminal as the third client',
     ],
+    // Re-admitted after #3068 and #3072; about 4.5 min of specs, so joining either row above would put it over the bound.
+    'test:e2e:two-client-browser': ['one account, two clients', 'a project on the browser client'],
   };
-  /** The two-client blocks red on e2e-nightly 46302771008, with their owner issues. */
-  const twoClientHeldOut: Record<string, string> = { 'a project on the browser client': '#3068, #3072' };
+  /** The block that opens the suite's shared desktop and browser clients; it leads every row whose blocks use them. */
+  const twoClientSignIn = 'one account, two clients';
+  /** The two-client blocks held out while red, with their owner issues. None is left: #3068 and #3072 closed. */
+  const twoClientHeldOut: Record<string, string> = {};
   /** The `-t` pattern of a row's vitest command. */
   const namePatternOf = (target: Target | undefined): string | undefined =>
     (target?.options?.commands ?? [])
@@ -346,14 +350,19 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     );
   });
 
-  it('should split two-client into rows by its top-level describe blocks, each block in one row, and hold out only the red one', () => {
+  it('should split two-client into rows by its top-level describe blocks, each block in one row besides the shared sign-in', () => {
     // About 7 min of passing specs in one file, over the 6.5-min row bound (e2e-nightly 46302771008).
     const blocks = [...read(`apps/desktop-e2e/${twoClientFile}`).matchAll(/^describe\('([^']+)'/gmu)].map(
       (match) => match[1] ?? '',
     );
-    const rowBlocks = Object.values(twoClientRows).flat();
+    // Every block but the sign-in runs in exactly one row; the sign-in runs again in each row that uses its clients.
+    const rowBlocks = Object.values(twoClientRows)
+      .flat()
+      .filter((block) => block !== twoClientSignIn);
     expect(rowBlocks.length).toBe(new Set(rowBlocks).size);
-    expect([...rowBlocks, ...Object.keys(twoClientHeldOut)].toSorted()).toEqual([...blocks].toSorted());
+    expect([twoClientSignIn, ...rowBlocks, ...Object.keys(twoClientHeldOut)].toSorted()).toEqual(
+      [...blocks].toSorted(),
+    );
     for (const [name, selected] of Object.entries(twoClientRows)) {
       expect(specsOf(desktop[name]), name).toEqual([twoClientFile]);
       const pattern = new RegExp(namePatternOf(desktop[name]) ?? '(?!)', 'u');
@@ -363,7 +372,9 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       }
     }
     // The shared desktop and browser clients are opened by the sign-in block; the blocks that use them share its row.
-    expect(twoClientRows['test:e2e:two-client-live']?.[0]).toBe('one account, two clients');
+    expect(twoClientRows['test:e2e:two-client-live']?.[0]).toBe(twoClientSignIn);
+    expect(twoClientRows['test:e2e:two-client-browser']?.[0]).toBe(twoClientSignIn);
+    expect(twoClientRows['test:e2e:two-client-continue']).not.toContain(twoClientSignIn);
   });
 
   it('should name every held-out file and block, with its owner issues, in testing policy § 16.6', () => {

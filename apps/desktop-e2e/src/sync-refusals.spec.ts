@@ -80,10 +80,9 @@ const seed = async (label: string, plan: 'free' | 'pro'): Promise<Seeded> => {
   if (plan === 'pro') {
     await seedProPlan(owner);
   }
-  // Playwright recommends blocking service workers when intercepting requests. Mixing them
-  // here can abort startup chunks after navigation, before the refusal assertion even runs.
-  // Ordinary identity/browser clients retain workers; this fixture owns the fault-injected wire.
-  const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer), serviceWorkers: 'block' });
+  // The browser client blocks service workers, as Playwright recommends when intercepting requests: this fixture
+  // owns the fault-injected wire.
+  const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer) });
   return { email: account.email, bearer, owner, client };
 };
 

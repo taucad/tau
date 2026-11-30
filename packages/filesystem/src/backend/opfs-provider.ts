@@ -710,9 +710,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
         } else {
           writeAll(handle, data, 0);
         }
-        handle.truncate(size);
         handle.flush();
-        // Firefox can write short at a full disk without an exception (E0 item 7).
+        /* Firefox can write short at a full disk without an exception (E0 item 7). The staged file is new, so its
+         * length is what the writes stored: no truncate, which would pad a short file out to the full length. */
         if (handle.getSize() !== size) {
           throw new ShortWriteError(`OPFS staged write holds ${handle.getSize()} of ${size} bytes.`);
         }

@@ -18,7 +18,7 @@ type FileHandle = Awaited<ReturnType<Root['getFileHandle']>>;
 type SyncHandle = Awaited<ReturnType<NonNullable<FileHandle['createSyncAccessHandle']>>>;
 
 /** Where a staged write is stopped: before each browser call it makes, or after its move. */
-const steps = ['stage', 'open', 'write', 'truncate', 'flush', 'move', 'moved'] as const;
+const steps = ['stage', 'open', 'write', 'flush', 'move', 'moved'] as const;
 type Step = (typeof steps)[number];
 
 /** How an engine's `move()` behaves when the process dies inside it (E0 item 1n). */
@@ -133,7 +133,7 @@ const injectAtStaged = (
         fire();
       }
       const sync = await acquire();
-      for (const method of ['write', 'truncate', 'flush'] as const) {
+      for (const method of ['write', 'flush'] as const) {
         const original = sync[method].bind(sync) as (...arguments_: unknown[]) => unknown;
         Object.defineProperty(sync, method, {
           value: (...arguments_: unknown[]): unknown => (at === method ? fire() : original(...arguments_)),
@@ -311,7 +311,7 @@ describe('a replace whose staged write finds no space', () => {
     expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
   });
 
-  it('treats a staged file that holds less than was written as a full disk', async () => {
+  it('treats a staged file that holds less than its writes reported as a full disk (D5)', async () => {
     const { root, provider } = await mount();
     await write(root, 'doc.bin', before);
     vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
@@ -324,7 +324,14 @@ describe('a replace whose staged write finds no space', () => {
         const acquire = handle.createSyncAccessHandle!;
         handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
           const sync = await acquire();
-          Object.defineProperty(sync, 'getSize', { value: () => 0 });
+          const store = sync.write.bind(sync);
+          /* Reports every byte written, stores half: a short write with no exception. */
+          Object.defineProperty(sync, 'write', {
+            value: (bytes: Uint8Array<ArrayBuffer>, options?: { at?: number }): number => {
+              store(bytes.subarray(0, Math.ceil(bytes.byteLength / 2)), options);
+              return bytes.byteLength;
+            },
+          });
           return sync;
         };
       }

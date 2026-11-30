@@ -81,6 +81,21 @@ export function assertRootedPath(input: string): string {
 }
 
 /**
+ * The key one file's mutation queue is taken under: its canonical rooted path, lower-cased and NFC-normalised.
+ *
+ * `Main.ts` and `main.ts` are one file on a case-insensitive checkout (macOS, Windows), so two spellings must take one
+ * queue. Folding costs only overlap between two files that differ by case; not folding loses an edit there.
+ *
+ * @param input - Candidate capability-local path.
+ * @returns The folded key of the canonical root-relative path.
+ * @throws {@link VirtualPathError} When the path is invalid or escapes the supplied root.
+ * @public
+ */
+export function foldedPathKey(input: string): string {
+  return resolveRootedPath(input).normalize('NFC').toLowerCase().normalize('NFC');
+}
+
+/**
  * Resolve an untrusted absolute POSIX path in Tau's global filesystem authority.
  *
  * Unlike the permissive display/path-formatting helpers below, this is a

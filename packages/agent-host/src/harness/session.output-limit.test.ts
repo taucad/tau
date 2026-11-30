@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, ModelReasoningConfig } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
-import { createMemoryEventLog, createMemoryEventLogFile, fundedFacet } from '#harness/harness.fixture.js';
+import { createMemoryEventLog, createMemoryEventLogFile, sharedRead, fundedFacet } from '#harness/harness.fixture.js';
 import { createAgentSession, requestedMaxTokens } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import type { SessionLogEvent } from '#harness/session-record.js';
 
 const user = { id: 'user-1', role: 'user', content: 'Build the engine.' } as const;
 const toolRegistry: ToolRegistry = {
-  list: () => [{ name: 'read_file', description: 'Read a file', inputSchema: { type: 'object' } }],
+  list: () => [{ name: 'read_file', description: 'Read a file', inputSchema: { type: 'object' }, ...sharedRead }],
   invoke: async () => ({ content: 'actual file contents', isError: false }),
 };
 

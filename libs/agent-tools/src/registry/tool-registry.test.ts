@@ -203,24 +203,87 @@ describe('createChatToolRegistry listing', () => {
     );
   });
 
-  /* EQ6 (W7 RA-S9): a call that writes more than one path, or outside the
-   * workspace, runs its batch in call order; every other tool stays parallel. */
-  it('should declare sequential execution only where one call spans more than one path or waits on the person', () => {
-    const registry = build({
+  /* Every client attached, so every tool this registry can ever list is listed. */
+  const everyTool = () =>
+    build({
+      kernelClient: { evaluateModel: vi.fn() },
       graphics: { exportModel: vi.fn() },
+      images: { captureImages: vi.fn() },
+      geospec: { runTests: vi.fn() },
+      skillResolver: { resolveSkill: vi.fn() },
       parameters: { getParameters: vi.fn(), applyParameterOperation: vi.fn() },
-    });
+      revisions: { log: vi.fn(), diff: vi.fn(), describe: vi.fn(), conflict: vi.fn() },
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
+      machines: { available: true } as unknown as NonNullable<ChatToolRegistryOptions['machines']>,
+      print: { projectId: 'proj_listed', readArtifact: vi.fn() },
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing never calls a client.
+      web: {} as unknown as NonNullable<ChatToolRegistryOptions['web']>,
+      shell: { identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' }, run: vi.fn() },
+    }).list();
 
-    const sequential = registry
-      .list()
-      .filter((tool) => tool.executionMode === 'sequential')
-      .map((tool) => tool.name);
+  /* The session runs a response's calls as if one at a time in the order written and overlaps two of them only
+   * when both are `shared`. A tool that declares nothing is `sequential`: it runs alone and never starts early, so
+   * a tool left undeclared silently stalls every response it appears in. */
+  it('every tool a registry lists declares its execution mode', () => {
+    const tools = everyTool();
 
-    expect(sequential.toSorted()).toStrictEqual([
+    /* The machine tools, the web tools and `shell` come from other registries and are covered too. */
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['edit_file', 'request_job', 'capture_machine_still', 'web_search', 'shell', 'history']),
+    );
+    expect(tools.filter((tool) => tool.executionMode === undefined)).toStrictEqual([]);
+  });
+
+  const namesIn = (mode: string): string[] =>
+    everyTool()
+      .filter((tool) => tool.executionMode === mode)
+      .map((tool) => tool.name)
+      .toSorted();
+
+  /* A tool that puts a card in front of the person, or acts outside the project or across many files, must not have
+   * run when its response is then stopped or fails mid-stream. */
+  it('should hold back, until the response has ended, only a call that asks the person or acts outside the project', () => {
+    expect(namesIn('sequential')).toStrictEqual([
       'apply_parameter_operation',
       'ask_questions',
       'export_model',
       'install_packages',
+      'request_job',
+      'shell',
+    ]);
+  });
+
+  it('should run alone, in call order, every other call that changes state another call can observe', () => {
+    expect(namesIn('exclusive')).toStrictEqual([
+      'arrange_workbench',
+      'check_job',
+      'create_file',
+      'delete_file',
+      'edit_file',
+      'machine_action',
+      'update_todos',
+    ]);
+  });
+
+  it('should let reads, searches, builds and captures overlap', () => {
+    expect(namesIn('shared')).toStrictEqual([
+      'capture_machine_still',
+      'evaluate_model',
+      'get_machine',
+      'get_parameters',
+      'get_print_profiles',
+      'glob_search',
+      'grep',
+      'history',
+      'list_directory',
+      'list_machines',
+      'read_file',
+      'screenshot',
+      'stop_machine',
+      'test_model',
+      'use_skill',
+      'web_browser',
+      'web_search',
     ]);
   });
 

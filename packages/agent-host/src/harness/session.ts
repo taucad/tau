@@ -77,7 +77,8 @@ import {
   transportFailureOfRun,
 } from '#harness/session-record.js';
 import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecord } from '#harness/session-record.js';
-import { applyHostToolResult, createAgentTools, normalizeToolInput } from '#harness/tools.js';
+import { createToolCallGate } from '#harness/tool-call-gate.js';
+import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
 import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
@@ -1843,6 +1844,56 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     runId: options.runId,
     substitute: options.substituteToolResult,
   });
+  /* One response's calls give the results of running them one at a time in the order written; two overlap only when
+   * both are `shared` (`tool-call-gate.ts`). One gate for the run: a response's calls have all settled before the
+   * next response's are admitted. */
+  const toolCalls = createToolCallGate();
+  /**
+   * Admit one call to the run's gate and run it when every earlier call it may not overlap has settled.
+   *
+   * The call's place is taken synchronously, before the first `await`: both callers reach this in the order the
+   * model wrote the calls (the stream loop awaits each prestart in turn, and pi invokes the wrappers below in one
+   * synchronous pass), and that is the whole of what orders them. So nothing may be awaited before `admit`. The
+   * durability wait belongs inside the admitted operation for the same reason: awaited first, a later call's wait
+   * could finish before an earlier call's and overtake it.
+   *
+   * A stop that arrives while the call still waits withdraws it: the tool never runs, and the call is answered as
+   * not applied, once, like any other result.
+   */
+  // eslint-disable-next-line max-params -- mirrors the four values of pi's tool invocation it wraps.
+  const admitToolCall = async (
+    tool: (typeof baseTools)[number],
+    toolCallId: string,
+    input: Parameters<(typeof baseTools)[number]['execute']>[1],
+    signal: AbortSignal | undefined,
+    onUpdate: Parameters<(typeof baseTools)[number]['execute']>[3],
+  ): Promise<AgentToolResult<HostToolExecutionDetails>> => {
+    const call = { started: false };
+    try {
+      return await toolCalls.admit(
+        tool.gateMode,
+        async () => {
+          call.started = true;
+          /* WP-10 step B: the call's rows are durable before the tool acts. */
+          await options.durable?.();
+          return tool.execute(toolCallId, input, signal, onUpdate);
+        },
+        signal,
+      );
+    } catch (error) {
+      if (call.started || signal?.aborted !== true) {
+        throw error;
+      }
+      const result = {
+        content: {
+          errorCode: 'USER_INTERRUPTED',
+          message: 'Stopped before this call started. It was not applied.',
+        },
+        isError: true,
+      };
+      return { content: toPiToolContent(result.content), details: { ...result, substituted: false } };
+    }
+  };
   const tools: typeof baseTools = baseTools.map((tool) => ({
     ...tool,
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
@@ -1856,9 +1907,8 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         }
         return settled.value;
       }
-      /* WP-10 step B: the call's rows are durable before the tool acts. */
-      await options.durable?.();
-      return tool.execute(toolCallId, input, signal, onUpdate);
+      /* Nothing is awaited before this: see `admitToolCall`. */
+      return admitToolCall(tool, toolCallId, input, signal, onUpdate);
     },
   }));
 
@@ -2046,8 +2096,18 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         return;
       }
       const tool = baseTools.find((candidate) => candidate.name === toolCall.name);
-      /* A sequential tool waits for its batch's turn (EQ6): nothing starts it early. */
-      if (!tool || tool.executionMode === 'sequential') {
+      /* A `sequential` tool puts something in front of the person or acts outside the project, so it does not start
+       * while the response is still arriving, and neither does a tool that declares nothing: it is started when pi
+       * runs the batch, after the message has ended. */
+      if (!tool || tool.gateMode === 'sequential') {
+        return;
+      }
+      /* Early admission never skips a call. A call written after one that was not started early is not started
+       * early either: it would take its place at the gate ahead of the call it follows. */
+      const followsHeldCall = partial.content
+        .slice(0, contentIndex)
+        .some((block) => block.type === 'toolCall' && !prestartedToolResults.has(block.id));
+      if (followsHeldCall) {
         return;
       }
       let input: Parameters<typeof tool.execute>[1];
@@ -2094,12 +2154,14 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       ]);
       committedMessageIds.add(messageId);
       committedMessageIds.add(inputId);
+      /* The call is admitted here, synchronously with the task below being created: after its input validated and
+       * its rows were appended, so neither early return above leaves the gate held, and before anything else is
+       * awaited, so a later call cannot take its place first. */
       // async-iife: bootstrap -- eager dispatch must settle without an unhandled rejection before Pi awaits it.
       const result = (async (): Promise<PrestartedToolResult> => {
         try {
-          /* WP-10 step B: the tool's input row is durable before the tool acts. */
-          await options.durable?.();
-          const value = await tool.execute(
+          const value = await admitToolCall(
+            tool,
             toolCall.id,
             input,
             signal,

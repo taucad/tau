@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWireMessage } from '#wire.js';
-import { msgpackCodec } from '#codec/msgpack.js';
+import { msgpackAbsentUndefinedCodec, msgpackCodec } from '#codec/msgpack.js';
 
 const bytes = (...values: number[]): Uint8Array<ArrayBuffer> => new Uint8Array(values);
 
@@ -85,5 +85,46 @@ describe('msgpackCodec', () => {
     expect(isWireMessage(decoded)).toBe(true);
     // The fixstr "d" (0xa1 0x64) followed by nil (0xc0) — proof the key was encoded.
     expect(indexOfSequence(frame, [0xa1, 0x64, 0xc0])).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('msgpackAbsentUndefinedCodec', () => {
+  it('should carry undefined as an absent key and keep null as null', () => {
+    const frame = {
+      v: 13,
+      id: 7,
+      type: 'result',
+      value: undefined,
+      recursive: undefined,
+      expected: null,
+      nested: { mode: undefined, actual: null, bytes: bytes(1, 2, 3) },
+    };
+
+    const decoded = msgpackAbsentUndefinedCodec.decode(msgpackAbsentUndefinedCodec.encode(frame));
+
+    expect(decoded).toStrictEqual({
+      v: 13,
+      id: 7,
+      type: 'result',
+      expected: null,
+      nested: { actual: null, bytes: bytes(1, 2, 3) },
+    });
+    expect((decoded as { value?: unknown }).value).toBeUndefined();
+  });
+
+  it('should differ from the default codec, which turns undefined into null', () => {
+    expect(msgpackCodec.decode(msgpackCodec.encode({ value: undefined }))).toStrictEqual({ value: null });
+    expect(msgpackAbsentUndefinedCodec.decode(msgpackAbsentUndefinedCodec.encode({ value: undefined }))).toStrictEqual(
+      {},
+    );
+  });
+
+  it('should hand out bytes that do not alias the received frame', () => {
+    const encoded = msgpackAbsentUndefinedCodec.encode({ content: bytes(9, 8, 7) });
+    const decoded = msgpackAbsentUndefinedCodec.decode(encoded) as { content: Uint8Array<ArrayBuffer> };
+
+    encoded.fill(0);
+
+    expect([...decoded.content]).toEqual([9, 8, 7]);
   });
 });

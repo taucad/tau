@@ -13,6 +13,7 @@
  */
 
 import { msgpackAbsentUndefinedCodec } from '@taucad/rpc/codec/msgpack';
+import { nodeHostGoneMessage } from '#filesystem/node-host-port.js';
 
 /** `WebSocket.OPEN`. */
 const socketOpen = 1;
@@ -72,9 +73,10 @@ const transferablesOf = (value: unknown, found: ArrayBuffer[] = []): ArrayBuffer
  * - Outbound: each message posted to the port is encoded and sent in order. While the socket holds more than
  *   `highWaterMark` unsent bytes the pump keeps later frames and looks again every `drainPoll`, so a burst of
  *   writes is not all buffered in the socket at once.
- * - Close, both directions: a socket that closes or errors closes the port, which the far end sees as the
- *   port's `close` event (the node filesystem channel's host-death signal); a far end that closes its port
- *   closes the socket.
+ * - Close, both directions: a socket that closes or errors posts `nodeHostGoneMessage` and closes the port. A
+ *   browser port fires no `close` at its far end, so the worker reads its port through `watchNodeHostGone`,
+ *   which reports that message as the channel's host-death `close`. A far end that closes its port closes the
+ *   socket.
  *
  * @param socket - A socket that is open or opening. The pump owns its listeners and its close.
  * @param options - Tuning, for tests.
@@ -104,6 +106,9 @@ export const pumpSocketToMessagePort = (
     socket.removeEventListener('open', flush);
     socket.removeEventListener('close', onSocketGone);
     socket.removeEventListener('error', onSocketGone);
+    /* A browser port fires no `close` at its far end, so the worker hears the host's death in band. A far end that
+     * closed its own port receives nothing. */
+    near.postMessage(nodeHostGoneMessage);
     near.close();
     try {
       socket.close(code, reason);

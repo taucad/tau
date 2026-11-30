@@ -46,6 +46,7 @@
     "./filesystem/handle-store": "./src/filesystem/handle-store.ts",
     "./filesystem/home-opfs-probe": "./src/filesystem/home-opfs-probe.ts",
     "./filesystem/node-host": "./src/filesystem/node-host.ts",
+    "./filesystem/node-host-port": "./src/filesystem/node-host-port.ts",
     "./filesystem/node-host-socket": "./src/filesystem/node-host-socket.ts",
     "./filesystem/observe-home-project-saves": "./src/filesystem/observe-home-project-saves.ts",
     "./filesystem/orphaned-project-route": "./src/filesystem/orphaned-project-route.ts",

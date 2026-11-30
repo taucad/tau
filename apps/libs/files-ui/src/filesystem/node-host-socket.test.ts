@@ -11,6 +11,7 @@ import type { NodeFsPort, NodeFsWatchEvent } from '@taucad/filesystem/backend/no
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { connectNodeHostSocket, nodeHostSocketUrl, pumpSocketToMessagePort } from '#filesystem/node-host-socket.js';
 import type { NodeHostSocket } from '#filesystem/node-host-socket.js';
+import { nodeHostGoneMessage } from '#filesystem/node-host-port.js';
 
 type Listener = (event: { readonly data: unknown }) => void;
 
@@ -240,6 +241,23 @@ describe('pumpSocketToMessagePort', () => {
     await expect(portClosed).resolves.toBeUndefined();
     expect(socket.closes).toEqual([{ code: 1003, reason: 'undecodable frame' }]);
   });
+
+  it.each(['close', 'error'] as const)(
+    'should tell the far end in band that the host is gone when the socket fires %s, since a browser port fires no close',
+    async (type) => {
+      const { socket, port } = pumped();
+      const messages: unknown[] = [];
+      port.addEventListener('message', (event) => {
+        messages.push(event.data);
+      });
+      port.start();
+
+      socket.drop(type);
+      await settle(10);
+
+      expect(messages).toEqual([nodeHostGoneMessage]);
+    },
+  );
 
   it('should send nothing after the socket has closed', async () => {
     const { socket, port } = pumped();

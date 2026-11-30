@@ -24,15 +24,16 @@
     "test": {
       "executor": "nx:noop"
     },
+    "test:e2e:queue": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:project"],
+      "metadata": {
+        "description": "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all."
+      }
+    },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": [
-        "test:e2e:onboarding",
-        "test:e2e:chat",
-        "test:e2e:project",
-        "test:e2e:two-client-live",
-        "test:e2e:two-client-continue"
-      ],
+      "dependsOn": ["test:e2e:onboarding", "test:e2e:chat", "test:e2e:two-client-live", "test:e2e:two-client-continue"],
       "metadata": {
         "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for a test:e2e:queue this project does not have yet. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. two-client runs as two rows split by its top-level describe blocks (re-admitted after #2285). desktop-adaptive-mode joins the onboarding row (re-admitted after #2891). Held out while red: desktop-share-link-copy, sync-refusals and desktop-print-dry-run (#2754), and two-client's \"a project on the browser client\" block (#3068, #3072). Running this target runs them all.",
         "lane": "desktop"

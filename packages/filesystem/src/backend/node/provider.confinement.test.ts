@@ -347,4 +347,31 @@ describe('NodeFsProvider confined to one child', () => {
 
     expect(outsideServed()).toEqual([]);
   });
+
+  it('should settle a watch whose served folder was deleted even when the kernel already dropped its native watch', async () => {
+    const parent = createParent();
+    const provider = confined(parent);
+    const subscribe = parcelWatcher.subscribe.bind(parcelWatcher);
+    vi.spyOn(parcelWatcher, 'subscribe').mockImplementation(async (...arguments_) => {
+      const subscription = await subscribe(...arguments_);
+      return {
+        unsubscribe: async () => {
+          await subscription.unsubscribe();
+          throw new Error('Unable to remove watcher: Invalid argument');
+        },
+      };
+    });
+    const events: NodeFsWatchEvent[] = [];
+    await provider.watch({ paths: [''], recursive: true }, (event) => events.push(event));
+
+    rmSync(join(parent, 'served'), { recursive: true });
+    await vi.waitFor(
+      () => {
+        expect(events).toContainEqual({ type: 'reset' });
+      },
+      { timeout: 10_000 },
+    );
+
+    await expect(drainNodeFsProviderWatchClosures(provider)).resolves.toBeUndefined();
+  });
 });

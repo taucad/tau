@@ -1207,14 +1207,25 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
       }
       return { directory, targetIsDirectory };
     };
-    const close = (subscription: NativeSubscription): void => {
+    const close = (subscription: NativeSubscription, directoryGone = false): void => {
       subscriptions.delete(subscription);
-      trackWatchClosure(this, subscription.unsubscribe());
+      /* The kernel drops a watch with its directory, so removing one whose directory is gone may fail (inotify
+       * answers EINVAL); nothing is left to release. */
+      const closure = async (): Promise<void> => {
+        try {
+          await subscription.unsubscribe();
+        } catch (error) {
+          if (!directoryGone) {
+            throw error;
+          }
+        }
+      };
+      trackWatchClosure(this, closure());
     };
     /* An entry with no directory to watch holds no native stream; it looks for its served folder on a timer. */
     const park = (entry: Entry): void => {
       if (entry.native) {
-        close(entry.native);
+        close(entry.native, true);
         entry.native = undefined;
       }
       entry.directory = '';

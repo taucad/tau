@@ -1855,6 +1855,156 @@ describe('picovoxel kernel', () => {
   });
 
   describe('cost reporting', () => {
+    /** Every span the kernel started with this name: its start and end attributes merged, and how often it ended. */
+    const spansNamed = (runtime: ReturnType<typeof createRuntime>, name: string): Array<Record<string, unknown>> => {
+      const started = runtime.tracer.startSpan.mock.calls as Array<[string, Record<string, unknown>?]>;
+      const handles = runtime.tracer.startSpan.mock.results as Array<{
+        value: { end: { mock: { calls: Array<[Record<string, unknown>?]> } } };
+      }>;
+      return started.flatMap(([spanName, attributes], index) => {
+        if (spanName !== name) {
+          return [];
+        }
+        const ends = handles[index]!.value.end.mock.calls;
+        return [{ ...attributes, ...ends[0]?.[0], ends: ends.length }];
+      });
+    };
+
+    const latticeModel = {
+      default: (pico: Pico): Voxels[] => {
+        const lattice = pico.createLattice();
+        lattice.addBeam({ start: [0, 0, 0], end: [4, 0, 0], radius: 1 });
+        lattice.addBeam({ start: [0, 0, 0], end: [0, 4, 0], radius: 1 });
+        return [
+          pico.createVoxels({ shape: 'sphere', radius: 3 }).union(lattice.toVoxels()),
+          helloCube(pico).toVoxels(),
+        ];
+      },
+    };
+
+    it('should report every PicoVoxel call a build made by facade method and phase, identically on a repeat build', async () => {
+      const first = await evaluate({ module: latticeModel, parameters: { voxelSize: 1 } });
+      const second = await evaluate({ module: latticeModel, parameters: { voxelSize: 1 } });
+
+      const expected = {
+        stage: 'voxels',
+        lane: 'fast',
+        artifact: 'serial',
+        outcome: 'delivered',
+        parts: 2,
+        'main.calls': 8,
+        'kernel.calls': 4,
+        'main.Pico.createLattice.calls': 1,
+        'main.Lattice.addBeam.calls': 2,
+        'main.Pico.createVoxels.calls': 1,
+        'main.Lattice.toVoxels.calls': 1,
+        'main.Voxels.union.calls': 1,
+        'main.Pico.createMesh.calls': 1,
+        'main.Mesh.toVoxels.calls': 1,
+        'kernel.Voxels.streamMesh.calls': 2,
+        'kernel.Voxels.gridHash.calls': 2,
+        ends: 1,
+      };
+      expect(spansNamed(first.runtime, 'picovoxel.run-main')).toEqual([expected]);
+      expect(spansNamed(second.runtime, 'picovoxel.run-main')).toEqual([expected]);
+      // The model's calls are the build's operations; with no operation tier, every one was computed.
+      expect(first.result.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      expect(second.result.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      await definition.onDispose!(first.context);
+      await definition.onDispose!(second.context);
+    });
+
+    it('should report the parts a build meshed, and no mesh for an authored one, on its render-output span', async () => {
+      const { runtime, context } = await evaluate({
+        module: { default: (pico: Pico) => [pico.createVoxels({ shape: 'sphere', radius: 3 }), helloCube(pico)] },
+        lane: 'exact',
+        parameters: { voxelSize: 1 },
+      });
+
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([
+        {
+          stage: 'render-output',
+          lane: 'exact',
+          outcome: 'delivered',
+          parts: 2,
+          partsMeshed: 1,
+          partsReused: 0,
+          ends: 1,
+        },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        expect.objectContaining({ lane: 'exact', 'main.calls': 2, 'kernel.calls': 2, parts: 2 }),
+      ]);
+      await definition.onDispose!(context);
+    });
+
+    it('should end a superseded build with its outcome and no counts', async () => {
+      const runtime = createRuntime(latticeModel);
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      abort.after = 3;
+
+      const aborted = await definition
+        .evaluate({ entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } }, runtime, context)
+        .catch((error: unknown) => error);
+
+      expect(aborted).toMatchObject({ name: 'RenderAbortedError' });
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'superseded', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([]);
+      expect(runtime.logger.debug).toHaveBeenCalledWith('PicoVoxel stopped a superseded build after 3 PicoVoxel calls');
+      await definition.onDispose!(context);
+    });
+
+    it('should end a failed build and a failed normalization with outcome failed and no counts', async () => {
+      const runtime = createRuntime({ default: () => 42 });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+
+      const issues = await buildIssues(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      );
+
+      expect(issues[0]!.message).toContain('must be Mesh, Voxels');
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([
+        { stage: 'render-output', lane: 'fast', outcome: 'failed', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'failed', ends: 1 },
+      ]);
+      await definition.onDispose!(context);
+    });
+
+    it('should report only the serial retry calls when the multi build failed', async () => {
+      const picovoxelModule = await import('picovoxel');
+      const runtime = createRuntime({
+        default: (pico: Pico): Voxels => {
+          const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });
+          if (pico.module.PThread) {
+            throw new picovoxelModule.PicoError('PICO_OUT_OF_MEMORY', 'Voxels_hOffset aborted inside WebAssembly.');
+          }
+          return sphere.subtract(pico.createVoxels({ shape: 'sphere', radius: 1 }));
+        },
+      });
+      const context = await initialize({ wasm: 'multi' }, runtime);
+
+      const result = await definition.evaluate(
+        { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+        runtime,
+        context,
+      );
+
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'multi', outcome: 'failed', ends: 1 },
+        expect.objectContaining({ artifact: 'serial', outcome: 'delivered', 'main.calls': 3, 'kernel.calls': 2 }),
+      ]);
+      expect(result.build).toEqual({ operations: { reused: 0, computed: 3 } });
+      await definition.onDispose!(context);
+    }, 60_000);
+
     it('reports triangles, vertices, meshing time and the grid with a rendered voxel field', async () => {
       const { runtime, context, result } = await evaluate({ module: sphere(), parameters: { voxelSize: 1 } });
       try {

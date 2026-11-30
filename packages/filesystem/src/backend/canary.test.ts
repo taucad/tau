@@ -411,11 +411,14 @@ describe('the reset and its interleavings', () => {
     const planted = gate();
     const reached = gate();
     const registered = table.registered.bind(table);
-    vi.spyOn(table, 'registered').mockImplementationOnce(async (...arguments_) => {
-      reached.open();
-      await planted.wait;
-      return registered(...arguments_);
-    });
+    /* The pre-check passes; the reset is held at its owner check after the plant. */
+    vi.spyOn(table, 'registered')
+      .mockImplementationOnce(registered)
+      .mockImplementationOnce(async (...arguments_) => {
+        reached.open();
+        await planted.wait;
+        return registered(...arguments_);
+      });
     const resetting = resetEpoch({ table, store: storage });
     await reached.wait;
     const older = await olderBuild(storage, '.tau/staging');
@@ -727,6 +730,132 @@ describe('fix round 1', () => {
   });
 });
 
+/** Every canary in both staging directories. */
+const allCanaries = async (storage: MemoryProvider): Promise<string[]> => {
+  const names: string[] = [];
+  for (const directory of canaryDirectories) {
+    // oxlint-disable-next-line no-await-in-loop -- each directory in turn.
+    const listed = await storage.readdir(directory).catch(() => []);
+    names.push(...listed.map((name) => `${directory}/${name}`));
+  }
+  return names;
+};
+
+/** The review's second round (STO-25 E1a sub-lane 3, fix round 2), one scenario each, red before the fix. */
+describe('fix round 2', () => {
+  it('fix 1: rule 2 read 25 times while an unregistered owner lock is held leaves no pile of uncommitted canaries', async () => {
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    const exit = gate();
+    const held = gate();
+    void navigator.locks.request(`${realmOwnerLockPrefix}unregistered-${randomUuid()}`, async () => {
+      held.open();
+      await exit.wait;
+    });
+    await held.wait;
+
+    for (let read = 0; read < 25; read += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- reads in turn, as a reader asks before each answer.
+      expect(await noUnmarkedWriter({ table, store: storage })).toBe(false);
+      // oxlint-disable-next-line no-await-in-loop -- let a started reset run.
+      await pause(2);
+    }
+    await vi.waitFor(async () => {
+      expect(await unmarkedHeld()).toBe(false);
+    });
+    const left = await allCanaries(storage);
+    exit.open();
+
+    expect(left.length).toBeLessThanOrEqual(2);
+    expect(await table.epoch()).toBe(0);
+  });
+
+  it('fix 1: a reset that stops at the owner check after planting removes its own plant', async () => {
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    /* The pre-check passes; the owner check after the plant finds the realm unregistered. */
+    vi.spyOn(table, 'registered').mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    expect(await resetEpoch({ table, store: storage })).toBe(false);
+
+    expect(await allCanaries(storage)).toEqual([]);
+  });
+
+  it('fix 2: a reset abandoned at its deadline whose commit lands late never removes a newer committed canary', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    const raise = table.raiseEpoch.bind(table);
+    /* R1's commit lands after its deadline; its removal of older canaries is held until R2 has committed. */
+    vi.spyOn(table, 'raiseEpoch').mockImplementationOnce(async (from, nonce) => {
+      await pause(trustDeadlineMilliseconds + 50);
+      return raise(from, nonce);
+    });
+    const removal = gate();
+    const late = new Proxy(storage, {
+      get: (target, property) => {
+        if (property === 'readdir') {
+          return async (path: string): Promise<string[]> => {
+            await removal.wait;
+            return target.readdir(path);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? (value as (...arguments_: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    expect(await resetEpoch({ table, store: late })).toBe(false);
+    await vi.waitFor(async () => {
+      expect(await table.epoch()).toBe(1);
+    });
+    expect(await resetEpoch({ table, store: storage })).toBe(true);
+    const committed = await committedCanary(table);
+    removal.open();
+    await pause(20);
+
+    expect(await table.epoch()).toBe(2);
+    expect(await canaryPresent(storage, committed)).toBe(true);
+  }, 5000);
+
+  it('fix 3: each reset commits the nonce it planted, a fresh one each time', async () => {
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    const planted: string[] = [];
+    const watched = withWriteFile(storage, async (path) => {
+      planted.push(path.slice(path.lastIndexOf('/') + 1));
+    });
+
+    expect(await resetEpoch({ table, store: watched })).toBe(true);
+    const first = await committedCanary(table);
+    expect(await resetEpoch({ table, store: watched })).toBe(true);
+    const second = await committedCanary(table);
+
+    expect(planted).toEqual([first, first, second, second]);
+    expect(first!.slice('canary-1-'.length)).not.toBe(second!.slice('canary-2-'.length));
+  });
+
+  it('fix 3: a plant whose deadline already passed writes nothing', async () => {
+    const storage = new MemoryProvider();
+
+    await expect(plantCanary(storage, 'canary-1-x', { signal: AbortSignal.abort() })).rejects.toThrow();
+
+    expect(await allCanaries(storage)).toEqual([]);
+  });
+
+  it('fix 4: a record with no rows and no prefixes removes its marks without raising the root version', async () => {
+    const table = await newTable();
+    const request = { root: 'root-1', paths: ['a.ts'], prefixes: [] };
+    const marks = await table.mark({ realm: 'realm-a', requests: [request], origin: 'edit' });
+
+    await table.record({ own: marks, rows: [], prefixes: [] });
+
+    expect(await table.marks('root-1')).toEqual([]);
+    const [again] = await table.mark({ realm: 'realm-a', requests: [request], origin: 'edit' });
+    expect(again?.version).toBe(0);
+  });
+});
+
 /* Last: the OPFS realm holds its owner lock for the rest of the file, registered only in the default table. */
 describe('an OPFS realm', () => {
   it('starts its table above the canaries it finds, plants its epoch on registration and keeps it out of its sweep', async () => {
@@ -747,5 +876,27 @@ describe('an OPFS realm', () => {
     const staging = await provider.readdir('.tau/staging');
     expect(staging.filter((name) => name.startsWith('canary-'))).toEqual([committed]);
     expect(await noUnmarkedWriter({ table, store: provider })).toBe(true);
+  });
+
+  it('fix round 2, fix 5: a registration whose reset cannot ask for the lock still initialises', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
+    const request = navigator.locks.request.bind(navigator.locks);
+    const locks = Object.create(navigator.locks) as LockManager;
+    Object.assign(locks, {
+      request: async (name: string, options: LockOptions, callback: LockGrantedCallback<unknown>): Promise<unknown> => {
+        if (name === unmarkedLockName) {
+          throw new DOMException('not fully active', 'InvalidStateError');
+        }
+        return request(name, options, callback);
+      },
+    });
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root }, locks });
+    const provider = new OPFSProvider({ trustPolicy: tauPathPolicy });
+
+    const outcome = await provider.initialize().catch((error: unknown) => error);
+
+    vi.unstubAllGlobals();
+    expect(outcome).toBeUndefined();
   });
 });

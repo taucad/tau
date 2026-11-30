@@ -397,7 +397,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         const markStore = transaction.objectStore('marks');
         const touched = new Set([...own.map(({ root }) => root), ...rows.map(({ root }) => root)]);
         const versions = new Map<string, number>();
-        for (const root of touched) {
+        /* A record of nothing written (marks removed for a write that never ran) leaves every version as it is. */
+        for (const root of rows.length === 0 && prefixes.length === 0 ? [] : touched) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const current = (await settle(roots.get(root))) as { version: number } | undefined;
           const version = (current?.version ?? 0) + 1;

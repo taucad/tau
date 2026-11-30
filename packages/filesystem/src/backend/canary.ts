@@ -168,16 +168,18 @@ const removeEntry = async (store: CanaryStore, path: string): Promise<void> => {
 };
 
 /**
- * Remove every canary from both staging directories but `keep`.
+ * Remove every canary from both staging directories but `keep`, and, given `through`, only those of that epoch or an
+ * older one: a reset removes nothing a newer reset committed.
  *
  * @param store - The OPFS root.
  * @param keep - The canary that stays, if any.
+ * @param through - The newest epoch whose canaries go; every epoch when absent.
  */
-const removeCanaries = async (store: CanaryStore, keep?: string): Promise<void> => {
+const removeCanaries = async (store: CanaryStore, keep?: string, through = Infinity): Promise<void> => {
   for (const directory of canaryDirectories) {
     // oxlint-disable-next-line no-await-in-loop -- one directory, then the other.
     for (const name of await canaryNames(store, directory)) {
-      if (name !== keep) {
+      if (name !== keep && (Number.parseInt(name.slice(canaryPrefix.length), 10) || 0) <= through) {
         // oxlint-disable-next-line no-await-in-loop -- each entry in turn.
         await removeEntry(store, `${directory}/${name}`);
       }
@@ -273,18 +275,30 @@ export const leaveUnmarked = (realm: string): void => {
 };
 
 /**
- * Try a reset once `after` settles, with no one waiting on it; a failure is only reported, and the next read of rule
- * 2 tries again.
+ * Whether this realm has a reset started by {@link resetLater} still running: at most one at a time, so reads of rule
+ * 2 do not start a reset each.
+ */
+let resetting = false;
+
+/**
+ * Try a reset once `after` settles, with no one waiting on it, unless this realm already has one running; a failure
+ * is only reported, and the next read of rule 2 tries again.
  *
  * @param input - The table and the OPFS root.
  * @param after - What to wait for first: a hold's release, which settles a tick after it is let go.
  */
 const resetLater = async (input: Reset, after?: Promise<unknown>): Promise<void> => {
+  if (resetting) {
+    return;
+  }
+  resetting = true;
   try {
     await after;
     await resetEpoch(input);
   } catch (error) {
     console.warn('[filesystem] A reset could not start; the next read of rule 2 tries again.', error);
+  } finally {
+    resetting = false;
   }
 };
 
@@ -377,6 +391,10 @@ export const noUnmarkedWriter = async (input: Reset): Promise<boolean> => {
  * remove the older canaries. On expiry the lock is released with nothing committed, and a plant still running then
  * never matches, since no other reset commits its nonce.
  *
+ * The owner check also runs before the plant, so a reset an unregistered owner lock would stop plants nothing; one
+ * that stops after its plant removes it, best effort (its nonce is never committed). A commit that lands after the
+ * deadline removes no older canary, and no reset ever removes one of a newer epoch than its own. Never rejects.
+ *
  * @internal
  * @param input - The table and the OPFS root.
  * @returns Whether the epoch was raised.
@@ -386,28 +404,55 @@ export const resetEpoch = async ({ table, store }: Reset): Promise<boolean> => {
   if (locks === undefined) {
     return false;
   }
-  return locks.request(unmarkedLockName, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
-    if (lock === null) {
-      return false;
-    }
-    try {
-      return await withinTrustDeadline(async (signal) => {
-        const epoch = await table.epoch();
-        const nonce = randomUuid();
-        const name = canaryName(epoch + 1, nonce);
-        await plantCanary(store, name, { signal });
-        signal.throwIfAborted();
-        if (!(await ownersRegistered(table, signal)) || !(await table.raiseEpoch(epoch, nonce, signal))) {
+  let planted: string | undefined;
+  try {
+    return await locks.request(unmarkedLockName, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
+      if (lock === null) {
+        return false;
+      }
+      return withinTrustDeadline(async (signal) => {
+        if (!(await ownersRegistered(table, signal))) {
           return false;
         }
-        await removeCanaries(store, name);
+        const epoch = await table.epoch();
+        const nonce = randomUuid();
+        planted = canaryName(epoch + 1, nonce);
+        await plantCanary(store, planted, { signal });
+        signal.throwIfAborted();
+        if (!(await ownersRegistered(table, signal)) || !(await table.raiseEpoch(epoch, nonce, signal))) {
+          await removeOwnPlant(store, planted);
+          return false;
+        }
+        if (!signal.aborted) {
+          await removeCanaries(store, planted, epoch + 1);
+        }
         return true;
       });
-    } catch (error) {
-      console.warn('[filesystem] The epoch was not raised: nothing is trusted until a reset completes.', error);
-      return false;
+    });
+  } catch (error) {
+    console.warn('[filesystem] The epoch was not raised: nothing is trusted until a reset completes.', error);
+    if (planted !== undefined) {
+      await removeOwnPlant(store, planted);
     }
-  });
+    return false;
+  }
+};
+
+/**
+ * Remove a reset's own canary, which it never committed; a failure leaves it, and it never matches.
+ *
+ * @param store - The OPFS root.
+ * @param name - The canary.
+ */
+const removeOwnPlant = async (store: CanaryStore, name: string): Promise<void> => {
+  for (const directory of canaryDirectories) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one directory, then the other.
+      await removeEntry(store, `${directory}/${name}`);
+    } catch (error) {
+      console.warn('[filesystem] A reset could not remove its own uncommitted canary.', error);
+    }
+  }
 };
 
 /**

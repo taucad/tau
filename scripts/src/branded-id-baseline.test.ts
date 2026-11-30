@@ -5,24 +5,25 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { workspace } from '@taucad/nx';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /*
  * The branded-id ratchet (TypeScript policy § 14; branded-ids blueprint, OQ-B6). `tau-lint/branded-id-field`,
  * `tau-lint/branded-id-signature` and `tau-lint/id-declaration` are errors; each project whose ids are not yet kinds
  * is held at "warn" by one `.oxlintrc.json` override, and the files whose casts and hand-written kinds predate the
- * rules by one entry per owning work package. `branded-id-baseline.json` records each file's warnings per rule, so a
- * warning moved from one file to another fails too, and the work package (ID1 to ID9, W2 to W9) that owns each
- * project; every override carries a `// Debt: branded-ids <owner>` comment naming the same owner. A count may only go
- * down: a file that gains a warning fails, and one that loses warnings fails until its line is lowered, so the baseline
- * always states the debt. `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners.
+ * rules by one entry per owning work package. `branded-id-baseline.json` records, per project, how many warnings each
+ * rule raises for each name (`branded-id-signature:projectId: 3`), so moving code within a project needs no update while
+ * a new or renamed id, or one id swapped for another, fails; and it names the work package (ID1 to ID9, W2 to W9) that
+ * owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
+ * down, and one that falls fails until its line is lowered, so the baseline always states the debt.
+ * `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners; it refuses to raise a count unless
+ * `ALLOW_RAISE=1` is set too.
  */
 
 const root = resolve(import.meta.dirname, '../..');
 const baselinePath = resolve(import.meta.dirname, 'branded-id-baseline.json');
 const rules = ['branded-id-field', 'branded-id-signature', 'id-declaration'] as const;
 type Rule = (typeof rules)[number];
-type Counts = Partial<Record<Rule, number>>;
 type Severity = 'off' | 'warn' | 'error';
 type RuleSetting = Severity | readonly [Severity, ...unknown[]];
 type Override = { readonly files: readonly string[]; readonly rules?: Readonly<Record<string, RuleSetting>> };
@@ -31,7 +32,12 @@ type OxlintConfig = {
   readonly rules: Readonly<Record<string, RuleSetting>>;
   readonly overrides: readonly Override[];
 };
-type Diagnostic = { readonly code?: string; readonly severity: string; readonly filename: string };
+type Diagnostic = {
+  readonly code?: string;
+  readonly severity: string;
+  readonly filename: string;
+  readonly message: string;
+};
 
 const ruleKey = (rule: Rule): string => `tau-lint/${rule}`;
 const severityOf = (setting: RuleSetting | undefined): Severity | undefined =>
@@ -109,8 +115,8 @@ const lintIds = (): Diagnostic[] => {
   }
 };
 
-/** The baseline: each project's owning work package, and each file's warnings per rule. */
-type Baseline = { readonly owners: Record<string, string>; readonly files: Record<string, Counts> };
+/** The baseline: each project's owning work package, and its warnings as `rule:name` counts. */
+type Baseline = { readonly owners: Record<string, string>; readonly projects: Record<string, Record<string, number>> };
 
 /** The work packages that own branded-id debt (branded-ids blueprint, Rollout; working-copies W2 to W9). */
 const workPackages = new Set([
@@ -139,26 +145,45 @@ const projectRoots = async (): Promise<string[]> => {
   return projects.map((project) => project.root).sort((a, b) => b.length - a.length);
 };
 
-/** Each file's warnings per rule. */
-const countByFile = (diagnostics: readonly Diagnostic[]): Record<string, Counts> => {
-  const counts: Record<string, Counts> = {};
-  for (const { code, filename } of diagnostics) {
-    const rule = rules.find((name) => code === `tau-lint(${name})`);
-    if (rule !== undefined) {
-      const entry = counts[filename] ?? {};
-      entry[rule] = (entry[rule] ?? 0) + 1;
-      counts[filename] = entry;
-    }
+/** The project that holds a file: the longest Nx project root it sits under. */
+const projectOf = (roots: readonly string[], file: string): string | undefined =>
+  roots.find((rootPath) => file.startsWith(`${rootPath}/`));
+
+/** The finding's key: its rule and the first name its message quotes (`branded-id-signature:projectId`). */
+const findingKey = ({ code, message }: Diagnostic): string =>
+  `${(code ?? '').slice('tau-lint('.length, -1)}:${/`([^`]*)`/u.exec(message)?.[1] ?? ''}`;
+
+/** Each project's warnings as `rule:name` counts. */
+const countByProject = (
+  diagnostics: readonly Diagnostic[],
+  roots: readonly string[],
+): Record<string, Record<string, number>> => {
+  const counts: Record<string, Record<string, number>> = {};
+  for (const diagnostic of diagnostics) {
+    const project = projectOf(roots, diagnostic.filename) ?? diagnostic.filename;
+    const entry = counts[project] ?? {};
+    const key = findingKey(diagnostic);
+    entry[key] = (entry[key] ?? 0) + 1;
+    counts[project] = entry;
   }
   return Object.fromEntries(
     Object.keys(counts)
       .sort()
-      .map((file) => [
-        file,
-        Object.fromEntries(rules.flatMap((rule) => (counts[file]?.[rule] ? [[rule, counts[file][rule]]] : []))),
+      .map((project) => [
+        project,
+        Object.fromEntries(Object.entries(counts[project] ?? {}).sort(([a], [b]) => a.localeCompare(b))),
       ]),
   );
 };
+
+/** The counts in `next` above `previous`, one line each. */
+const raisesOf = (previous: Baseline['projects'], next: Baseline['projects']): string[] =>
+  Object.entries(next).flatMap(([project, entry]) =>
+    Object.entries(entry).flatMap(([key, count]) => {
+      const before = previous[project]?.[key] ?? 0;
+      return count > before ? [`${project} ${key}: ${String(before)} -> ${String(count)}`] : [];
+    }),
+  );
 
 /**
  * The owner each `// Debt: branded-ids <owner>` comment names, keyed by the files of the override that follows it.
@@ -180,21 +205,26 @@ const commentedOwners = (): Array<{ readonly owner: string; readonly files: read
 const readBaseline = (): Baseline => JSON.parse(readFileSync(baselinePath, 'utf8')) as Baseline;
 
 describe('branded-id ratchet (TypeScript policy § 14)', () => {
-  it('should hold each project entry to an Nx project root', async () => {
-    const roots = new Set(await projectRoots());
-    expect(projectOverrides.map(({ root: rootPath }) => rootPath).filter((rootPath) => !roots.has(rootPath))).toEqual(
+  /** Nx project roots, read once: the graph read takes seconds and must not race a test's default timeout. */
+  let roots: string[] = [];
+  beforeAll(async () => {
+    roots = await projectRoots();
+  }, 60_000);
+
+  it('should hold each project entry to an Nx project root', () => {
+    const known = new Set(roots);
+    expect(projectOverrides.map(({ root: rootPath }) => rootPath).filter((rootPath) => !known.has(rootPath))).toEqual(
       [],
     );
   });
 
-  it('should name a known owner for every entry, in the baseline and in a comment on each override', async () => {
+  it('should name a known owner for every entry, in the baseline and in a comment on each override', () => {
     const baseline = readBaseline();
-    const roots = await projectRoots();
-    const projectOf = (file: string): string | undefined => roots.find((rootPath) => file.startsWith(`${rootPath}/`));
     expect(Object.entries(baseline.owners).filter(([, owner]) => !workPackages.has(owner))).toEqual([]);
     const needed = new Set([
       ...projectOverrides.map(({ root: rootPath }) => rootPath),
-      ...Object.keys(baseline.files).map((file) => projectOf(file) ?? file),
+      ...grandfatheredFiles.map((file) => projectOf(roots, file) ?? file),
+      ...Object.keys(baseline.projects),
     ]);
     expect(Object.keys(baseline.owners).sort()).toEqual([...needed].sort());
 
@@ -202,7 +232,7 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
     expect(commented).toHaveLength(idOverrides.length);
     for (const { owner, files } of commented) {
       for (const file of files) {
-        const project = file.endsWith('/**') ? file.slice(0, -'/**'.length) : projectOf(file);
+        const project = file.endsWith('/**') ? file.slice(0, -'/**'.length) : projectOf(roots, file);
         expect(baseline.owners[project ?? file], `${file} is commented ${owner}`).toBe(owner);
       }
     }
@@ -228,8 +258,8 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
       expect(override.files).toEqual([...override.files].sort());
     }
     expect(grandfatheredFiles).toEqual([...new Set(grandfatheredFiles)]);
-    const roots = projectOverrides.map(({ root: rootPath }) => rootPath);
-    expect(roots).toEqual([...new Set(roots)].sort());
+    const overrideRoots = projectOverrides.map(({ root: rootPath }) => rootPath);
+    expect(overrideRoots).toEqual([...new Set(overrideRoots)].sort());
   });
 
   it(
@@ -243,33 +273,31 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
           .map(({ code, filename }) => `${filename}: ${code ?? ''}`),
       ).toEqual([]);
 
-      const counts = countByFile(diagnostics);
+      const counts = countByProject(diagnostics, roots);
       const baseline = readBaseline();
       if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
-        writeFileSync(baselinePath, `${JSON.stringify({ owners: baseline.owners, files: counts }, null, 2)}\n`);
+        const raises = raisesOf(baseline.projects, counts);
+        // Raising a count adds debt: only with the explicit second switch.
+        expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to raise these counts').toEqual([]);
+        writeFileSync(baselinePath, `${JSON.stringify({ owners: baseline.owners, projects: counts }, null, 2)}\n`);
       }
-      // A failure here names the file and the rule whose count moved: brand the new id, or lower the line.
-      expect(counts).toEqual(readBaseline().files);
+      // A failure names the project and the `rule:name` whose count moved: brand the new id, or lower the line.
+      expect(counts).toEqual(readBaseline().projects);
 
       // An override that holds no warning is stale: delete it, so the project or file is held at "error".
-      const projectOf = (file: string): string | undefined =>
-        projectOverrides
-          .map(({ root: rootPath }) => rootPath)
-          .sort((a, b) => b.length - a.length)
-          .find((rootPath) => file.startsWith(`${rootPath}/`));
       for (const file of grandfatheredFiles) {
-        expect(
-          counts[file]?.['id-declaration'] ?? 0,
-          `${file} holds no id-declaration warning; delete it`,
-        ).toBeGreaterThan(0);
+        const held = diagnostics.filter(
+          ({ code, filename }) => filename === file && code === 'tau-lint(id-declaration)',
+        );
+        expect(held.length, `${file} holds no id-declaration warning; delete it`).toBeGreaterThan(0);
       }
+      const located = diagnostics.map(({ code, filename }) => ({ code, project: projectOf(roots, filename) }));
       for (const { root: rootPath, override } of projectOverrides) {
         for (const rule of rules) {
           if (override.rules?.[ruleKey(rule)] !== undefined) {
-            const held = Object.entries(counts)
-              .filter(([file]) => projectOf(file) === rootPath)
-              .reduce((sum, [, entry]) => sum + (entry[rule] ?? 0), 0);
-            expect(held, `${rootPath}: ${rule} holds no warning; delete it`).toBeGreaterThan(0);
+            const code = `tau-lint(${rule})`;
+            const held = located.filter((entry) => entry.code === code && entry.project === rootPath);
+            expect(held.length, `${rootPath}: ${rule} holds no warning; delete it`).toBeGreaterThan(0);
           }
         }
       }

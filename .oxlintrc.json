@@ -1064,12 +1064,14 @@
       "files": [
         "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
         "apps/libs/chat-ui/src/db/composer-record-store.ts",
+        "apps/libs/chat-ui/src/hooks/chat-persistence.machine.ts",
         "libs/chat/src/schemas/agent-config.schema.ts",
         "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
         "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
         "libs/chat/src/schemas/tools/source-revision.schema.ts",
         "packages/agent-host/src/wire/commands.schema.ts",
-        "packages/agent-plugin/app/lane-store.ts"
+        "packages/agent-plugin/app/lane-store.ts",
+        "packages/agent-plugin/app/viewer-page.tsx"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
@@ -1096,6 +1098,7 @@
       "files": [
         "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
         "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
+        "packages/workbench-panes/src/lane/pane-lane.tsx",
         "packages/workbench/src/records.schema.ts",
         "packages/workbench/src/records.ts"
       ],
@@ -1122,6 +1125,8 @@
         "packages/runtime/src/cache/sqlite-compute-engine.ts",
         "packages/runtime/src/client/runtime-document-client-core.ts",
         "packages/runtime/src/client/runtime-document.types.ts",
+        "packages/runtime/src/framework/error-enrichment.ts",
+        "packages/runtime/src/framework/kernel-worker.ts",
         "packages/runtime/src/host/node-machine-operations.ts",
         "packages/runtime/src/host/node-machine-store.test.ts",
         "packages/runtime/src/host/node-machine-store.ts",
@@ -1145,6 +1150,7 @@
         "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts",
         "apps/ui-e2e/src/support/chat-attachments.ts",
         "apps/ui-e2e/src/support/serve-ui-build.test.ts",
+        "apps/ui/app/components/geometry/converter/converter.tsx",
         "apps/ui/app/components/geometry/loader/glass-prism-controller.ts",
         "apps/ui/app/components/geometry/loader/metal-morph-shapes.ts",
         "apps/ui/app/components/onboarding/setup-kernel-languages.ts",
@@ -1152,10 +1158,16 @@
         "apps/ui/app/components/onboarding/setup-question-steps.tsx",
         "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
         "apps/ui/app/components/printer/printer-plates.ts",
+        "apps/ui/app/components/printer/printer-viewer.tsx",
         "apps/ui/app/components/tour/tour-anchors.tsx",
         "apps/ui/app/constants/kernel-worker.constants.ts",
         "apps/ui/app/lib/sentry-event.lib.ts",
+        "apps/ui/app/routes/community/route.tsx",
         "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-prepare.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-program.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/project-workspace-provider.tsx",
         "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
         "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
         "apps/ui/app/routes/welcome/route.tsx",
@@ -1163,6 +1175,7 @@
         "apps/ui/app/workbench-records/pane-titles.ts",
         "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
         "apps/ui/app/workbench-records/workbench-layout.machine.ts",
+        "apps/www/src/download-page.tsx",
         "libs/tau-examples/src/kernel-binding.test.ts",
         "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts",
         "libs/telemetry/src/ingest.ts",
@@ -1179,7 +1192,9 @@
         "packages/plugins/build123d/src/build123d.kernel.test.ts",
         "packages/plugins/build123d/src/build123d.protocol.ts",
         "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts",
-        "packages/plugins/smlibpy/src/smlibpy.protocol.ts"
+        "packages/plugins/smlibpy/src/smlibpy.protocol.ts",
+        "packages/viewer/src/graphics/three/materials/line2.material.ts",
+        "packages/viewer/src/utils/object.ts"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },

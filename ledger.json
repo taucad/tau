@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-30T23:22:53.496Z",
+  "updatedAt": "2026-11-30T23:26:29.182Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -11805,6 +11805,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46534979316,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "53cdbfebd4af5b37254b118033307d2f85f614f6",
+      "at": "2026-11-30T23:25:46Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -12150,14 +12163,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 212,
-      "tests": 212,
+      "executions": 213,
+      "tests": 213,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-11-30T23:19:49Z",
+      "lastSeen": "2026-11-30T23:25:46Z",
       "targets": {
-        "vitest linux-x64 project=suites": 179
+        "vitest linux-x64 project=suites": 180
       }
     },
     "archive-core:test": {
@@ -110866,6 +110879,15 @@
           "passes": 1
         }
       ]
+    },
+    "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #3173 2026-11-30": {
+      "path": "apps/ui/quarantine.json",
+      "id": "ui › app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
+      "since": "2026-11-30T23:26:29.182Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/acp/run.interrupts.integration.test.ts > an approval nobody answers > settles the interrupt an external run left outstanding when it died\",null,null,null] #2980 2026-11-27": {
       "path": "packages/host/quarantine.json",

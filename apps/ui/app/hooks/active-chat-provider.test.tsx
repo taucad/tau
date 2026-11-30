@@ -198,6 +198,7 @@ const {
   useActiveChatSession,
   useChatAutoResume,
   useChatComposer,
+  useOptionalChatComposer,
 } = await import('#hooks/active-chat-provider.js');
 const { useChatSessionStore } = await import('#hooks/chat-session-store-provider.js');
 const { useChatSelector } = await import('#hooks/use-chat.js');
@@ -888,6 +889,59 @@ describe('HomeNewProjectComposerProvider', () => {
 // ActiveChatProvider — session-backed contract
 // ===========================================================================
 describe('ActiveChatProvider', () => {
+  /* The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b): its children
+   * mount once, before the chat is known, and keep that mount when the chat id arrives and its session is acquired. */
+  it('should keep its children mounted from no chat to an acquired session', () => {
+    let mounts = 0;
+    let composer: ReturnType<typeof useOptionalChatComposer>;
+    function Pane(): ReactNode {
+      composer = useOptionalChatComposer();
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return null;
+    }
+    const tree = (chatId: string | undefined): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home'>
+          <Pane />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { rerender } = render(tree(undefined));
+    expect(mounts).toBe(1);
+    expect(composer).toBeUndefined();
+    expect(harness.getChat).not.toHaveBeenCalled();
+
+    rerender(tree('chat_first'));
+    expect(composer?.session?.activeChatId).toBe('chat_first');
+    expect(mounts).toBe(1);
+  });
+
+  /* A placeholder is not the children's render: children first shown with a chat id still wait for its session, so
+   * a warm open renders its panes once, with the session in scope. */
+  it('should render children first given with a chat id only once its session is in scope, after a placeholder', () => {
+    const seen: Array<string | undefined> = [];
+    function Pane(): ReactNode {
+      seen.push(useOptionalChatComposer()?.session?.activeChatId);
+      return null;
+    }
+    const tree = (chatId: string | undefined, isPlaceholder: boolean): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home' placeholder={isPlaceholder ? <span /> : undefined}>
+          <Pane />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { rerender } = render(tree(undefined, true));
+    expect(seen).toEqual([]);
+    rerender(tree('chat_first', false));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((chatId) => chatId === 'chat_first')).toBe(true);
+  });
+
   it('should expose a draftActorRef + session triple via useChatComposer', () => {
     const { result } = renderHook(() => useChatComposer(), {
       wrapper: createSessionWrapper('chat_active'),

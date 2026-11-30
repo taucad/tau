@@ -28,18 +28,22 @@ export function ShownCommentsProvider({
   chatId,
   children,
 }: {
-  readonly chatId: string;
+  /** The focused chat; absent while the project's chats are not known yet. */
+  readonly chatId: string | undefined;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [held, setHeld] = useState<{ chatId: string; shown: ShownComments }>();
   // oxlint-disable-next-line react/hook-use-state -- created once for the provider's life; never replaced.
   const [viewers] = useState(() => new Set<RevealComments>());
   // Another chat's sent comments are never shown over this one's model.
-  const shown = held?.chatId === chatId ? held.shown : undefined;
+  const shown = held !== undefined && held.chatId === chatId ? held.shown : undefined;
   const value = useMemo<ShownCommentsValue>(
     () => ({
       shown,
       show(next) {
+        if (chatId === undefined) {
+          return;
+        }
         setHeld({ chatId, shown: next });
         for (const reveal of viewers) {
           reveal(next.annotations);

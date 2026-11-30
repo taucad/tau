@@ -20,8 +20,11 @@ import type { draftMachine } from '#hooks/draft.machine.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { AttachmentRefusedError } from '#utils/attachment-refusal.js';
 
-export function useDraftImageErrorToast(draftActorRef: ActorRefFrom<typeof draftMachine>): void {
+export function useDraftImageErrorToast(draftActorRef: ActorRefFrom<typeof draftMachine> | undefined): void {
   useEffect(() => {
+    if (draftActorRef === undefined) {
+      return;
+    }
     const subscriptions = [
       draftActorRef.on('imageResizeFailed', (event) => {
         const { error } = event;

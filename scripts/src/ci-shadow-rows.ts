@@ -27,6 +27,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
+import type { WorkflowJob } from '#ci-queue-health.js';
 
 /** The target whose `dependsOn` lists a project's shadow rows. */
 export const shadowTarget = 'test:e2e:shadow';
@@ -151,6 +152,23 @@ export type ShadowRowState = {
   lastFailure?: ShadowRunRecord | undefined;
   /** The newest {@link maximumHistory} runs, oldest first. */
   history: ShadowRunRecord[];
+  /**
+   * The row's job in the newest {@link maximumTimings} green merge-group runs, oldest first, for ruling 4. Absent in a
+   * state written before it was added.
+   */
+  timings?: ShadowTiming[];
+};
+
+/** One green merge-group run's shadow job of a row, in minutes (CI decomposition global review ruling 4). */
+export type ShadowTiming = {
+  readonly run: number;
+  readonly attempt: number;
+  /** When the run completed. */
+  readonly at: string;
+  /** From the run's first job created to this job completed: when the row ends, measured from the run's start. */
+  readonly end: number;
+  /** From this job started to completed. */
+  readonly job: number;
 };
 
 /** The run records this call added, by row key. */
@@ -248,6 +266,121 @@ export const retainShadowRows = (state: LedgerState, registry: readonly ShadowRo
     delete state.shadowRows[key];
   }
   return dropped;
+};
+
+/* ---------------------------------------------------------------------------------------------------------------- */
+/* Ruling 4: a row's end offset and job time, from the jobs of green merge-group runs.                               */
+/* ---------------------------------------------------------------------------------------------------------------- */
+
+/** The timings kept per row: enough for a p90 over the {@link ruling4} sample floor and more. */
+export const maximumTimings = 60;
+/** The run ids whose jobs the ledger measured, kept per state so each run is measured once. */
+export const maximumTimedRuns = 400;
+
+/**
+ * CI decomposition global review ruling 4: an e2e row's job takes at most 12 min and ends by +14 min. A shadow row is
+ * promoted only when the p90 of both, over at least `minimumSamples` green merge-group runs, is within the bound.
+ */
+export const ruling4 = { maximumEndMinutes: 14, maximumJobMinutes: 12, minimumSamples: 20 } as const;
+
+/** The name prefix of an `e2e-shadow` job: `Shadow end-to-end (<project> <target>)`. */
+const shadowJobPattern = /^Shadow end-to-end \((\S+) (\S+)\)$/u;
+
+const minutesBetween = (from: string, to: string): number =>
+  Math.round(((Date.parse(to) - Date.parse(from)) / 60_000) * 100) / 100;
+
+/**
+ * Each registered row's job in one run's jobs (the run's latest attempt), as {@link ShadowTiming}s by row key. The
+ * run starts when its first job was created; a job that did not complete green is no sample.
+ */
+export const shadowTimingsOf = (
+  run: IngestRun,
+  input: { readonly jobs: readonly WorkflowJob[]; readonly registry: readonly ShadowRow[] },
+): Map<string, ShadowTiming> => {
+  const timings = new Map<string, ShadowTiming>();
+  const [start] = input.jobs
+    .map((job) => job.created_at)
+    .filter((at) => at !== '')
+    .sort();
+  if (start === undefined) {
+    return timings;
+  }
+  const wanted = new Set(input.registry.map((row) => shadowRowKey(row)));
+  for (const job of input.jobs) {
+    const match = shadowJobPattern.exec(job.name);
+    const key = match ? `${match[1] ?? ''}:${match[2] ?? ''}` : '';
+    if (!wanted.has(key) || job.conclusion !== 'success' || !job.started_at || !job.completed_at) {
+      continue;
+    }
+    timings.set(key, {
+      run: run.id,
+      attempt: run.run_attempt ?? 1,
+      at: run.updated_at,
+      end: minutesBetween(start, job.completed_at),
+      job: minutesBetween(job.started_at, job.completed_at),
+    });
+  }
+  return timings;
+};
+
+/**
+ * Record one run's timings into the rows' state (in place), once per run, the newest {@link maximumTimings} kept, and
+ * the run as measured. A row with no state yet (never counted) records nothing; its first count starts it.
+ */
+export const recordShadowTimings = (
+  state: LedgerState,
+  input: { readonly run: IngestRun; readonly timings: ReadonlyMap<string, ShadowTiming> },
+): number => {
+  let recorded = 0;
+  for (const [key, timing] of input.timings) {
+    const row = state.shadowRows?.[key];
+    if (!row || (row.timings ?? []).some((entry) => entry.run === timing.run)) {
+      continue;
+    }
+    row.timings = [...(row.timings ?? []), timing]
+      .sort((a, b) => a.at.localeCompare(b.at) || a.run - b.run)
+      .slice(-maximumTimings);
+    recorded += 1;
+  }
+  state.shadowTimedRuns = [...new Set([...(state.shadowTimedRuns ?? []), input.run.id])]
+    .sort((a, b) => a - b)
+    .slice(-maximumTimedRuns);
+  return recorded;
+};
+
+/** The p90 by linear interpolation between order statistics. */
+export const percentile90 = (values: readonly number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 0) {
+    return Number.NaN;
+  }
+  const rank = (sorted.length - 1) * 0.9;
+  const low = Math.floor(rank);
+  const high = Math.min(low + 1, sorted.length - 1);
+  return Math.round(((sorted[low] ?? 0) + ((sorted[high] ?? 0) - (sorted[low] ?? 0)) * (rank - low)) * 100) / 100;
+};
+
+/** A row's ruling 4 measure, and why it is held (empty when it may be promoted). */
+export type Ruling4Measure = {
+  readonly samples: number;
+  readonly endP90: number;
+  readonly jobP90: number;
+  readonly held: readonly string[];
+};
+
+/** Measure a row against ruling 4 from its kept timings. */
+export const measureRuling4 = (row: Pick<ShadowRowState, 'timings'>): Ruling4Measure => {
+  const timings = row.timings ?? [];
+  const endP90 = percentile90(timings.map((timing) => timing.end));
+  const jobP90 = percentile90(timings.map((timing) => timing.job));
+  const held = [
+    ...(timings.length < ruling4.minimumSamples
+      ? [`${timings.length} samples, fewer than ${ruling4.minimumSamples}`]
+      : []),
+    ...(endP90 > ruling4.maximumEndMinutes ? [`p90 end +${endP90} min, over +${ruling4.maximumEndMinutes}`] : []),
+    ...(jobP90 > ruling4.maximumJobMinutes ? [`p90 job ${jobP90} min, over ${ruling4.maximumJobMinutes}`] : []),
+  ];
+  return { samples: timings.length, endP90, jobP90, held };
 };
 
 /** Whether a row has met Q1's bar. */

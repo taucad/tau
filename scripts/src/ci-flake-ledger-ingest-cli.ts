@@ -12,12 +12,19 @@
  * reach (`--max-runs`, the request budget) is left for the next invocation, which looks back over the same hours, so
  * a `workflow_run` the concurrency group dropped is caught up by the next one or by the daily schedule.
  *
+ * It also measures the shadow rows' jobs for ruling 4 of the CI decomposition global review (each row's end offset
+ * from its run's start and its job time; `recordShadowTimings` in `ci-shadow-rows.ts`), from the jobs of the green
+ * merge-group runs it has ingested and not measured yet, newest first, at most `--max-timed-runs` an invocation. The
+ * runs of the lookback ingested before the timings existed are measured that way too, so the first invocations after
+ * this landed backfill them with the workflow's own `actions: read`; the promotion CLI reads the p90s from the state.
+ *
  * The commit's parent is the state it read and the ref moves only fast-forward, so a concurrent writer makes this
  * one fail instead of losing its update. `flake-ledger.yml` runs it; it posts nothing.
  *
  * Usage: node scripts/src/ci-flake-ledger-ingest-cli.ts [--runs "<id> <id>"] [--lookback-hours 72] [--max-runs 40]
  *          [--workflow ci.yml] [--branch main] [--state-branch flake-ledger] [--state-file <path>]
  *          [--ledger scripts/src/flake-ledger.json] [--root .] [--summary <file>] [--max-requests 4000]
+ *          [--max-timed-runs 60]
  * `--state-file` reads and writes a local file instead of the branch (a replay; nothing is written to GitHub).
  * Env: GITHUB_TOKEN (`actions: read`; `contents: write` to update the branch), GITHUB_REPOSITORY (default
  * taucad/tau), GITHUB_API_URL.
@@ -62,7 +69,16 @@ import {
   quarantinedTests,
   retainQuarantineTracks,
 } from '#ci-flake-quarantine-release.js';
-import { countShadowRun, readShadowRegistry, renderShadowMarkdown, retainShadowRows } from '#ci-shadow-rows.js';
+import type { WorkflowJob } from '#ci-queue-health.js';
+import {
+  countShadowRun,
+  readShadowRegistry,
+  recordShadowTimings,
+  renderShadowMarkdown,
+  retainShadowRows,
+  shadowTimingsOf,
+} from '#ci-shadow-rows.js';
+import type { ShadowRow } from '#ci-shadow-rows.js';
 
 /** The outcome artifacts FQ-1's test lanes upload: `test-outcomes-<lane>`. */
 export const artifactPrefix = 'test-outcomes-';
@@ -258,6 +274,67 @@ export const confirmCandidate = async (
   return lineageConfirmed(candidate, { between }) ? confirmLineage(state, candidate) : undefined;
 };
 
+/** The jobs of a run's latest attempt, page by page until the count is reached. */
+const readLatestJobs = async (github: Client, runId: number): Promise<WorkflowJob[]> => {
+  const jobs: WorkflowJob[] = [];
+  for (let page = 1; ; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- pages are read in order until the count is reached
+    const body = await github.get<{ total_count: number; jobs: WorkflowJob[] }>(
+      `/repos/${github.repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`,
+    );
+    jobs.push(...body.jobs);
+    if (body.jobs.length === 0 || jobs.length >= body.total_count) {
+      return jobs;
+    }
+  }
+};
+
+/**
+ * The runs whose jobs this invocation measures for the shadow rows' ruling 4 timings: green merge-group runs the
+ * ledger has ingested and not measured, newest first, at most `limit`. Measuring every listed run, not only the batch,
+ * is the backfill: the lookback's runs ingested before timings existed are measured over the next invocations.
+ */
+export const runsToTime = (
+  state: LedgerState,
+  input: { readonly listed: readonly IngestRun[]; readonly limit: number },
+): IngestRun[] => {
+  const timed = new Set(state.shadowTimedRuns ?? []);
+  return [...new Map(input.listed.map((run) => [run.id, run])).values()]
+    .filter(
+      (run) =>
+        run.event === 'merge_group' &&
+        run.conclusion === 'success' &&
+        !timed.has(run.id) &&
+        isIngested(state, run.id, run.run_attempt ?? 1),
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+    .slice(0, input.limit);
+};
+
+/** Measure the shadow rows' jobs of each run (ruling 4) into the state; the runs measured. */
+const timeShadowRows = async (
+  github: Client,
+  state: LedgerState,
+  input: { readonly runs: readonly IngestRun[]; readonly registry: readonly ShadowRow[] },
+): Promise<number[]> => {
+  const timed: number[] = [];
+  for (const run of input.runs) {
+    if (github.budget() <= 0) {
+      break;
+    }
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one run's jobs at a time, within the request budget
+      const jobs = await readLatestJobs(github, run.id);
+      recordShadowTimings(state, { run, timings: shadowTimingsOf(run, { jobs, registry: input.registry }) });
+      timed.push(run.id);
+    } catch (error) {
+      // A timing is evidence for a later promotion, never a reason to lose the counts: the run waits for the next one.
+      console.error(`Run ${run.id} timings: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return timed;
+};
+
 const runsToIngest = async (
   github: Client,
   options: { workflow: string; branch: string; lookbackHours: number; runs: readonly number[]; now: Date },
@@ -295,6 +372,7 @@ const main = async (args: readonly string[]): Promise<number> => {
         root: { type: 'string', default: '.' },
         summary: { type: 'string', default: process.env['GITHUB_STEP_SUMMARY'] ?? '' },
         'max-requests': { type: 'string', default: '4000' },
+        'max-timed-runs': { type: 'string', default: '60' },
       },
     }));
   } catch (error) {
@@ -304,6 +382,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   const lookbackHours = Number(values['lookback-hours']);
   const maxRuns = Number(values['max-runs']);
   const maxRequests = Number(values['max-requests']);
+  const maxTimedRuns = Number(values['max-timed-runs']);
   const runIds = values.runs
     .split(/[\s,]+/u)
     .filter((entry) => entry !== '')
@@ -316,6 +395,8 @@ const main = async (args: readonly string[]): Promise<number> => {
     maxRuns <= 0 ||
     !Number.isInteger(maxRequests) ||
     maxRequests <= 0 ||
+    !Number.isInteger(maxTimedRuns) ||
+    maxTimedRuns < 0 ||
     runIds.some((id) => !Number.isSafeInteger(id) || id <= 0)
   ) {
     console.error(
@@ -411,6 +492,17 @@ const main = async (args: readonly string[]): Promise<number> => {
     await rm(directory, { recursive: true, force: true });
   }
 
+  // Ruling 4's timings, after the counts so every measured run has its rows' state (`timeShadowRows`).
+  const timedRuns = failed
+    ? []
+    : await timeShadowRows(github, state, {
+        runs: runsToTime(state, { listed, limit: maxTimedRuns }),
+        registry: shadow.rows,
+      });
+  if (timedRuns.length > 0) {
+    console.error(`Measured the shadow rows' jobs of ${timedRuns.length} runs (ruling 4)`);
+  }
+
   // After the runs, so an event a `--runs` backfill records again from before a retraction's cut-off is dropped too.
   const retractions = applyRetractions(state, ledger.retractions ?? [], { now, aliases });
   const retracted = retractions.filter((result) => result.events > 0);
@@ -420,6 +512,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   if (
     !existing ||
     ingested.length > 0 ||
+    timedRuns.length > 0 ||
     folded.length > 0 ||
     retracted.length > 0 ||
     droppedTracks.length > 0 ||
@@ -430,6 +523,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       `chore(flake-ledger): Ingest ${ingested.length} CI runs`,
       '',
       ...(ingested.length > 0 ? [`Runs: ${ingested.join(', ')}.`] : []),
+      ...(timedRuns.length > 0 ? [`Shadow-row timings (ruling 4) of runs: ${timedRuns.join(', ')}.`] : []),
       ...(folded.length > 0 ? [`Folded by alias: ${folded.join('; ')}.`] : []),
       ...retracted.map(
         (result) =>

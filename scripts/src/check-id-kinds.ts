@@ -3,8 +3,8 @@
  * prefix of Tau's prefix table.
  *
  * A lint rule sees one file at a time, so these two workspace-wide facts are checked here. A brand name is the literal
- * of an `Id<'Name'>` type alias; a kind's prefix is the `idPrefix` entry its exported `idSchema(prefixedIdFormat({
- * prefix }))` schema names. Only Tau's own table is considered: an id another system mints (Stripe's `acct_`) is a
+ * of an `Id<'Name'>` type alias; a kind's prefix is the `idPrefix` entry each of its `idSchema(prefixedIdFormat({ prefix
+ * }))` schemas names, exported or not (one kind may have several schemas; two kinds may not share a prefix). Only Tau's own table is considered: an id another system mints (Stripe's `acct_`) is a
  * kind with `opaqueIdFormat`, kept apart by its brand, and its prefix never constrains the table (operator ruling
  * OQ-B5, 2026-11-30). Tests, fixtures and generated code are not scanned. See docs/research/branded-ids-blueprint.md.
  *
@@ -28,7 +28,7 @@ export type Site = { readonly file: string; readonly line: number };
 export type FileKinds = {
   /** Brand names of `Id<'Name'>` aliases, with their sites. */
   readonly brands: ReadonlyArray<{ readonly name: string } & Site>;
-  /** Exported prefixed kind schemas: the kind and the prefix entry (`idPrefix.<key>`) or literal it names. */
+  /** Prefixed kind schemas, exported or not: the kind and the prefix entry (`idPrefix.<key>`) or literal it names. */
   readonly prefixedKinds: ReadonlyArray<{ readonly kind: string; readonly prefix: PrefixReference } & Site>;
 };
 
@@ -50,10 +50,6 @@ export const isScanned = (path: string): boolean => scannedSource.test(path) && 
 
 const lineOf = (source: ts.SourceFile, node: ts.Node): number =>
   source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-
-const isExported = (statement: ts.Statement): boolean =>
-  ts.canHaveModifiers(statement) &&
-  (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
 
 /** The prefix a `prefixedIdFormat({ prefix })` call names, if `call` is one. */
 const prefixOf = (call: ts.Expression): PrefixReference | undefined => {
@@ -81,19 +77,17 @@ const prefixOf = (call: ts.Expression): PrefixReference | undefined => {
  *
  * @param file - The workspace-relative path, for reporting.
  * @param text - The file's text.
- * @returns Its `Id<'Name'>` brands and its exported prefixed kind schemas.
+ * @returns Its `Id<'Name'>` brands (plain or qualified) and its prefixed kind schemas, exported or not, with a format
+ *   written in place or kept in a same-file const.
  */
 export const kindsOf = (file: string, text: string): FileKinds => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const brands: Array<FileKinds['brands'][number]> = [];
   const prefixedKinds: Array<FileKinds['prefixedKinds'][number]> = [];
+  const isIdName = (name: ts.EntityName): boolean =>
+    ts.isIdentifier(name) ? name.text === 'Id' : name.right.text === 'Id';
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isTypeAliasDeclaration(node) &&
-      ts.isTypeReferenceNode(node.type) &&
-      ts.isIdentifier(node.type.typeName) &&
-      node.type.typeName.text === 'Id'
-    ) {
+    if (ts.isTypeAliasDeclaration(node) && ts.isTypeReferenceNode(node.type) && isIdName(node.type.typeName)) {
       const [brand] = node.type.typeArguments ?? [];
       if (brand !== undefined && ts.isLiteralTypeNode(brand) && ts.isStringLiteral(brand.literal)) {
         brands.push({ name: brand.literal.text, file, line: lineOf(source, node) });
@@ -102,28 +96,37 @@ export const kindsOf = (file: string, text: string): FileKinds => {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement) || !isExported(statement)) {
+
+  const variables = source.statements
+    .filter((statement) => ts.isVariableStatement(statement))
+    .flatMap((statement) => [...statement.declarationList.declarations]);
+  // Formats kept in a same-file const: `const projectFormat = prefixedIdFormat({ … })`.
+  const formats = new Map<string, PrefixReference>();
+  for (const { name, initializer } of variables) {
+    const prefix = initializer === undefined ? undefined : prefixOf(initializer);
+    if (ts.isIdentifier(name) && prefix !== undefined) {
+      formats.set(name.text, prefix);
+    }
+  }
+  // Every kind schema, exported or not: a private schema still gives its kind a prefix.
+  for (const declaration of variables) {
+    const { initializer, type } = declaration;
+    if (
+      initializer === undefined ||
+      !ts.isCallExpression(initializer) ||
+      !ts.isIdentifier(initializer.expression) ||
+      initializer.expression.text !== 'idSchema' ||
+      type === undefined ||
+      !ts.isTypeReferenceNode(type)
+    ) {
       continue;
     }
-    for (const declaration of statement.declarationList.declarations) {
-      const { initializer, type } = declaration;
-      if (
-        initializer === undefined ||
-        !ts.isCallExpression(initializer) ||
-        !ts.isIdentifier(initializer.expression) ||
-        initializer.expression.text !== 'idSchema' ||
-        type === undefined ||
-        !ts.isTypeReferenceNode(type)
-      ) {
-        continue;
-      }
-      const [kind] = type.typeArguments ?? [];
-      const [format] = initializer.arguments;
-      const prefix = format === undefined ? undefined : prefixOf(format);
-      if (kind !== undefined && ts.isTypeReferenceNode(kind) && prefix !== undefined) {
-        prefixedKinds.push({ kind: kind.typeName.getText(source), prefix, file, line: lineOf(source, declaration) });
-      }
+    const [kind] = type.typeArguments ?? [];
+    const [format] = initializer.arguments;
+    const prefix =
+      format === undefined ? undefined : ts.isIdentifier(format) ? formats.get(format.text) : prefixOf(format);
+    if (kind !== undefined && ts.isTypeReferenceNode(kind) && prefix !== undefined) {
+      prefixedKinds.push({ kind: kind.typeName.getText(source), prefix, file, line: lineOf(source, declaration) });
     }
   }
   return { brands, prefixedKinds };

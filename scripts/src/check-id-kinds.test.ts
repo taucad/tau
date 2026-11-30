@@ -22,8 +22,8 @@ export type ProjectId = Id<'ProjectId'>;
 export const projectIdSchema: IdSchema<ProjectId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }));
 export type WorkingCopyId = Id<'WorkingCopyId'>;
 export const workingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(prefixedIdFormat({ prefix: idPrefix.workingCopy, noun: 'working copy' }));
-// A module-private schema is not the kind's prefix.
-const migratedWorkingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'key' }));
+// A module-private schema of the same kind does not conflict with its exported one.
+const workingCopyIdPrivateSchema: IdSchema<WorkingCopyId> = idSchema(prefixedIdFormat({ prefix: idPrefix.workingCopy, noun: 'key' }));
 export type StripeAccountId = Id<'StripeAccountId'>;
 export const stripeAccountIdSchema: IdSchema<StripeAccountId> = idSchema(opaqueIdFormat({ noun: 'Stripe account id', maxLength: 255 }));
 `;
@@ -60,6 +60,7 @@ describe('kindsOf', () => {
     expect(kinds.prefixedKinds.map(({ kind, prefix }) => [kind, prefix])).toEqual([
       ['ProjectId', { entry: 'project' }],
       ['WorkingCopyId', { entry: 'workingCopy' }],
+      ['WorkingCopyId', { entry: 'workingCopy' }],
     ]);
   });
 
@@ -92,8 +93,40 @@ type R = Id;`,
   });
 });
 
+describe('kindsOf, review MINOR 6', () => {
+  it('should resolve a format kept in a same-file const, and read re-exported and private kind schemas', () => {
+    const kinds = kindsOf(
+      'owner.ts',
+      `const projectFormat = prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' });
+const projectIdSchema: IdSchema<ProjectId> = idSchema(projectFormat);
+export { projectIdSchema };
+const legacySchema: IdSchema<WorkingCopyId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'key' }));`,
+    );
+    expect(kinds.prefixedKinds.map(({ kind, prefix }) => [kind, prefix])).toEqual([
+      ['ProjectId', { entry: 'project' }],
+      ['WorkingCopyId', { entry: 'project' }],
+    ]);
+  });
+
+  it('should read a brand declared through a qualified Id', () => {
+    expect(kindsOf('a.ts', "export type ProjectId = ids.Id<'ProjectId'>;").brands.map(({ name }) => name)).toEqual([
+      'ProjectId',
+    ]);
+  });
+});
+
 describe('findProblems', () => {
   const prefixes = readPrefixTable(table);
+
+  it("should refuse a private schema that gives a kind another kind's prefix", () => {
+    const migrated = kindsOf(
+      'owner.ts',
+      "const migratedSchema: IdSchema<WorkingCopyId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'key' }));",
+    );
+    expect(findProblems(prefixes, [kindsOf('owner.ts', projectOwner), migrated])).toEqual([
+      'prefix `proj` is shared by kinds ProjectId (owner.ts:6), WorkingCopyId (owner.ts:1)',
+    ]);
+  });
 
   it('should pass a workspace whose kinds are unique', () => {
     expect(findProblems(prefixes, [kindsOf('owner.ts', projectOwner)])).toEqual([]);
@@ -191,7 +224,7 @@ describe('checkIdKinds', () => {
       'apps/ui/app/plain.ts': 'export const x = 1;',
       'apps/ui/app/dup.test.ts': "export type ProjectId = Id<'ProjectId'>;",
     });
-    expect(checkIdKinds(root)).toEqual({ problems: [], brands: 3, prefixedKinds: 2 });
+    expect(checkIdKinds(root)).toEqual({ problems: [], brands: 3, prefixedKinds: 3 });
   });
 
   it('should skip a tracked file the working tree deleted', () => {

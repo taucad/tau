@@ -4,6 +4,10 @@ import { createRequire } from 'node:module';
 import { act, render } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import {
+  AdditiveBlending,
+  MaterialBlending,
+  NoBlending,
+  NormalBlending,
   UnsignedByteType,
   UnsignedInt248Type,
   DepthStencilFormat,
@@ -366,7 +370,7 @@ vi.mock('#graphics/three/materials/line2.material.js', () => ({ Line2NodeMateria
 vi.mock('#graphics/three/fxaa.js', () => ({ createViewportFxaa: mocks.fxaa }));
 vi.mock('#graphics/three/gtao-node.js', () => ({ gtao: mocks.ao }));
 vi.mock('#graphics/three/ao-normal.js', () => ({
-  encodeAoNormal: (normal: unknown) => normal,
+  encodeAoNormal: (normal: unknown) => ({ encoded: normal, mul: (owner: unknown) => ({ encoded: normal, owner }) }),
   loadAoNormal: (encoded: unknown) => encoded,
   aoTexel: (_input: unknown, uv: unknown) => uv,
 }));
@@ -404,9 +408,18 @@ vi.mock('three/tsl', () => ({
     });
   },
   colorToDirection: vi.fn((value: unknown): unknown => value),
-  directionToColor: vi.fn((value: unknown): unknown => value),
+  directionToColor: vi.fn((value: unknown) => ({ color: value, mul: (owner: unknown) => ({ color: value, owner }) })),
   float: vi.fn((value: number) => value),
-  mrt: vi.fn((value: unknown): unknown => value),
+  // Blend modes stay non-enumerable, so structural assertions on the outputs see the outputs alone.
+  mrt: vi.fn((value: Record<string, unknown>): unknown =>
+    Object.defineProperty(value, 'setBlendMode', {
+      value(this: Record<string, unknown>, name: string, mode: unknown) {
+        Object.defineProperty(this, 'blendModes', { value: { [name]: mode }, configurable: true });
+        return this;
+      },
+    }),
+  ),
+  Fn: (build: (builder: { material: Record<string, unknown> }) => unknown) => () => ({ kind: 'normal-owner', build }),
   mix: mocks.mix,
   normalView: { kind: 'normal-view' },
   output: { kind: 'output' },
@@ -462,7 +475,17 @@ vi.mock('three/webgpu', () => {
     }
   }
 
+  class BlendMode {
+    // oxlint-disable-next-line typescript/parameter-properties -- erasableSyntaxOnly forbids parameter properties.
+    public readonly blending: number;
+
+    public constructor(blending: number) {
+      this.blending = blending;
+    }
+  }
+
   return {
+    BlendMode,
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's public node update enum.
     NodeUpdateType: { OBJECT: 'object' },
     NodeMaterial,
@@ -931,10 +954,15 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
         { kind: 'scene-alpha' },
       ],
     });
-    expect(mocks.scenePasses[0]!.setMRT).toHaveBeenCalledWith({
-      output: { kind: 'output' },
-      normal: { kind: 'normal-view' },
-    });
+    const outputs = mocks.scenePasses[0]!.setMRT.mock.calls[0]![0] as {
+      output: unknown;
+      normal: [{ encoded: unknown; owner: unknown }, number, { kind: string }];
+    };
+    expect(outputs.output).toEqual({ kind: 'output' });
+    const [encoded, zero, owner] = outputs.normal;
+    expect(owner.kind).toBe('normal-owner');
+    expect(encoded).toEqual({ encoded: { kind: 'normal-view' }, owner });
+    expect(zero).toBe(0);
     expect(mocks.normalTexture.type).toBe(1009);
     expect(mocks.normalTexture.format).toBe(1030);
     expect(mocks.aoNodes[0]).toMatchObject({
@@ -949,6 +977,24 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
     expect(mocks.aoNodes[0]!.scale.value).toBe(0.75);
     expect(mocks.aoNodes[0]!.radius.value).toBeCloseTo(0.3605551275, 9);
     expect(mocks.updateAoCamera).toHaveBeenCalledTimes(2);
+  });
+
+  it('should keep the AO normal with the surface that owns the depth', async () => {
+    await mount();
+    const outputs = mocks.scenePasses[0]!.setMRT.mock.calls[0]![0] as {
+      normal: [unknown, unknown, { build: (builder: { material: Record<string, unknown> }) => unknown }];
+      blendModes: { normal: { blending: number } };
+    };
+    // The attachment follows material blending: opaque draws write it unblended, blended draws blend into it.
+    expect(outputs.blendModes.normal.blending).toBe(MaterialBlending);
+    const ownership = (material: Record<string, unknown>): unknown => outputs.normal[2].build({ material });
+    // Opaque surfaces and depth-writing blends own their texel's depth, so they write their normal.
+    expect(ownership({ blending: NormalBlending, transparent: false, depthWrite: true })).toBe(1);
+    expect(ownership({ blending: NormalBlending, transparent: true, depthWrite: true })).toBe(1);
+    expect(ownership({ blending: NoBlending, transparent: true, depthWrite: false })).toBe(1);
+    // Glazing and dimmed parts leave the depth behind them; zero colour and alpha keep that surface's normal.
+    expect(ownership({ blending: NormalBlending, transparent: true, depthWrite: false })).toBe(0);
+    expect(ownership({ blending: AdditiveBlending, transparent: false, depthWrite: false })).toBe(0);
   });
 
   it('uses hardware-filtered RGBA8 normals on the node WebGL2 backend', async () => {

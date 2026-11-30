@@ -757,27 +757,48 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
       }
     }
   })();
+  const denial: { active?: Worker } = {};
+  const outcome: { error?: Error } = {};
   try {
-    for (const denialStartMilliseconds of [4000, 6000]) {
-      // oxlint-disable-next-line no-await-in-loop -- each denial starts a while into the loop, as the probe does.
-      await pause(denialStartMilliseconds);
-      // oxlint-disable-next-line no-await-in-loop -- see above.
-      const a = await setup.start('a', madeA, { denied: [userData] });
-      label('denied');
-      // oxlint-disable-next-line no-await-in-loop -- the denying launch stays a while, as a probe's shell does.
-      await pause(8000);
-      // oxlint-disable-next-line no-await-in-loop -- see above.
-      await setup.finish(a);
-      label('restored');
+    try {
+      for (const denialStartMilliseconds of [4000, 6000]) {
+        // oxlint-disable-next-line no-await-in-loop -- each denial starts a while into the loop, as the probe does.
+        await pause(denialStartMilliseconds);
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        denial.active = await setup.start('a', madeA, { denied: [userData] });
+        label('denied');
+        // oxlint-disable-next-line no-await-in-loop -- the denying launch stays a while, as a probe's shell does.
+        await pause(8000);
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        await setup.finish(denial.active);
+        denial.active = undefined;
+        label('restored');
+      }
+      await pause(2000);
+    } finally {
+      state.denying = false;
+      await reading;
     }
-    await pause(2000);
-  } finally {
-    state.denying = false;
-    await reading;
-  }
+    recordHelperDiagnostic(`NW08 batches: ${String(state.next)}`);
 
-  assert.deepEqual(failed.slice(0, 8), []);
-  await setup.finish(b);
+    assert.deepEqual(failed.slice(0, 8), []);
+  } catch (error) {
+    outcome.error = error instanceof Error ? error : new Error(String(error));
+  }
+  /* The denying launch, if a failure left it live, then the worker; a failed cleanup never hides the row's failure. */
+  for (const live of [denial.active, b]) {
+    if (live !== undefined) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the denying launch ends before the worker.
+        await setup.finish(live);
+      } catch (error) {
+        outcome.error ??= error instanceof Error ? error : new Error(String(error));
+      }
+    }
+  }
+  if (outcome.error !== undefined) {
+    throw outcome.error;
+  }
 };
 
 /**
@@ -831,7 +852,7 @@ export const nativeWorkerRows = (
   ],
   [
     'NW08',
-    "a worker's reads, library loads and process starts in its parent-filled writable closure succeed while another launch denies and restores the user-data tree above it",
+    "a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it",
     async () => writableGrantDuringDenialConformance(context()),
   ],
 ];

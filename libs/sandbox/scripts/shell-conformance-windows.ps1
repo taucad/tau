@@ -78,14 +78,20 @@ function Get-UserSid {
 
 # The processes that can keep the user's profile in use: those running as the user, and those whose image lies inside
 # the profile (a sandboxed worker runs as the sandbox account from the user's Temp).
+# Discovery only informs the wait and the log: when it fails it says so and answers none, and cleanup goes on.
 function Get-ProfileHolder([string]$sid, [string]$profilePath) {
   $prefix = if ($profilePath) { $profilePath.TrimEnd('\') + '\' } else { $null }
-  return ,@(Get-CimInstance -ClassName Win32_Process | Where-Object {
-      $image = $_.ExecutablePath
-      if ($prefix -and $image -and $image.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
-      $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue
-      return $null -ne $owner -and $owner.Sid -eq $sid
-    })
+  try {
+    return ,@(Get-CimInstance -ClassName Win32_Process | Where-Object {
+        $image = $_.ExecutablePath
+        if ($prefix -and $image -and $image.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+        return $null -ne $owner -and $owner.Sid -eq $sid
+      })
+  } catch {
+    Write-Host "revoke: the processes holding the profile of $user could not be listed: $($_.Exception.Message)"
+    return ,@()
+  }
 }
 
 function Show-ProfileHolder([object[]]$holders, [string]$reason) {
@@ -260,8 +266,13 @@ function Invoke-Revoke {
     # A process of the user's, or a sandboxed one running an image from the user's Temp, can still hold a file in the
     # profile for a few seconds after the run step ends (job 142047543177). Wait for them to exit, then retry the
     # removal, all within about 30 seconds, naming every holder; a removal still refused after that fails as before.
-    $profilePath = Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } |
-      Select-Object -First 1 -ExpandProperty LocalPath
+    $profilePath = $null
+    try {
+      $profilePath = Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } |
+        Select-Object -First 1 -ExpandProperty LocalPath
+    } catch {
+      Write-Host "revoke: the profile path of $user could not be read: $($_.Exception.Message)"
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     $holders = Get-ProfileHolder $sid $profilePath
     Show-ProfileHolder $holders 'still running before removal'

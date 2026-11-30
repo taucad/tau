@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 997 packages, with the license each declares.
+The web and desktop apps include the following 995 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -351,7 +351,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@types/ms](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2.1.0 | MIT |
 | [@types/ndarray](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.1.0 | MIT |
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.0.15 | MIT |
-| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 26.6.5 | MIT |
 | [@types/offscreencanvas](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2019.7.3 | MIT |
 | [@types/opentype.js](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.3.10 | MIT |
 | [@types/readable-stream](https://github.com/DefinitelyTyped/DefinitelyTyped) | 4.0.25 | MIT |
@@ -990,7 +989,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [uint8array-extras](https://github.com/sindresorhus/uint8array-extras) | 1.6.0 | MIT |
 | [undici](https://github.com/nodejs/undici) | 6.29.0 | MIT |
 | [undici-types](https://github.com/nodejs/undici) | 7.8.0 | MIT |
-| [undici-types](https://github.com/nodejs/undici) | 8.9.0 | MIT |
 | [unified](https://github.com/unifiedjs/unified) | 11.0.5 | MIT |
 | [uniq](https://github.com/mikolalysenko/uniq) | 1.0.1 | MIT |
 | [unist-util-find-after](https://github.com/syntax-tree/unist-util-find-after) | 5.0.0 | MIT |

@@ -542,9 +542,9 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
   /* E2c (`admissionOrder` flag): the layout ends the units it has no pane for. The urgent outputs are reported by the
    * transcript lane (`ChatHistoryGate`) while the sheet shows it, and otherwise by the shown workspace's own commit,
    * below the reveal and the session gate. Without the flag no ref exists. */
-  const layoutCommitRef = useAdmissionCommitRef(layoutUnits);
+  const layoutCommitRef = useAdmissionCommitRef(layoutUnits, 'mobile.layout');
   const isTranscriptMounted = drawerOpen && activeTab === 'chat';
-  const shellCommitRef = useAdmissionCommitRef(noUnits, !isTranscriptMounted);
+  const shellCommitRef = useAdmissionCommitRef(noUnits, 'mobile.shell', !isTranscriptMounted);
   const chatCue = useChatCue();
   const [viewerApi, setViewerApi] = useState<DockviewApi>();
   const [viewerFileActions, setViewerFileActions] = useState<ViewerFileActions>();

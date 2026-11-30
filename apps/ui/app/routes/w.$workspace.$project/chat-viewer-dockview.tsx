@@ -83,7 +83,7 @@ import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { projectOpenCopy } from '#lib/project-open-copy.js';
 import { Button } from '@taucad/ui/components/button';
-import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import { admissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
 
 /*
  * The viewer is deferred (progressive loading PL5, rule 10): three.js, the viewer package and the runtime client
@@ -110,6 +110,33 @@ const noUnits = [] as const;
  */
 export const dockShowsViewer = (api: Pick<DockviewApi, 'panels'>): boolean =>
   api.panels.some((panel) => isViewerPanelParameters(panel.params) && panel.api.isVisible);
+
+/**
+ * {@link dockShowsViewer}, read again on each change of the dock's layout (a panel added, removed, moved or activated,
+ * a layout record applied), so the empty state and the launcher see a view a restore adds after they render. Without a
+ * fold (the flag off) it follows nothing and reads `false`, so the dock renders as before.
+ *
+ * @param api - The viewer dock.
+ * @returns Whether a viewer panel is visible.
+ * @internal
+ */
+export const useDockShowsViewer = (api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>): boolean => {
+  const hasFold = useContext(admissionRefContext) !== undefined;
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!hasFold) {
+        return () => undefined;
+      }
+      const subscription = api.onDidLayoutChange(onChange);
+      return () => {
+        subscription.dispose();
+      };
+    },
+    [api, hasFold],
+  );
+  const read = (): boolean => hasFold && dockShowsViewer(api);
+  return useSyncExternalStore(subscribe, read, read);
+};
 
 /**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
@@ -620,7 +647,7 @@ function useLayoutReadSettled(): boolean {
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
   /* E2c: a dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
-  const commitRef = useAdmissionCommitRef(dockShowsViewer(containerApi) ? noUnits : viewerUnit);
+  const commitRef = useAdmissionCommitRef(useDockShowsViewer(containerApi) ? noUnits : viewerUnit, 'dock.empty');
   if (!isSettled) {
     return undefined;
   }
@@ -645,7 +672,10 @@ function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.J
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
   /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
-  const commitRef = useAdmissionCommitRef(dockShowsViewer(properties.containerApi) ? noUnits : viewerUnit);
+  const commitRef = useAdmissionCommitRef(
+    useDockShowsViewer(properties.containerApi) ? noUnits : viewerUnit,
+    'dock.launcher',
+  );
   return (
     <>
       {commitRef === undefined ? null : <span hidden ref={commitRef} />}

@@ -13,7 +13,7 @@
  * | `chunk` | The viewer chunk's shared import (`loadChatViewer`), started on the route fact |
  * | `checkout`, `readiness`, `treeWriteFailed`, `remote`, `chats` | The project's revision projection, one report per change, so a new checkout's reading arrives with it |
  * | `focused` | The editor's focused chat: its id, its ensure, its error |
- * | `unitCommitted` / `unitFailed` (viewer) | Any view's canvas reaching its first presented frame, or failing to start its renderer |
+ * | `unitCommitted` / `unitFailed` (viewer) | Any view's canvas reaching its first presented frame, or every view's renderer failing or lost before one |
  * | `history` | The focused chat's transcript load state (`ChatSession.transcript`, I21); no session yet reads `loading` |
  *
  * `writable` and `importFailed` are E4c's: nothing emits them yet, so they stay at the fold's defaults.
@@ -24,7 +24,8 @@ import { createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
-import type { admissionLogic, AdmissionFacts } from '#machines/admission.logic.js';
+import { admissionUnits } from '#machines/admission.logic.js';
+import type { admissionLogic, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
 import type { editorMachine } from '#machines/editor.machine.js';
 
 /** The admission fold, as a child of its runtime. @public */
@@ -132,6 +133,7 @@ export const createAdmissionFactsLogic = (
       return undefined;
     }
     let stopped = false;
+    const starts = markUnitStarts(admission);
     const report = (facts: Partial<AdmissionFacts>): void => {
       if (!stopped) {
         admission.send({ type: 'admission.facts', facts });
@@ -198,6 +200,7 @@ export const createAdmissionFactsLogic = (
 
     return () => {
       stopped = true;
+      starts.unsubscribe();
       stopViewer();
       unsubscribeClients();
       unsubscribeStatus?.();
@@ -207,40 +210,54 @@ export const createAdmissionFactsLogic = (
     };
   });
 
-/* What a canvas state says of the viewer unit: its scene reached the screen, its renderer failed, or neither yet. */
-const canvasOutcome = (canvas: AdmissionCanvas): 'presented' | 'failed' | undefined => {
-  const { value } = canvas.getSnapshot();
-  return value === 'presented' || value === 'failed' ? value : undefined;
+/*
+ * What a view's canvas says of the viewer unit: its scene reached the screen, its renderer is gone (`failed`, or `lost`
+ * before a frame, which waits for a person's Retry), or neither yet. A view with no canvas yet is neither.
+ */
+const canvasOutcome = (canvas: AdmissionCanvas | undefined): 'presented' | 'failed' | undefined => {
+  const value = canvas?.getSnapshot().value;
+  if (value === 'presented') {
+    return 'presented';
+  }
+  return value === 'failed' || value === 'lost' ? 'failed' : undefined;
 };
 
 /**
  * Ends the viewer unit at the first presented frame of any view's canvas (`canvas.machine`: `presented` is the first
- * frame with area on the screen), and fails it when a renderer could not start, so the unit ends at the scene's commit
- * rather than the pane's (the R3F canvas builds its renderer after the pane mounts). It reads the canvases each time
- * the fold, the project's views, a view's canvas or a canvas's state changes, and reports only while the viewer runs.
+ * frame with area on the screen), and fails it once every view's renderer is gone, so the unit ends at the scene's
+ * commit rather than the pane's (the R3F canvas builds its renderer after the pane mounts).
+ *
+ * It follows the project, its views' graphics and their canvases only while the viewer unit runs, re-reading them on
+ * each change, and drops them all when the unit ends; it follows the fold until the unit is committed or failed, since a
+ * viewer whose chunk failed runs again when the chunk arrives.
+ *
+ * The canvas element is still the viewer chunk's, not the shell's on the route fact (the design's E2c shell lane): R3F
+ * 9's `createRoot(canvas)` can adopt an element the shell made, but rewriting the canvas host for it is deferred on cost
+ * and recorded as an E2c exit deviation.
+ *
+ * A canvas that stays in `creating` keeps the unit running: rule 4's stall deadline is not built here, because the
+ * design gives no value for a unit's deadline (E2c-2 fix round 2, reported to the coordinator).
  */
 const followViewerCanvases = (admission: AdmissionRef, project: AdmissionProject): (() => void) => {
   const followed = new Map<AdmissionFollowable<unknown>, Readonly<{ unsubscribe: () => void }>>();
-  let canvases: readonly AdmissionCanvas[] = [];
-  const report = (): void => {
-    if (admission.getSnapshot().context.units.viewer !== 'running') {
+  const unfollow = (): void => {
+    for (const subscription of followed.values()) {
+      subscription.unsubscribe();
+    }
+    followed.clear();
+  };
+  const refresh = (): void => {
+    const { viewer } = admission.getSnapshot().context.units;
+    if (viewer !== 'running') {
+      unfollow();
+      if (viewer === 'committed' || viewer === 'failed') {
+        fold.unsubscribe();
+      }
       return;
     }
-    const outcomes = new Set(canvases.map((canvas) => canvasOutcome(canvas)));
-    if (outcomes.has('presented')) {
-      admission.send({ type: 'admission.unitCommitted', unit: 'viewer' });
-    } else if (outcomes.has('failed')) {
-      admission.send({ type: 'admission.unitFailed', unit: 'viewer' });
-    }
-  };
-  /* Follows exactly the project, its views' graphics and their canvases, and reports. */
-  const refresh = (): void => {
     const graphics = [...project.getSnapshot().context.viewGraphics.values()];
-    canvases = graphics.flatMap((view) => {
-      const canvas = view.getSnapshot().context.canvas?.ref;
-      return canvas === undefined ? [] : [canvas];
-    });
-    const wanted = new Set<AdmissionFollowable<unknown>>([project, ...graphics, ...canvases]);
+    const canvases = graphics.map((view) => view.getSnapshot().context.canvas?.ref);
+    const wanted = new Set<AdmissionFollowable<unknown> | undefined>([project, ...graphics, ...canvases]);
     for (const [actor, subscription] of followed) {
       if (!wanted.has(actor)) {
         subscription.unsubscribe();
@@ -248,21 +265,82 @@ const followViewerCanvases = (admission: AdmissionRef, project: AdmissionProject
       }
     }
     for (const actor of wanted) {
-      if (!followed.has(actor)) {
+      if (actor !== undefined && !followed.has(actor)) {
         followed.set(actor, actor.subscribe(refresh));
       }
     }
-    report();
+    const outcomes = canvases.map((canvas) => canvasOutcome(canvas));
+    if (outcomes.includes('presented')) {
+      endAdmissionUnit(admission, { unit: 'viewer', outcome: 'committed', source: 'canvas.presented' });
+    } else if (outcomes.length > 0 && outcomes.every((outcome) => outcome === 'failed')) {
+      endAdmissionUnit(admission, { unit: 'viewer', outcome: 'failed', source: 'canvas.failed' });
+    }
   };
-  const fold = admission.subscribe(report);
+  const fold = admission.subscribe(refresh);
   refresh();
   return () => {
     fold.unsubscribe();
-    for (const subscription of followed.values()) {
-      subscription.unsubscribe();
-    }
-    followed.clear();
+    unfollow();
   };
+};
+
+/**
+ * One User Timing mark, `tau.admission.<name>`, so staging and the render gate read the units' order and length
+ * without a debugger (G8, E2c's "longest unit of any pane"). Synchronous and never throws, as `markChatTiming`.
+ */
+const markAdmission = (name: string, detail?: Readonly<Record<string, string>>): void => {
+  try {
+    performance.mark(`tau.admission.${name}`, detail === undefined ? undefined : { detail });
+  } catch {
+    /* No User Timing API: nothing to record. */
+  }
+};
+
+/**
+ * Report the urgent lanes' outputs as committed, marking `tau.admission.urgentCommitted` when they changed.
+ *
+ * @param admission - The fold.
+ * @param outputs - The committed outputs (`urgentKey`).
+ * @public
+ */
+export const commitAdmissionUrgent = (admission: AdmissionRef, outputs: string): void => {
+  if (admission.getSnapshot().context.committed !== outputs) {
+    markAdmission('urgentCommitted', { outputs });
+  }
+  admission.send({ type: 'admission.urgentCommitted', outputs });
+};
+
+/**
+ * End a running unit, marking `tau.admission.<unit>.end` with its outcome and the source that ended it. A unit that is
+ * not running is left as it is, unmarked (the fold ignores the report too).
+ *
+ * @param admission - The fold.
+ * @param end - The unit, its outcome, and what ended it (for the mark: a canvas state, a pane's commit, an empty dock).
+ * @public
+ */
+export const endAdmissionUnit = (
+  admission: AdmissionRef,
+  { unit, outcome, source }: Readonly<{ unit: AdmissionUnit; outcome: 'committed' | 'failed'; source: string }>,
+): void => {
+  if (admission.getSnapshot().context.units[unit] !== 'running') {
+    return;
+  }
+  /* Marked before the report: the report may start the next unit, whose start then follows this end. */
+  markAdmission(`${unit}.end`, { outcome, source });
+  admission.send({ type: outcome === 'committed' ? 'admission.unitCommitted' : 'admission.unitFailed', unit });
+};
+
+/* Marks each unit's start, from the fold's snapshots: the fold starts units itself (rule 3). */
+const markUnitStarts = (admission: AdmissionRef): Readonly<{ unsubscribe: () => void }> => {
+  let previous = admission.getSnapshot().context.units;
+  return admission.subscribe(({ context: { units } }) => {
+    for (const unit of admissionUnits) {
+      if (units[unit] === 'running' && previous[unit] !== 'running') {
+        markAdmission(`${unit}.start`);
+      }
+    }
+    previous = units;
+  });
 };
 
 /** The default slot: no fold, nothing to feed (MC-R8). */

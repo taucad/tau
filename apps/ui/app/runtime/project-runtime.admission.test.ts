@@ -10,7 +10,12 @@ import type { EditorState } from '@taucad/ui-core/types/editor.types';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import { editorMachine } from '#machines/editor.machine.js';
 import type { ChatSession } from '#services/chat-session-store.js';
-import { createAdmissionFactsLogic, revisionAdmissionFacts } from '#runtime/project-runtime.admission.js';
+import {
+  commitAdmissionUrgent,
+  createAdmissionFactsLogic,
+  endAdmissionUnit,
+  revisionAdmissionFacts,
+} from '#runtime/project-runtime.admission.js';
 import type {
   AdmissionRevisionClient,
   AdmissionRevisionStatus,
@@ -104,26 +109,53 @@ const followable = <T>(initial: T) => {
 };
 
 /* The project's views: each view's graphics and its canvas, as the project actor holds them. */
-const createViews = () => {
+const createView = () => {
   const canvas = followable<{ value: string }>({ value: 'creating' });
   const graphics = followable<{ context: { canvas: { ref: typeof canvas } | undefined } }>({
     context: { canvas: undefined },
   });
-  const project = followable<{ context: { viewGraphics: ReadonlyMap<string, typeof graphics> } }>({
+  return { canvas, graphics };
+};
+
+const createViews = () => {
+  const first = createView();
+  const second = createView();
+  const project = followable<{ context: { viewGraphics: ReadonlyMap<string, typeof first.graphics> } }>({
     context: { viewGraphics: new Map() },
   });
   return {
     project,
     addView: () => {
-      project.set({ context: { viewGraphics: new Map([['view_1', graphics]]) } });
+      project.set({ context: { viewGraphics: new Map([['view_1', first.graphics]]) } });
+    },
+    addSecondView: () => {
+      project.set({
+        context: {
+          viewGraphics: new Map([
+            ['view_1', first.graphics],
+            ['view_2', second.graphics],
+          ]),
+        },
+      });
     },
     attachCanvas: () => {
-      graphics.set({ context: { canvas: { ref: canvas } } });
+      first.graphics.set({ context: { canvas: { ref: first.canvas } } });
     },
-    canvas,
-    listeners: () => project.listeners() + graphics.listeners() + canvas.listeners(),
+    attachSecondCanvas: () => {
+      second.graphics.set({ context: { canvas: { ref: second.canvas } } });
+    },
+    canvas: first.canvas,
+    secondCanvas: second.canvas,
+    /* The followers on the project, on its views' graphics and on their canvases. */
+    listeners: () => ({
+      project: project.listeners(),
+      graphics: first.graphics.listeners() + second.graphics.listeners(),
+      canvas: first.canvas.listeners() + second.canvas.listeners(),
+    }),
   };
 };
+
+const noFollowers = { project: 0, graphics: 0, canvas: 0 };
 
 const setup = (chunk: Promise<unknown>) => {
   const { client, publish } = createClient();
@@ -176,7 +208,7 @@ const setup = (chunk: Promise<unknown>) => {
         listener();
       }
     },
-    counts: () => ({ clients: clientListeners.size, chats: chatListeners.size }),
+    counts: () => ({ clients: clientListeners.size, chats: chatListeners.size, ...views.listeners() }),
   };
 };
 
@@ -216,7 +248,7 @@ describe('admission facts', () => {
     });
 
     run.facts.stop();
-    expect(run.counts()).toEqual({ clients: 0, chats: 0 });
+    expect(run.counts()).toEqual({ clients: 0, chats: 0, ...noFollowers });
     run.editor.stop();
   });
 
@@ -249,10 +281,7 @@ describe('admission facts', () => {
     await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'ready');
     run.registerClient();
     run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
-    run.admission.send({
-      type: 'admission.urgentCommitted',
-      outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),
-    });
+    commitAdmissionUrgent(run.admission, urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)));
     expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
     return run;
   };
@@ -267,8 +296,10 @@ describe('admission facts', () => {
     run.views.canvas.set({ value: 'presented' });
     expect(run.admission.getSnapshot().context.units.viewer).toBe('committed');
     expect(run.admission.getSnapshot().context.units.workbench).toBe('running');
+    /* The unit is over: nothing about the canvases is followed any more, so a hover's graphics snapshot walks nothing. */
+    expect(run.views.listeners()).toEqual(noFollowers);
     run.facts.stop();
-    expect(run.views.listeners()).toBe(0);
+    expect(run.views.listeners()).toEqual(noFollowers);
     run.editor.stop();
   });
 
@@ -296,6 +327,84 @@ describe('admission facts', () => {
     run.views.canvas.set({ value: 'failed' });
     expect(run.admission.getSnapshot().context.units.viewer).toBe('failed');
     expect(run.admission.getSnapshot().context.units.workbench).toBe('running');
+    run.facts.stop();
+    run.editor.stop();
+  });
+
+  it('should fail the viewer unit when its canvas lost its context before a frame', async () => {
+    const run = await runViewer();
+    run.views.addView();
+    run.views.attachCanvas();
+    run.views.canvas.set({ value: 'lost' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('failed');
+    expect(run.views.listeners()).toEqual(noFollowers);
+    run.facts.stop();
+    run.editor.stop();
+  });
+
+  it('should fail the viewer unit only once every canvas has failed', async () => {
+    const run = await runViewer();
+    run.views.addSecondView();
+    run.views.attachCanvas();
+    run.views.attachSecondCanvas();
+    run.views.canvas.set({ value: 'failed' });
+    /* The second view's renderer may still start. */
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
+    run.views.secondCanvas.set({ value: 'lost' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('failed');
+    run.facts.stop();
+    run.editor.stop();
+  });
+
+  it('should follow the canvases only while the viewer unit runs, and again when its chunk arrives late', async () => {
+    const run = setup(Promise.reject(new Error('Failed to fetch dynamically imported module')));
+    run.views.addView();
+    run.views.attachCanvas();
+    await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'failed');
+    run.registerClient();
+    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.admission.send({
+      type: 'admission.urgentCommitted',
+      outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),
+    });
+    run.admission.send({ type: 'admission.unitCommitted', unit: 'workbench' });
+    run.admission.send({ type: 'admission.unitCommitted', unit: 'other' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('chunkFailed');
+    expect(run.views.listeners()).toEqual(noFollowers);
+
+    run.admission.send({ type: 'admission.facts', facts: { chunk: 'ready' } });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
+    expect(run.views.listeners()).toEqual({ project: 1, graphics: 1, canvas: 1 });
+    run.views.canvas.set({ value: 'presented' });
+    expect(run.admission.getSnapshot().context.units.viewer).toBe('committed');
+    expect(run.views.listeners()).toEqual(noFollowers);
+    run.facts.stop();
+    run.editor.stop();
+  });
+
+  it('should mark each unit start and end, and the urgent commit, with what ended the unit', async () => {
+    /* The setup stubs User Timing (jsdom's has no options form), so the marks are read from their calls. */
+    const mark = vi.spyOn(performance, 'mark');
+    const run = await runViewer();
+    run.views.addView();
+    run.views.attachCanvas();
+    run.views.canvas.set({ value: 'presented' });
+    const workbench = { unit: 'workbench', outcome: 'committed', source: 'workbench.pane' } as const;
+    endAdmissionUnit(run.admission, workbench);
+    /* A unit that is not running is not ended again, and leaves no mark. */
+    endAdmissionUnit(run.admission, workbench);
+    const marks = mark.mock.calls
+      .filter(([name]) => name.startsWith('tau.admission.'))
+      .map(([name, options]) => ({ name, detail: options?.detail as unknown }));
+    expect(marks).toEqual([
+      { name: 'tau.admission.urgentCommitted', detail: { outputs: run.admission.getSnapshot().context.committed } },
+      { name: 'tau.admission.viewer.start', detail: undefined },
+      { name: 'tau.admission.viewer.end', detail: { outcome: 'committed', source: 'canvas.presented' } },
+      { name: 'tau.admission.workbench.start', detail: undefined },
+      { name: 'tau.admission.workbench.end', detail: { outcome: 'committed', source: 'workbench.pane' } },
+      { name: 'tau.admission.other.start', detail: undefined },
+    ]);
+    mark.mockRestore();
     run.facts.stop();
     run.editor.stop();
   });

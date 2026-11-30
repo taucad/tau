@@ -151,7 +151,7 @@ export function ChatHistoryGate({ children }: { readonly children: React.ReactNo
   const content = useChatHistoryGateContent(children);
   /* E2c (`admissionOrder` flag): the transcript lane reports the urgent outputs to the admission fold from the commit
    * it renders in, below the reveal and the session gate (rule 2); without the flag there is no ref and no element. */
-  const urgentRef = useAdmissionCommitRef(noUnits, true);
+  const urgentRef = useAdmissionCommitRef(noUnits, 'transcript', true);
   return (
     <>
       {urgentRef === undefined ? null : <span hidden ref={urgentRef} />}

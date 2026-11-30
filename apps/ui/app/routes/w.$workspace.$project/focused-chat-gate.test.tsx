@@ -13,7 +13,7 @@ import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { ActiveChatProvider } from '#hooks/active-chat-provider.js';
 import { createActor } from 'xstate';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
-import { AdmissionRefContext } from '#hooks/use-admission.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
 
 type StateValue = string | { [key: string]: StateValue };
 
@@ -225,11 +225,11 @@ describe('ChatHistoryGate', () => {
     availability.chats = 'preparing';
     mockState.current = buildState({ value: 'loading' });
     render(
-      <AdmissionRefContext.Provider value={admission}>
+      <admissionRefContext.Provider value={admission}>
         <ChatHistoryGate>
           <div data-testid='chat-pane-child'>chat content</div>
         </ChatHistoryGate>
-      </AdmissionRefContext.Provider>,
+      </admissionRefContext.Provider>,
     );
     const { context } = admission.getSnapshot();
     expect(context.committed).toBe(urgentKey(selectAdmissionOutputs(context)));

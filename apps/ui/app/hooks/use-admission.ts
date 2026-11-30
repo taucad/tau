@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext } from 'react';
 import { useSelector } from '@xstate/react';
 import { admissionUnits, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionUnit } from '#machines/admission.logic.js';
+import { commitAdmissionUrgent, endAdmissionUnit } from '#runtime/project-runtime.admission.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
 
 /** Whether a unit's pane mounts: `open` (admitted, or no fold), `waiting`, or `chunkFailed` (the viewer's failure). @public */
@@ -23,7 +24,7 @@ export type AdmissionGate = 'open' | 'waiting' | 'chunkFailed';
  *
  * @public
  */
-export const AdmissionRefContext = createContext<AdmissionRef | undefined>(undefined);
+export const admissionRefContext = createContext<AdmissionRef | undefined>(undefined);
 
 /* No fold, no context: the snapshot is not read at all then. */
 const selectContext = (
@@ -32,7 +33,7 @@ const selectContext = (
 ): AdmissionContext | undefined => (admission === undefined ? undefined : snapshot?.context);
 
 /** @returns The open project's admission fold, if the `admissionOrder` flag spawned one. */
-const useAdmissionRef = (): AdmissionRef | undefined => useContext(AdmissionRefContext);
+const useAdmissionRef = (): AdmissionRef | undefined => useContext(admissionRefContext);
 
 /**
  * Whether a unit's pane may mount now.
@@ -59,12 +60,14 @@ export const useAdmissionGate = (unit: AdmissionUnit): AdmissionGate => {
  * rides the commit that put it on screen. Without a fold it is `undefined`, and the caller renders no element.
  *
  * @param units - The units it reports a commit for.
+ * @param source - What commits, for the unit's end mark (`tau.admission.<unit>.end`).
  * @param urgent - Whether it reports the urgent lanes' outputs.
  * @returns The ref callback, or `undefined` without a fold.
  * @public
  */
 export const useAdmissionCommitRef = (
   units: readonly AdmissionUnit[],
+  source: string,
   urgent = false,
   // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
 ): ((element: HTMLElement | null) => void) | undefined => {
@@ -85,16 +88,16 @@ export const useAdmissionCommitRef = (
       }
       const [outputs = '', running = ''] = report.split('|');
       if (urgent) {
-        admission.send({ type: 'admission.urgentCommitted', outputs });
+        commitAdmissionUrgent(admission, outputs);
       }
       const runningUnits = running.split(',');
       for (const unit of admissionUnits) {
         if (runningUnits.includes(unit)) {
-          admission.send({ type: 'admission.unitCommitted', unit });
+          endAdmissionUnit(admission, { unit, outcome: 'committed', source });
         }
       }
     },
-    [admission, report, urgent],
+    [admission, report, source, urgent],
   );
   return report === undefined ? undefined : commitRef;
 };

@@ -5,15 +5,19 @@
  * ins that report as the real ones do; the viewer pane is the real one, and its canvas's first presented frame (the
  * runtime's facts child, `project-runtime.admission.test.ts`) ends its unit, not its mount.
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { DockviewApi, IDockviewPanelProps } from 'dockview-react';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
-import { AdmissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
-import { ViewerPanel, dockShowsViewer } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { admissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import {
+  ViewerPanel,
+  dockShowsViewer,
+  useDockShowsViewer,
+} from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer.js', () => ({ ChatViewer: () => <div>Model</div> }));
@@ -30,14 +34,14 @@ const noUnits = [] as const;
 
 /* The transcript lane: it reports the urgent outputs from its own commit, as `ChatHistoryGate` does. */
 function TranscriptLane(): React.JSX.Element | undefined {
-  const urgentRef = useAdmissionCommitRef(noUnits, true);
+  const urgentRef = useAdmissionCommitRef(noUnits, 'transcript', true);
   return urgentRef === undefined ? undefined : <span hidden ref={urgentRef} />;
 }
 
 function Layout({ hasTranscript = true }: { readonly hasTranscript?: boolean }): React.JSX.Element {
-  const layoutRef = useAdmissionCommitRef(layoutUnits);
+  const layoutRef = useAdmissionCommitRef(layoutUnits, 'layout');
   const workbench = useAdmissionGate('workbench');
-  const workbenchRef = useAdmissionCommitRef(workbenchUnit);
+  const workbenchRef = useAdmissionCommitRef(workbenchUnit, 'workbench.pane');
   return (
     <>
       {layoutRef === undefined ? null : <span hidden ref={layoutRef} />}
@@ -50,7 +54,7 @@ function Layout({ hasTranscript = true }: { readonly hasTranscript?: boolean }):
 }
 
 const renderWith = (admission: AdmissionRef | undefined, element: React.JSX.Element) =>
-  render(<AdmissionRefContext.Provider value={admission}>{element}</AdmissionRefContext.Provider>);
+  render(<admissionRefContext.Provider value={admission}>{element}</admissionRefContext.Provider>);
 
 const running = (context: AdmissionContext): AdmissionUnit[] =>
   (['viewer', 'workbench', 'other'] as const).filter((unit) => context.units[unit] === 'running');
@@ -151,6 +155,45 @@ describe('admission order (E2c)', () => {
     /* A viewer behind the launcher in its group draws nothing, so the launcher ends the unit. */
     expect(dockShowsViewer(dock([launcher, viewer(false)]))).toBe(false);
     expect(dockShowsViewer(dock([]))).toBe(false);
+  });
+
+  it("should read the dock again when its panels change, so a layout restore's view is seen", () => {
+    const listeners = new Set<() => void>();
+    const viewer = { params: { viewId: 'v', entryPath: 'main.ts' }, api: { isVisible: true } };
+    const panels: unknown[] = [{ params: { mode: 'launcher' }, api: { isVisible: true } }];
+    const api = {
+      get panels() {
+        return panels;
+      },
+      onDidLayoutChange: (listener: () => void) => {
+        listeners.add(listener);
+        return {
+          dispose: () => {
+            listeners.delete(listener);
+          },
+        };
+      },
+    } as unknown as Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>;
+    const admission = createActor(admissionLogic).start();
+    const { result, unmount } = renderHook(() => useDockShowsViewer(api), {
+      wrapper: ({ children }) => (
+        <admissionRefContext.Provider value={admission}>{children}</admissionRefContext.Provider>
+      ),
+    });
+    expect(result.current).toBe(false);
+    act(() => {
+      panels.push(viewer);
+      for (const listener of listeners) {
+        listener();
+      }
+    });
+    expect(result.current).toBe(true);
+    unmount();
+    expect(listeners.size).toBe(0);
+
+    /* Without a fold (the flag off) it follows nothing. */
+    renderHook(() => useDockShowsViewer(api));
+    expect(listeners.size).toBe(0);
   });
 
   it('should mount every pane at once and report nothing without a fold (the flag off)', async () => {

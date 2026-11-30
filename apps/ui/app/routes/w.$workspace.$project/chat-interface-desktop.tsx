@@ -103,7 +103,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   /* E2c (`admissionOrder` flag): the workbench dock waits for its unit and its lane reports it and `other`; the
    * transcript lane reports the urgent outputs (`ChatHistoryGate`). Without the flag the gate is open, no ref exists. */
   const workbenchAdmission = useAdmissionGate('workbench');
-  const workbenchCommitRef = useAdmissionCommitRef(workbenchUnits);
+  const workbenchCommitRef = useAdmissionCommitRef(workbenchUnits, 'workbench.lane');
 
   useLayoutEffect(() => {
     const container = containerRef.current;

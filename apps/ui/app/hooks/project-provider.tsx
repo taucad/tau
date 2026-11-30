@@ -33,7 +33,7 @@ import {
 } from '#runtime/project-runtime.js';
 import type { ObservablePort, ProjectRuntimeActor, ProjectRuntimeProfileOptions } from '#runtime/project-runtime.js';
 import { createProjectViewRecords } from '#runtime/project-runtime.view-records.js';
-import { AdmissionRefContext } from '#hooks/use-admission.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
 import { createEntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import type { EntriesRecordSnapshot } from '#workbench-records/entries-record-session.js';
 import { sessionProjectRuntimeOf } from '#runtime/project-runtime.session.js';
@@ -570,7 +570,7 @@ function ProjectRuntimeView({
 
   return (
     <ProjectContext.Provider value={value}>
-      <AdmissionRefContext.Provider value={admissionRef}>{children}</AdmissionRefContext.Provider>
+      <admissionRefContext.Provider value={admissionRef}>{children}</admissionRefContext.Provider>
     </ProjectContext.Provider>
   );
 }

@@ -8812,7 +8812,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -8820,10 +8820,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -8832,7 +8832,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -8840,10 +8840,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["exact:8/7/0/0"],
                 "evictions": 0
@@ -8872,7 +8872,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -8880,10 +8880,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -8892,7 +8892,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -8900,10 +8900,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["exact:15/0/0/0"],
                 "evictions": 0
@@ -8932,7 +8932,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -8940,10 +8940,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -8952,7 +8952,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -8960,10 +8960,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["exact:14/1/0/0"],
                 "evictions": 0
@@ -9054,7 +9054,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9062,10 +9062,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9094,7 +9094,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -9102,10 +9102,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -9154,7 +9154,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -9162,10 +9162,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -9216,7 +9216,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9224,10 +9224,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9256,7 +9256,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 0
               },
               "work": {
@@ -9264,10 +9264,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9340,7 +9340,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9348,10 +9348,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9360,7 +9360,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9368,10 +9368,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["exact:8/7/0/0"],
                 "evictions": 0
@@ -9400,7 +9400,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -9408,10 +9408,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -9420,7 +9420,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -9428,10 +9428,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["exact:15/0/0/0"],
                 "evictions": 0
@@ -9460,7 +9460,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -9468,10 +9468,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -9480,7 +9480,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -9488,10 +9488,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["exact:14/1/0/0"],
                 "evictions": 0
@@ -9582,7 +9582,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9590,10 +9590,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9622,7 +9622,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -9630,10 +9630,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -9682,7 +9682,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -9690,10 +9690,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -9744,7 +9744,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -9752,10 +9752,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -9784,7 +9784,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 0
               },
               "work": {
@@ -9792,10 +9792,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -10154,7 +10154,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -10162,10 +10162,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -10174,7 +10174,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -10182,10 +10182,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["exact:0/15/8/0"],
                 "evictions": 0
@@ -10214,7 +10214,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -10222,10 +10222,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -10234,7 +10234,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -10242,10 +10242,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["exact:0/15/15/0"],
                 "evictions": 0
@@ -10274,7 +10274,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -10282,10 +10282,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -10294,7 +10294,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -10302,10 +10302,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["exact:0/15/14/0"],
                 "evictions": 0
@@ -10438,7 +10438,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -10446,10 +10446,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["fast:8/7/0/0"],
                 "evictions": 0
@@ -10458,7 +10458,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -10466,10 +10466,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+4"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 8,
                 "superseded": 0,
                 "tier": ["exact:0/15/8/0"],
                 "evictions": 0
@@ -10498,7 +10498,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -10506,10 +10506,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["fast:15/0/0/0"],
                 "evictions": 0
@@ -10518,7 +10518,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 0,
                 "storeWrites": 2
               },
               "work": {
@@ -10526,10 +10526,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+0"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 0,
+                "reused": 10,
                 "superseded": 0,
                 "tier": ["exact:0/15/15/0"],
                 "evictions": 0
@@ -10558,7 +10558,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -10566,10 +10566,10 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:19+20"],
+                "calls": ["fast:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["fast:14/1/0/0"],
                 "evictions": 0
@@ -10578,7 +10578,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 10,
+                "tessellations": 1,
                 "storeWrites": 2
               },
               "work": {
@@ -10586,10 +10586,10 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:19+20"],
+                "calls": ["exact:19+2"],
                 "main": ["Mesh.toVoxels=4,Pico.createMesh=4,Pico.createVoxels=9,Voxels.subtract=2"],
-                "meshed": 10,
-                "reused": 0,
+                "meshed": 1,
+                "reused": 9,
                 "superseded": 0,
                 "tier": ["exact:0/15/14/0"],
                 "evictions": 0
@@ -11466,7 +11466,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11474,12 +11474,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -11488,7 +11488,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11496,12 +11496,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:20/7/0/0"],
                 "evictions": 0
@@ -11590,7 +11590,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11598,12 +11598,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -11612,7 +11612,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11620,12 +11620,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:25/2/0/0"],
                 "evictions": 0
@@ -11694,7 +11694,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11702,12 +11702,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -11716,7 +11716,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11724,12 +11724,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:20/7/0/0"],
                 "evictions": 0
@@ -11762,7 +11762,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11770,12 +11770,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -11804,7 +11804,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11812,12 +11812,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:37+16"],
+                "calls": ["fast:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -11866,7 +11866,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11874,12 +11874,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -11932,7 +11932,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -11940,12 +11940,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -11974,7 +11974,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 0
               },
               "work": {
@@ -11982,12 +11982,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -12064,7 +12064,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12072,12 +12072,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -12086,7 +12086,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12094,12 +12094,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:20/7/0/0"],
                 "evictions": 0
@@ -12188,7 +12188,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12196,12 +12196,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -12210,7 +12210,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12218,12 +12218,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:25/2/0/0"],
                 "evictions": 0
@@ -12292,7 +12292,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12300,12 +12300,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -12314,7 +12314,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12322,12 +12322,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:35+16"],
+                "calls": ["exact:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:20/7/0/0"],
                 "evictions": 0
@@ -12360,7 +12360,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12368,12 +12368,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -12402,7 +12402,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12410,12 +12410,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:37+16"],
+                "calls": ["fast:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -12464,7 +12464,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12472,12 +12472,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -12530,7 +12530,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -12538,12 +12538,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -12572,7 +12572,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 0
               },
               "work": {
@@ -12580,12 +12580,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -13014,7 +13014,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13022,12 +13022,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -13036,7 +13036,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13044,12 +13044,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/20/0"],
                 "evictions": 0
@@ -13138,7 +13138,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13146,12 +13146,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -13160,7 +13160,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13168,12 +13168,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/25/0"],
                 "evictions": 0
@@ -13242,7 +13242,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13250,12 +13250,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -13264,7 +13264,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13272,12 +13272,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/20/0"],
                 "evictions": 0
@@ -13354,7 +13354,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13362,12 +13362,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -13376,7 +13376,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13384,12 +13384,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/20/0"],
                 "evictions": 0
@@ -13478,7 +13478,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13486,12 +13486,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:25/2/0/0"],
                 "evictions": 0
@@ -13500,7 +13500,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13508,12 +13508,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/25/0"],
                 "evictions": 0
@@ -13582,7 +13582,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13590,12 +13590,12 @@
                   "fast": 1,
                   "exact": 0
                 },
-                "calls": ["fast:35+16"],
+                "calls": ["fast:35+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=1,Voxels.shell=1,Voxels.subtract=3,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["fast:20/7/0/0"],
                 "evictions": 0
@@ -13604,7 +13604,7 @@
             {
               "counts": {
                 "modelRuns": 1,
-                "tessellations": 8,
+                "tessellations": 2,
                 "storeWrites": 2
               },
               "work": {
@@ -13612,12 +13612,12 @@
                   "fast": 0,
                   "exact": 1
                 },
-                "calls": ["exact:37+16"],
+                "calls": ["exact:37+4"],
                 "main": [
                   "Lattice.addBeam=4,Lattice.toVoxels=1,Mesh.toVoxels=3,Pico.createLattice=1,Pico.createMesh=3,Pico.createVoxels=13,Voxels.fillet=1,Voxels.intersect=1,Voxels.offset=2,Voxels.shell=1,Voxels.subtract=4,Voxels.union=3"
                 ],
-                "meshed": 8,
-                "reused": 0,
+                "meshed": 2,
+                "reused": 6,
                 "superseded": 0,
                 "tier": ["exact:0/27/20/0"],
                 "evictions": 0

@@ -21,6 +21,8 @@
  *   The reuse arms are pinned at today's counts, so each later package turns a pin in its own change. The operation
  *   tier (BP-4) adds gates Q11 (a back-to-back scrub ends on the off bytes, with the tier's resident bytes under its
  *   cap and no eviction) and Q12 (ten randomized cache histories per store render the off bytes per geometry).
+ *   The per-part memo (BP-5) turns the meshed and reused parts of the reuse arms' pins: an edit meshes only the parts
+ *   it changed, in both lanes and on both artifacts (the mesh-call clauses of Q2–Q4).
  *
  * Timings are recorded by the full campaign (`pnpm nx compute-qualify runtime-e2e`) as data, never asserted
  * here. A change that moves a pinned hash or count fails this suite on purpose: it is updated only together

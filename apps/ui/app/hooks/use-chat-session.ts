@@ -21,11 +21,11 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 /**
  * Hold a view of one chat for the lifetime of the calling component.
  *
- * @param chatId - The chat to hold.
+ * @param chatId - The chat to hold; `undefined` holds none, so a caller can stay mounted before its chat is known.
  * @param projectId - The chat's own project; focus never names it (PV-S4, L3 D9).
  * @returns The committed session (previous chat during a same-project handoff), or `undefined` before acquisition.
  */
-export function useChatSession(chatId: string, projectId: string): ChatSession | undefined {
+export function useChatSession(chatId: string | undefined, projectId: string): ChatSession | undefined {
   const store = useChatSessionStore();
 
   const [acquired, setAcquired] = useState<{
@@ -51,6 +51,9 @@ export function useChatSession(chatId: string, projectId: string): ChatSession |
   }, [acquired]);
 
   useLayoutEffect(() => {
+    if (chatId === undefined) {
+      return;
+    }
     const session = store.acquire(chatId, projectId);
     const controller = new AbortController();
     const publish = (): void => {
@@ -145,14 +148,22 @@ function shallowEqual<T>(a: T, b: T): boolean {
  * still sees a stable reference when no field actually changed and won't
  * thrash the render loop.
  */
-export function useChatSessionSnapshot<T>(chatId: string, selector: (session: ChatSession | undefined) => T): T {
+export function useChatSessionSnapshot<T>(
+  chatId: string | undefined,
+  selector: (session: ChatSession | undefined) => T,
+): T {
   const store = useChatSessionStore();
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
 
   return useSyncExternalStore(
-    (listener) => store.subscribeChat(chatId, listener),
+    (listener) =>
+      chatId === undefined
+        ? () => {
+            // No chat: nothing to hear.
+          }
+        : store.subscribeChat(chatId, listener),
     () => {
-      const next = selector(store.get(chatId));
+      const next = selector(chatId === undefined ? undefined : store.get(chatId));
       const previous = cacheRef.current;
       if (previous && shallowEqual(previous.value, next)) {
         return previous.value;

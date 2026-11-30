@@ -1691,8 +1691,9 @@ export const picovoxelKernel = defineKernel({
         logSessionMemory(runtime.logger, pico!, sessionArtifact);
         // A call the tier answered from an entry or served from a fast session was reused; every other one was computed.
         const reused = (built.report?.hits ?? 0) + (built.report?.served ?? 0);
+        const handle: PicovoxelNativeHandle = built.handle;
         return {
-          handle: built.handle,
+          handle,
           issues: built.issues,
           build: { operations: { reused, computed: totalCalls(calls.main) - reused } },
           // BP-2: the publication guard charges a queued build for the snapshot its handle keeps alive.

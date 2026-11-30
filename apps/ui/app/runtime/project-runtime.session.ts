@@ -353,7 +353,6 @@ export function openSessionProjectRuntime(
     return {
       loaded: project.context.project !== undefined,
       kernelRefusal: selectProjectKernelRefusal(project),
-      chatReady: editor.matches('ready') && !editor.matches({ ready: { operation: 'ensuringFocusedChat' } }),
       chatDeferred: editor.matches({ ready: { operation: 'focusedChatDeferred' } }),
       focusedChat:
         editor.matches({ ready: { operation: 'idle' } }) && focusedChatId !== undefined

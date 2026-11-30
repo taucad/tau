@@ -16,7 +16,6 @@ const live = {
   dirty: false,
   pushed: true,
   pending: 0,
-  chatReady: true,
   availability: 'settled',
 } as const;
 const registry = (status: FocusRegistryView['status'] = {}, closed: FocusRegistryView['closed'] = {}) => ({

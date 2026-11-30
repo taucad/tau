@@ -654,19 +654,19 @@ export const grantDuringDenialConformance = async (context: NativeWorkerContext)
   writeFileSync(madeB.secret, madeB.nonce);
   const b = await setup.start('b', madeB);
   const failed: string[] = [];
-  let denying = true;
+  const state = { denying: true };
   const reading = (async () => {
-    while (denying) {
+    while (state.denying) {
       // oxlint-disable-next-line no-await-in-loop -- one batch at a time: the worker answers in order.
       const answers = await setup.ask(
         b,
         files.map((path) => ({ op: 'read', path })),
       );
-      answers.forEach((answer, index) => {
+      for (const [index, answer] of answers.entries()) {
         if (answer['ok'] !== true) {
           failed.push(files[index]!);
         }
-      });
+      }
     }
   })();
   try {
@@ -677,7 +677,7 @@ export const grantDuringDenialConformance = async (context: NativeWorkerContext)
       await setup.finish(a);
     }
   } finally {
-    denying = false;
+    state.denying = false;
     await reading;
   }
 

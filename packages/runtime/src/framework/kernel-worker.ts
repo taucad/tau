@@ -2242,6 +2242,13 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
               ),
               owner: artifact.owner,
             });
+            /* The mesh is cut from the build, and the build's construction options (the document's evaluate
+             * options, as the kernel received them) are not among the view's options: key them, or a build
+             * under other options is served the previous build's mesh. */
+            const buildOptions = artifact.identity.nativeBuildInput?.options;
+            if (buildOptions !== undefined) {
+              dependencies.push({ type: 'option', key: 'native-build-options', value: buildOptions });
+            }
             if (document.watch) {
               const watched = new Set(document.watchPaths);
               for (const dependency of dependencies) {

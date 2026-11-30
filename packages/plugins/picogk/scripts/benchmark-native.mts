@@ -352,7 +352,16 @@ const main = async (): Promise<void> => {
     );
     const unconverged = Object.fromEntries(Object.entries(convergence).filter(([, resource]) => !resource.converged));
     if (Object.keys(unconverged).length > 0) {
-      throw new Error(`Resources did not reach steady state in the final 100 runs: ${JSON.stringify(unconverged)}.`);
+      // Block medians alone cannot tell retained growth from a transient dip and recovery (run 1898 on
+      // 8a0d81db8 failed RSS on one low block that the same commit's next run did not reproduce), so a failure
+      // carries the judged samples of each unconverged resource for classification.
+      const samples = { residentKilobytes: resident, managedHeapBytes: managedHeap, descriptors, temporaryFiles };
+      const judged = Object.fromEntries(
+        Object.keys(unconverged).map((name) => [name, samples[name as keyof typeof samples].slice(-100)]),
+      );
+      throw new Error(
+        `Resources did not reach steady state in the final 100 runs: ${JSON.stringify(unconverged)}. Final 100 samples: ${JSON.stringify(judged)}.`,
+      );
     }
     if (sourceSaveToSettled.p50 > sourceSaveBudget.p50 || sourceSaveToSettled.p95 > sourceSaveBudget.p95) {
       throw new Error(

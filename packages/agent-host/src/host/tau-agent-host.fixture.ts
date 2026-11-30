@@ -2,7 +2,7 @@
  * Shared fixtures for the Tau host's tests: an in-memory log file, scripted seeds, and host options.
  */
 
-import { earlyRead } from '#harness/harness.fixture.js';
+import { sharedRead } from '#harness/harness.fixture.js';
 import { createEventLogAppender } from '#log/event-log-appender.js';
 import type { EventLogAppendOutcome, EventLogAppender, EventLogStorage } from '#log/event-log-appender.js';
 import type { AgentLogEvent, JsonObject, ProviderMessage } from '#log/event-types.js';
@@ -155,7 +155,7 @@ export const toolDefinition = {
     required: ['targetFile'],
     additionalProperties: false,
   },
-  ...earlyRead,
+  ...sharedRead,
 } as const;
 
 export const tools = (invoke: ToolRegistry['invoke']): ToolRegistry => ({

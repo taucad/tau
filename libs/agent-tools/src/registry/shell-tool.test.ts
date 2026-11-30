@@ -48,13 +48,12 @@ describe('shell registration (D1)', () => {
     });
   });
 
-  it('lists shell with a client: alone in the project and never mid-response, a strict schema and the host language and major version', () => {
+  it('lists shell with a client: sequential, a strict schema and the host language and major version', () => {
     const definition = registryWith(fakeShell().client)
       .list()
       .find((tool) => tool.name === 'shell');
 
-    expect(definition).toMatchObject({ startsEarly: false });
-    expect(definition?.claims?.({ command: 'ls' })).toStrictEqual([{ key: 'fs:', descendantPrefix: 'fs:' }]);
+    expect(definition).toMatchObject({ executionMode: 'sequential' });
     expect(definition?.description).toContain('On this Linux host the shell is Bash 5.2');
     expect(definition?.inputSchema).toMatchObject({
       type: 'object',

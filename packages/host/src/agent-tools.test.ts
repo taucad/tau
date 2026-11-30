@@ -344,9 +344,9 @@ describe('createHostToolRegistry', () => {
     expect(await readFile(join(workspaceRoot, 'main.ts'), 'utf8')).toBe(original.replaceAll('= 1;', '= 2;'));
   });
 
-  /* Parallel tool calls blueprint WP-2 (i), G10: this host adds `prepare_kernel` and `shell` to the chat registry's
-   * tools and rebuilds the registry per root, and none of that may drop a tool's declaration. */
-  it('every tool a registry lists declares its claims and startsEarly', async () => {
+  /* This host adds `prepare_kernel` and `shell` to the chat registry's tools and rebuilds the registry per root, and
+   * none of that may drop a tool's execution mode: dropped, the tool would run alone and only after its response. */
+  it('every tool a registry lists declares its execution mode', async () => {
     const registry = createHostToolRegistry({
       workspaceRoot: await makeWorkspace(),
       runtimeClient: async () => fakeRuntime(),
@@ -362,10 +362,8 @@ describe('createHostToolRegistry', () => {
     expect(tools.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(['edit_file', 'evaluate_model', 'prepare_kernel', 'shell', 'use_skill']),
     );
-    expect(
-      tools.filter((tool) => typeof tool.claims !== 'function' || typeof tool.startsEarly !== 'boolean'),
-    ).toStrictEqual([]);
-    expect(tools.filter((tool) => tool.startsEarly !== true).map((tool) => tool.name)).toEqual(
+    expect(tools.filter((tool) => tool.executionMode === undefined)).toStrictEqual([]);
+    expect(tools.filter((tool) => tool.executionMode === 'sequential').map((tool) => tool.name)).toEqual(
       expect.arrayContaining(['ask_questions', 'shell', 'prepare_kernel']),
     );
   });

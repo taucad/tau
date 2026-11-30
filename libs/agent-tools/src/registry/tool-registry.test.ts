@@ -221,35 +221,69 @@ describe('createChatToolRegistry listing', () => {
       shell: { identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' }, run: vi.fn() },
     }).list();
 
-  /* The session runs a response's calls as if one at a time in the order written and overlaps two of them exactly
-   * when their claims do not conflict. A tool that declares nothing runs alone and never starts early, so a tool
-   * left undeclared silently stalls every response it appears in (parallel tool calls blueprint WP-2 (i), G10). */
-  it('every tool a registry lists declares its claims and startsEarly', () => {
+  /* The session runs a response's calls as if one at a time in the order written and overlaps two of them only
+   * when both are `shared`. A tool that declares nothing is `sequential`: it runs alone and never starts early, so
+   * a tool left undeclared silently stalls every response it appears in. */
+  it('every tool a registry lists declares its execution mode', () => {
     const tools = everyTool();
 
     /* The machine tools, the web tools and `shell` come from other registries and are covered too. */
     expect(tools.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(['edit_file', 'request_job', 'capture_machine_still', 'web_search', 'shell', 'history']),
     );
-    expect(
-      tools.filter((tool) => typeof tool.claims !== 'function' || typeof tool.startsEarly !== 'boolean'),
-    ).toStrictEqual([]);
+    expect(tools.filter((tool) => tool.executionMode === undefined)).toStrictEqual([]);
   });
 
-  /* A tool that puts a card in front of the person, or acts outside the project or across many files, must not have
-   * run when its response is then stopped or fails mid-stream. Every other tool starts as soon as its call is
-   * complete. */
-  it('should hold back, until the response has ended, only a call that asks the person or can write anywhere', () => {
-    const held = everyTool()
-      .filter((tool) => tool.startsEarly !== true)
-      .map((tool) => tool.name);
+  const namesIn = (mode: string): string[] =>
+    everyTool()
+      .filter((tool) => tool.executionMode === mode)
+      .map((tool) => tool.name)
+      .toSorted();
 
-    expect(held.toSorted()).toStrictEqual([
+  /* A tool that puts a card in front of the person, or acts outside the project or across many files, must not have
+   * run when its response is then stopped or fails mid-stream. */
+  it('should hold back, until the response has ended, only a call that asks the person or acts outside the project', () => {
+    expect(namesIn('sequential')).toStrictEqual([
       'apply_parameter_operation',
       'ask_questions',
       'export_model',
       'install_packages',
+      'request_job',
       'shell',
+    ]);
+  });
+
+  it('should run alone, in call order, every other call that changes state another call can observe', () => {
+    expect(namesIn('exclusive')).toStrictEqual([
+      'arrange_workbench',
+      'check_job',
+      'create_file',
+      'delete_file',
+      'edit_file',
+      'machine_action',
+      'update_todos',
+    ]);
+  });
+
+  it('should let reads, searches, builds and captures overlap', () => {
+    expect(namesIn('shared')).toStrictEqual([
+      'capture_machine_still',
+      'evaluate_model',
+      'get_machine',
+      'get_parameters',
+      'get_print_profiles',
+      'glob_search',
+      'grep',
+      'history',
+      'list_directory',
+      'list_machines',
+      'read_file',
+      'screenshot',
+      'stop_machine',
+      'test_model',
+      'use_skill',
+      'web_browser',
+      'web_search',
     ]);
   });
 

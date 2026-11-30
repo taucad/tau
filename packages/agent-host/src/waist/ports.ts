@@ -20,32 +20,17 @@ import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 export type DurableEventLog = EventLogAppender;
 
 /**
- * One resource a tool call touches, in the key space the tool's registry defines.
+ * How one call of a tool runs beside the other calls of its response.
  *
- * Two claims conflict when one covers the other's key and at least one of them is exclusive. A claim covers its own
- * `key` and, when `descendantPrefix` is given, every key that starts with that prefix.
- *
- * @public
- */
-export type HostToolClaim = {
-  /** The resource, as an opaque string. */
-  readonly key: string;
-  /** Also covers every key that starts with this prefix. */
-  readonly descendantPrefix?: string | undefined;
-  /** A shared claim (a read) conflicts only with exclusive claims. Exclusive when absent. */
-  readonly shared?: boolean | undefined;
-};
-
-/**
- * The claim of a call whose tool declares nothing, or whose claim function throws: every key, exclusively. The call
- * runs alone, at its place in the order the model wrote the calls.
- *
- * A tool that says nothing about what it touches is never assumed safe to overlap. The claim is written as every key
- * (which contains the project) so that such a call also waits for the tools that claim a key of their own.
+ * - `shared`: may overlap any other `shared` call. For a tool that changes nothing another call can observe.
+ * - `exclusive`: runs alone, at its place in the order the model wrote the calls.
+ * - `sequential`: as `exclusive`, and it never starts while its response is still arriving, nor does any call written
+ *   after it. For a tool that puts something in front of the person or acts outside the project, which must not have
+ *   run when the response is then stopped.
  *
  * @public
  */
-export const undeclaredToolClaims: readonly HostToolClaim[] = [{ key: '', descendantPrefix: '' }];
+export type HostToolExecutionMode = 'shared' | 'exclusive' | 'sequential';
 
 /** Canonical tool definition presented to a model or harness. @public */
 export type HostToolDefinition = {
@@ -56,23 +41,14 @@ export type HostToolDefinition = {
   /** JSON Schema object for tool input. */
   readonly inputSchema: JsonObject;
   /**
-   * What one call touches, from its validated input. The host gives a response's calls the results they would have
-   * if run one at a time in the order written: two calls overlap exactly when their claims do not conflict, and a
-   * call starts when every earlier call of the response with a conflicting claim has settled. An empty list is a
-   * call that touches nothing another call can observe. Absent, or a function that throws, is
-   * {@link undeclaredToolClaims}: the call runs alone.
+   * How a call runs beside the other calls of its response. The host gives a response's calls the results they
+   * would have if run one at a time in the order written: a call starts when every earlier call it may not overlap
+   * has settled, and two calls overlap only when both are `shared`. `sequential` when absent, so a tool that says
+   * nothing is never assumed safe to overlap or to start early.
    *
    * It is data on the definition, not a registry method, so a registry rebuilt from `list` and `invoke` keeps it.
    */
-  readonly claims?: ((input: JsonValue) => readonly HostToolClaim[]) | undefined;
-  /**
-   * Whether a call may start while the response that holds it is still arriving. Claims decide the order of calls;
-   * this decides only how early the first may begin. `false` for a tool that puts something in front of the person
-   * or acts outside the project, which must not have run when the response is then stopped. A call that may not
-   * start early is started when the response has ended, and no call written after it starts early either.
-   * `false` when absent.
-   */
-  readonly startsEarly?: boolean | undefined;
+  readonly executionMode?: HostToolExecutionMode | undefined;
 };
 
 /** One normalized streaming event from the model transport. @public */

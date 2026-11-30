@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- tool identifiers are an external wire contract */
 import type {
   HostToolApprovalAnswer,
-  HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResult,
   InterruptResolution,
@@ -66,8 +66,7 @@ import {
   readProjectMachinePreferences,
 } from '#registry/print-profiles.js';
 import type { BambuStudioEngine, ResolvedMachinePreferences } from '#registry/print-profiles.js';
-import { earlySchedule, jobProjectClaim, machineClaim, toolSchedules } from '#registry/tool-claims.js';
-import type { ToolSchedule } from '#registry/tool-claims.js';
+import type { FirstPartyToolDefinition } from '#registry/first-party-tool.js';
 
 /*
  * The slicer keys an agent may set. A job is sliced before anyone approves it,
@@ -250,31 +249,36 @@ const chatPerson = (outcome: InterruptResolution['outcome']): MachineRequester =
 });
 
 /*
- * What each machine tool touches (`tool-claims.ts`). Reading a machine's state touches nothing another call of the
- * response can observe. Acting on a machine claims that machine. A job tool also slices a project file or reads a
- * finished artifact, and `get_print_profiles` reads the project's saved machine preferences.
+ * How each machine tool's calls run beside the other calls of a response (`first-party-tool.ts`).
  *
- * They all start while the response is still arriving, as they did before claims existed. `request_job` and
- * `machine_action` act on a physical machine, so `afterResponseSchedule` would be the cautious choice; it was left
- * as it is on `main` and is flagged in the change's hand-back.
+ * - Reading the directory, one machine, its print profiles or a camera still changes nothing: `shared`.
+ * - `stop_machine` is `shared`. The machine service sends a stop ahead of all the machine's other work and queues it
+ *   behind nothing, so the gate does not hold one behind the reads written before it either.
+ * - `machine_action` is `exclusive`. The service runs one machine's actions one at a time, in the order they reach
+ *   it, and a call reaches it only after its directory lookup and, where one is needed, the person's approval. Two
+ *   actions of one response could therefore arrive out of the order written if they overlapped.
+ * - `check_job` is `exclusive`: given a `targetFile` it slices it through the export route, which writes an
+ *   artifact and its record in the project, as `export_model` does.
+ * - `request_job` is `sequential`: it writes the same artifact, and it puts a job in front of the person that
+ *   starts a machine once accepted, so it must not have run when its response is then stopped.
  */
-const schedules: Readonly<Record<MachineToolName, ToolSchedule>> = {
-  [toolName.listMachines]: toolSchedules.nothing,
-  [toolName.getMachine]: toolSchedules.nothing,
-  [toolName.machineAction]: earlySchedule((input) => [machineClaim(input)]),
-  [toolName.stopMachine]: earlySchedule((input) => [machineClaim(input)]),
-  [toolName.getPrintProfiles]: toolSchedules.readsProject,
-  [toolName.requestJob]: earlySchedule((input) => [machineClaim(input), jobProjectClaim(input)]),
-  [toolName.checkJob]: earlySchedule((input) => [jobProjectClaim(input)]),
-  capture_machine_still: toolSchedules.nothing,
+const executionModes: Readonly<Record<MachineToolName, HostToolExecutionMode>> = {
+  [toolName.listMachines]: 'shared',
+  [toolName.getMachine]: 'shared',
+  [toolName.machineAction]: 'exclusive',
+  [toolName.stopMachine]: 'shared',
+  [toolName.getPrintProfiles]: 'shared',
+  [toolName.requestJob]: 'sequential',
+  [toolName.checkJob]: 'exclusive',
+  capture_machine_still: 'shared',
 };
 
-const definitionFor = (name: MachineToolName): HostToolDefinition => ({
+const definitionFor = (name: MachineToolName): FirstPartyToolDefinition => ({
   name,
   description: descriptions[name],
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
   inputSchema: toProviderToolJsonSchema(inputs[name]) as JsonObject,
-  ...schedules[name],
+  executionMode: executionModes[name],
 });
 
 const describeMachines = (entries: readonly MachineDirectoryEntry[]): string =>

@@ -58,8 +58,7 @@ const slowReadRegistry: ToolRegistry = {
       description: 'Read a file.',
       inputSchema: { type: 'object', properties: { targetFile: { type: 'string' } } },
       /* A read: it overlaps other reads and starts while the response is still arriving. */
-      claims: () => [{ key: 'fs:', descendantPrefix: 'fs:', shared: true }],
-      startsEarly: true,
+      executionMode: 'shared',
     },
   ],
   invoke: async (invocation) =>
@@ -169,24 +168,23 @@ describe('a Stop between a tool-calling reply and its batch', () => {
   });
 });
 
-/* Calls of one response whose claims conflict wait for each other in the order written (`tool-claims.ts`). A Stop
+/* Calls of one response that may not overlap wait for each other in the order written (`tool-call-gate.ts`). A Stop
  * that arrives while one is still waiting must withdraw it: started without the signal, it would write after the
  * person stopped the run (parallel tool calls blueprint WP-3, guard G9). */
 describe('a Stop while a call waits for an earlier call of its response', () => {
-  it('a stop withdraws calls still waiting for a claim and records them as not applied', async () => {
+  it('a stop withdraws calls still waiting for an earlier call and records them as not applied', async () => {
     const file = createMemoryEventLogFile();
     const written: string[] = [];
     const events: string[] = [];
     const secondHeld = Promise.withResolvers<void>();
-    /* Three writes to one file. The registry ignores the signal, so only the queue can keep the third from running. */
+    /* Three writes. The registry ignores the signal, so only the gate can keep the third from running. */
     const writeRegistry: ToolRegistry = {
       list: () => [
         {
           name: 'create_file',
           description: 'Write a file.',
           inputSchema: { type: 'object' },
-          claims: () => [{ key: 'fs:main.ts' }],
-          startsEarly: true,
+          executionMode: 'exclusive',
         },
       ],
       invoke: async ({ toolCallId, input }) => {

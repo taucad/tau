@@ -245,7 +245,7 @@ describe.runIf(enabled)('host shell conformance', () => {
 
       const offered = driven.transport.requests[0]?.tools.find((tool) => tool.name === 'shell');
       expect(offered?.description).toContain('Write Bash syntax.');
-      expect(driven.toolRegistry.list().find((tool) => tool.name === 'shell')?.startsEarly).toBe(false);
+      expect(driven.toolRegistry.list().find((tool) => tool.name === 'shell')?.executionMode).toBe('sequential');
       const message = await driven.outputOf('call-h08');
       expect(message?.isError, JSON.stringify(message)).toBe(false);
       expect(message?.content).toMatchObject({ status: 'completed', exitCode: 0 });

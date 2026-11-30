@@ -8,7 +8,7 @@ import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { util as zodUtility } from 'zod';
 import type {
   HostToolApproval,
-  HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResult,
   ToolRegistry,
@@ -235,9 +235,11 @@ export const toPiToolContent = (content: JsonValue): Array<TextContent | ImageCo
 export type HostToolExecutionDetails = HostToolResult & { readonly substituted: boolean };
 
 type HostAgentTool = Omit<AgentTool, 'execute' | 'executionMode'> & {
-  /** What a call touches and whether it may start while its response is arriving; the session schedules by them. */
-  readonly claims: HostToolDefinition['claims'];
-  readonly startsEarly: boolean;
+  /**
+   * How a call runs beside the other calls of its response; the session's gate schedules by it. It is not pi's
+   * `executionMode`, which stays unset: pi runs every batch in its parallel mode and order comes from the gate.
+   */
+  readonly gateMode: HostToolExecutionMode;
   // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
   readonly execute: (
     toolCallId: string,
@@ -268,9 +270,7 @@ export const createAgentTools = (options: CreateAgentToolsOptions): HostAgentToo
     label: definition.name,
     description: definition.description,
     parameters: definition.inputSchema,
-    /* Pi always runs a batch in its parallel mode: order comes from the session's claim queue, never from pi. */
-    claims: definition.claims,
-    startsEarly: definition.startsEarly === true,
+    gateMode: definition.executionMode ?? 'sequential',
     prepareArguments: (input) => normalizeToolInput(definition.name, input),
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
     execute: async (toolCallId, input, signal, onUpdate): Promise<AgentToolResult<HostToolExecutionDetails>> => {

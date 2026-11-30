@@ -16,7 +16,7 @@ import type {
 import {
   createMemoryEventLog,
   createMemoryEventLogFile,
-  earlyRead,
+  sharedRead,
   fundedFacet,
   stubModel,
 } from '#harness/harness.fixture.js';
@@ -491,7 +491,7 @@ describe('pi full-turn parity fixture', () => {
             name: 'inspect',
             description: 'Inspect.',
             inputSchema: { type: 'object' },
-            ...earlyRead,
+            ...sharedRead,
           },
         ],
         invoke: async () => ({ content: {}, isError: false }),
@@ -591,7 +591,7 @@ describe('pi full-turn parity fixture', () => {
               required: ['targetFile'],
               additionalProperties: false,
             },
-            ...earlyRead,
+            ...sharedRead,
           },
         ],
         invoke,
@@ -664,7 +664,7 @@ describe('pi full-turn parity fixture', () => {
               required: ['targetFile'],
               additionalProperties: false,
             },
-            ...earlyRead,
+            ...sharedRead,
           },
         ],
         invoke: async () => ({ content: 'source', isError: false }),
@@ -704,7 +704,7 @@ describe('pi full-turn parity fixture', () => {
         required: ['targetFile'],
         additionalProperties: false,
       },
-      ...earlyRead,
+      ...sharedRead,
     } as const;
     const run = async (input: JsonObject, eventLog?: Awaited<ReturnType<typeof createMemoryEventLog>>) => {
       const invoke = vi.fn(async () => ({ content: 'source', isError: false }));
@@ -773,7 +773,7 @@ describe('pi full-turn parity fixture', () => {
             required: ['targetFile'],
             additionalProperties: false,
           },
-          ...earlyRead,
+          ...sharedRead,
         },
       ],
       invoke,

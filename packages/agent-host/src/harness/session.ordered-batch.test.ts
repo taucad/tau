@@ -1,17 +1,17 @@
 /**
  * One response's tool calls give the results they would give if run one at a time in the order the model wrote them,
- * and two calls overlap exactly when their claims do not conflict.
+ * and two calls overlap only when both are `shared`.
  *
- * A call states what it touches (`HostToolDefinition.claims`) and whether it may start while its response is still
- * arriving (`startsEarly`). The session admits the calls to one claim queue in the order written. So three edits to
- * one file compose, a read after a write sees it, edits to different files still overlap, and a tool that asks the
- * person or acts outside the project never starts mid-response.
+ * A tool states one thing (`HostToolDefinition.executionMode`). The session admits the calls to one gate in the
+ * order written. So three edits to one file compose, a read after a write sees it, reads, builds and captures still
+ * overlap, and a tool that asks the person or acts outside the project never starts mid-response.
  *
  * Every ordering here is driven by gates the test opens, never by timers: a call records when it starts, waits for
  * its gate, acts, and records when it ends.
  *
  * The same contract through the real chat tool registry is proved in
  * `libs/agent-tools/src/registry/ordered-batch.harness.test.ts`. Tau Brain
+ * `research/chat-parallel-tool-calls-harness-comparison.md` ("Simpler design") and
  * `research/chat-parallel-tool-calls-blueprint.md`, WP-2 (guards G6, G7, G10).
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -20,8 +20,8 @@ import { createAgentSession } from '#harness/session.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
 import type {
   DurableEventLog,
-  HostToolClaim,
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolResult,
   ModelStreamEvent,
   ModelStreamRequest,
@@ -95,42 +95,29 @@ type Fields = {
 // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the scripted calls below are the only inputs.
 const fields = (input: JsonValue): Fields => input as Fields;
 
-/* The key space the chat tool registry uses (`libs/agent-tools/src/registry/tool-claims.ts`): files under `fs:`,
- * everything else on a key outside it. */
-const project: HostToolClaim = { key: 'fs:', descendantPrefix: 'fs:' };
-const fileKey = (input: JsonValue): string => {
-  const { targetFile } = fields(input);
-  if (targetFile === undefined || targetFile.split('/').includes('..')) {
-    throw new Error('not a rooted path');
-  }
-  return `fs:${targetFile}`;
-};
-const tool = (name: string, claims: HostToolDefinition['claims'], startsEarly = true): HostToolDefinition => ({
+/* The modes the chat tool registry gives the same tools (`libs/agent-tools/src/registry/tool-registry.ts`). */
+const tool = (name: string, executionMode: HostToolExecutionMode): HostToolDefinition => ({
   name,
   description: name,
   inputSchema: anyInput,
-  claims,
-  startsEarly,
+  executionMode,
 });
 
 const definitions: readonly HostToolDefinition[] = [
-  tool('read_file', (input) => [{ key: fileKey(input), shared: true }]),
-  tool('create_file', (input) => [{ key: fileKey(input) }]),
-  tool('edit_file', (input) => [{ key: fileKey(input) }]),
-  tool('delete_file', (input) => [{ key: fileKey(input), descendantPrefix: `${fileKey(input)}/` }]),
-  tool('evaluate_model', () => [{ ...project, shared: true }]),
-  tool('use_skill', () => [{ ...project, shared: true }]),
-  tool('screenshot', () => [
-    { ...project, shared: true },
-    { key: 'workbench', shared: true },
-  ]),
-  tool('arrange_workbench', () => [{ key: 'workbench' }]),
-  tool('update_todos', () => [{ key: 'todos' }]),
-  tool('web_search', () => []),
+  tool('read_file', 'shared'),
+  tool('create_file', 'exclusive'),
+  tool('edit_file', 'exclusive'),
+  tool('delete_file', 'exclusive'),
+  tool('evaluate_model', 'shared'),
+  tool('use_skill', 'shared'),
+  tool('screenshot', 'shared'),
+  tool('arrange_workbench', 'exclusive'),
+  tool('update_todos', 'exclusive'),
+  tool('web_search', 'shared'),
   /* Person-facing or outside the project: never started while the response is still arriving. */
-  tool('export_model', () => [project], false),
-  tool('shell', () => [project], false),
-  tool('ask_questions', () => [{ key: 'ask' }], false),
+  tool('export_model', 'sequential'),
+  tool('shell', 'sequential'),
+  tool('ask_questions', 'sequential'),
   /* A tool that declares nothing, as a third-party host's might. */
   { name: 'legacy_tool', description: 'legacy_tool', inputSchema: anyInput },
 ];
@@ -182,9 +169,7 @@ const act = (state: Project, toolName: string, input: JsonValue): HostToolResult
       return skill === undefined ? refused('SKILL_NOT_FOUND') : ok({ success: true, skill });
     }
     default: {
-      return targetFile.split('/').includes('..')
-        ? refused('VALIDATION_ERROR')
-        : ok({ success: true, read: state.files.get(targetFile) ?? null });
+      return ok({ success: true, read: state.files.get(targetFile) ?? null });
     }
   }
 };
@@ -293,7 +278,7 @@ const create = (id: string, targetFile: string, content: string): Call => ({
   input: { targetFile, content },
 });
 
-describe('calls of one response whose claims conflict', () => {
+describe('calls of one response that may not overlap', () => {
   it('three edit_file on one file compose in call order', async () => {
     const batch = await startBatch(
       [
@@ -439,34 +424,31 @@ describe('calls of one response whose claims conflict', () => {
   });
 });
 
-describe('calls of one response whose claims do not conflict', () => {
-  it('two edits to different files overlap', async () => {
-    const batch = await startBatch(
-      [
-        create('seed', 'part.ts', 'const part = 1;'),
-        edit('edit-main', ['roof = 1;', 'roof = 2;']),
-        edit('edit-part', ['part = 1;', 'part = 2;'], 'part.ts'),
-      ],
-      ['edit-main', 'edit-part'],
-    );
-    /* Both are running at once: neither is released until both have started. */
-    await batch.held('edit-main', 'edit-part');
-    batch.release('edit-part');
-    batch.release('edit-main');
+describe('calls of one response that only read', () => {
+  it('two reads overlap, and a build overlaps a read', async () => {
+    const calls: Call[] = [
+      read('read-main'),
+      read('read-part', 'part.ts'),
+      { id: 'evaluate', name: 'evaluate_model', input: { targetFile: 'main.ts' } },
+    ];
+    const ids = calls.map((call) => call.id);
+    const batch = await startBatch(calls, ids);
+    /* All three are running at once: none is released until all have started. */
+    await batch.held(...ids);
+    for (const id of ids.toReversed()) {
+      batch.release(id);
+    }
 
     const outputs = await batch.outputs;
-    expect(outputs.map((output) => output.toolCallId)).toEqual(['seed', 'edit-main', 'edit-part']);
-    expect(batch.state.files.get('main.ts')).toBe('const roof = 2;');
-    expect(batch.state.files.get('part.ts')).toBe('const part = 2;');
+    expect(outputs.map((output) => output.toolCallId)).toEqual(ids);
   });
 
-  it('reads of one file, a verdict and a capture overlap, and a call with no claim overlaps a write', async () => {
+  it('reads of one file, a verdict, a capture and a web search overlap', async () => {
     const calls: Call[] = [
       read('read-1'),
       read('read-2'),
       { id: 'evaluate', name: 'evaluate_model', input: { targetFile: 'main.ts' } },
       { id: 'capture', name: 'screenshot', input: { targetFile: 'main.ts' } },
-      { id: 'todos', name: 'update_todos', input: { todos: [] } },
       { id: 'search', name: 'web_search', input: {} },
     ];
     const ids = calls.map((call) => call.id);
@@ -478,6 +460,25 @@ describe('calls of one response whose claims do not conflict', () => {
 
     const outputs = await batch.outputs;
     expect(outputs.map((output) => output.toolCallId)).toEqual(ids);
+  });
+
+  it('a write between two builds runs after the first and before the second', async () => {
+    const calls: Call[] = [
+      { id: 'evaluate-1', name: 'evaluate_model', input: { targetFile: 'main.ts' } },
+      create('write', 'main.ts', 'v2'),
+      { id: 'evaluate-2', name: 'evaluate_model', input: { targetFile: 'main.ts' } },
+    ];
+    const batch = await startBatch(calls, ['evaluate-1']);
+    await batch.held('evaluate-1');
+    expect(callEvents(batch.events)).toEqual(['start evaluate-1']);
+    batch.release('evaluate-1');
+
+    const outputs = await batch.outputs;
+    expect(outputs.map((output) => output.content)).toEqual([
+      { success: true, read: 'const roof = 1;' },
+      { success: true },
+      { success: true, read: 'v2' },
+    ]);
   });
 
   it('starts every such call while the response is still arriving', async () => {
@@ -502,7 +503,7 @@ describe('a call that may not start while its response is arriving', () => {
   );
 
   it.each(['export_model', 'shell'])(
-    'a write placed after %s waits for the message to end, and then for its claims',
+    'a write placed after %s waits for the message to end, and then for it',
     async (name) => {
       const batch = await startBatch(
         [{ id: 'held', name, input: { targetFile: 'main.ts' } }, create('write', 'main.ts', 'v2')],
@@ -522,15 +523,15 @@ describe('a call that may not start while its response is arriving', () => {
     },
   );
 
-  it('a call that does not conflict with it still waits for the message to end, then overlaps it', async () => {
-    const batch = await startBatch([{ id: 'ask', name: 'ask_questions', input: {} }, read('read')], ['ask', 'read']);
-    await batch.held('ask', 'read');
-    expect(batch.events).toEqual(['response recorded', 'start ask', 'start read']);
-    batch.release('read');
+  it('a read written after it waits for the message to end, and then for it', async () => {
+    const batch = await startBatch([{ id: 'ask', name: 'ask_questions', input: {} }, read('read')], ['ask']);
+    await batch.held('ask');
+    expect(batch.events).toEqual(['response recorded', 'start ask']);
     batch.release('ask');
 
     const outputs = await batch.outputs;
     expect(outputs.map((output) => output.toolCallId)).toEqual(['ask', 'read']);
+    expect(batch.events).toEqual(['response recorded', 'start ask', 'end ask', 'start read', 'end read']);
   });
 
   it('a call written before it still starts early', async () => {
@@ -548,29 +549,7 @@ describe('a call that may not start while its response is arriving', () => {
   });
 });
 
-describe('a call whose claims cannot be known', () => {
-  it('a call with an invalid path runs alone and in order, and fails in its handler as before', async () => {
-    const batch = await startBatch(
-      [read('read-1'), read('escaping', '../outside.ts'), { id: 'todos', name: 'update_todos', input: { todos: [] } }],
-      ['read-1'],
-    );
-    await batch.held('read-1');
-    /* Not even a call on a key of its own overlaps it. */
-    expect(callEvents(batch.events)).toEqual(['start read-1']);
-    batch.release('read-1');
-
-    const outputs = await batch.outputs;
-    expect(outputs[1]?.content).toEqual({ success: false, errorCode: 'VALIDATION_ERROR' });
-    expect(callEvents(batch.events)).toEqual([
-      'start read-1',
-      'end read-1',
-      'start escaping',
-      'end escaping',
-      'start todos',
-      'end todos',
-    ]);
-  });
-
+describe('a tool that declares nothing', () => {
   it('a call of a tool that declares nothing runs alone and in order', async () => {
     const batch = await startBatch(
       [read('read-1'), { id: 'legacy', name: 'legacy_tool', input: {} }, read('read-2')],
@@ -589,43 +568,21 @@ describe('a call whose claims cannot be known', () => {
   });
 });
 
-/* G7. Random responses over one scripted tool with random claims. The seed chooses the calls and the order their
- * gates open in. Three things must hold for every seed: the calls running at any moment are exactly those whose
- * earlier conflicting calls have all settled (so conflicting calls never overlap, and calls that may overlap do);
+/* G7. Random responses over one scripted tool in each mode. The seed chooses the calls and the order their gates
+ * open in. Three things must hold for every seed: the calls running at any moment are exactly those every earlier
+ * unsettled call of which is `shared` as they are (so calls that may not overlap never do, and calls that may, do);
  * every result equals a serial run in call order; and the results are handed back in call order. */
 describe('any response, any completion order', () => {
-  const keys = ['a', 'b', 'd/x', 'd/y'];
-  const subtree: HostToolClaim = { key: 'd', descendantPrefix: 'd/' };
-  type OpInput = { readonly claims: readonly HostToolClaim[] };
-  // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the generator below is the only source of inputs.
-  const opInput = (input: JsonValue): OpInput => input as unknown as OpInput;
-  const covers = (claim: HostToolClaim, key: string): boolean =>
-    claim.key === key || (claim.descendantPrefix !== undefined && key.startsWith(claim.descendantPrefix));
-  const conflict = (left: readonly HostToolClaim[], right: readonly HostToolClaim[]): boolean =>
-    left.some((one) =>
-      right.some(
-        (other) => (one.shared !== true || other.shared !== true) && (covers(one, other.key) || covers(other, one.key)),
-      ),
-    );
-  const readOf = (state: ReadonlyMap<string, string>, claims: readonly HostToolClaim[]): Record<string, string> =>
-    Object.fromEntries(
-      keys.filter((key) => claims.some((claim) => covers(claim, key))).map((key) => [key, state.get(key) ?? '']),
-    );
+  const modes = ['shared', 'exclusive', 'sequential'] as const;
+  const modeOf = (name: string): HostToolExecutionMode => modes.find((mode) => name === `op_${mode}`) ?? 'sequential';
+  const overlap = (one: string, other: string): boolean => modeOf(one) === 'shared' && modeOf(other) === 'shared';
   /* Not commutative: a write appends the call's id to what the call read when it started. */
-  const writeOf = (
-    state: Map<string, string>,
-    input: { readonly id: string; readonly claims: readonly HostToolClaim[]; readonly seen: Record<string, string> },
-  ): void => {
-    for (const key of keys) {
-      if (input.claims.some((claim) => claim.shared !== true && covers(claim, key))) {
-        state.set(key, `${input.seen[key] ?? ''}${input.id}`);
-      }
+  const writeOf = (state: { value: string }, name: string, input: { readonly id: string; readonly seen: string }) => {
+    if (modeOf(name) !== 'shared') {
+      state.value = `${input.seen}${input.id}`;
     }
   };
-  const opTools: readonly HostToolDefinition[] = [
-    tool('op_early', (input) => opInput(input).claims, true),
-    tool('op_late', (input) => opInput(input).claims, false),
-  ];
+  const opTools: readonly HostToolDefinition[] = modes.map((mode) => tool(`op_${mode}`, mode));
 
   /* Park-Miller: a small seeded generator, so a failing seed replays exactly. */
   const random = (seed: number): (() => number) => {
@@ -644,41 +601,34 @@ describe('any response, any completion order', () => {
     const next = random(seed);
     const pick = (bound: number): number => Math.floor(next() * bound);
     const calls = Array.from({ length: 2 + pick(5) }, (_, index) => {
-      const claims: HostToolClaim[] = Array.from({ length: pick(3) }, () => {
-        const base = pick(5) === 0 ? subtree : { key: keys[pick(keys.length)]! };
-        return pick(2) === 0 ? { ...base, shared: true } : base;
-      });
-      /* Most tools may start early; one in five may not, which also holds back every call written after it. */
-      return { id: `c${index}`, name: pick(5) === 0 ? 'op_late' : 'op_early', claims };
+      /* Half the calls read. One call in six is `sequential`, which also holds back every call written after it. */
+      const mode = pick(2) === 0 ? 'shared' : pick(3) === 0 ? 'sequential' : 'exclusive';
+      return { id: `c${index}`, name: `op_${mode}` };
     });
 
     /* The oracle: the same calls, one at a time, in the order written. */
-    const serial = new Map<string, string>();
-    const expected = calls.map(({ id, claims }) => {
-      const seen = readOf(serial, claims);
-      writeOf(serial, { id, claims, seen });
+    const serial = { value: '' };
+    const expected = calls.map(({ id, name }) => {
+      const seen = serial.value;
+      writeOf(serial, name, { id, seen });
       return { toolCallId: id, content: seen };
     });
 
-    const state = new Map<string, string>();
+    const state = { value: '' };
     const started: string[] = [];
     const settled = new Set<string>();
     const gates = new Map(calls.map(({ id }) => [id, Promise.withResolvers<void>()]));
     const registry: ToolRegistry = {
       list: () => opTools,
-      invoke: async ({ toolCallId, input }) => {
-        const { claims } = opInput(input);
-        const seen = readOf(state, claims);
+      invoke: async ({ toolCallId, toolName }) => {
+        const seen = state.value;
         started.push(toolCallId);
         await gates.get(toolCallId)?.promise;
-        writeOf(state, { id: toolCallId, claims, seen });
+        writeOf(state, toolName, { id: toolCallId, seen });
         return { content: seen, isError: false };
       },
     };
-    const transport = scriptedTransport(
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- claims are plain JSON.
-      calls.map(({ id, name, claims }) => ({ id, name, input: { claims } as unknown as JsonValue })),
-    );
+    const transport = scriptedTransport(calls.map(({ id, name }) => ({ id, name, input: {} })));
     const session = await createAgentSession({
       chatId: 'chat-1',
       runId: 'run-1',
@@ -692,14 +642,12 @@ describe('any response, any completion order', () => {
     try {
       const prompt = session.prompt({ id: 'user-1', role: 'user', content: 'Go.' });
       while (settled.size < calls.length) {
-        /* Exactly the calls every earlier conflicting call of which has settled. */
+        /* Exactly the calls every earlier call of which has settled or may overlap them. */
         const eligible = calls
           .filter(
             (call, index) =>
               !settled.has(call.id) &&
-              calls
-                .slice(0, index)
-                .every((earlier) => settled.has(earlier.id) || !conflict(earlier.claims, call.claims)),
+              calls.slice(0, index).every((earlier) => settled.has(earlier.id) || overlap(earlier.name, call.name)),
           )
           .map((call) => call.id);
         // oxlint-disable-next-line no-await-in-loop -- the driver opens one gate at a time by design.
@@ -715,7 +663,7 @@ describe('any response, any completion order', () => {
       }
       expect(await prompt).toEqual({ outcome: 'completed' });
       expect(handedBack(transport)).toEqual(expected);
-      expect(Object.fromEntries(state)).toEqual(Object.fromEntries(serial));
+      expect(state).toEqual(serial);
     } finally {
       await session.close();
     }

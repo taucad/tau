@@ -40,13 +40,13 @@ import { z } from 'zod';
 
 import type {
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResult,
   JsonObject,
   JsonValue,
   ToolRegistry,
 } from '@taucad/agent-host';
-import { undeclaredToolClaims } from '@taucad/agent-host';
 import { createMachinePrintPlanner } from '#registry/machine-print-planner.js';
 import type { MachineSettingsService } from '@taucad/types';
 import type { MachinePrintPlannerDependencies } from '#registry/machine-print-planner.js';
@@ -54,15 +54,9 @@ import { createMachineToolRegistry, isMachineToolName } from '#registry/machine-
 import { createRuntimeWorkbenchClient } from '#registry/workbench-client.js';
 import { createShellSource, invokeShell } from '#registry/shell-tool.js';
 import type { ShellSource } from '#registry/shell-tool.js';
-import { entryAdoptionUnsettledBy, toolSchedules, withEntryAdoptionClaims } from '#registry/tool-claims.js';
-import type { ToolSchedule } from '#registry/tool-claims.js';
 import { withToolResultOffload } from '#registry/tool-result-offload.js';
 import { invokeWebTool, webToolDefinitions, webToolNames } from '#registry/web-tools.js';
 import type { WebResearchClient } from '#registry/web-tools.js';
-import type { EntryAdoptionLatch } from '#runtime/entry-adoption.js';
-
-/** The tools whose success can adopt an entry-less project's main entry (`withEntryAdoption`). */
-const verdictToolNames: ReadonlySet<string> = new Set([toolName.evaluateModel, toolName.testModel]);
 
 /** The optional dispatcher client one tool needs beyond the filesystem. */
 type ToolClientKey =
@@ -76,50 +70,47 @@ type ToolClientKey =
   | 'workbench';
 
 /**
- * Every servable tool, its RPC, the client that must be present for it, and its schedule: what one call touches and
- * whether it may start while its response is still arriving (`tool-claims.ts`). Tools with no `needs` require only
- * the filesystem, which is mandatory. The schedule is required, so a tool cannot be added here without deciding it.
+ * Every servable tool, its RPC, the client that must be present for it, and its execution mode: how a call runs
+ * beside the other calls of its response (`first-party-tool.ts`). Tools with no `needs` require only the
+ * filesystem, which is mandatory. The mode is required, so a tool cannot be added here without deciding it.
  */
 const rpcForTool: Readonly<
-  Record<string, { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly schedule: ToolSchedule }>
+  Record<
+    string,
+    { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly executionMode: HostToolExecutionMode }
+  >
 > = {
-  [toolName.readFile]: { rpc: rpcName.readFile, schedule: toolSchedules.readsFile },
-  [toolName.editFile]: { rpc: rpcName.editFile, schedule: toolSchedules.writesFile },
-  [toolName.listDirectory]: { rpc: rpcName.listDirectory, schedule: toolSchedules.readsProject },
-  [toolName.createFile]: { rpc: rpcName.createFile, schedule: toolSchedules.writesFile },
-  [toolName.deleteFile]: { rpc: rpcName.deleteFile, schedule: toolSchedules.deletesPath },
-  [toolName.grep]: { rpc: rpcName.grep, schedule: toolSchedules.readsProject },
-  [toolName.globSearch]: { rpc: rpcName.globSearch, schedule: toolSchedules.readsProject },
-  [toolName.evaluateModel]: {
-    rpc: rpcName.evaluateModel,
-    needs: 'kernelClient',
-    schedule: toolSchedules.verdict,
-  },
+  [toolName.readFile]: { rpc: rpcName.readFile, executionMode: 'shared' },
+  [toolName.editFile]: { rpc: rpcName.editFile, executionMode: 'exclusive' },
+  [toolName.listDirectory]: { rpc: rpcName.listDirectory, executionMode: 'shared' },
+  [toolName.createFile]: { rpc: rpcName.createFile, executionMode: 'exclusive' },
+  [toolName.deleteFile]: { rpc: rpcName.deleteFile, executionMode: 'exclusive' },
+  [toolName.grep]: { rpc: rpcName.grep, executionMode: 'shared' },
+  [toolName.globSearch]: { rpc: rpcName.globSearch, executionMode: 'shared' },
+  /* A build reads the project and writes nothing a call can observe, so builds, captures and reads overlap. */
+  [toolName.evaluateModel]: { rpc: rpcName.evaluateModel, needs: 'kernelClient', executionMode: 'shared' },
   /* Writes the export and its artifact record outside the workspace. */
-  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', schedule: toolSchedules.writesProject },
-  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', schedule: toolSchedules.capture },
-  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', schedule: toolSchedules.verdict },
-  /* The resolver reads workspace skills from the project's files, so a skill written earlier in the response must
-   * be visible to it. */
-  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver', schedule: toolSchedules.readsProject },
-  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions', schedule: toolSchedules.readsProject },
-  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters', schedule: toolSchedules.readsProject },
+  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', executionMode: 'sequential' },
+  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', executionMode: 'shared' },
+  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', executionMode: 'shared' },
+  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver', executionMode: 'shared' },
+  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions', executionMode: 'shared' },
+  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters', executionMode: 'shared' },
   /* Rewrites the source and its parameter record together. */
   [toolName.applyParameterOperation]: {
     rpc: rpcName.applyParameterOperation,
     needs: 'parameters',
-    schedule: toolSchedules.writesProject,
+    executionMode: 'sequential',
   },
-  [toolName.updateTodos]: { rpc: rpcName.writeTodos, schedule: toolSchedules.writesTodos },
+  /* Replaces the chat's list through the file system's queue, which the call reaches only after several awaits, so
+   * two calls could commit out of the order written if they overlapped. */
+  [toolName.updateTodos]: { rpc: rpcName.writeTodos, executionMode: 'exclusive' },
   /* Waits on the person; one ask at a time keeps their questions in order. */
-  [toolName.askQuestions]: { rpc: rpcName.askQuestions, schedule: toolSchedules.asksPerson },
-  [toolName.arrangeWorkbench]: {
-    rpc: rpcName.arrangeWorkbench,
-    needs: 'workbench',
-    schedule: toolSchedules.arrangesWorkbench,
-  },
+  [toolName.askQuestions]: { rpc: rpcName.askQuestions, executionMode: 'sequential' },
+  /* Writes the saved workbench views a `screenshot` written after it reads. */
+  [toolName.arrangeWorkbench]: { rpc: rpcName.arrangeWorkbench, needs: 'workbench', executionMode: 'exclusive' },
   /* Writes package.json, package-lock.json and node_modules in one call. */
-  [toolName.installPackages]: { rpc: rpcName.installPackages, schedule: toolSchedules.writesProject },
+  [toolName.installPackages]: { rpc: rpcName.installPackages, executionMode: 'sequential' },
 };
 
 /**
@@ -357,12 +348,6 @@ export type ChatToolRegistryOptions = {
    * listed iff one is supplied.
    */
   readonly web?: WebResearchClient | undefined;
-  /**
-   * The latch of the entry adoption wrapper this host put around `kernelClient` and `geospec`
-   * (`withEntryAdoption`). With it, verdicts on a project that may be entry-less run in call order, so the first
-   * one written adopts the main entry. A host that does not adopt omits it.
-   */
-  readonly entryAdoption?: EntryAdoptionLatch | undefined;
 };
 
 /**
@@ -404,7 +389,7 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
         : toolDescriptions[entry.toolName as keyof typeof toolDescriptions],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(entry.schema) as JsonObject,
-    ...rpcForTool[entry.toolName]?.schedule,
+    executionMode: rpcForTool[entry.toolName]?.executionMode,
   }));
 
   /**
@@ -762,48 +747,15 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
     return invokeRpcTool(invocation);
   };
 
-  /* On a host that adopts an entry-less project's first model, every tool's claims pass through the adoption latch
-   * (WP-4 of the parallel tool calls blueprint). */
-  const { entryAdoption } = options;
-  const ownClaims = (definition: HostToolDefinition): NonNullable<HostToolDefinition['claims']> =>
-    definition.claims ?? (() => undeclaredToolClaims);
-  const adopting = (definition: HostToolDefinition): HostToolDefinition =>
-    entryAdoption === undefined
-      ? definition
-      : {
-          ...definition,
-          claims: withEntryAdoptionClaims(entryAdoption, ownClaims(definition), verdictToolNames.has(definition.name)),
-        };
-  const listed = definitions.map((definition) => adopting(definition));
-  const list = (): readonly HostToolDefinition[] => {
-    const shell = shellOf();
-    return shell === undefined ? listed : [...listed, adopting(shell.definition)];
-  };
-  const invoke = withToolResultOffload(dispatch, {
-    fileSystemFor: (signal) => (options.recordFileSystemFor ?? options.fileSystemFor)(signal),
-  });
-
   return {
-    list,
+    list: () => {
+      const shell = shellOf();
+      return shell === undefined ? definitions : [...definitions, shell.definition];
+    },
     /* Only the machine tools ask for approvals (D5). */
     answerApproval: async (answer) => machineRegistry?.answerApproval?.(answer),
-    invoke:
-      entryAdoption === undefined
-        ? invoke
-        : async (invocation) => {
-            try {
-              return await invoke(invocation);
-            } finally {
-              /* A call that could take the entry away has finished: a verdict written before it may have settled
-               * the latch while it waited. */
-              const definition = definitions.find(({ name }) => name === invocation.toolName) ?? shellOf()?.definition;
-              entryAdoptionUnsettledBy(
-                entryAdoption,
-                definition?.name === invocation.toolName
-                  ? ownClaims(definition)(invocation.input)
-                  : undeclaredToolClaims,
-              );
-            }
-          },
+    invoke: withToolResultOffload(dispatch, {
+      fileSystemFor: (signal) => (options.recordFileSystemFor ?? options.fileSystemFor)(signal),
+    }),
   };
 };

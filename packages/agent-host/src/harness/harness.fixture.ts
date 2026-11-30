@@ -26,14 +26,13 @@ export const fundedFacet = (
 });
 
 /**
- * What a fixture's read tool declares: a shared claim on the project, so reads overlap each other, and an early
- * start, so the call is dispatched while its response is still arriving. A tool that declares nothing runs alone
- * and only after the response has ended (`tool-claims.ts`).
+ * What a fixture's read tool declares: `shared`, so reads overlap each other and a call is dispatched while its
+ * response is still arriving. A tool that declares nothing is `sequential`: it runs alone and only after the
+ * response has ended (`tool-call-gate.ts`).
  */
-export const earlyRead = {
-  claims: () => [{ key: 'fs:', descendantPrefix: 'fs:', shared: true }],
-  startsEarly: true,
-} as const satisfies Pick<HostToolDefinition, 'claims' | 'startsEarly'>;
+export const sharedRead = {
+  executionMode: 'shared',
+} as const satisfies Pick<HostToolDefinition, 'executionMode'>;
 
 /** Deterministic pi model descriptor used by harness unit fixtures. @public */
 export const stubModel: Model<'openai-responses'> = {

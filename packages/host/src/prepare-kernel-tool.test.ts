@@ -40,13 +40,10 @@ describe(prepareKernelToolName, () => {
     });
 
     expect(without.list().map(({ name }) => name)).not.toContain('prepare_kernel');
-    const prepare = withPreparation.list().find(({ name }) => name === 'prepare_kernel');
-    expect(prepare).toMatchObject({ inputSchema: { required: ['kernel'] }, startsEarly: false });
-    /* The kernel store, and the project, so a build written after it in the same response waits for the kernel. */
-    expect(prepare?.claims?.({ kernel: 'alpha' })).toStrictEqual([
-      { key: 'kernel-store' },
-      { key: 'fs:', descendantPrefix: 'fs:' },
-    ]);
+    expect(withPreparation.list().find(({ name }) => name === 'prepare_kernel')).toMatchObject({
+      inputSchema: { required: ['kernel'] },
+      executionMode: 'sequential',
+    });
   });
 
   it('should name the kernels the host can prepare, with their extensions, and none when it lists none', async () => {

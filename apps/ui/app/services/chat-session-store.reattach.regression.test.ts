@@ -810,6 +810,9 @@ describe('remote read loop (HA3)', () => {
     const chat = open(createStore(createDisk({})), host.connect);
     const session = chat.store.acquire(chatId, projectId);
     const persistedCode = () => session.persistenceActorRef.getSnapshot().context.persistedError?.code;
+    /* Every code the chat saved: the reattach can retire R9's card before a poll would see it. */
+    const saved: Array<string | undefined> = [];
+    const watch = session.persistenceActorRef.subscribe(() => saved.push(persistedCode()));
     try {
       await vi.waitFor(() => {
         expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
@@ -821,13 +824,14 @@ describe('remote read loop (HA3)', () => {
       host.closeWith({ code: 1008, reason: 'route peer did not connect' });
 
       await vi.waitFor(() => {
-        expect(persistedCode()).toBe('WORKER_LOAD_FAILED');
+        expect(saved).toContain('WORKER_LOAD_FAILED');
       }, coldBound);
       await vi.waitFor(() => {
         expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
         expect(persistedCode()).toBeUndefined();
       }, coldBound);
     } finally {
+      watch.unsubscribe();
       chat.store.release(chatId);
       chat.close();
     }

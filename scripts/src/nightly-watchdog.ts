@@ -32,7 +32,10 @@
  * - **A full debt.** The workspace's `quarantine.json` files hold the workspace cap (20) or one holds the project cap
  *   (8): the next qualifying flake is refused and keeps gating.
  * - **A never-quarantine flake.** A gating flake event of the last 24 hours, in the ledger state on the `flake-ledger`
- *   branch, of a test in the never-quarantine set (testing policy § 16.4): it keeps gating and is paged on the event.
+ *   branch, of a test in the never-quarantine set (testing policy § 16.4): it keeps gating. The fixer claims it ahead
+ *   of every other issue, so it pages only when its owner issue is escalated (`flake:needs-operator`), or still
+ *   unclaimed two hours after it became claimable (autonomous flake blueprint W9), or has no owner issue two hours
+ *   after the event.
  *
  * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
@@ -50,10 +53,13 @@ import { load } from 'js-yaml';
 import { neverQuarantineArea, parseQuarantine, quarantineBounds } from '@taucad/vitest-ci/quarantine';
 
 import { client } from '#ci-github-client.js';
+import { hoursSince, inboxLabel, inboxState, readInbox, stateLabels, unclaimedSince } from '#ci-flake-metrics-inbox.js';
+import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
 import { readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
+import { identityMarker } from '#flake-regression.js';
 
 /** A workflow file with at least one cron schedule. */
 export type ScheduledWorkflow = {
@@ -276,16 +282,56 @@ export const neverQuarantineWorkflow: ScheduledWorkflow = {
   crons: [],
 };
 
+/** Hours a never-quarantine flake may wait for the fixer's claim before the operator is paged (W9). */
+export const neverQuarantineClaimHours = 2;
+
 /**
- * One problem row per test in the never-quarantine set (testing policy § 16.4) with a gating flake event in the last
- * 24 hours: D8 pages the operator on the event, and the test keeps gating. Without a ledger state there is nothing to
- * read, which is a healthy row; a test whose project the checkout does not hold is left to the entry job's refusal.
+ * Whether a never-quarantine flake's owner issue needs the operator, and why: escalated, unclaimed past
+ * {@link neverQuarantineClaimHours} since it became claimable, or missing that long after the newest event. A detail
+ * for a healthy row otherwise. Without an inbox (it could not be read) every such flake pages, as before W9.
+ */
+const ownerIssueVerdict = (
+  flake: { readonly id: string; readonly newestEvent: string },
+  issues: readonly InboxIssue[] | undefined,
+  now: Date,
+): { readonly page: boolean; readonly detail: string } => {
+  if (issues === undefined) {
+    return { page: true, detail: 'the agent owes a class within 24 hours' };
+  }
+  const marker = identityMarker(flake.id);
+  const issue = issues.find((entry) => entry.state === 'open' && entry.body.includes(marker));
+  if (issue === undefined) {
+    const hours = hoursSince(flake.newestEvent, now);
+    return hours > neverQuarantineClaimHours
+      ? { page: true, detail: `no open owner issue ${hours.toFixed(1)} h after the event` }
+      : { page: false, detail: 'the entry job opens its owner issue' };
+  }
+  if (inboxState(issue) === 'needsOperator') {
+    return { page: true, detail: `escalated to the operator (#${issue.number}, \`${stateLabels.needsOperator}\`)` };
+  }
+  const since = unclaimedSince(issue, now);
+  if (since === undefined) {
+    return { page: false, detail: `claimed by the flake agent (#${issue.number}, ${inboxState(issue)})` };
+  }
+  const hours = hoursSince(since, now);
+  return hours > neverQuarantineClaimHours
+    ? { page: true, detail: `unclaimed for ${hours.toFixed(1)} h (#${issue.number}): the fixer is not running` }
+    : { page: false, detail: `waiting for the fixer's next run (#${issue.number}, unclaimed ${hours.toFixed(1)} h)` };
+};
+
+/**
+ * One row per test in the never-quarantine set (testing policy § 16.4) with a gating flake event in the last 24 hours.
+ * The test keeps gating and the fixer claims its owner issue first, so the row is a problem only when the issue is
+ * escalated or unclaimed after two hours (W9); otherwise it is a healthy row that names the issue. Without a ledger
+ * state there is nothing to read, which is a healthy row; a test whose project the checkout does not hold is left to
+ * the entry job's refusal. `issues` are the open owner issues; without them every such flake pages.
  */
 export const judgeNeverQuarantine = (
   state: LedgerState | undefined,
   projects: ReadonlyMap<string, WorkspaceProject>,
-  now: Date,
+  context: { readonly now: Date; readonly issues?: readonly InboxIssue[] | undefined },
 ): Verdict[] => {
+  const { now, issues } = context;
   if (!state) {
     return [{ workflow: neverQuarantineWorkflow, state: 'ok', detail: 'no ledger state yet' }];
   }
@@ -302,13 +348,19 @@ export const judgeNeverQuarantine = (
       return [];
     }
     const runs = [...new Set(events.map((event) => event.failedRun))];
+    const newestEvent =
+      events
+        .map((event) => event.at)
+        .sort()
+        .at(-1) ?? now.toISOString();
+    const owner = ownerIssueVerdict({ id, newestEvent }, issues, now);
     return [
       {
         workflow: neverQuarantineWorkflow,
-        state: 'failed',
+        state: owner.page ? 'failed' : 'ok',
         detail:
           `${id.replaceAll(/\s+/gu, ' ').slice(0, 200)} (${area}): ${events.length} flake event${events.length === 1 ? '' : 's'} in the last 24 h, ` +
-          `failing run${runs.length === 1 ? '' : 's'} ${runs.slice(0, 5).join(', ')}: it keeps gating; the agent owes a class within 24 hours`,
+          `failing run${runs.length === 1 ? '' : 's'} ${runs.slice(0, 5).join(', ')}: it keeps gating; ${owner.detail}`,
       },
     ];
   });
@@ -572,7 +624,10 @@ export const ledgerJobVerdict = async (read: () => Promise<readonly LedgerRun[]>
   }
 };
 
-/** The never-quarantine rows from the ledger state, or one problem row when the state cannot be read. */
+/**
+ * The never-quarantine rows from the ledger state and the open owner issues, or one problem row when the state cannot
+ * be read. An inbox that cannot be read leaves every such flake paging.
+ */
 const neverQuarantineVerdicts = async (options: {
   readonly repository: string;
   readonly token: string;
@@ -594,7 +649,14 @@ const neverQuarantineVerdicts = async (options: {
     ];
   }
   const { projects } = await readWorkspace(root);
-  return judgeNeverQuarantine(state, projects, now);
+  let issues: InboxIssue[] | undefined;
+  try {
+    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 200 });
+    issues = await readInbox(github, { state: 'open', label: inboxLabel });
+  } catch {
+    issues = undefined;
+  }
+  return judgeNeverQuarantine(state, projects, { now, issues });
 };
 
 const main = async (args: readonly string[]): Promise<number> => {

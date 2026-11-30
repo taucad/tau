@@ -448,12 +448,13 @@ export const pushFiles = async (
 };
 
 /**
- * Hand an owner issue to the operator: label it `flake:needs-operator`, say why, and reopen it last. A return within
- * 30 days of release goes to the operator, not the agent (FQ-9, D5). Each step an earlier run already did (the
- * record's `handoff`) is skipped, so a run that failed half-way is finished by the next and the note, marked with
+ * Hand a returned owner issue back to the flake agent: say why, and reopen it last. A return within 30 days of
+ * release is a new first attempt for the agent, which escalates it only after two failed attempts (autonomous flake
+ * blueprint D13; it no longer labels `flake:needs-operator`). Each step an earlier run already did (the record's
+ * `handoff`) is skipped, so a run that failed half-way is finished by the next and the note, marked with
  * {@link returnMarker}, is written once.
  */
-export const reopenForOperator = async (
+export const reopenForAgent = async (
   github: Client,
   handoff: {
     readonly issue: number;
@@ -464,9 +465,6 @@ export const reopenForOperator = async (
   const repo = `/repos/${github.repository}`;
   const { issue, returned } = handoff;
   const done = returned.handoff;
-  if (done?.labelled !== true) {
-    await github.send('POST', `${repo}/issues/${issue}/labels`, { labels: [operatorLabel] });
-  }
   if (done?.noted !== true) {
     await comment(github, issue, `${returnMarker(returned)}\n${handoff.note}`);
   }
@@ -476,9 +474,14 @@ export const reopenForOperator = async (
   }
 };
 
-/** Whether every step of a return's handoff to the operator is done. */
+/** Where a return goes, as its note says it (autonomous flake blueprint D13). */
+const returnRoute =
+  'It goes back to the flake agent as a new first attempt, which cites the earlier fix and why it was incomplete; ' +
+  'the operator hears of it only after two failed attempts.';
+
+/** Whether every step of a return's handoff to the agent is done: the note written and the issue open. */
 const handedOff = (returned: ReturnRecord | undefined): boolean =>
-  returned?.handoff?.labelled === true && returned.handoff.noted && returned.handoff.open;
+  returned?.handoff?.noted === true && returned.handoff.open;
 
 /** The most pages a list is read to; a longer list fails the run rather than be read in part. */
 const maximumPages = 50;
@@ -612,21 +615,21 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     const issue = await ownerIssue(refusal, body);
     issues.set(refusal.id, issue);
   }
-  // A return within 30 days of release goes to the operator, whether it re-enters or not (FQ-9, D5).
+  // A return within 30 days of release goes back to the agent, whether it re-enters or not (D13).
   for (const refusal of plan.refused.filter((entry) => entry.returned !== undefined)) {
     const issue = refusal.returned?.issue ?? 0;
     issues.set(refusal.id, issue);
     if (refusal.returned === undefined || handedOff(refusal.returned)) {
-      outcome.push(`#${issue} is already open for the operator: a return that is not quarantined again.`);
+      outcome.push(`#${issue} is already open for the flake agent: a return that is not quarantined again.`);
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- issues are updated one at a time
-    await reopenForOperator(github, {
+    await reopenForAgent(github, {
       issue,
       returned: refusal.returned,
-      note: `**Returned** within ${returnWindowDays} days of its release on ${refusal.returned.released}: not quarantined again, ${refusal.reason.replaceAll('`', "'")}. It goes to the operator, not the agent.`,
+      note: `**Returned** within ${returnWindowDays} days of its release on ${refusal.returned.released}: not quarantined again, ${refusal.reason.replaceAll('`', "'")}. ${returnRoute}`,
     });
-    outcome.push(`Reopened #${issue} for the operator: a return that is not quarantined again.`);
+    outcome.push(`Reopened #${issue} for the flake agent: a return that is not quarantined again.`);
   }
   const admitted: PlannedEntry[] = [];
   for (const planned of plan.admitted) {
@@ -638,12 +641,12 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     issues.set(planned.id, issue);
     if (planned.returned && !handedOff(planned.returned)) {
       // oxlint-disable-next-line no-await-in-loop -- issues are updated one at a time
-      await reopenForOperator(github, {
+      await reopenForAgent(github, {
         issue,
         returned: planned.returned,
-        note: `**Returned** within ${returnWindowDays} days of its release on ${planned.returned.released}: it re-enters as the same entry (created ${planned.entry.created}, expires ${planned.entry.expires}) and goes to the operator, not the agent (testing policy § 16.3).`,
+        note: `**Returned** within ${returnWindowDays} days of its release on ${planned.returned.released}: it re-enters as the same entry (created ${planned.entry.created}, expires ${planned.entry.expires}). ${returnRoute}`,
       });
-      outcome.push(`Reopened #${issue} for the operator: a return re-enters as the same entry.`);
+      outcome.push(`Reopened #${issue} for the flake agent: a return re-enters as the same entry.`);
     }
     admitted.push({ ...planned, entry: { ...planned.entry, issue } });
   }

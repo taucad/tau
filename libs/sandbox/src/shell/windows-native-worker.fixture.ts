@@ -573,6 +573,55 @@ export const journalUnderDenialConformance = async (context: NativeWorkerContext
 };
 
 /**
+ * Run NW06: a worker granted folders inside another live launch's denied path. Tau keeps every native closure under
+ * its user data, which every shell launch (the services probe included) denies whole, and a seal step compiles a
+ * closure there while a shell may be live. The worker reads and writes its own grants in either start order, the
+ * denying launch still cannot read them, and both ending leaves every path as before.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ * @param order - Whether the denying launch starts before the granted worker or after it.
+ */
+export const grantUnderDenialConformance = async (
+  context: NativeWorkerContext,
+  order: 'denial-first' | 'grant-first',
+): Promise<void> => {
+  const { sddlOf } = context;
+  const setup = concurrencySetup(context, `nw06-${order}`);
+  const madeA = setup.folders('a');
+  mkdirSync(join(setup.base, 'user-data', 'b-private'), { recursive: true });
+  mkdirSync(join(setup.base, 'user-data', 'b-artifacts'), { recursive: true });
+  const userData = realpathSync.native(join(setup.base, 'user-data'));
+  const madeB = {
+    own: realpathSync.native(join(userData, 'b-private')),
+    artifacts: realpathSync.native(join(userData, 'b-artifacts')),
+    secret: join(userData, 'b-private', 'secret.txt'),
+    nonce: randomUUID(),
+  };
+  writeFileSync(madeB.secret, madeB.nonce);
+  const watched = [...setup.watched, userData, madeB.own, madeB.secret, madeB.artifacts];
+  const before = sddlOf(watched);
+  const first = order === 'denial-first' ? await setup.start('a', madeA, { denied: [userData] }) : undefined;
+  const b = await setup.start('b', madeB);
+  const a = first ?? (await setup.start('a', madeA, { denied: [userData] }));
+
+  assertMatches(
+    await setup.ask(b, [
+      { op: 'read', path: madeB.secret },
+      { op: 'write', path: join(madeB.artifacts, 'b.txt'), text: madeB.nonce },
+    ]),
+    [
+      { op: 'read', ok: true, text: madeB.nonce },
+      { op: 'write', ok: true },
+    ],
+  );
+  assertMatches(await setup.ask(a, [{ op: 'read', path: madeB.secret }]), [{ op: 'read', ok: false }]);
+  await setup.finish(a);
+  await setup.finish(b);
+
+  assert.deepEqual(sddlOf(watched), before);
+};
+
+/**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
  * @param context - Builds the suite's context when a row runs (its root exists only then).
@@ -605,6 +654,16 @@ export const nativeWorkerRows = (
     'NW05',
     "a worker's journal inside another live worker's denied path starts and restores in either order; inside a granted one it is refused",
     async () => journalUnderDenialConformance(context()),
+  ],
+  [
+    'NW06',
+    "a worker granted folders inside another live launch's denied path reads and writes them, started after that launch",
+    async () => grantUnderDenialConformance(context(), 'denial-first'),
+  ],
+  [
+    'NW06b',
+    "a worker granted folders inside another live launch's denied path keeps them when that launch starts after it",
+    async () => grantUnderDenialConformance(context(), 'grant-first'),
   ],
 ];
 

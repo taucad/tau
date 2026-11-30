@@ -349,10 +349,11 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * When the staged write finds no space, an edit that does not grow the
    * file is written in place, as main writes it; anything else, a tree write
    * included, is refused `ENOSPC` naming its path, with the file untouched.
+   * A new file is not a replace: it is left to the caller's in-place write.
    *
    * @param path - The file's path.
    * @param bytes - Its full new contents.
-   * @returns Whether the file now holds the bytes; `false` without sync handles or `move`.
+   * @returns Whether the file now holds the bytes; `false` for a new file, or without sync handles or `move`.
    */
   protected override async _stageReplace(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
     if (!this._stagesReplace) {
@@ -376,12 +377,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
           throw error;
         }
       }
+      if (existing === undefined) {
+        /* A new file has nothing to replace: it is written in place, as main writes it, so a create costs no move
+         * (S3: renames on an empty target = 0). */
+        await this._cleanupCreatedDirectories(createdDirectories);
+        return false;
+      }
       let staged: boolean;
       try {
         staged = await this._stageAndMove(bytes, { directory, name }, path);
       } catch (error) {
         if (
-          existing === undefined ||
           (error as { code?: unknown }).code !== 'ENOSPC' ||
           !this._isEdit([...segments, name].join('/')) ||
           bytes.byteLength > (await this._sizeOf(existing))

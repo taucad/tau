@@ -216,7 +216,10 @@ describe('a replace killed at each step', () => {
   describe.each(engines)('$name', (engine) => {
     it.each(
       steps.flatMap((step) =>
-        [true, false].flatMap((existed) => (['edit', 'batch'] as const).map((via) => ({ step, existed, via }))),
+        [true, false].flatMap((existed) =>
+          /* A new file has nothing to replace: an edit writes it in place, as main does, and stages nothing. */
+          (existed ? (['edit', 'batch'] as const) : (['batch'] as const)).map((via) => ({ step, existed, via })),
+        ),
       ),
     )(
       'leaves the target old or new and whole, or recoverable from its sibling: $via killed at $step, file existed $existed',
@@ -305,15 +308,6 @@ describe('a replace whose staged write finds no space', () => {
 
     expect(equal(await read(root, 'doc.bin'), before)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
-  });
-
-  it('refuses a new file, leaving its path and the parents it made absent', async () => {
-    const { root, provider } = await mount();
-    injectAtStaged('write', quota, { kill: false });
-
-    await expect(provider.writeFile('made/doc.bin', shrunk)).rejects.toMatchObject({ code: 'ENOSPC' });
-
-    await expect(root.getDirectoryHandle('made')).rejects.toThrow();
   });
 
   it('refuses a tree write that would shrink the file, untouched', async () => {
@@ -430,10 +424,11 @@ describe('a replace whose staged write finds no space', () => {
   });
 
   it('names an edit’s full path in its refusal', async () => {
-    const { provider } = await mount();
+    const { root, provider } = await mount();
+    await write(await root.getDirectoryHandle('nested', { create: true }), 'doc.bin', before);
     injectAtStaged('write', quota, { kill: false });
 
-    await expect(provider.writeFile('nested/new.bin', grown)).rejects.toThrow("'nested/new.bin'");
+    await expect(provider.writeFile('nested/doc.bin', grown)).rejects.toThrow("'nested/doc.bin'");
   });
 });
 
@@ -450,6 +445,20 @@ describe('a replace on an engine with both primitives', () => {
     await provider.writeFile('doc.bin', shrunk);
 
     expect(calls).toEqual(['sync']);
+    expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
+  it('writes a new file in place, as main does, with nothing to replace and so no move', async () => {
+    const moved: string[] = [];
+    const root = createMockRootHandle({ nativeMove: true, onMove: (from, to) => moved.push(`${from} to ${to}`) });
+    vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+
+    await provider.writeFile('doc.bin', shrunk);
+
+    expect(moved).toEqual([]);
     expect(equal(await read(root, 'doc.bin'), shrunk)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
   });
@@ -697,6 +706,7 @@ describe('a replace whose primitives fail for a reason other than space', () => 
     const counted = downgrades();
     const { root, provider } = await mount();
     await write(root, '.tau', fill(1, 1));
+    await write(root, 'doc.bin', before);
 
     await provider.writeFile('doc.bin', grown);
 

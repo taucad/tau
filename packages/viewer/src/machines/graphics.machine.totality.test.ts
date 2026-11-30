@@ -250,6 +250,7 @@ const samples: Samples = {
   gltfPresentationCommitted: [{ type: 'gltfPresentationCommitted', revision: 0, key: 'k', unitId, manifest }],
   gltfPresentationFailed: [{ type: 'gltfPresentationFailed', revision: 0, key: 'k' }],
   gltfPresentationMeasured: [{ type: 'gltfPresentationMeasured', telemetry }],
+  gltfFirstFrame: [{ type: 'gltfFirstFrame', at: 1200 }],
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],

@@ -163,7 +163,13 @@ function PinMeshes({ resources }: { readonly resources: PinResources }): React.J
   );
 }
 
-type SurfaceHit = Readonly<{ point: THREE.Vector3; normal: THREE.Vector3; componentId: string | undefined }>;
+type SurfaceHit = Readonly<{
+  point: THREE.Vector3;
+  normal: THREE.Vector3;
+  componentId: string | undefined;
+  /** The cut whose cap the point is on. */
+  sectionCutId?: string;
+}>;
 type PickResult = Readonly<{ hit?: SurfaceHit; whenReady?: Promise<void> }>;
 
 /**
@@ -259,18 +265,14 @@ export function CommentPins(): React.JSX.Element | undefined {
   const clipping = (): ReturnType<typeof resolveSectionViewRaycastClip> =>
     resolveSectionViewRaycastClip(selectGraphicsContext(graphics), renderFrame);
 
-  /** The first visible surface under a point of the page. */
-  const pickAt = (at: CommentPointerAt): PickResult => {
-    const { camera } = getRootState();
-    const rect = gl.domElement.getBoundingClientRect();
-    scratch.ndc.set(((at.x - rect.left) / rect.width) * 2 - 1, -((at.y - rect.top) / rect.height) * 2 + 1);
-    const { raycaster } = scratch;
-    raycaster.layers.mask = camera.layers.mask;
-    setRaycasterFromCamera(raycaster, scratch.ndc, camera);
-    const { hit, pending, whenReady } = raycastFirstVisibleMeshHit({
+  /** The first visible surface along the raycaster's ray. */
+  const pickAlong = (raycaster: THREE.Raycaster): PickResult => {
+    const { hit, pending, whenReady, cap } = raycastFirstVisibleMeshHit({
       raycaster,
       meshes: pickable(),
       clipping: clipping(),
+      // A cap is drawn where a cut opens a solid: a tap there lands on it, not on what lies behind.
+      caps: true,
     });
     if (pending) {
       // A mesh's pick tree is still building: not known yet, never a miss.
@@ -284,7 +286,25 @@ export function CommentPins(): React.JSX.Element | undefined {
     if (normal.dot(raycaster.ray.direction) > 0) {
       normal.negate();
     }
-    return { hit: { point: hit.point.clone(), normal, componentId: getModelComponentIdInHierarchy(hit.object) } };
+    return {
+      hit: {
+        point: hit.point.clone(),
+        normal,
+        componentId: getModelComponentIdInHierarchy(hit.object),
+        ...(cap === undefined ? {} : { sectionCutId: cap.cutId }),
+      },
+    };
+  };
+
+  /** The first visible surface under a point of the page. */
+  const pickAt = (at: CommentPointerAt): PickResult => {
+    const { camera } = getRootState();
+    const rect = gl.domElement.getBoundingClientRect();
+    scratch.ndc.set(((at.x - rect.left) / rect.width) * 2 - 1, -((at.y - rect.top) / rect.height) * 2 + 1);
+    const { raycaster } = scratch;
+    raycaster.layers.mask = camera.layers.mask;
+    setRaycasterFromCamera(raycaster, scratch.ndc, camera);
+    return pickAlong(raycaster);
   };
 
   const toPick = (hit: SurfaceHit): CommentSurfacePick | undefined => {
@@ -294,7 +314,12 @@ export function CommentPins(): React.JSX.Element | undefined {
     }
     const point = fromThreeRenderPoint({ renderFrame, point: hit.point });
     const label = hit.componentId ? (manifest?.nodesById[hit.componentId]?.name ?? hit.componentId) : undefined;
+    const section =
+      hit.sectionCutId === undefined
+        ? undefined
+        : selectGraphicsContext(graphics).committedSectionCuts.find((cut) => cut.id === hit.sectionCutId);
     return {
+      ...(section === undefined ? {} : { section }),
       point: [point[0], point[1], point[2]],
       normal: [hit.normal.x, hit.normal.y, hit.normal.z],
       ...(hit.componentId === undefined ? {} : { componentId: hit.componentId }),
@@ -364,6 +389,22 @@ export function CommentPins(): React.JSX.Element | undefined {
           return hit === undefined ? undefined : toPick(hit);
         },
         hover: host.hover,
+        pickRay(ray) {
+          const origin = toThreeRenderPoint({ renderFrame, pointMeters: [...ray.origin] });
+          const ahead = toThreeRenderPoint({
+            renderFrame,
+            pointMeters: [
+              ray.origin[0] + ray.direction[0],
+              ray.origin[1] + ray.direction[1],
+              ray.origin[2] + ray.direction[2],
+            ],
+          });
+          const { raycaster } = scratch;
+          raycaster.layers.mask = getRootState().camera.layers.mask;
+          raycaster.set(origin, ahead.sub(origin).normalize());
+          const { hit } = pickAlong(raycaster);
+          return hit === undefined ? undefined : toPick(hit);
+        },
       };
     }
     return () => {
@@ -420,7 +461,7 @@ export function CommentPins(): React.JSX.Element | undefined {
         scratch.point.copy(position).project(camera);
         scratch.ndc.set(scratch.point.x, scratch.point.y);
         setRaycasterFromCamera(raycaster, scratch.ndc, camera);
-        const { hit } = raycastFirstVisibleMeshHit({ raycaster, meshes: list, clipping: clip });
+        const { hit } = raycastFirstVisibleMeshHit({ raycaster, meshes: list, clipping: clip, caps: true });
         const distance = raycaster.ray.origin.distanceTo(position);
         occluded.current.set(pin.id, hit !== undefined && hit.distance < distance - Math.max(1e-6, distance * 1e-3));
       }

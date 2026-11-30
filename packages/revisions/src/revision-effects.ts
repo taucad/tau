@@ -1077,9 +1077,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * Settles once the project's `revision` stream knows its tail (D13, W5b a1b).
    * The open pull waits for it: the pull and the tail read are two reads of the
    * remote, and a push between them would be in neither. Tail first, so a push
-   * after it is an entry and a push before it is in the pull.
+   * after it is an entry and a push before it is in the pull. A pull that stops
+   * waiting at its bound says so (`outwaited`), and the tail that settles after
+   * it pulls once more: the push between the two reads is then in that pull.
    */
-  let streamTail: Promise<void> | undefined;
+  let streamTail: Readonly<{ known: Promise<void>; outwaited: () => void }> | undefined;
   let lastReading = 0;
   /* Monotonic per process: a bounded `log` walk stops on committer time, so a
    * clock that went backwards would truncate a history (W3a review R39). */
@@ -6104,7 +6106,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         BranchMergeActorOutput,
         Readonly<{ projectId: string; branch: string; into: string }>
       >(async ({ input }) => {
-        /* The registry is re-read on `branchMerged`, so the moved checkout stays this module's. */
+        /* The moved checkout is named so its actor re-heads at once; the registry is re-read on `branchMerged`. */
         const outcome = await mergeBranches({ ...input, undone: 'refuse' });
         if (outcome.status === 'conflicted') {
           return { status: 'conflicted', paths: outcome.paths };
@@ -6115,6 +6117,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
               status: 'merged',
               revisionId: outcome.revisionId,
               ...(outcome.before === undefined ? {} : { before: outcome.before }),
+              ...(outcome.checkoutId === undefined ? {} : { checkoutId: outcome.checkoutId }),
             };
       }),
       /* A rename is two ref writes, in the order that cannot lose the head: the
@@ -6561,106 +6564,115 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        */
       initialSync: fromAuthorityPromise<RemoteInitialSyncActorOutput, RemoteInitialSyncActorInput>(
         async ({ input, signal }) => {
-          const identity = await remoteIdentity(input.remote);
-          /* R6: `validating` hands straight to this state, so its listing is
-           * the one this fetch acts on — taken once, and only for the same
-           * recorded destination. */
-          const validated = validatedListing;
-          validatedListing = undefined;
-          const advertised =
-            validated !== undefined &&
-            validated.remote === input.remote &&
-            validated.identity !== undefined &&
-            validated.identity === identity
-              ? validated.refs
-              : await port.listRemoteRefs(input.remote, { signal });
-          signal.throwIfAborted();
-          const wanted = authoredFetchReferences(advertised, input.remote);
-          if (wanted.length > 0) {
-            await fetchAuthored({
-              remote: input.remote,
-              wanted,
-              advertised,
-              identity,
-              signal,
-            });
-          }
-          const remotes = await port.listRemotes();
-          const configured = remotes.find((remote) => remote.name === input.remote);
-          if (configured?.fetchOnly === true || configured?.provider === 'github') {
-            return {};
-          }
-          const active = await port.readHead();
-          const branch = active?.branch ?? input.branch;
-          const head = await port.readRef(branch);
-          /* A project whose branch is unborn has nothing to back up yet; the
-           * first revision pushes on its own debounce. One whose branch the
-           * remote already advertises at this head has nothing to send, and
-           * asking costs a second `info/refs` (D11). */
-          const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
-          if (head === undefined || remoteHead === head) {
-            return {};
-          }
-          /* Only a head that contains the remote's is offered: the remote's own
-           * fast-forward rule would refuse anything else, and an open that
-           * fails on that refusal never reaches the pull that integrates it.
-           * Behind or forked, the opening pull fast-forwards or merges, and
-           * the push after it sends the result. */
-          if (remoteHead !== undefined) {
-            const relation = await openingRelation(head, remoteHead);
-            if (relation === 'unrelated') {
-              await yieldUnrelatedLine(branch, head, remoteHead);
+          /* WP3: from the authored fetch's end (the import, its packs and refs) to this sync's own. */
+          let importedAt: number | undefined;
+          try {
+            const identity = await remoteIdentity(input.remote);
+            /* R6: `validating` hands straight to this state, so its listing is
+             * the one this fetch acts on — taken once, and only for the same
+             * recorded destination. */
+            const validated = validatedListing;
+            validatedListing = undefined;
+            const advertised =
+              validated !== undefined &&
+              validated.remote === input.remote &&
+              validated.identity !== undefined &&
+              validated.identity === identity
+                ? validated.refs
+                : await port.listRemoteRefs(input.remote, { signal });
+            signal.throwIfAborted();
+            const wanted = authoredFetchReferences(advertised, input.remote);
+            if (wanted.length > 0) {
+              await fetchAuthored({
+                remote: input.remote,
+                wanted,
+                advertised,
+                identity,
+                signal,
+              });
             }
-            if (relation !== 'ahead') {
+            importedAt = workerTimings.now();
+            const remotes = await port.listRemotes();
+            const configured = remotes.find((remote) => remote.name === input.remote);
+            if (configured?.fetchOnly === true || configured?.provider === 'github') {
               return {};
             }
-          }
-          const result = await (async () => {
-            try {
-              /* No lease on the first sync: nothing is being rewritten, so the
-               * remote's own fast-forward rule is the right refusal. W13's pushes
-               * carry `expected` (A32). */
-              return await port.push({
-                signal,
-                remote: input.remote,
-                refs: [{ name: `refs/heads/${branch}` }],
-                atomic: true,
-              });
-            } catch (error) {
-              /* Storage is the one refusal that is not a failed connection: the
-               * person keeps the remote and gets the file list (D16, P19). The
-               * machine turns this into `quotaRefused`; W13 forwards the same
-               * error from its own pushes. */
-              if (error instanceof LfsQuotaError) {
-                return error.refusal;
-              }
-              throw error;
+            const active = await port.readHead();
+            const branch = active?.branch ?? input.branch;
+            const head = await port.readRef(branch);
+            /* A project whose branch is unborn has nothing to back up yet; the
+             * first revision pushes on its own debounce. One whose branch the
+             * remote already advertises at this head has nothing to send, and
+             * asking costs a second `info/refs` (D11). */
+            const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
+            if (head === undefined || remoteHead === head) {
+              return {};
             }
-          })();
-          if ('paths' in result) {
-            /* The numbers the server sent travel with the file list (C13): they
-             * are what a storage meter can render, and they used to be parsed
-             * here and dropped one line later. */
-            const storage = {
-              ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
-              ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
-            };
-            return {
-              overQuota: result.paths,
-              message: result.message,
-              ...(Object.keys(storage).length === 0 ? {} : { storage }),
-            };
+            /* Only a head that contains the remote's is offered: the remote's own
+             * fast-forward rule would refuse anything else, and an open that
+             * fails on that refusal never reaches the pull that integrates it.
+             * Behind or forked, the opening pull fast-forwards or merges, and
+             * the push after it sends the result. */
+            if (remoteHead !== undefined) {
+              const relation = await openingRelation(head, remoteHead);
+              if (relation === 'unrelated') {
+                await yieldUnrelatedLine(branch, head, remoteHead);
+              }
+              if (relation !== 'ahead') {
+                return {};
+              }
+            }
+            const result = await (async () => {
+              try {
+                /* No lease on the first sync: nothing is being rewritten, so the
+                 * remote's own fast-forward rule is the right refusal. W13's pushes
+                 * carry `expected` (A32). */
+                return await port.push({
+                  signal,
+                  remote: input.remote,
+                  refs: [{ name: `refs/heads/${branch}` }],
+                  atomic: true,
+                });
+              } catch (error) {
+                /* Storage is the one refusal that is not a failed connection: the
+                 * person keeps the remote and gets the file list (D16, P19). The
+                 * machine turns this into `quotaRefused`; W13 forwards the same
+                 * error from its own pushes. */
+                if (error instanceof LfsQuotaError) {
+                  return error.refusal;
+                }
+                throw error;
+              }
+            })();
+            if ('paths' in result) {
+              /* The numbers the server sent travel with the file list (C13): they
+               * are what a storage meter can render, and they used to be parsed
+               * here and dropped one line later. */
+              const storage = {
+                ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
+                ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
+              };
+              return {
+                overQuota: result.paths,
+                message: result.message,
+                ...(Object.keys(storage).length === 0 ? {} : { storage }),
+              };
+            }
+            const refused = result.refs.find((entry) => entry.status === 'rejected');
+            if (refused !== undefined) {
+              /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
+               * download that did not finish. */
+              throw new RevisionPortError(
+                'REMOTE_REJECTED',
+                `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
+              );
+            }
+            return {};
+          } finally {
+            if (importedAt !== undefined) {
+              workerTimings.record('open.afterImport', importedAt);
+            }
           }
-          const refused = result.refs.find((entry) => entry.status === 'rejected');
-          if (refused !== undefined) {
-            /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
-             * download that did not finish. */
-            throw new RevisionPortError(
-              'REMOTE_REJECTED',
-              `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
-            );
-          }
-          return {};
         },
       ),
     },
@@ -7114,20 +7126,26 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           /* ponytail: a stream that never answers holds the pull at most this long; the gap reopens only then.
            * A stopped pull stops waiting at once (RV-W5b F9): a close waits on `settled()`. */
           let bound: ReturnType<typeof setTimeout> | undefined;
-          const stopped = Promise.withResolvers<void>();
+          const stopped = Promise.withResolvers<'stopped'>();
           const abandon = (): void => {
-            stopped.resolve();
+            stopped.resolve('stopped');
           };
           signal.addEventListener('abort', abandon, { once: true });
-          await Promise.race([
-            tail,
+          const waited = await Promise.race([
+            tail.known.then((): 'known' => 'known'),
             stopped.promise,
-            new Promise((resolve) => {
-              bound = setTimeout(resolve, streamTailWaitMilliseconds);
+            new Promise<'bound'>((resolve) => {
+              bound = setTimeout(() => {
+                resolve('bound');
+              }, streamTailWaitMilliseconds);
             }),
           ]);
           clearTimeout(bound);
           signal.removeEventListener('abort', abandon);
+          if (waited === 'bound') {
+            /* Reads before the tail does (a slow host or stream): the tail that settles later pulls again (D13). */
+            tail.outwaited();
+          }
         }
         await ensureStore();
         signal.throwIfAborted();
@@ -7678,7 +7696,14 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
          * `watch`, and a stream that refuses this credential must not become one
          * request per pull (F5). `unwatch` — a disconnect — ends it.
          */
-        type Session = { remote: string; stop: () => void; tailKnown: () => void; refused: boolean };
+        type Session = {
+          remote: string;
+          stop: () => void;
+          tailKnown: () => void;
+          refused: boolean;
+          /* An open pull stopped waiting for this session's tail and read the remote before it. */
+          outwaited: boolean;
+        };
         let session: Session | undefined;
         const unwatch = (): void => {
           session?.stop();
@@ -7700,17 +7725,34 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           if (options.remoteMoves === undefined || remoteKindOf(remote) !== 'tau') {
             return;
           }
-          const current: Session = { remote, stop: () => undefined, tailKnown: () => undefined, refused: false };
+          const current: Session = {
+            remote,
+            stop: () => undefined,
+            tailKnown: () => undefined,
+            refused: false,
+            outwaited: false,
+          };
           session = current;
-          streamTail = new Promise<void>((resolve) => {
-            current.tailKnown = resolve;
-          });
+          streamTail = {
+            known: new Promise<void>((resolve) => {
+              current.tailKnown = resolve;
+            }),
+            outwaited: () => {
+              current.outwaited = true;
+            },
+          };
           const live = (): boolean => session === current && !current.refused;
           current.stop = options.remoteMoves(
             { projectId: input.projectId },
             {
               watching: () => {
                 current.tailKnown();
+                /* The open pull read the remote before this tail did, so a push between the two reads is in
+                 * neither: pull again, once (D13). */
+                if (current.outwaited && live()) {
+                  current.outwaited = false;
+                  sendBack({ type: 'remoteMoved', generation: 0, refs: [] });
+                }
               },
               moved: (move) => {
                 if (!live()) {
@@ -7801,12 +7843,6 @@ export type ProjectRevisionActorOptions = RevisionActorsOptions &
      */
     liveCheckoutId?: string;
     selectedCheckoutId?: string;
-    /**
-     * The least time between one checkout's published mints, in
-     * milliseconds; `checkoutMintFloorMilliseconds` when left out (D11). A
-     * host whose clock does not run, such as a test's stopped clock, passes 0.
-     */
-    mintFloor?: number;
   }>;
 
 /**
@@ -7862,7 +7898,6 @@ export const createProjectRevisionsActor = (options: ProjectRevisionActorOptions
         projectId: options.projectId,
         ...(options.liveCheckoutId === undefined ? {} : { liveCheckoutId: options.liveCheckoutId }),
         ...(options.selectedCheckoutId === undefined ? {} : { selectedCheckoutId: options.selectedCheckoutId }),
-        ...(options.mintFloor === undefined ? {} : { mintFloor: options.mintFloor }),
       },
       ...(options.clock === undefined ? {} : { clock: options.clock }),
       ...(options.inspect === undefined ? {} : { inspect: options.inspect }),

@@ -1,4 +1,5 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
+import { useMainViewerOpenMarks } from '#hooks/use-project-open-mark.js';
 import {
   ViewerWaitStatus,
   isRunningViewerWait,
@@ -486,6 +487,25 @@ function useViewerWaitStage(
   };
 }
 
+/**
+ * Whether a viewer is the project's main viewer: the editor's view of the main entry, rendering it.
+ *
+ * @param viewer - The viewer's profile, why it renders no entry (if it renders none), the entry it renders and the
+ *   project's main entry.
+ * @returns `true` for the main viewer.
+ */
+const isMainViewer = ({
+  profile,
+  absence,
+  renderedPath,
+  mainEntryPath,
+}: Readonly<{
+  profile: 'editor' | 'shared';
+  absence: string | undefined;
+  renderedPath: string;
+  mainEntryPath: string | undefined;
+}>): boolean => profile === 'editor' && absence === undefined && renderedPath !== '' && renderedPath === mainEntryPath;
+
 const ChatViewerContent = memo(function ({
   viewId,
   entryPath,
@@ -563,6 +583,8 @@ const ChatViewerContent = memo(function ({
     isMissing,
     isFilesWait,
   });
+  /* STO-25 E0: the open's canvas and model marks come from the project's main viewer alone. */
+  useMainViewerOpenMarks(graphicsActor, isMainViewer({ profile, absence, renderedPath, mainEntryPath }));
 
   useEffect(() => {
     if (!graphicsActor || absence === undefined) {

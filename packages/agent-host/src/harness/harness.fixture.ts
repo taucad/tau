@@ -4,7 +4,7 @@ import { withLength } from '#log/event-log-storage.fixture.js';
 import type { BareEventLogStorage } from '#log/event-log-storage.fixture.js';
 import type { EventLogAppender } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ModelProviderKind } from '#log/event-types.js';
-import type { InvocationFunding } from '#waist/ports.js';
+import type { HostToolDefinition, InvocationFunding } from '#waist/ports.js';
 import type { InvocationResolution } from '#wire/gateway.js';
 
 /**
@@ -24,6 +24,15 @@ export const fundedFacet = (
   /* Unknown: rows go unstamped, and a stamped row is refused (fails closed). */
   principal: async () => undefined,
 });
+
+/**
+ * What a fixture's read tool declares: `shared`, so reads overlap each other and a call is dispatched while its
+ * response is still arriving. A tool that declares nothing is `sequential`: it runs alone and only after the
+ * response has ended (`tool-call-gate.ts`).
+ */
+export const sharedRead = {
+  executionMode: 'shared',
+} as const satisfies Pick<HostToolDefinition, 'executionMode'>;
 
 /** Deterministic pi model descriptor used by harness unit fixtures. @public */
 export const stubModel: Model<'openai-responses'> = {

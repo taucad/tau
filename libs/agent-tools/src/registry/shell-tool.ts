@@ -16,6 +16,7 @@ import { toProviderToolJsonSchema } from '@taucad/chat/schemas/provider-tool-sch
 import { z } from 'zod';
 
 import type { HostToolDefinition, HostToolInvocation, HostToolResult, JsonObject, JsonValue } from '@taucad/agent-host';
+import type { FirstPartyToolDefinition } from '#registry/first-party-tool.js';
 
 /**
  * One call, as the registry hands it to the shell client. Every field comes from the trusted invocation or the host,
@@ -74,12 +75,13 @@ export const createShellSource = (
  * @param client - The host's shell.
  * @returns The tool definition.
  */
-export const shellToolDefinition = (client: ShellClient): HostToolDefinition => ({
+export const shellToolDefinition = (client: ShellClient): FirstPartyToolDefinition => ({
   name: toolName.shell,
   description: `${toolDescriptions[toolName.shell]}\n\n${shellHostDescription(client.identity)}`,
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
   inputSchema: toProviderToolJsonSchema(shellInputSchema) as JsonObject,
-  /* A command can write anywhere in the checkout, so a batch runs in call order. */
+  /* A command can write anywhere in the checkout and acts outside it: it runs alone and never starts while its
+   * response is still arriving. */
   executionMode: 'sequential',
 });
 

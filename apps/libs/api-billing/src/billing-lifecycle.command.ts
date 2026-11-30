@@ -9,6 +9,12 @@ import { BillingCashService } from '#billing-cash.service.js';
 import { BillingCashReconciliationService } from '#billing-cash-reconciliation.service.js';
 import { financialCaseStates, listFinancialCases } from '#billing-case-list.js';
 import {
+  disposeStripeSource,
+  listStripeSources,
+  requeueStripeSource,
+  stripeSourceStates,
+} from '#billing-stripe-source-operations.js';
+import {
   BillingSupplierReconciliationService,
   operatorSupplierInvoiceSchema,
 } from '#billing-supplier-reconciliation.service.js';
@@ -58,6 +64,25 @@ const requestSchema = z.discriminatedUnion('operation', [
       state: z.array(z.enum(financialCaseStates)).min(1),
       attributed: z.union([z.literal('any'), z.boolean()]),
       limit,
+    })
+    .strict(),
+  // Read-only, like `list-cases`.
+  z
+    .object({
+      operation: z.literal('list-stripe-sources'),
+      environment,
+      state: z.array(z.enum(stripeSourceStates)).min(1),
+      limit,
+    })
+    .strict(),
+  // Local queue writes only, like `resolve-case`: neither reads nor writes Stripe.
+  z
+    .object({
+      operation: z.enum(['requeue-stripe-source', 'dispose-stripe-source']),
+      environment,
+      id,
+      reviewActorId: id,
+      reason: z.string().min(1).max(2000),
     })
     .strict(),
   z
@@ -156,6 +181,15 @@ export async function runBillingLifecycleCommand(input: {
     }
     case 'list-cases': {
       return listFinancialCases(input.database, config, request);
+    }
+    case 'list-stripe-sources': {
+      return listStripeSources(input.database, config, request);
+    }
+    case 'requeue-stripe-source': {
+      return requeueStripeSource(input.database, config, request);
+    }
+    case 'dispose-stripe-source': {
+      return disposeStripeSource(input.database, config, request);
     }
     case 'create-cash-scan': {
       return reconciliation.createScan(request);

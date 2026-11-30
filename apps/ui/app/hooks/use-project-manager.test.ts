@@ -742,6 +742,23 @@ const createCountingWrapper = () => {
   return { wrapper, projectsInvalidations, queryClient };
 };
 
+/**
+ * Mount a reader of each project's chats, as a chat list does, without reading through the library. A listed project's
+ * chat-metadata watch is open only while something reads its chats (fast-path blueprint FW6).
+ */
+const mountChatReaders = (queryClient: QueryClient, projectIds: readonly string[]): (() => void) => {
+  const unsubscribes = projectIds.map((projectId) =>
+    new QueryObserver(queryClient, { queryKey: ['chats', projectId, 'reader'], queryFn: async () => [] }).subscribe(
+      () => undefined,
+    ),
+  );
+  return () => {
+    for (const unsubscribe of unsubscribes) {
+      unsubscribe();
+    }
+  };
+};
+
 const createInspectableWrapper = () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = function Wrapper({ children }: { readonly children: ReactNode }) {
@@ -2279,7 +2296,11 @@ describe('useProjectManager.createProject', () => {
     });
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const view = renderHook(() => useProjectManager(), { wrapper });
+    const unmountReaders = mountChatReaders(queryClient, [fakeProject.id]);
     try {
+      await waitFor(() => {
+        expect(mockWatchRecordFile).toHaveBeenCalled();
+      });
       await act(async () => {
         await Promise.resolve();
       });
@@ -2298,6 +2319,7 @@ describe('useProjectManager.createProject', () => {
       });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['chats', fakeProject.id] }, { cancelRefetch: false });
     } finally {
+      unmountReaders();
       view.unmount();
       stopHome();
       stopProject();
@@ -2349,11 +2371,12 @@ describe('useProjectManager.createProject', () => {
             queryClient.setQueryData<ProjectListing>(['projects'], listing);
           });
         }
-        await waitFor(() => {
-          expect(mockWatchRecordFile).toHaveBeenCalled();
-        });
+        /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
         act(() => {
           pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+        });
+        await waitFor(() => {
+          expect(mockWatchRecordFile).toHaveBeenCalled();
         });
         await act(async () => {
           await Promise.resolve();
@@ -2412,6 +2435,7 @@ describe('useProjectManager.createProject', () => {
         workspaceBindingRepairs: [],
       });
       const view = renderHook(() => useProjectManager(), { wrapper });
+      const unmountReaders = mountChatReaders(queryClient, [fakeProject.id, unrelatedProject.id]);
       let pending: Promise<ChatRecord[]> | undefined;
       try {
         await waitFor(() => {
@@ -2440,6 +2464,7 @@ describe('useProjectManager.createProject', () => {
         });
       } finally {
         siblingReady.resolve();
+        unmountReaders();
         view.unmount();
         await Promise.allSettled(pending ? [pending] : []);
         queryClient.clear();
@@ -2603,6 +2628,8 @@ describe('useProjectManager.createProject', () => {
       }),
       { wrapper },
     );
+    /* The sibling's watch is open, and can fail, only while something reads its chats (FW6). */
+    const unmountReaders = mountChatReaders(queryClient, [unrelatedProject.id]);
     let pendingRetry: Promise<unknown> | undefined;
     try {
       await waitFor(() => {
@@ -2641,6 +2668,7 @@ describe('useProjectManager.createProject', () => {
     } finally {
       siblingReady.resolve();
       retryReady.resolve();
+      unmountReaders();
       view.unmount();
       await Promise.allSettled(pendingRetry ? [pendingRetry] : []);
       queryClient.clear();
@@ -2712,10 +2740,14 @@ describe('useProjectManager.createProject', () => {
     });
     const view = renderHook(() => useProjectManager(), { wrapper });
     try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
+      const pending = view.result.current.getChatRecordsForResource(fakeProject.id);
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalled();
       });
-      const pending = view.result.current.getChatRecordsForResource(fakeProject.id);
       const unsettled = Symbol('unsettled');
       const refused = expect(pending).rejects.toThrow('Chat observation was disposed.');
       /* The facade is the runtime's: a provider unmount releases nothing (B9). */
@@ -2760,6 +2792,7 @@ describe('useProjectManager.createProject', () => {
       workspaceBindingRepairs: [],
     });
     const view = renderHook(() => useProjectManager(), { wrapper });
+    const unmountReaders = mountChatReaders(queryClient, [fakeProject.id]);
     try {
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalled();
@@ -2779,6 +2812,7 @@ describe('useProjectManager.createProject', () => {
       expect(view.result.current.metadataObservationError).toBeUndefined();
     } finally {
       ready.resolve();
+      unmountReaders();
       view.unmount();
       queryClient.clear();
       mockWatchRecordFile.mockImplementation(recordWatch);

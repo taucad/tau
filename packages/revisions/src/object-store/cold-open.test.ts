@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { workerTimings } from '@taucad/filesystem';
 import { createMemoryProvider, MemoryProvider } from '@taucad/filesystem/backend';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { postService } from '#adapter-transport/adapter-transport.js';
@@ -688,6 +689,30 @@ describe.runIf(gitToolchainOnPath)('the cold open from a hosted catalogue (D8)',
     expect(listing?.map(({ path, size }) => [path, size])).toStrictEqual(
       sized.toSorted(([left], [right]) => (String(left) < String(right) ? -1 : 1)),
     );
+  });
+
+  it('times a cold port fetch: its objects kept, their pack indexed, then its refs (WP3 step 1)', async () => {
+    const served = serve(hosted);
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: await createMemoryProvider(),
+      http: {
+        request: async () => {
+          throw new Error('No smart HTTP on a cold open.');
+        },
+      },
+      catalogue: { url: () => catalogueUrl, fetch: served.fetch },
+    });
+    await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    await port.setRemote({ name: 'origin', url: 'https://api.test/git/project-1.git' });
+    const timed: string[] = [];
+    const stop = workerTimings.observe((span) => timed.push(span));
+    try {
+      await port.fetch({ remote: 'origin', refs: ['refs/heads/main'] });
+    } finally {
+      stop();
+    }
+    expect(timed).toEqual(expect.arrayContaining(['import.keep', 'import.index', 'import.refs']));
+    expect(timed.lastIndexOf('import.keep')).toBeLessThan(timed.indexOf('import.refs'));
   });
 
   it('sizes each object from the index when a head has no listing, so a batch never holds the repository', async () => {
@@ -1422,14 +1447,28 @@ describe.runIf(gitToolchainOnPath)('a cold open of a deep tree (SP5)', () => {
     expect(opened!.report.ranges.waves).toBe(1);
     /* Equivalent to git's own closure of the head: every object, byte for byte. */
     const closure = lines(deep.git('rev-list', '--objects', deep.main)).map((line) => line.split(' ')[0]!);
+    /* Git's own bytes for the whole closure from one `cat-file --batch`: a process per object cost this row 3-5 s on
+     * the hosted windows-2025 runner (runs 44028941814, 44037270940 and 44039670024; 0.8 s on Linux), where the open
+     * itself takes about a tenth of that. */
+    const batch = execFileSync('git', ['cat-file', '--batch'], {
+      cwd: deep.directory,
+      input: `${closure.join('\n')}\n`,
+    });
+    const expected = new Map<string, { type: string; data: Uint8Array<ArrayBuffer> }>();
+    for (let at = 0; at < batch.byteLength; ) {
+      const headerEnd = batch.indexOf(0x0a, at);
+      const [oid, type, size] = batch.subarray(at, headerEnd).toString('utf8').split(' ');
+      const start = headerEnd + 1;
+      const end = start + Number(size);
+      expected.set(oid!, { type: type!, data: new Uint8Array(batch.subarray(start, end)) });
+      at = end + 1;
+    }
+    expect([...expected.keys()].toSorted()).toStrictEqual(closure.toSorted());
     for (const oid of closure) {
       // oxlint-disable-next-line no-await-in-loop -- one object compared at a time.
       const read = await store.read(oid);
-      const type = deep.git('cat-file', '-t', oid);
-      expect(read?.type).toBe(type);
-      expect(read?.data).toStrictEqual(
-        new Uint8Array(execFileSync('git', ['cat-file', type, oid], { cwd: deep.directory })),
-      );
+      expect(read?.type).toBe(expected.get(oid)?.type);
+      expect(read?.data).toStrictEqual(expected.get(oid)?.data);
     }
     expect(opened!.report.imported).toBe(closure.length);
   });

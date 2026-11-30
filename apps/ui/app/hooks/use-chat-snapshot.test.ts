@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workbenchRecords } from '@taucad/workbench';
-import { maxSnapshotFileTreeEntries, snapshotSchema } from '@taucad/chat';
+import { maxSnapshotFileTreeEntries, maxSnapshotManifestBytes, snapshotSchema } from '@taucad/chat';
 import type { FileEntry, FileProvenance, GeometryComponentManifest } from '@taucad/types';
 import { projectKernelOwner } from '#hooks/use-project-kernel-owner.js';
 import {
@@ -9,6 +9,7 @@ import {
   projectFileTree,
   projectViewerSelection,
   projectWorkbenchSnapshot,
+  snapshotManifestOf,
 } from '#hooks/use-chat-snapshot.js';
 import type { WorkbenchLayoutSnapshot } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 
@@ -251,6 +252,52 @@ describe('boundedProjectFileTree', () => {
     expect(bounded.fileTreeOmitted).toBeUndefined();
   });
 
+  const directory = (path: string, isDirectoryResolved: boolean, source?: 'project' | 'dependencies'): FileEntry => ({
+    path,
+    name: path.split('/').pop()!,
+    type: 'dir',
+    size: 0,
+    mtimeMs: 1,
+    isLoaded: isDirectoryResolved,
+    isDirectoryResolved,
+    ...(source === undefined
+      ? {}
+      : { provenance: { source, versioned: source === 'project', agentAccess: 'read-only' } }),
+  });
+
+  it('marks the tree complete only when the root and every project directory have been read (SN-1)', () => {
+    const complete = boundedProjectFileTree([
+      directory('', true),
+      file('main.ts'),
+      directory('a', true),
+      file('a/y.ts'),
+    ]);
+    const unreadChild = boundedProjectFileTree([directory('', true), file('main.ts'), directory('a', false)]);
+    const unreadRoot = boundedProjectFileTree([file('main.ts')]);
+    const unreadDependencies = boundedProjectFileTree([
+      directory('', true),
+      file('main.ts'),
+      directory('node_modules', false, 'dependencies'),
+    ]);
+    const empty = boundedProjectFileTree([directory('', true)]);
+
+    expect(complete.fileTreeComplete).toBe(true);
+    expect(unreadChild.fileTreeComplete).toBeUndefined();
+    expect(unreadRoot.fileTreeComplete).toBeUndefined();
+    expect(unreadDependencies.fileTreeComplete).toBe(true);
+    expect(empty).toStrictEqual({ fileTree: [], fileTreeComplete: true });
+    expect(snapshotSchema.safeParse(complete).success).toBe(true);
+  });
+
+  it('never marks a cut tree complete (SN-1)', () => {
+    const paths = Array.from({ length: maxSnapshotFileTreeEntries + 1 }, (_, index) => `f-${String(index)}.ts`);
+
+    const cut = boundedProjectFileTree([directory('', true), ...paths.map((path) => file(path))]);
+
+    expect(cut.fileTreeOmitted).toBe(1);
+    expect(cut.fileTreeComplete).toBeUndefined();
+  });
+
   it('cuts a large project at the bound, the same way whatever order the tree yields (D18)', () => {
     const paths = Array.from({ length: maxSnapshotFileTreeEntries + 120 }, (_, index) => `src/f-${String(index)}.ts`);
     const forward = boundedProjectFileTree([...paths.map((path) => file(path)), file('tau.json')]);
@@ -301,5 +348,23 @@ describe('projectSnapshotKernel', () => {
     expect(snapshotSchema.safeParse({ kernel }).success).toBe(true);
     expect(kernel.guidance).toBe('This project uses Replicad; activate the cad-replicad skill.');
     expect(kernel.unavailable.some(({ kernel: id }) => id === 'zoo')).toBe(true);
+  });
+});
+
+describe('snapshotManifestOf', () => {
+  const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
+
+  it('should carry a manifest of at most the bound as its text (SN-1)', () => {
+    const atBound = `{"n":"${'x'.repeat(maxSnapshotManifestBytes - 8)}"}`;
+
+    expect(snapshotManifestOf(bytes('{ "main": "main.ts" }\n'))).toBe('{ "main": "main.ts" }\n');
+    expect(bytes(atBound)).toHaveLength(maxSnapshotManifestBytes);
+    expect(snapshotManifestOf(bytes(atBound))).toBe(atBound);
+  });
+
+  it('should carry nothing for a manifest over the bound, counted in bytes, or one that is not UTF-8', () => {
+    // 1,025 two-byte characters: under the bound in characters, over it in bytes.
+    expect(snapshotManifestOf(bytes('é'.repeat(maxSnapshotManifestBytes / 2 + 1)))).toBeUndefined();
+    expect(snapshotManifestOf(new Uint8Array([0x7b, 0xff, 0x7d]))).toBeUndefined();
   });
 });

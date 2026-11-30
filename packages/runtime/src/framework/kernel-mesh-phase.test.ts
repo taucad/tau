@@ -555,6 +555,73 @@ describe('mesh/build/export phase separation', () => {
     }
   });
 
+  /* SP-6 `meshkey`: an evaluate option such as meshAdaptivity changes the build and so the mesh cut from it, but is
+   * not among the view's options. A mesh cache keyed by the mesh dependency hash must not serve the previous
+   * option's mesh. */
+  it('keys the display mesh by the build evaluate options', async () => {
+    const counters: PhaseCounters = { create: 0, mesh: 0, export: 0 };
+    const meshCache = new Map<string, unknown>();
+    let meshHits = 0;
+    const memoryMeshCache = defineMiddleware({
+      id: 'memory-mesh-cache',
+      name: 'memory-mesh-cache',
+      async wrapRender(input, handler, runtime) {
+        const cached = meshCache.get(runtime.dependencyHash);
+        if (cached !== undefined) {
+          meshHits++;
+          return cached as Awaited<ReturnType<typeof handler>>;
+        }
+        const result = await handler(input);
+        meshCache.set(runtime.dependencyHash, result);
+        return result;
+      },
+    });
+    const adaptiveKernel = () =>
+      createDeferredKernel(counters, {
+        evaluateOptionsSchema: z.object({ meshAdaptivity: z.number().min(0).lt(1).optional() }),
+        evaluate: async ({ options }: NativeBuildInput) => {
+          counters.create++;
+          return { handle: { adaptivity: options?.['meshAdaptivity'] ?? 0.25 }, issues: [] as KernelIssue[] };
+        },
+        render: async ({ handle }: { handle: { adaptivity: number } }) => {
+          counters.mesh++;
+          return { content: new Uint8Array([Math.round(handle.adaptivity * 100)]) };
+        },
+      });
+    const displayed = (rendering: Rendering) =>
+      rendering.success && rendering.artifact.mimeType === 'model/gltf-binary' ? rendering.artifact.content : undefined;
+
+    const cached = await createWorker(adaptiveKernel(), [memoryMeshCache()]);
+    const fresh = await createWorker(adaptiveKernel());
+    try {
+      const documentId = await openDocument(cached, { evaluateOptions: { meshAdaptivity: 0.25 } });
+      const record = documents.get(cached)!;
+      const update = async (meshAdaptivity: number) => {
+        record.intent++;
+        cached.handleUpdateDocument({ documentId, intent: record.intent, evaluateOptions: { meshAdaptivity } });
+        return renderView(cached);
+      };
+      expect(displayed(await renderView(cached))).toEqual(new Uint8Array([25]));
+
+      const changed = await update(0.5);
+      await openDocument(fresh, { evaluateOptions: { meshAdaptivity: 0.5 } });
+      const freshBuild = await renderView(fresh);
+      expect(displayed(changed)).toEqual(new Uint8Array([50]));
+      expect(displayed(changed)).toEqual(displayed(freshBuild));
+      expect(meshHits).toBe(0);
+
+      // The unchanged option keys alike: its mesh comes from the cache, not the kernel.
+      const meshesBefore = counters.mesh;
+      const restored = await update(0.25);
+      expect(displayed(restored)).toEqual(new Uint8Array([25]));
+      expect(meshHits).toBe(1);
+      expect(counters.mesh).toBe(meshesBefore);
+    } finally {
+      await cached.cleanup();
+      await fresh.cleanup();
+    }
+  });
+
   it('display render fails the invariant when the declared view has no render hook', async () => {
     const counters: PhaseCounters = { create: 0, mesh: 0, export: 0 };
     const worker = await createWorker(createDeferredKernel(counters, { render: undefined }));

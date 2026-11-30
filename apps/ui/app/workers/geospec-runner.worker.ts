@@ -35,6 +35,11 @@ workerScope.addEventListener('message', (event) => {
     handleRequest(event.data);
     return;
   }
+  if (event.data.type === 'initialize') {
+    // The first start mark: this script evaluated and has the request. The implementation graph loads next.
+    performance.mark('tau.geospec.start.entry');
+    workerScope.postMessage({ type: 'start-phase', requestId: event.data.requestId, phase: 'entry' });
+  }
   buffered.push(event.data);
 });
 

@@ -480,4 +480,29 @@ describe('ChatInterfaceSessionGate', () => {
 
     expect(screen.getByTestId('active-chat-provider').dataset['chatId']).toBe('chat-456');
   });
+
+  /* A suspension in the layout waits below the provider and the turn host, which own the session's lifetime: a
+   * boundary above them would hide them and release the session (docs/research/phone-open-chat-session-restart.md). */
+  it('should wait for a suspended child inside the provider, with the turn host kept and the fallback in its place', () => {
+    mockState.current = buildState({ value: { ready: { operation: 'idle' } }, focusedChatId: 'chat-123' });
+    const never = new Promise<never>(() => {
+      // Never settles: the child stays suspended.
+    });
+    function SuspendedChild(): never {
+      // oxlint-disable-next-line @typescript-eslint/only-throw-error -- Suspense protocol.
+      throw never;
+    }
+
+    render(
+      <ChatInterfaceSessionGate fallback={<div data-testid='session-gate-fallback' />}>
+        <div data-testid='session-gate-child'>editor content</div>
+        <SuspendedChild />
+      </ChatInterfaceSessionGate>,
+    );
+
+    const provider = screen.getByTestId('active-chat-provider');
+    expect(provider.contains(screen.getByTestId('chat-turn-host'))).toBe(true);
+    expect(provider.contains(screen.getByTestId('session-gate-fallback'))).toBe(true);
+    expect(screen.queryByTestId('session-gate-child')).toBeNull();
+  });
 });

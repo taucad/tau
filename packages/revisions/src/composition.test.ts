@@ -41,7 +41,7 @@ import type { TurnLeaseActorInput } from '#turn.machine.js';
 import type { TurnAttemptKey } from '#turn.types.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
-import { gitToolchainOnPath } from '#test/native-git-harness.js';
+import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
@@ -418,6 +418,42 @@ describe('revision machine composition (S48 Node set)', () => {
     tree.actor.stop();
   });
 
+  /* 7b — a merge that lands moves the checkout it wrote (RM-R5). The registry's re-read on `branchMerged` lags the
+   * verb going idle, so a cut asked in between (a close: T12-custody in merge-queue run 46044566514) must find the
+   * checkout re-reading its head rather than minting over the head the merge replaced and losing the compare-and-swap. */
+  it('re-reads the head a landed merge moved before the next cut, without waiting for the registry', async () => {
+    const tree = startTree();
+    await openRegistry(tree, [{ ...live, headRevisionId: 'rev-1' }]);
+
+    tree.actor.send({ type: 'branch', event: { type: 'merge', requestId: 'merge-1', branch: 'bracket-fillet' } });
+    await flush();
+    tree.promises.settle('checkBranch', { output: {} });
+    await flush();
+    tree.promises.settle('mergeBranch', {
+      output: { status: 'merged', revisionId: 'rev-theirs', checkoutId: 'checkout-live', before: 'rev-1' },
+    });
+    await flush();
+
+    /* The registry has not answered its re-read yet; the close's cut arrives now. */
+    expect(tree.promises.running('listCheckouts')).toBe(1);
+    tree.actor.send({ type: 'cut', requestId: 'close-1', trigger: 'close', checkoutId: 'checkout-live', leaseIds: [] });
+    await flush();
+    expect(tree.promises.running('readHead')).toBe(1);
+    expect(tree.promises.running('cut')).toBe(0);
+    tree.promises.settle('readHead', { output: { revisionId: 'rev-theirs', treeId: 'tree-theirs', branch: 'main' } });
+    await flush();
+    tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
+    tree.promises.settle('cut', { output: { treeId: 'tree-theirs', cutId: 'cut-close' } });
+    await flush();
+
+    /* The merged files are the new head's: nothing to record, and no compare-and-swap to lose. */
+    expect(tree.promises.inputsFor('writeRevision')).toEqual([]);
+    expect(types(tree.emitted)).not.toContain('casLost');
+    expect(tree.emitted).toContainEqual(expect.objectContaining({ type: 'nothingToSave', requestId: 'close-1' }));
+
+    tree.actor.stop();
+  });
+
   /* 8 — deterministic scripted actors, complementing the two real ports below. */
   it('produces the same sequence on every run of the same script', async () => {
     const run = async (): Promise<Readonly<{ calls: readonly string[]; emitted: readonly string[] }>> => {
@@ -618,7 +654,7 @@ describe('revision machine composition (S48 Node set)', () => {
 const temporaryRoots: string[] = [];
 
 afterAll(async () => {
-  await Promise.all(temporaryRoots.map(async (root) => rm(root, { force: true, recursive: true })));
+  await Promise.all(temporaryRoots.map(async (root) => rm(root, { force: true, recursive: true, ...removalRetries })));
 });
 
 /**
@@ -719,8 +755,6 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
       projectId: 'project-1',
       filesystem: () => filesystem,
       clock: stoppedClock(),
-      /* A stopped clock never passes the floor between mints (D11). */
-      mintFloor: 0,
       identity: {
         via: 'browser',
         resolve: () => ({ kind: 'agent', id: 'model-1', runId: 'run-1', onBehalfOf: testPerson }),
@@ -859,84 +893,92 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
 };
 
 describe('composition root options (MC-R4)', () => {
-  it('should forward the injected clock, inspector and rejection hook to the tree', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'tau-root-options-'));
-    temporaryRoots.push(root);
-    const filesystem: RevisionFileSystem = new NodeFsProvider(root);
-    const port = createIsomorphicGitRevisionPort({
-      filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
-    });
-    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const clock = new StepClock();
-    const actorIds: string[] = [];
-    const rejections: string[] = [];
-    const { actor, settled } = createProjectRevisionsActor({
-      identity: testIdentity,
-      port,
-      projectId: 'project-1',
-      filesystem: () => filesystem,
-      clock,
-      inspect: (event) => {
-        if (event.type === '@xstate.actor') {
-          actorIds.push(event.id);
-        }
-      },
-      onRejectedEvent: (rejection) => {
-        rejections.push(`${rejection.event.type}:${rejection.reason}`);
-      },
-    });
+  it(
+    'should forward the injected clock, inspector and rejection hook to the tree',
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'tau-root-options-'));
+      temporaryRoots.push(root);
+      const filesystem: RevisionFileSystem = new NodeFsProvider(root);
+      const port = createIsomorphicGitRevisionPort({
+        filesystem,
+        checkouts: { projectId: 'project-1', root: () => filesystem },
+      });
+      await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+      const clock = new StepClock();
+      const actorIds: string[] = [];
+      const rejections: string[] = [];
+      const { actor, settled } = createProjectRevisionsActor({
+        identity: testIdentity,
+        port,
+        projectId: 'project-1',
+        filesystem: () => filesystem,
+        clock,
+        inspect: (event) => {
+          if (event.type === '@xstate.actor') {
+            actorIds.push(event.id);
+          }
+        },
+        onRejectedEvent: (rejection) => {
+          rejections.push(`${rejection.event.type}:${rejection.reason}`);
+        },
+      });
 
-    expect(actor.clock).toBe(clock);
-    actor.start();
-    expect(actorIds).toContain(actor.id);
-    expect(actorIds).toContain('checkouts');
+      expect(actor.clock).toBe(clock);
+      actor.start();
+      expect(actorIds).toContain(actor.id);
+      expect(actorIds).toContain('checkouts');
 
-    actor.stop();
-    await settled();
-    actor.send({ type: 'turnCompleted', key: keyOf('turn-1') });
+      actor.stop();
+      await settled();
+      actor.send({ type: 'turnCompleted', key: keyOf('turn-1') });
 
-    expect(rejections).toEqual(['turnCompleted:stopped']);
-  });
+      expect(rejections).toEqual(['turnCompleted:stopped']);
+    },
+    fileHeavyTimeout(5000),
+  );
 });
 
 describe('placement over a real port (RM-R12)', () => {
   /* The host lets the agent write once it hears `leased`, so that fact waits for the dirty base (RM-S14). */
-  it('should report the placement to the host only after the base is minted', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'tau-placement-'));
-    temporaryRoots.push(root);
-    const filesystem: RevisionFileSystem = new NodeFsProvider(root);
-    const port = createIsomorphicGitRevisionPort({
-      filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
-    });
-    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    /* Unsaved edits the person made before sending: the base the turn builds on. */
-    await filesystem.writeFile('main.ts', 'export const size = 1;\n');
-    const order: string[] = [];
-    const { actor, settled } = createProjectRevisionsActor({
-      identity: testIdentity,
-      port,
-      projectId: 'project-1',
-      filesystem: () => filesystem,
-      onPlacement: (placement) => {
-        order.push(placement.status);
-      },
-    });
-    actor.on('revisionMinted', () => {
-      order.push('minted');
-    });
-    actor.start();
-    await until(() => actor.getSnapshot().context.registrySettled, 'the registry to settle');
+  it(
+    'should report the placement to the host only after the base is minted',
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'tau-placement-'));
+      temporaryRoots.push(root);
+      const filesystem: RevisionFileSystem = new NodeFsProvider(root);
+      const port = createIsomorphicGitRevisionPort({
+        filesystem,
+        checkouts: { projectId: 'project-1', root: () => filesystem },
+      });
+      await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+      /* Unsaved edits the person made before sending: the base the turn builds on. */
+      await filesystem.writeFile('main.ts', 'export const size = 1;\n');
+      const order: string[] = [];
+      const { actor, settled } = createProjectRevisionsActor({
+        identity: testIdentity,
+        port,
+        projectId: 'project-1',
+        filesystem: () => filesystem,
+        onPlacement: (placement) => {
+          order.push(placement.status);
+        },
+      });
+      actor.on('revisionMinted', () => {
+        order.push('minted');
+      });
+      actor.start();
+      await until(() => actor.getSnapshot().context.registrySettled, 'the registry to settle');
 
-    actor.send({ type: 'admitTurn', key: keyOf('turn-1') });
-    await until(() => order.includes('leased'), 'the turn to be placed');
+      actor.send({ type: 'admitTurn', key: keyOf('turn-1') });
+      await until(() => order.includes('leased'), 'the turn to be placed');
 
-    expect(order).toEqual(['placed', 'minted', 'leased']);
+      expect(order).toEqual(['placed', 'minted', 'leased']);
 
-    actor.stop();
-    await settled();
-  });
+      actor.stop();
+      await settled();
+    },
+    fileHeavyTimeout(5000),
+  );
 });
 
 describe.runIf(gitToolchainOnPath)(

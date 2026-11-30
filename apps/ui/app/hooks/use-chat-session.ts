@@ -35,8 +35,11 @@ export function useChatSession(chatId: string, projectId: string): ChatSession |
   }>();
 
   const presented = useRef(acquired);
+  /* A publish this hook has made and React has not rendered yet: the presented session may be stale until it does. */
+  const publishing = useRef(false);
   useLayoutEffect(() => {
     presented.current = acquired;
+    publishing.current = false;
     if (acquired === undefined) {
       return;
     }
@@ -52,11 +55,20 @@ export function useChatSession(chatId: string, projectId: string): ChatSession |
     const controller = new AbortController();
     const publish = (): void => {
       if (!controller.signal.aborted) {
+        publishing.current = true;
         setAcquired({ store, projectId, session });
       }
     };
     const previous = presented.current;
-    if (previous?.store === store && previous.projectId === projectId) {
+    /* A hand-off keeps the previous chat's live session on screen while the destination prepares. The same chat
+     * acquired again, or a presented session the store no longer holds (disposed while a boundary above hid this
+     * view), has nothing worth keeping: publish the live session at once. */
+    const isHandOff =
+      previous?.store === store &&
+      previous.projectId === projectId &&
+      previous.session.chatId !== chatId &&
+      store.get(previous.session.chatId) === previous.session;
+    if (isHandOff) {
       const prepare = async (): Promise<void> => {
         await store.preparePresentation(chatId, controller.signal);
         publish();
@@ -64,7 +76,7 @@ export function useChatSession(chatId: string, projectId: string): ChatSession |
       // async-iife: bootstrap -- the layout effect cannot await; cleanup aborts the pending handoff.
       void prepare();
     } else {
-      // Cold/project-boundary mounting also bootstraps descendants needed by the host.
+      // Cold/project-boundary mounting, or re-acquiring the same chat, also bootstraps descendants needed by the host.
       publish();
     }
     return () => {
@@ -72,6 +84,18 @@ export function useChatSession(chatId: string, projectId: string): ChatSession |
       store.release(chatId);
     };
   }, [store, chatId, projectId]);
+
+  /* Development check: once this hook's own publish has rendered, the session it serves is the one the store holds.
+   * The commit that shows a hidden view again may still carry the session its hide disposed, with the live one
+   * published above; no later commit may. */
+  useLayoutEffect(() => {
+    if (!import.meta.env.DEV || acquired === undefined || publishing.current) {
+      return;
+    }
+    if (acquired.store.get(acquired.session.chatId) !== acquired.session) {
+      throw new Error(`useChatSession served chat ${acquired.session.chatId}'s disposed session.`);
+    }
+  }, [acquired]);
 
   return acquired?.store === store && acquired.projectId === projectId ? acquired.session : undefined;
 }

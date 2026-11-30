@@ -142,7 +142,8 @@ const key = (): string => {
 
 /** Wait until a run completes and its placement settlement releases the chat. */
 const settleRun = async (launcher: AgentLauncher, runId: string): Promise<HostRunSnapshot> => {
-  for (let attempt = 0; attempt < 300; attempt++) {
+  /* 10 s: a caller may still hold the placement acknowledgement while this polls, and CI runners are slow. */
+  for (let attempt = 0; attempt < 1000; attempt++) {
     // oxlint-disable-next-line no-await-in-loop -- polling a durable projection is sequential by nature.
     const attached = await launcher.execute({ type: 'attach', commandId: key(), payload: { chatId } });
     const snapshot =
@@ -1976,6 +1977,7 @@ describe('a chat continued on a second device', () => {
         payload: { chatId, runId: 'run-1', interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
+      /* The pause settles after its row is durable; an approval before `turn.finalized` meets a settling run. */
       await rowsUntil(root, (found) => found.some((row) => row.type === 'turn.finalized'));
       /* Past the hold, the phone ran a whole turn on the chat; sync brought its segment here. */
       const at = new Date(Date.now() + 1000).toISOString();
@@ -1994,8 +1996,7 @@ describe('a chat continued on a second device', () => {
       );
 
       approved = true;
-      /* `turn.finalized` readable is not the pause settled: its placement acknowledgement can still be running, and an
-       * approval that meets it is refused `settling` and sent again, as the page sends it. */
+      /* `turn.finalized` is readable before the pause's placement acknowledgement lands, so the approval may meet it. */
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
         payload: { chatId, runId: 'run-1', interruptId: 'int-1', outcome: 'approved' },

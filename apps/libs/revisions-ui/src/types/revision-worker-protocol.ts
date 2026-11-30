@@ -369,9 +369,11 @@ export type WorkerRevisionRequest =
   /* The page's resolved telemetry consent (runtime observability PR-7, AR-W6-02): a port frame, said on every new
    * port and on every change, because only the page can resolve it. The sync attempt reporter reads it. */
   | Readonly<{ command: 'telemetryConsent'; consent: ReportingConsent; id?: number }>
-  /* The page's word that a Tau Cloud open's first view is on screen (STO-25): a port frame, because only the page
-   * knows what it shows. The host's open timer reads it. */
-  | Readonly<{ command: 'firstViewShown'; id?: number }>;
+  /* The page's word that an open reached its first view, or rendered its model (STO-25 E0), measured from the open's
+   * start on the page's timeline: a port frame, because only the page knows what it shows. The host's open timer
+   * reads it. */
+  | Readonly<{ command: 'firstViewShown'; durationMilliseconds: number; id?: number }>
+  | Readonly<{ command: 'modelRendered'; durationMilliseconds: number; id?: number }>;
 
 /**
  * What one correlated command answered.

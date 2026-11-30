@@ -2,6 +2,7 @@ import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import { Box3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { clearRendererSpans, onViewerEvent, rendererSpans } from '#lib/renderer-telemetry.js';
+import { resetViewerEvents, viewerRendererCreated } from '#lib/viewer-events.js';
 import type { ViewerTelemetryEvent } from '#lib/viewer-events.js';
 import type { GeometryComponentBounds, GeometryComponentManifest } from '@taucad/types';
 import type { Mechanism } from '@taucad/kinematics';
@@ -181,13 +182,20 @@ describe('graphics GLTF presentation projection', () => {
   it('measures a presentation onto the shared span model rather than a private ring', () => {
     clearRendererSpans();
     const viewerEvents: ViewerTelemetryEvent[] = [];
+    /* The node renderer drew on its WebGL 2 backend; the mesh reports its material family, which is always `webgpu`. */
+    viewerRendererCreated({ backend: 'webgl', rasterizer: 'hardware' });
     const stopListening = onViewerEvent((event) => viewerEvents.push(event));
     const actor = createGraphicsActor();
     actor.start();
     try {
       actor.send({
         type: 'gltfPresentationMeasured',
-        telemetry: { ...telemetry(7), triangleCount: 900, durations: { parse: 3, receiptToFirstFrame: 40 } },
+        telemetry: {
+          ...telemetry(7),
+          backend: 'webgpu',
+          triangleCount: 900,
+          durations: { parse: 3, receiptToFirstFrame: 40 },
+        },
       });
       actor.send({
         type: 'gltfPresentationMeasured',
@@ -195,7 +203,10 @@ describe('graphics GLTF presentation projection', () => {
       });
 
       /* FR-17: one closed first-frame event per presented model; a failed one is not a frame. */
-      expect(viewerEvents).toEqual([{ event: 'first-frame', backend: 'webgl', duration: 40, triangles: 900 }]);
+      expect(viewerEvents).toEqual([
+        { event: 'renderer-created', backend: 'webgl', rasterizer: 'hardware' },
+        { event: 'first-frame', backend: 'webgl', rasterizer: 'hardware', duration: 40, triangles: 900 },
+      ]);
 
       /* D21: the frame that presented the geometry lands beside the worker spans that produced it,
        * under the renderer's own producer identity, instead of in a context field nothing read. */
@@ -212,6 +223,7 @@ describe('graphics GLTF presentation projection', () => {
       stopListening();
       actor.stop();
       clearRendererSpans();
+      resetViewerEvents();
     }
   });
 });

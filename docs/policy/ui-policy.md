@@ -3,7 +3,7 @@ title: 'UI Policy'
 description: 'Design system entry point: principles, token architecture, typography, spacing, motion, and component composition for all Tau UI surfaces.'
 status: active
 created: '2026-03-14'
-updated: '2026-11-25'
+updated: '2026-11-29'
 related:
   - docs/policy/color-policy.md
   - docs/policy/diagram-policy.md
@@ -127,6 +127,33 @@ INCORRECT:
 
 **Enforced by**: `tau-lint/no-raw-heading-type` (error): size, weight, line-height and tracking utilities on `h1`–`h6`, `Heading` and the title slots, and the `page` and `display` variants outside their owners.
 
+### Editable text on a touch screen
+
+Every field a person types into renders its text at 16px or more on a coarse pointer. iOS Safari zooms the page when a field under 16px takes focus and leaves it zoomed after, so the layout spills past the screen edge. Never stop the zoom with `maximum-scale` or `user-scalable=no` in the viewport, which also blocks the reader's own pinch zoom on Android (WCAG 1.4.4).
+
+The size is owned in three layers, so no field depends on its author remembering it:
+
+1. **The primitives own it.** `Input` and `Textarea` from `@taucad/ui` set `pointer-coarse:text-base` beside their desktop size. A typed field is one of them; style it through `className`, never by lowering the coarse size.
+2. **Raw fields are exceptions.** A raw `<textarea>` or text-taking `<input>` exists only where no primitive can render (the primitives themselves, the composer served before any bundle, an inline editor inside a row that draws its own focus outline). Each names its reason in a disable comment and still sets `pointer-coarse:text-base`.
+3. **A floor catches inheritance.** `@taucad/ui/styles/base.css` sets every typed field and editable region to at least 16px on a coarse pointer, so a field with no size class of its own never inherits a small one.
+
+**Why**: a comment pin's hand-built textarea at `text-sm` zoomed the page on an iPhone and pushed its card's buttons off screen (2026-11-29).
+
+CORRECT:
+
+```tsx
+<Textarea className='resize-none p-2' />
+```
+
+INCORRECT:
+
+```tsx
+<textarea className='p-2 text-sm' />
+<Input className='pointer-coarse:text-sm' />
+```
+
+**Enforced by**: `tau-lint/no-raw-text-field` (error): a raw `<textarea>` or text-taking `<input>` outside a named exception. `tau-lint/require-coarse-pointer-field-text` (error): a raw field under 16px without a coarse-pointer size of 16px or more, and a primitive lowered below it.
+
 ## 4. Spacing
 
 4px base unit. All spacing values are multiples of 4: 4, 8, 12, 16, 24, 32, 48, 64. Use Tailwind spacing utilities (`p-2` = 8px, `p-4` = 16px, `gap-6` = 24px).
@@ -241,6 +268,19 @@ Loading states follow the wait ladder in [Progressive Loading Policy](progressiv
 
 Use `0.01ms` rather than `0s` to preserve `transitionend` and `animationend` event firing.
 
+### Steady-state decorations
+
+Waiting and streaming can last minutes, so a decoration that runs for more than 1 s costs nothing on the main thread. The 2026-11-25 chat profile measured flat spinners and text shimmers at 171 ms of every second while a turn waited.
+
+1. A looping decoration animates only `transform` or `opacity` on its own layer (`will-change: transform`), or is a single canvas presented directly. No `background-position`, `width`, colour or SVG child transform in a loop, no per-frame script, no layout read in a frame loop, and no per-frame copy from one canvas to another. The one exception is the shared liquid-metal spinner on WebGPU: one renderer for the page, its frame copied into each spinner on screen, paused while none is visible.
+2. A spinning glyph turns its own box (`spin-glyph`) at a whole-pixel size (`size-3`, `size-3.5`, `size-4`), where WebKit's pixel-snapped centre is the true centre.
+3. A text sweep is a masked band that moves on the compositor over the text (`animate-activity-shimmer`), never a gradient under `background-clip: text`; work in flight breathes on opacity (`animate-shiny-text`).
+4. The fallback path, with no WebGPU, is the composited flat glyph, which every caller of the liquid-metal spinner passes as its `fallback`. It never renders 3D into a detached canvas and copies it per frame; `?graphicsBackend=webgl` still runs the WebGL renderer, for its browser suite and for diagnosis only.
+5. Sizes come from a `ResizeObserver` and are cached; a paint loop never calls `getBoundingClientRect`.
+6. A surface renders on demand. An unchanged scene requests no frames; only a change to what the frame shows schedules one (the viewer stops Three's internal loop, `render-on-demand.ts`).
+
+`app/styles/steady-state-animations.test.ts` rejects a looping keyframe that animates anything but compositor properties.
+
 ## Anti-Patterns
 
 - Hardcoded hex values in `.tsx` files (use semantic tokens; see [Color Policy](color-policy.md))
@@ -254,6 +294,7 @@ Use `0.01ms` rather than `0s` to preserve `transitionend` and `animationend` eve
 - A spinner or "Loading…" text where the content's shape is known
 - A tick, or no explanation, on a feature that is not available yet
 - A tinted border to signal state on a badge; state is a glyph plus words on the standard badge variants
+- A typed field under 16px on a touch screen (see §3, "Editable text on a touch screen")
 - Size, weight, line-height or tracking utilities on a heading or title slot, or a heading level picked for its size (use `Heading` and its variants; see §3)
 
 ## References

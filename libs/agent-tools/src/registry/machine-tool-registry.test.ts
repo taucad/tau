@@ -406,10 +406,32 @@ describe('machine tool registry', () => {
     for (const definition of definitions) {
       expect(definition.description.split(/\s+/u).length, definition.name).toBeLessThan(150);
     }
+    /* Beside what the model reads, only how the session runs it among its response's calls: it writes the sliced
+     * artifact and puts a job in front of the person, so it runs alone and never while the response is arriving. */
     expect(definitions.find(({ name }) => name === toolName.requestJob)).toEqual({
       name: toolName.requestJob,
       description: toolDescriptions[toolName.requestJob],
       inputSchema: toProviderToolJsonSchema(requestJobInputSchema),
+      executionMode: 'sequential',
+    });
+  });
+
+  it('should run reads and a stop beside other calls, an action or a slice alone, and a job request after the message', () => {
+    const modes = Object.fromEntries(
+      createMachineToolRegistry(fixtureClient().client, { planPrint })
+        .list()
+        .map(({ name, executionMode }) => [name, executionMode]),
+    );
+
+    expect(modes).toStrictEqual({
+      list_machines: 'shared',
+      get_machine: 'shared',
+      machine_action: 'exclusive',
+      stop_machine: 'shared',
+      get_print_profiles: 'shared',
+      request_job: 'sequential',
+      check_job: 'exclusive',
+      capture_machine_still: 'shared',
     });
   });
 

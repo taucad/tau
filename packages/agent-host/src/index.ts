@@ -8,6 +8,8 @@ export type {
   ProjectionBatch,
 } from '#log/projection-facts.js';
 export { foldProjectionFacts } from '#log/chat-ledger.js';
+export { createReplayFacts, isBytePrefix } from '#launchers/replay-view.js';
+export type { ReplayFacts } from '#launchers/replay-view.js';
 export type { FoldProjectionFactsInput } from '#log/chat-ledger.js';
 export { EventLogError } from '#log/event-log-error.js';
 export { parseEventLog, serializeLogEvent } from '#log/serialization.js';
@@ -159,6 +161,7 @@ export type {
   HostToolApprovalAnswer,
   HostToolApprovalRecord,
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResultBudget,
   HostToolResult,
@@ -206,6 +209,7 @@ export type { AttachmentReader, DocumentBlockBuilder, MaterializedAttachments } 
 export type {
   ExternalAgentLogEvent,
   ExternalAgentPort,
+  ExternalAgentPrewarm,
   ExternalAgentTurn,
   ExternalRunKind,
   ExternalSessionState,

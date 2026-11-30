@@ -14,7 +14,7 @@
 import { waitFor } from 'xstate';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -26,8 +26,8 @@ import { jsonValueSchema } from '@taucad/agent-host';
 import type { JsonValue } from '@taucad/agent-host';
 import type { AgentChannelRevisionEvent } from '@taucad/agent-host/wire';
 import type { FileMode } from '@taucad/filesystem';
-import { NodeFsProvider } from '@taucad/filesystem/backend/node';
-import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
+import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
+import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
 import type { ParameterRecordCodec } from '@taucad/revisions/algorithms';
@@ -463,9 +463,6 @@ const liveRoot = Symbol('live checkout');
 /** A watched checkout root: the live one, or a linked checkout by id. */
 type WatchKey = string | typeof liveRoot;
 
-/** One root's native watch: whether it was admitted, and how to end it. */
-type RootWatch = Readonly<{ admitted: Promise<boolean>; stop: () => void }>;
-
 /** What a caller allows each of the close flush's two answered waits: the live checkout, then the `close` cuts. */
 const closeFlushMilliseconds = closeCutMilliseconds;
 
@@ -558,6 +555,8 @@ export const createProjectRevisionPort = (
     tauCredential?: (() => TauApiCredential | undefined) | undefined;
     /** Exact third-party repository credential, held only for the next native Git spawn. */
     remoteCredential?: (() => NativeGitRemoteCredential | undefined) | undefined;
+    /** Whether the toolchain probe found git-lfs, so the port can write its filters without running it. */
+    gitLfsInstalled?: (() => Promise<boolean>) | undefined;
   }>,
 ): RevisionPort => {
   const { projectId } = options;
@@ -571,6 +570,7 @@ export const createProjectRevisionPort = (
     ...(options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable }),
     ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
     ...(options.remoteCredential === undefined ? {} : { remoteCredential: options.remoteCredential }),
+    ...(options.gitLfsInstalled === undefined ? {} : { gitLfsInstalled: options.gitLfsInstalled }),
   });
 };
 
@@ -606,7 +606,7 @@ const registryAnswered = async (actor: ProjectRevisionsActor): Promise<void> => 
  * declare const toolRegistry: ToolRegistry;
  * // The API's deployment answer for the gateway's origin (`GET /v1/deployment`), fetched and cached by the host.
  * declare const deployment: (signal: AbortSignal) => Promise<DeploymentModeAnswer>;
- * const revisions = createProjectRevisions({ workspaceRoot: '/srv/project', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA' });
+ * const revisions = createProjectRevisions({ workspaceRoot: '/srv/project', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', via: 'serve' });
  * const launcher = createAgentLauncher({
  *   chats: createNodeChatStore({ workspaceRoot: '/srv/project' }),
  *   modelTransport: createGatewayModelTransport({ baseUrl: 'https://api.tau.new/', billing: { deployment } }),
@@ -631,6 +631,24 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   let channelRemoteCredential: NativeGitRemoteCredential | undefined;
   let channelWriteCredential: NativeGitRemoteCredential | undefined;
   const toolchain = options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable };
+  /* The early named refusal, on every disk host rather than only in the CLI:
+   * a machine with no `git` records nothing, and a person who is told that
+   * when the project opens can fix it before the first turn. Probed once, and
+   * only for the port this host builds; the port reads the same answer before
+   * it writes git-lfs's filters itself rather than starting git-lfs.
+   *
+   * async-iife: bootstrap -- two version probes at open, answered once for the report and the port alike. */
+  const toolchainProbe =
+    options.port === undefined
+      ? (async (): Promise<Error | undefined> => {
+          try {
+            await requireRevisionToolchain(toolchain);
+            return undefined;
+          } catch (error) {
+            return error instanceof Error ? error : new Error(String(error));
+          }
+        })()
+      : undefined;
   const unobservedPort =
     options.port ??
     createProjectRevisionPort({
@@ -641,6 +659,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       ...(options.checkoutMutation === undefined ? {} : { checkoutMutation: options.checkoutMutation }),
       ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
       remoteCredential: () => channelWriteCredential ?? channelRemoteCredential ?? options.remoteCredential?.(),
+      gitLfsInstalled: async () => (await toolchainProbe) === undefined,
     });
   /* Every verb's engine failure, for the host's reporter: the only place a failed `git worktree add` is seen with
    * git's own words, since the checkout's refusal keeps the port's sentence alone. */
@@ -660,21 +679,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       listener(event);
     }
   };
-  if (options.port === undefined) {
-    /* The early named refusal, on every disk host rather than only in the CLI:
-     * a machine with no `git` records nothing, and a person who is told that
-     * when the project opens can fix it before the first turn. Reported once,
-     * as a fact about this machine — the turn itself still runs.
+  if (toolchainProbe !== undefined) {
+    /* Reported once, as a fact about this machine — the turn itself still runs.
      *
-     * async-iife: bootstrap -- two version probes at open; nothing waits on
-     * them, and a host that cannot record must still serve its files. */
+     * async-iife: bootstrap -- nothing waits on the report, and a host that
+     * cannot record must still serve its files. */
     void (async (): Promise<void> => {
-      try {
-        await requireRevisionToolchain(toolchain);
-      } catch (error) {
+      const error = await toolchainProbe;
+      if (error !== undefined) {
         options.events?.({
           type: 'revision.unavailable',
-          reason: error instanceof Error ? error.message : String(error),
+          reason: error.message,
           missing: error instanceof GitToolchainError ? error.missing : ['git', 'git-lfs'],
         });
       }
@@ -696,25 +711,8 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     options.filesystem ??
     ((checkout: Parameters<NonNullable<ProjectRevisionsOptions['filesystem']>>[0]) =>
       new NodeFsProvider(checkout.kind === 'live' ? options.workspaceRoot : checkout.root));
-  /*
-   * The live root's watch is admitted asynchronously, so the store answers its
-   * first question only after it (#2285): the registry, and the live
-   * checkout's spawn comparison after it, then read the files as they were
-   * once the watch could see them. A write before that is in the comparison's
-   * capture; a write after it reaches `changed`. Nothing falls between.
-   */
-  const liveWatchAdmitted = Promise.withResolvers<void>();
-  const authoredPort = withCommitAuthor(port, (person) =>
-    person.id === session?.id ? sessionCommitAuthor : undefined,
-  );
   const tree = createProjectRevisionsActor({
-    port: Object.freeze({
-      ...authoredPort,
-      describe: async () => {
-        await liveWatchAdmitted.promise;
-        return authoredPort.describe();
-      },
-    }),
+    port: withCommitAuthor(port, (person) => (person.id === session?.id ? sessionCommitAuthor : undefined)),
     projectId,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
@@ -1094,9 +1092,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   /*
    * The project's own writes, coalesced into one `changed` per burst.
    *
-   * The platform's own source — a rename storm, an editor's atomic save, an
-   * agent's tool write all arrive here — and the burst is collapsed before it
-   * reaches the tree, because the checkout counts
+   * Recursive `fs.watch` is the platform's own source — a rename storm, an
+   * editor's atomic save, an agent's tool write all arrive here — and the burst
+   * is collapsed before it reaches the tree, because the checkout counts
    * *events*, not paths (A38, F9). Derived content is filtered by the path
    * registry rather than by a second ignore list, so `thumbnail.webp` and
    * `.tau/types/**` cannot start an idle window.
@@ -1106,20 +1104,19 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
    * live in this host's data directory, outside the workspace, so watching the
    * workspace alone left them never dirty — no idle revision, no write
    * generation guard, and a quit that could let their work go.
-   *
-   * The source is `NodeFsProvider.watch` (native `@parcel/watcher`), not
-   * Node's recursive `fs.watch`: on Linux, Node before 24.22 builds that one
-   * from a watch per file, and a file replaced by rename (every atomic write,
-   * the agent's included) keeps the old inode's watch, so each later in-place
-   * write to it is never reported (#2285). The provider watches directories,
-   * serializes the process's one native backend with the runtime filesystem's
-   * watches, and reports a lost stream as `reset`.
    */
-  const watchers = new Map<WatchKey, RootWatch | undefined>();
+  const watchers = new Map<WatchKey, TreeWatcher | undefined>();
   const watchedRoots = new Map<WatchKey, string>();
   const pendingPaths = new Map<WatchKey, Set<string>>();
   /* The barriers waiting on a cookie, by the cookie's name. */
   const cookies = new Map<string, () => void>();
+  /*
+   * The watches no cookie has come back through yet. macOS starts a watch's FSEvents
+   * stream some time after `fs.watch` returns and drops what lands before it (under
+   * load, about one write in six made just after the start), so until a cookie
+   * returns nothing shows the watch saw those writes.
+   */
+  const unconfirmed = new Set<WatchKey>();
   let coalescing: ReturnType<typeof setTimeout> | undefined;
   let watchedCheckouts: readonly CheckoutRecord[] | undefined;
   let stopWatchingCheckouts = (): void => undefined;
@@ -1183,7 +1180,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     await Promise.all(
       [...watchers].map(async ([key, watcher]) => {
         const root = watchedRoots.get(key);
-        if (watcher === undefined || root === undefined || !(await watcher.admitted)) {
+        if (watcher === undefined || root === undefined) {
           lose(key);
           return;
         }
@@ -1198,6 +1195,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         try {
           await writeFile(join(root, name), '');
           if (!(await seen.promise)) {
+            lose(key);
+          } else if (unconfirmed.delete(key)) {
+            /* Live now, but what landed before it went live may be missing: read everything once. */
             lose(key);
           }
         } catch {
@@ -1217,55 +1217,44 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   };
   const watchRoot = (key: WatchKey, root: string): void => {
     watchedRoots.set(key, root);
-    const observe = (event: NodeFsWatchEvent): void => {
-      if (event.type === 'reset') {
-        lose(key);
-        return;
-      }
-      const { path } = event;
-      if (path.startsWith(watchCookiePrefix)) {
-        cookies.get(path)?.();
-        return;
-      }
-      const initializing = actor.getSnapshot().context.liveCheckoutId === undefined;
-      if (path === '' || !classify(path).versioned) {
-        return;
-      }
-      if (initializing && (path === generatedIgnorePath || path === generatedGitattributesPath)) {
-        return;
-      }
-      reportWrite(key, path);
-    };
-    const ending = new AbortController();
-    let unsubscribe: (() => void) | undefined;
-    /* A root that cannot be watched (no native watcher, a root that went away)
-     * records revisions on every other trigger; it simply never mints an idle
-     * one on its own, and every cut on it reads the whole tree (`settleWatch`).
-     * The key is still recorded, so it is not retried on every transition. */
-    const admitted = (async (): Promise<boolean> => {
-      try {
-        const stop = await new NodeFsProvider(root).watch({ paths: [''], recursive: true }, observe);
-        if (ending.signal.aborted) {
-          stop();
-          return false;
-        }
-        unsubscribe = stop;
-        return true;
-      } catch {
-        return false;
-      } finally {
-        if (key === liveRoot) {
-          liveWatchAdmitted.resolve();
-        }
-      }
-    })();
-    watchers.set(key, {
-      admitted,
-      stop: () => {
-        ending.abort();
-        unsubscribe?.();
-      },
-    });
+    unconfirmed.add(key);
+    try {
+      /* Windows: libuv aborts the whole process (`Assertion failed: !_wcsnicmp(filename, dir, dirlen)`, fs-event.c)
+       * on the first event under a root spelled with an 8.3 short name, such as a `%TEMP%` of `C:\Users\RUNNER~1`,
+       * because it compares the event's long path with the root as given. The native real path is the long one. */
+      const watcher = watchTree(process.platform === 'win32' ? realpathSync.native(root) : root, {
+        change: (path) => {
+          if (path === undefined) {
+            lose(key);
+            return;
+          }
+          if (path.startsWith(watchCookiePrefix)) {
+            cookies.get(path)?.();
+            return;
+          }
+          const initializing = actor.getSnapshot().context.liveCheckoutId === undefined;
+          if (path === '' || !classify(path).versioned) {
+            return;
+          }
+          if (initializing && (path === generatedIgnorePath || path === generatedGitattributesPath)) {
+            return;
+          }
+          reportWrite(key, path);
+        },
+        error: () => {
+          lose(key);
+          watchers.set(key, undefined);
+        },
+      });
+      watchers.set(key, watcher);
+    } catch {
+      /* A platform or a filesystem with no recursive watch records revisions on
+       * every other trigger; it simply never mints an idle one on its own, and
+       * every cut on it reads the whole tree (`settleWatch`). The key is still
+       * recorded, so a root that cannot be watched is not retried on every
+       * transition. */
+      watchers.set(key, undefined);
+    }
   };
   /* Follow the registry: watch each linked checkout it adds, stop each it drops. */
   const watchLinkedCheckouts = (checkouts: readonly CheckoutRecord[]): void => {
@@ -1278,10 +1267,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     );
     for (const [key, watcher] of watchers) {
       if (key !== liveRoot && !linked.has(key)) {
-        watcher?.stop();
+        watcher?.close();
         watchers.delete(key);
         watchedRoots.delete(key);
         pendingPaths.delete(key);
+        unconfirmed.delete(key);
       }
     }
     for (const [id, root] of linked) {
@@ -1292,7 +1282,6 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   };
   const startWatching = (): void => {
     if (options.watchWorkspace === false) {
-      liveWatchAdmitted.resolve();
       return;
     }
     watchRoot(liveRoot, options.workspaceRoot);
@@ -1386,12 +1375,24 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   let stopped = false;
   const release = async (): Promise<void> => {
     if (!stopped) {
-      /* A refused close keeps everything: the caller's next close re-attempts
+      /* A refused close keeps the tree: the caller's next close re-attempts
        * the cut, so nothing below runs until one succeeds. */
-      await flushClose();
+      try {
+        await flushClose();
+      } catch (error) {
+        /* But not the watchers. An open recursive watch holds its root on
+         * Windows, so a project whose close cannot record would stay locked
+         * against deletion or a rename until Tau quits. Each root is kept
+         * unwatched instead, which the next cut reads in full (`settleWatch`). */
+        for (const [key, watcher] of watchers) {
+          watcher?.close();
+          watchers.set(key, undefined);
+        }
+        throw error;
+      }
       stopWatchingCheckouts();
       for (const watcher of watchers.values()) {
-        watcher?.stop();
+        watcher?.close();
       }
       watchers.clear();
       if (coalescing !== undefined) {

@@ -408,6 +408,36 @@ describe('fileManagerMachine', () => {
     actor.stop();
   });
 
+  it('restarts the worker once the daemon that served the page accepts a files connection again (served-folder TS-2)', async () => {
+    mockGetHomeStorageBackend.mockResolvedValue('indexeddb');
+    mockOriginNodeHost = { kind: 'origin', nodeFs: { connect: mockNodeFsConnect } };
+    const actor = createActor(fileManagerMachine, { input: { rootDirectory: '/', shouldInitializeOnStart: true } });
+    actor.start();
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().value).toBe('ready');
+    });
+    const worker = workerTestState.instances[0]!;
+    await vi.waitFor(() => {
+      expect(mockNodeFsConnect).toHaveBeenCalledOnce();
+    });
+
+    /* The daemon went away: the worker's channel closed and it asks for a port while the daemon still refuses. */
+    mockNodeFsConnect.mockRejectedValueOnce(new Error('The Tau host refused its files connection.'));
+    mockNodeFsConnect.mockRejectedValueOnce(new Error('The Tau host refused its files connection.'));
+    worker.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'nodeFsPortRequest' } }));
+
+    await vi.waitFor(
+      () => {
+        expect(workerTestState.instances).toHaveLength(2);
+        expect(actor.getSnapshot().value).toBe('ready');
+      },
+      { timeout: 10_000 },
+    );
+    expect(worker.terminate).toHaveBeenCalled();
+    expect(actor.getSnapshot().context.error).toBeUndefined();
+    actor.stop();
+  }, 15_000);
+
   it('starts with Home in browser storage when the origin daemon refuses its files connection', async () => {
     mockGetHomeStorageBackend.mockResolvedValue('indexeddb');
     mockOriginNodeHost = { kind: 'origin', nodeFs: { connect: mockNodeFsConnect } };

@@ -871,6 +871,11 @@ const initializeServicesActor = fromSafeAsync<
 });
 // oxlint-enable complexity
 
+/** The first wait before dialling a daemon that went away again; each later one doubles it. Milliseconds. */
+const daemonRedialFirstMilliseconds = 250;
+/** The longest wait between two dials of a daemon that went away. Milliseconds. */
+const daemonRedialLongestMilliseconds = 2000;
+
 /**
  * Fails when the worker behind this connection dies (G2c-2).
  *
@@ -884,8 +889,51 @@ const watchProxyClosedActor = fromSafeAsync<
   void,
   { proxy: FileManagerContext['proxy']; worker?: FileManagerContext['worker'] }
 >(async ({ input, signal }) => {
+  const host = nodeHost();
+  /* A page `tau serve` served lives on its daemon. When the daemon goes away the worker's channel closes and it asks
+   * for another port; once the daemon accepts a files connection again, the worker is restarted, so every project's
+   * file manager is rebuilt on the folder the daemon serves now rather than on mounts of the one that went away
+   * (served-folder TS-2). Its port requests while the daemon is down are not the services utility failing. */
+  const daemonReturned = new Promise<'nodeHostReturned'>((resolve) => {
+    if (host?.kind !== 'origin') {
+      return;
+    }
+    let waiting = false;
+    const waitForDaemon = async (): Promise<void> => {
+      for (let attempt = 0; !signal.aborted; attempt += 1) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- one dial at a time until the daemon answers, by design.
+          const probe = await host.nodeFs.connect();
+          probe.close();
+          resolve('nodeHostReturned');
+          return;
+        } catch {
+          // oxlint-disable-next-line no-await-in-loop -- each wait follows the previous refusal, by design.
+          await new Promise<void>((_resolve) => {
+            setTimeout(
+              _resolve,
+              Math.min(daemonRedialFirstMilliseconds * 2 ** attempt, daemonRedialLongestMilliseconds),
+            );
+          });
+        }
+      }
+    };
+    const onMessage = (event: MessageEvent<{ type?: string } | undefined>): void => {
+      if (event.data?.type === 'nodeFsPortRequest' && !waiting) {
+        waiting = true;
+        void waitForDaemon();
+      }
+    };
+    input.worker?.addEventListener('message', onMessage);
+    signal.addEventListener('abort', () => {
+      input.worker?.removeEventListener('message', onMessage);
+    });
+  });
   /* The worker gives up on the services utility after its backoff (B7): that is this service stopping too. */
   const servicesUnavailable = new Promise<'servicesUnavailable'>((resolve) => {
+    if (host?.kind === 'origin') {
+      return;
+    }
     const onMessage = (event: MessageEvent<{ type?: string } | undefined>): void => {
       if (event.data?.type === 'nodeFsUnavailable') {
         resolve('servicesUnavailable');
@@ -896,9 +944,12 @@ const watchProxyClosedActor = fromSafeAsync<
       input.worker?.removeEventListener('message', onMessage);
     });
   });
-  const ended = await Promise.race([input.proxy?.closed, servicesUnavailable]);
+  const ended = await Promise.race([input.proxy?.closed, servicesUnavailable, daemonReturned]);
   if (ended === 'servicesUnavailable') {
     throw Object.assign(new Error('The services utility did not start.'), { code: 'SERVICES_UNAVAILABLE' });
+  }
+  if (ended === 'nodeHostReturned') {
+    throw Object.assign(new Error('The Tau host that served this page restarted.'), { code: 'NODE_HOST_RESTARTED' });
   }
   throw new Error('The file service for this project stopped.');
 });

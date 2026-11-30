@@ -461,6 +461,11 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
       slot.offers = offers;
       slot.nativeBuildInput = input;
       slot.kernelBuild = admitKernelBuildReport(output.build);
+      const { nativeHandleBytes } = output;
+      slot.nativeHandleBytes =
+        nativeHandleBytes !== undefined && Number.isSafeInteger(nativeHandleBytes) && nativeHandleBytes >= 0
+          ? nativeHandleBytes
+          : undefined;
       const defaultViewId = viewIds[0];
       const defaultView = defaultViewId ? kernel.definition.views[defaultViewId] : undefined;
       if (defaultView) {

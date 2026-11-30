@@ -618,6 +618,9 @@ export const createApplyTreeEffects = (
         );
         continue;
       }
+      /* No origin key yet: until STO-25 E4c opens the checkout's `treeWrite` row, this tree write's changesets are
+       * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
+       * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
       const changeset = { entries, ...(signal === undefined ? {} : { signal }) };
       // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
       const receipt = await (live.apply === undefined

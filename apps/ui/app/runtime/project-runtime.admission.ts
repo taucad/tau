@@ -2,10 +2,15 @@
  * The project runtime's admission fold and the child that feeds it its facts (STO-25 E2c; filesystem speed unified
  * design, "Admission: one fold, no holds"), behind the `admissionOrder` flag.
  *
- * With the flag on, the session's runtime spawns the fold (`admission.logic.ts`) beside the editor and invokes
- * {@link createAdmissionFactsLogic}, a callback child that reports each fact from its own emitter, as focus's ports do
- * (`app-runtime-focus.ts`). React reads the fold's outputs through a selector (`hooks/use-admission.ts`) and reports
- * its commits from the place each pane commits. With the flag off neither is spawned and nothing changes.
+ * With the flag on, the session's runtime spawns a child that loads this module's own chunk and calls
+ * {@link startAdmission}: the fold (`admission.logic.ts`) and {@link createAdmissionFactsLogic}, a callback child that
+ * reports each fact from its own emitter, as focus's ports do (`app-runtime-focus.ts`), and the kit the page reads them
+ * through (`hooks/use-admission.ts`), reporting its commits from the place each pane commits. Nothing statically imports
+ * this module, so none of it is in the page's critical chunks. With the flag off nothing is loaded or spawned.
+ *
+ * The child starts once this chunk has loaded, not with the runtime. Every fact it reports is read from its emitter's
+ * current state when it starts (the projection, the editor, the chat store, the canvases; the chunk's import is the
+ * one the viewer pane shares), so a late start delays those reports and loses none; until it starts, every gate waits.
  *
  * | Fact | Emitter |
  * | --- | --- |
@@ -20,12 +25,12 @@
  *
  * @module
  */
-import { createCallbackLogic } from 'xstate';
+import { createActor, createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
-import { admissionUnits } from '#machines/admission.logic.js';
-import type { admissionLogic, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
+import { admissionLogic, admissionUnits, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
+import type { AdmissionContext, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
 import type { editorMachine } from '#machines/editor.machine.js';
 
 /** The admission fold, as a child of its runtime. @public */
@@ -343,8 +348,60 @@ const markUnitStarts = (admission: AdmissionRef): Readonly<{ unsubscribe: () => 
   });
 };
 
-/** The default slot: no fold, nothing to feed (MC-R8). */
-export const noAdmissionFacts: CallbackActorLogic<{ type: 'never' }, AdmissionFactsInput> = createCallbackLogic<
-  { type: 'never' },
-  AdmissionFactsInput
->(() => undefined);
+/** How a unit ended, and what ended it (the end mark's detail). @public */
+export type AdmissionEnd = Parameters<typeof endAdmissionUnit>[1];
+
+/**
+ * The fold as the page reads it: the fold, and the functions its readers call on it. It arrives with this module's
+ * chunk, which only the `admissionOrder` flag loads, so the page's critical chunks hold none of the fold.
+ *
+ * @public
+ */
+export type AdmissionKit = Readonly<{
+  ref: AdmissionRef;
+  /** The urgent lanes' outputs the fold says now, as `admission.urgentCommitted` reports them. */
+  urgentKey: (context: AdmissionContext) => string;
+  commitUrgent: (outputs: string) => void;
+  endUnit: (end: AdmissionEnd) => void;
+}>;
+
+/**
+ * The kit of a running fold.
+ *
+ * @param ref - The fold.
+ * @returns Its kit.
+ * @public
+ */
+export const admissionKitOf = (ref: AdmissionRef): AdmissionKit => ({
+  ref,
+  urgentKey: (context) => urgentKey(selectAdmissionOutputs(context)),
+  commitUrgent: (outputs) => {
+    commitAdmissionUrgent(ref, outputs);
+  },
+  endUnit: (end) => {
+    endAdmissionUnit(ref, end);
+  },
+});
+
+/**
+ * Start the fold and the child that feeds it, for one runtime (its editor and project), and hand the page its kit.
+ *
+ * @param ports - The viewer chunk, the chat store and the revision client.
+ * @param input - The runtime's editor and project.
+ * @param started - Given the kit once the facts child is reporting.
+ * @returns Stops the child and the fold.
+ * @public
+ */
+export const startAdmission = (
+  ports: ProjectAdmissionPorts,
+  input: Omit<AdmissionFactsInput, 'admission'>,
+  started: (kit: AdmissionKit) => void,
+): (() => void) => {
+  const ref = createActor(admissionLogic).start();
+  const facts = createActor(createAdmissionFactsLogic(ports), { input: { ...input, admission: ref } }).start();
+  started(admissionKitOf(ref));
+  return () => {
+    facts.stop();
+    ref.stop();
+  };
+};

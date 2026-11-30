@@ -61,7 +61,10 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { useCommandPaletteItems } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
-import { loadChatViewer } from '#routes/w.$workspace.$project/chat-interface-layouts.js';
+import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
+import { provideViewerChunk } from '#runtime/project-runtime.session.js';
+import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import {
   createViewerAdapterFactsPort,
   ensureViewerGroup,
@@ -83,13 +86,39 @@ import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { projectOpenCopy } from '#lib/project-open-copy.js';
 import { Button } from '@taucad/ui/components/button';
-import { admissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
+
+let viewerChunk: Promise<typeof ChatViewerModule> | undefined;
+
+/*
+ * The viewer's one import, shared by its pane's `lazy` and the admission fold (E2c); a failed import is forgotten, so
+ * the next caller imports again. The import stays in this module, as before the fold: an import named elsewhere would
+ * change which of the page's modules the bundler may assume are loaded beside the viewer's chunk.
+ */
+const loadChatViewer = async (): Promise<typeof ChatViewerModule> => {
+  viewerChunk ??= (async () => {
+    // `tau.load.viewer.chunk`: how long the deferred viewer took to arrive, for the harness.
+    const span = pageProjectOpenPerformance().begin('viewer.chunk');
+    try {
+      const module = await loadCode(async () => import('#routes/w.$workspace.$project/chat-viewer.js'));
+      span.finish('ok');
+      return module;
+    } catch (error) {
+      span.finish('error');
+      viewerChunk = undefined;
+      throw error;
+    }
+  })();
+  return viewerChunk;
+};
+/* With the `admissionOrder` flag on, the fold fetches it on the route fact and reports its arrival (E2c). */
+provideViewerChunk(loadChatViewer);
 
 /*
  * The viewer is deferred (progressive loading PL5, rule 10): three.js, the viewer package and the runtime client
  * load when a viewer pane first mounts, and the model appears in the pane's frame when it is ready. There is no
- * cached picture of the model (operator ruling). With the `admissionOrder` flag on, the import starts on the route
- * fact instead (`loadChatViewer`, E2c), and the pane mounts once the admission fold admits the viewer unit.
+ * cached picture of the model (operator ruling). With the `admissionOrder` flag on, the pane mounts once the
+ * admission fold admits the viewer unit.
  */
 const ChatViewer = lazyCode(async () => {
   const module = await loadChatViewer();
@@ -121,7 +150,7 @@ export const dockShowsViewer = (api: Pick<DockviewApi, 'panels'>): boolean =>
  * @internal
  */
 export const useDockShowsViewer = (api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>): boolean => {
-  const hasFold = useContext(admissionRefContext) !== undefined;
+  const hasFold = useAdmissionKit() !== undefined;
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (!hasFold) {
@@ -697,7 +726,7 @@ function useLayoutReadSettled(): boolean {
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
   /* E2c: an arranged dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
-  const hasFold = useContext(admissionRefContext) !== undefined;
+  const hasFold = useAdmissionKit() !== undefined;
   if (!isSettled) {
     return undefined;
   }
@@ -722,7 +751,7 @@ function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.J
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
   /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
-  const hasFold = useContext(admissionRefContext) !== undefined;
+  const hasFold = useAdmissionKit() !== undefined;
   return (
     <>
       {hasFold ? <EmptyDockReport api={properties.containerApi} source='dock.launcher' /> : null}

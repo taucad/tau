@@ -7,8 +7,9 @@
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { createActor, createCallbackLogic, setup, types } from 'xstate';
+import { createActor, createCallbackLogic, setup, types, waitFor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
+import type { AdmissionKit } from '#runtime/project-runtime.admission.js';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -241,7 +242,7 @@ describe('createProjectRuntime', () => {
     actor.stop();
   });
 
-  it('should spawn the admission fold and its facts child only when given their ports (E2c)', async () => {
+  it('should load and start the admission fold only when given its ports, and stop it with the root (E2c)', async () => {
     const start = (admission: Parameters<typeof createProjectRuntime>[0]['admission']) =>
       createProjectRuntime({
         projectId: project.id,
@@ -257,18 +258,23 @@ describe('createProjectRuntime', () => {
       }).actor.start();
     const off = start(undefined);
     expect(Object.keys(off.getSnapshot().children)).not.toContain('admission');
-    expect(Object.keys(off.getSnapshot().children)).not.toContain('admissionFacts');
+    expect(off.getSnapshot().context.admission).toBeUndefined();
     const on = start({
       loadViewerChunk: async () => undefined,
       chats: { get: () => undefined, subscribeChat: () => () => undefined, subscribeMembership: () => () => undefined },
       revisionClient: () => undefined,
       subscribeRevisionClients: () => () => undefined,
     });
-    expect(Object.keys(on.getSnapshot().children)).toEqual(expect.arrayContaining(['admission', 'admissionFacts']));
-    await settle();
-    expect(on.getSnapshot().context.admissionRef?.getSnapshot().context.route).toBe('ok');
+    expect(Object.keys(on.getSnapshot().children)).toContain('admission');
+    /* Until the fold's own chunk has loaded, every gate waits. */
+    expect(on.getSnapshot().context.admission).toBe('pending');
+    const { context } = await waitFor(on, (snapshot) => typeof snapshot.context.admission === 'object');
+    const kit = context.admission as AdmissionKit;
+    expect(kit.ref.getSnapshot().context.route).toBe('ok');
     off.stop();
     on.stop();
+    /* The fold stops with its root. */
+    expect(kit.ref.getSnapshot().status).toBe('stopped');
   });
 
   it.each(['editor', 'shared'] as const)(
@@ -1020,6 +1026,7 @@ describe('createProjectRuntime', () => {
         { type: 'manifestObservationChanged', error: undefined },
       ],
       parameterEntryResolved: [{ type: 'parameterEntryResolved', entryPath: 'main.ts' }],
+      admissionStarted: [{ type: 'admissionStarted', kit: undefined }],
     };
     expect(Object.keys(samples)).toEqual([...projectRuntimeEventTypes]);
     const options = {

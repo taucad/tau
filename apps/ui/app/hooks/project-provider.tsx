@@ -26,7 +26,7 @@ import { selectRuntimeChatSessions, selectRuntimeLeases, selectRuntimeProjectLib
 import type { LeaseEntry } from '#runtime/leases.js';
 import {
   createProjectRuntime,
-  selectAdmissionRef,
+  selectAdmission,
   selectEditorRef,
   selectManifestObservationError,
   selectProjectRef,
@@ -321,7 +321,7 @@ function ProjectRuntimeView({
   const actorRef = useSelector(actor, selectProjectRef);
   const editorRef = useSelector(actor, selectEditorRef);
   /* E2c: the admission fold, while the `admissionOrder` flag spawned one; its own context, so panes reading it stay put. */
-  const admissionRef = useSelector(actor, selectAdmissionRef);
+  const admission = useSelector(actor, selectAdmission);
 
   const parameterService = useSyncExternalStore(
     runtime.parameterService.subscribe,
@@ -570,7 +570,7 @@ function ProjectRuntimeView({
 
   return (
     <ProjectContext.Provider value={value}>
-      <admissionRefContext.Provider value={admissionRef}>{children}</admissionRefContext.Provider>
+      <admissionRefContext.Provider value={admission}>{children}</admissionRefContext.Provider>
     </ProjectContext.Provider>
   );
 }

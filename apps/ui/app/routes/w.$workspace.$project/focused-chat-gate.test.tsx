@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MemoryRouter } from 'react-router';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import {
@@ -14,6 +14,20 @@ import { ActiveChatProvider } from '#hooks/active-chat-provider.js';
 import { createActor } from 'xstate';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import { admissionRefContext } from '#hooks/use-admission.js';
+import { admissionKitOf } from '#runtime/project-runtime.admission.js';
+import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
+
+/* The page's admission context over a bare fold, as the project's provider gives it. */
+function FoldProvider({
+  fold,
+  children,
+}: {
+  readonly fold: AdmissionRef | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const kit = useMemo(() => (fold === undefined ? undefined : admissionKitOf(fold)), [fold]);
+  return <admissionRefContext.Provider value={kit}>{children}</admissionRefContext.Provider>;
+}
 
 type StateValue = string | { [key: string]: StateValue };
 
@@ -225,11 +239,11 @@ describe('ChatHistoryGate', () => {
     availability.chats = 'preparing';
     mockState.current = buildState({ value: 'loading' });
     render(
-      <admissionRefContext.Provider value={admission}>
+      <FoldProvider fold={admission}>
         <ChatHistoryGate>
           <div data-testid='chat-pane-child'>chat content</div>
         </ChatHistoryGate>
-      </admissionRefContext.Provider>,
+      </FoldProvider>,
     );
     const { context } = admission.getSnapshot();
     expect(context.committed).toBe(urgentKey(selectAdmissionOutputs(context)));

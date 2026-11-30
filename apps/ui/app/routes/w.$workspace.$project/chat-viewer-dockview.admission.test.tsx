@@ -5,12 +5,14 @@
  * ins that report as the real ones do; the viewer pane is the real one, and its canvas's first presented frame (the
  * runtime's facts child, `project-runtime.admission.test.ts`) ends its unit, not its mount.
  */
+import { useMemo } from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { DockviewApi, IDockviewPanelProps } from 'dockview-react';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import type { AdmissionContext, AdmissionFacts, AdmissionUnit } from '#machines/admission.logic.js';
+import { admissionKitOf } from '#runtime/project-runtime.admission.js';
 import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
 import { admissionRefContext, useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
 import {
@@ -22,6 +24,18 @@ import {
 import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
+
+/* The page's admission context over a bare fold, as the project's provider gives it. */
+function FoldProvider({
+  fold,
+  children,
+}: {
+  readonly fold: AdmissionRef | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const kit = useMemo(() => (fold === undefined ? undefined : admissionKitOf(fold)), [fold]);
+  return <admissionRefContext.Provider value={kit}>{children}</admissionRefContext.Provider>;
+}
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer.js', () => ({ ChatViewer: () => <div>Model</div> }));
 
@@ -57,7 +71,7 @@ function Layout({ hasTranscript = true }: { readonly hasTranscript?: boolean }):
 }
 
 const renderWith = (admission: AdmissionRef | undefined, element: React.JSX.Element) =>
-  render(<admissionRefContext.Provider value={admission}>{element}</admissionRefContext.Provider>);
+  render(<FoldProvider fold={admission}>{element}</FoldProvider>);
 
 const running = (context: AdmissionContext): AdmissionUnit[] =>
   (['viewer', 'workbench', 'other'] as const).filter((unit) => context.units[unit] === 'running');
@@ -184,9 +198,7 @@ describe('admission order (E2c)', () => {
     } as unknown as Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>;
     const admission = createActor(admissionLogic).start();
     const { result, unmount } = renderHook(() => useDockShowsViewer(api), {
-      wrapper: ({ children }) => (
-        <admissionRefContext.Provider value={admission}>{children}</admissionRefContext.Provider>
-      ),
+      wrapper: ({ children }) => <FoldProvider fold={admission}>{children}</FoldProvider>,
     });
     expect(result.current).toBe(false);
     act(() => {
@@ -237,9 +249,9 @@ describe('admission order (E2c)', () => {
     }
     render(
       <ProjectWorkspaceContext.Provider value={workspace}>
-        <admissionRefContext.Provider value={admission}>
+        <FoldProvider fold={admission}>
           <EmptyDock />
-        </admissionRefContext.Provider>
+        </FoldProvider>
       </ProjectWorkspaceContext.Provider>,
     );
     /* An empty dock before the layout's apply: the canvas follower alone may end the unit. */
@@ -259,6 +271,17 @@ describe('admission order (E2c)', () => {
     const { container } = renderWith(undefined, <Layout />);
     expect(screen.getByText('Workbench')).toBeDefined();
     expect(await screen.findByText('Model')).toBeDefined();
+    expect(container.querySelector('span[hidden]')).toBeNull();
+  });
+
+  it("should hold every heavy pane and report nothing while the fold's own chunk loads", () => {
+    const { container } = render(
+      <admissionRefContext.Provider value='pending'>
+        <Layout />
+      </admissionRefContext.Provider>,
+    );
+    expect(screen.queryByText('Workbench')).toBeNull();
+    expect(screen.queryByText('Model')).toBeNull();
     expect(container.querySelector('span[hidden]')).toBeNull();
   });
 });

@@ -89,9 +89,8 @@ import {
   createProjectLayoutHost,
   createProjectShellPort,
 } from '#runtime/project-runtime.layout.js';
-import { admissionLogic } from '#machines/admission.logic.js';
-import { createAdmissionFactsLogic, noAdmissionFacts } from '#runtime/project-runtime.admission.js';
-import type { AdmissionRef, ProjectAdmissionPorts } from '#runtime/project-runtime.admission.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { AdmissionFactsInput, AdmissionKit, ProjectAdmissionPorts } from '#runtime/project-runtime.admission.js';
 import type {
   LayoutBridgeInput,
   ProjectLayoutHost,
@@ -213,8 +212,12 @@ export type ProjectRuntimeContext = {
   editorRef: ActorRefFrom<typeof editorMachine>;
   /** The workbench layout of a project that writes view records (A8b); spawned with the root. */
   layoutRef: WorkbenchLayoutRef | undefined;
-  /** The admission fold (E2c), while the `admissionOrder` flag is on; spawned with the root and never replaced. */
-  admissionRef: AdmissionRef | undefined;
+  /**
+   * The admission fold's kit (E2c), while the `admissionOrder` flag is on: `pending` until its chunk has loaded and the
+   * fold runs, then the kit, never replaced. `undefined` with the flag off, or when its chunk could not load: every pane
+   * then mounts as it always has.
+   */
+  admission: AdmissionKit | 'pending' | undefined;
   /** Why `tau.json` is not being followed, while its observation is closed or failed. */
   manifestObservationError: string | undefined;
   /** The first defect the root `onError` caught; later ones are usually its consequences (MC-R12, D23). */
@@ -225,13 +228,16 @@ export type ProjectRuntimeEvent =
   | Readonly<{ type: 'retryManifestObservation' }>
   | Readonly<{ type: 'manifestObservationChanged'; error: string | undefined }>
   /** A parameter entry's resolve settled: a preview's resolved values go to its kernel (A6b). */
-  | Readonly<{ type: 'parameterEntryResolved'; entryPath: string }>;
+  | Readonly<{ type: 'parameterEntryResolved'; entryPath: string }>
+  /** The admission fold's chunk loaded and the fold runs (E2c), or the chunk could not load. */
+  | Readonly<{ type: 'admissionStarted'; kit: AdmissionKit | undefined }>;
 
 /** The public alphabet, in union order. */
 export const projectRuntimeEventTypes = [
   'retryManifestObservation',
   'manifestObservationChanged',
   'parameterEntryResolved',
+  'admissionStarted',
 ] as const satisfies ReadonlyArray<ProjectRuntimeEvent['type']>;
 
 /** The (state, event) pairs the runtime root leaves unanswered (MC-R17): none. */
@@ -271,6 +277,44 @@ const layoutBridge: CallbackActorLogic<{ type: 'never' }, LayoutBridgeInput> = c
   LayoutBridgeInput
 >(() => undefined);
 
+type AdmissionLoaderInput = Omit<AdmissionFactsInput, 'admission'>;
+type AdmissionLoaderLogic = CallbackActorLogic<{ type: 'never' }, AdmissionLoaderInput>;
+const admissionLoader: AdmissionLoaderLogic = createCallbackLogic<{ type: 'never' }, AdmissionLoaderInput>(
+  () => undefined,
+);
+
+/**
+ * The admission fold's child (E2c): it loads the fold's own chunk, starts the fold and its facts there, and hands the
+ * root the kit, or `undefined` when the chunk could not load. Only the `admissionOrder` flag spawns it, so the fold is
+ * on no critical path. Its stop stops the fold.
+ */
+const createAdmissionLoaderLogic = (ports: ProjectAdmissionPorts | undefined): AdmissionLoaderLogic =>
+  createCallbackLogic<{ type: 'never' }, AdmissionLoaderInput>(({ input, sendBack }) => {
+    if (ports === undefined) {
+      return undefined;
+    }
+    const run: { stopped: boolean; stop: (() => void) | undefined } = { stopped: false, stop: undefined };
+    // async-iife: bootstrap -- the chunk's arrival starts the fold; its failure leaves the panes to mount as before.
+    void (async () => {
+      try {
+        const { startAdmission } = await loadCode(async () => import('#runtime/project-runtime.admission.js'));
+        if (!run.stopped) {
+          run.stop = startAdmission(ports, input, (kit) => {
+            sendBack({ type: 'admissionStarted', kit });
+          });
+        }
+      } catch {
+        if (!run.stopped) {
+          sendBack({ type: 'admissionStarted', kit: undefined });
+        }
+      }
+    })();
+    return () => {
+      run.stopped = true;
+      run.stop?.();
+    };
+  });
+
 export const projectRuntimeActors = {
   project: projectMachine,
   editor: editorMachine,
@@ -282,8 +326,7 @@ export const projectRuntimeActors = {
   entriesRecord,
   workbenchLayout: workbenchLayoutMachine,
   layoutBridge,
-  admission: admissionLogic,
-  admissionFacts: noAdmissionFacts,
+  admission: admissionLoader,
 };
 
 const describeFault = (error: unknown): string =>
@@ -331,14 +374,10 @@ export const projectRuntimeMachine = setup({
     const { desktopLayout } = editorRef.getSnapshot().context.panelState;
     const lanes = { chat: desktopLayout.chatOpen, workbench: desktopLayout.workbenchOpen };
     const projectRef = spawn(actors.project, { id: 'project', input: input.project });
-    /* E2c: the fold and the child that feeds it exist only with the `admissionOrder` flag; the child lives as long as
-     * the root, beside the actors it follows. */
-    const admissionRef = input.admission === true ? spawn(actors.admission, { id: 'admission' }) : undefined;
-    if (admissionRef !== undefined) {
-      spawn(actors.admissionFacts, {
-        id: 'admissionFacts',
-        input: { admission: admissionRef, editor: editorRef, project: projectRef },
-      });
+    /* E2c: the fold's child exists only with the `admissionOrder` flag; it lives as long as the root, beside the actors
+     * its facts follow, and the fold with it. */
+    if (input.admission === true) {
+      spawn(actors.admission, { id: 'admission', input: { editor: editorRef, project: projectRef } });
     }
     return {
       projectId: input.projectId,
@@ -352,7 +391,7 @@ export const projectRuntimeMachine = setup({
               id: 'workbenchLayout',
               input: { ...input.layout, workbenchOpen: lanes.workbench, lanes, awaitsLanes: true },
             }),
-      admissionRef,
+      admission: input.admission === true ? 'pending' : undefined,
       manifestObservationError: undefined,
       fault: undefined,
     };
@@ -378,6 +417,9 @@ export const projectRuntimeMachine = setup({
       }
       return {};
     },
+    // E2c: the fold runs; a chunk that could not load leaves the panes to mount as they always have.
+    admissionStarted: ({ context, event }) =>
+      context.admission === 'pending' ? { context: { admission: event.kit } } : {},
   },
   initial: 'running',
   states: {
@@ -550,9 +592,9 @@ export const selectEditorRef = (snapshot: ProjectRuntimeSnapshot): ActorRefFrom<
   snapshot.context.editorRef;
 export const selectWorkbenchLayoutRef = (snapshot: ProjectRuntimeSnapshot): WorkbenchLayoutRef | undefined =>
   snapshot.context.layoutRef;
-/** The admission fold, while the `admissionOrder` flag is on (E2c). */
-export const selectAdmissionRef = (snapshot: ProjectRuntimeSnapshot): AdmissionRef | undefined =>
-  snapshot.context.admissionRef;
+/** The admission fold's kit, `pending` until it runs, while the `admissionOrder` flag is on (E2c). */
+export const selectAdmission = (snapshot: ProjectRuntimeSnapshot): AdmissionKit | 'pending' | undefined =>
+  snapshot.context.admission;
 export const selectManifestObservationError = (snapshot: ProjectRuntimeSnapshot): string | undefined =>
   snapshot.context.manifestObservationError;
 export const selectProjectRuntimeFault = (snapshot: ProjectRuntimeSnapshot): string | undefined =>
@@ -1154,7 +1196,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
           : createEntriesRecordLogic({ session: options.entriesRecord, producers }),
       layoutBridge: createLayoutBridgeLogic({ shell, host: layoutHost }),
       workbenchLayout: layoutHost?.logic ?? workbenchLayoutMachine,
-      admissionFacts: createAdmissionFactsLogic(options.admission),
+      admission: createAdmissionLoaderLogic(options.admission),
     },
   });
 

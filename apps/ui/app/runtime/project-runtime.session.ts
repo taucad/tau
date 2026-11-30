@@ -44,10 +44,32 @@ import { createProjectViewRecords } from '#runtime/project-runtime.view-records.
 import type { ProjectViewRecords } from '#runtime/project-runtime.view-records.js';
 import { createEntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import { isFeatureEnabled } from '#flags/feature-flags.js';
-import { loadChatViewer } from '#routes/w.$workspace.$project/chat-interface-layouts.js';
 import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-ui/services/revision-client-registry';
 import type { EntriesRecordSession } from '#workbench-records/entries-record-session.js';
 import type { ViewRecordHost } from '#workbench-records/view-record-session.js';
+
+/*
+ * The viewer chunk's one import, which the viewer dock's module hands over when it loads (E2c). The admission fold
+ * fetches the chunk through it and reports its arrival, and this module, in the app runtime's graph, names neither the
+ * dock nor the chunk: naming them here would put their preload lists in the runtime's chunk (G3).
+ */
+const viewerChunk = Promise.withResolvers<() => Promise<unknown>>();
+
+/**
+ * Hand over the viewer chunk's one import (the viewer dock's module, at load); the first one handed over is kept.
+ *
+ * @param load - The import, shared with the viewer pane's `lazy`.
+ * @public
+ */
+export const provideViewerChunk = (load: () => Promise<unknown>): void => {
+  viewerChunk.resolve(load);
+};
+
+/* The viewer chunk, once the dock's module has handed its import over. */
+const loadViewerChunk = async (): Promise<unknown> => {
+  const load = await viewerChunk.promise;
+  return load();
+};
 
 /** What a provider is a view of: the runtime, its view records and its entries record session. @public */
 export type ProjectRuntimeViewSource = Readonly<{
@@ -329,7 +351,7 @@ export function openSessionProjectRuntime(
     ...(isFeatureEnabled('admissionOrder')
       ? {
           admission: {
-            loadViewerChunk: loadChatViewer,
+            loadViewerChunk,
             chats: ports.chatSessions,
             revisionClient: () => peekRevisionClient(projectId),
             subscribeRevisionClients,

@@ -4,6 +4,7 @@
  * real Dockview. The phone rows are the M2 diagnosis: the phone's viewer is shown the record's arrangement only once
  * the record is read, so until then its dock is empty (`project-open-order.test.tsx` pins what it shows meanwhile).
  */
+import { useMemo } from 'react';
 import { act, render } from '@testing-library/react';
 import { DockviewReact } from 'dockview-react';
 import type { DockviewApi } from 'dockview-react';
@@ -39,9 +40,23 @@ import { isChangingQuietly } from '#components/panes/dockview-announcements.js';
 import type { ViewerAdapterFacts, ViewerAdapterInput } from '#workbench-records/viewer-adapter.js';
 import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
 import { admissionRefContext } from '#hooks/use-admission.js';
+import { admissionKitOf } from '#runtime/project-runtime.admission.js';
+import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
 import { useEmptyDockCommitRef } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
+
+/* The page's admission context over a bare fold, as the project's provider gives it. */
+function FoldProvider({
+  fold,
+  children,
+}: {
+  readonly fold: AdmissionRef | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const kit = useMemo(() => (fold === undefined ? undefined : admissionKitOf(fold)), [fold]);
+  return <admissionRefContext.Provider value={kit}>{children}</admissionRefContext.Provider>;
+}
 
 const group = (...views: string[]): ViewerNode => ({
   kind: 'group',
@@ -325,9 +340,9 @@ describe('viewer adapter (A8d)', () => {
       const workspace = workspaceOf(harness.controller);
       render(
         <ProjectWorkspaceContext.Provider value={workspace}>
-          <admissionRefContext.Provider value={admission}>
+          <FoldProvider fold={admission}>
             <EmptyDock />
-          </admissionRefContext.Provider>
+          </FoldProvider>
         </ProjectWorkspaceContext.Provider>,
       );
       /* The first read has not settled: the dock is empty only because nothing has arranged it yet. */

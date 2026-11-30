@@ -552,7 +552,27 @@ export const readRootId = async ({
     /* Abandoned at the deadline, the writer's locks may be gone: a late id would bring back a removed root. */
     signal?.throwIfAborted();
     const id = randomUuid();
-    await provider.mkdir(joinRelativePath(root, '.tau/index'), { recursive: true });
+    /*
+     * The root's ancestors (a checkout's `.tau/checkouts/<project>`) at once; then the root, its `.tau` and its index
+     * one level at a time, never recursive, each only before the deadline. A level that lands late finds its parent
+     * gone and throws, so a removed root comes back at worst as an empty directory, which is no project and an
+     * `empty` removal, never as one holding `.tau`.
+     */
+    const parent = root.includes('/') ? root.slice(0, root.lastIndexOf('/')) : '';
+    if (parent !== '') {
+      await provider.mkdir(parent, { recursive: true });
+    }
+    for (const directory of root === '' ? ['.tau', '.tau/index'] : [root, `${root}/.tau`, `${root}/.tau/index`]) {
+      signal?.throwIfAborted();
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the parent before its child.
+        await provider.mkdir(directory);
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'EEXIST') {
+          throw error;
+        }
+      }
+    }
     signal?.throwIfAborted();
     await provider.writeFile(path, id);
     return id;

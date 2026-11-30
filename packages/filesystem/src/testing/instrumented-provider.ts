@@ -17,6 +17,7 @@
  * - Calls chained inside an instrumented call (a batch's own primitives, a move's copy) are not looked at, so a
  *   provider that wrote outside the paths its call named would not be caught.
  * - A `''` prefix covers the whole provider: a scope over the root covers every path on it.
+ * - A `mkdir` of a bare `.tau` directory is not looked at: the trust table makes it before a root's `root-id`.
  *
  * @module
  */
@@ -89,7 +90,9 @@ export const instrumentWrites = (
         if (insideCall.getStore() !== true) {
           const scopes = openWriteScopes(provider);
           for (const path of pathsOf(arguments_).map((path) => trimmed(path))) {
-            if (!versioned(path)) {
+            /* A bare `.tau` directory is the trust table's `root-id` bookkeeping, made a level at a time: it holds no
+               versioned bytes, and every write into it is still looked at. */
+            if (!versioned(path) || (name === 'mkdir' && (path === '.tau' || path.endsWith('/.tau')))) {
               continue;
             }
             const covering = scopes.filter((scope) => scopeCovers(scope, path));

@@ -928,6 +928,32 @@ describe('fix round 2', () => {
     expect(await provider.exists('proj/.tau/index/root-id')).toBe(false);
   });
 
+  it('fix round 3 (R2): a root id mkdir that finishes after the root is removed does not make the root again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const provider = new MemoryProvider();
+    bindDirectories(provider, { table: newTable() });
+    const mkdir = provider.mkdir.bind(provider);
+    let release: (() => void) | undefined;
+    vi.spyOn(provider, 'mkdir').mockImplementation(async (path, options) => {
+      if (release === undefined && path.startsWith('proj/.tau')) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return mkdir(path, options);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const saved = write(provider, 'proj/main.ts', 'saved');
+    await vi.advanceTimersByTimeAsync(trustDeadlineMilliseconds);
+    await saved;
+    await removeRoot(provider, 'proj');
+    release?.();
+    await vi.runAllTimersAsync();
+
+    expect(await provider.exists('proj')).toBe(false);
+  });
+
   it('fix 2: a record whose signal aborts while its transaction is still open does not commit', async () => {
     const { provider, table } = boundProject();
     await write(provider, 'a.ts', 'a');

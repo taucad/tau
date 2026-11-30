@@ -46,6 +46,9 @@ describe('the wire module (SC-R1, SC-R2)', () => {
     expect(wire.commandPayloads.cancel.safeParse({ ...base, withdraw: true }).success).toBe(true);
     expect(wire.commandPayloads.cancel.safeParse({ ...base, withdraw: false }).success).toBe(false);
     expect(wire.commandPayloads.cancel.safeParse({ ...base, reason: 'withdraw' }).success).toBe(false);
+    expect(wire.commandPayloads.cancel.safeParse({ ...base, supersede: true }).success).toBe(true);
+    expect(wire.commandPayloads.cancel.safeParse({ ...base, supersede: false }).success).toBe(false);
+    expect(wire.commandPayloads.cancel.safeParse({ ...base, withdraw: true, supersede: true }).success).toBe(false);
   });
 
   /* W6.r1 round 5: a chat's log lives under its id, so the wire refuses an id a launcher could not store. */

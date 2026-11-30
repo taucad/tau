@@ -32,6 +32,8 @@ import { applyBatchWithPrimitives } from '#backend/batch.js';
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
 import { batchWriteScope, withWriteScope } from '#write-seam.js';
+import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
 const encoder = new TextEncoder();
 
@@ -205,6 +207,24 @@ export const applyChangesetToProvider = async (
     return batch;
   });
   const receipts = Array.from<ChangesetEntryReceipt>({ length: entries.length });
+  /* A tree write's precondition, before anything is written: the caller holds the lock set (E1a, step 3). */
+  const expected = entries.flatMap((entry, index) => {
+    const file = treeWriteExpected(entry);
+    return file === undefined || entry.op === 'move' ? [] : [{ index, provider, path: entry.path, expected: file }];
+  });
+  const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
+  if (changed !== -1) {
+    const { index, path } = expected[changed]!;
+    return changesetReceipt(
+      entries.map(
+        (_, position): ChangesetEntryReceipt =>
+          position === index
+            ? { index, outcome: 'failed', error: changedFileError(path) }
+            : { index: position, outcome: 'skipped' },
+      ),
+    );
+  }
+  const origin = treeWriteOrigin(changeset);
   let halted = false;
   for (const phase of [...phases.keys()].sort((left, right) => left - right)) {
     const indexes = entries.flatMap((entry, index) => ((entry.phase ?? 0) === phase ? [index] : []));
@@ -225,12 +245,14 @@ export const applyChangesetToProvider = async (
       // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one applied.
       results = await withWriteScope(
         provider,
-        batchWriteScope(phaseEntries),
+        { ...batchWriteScope(phaseEntries), ...(origin === undefined ? {} : { origin }) },
         async () =>
           provider.applyBatch?.(phaseEntries, options) ?? applyBatchWithPrimitives(provider, phaseEntries, options),
       );
     } catch (error) {
-      results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));
+      /* A tree write the realm does not own was refused before it wrote anything. */
+      const outcome = error instanceof TreeWriteRefusedError ? 'failed' : 'uncertain';
+      results = phaseEntries.map(() => ({ outcome, error }));
     }
     for (const [position, index] of indexes.entries()) {
       const result = results[position] ?? { outcome: 'uncertain', error: new Error('Provider batch lost a receipt.') };

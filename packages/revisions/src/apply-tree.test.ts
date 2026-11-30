@@ -480,10 +480,10 @@ describe('what a settlement walks', () => {
     /* The live tree the merge takes its third side from, and the re-read that
      * verifies what the apply wrote — and nothing else (CI4). */
     expect(counts.rootListings).toBe(2);
-    /* Two new files written in place, and one replacement staged beside main.ts. */
+    /* Two new files and the replaced main.ts, each written once at its path under its precondition (E1a). */
     expect(counts.writeFile).toBe(3);
-    /* The removed drop.ts and the replaced main.ts aside, and the staged main.ts published. */
-    expect(counts.calls.filter((call) => call === 'rename')).toHaveLength(3);
+    /* Nothing moves aside: the removed drop.ts is removed and main.ts replaced where they are. */
+    expect(counts.calls.filter((call) => call === 'rename')).toHaveLength(0);
     expect(litterIn(await filesOf(tree))).toEqual([]);
   }, 30_000);
 });
@@ -523,7 +523,7 @@ describe('a large apply', () => {
   }, 120_000);
 
   it(
-    'should replace 2,000 changed files through a staged sibling and a native move each, and leave no temporary sibling',
+    'should replace 2,000 changed files each with one write under its precondition, and leave no temporary sibling',
     async () => {
       const files = Object.fromEntries(
         Array.from({ length: 2000 }, (_, index) => [`src/file-${String(index).padStart(4, '0')}.ts`, 'old\n']),
@@ -539,17 +539,16 @@ describe('a large apply', () => {
 
       expect(result.paths).toHaveLength(2000);
       expect(context.counts.writeFile).toBe(2000);
-      /* Each file aside to its backup, then its staged sibling onto it. */
-      expect(context.counts.calls.filter((call) => call === 'rename')).toHaveLength(4000);
-      /* Each backup removed once its replacement published. */
-      expect(context.counts.calls.filter((call) => call === 'unlink')).toHaveLength(2000);
+      /* No file moves aside and no sibling is staged or removed (E1a). */
+      expect(context.counts.calls.filter((call) => call === 'rename')).toHaveLength(0);
+      expect(context.counts.calls.filter((call) => call === 'unlink')).toHaveLength(0);
       expect(litterIn(await filesOf(context.tree))).toEqual([]);
       await expect(context.tree.readFile('src/file-1999.ts', 'utf8')).resolves.toBe('export const value = 1999;\n');
     },
     Math.max(120_000, fileHeavyTimeout(30_000)),
   );
 
-  it('should swap a replaced file through its staged sibling and write the new ones in place', async () => {
+  it('should replace a file and write the new ones in place, moving nothing aside', async () => {
     const context = await project({ 'main.ts': 'old\n' });
     const before = new ImmutableRevisionTree([['main.ts', 'old\n']]);
     const target = new ImmutableRevisionTree([
@@ -562,7 +561,7 @@ describe('a large apply', () => {
     const result = await materializer(context.checkout)(liveCheckout, target, { before });
 
     expect(result.paths).toEqual(['added/a.ts', 'added/b.ts', 'main.ts']);
-    expect(context.counts.calls.filter((call) => call === 'rename')).toHaveLength(2);
+    expect(context.counts.calls.filter((call) => call === 'rename')).toHaveLength(0);
     await expect(context.tree.readFile('main.ts', 'utf8')).resolves.toBe('new\n');
     await expect(context.tree.readFile('added/b.ts', 'utf8')).resolves.toBe('b\n');
     expect(litterIn(await filesOf(context.tree))).toEqual([]);
@@ -652,19 +651,14 @@ describe('a large apply', () => {
     expect(await filesOf(context.tree)).toEqual([]);
   });
 
-  it('should put a replaced file back when its publish is refused, and sweep the staged sibling', async () => {
+  it('should leave a replaced file as it was when its write is refused', async () => {
     const context = await project({ 'main.ts': 'old\n' });
     const refusal = Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
-    /* Every move onto main.ts is refused before anything moved; every other entry runs. */
+    /* The write over main.ts is refused before anything landed; every other entry runs. */
     const checkout: RevisionFileSystem = Object.assign(Object.create(context.checkout) as RevisionFileSystem, {
       applyBatch: async (entries: readonly BatchEntry[], batchOptions?: BatchOptions): Promise<BatchReceipt[]> => {
-        const receipts = await Promise.all(
-          entries.map(
-            async (entry): Promise<BatchReceipt | undefined> =>
-              entry.op === 'move' && entry.to === 'main.ts' && entry.from.includes('.tau-staged.')
-                ? { outcome: 'failed', error: refusal }
-                : undefined,
-          ),
+        const receipts = entries.map((entry): BatchReceipt | undefined =>
+          entry.op === 'write' && entry.path === 'main.ts' ? { outcome: 'failed', error: refusal } : undefined,
         );
         const rest = entries.filter((_, index) => receipts[index] === undefined);
         const applied = await context.checkout.applyBatch!(rest, batchOptions);
@@ -681,7 +675,7 @@ describe('a large apply', () => {
   });
 
   it(
-    'should put back the files an aborted removal already moved aside, and skip the rest',
+    'should put back the files an aborted removal already removed, and skip the rest',
     async () => {
       const files = Object.fromEntries(
         Array.from({ length: 300 }, (_, index) => [`gone/file-${String(index).padStart(3, '0')}.ts`, 'old\n']),
@@ -689,11 +683,11 @@ describe('a large apply', () => {
       const context = await project({ ...files, 'kept.ts': 'kept\n' });
       const controller = new AbortController();
       const reason = new Error('the apply was cancelled');
-      /* The first changeset of moves aside lands whole; the abort arrives before the second. */
+      /* The first changeset of removals lands whole; the abort arrives before the second. */
       const checkout: RevisionFileSystem = Object.assign(Object.create(context.checkout) as RevisionFileSystem, {
         applyBatch: async (entries: readonly BatchEntry[], batchOptions?: BatchOptions): Promise<BatchReceipt[]> => {
           const receipts = await context.checkout.applyBatch!(entries, batchOptions);
-          if (entries.some((entry) => entry.op === 'move' && entry.to.includes('.tau-backup.'))) {
+          if (entries.some((entry) => entry.op === 'delete')) {
             controller.abort(reason);
           }
           return receipts;
@@ -711,7 +705,8 @@ describe('a large apply', () => {
       expect(found).toHaveLength(301);
       await expect(context.tree.readFile('gone/file-000.ts', 'utf8')).resolves.toBe('old\n');
     },
-    fileHeavyTimeout(5000),
+    /* The rollback writes the removed files back from the capture: no backup sibling holds them now (E1a). */
+    fileHeavyTimeout(15_000),
   );
 
   // Measured: NTFS keeps no executable bit, so a Windows checkout has no mode to keep; the next row is its side.
@@ -749,6 +744,55 @@ describe('a large apply', () => {
       await expect(context.tree.readFile('bin/readme.txt', 'utf8')).resolves.toBe('plain\n');
     },
   );
+});
+
+/* STO-25 E1a: the tree write's precondition in place of the move-aside (design P1, P2, P4). */
+describe('a save that lands between a tree write’s capture and its changeset', () => {
+  it('should stop a replacement with a checkout conflict and change no path of its changeset (P1)', async () => {
+    const context = await project({ 'main.ts': 'old\n', 'other.ts': 'old other\n' });
+    const before = new ImmutableRevisionTree([
+      ['main.ts', 'old\n'],
+      ['other.ts', 'old other\n'],
+    ]);
+    /* The save lands after the capture `before` records. */
+    await context.tree.writeFile('main.ts', 'saved\n');
+    const target = new ImmutableRevisionTree([
+      ['main.ts', 'new\n'],
+      ['other.ts', 'new other\n'],
+    ]);
+    context.reset();
+
+    await expect(materializer(context.checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message: 'main.ts changed while these files were being updated.',
+    });
+
+    await expect(context.tree.readFile('main.ts', 'utf8')).resolves.toBe('saved\n');
+    await expect(context.tree.readFile('other.ts', 'utf8')).resolves.toBe('old other\n');
+    /* P4: no row is trusted before E1b, so the precondition measured the file it found. */
+    expect(context.counts.writeFile).toBe(0);
+    expect(context.counts.calls.filter((call) => call === 'rename')).toHaveLength(0);
+    expect(litterIn(await filesOf(context.tree))).toEqual([]);
+  });
+
+  it('should stop a removal with a checkout conflict and remove no path of its changeset (P2)', async () => {
+    const context = await project({ 'gone.ts': 'old\n', 'also-gone.ts': 'old too\n', 'kept.ts': 'kept\n' });
+    const before = new ImmutableRevisionTree([
+      ['also-gone.ts', 'old too\n'],
+      ['gone.ts', 'old\n'],
+      ['kept.ts', 'kept\n'],
+    ]);
+    await context.tree.writeFile('gone.ts', 'saved\n');
+    const target = new ImmutableRevisionTree([['kept.ts', 'kept\n']]);
+
+    await expect(materializer(context.checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message: 'gone.ts changed while these files were being updated.',
+    });
+
+    await expect(context.tree.readFile('gone.ts', 'utf8')).resolves.toBe('saved\n');
+    await expect(context.tree.readFile('also-gone.ts', 'utf8')).resolves.toBe('old too\n');
+  });
 });
 
 describe('an apply through the Node provider’s own batch (D16)', () => {
@@ -898,7 +942,7 @@ describe('landing large objects from the store (W11.3)', () => {
     batch.mockImplementation(async (entries, batchOptions) => {
       const receipts = await applyBatch(entries, batchOptions);
       /* A writer replaces the published file before the flush verifies it. */
-      if (entries.some((entry) => entry.op === 'delete')) {
+      if (entries.some((entry) => entry.op === 'write')) {
         await fs.writeFile(join(tree.root, 'models', 'b.step'), 'someone else\n');
       }
       return receipts;
@@ -1311,11 +1355,11 @@ describe('reopening a project an apply died in', () => {
 
 describe('a checkout stopped inside an apply', () => {
   it('should report the failure it could not roll back together with the one that stopped it', async () => {
-    /* Every mutation from the eighth on fails, so the rollback the apply's
+    /* Every mutation from the fourth (the replacement of main.ts) on fails, so the rollback the apply's
      * failure starts cannot run either — the one path no suite reached. */
     const stopped = await project(baseFiles, {
       statAge: 60_000,
-      failMutation: (sequence) => sequence >= 8,
+      failMutation: (sequence) => sequence >= 4,
     });
     const base = await save(stopped.open());
     await agentWrites(stopped.tree);

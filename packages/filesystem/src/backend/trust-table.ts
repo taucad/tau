@@ -11,7 +11,9 @@
  *   every older mark. A mark left open is the realm's debt: its paths are not to be trusted until they are measured.
  * - `realms`, keyed by owner id: the protocol each realm speaks.
  * - `origin`, one record: the epoch, the table's protocol and the row key chosen at registration.
- * - `roots`, keyed by root id: the root's version counter, raised by each record.
+ * - `roots`, keyed by root id: the root's version counter, raised by each record, and the root's `treeWrite` row while
+ *   a tree write is open on it. Each mark of a tree write commits only if that row's generation and owner realm are
+ *   the write's own (sub-lane 4). Opening the row and raising its generation are E4c's.
  *
  * Nothing here is trusted yet: E1b reads the rows. The canary, the unmarked lock and the reset, which raises the epoch,
  * are `backend/canary.ts` (sub-lane 3).
@@ -39,8 +41,8 @@ export const trustDeadlineMilliseconds = 1000;
 
 /**
  * Where a write came from: a person's or an agent's edit, a tree write (by its id and the generation it holds), or the
- * removal of the whole root. A tree write's origin is carried to the seam by sub-lane 4; until then every write is an
- * edit or a removal.
+ * removal of the whole root. A tree write's origin rides on its changeset (`tree-write.ts`); the seam marks it only for
+ * the `treeWrite` row's owner at its generation.
  *
  * @internal
  */
@@ -79,6 +81,14 @@ export const foldedToken = (key: PathKey, token: string): string => {
   const normalized = key.normalization === 'folded' ? token.normalize('NFC') : token;
   return key.case === 'folded' ? normalized.toUpperCase().toLowerCase() : normalized;
 };
+
+/**
+ * A root's open tree write: its id, the realm that owns it and the generation it holds. E4c opens it and raises its
+ * generation; the seam only reads it.
+ *
+ * @internal
+ */
+export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: number }>;
 
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
@@ -148,7 +158,18 @@ export type TrustTable = Readonly<{
    * Open one mark per request, in one transaction, for `realm` and its write's `origin`; refused when the table's
    * protocol is newer. It never writes `origin`: only {@link TrustTable.chooseKey} does, with a probed key.
    */
-  mark: (input: Readonly<{ realm: string; requests: readonly MarkRequest[]; origin: string }>) => Promise<TrustMark[]>;
+  mark: (
+    input: Readonly<{
+      realm: string;
+      requests: readonly MarkRequest[];
+      origin: string;
+      /**
+       * A tree write's origin: the transaction rejects with {@link TreeWriteRefusedError}, opening no mark, unless
+       * every request's root holds a `treeWrite` row of this id and generation that `realm` owns.
+       */
+      treeWrite?: Exclude<WriteOrigin, string>;
+    }>,
+  ) => Promise<TrustMark[]>;
   /**
    * In one transaction: raise each root's version, write and remove rows, remove the rows under each prefix, remove
    * the writer's marks, and remove the recorded paths from every other mark of those roots. Once `signal` aborts
@@ -360,7 +381,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
         return true;
       }),
-    mark: async ({ realm, requests, origin }) =>
+    mark: async ({ realm, requests, origin, treeWrite }) =>
       run(['origin', 'realms', 'roots', 'marks'], { mode: 'readwrite' }, async (transaction) => {
         const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
         if (stored !== undefined && stored.protocol > trustProtocol) {
@@ -375,8 +396,16 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         for (const request of requests) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const root = (await settle(transaction.objectStore('roots').get(request.root))) as
-            | { version: number }
+            | { version: number; treeWrite?: TreeWriteRow }
             | undefined;
+          if (
+            treeWrite !== undefined &&
+            (root?.treeWrite?.id !== treeWrite.treeWrite ||
+              root.treeWrite.generation !== treeWrite.generation ||
+              root.treeWrite.owner !== realm)
+          ) {
+            throw new TreeWriteRefusedError(treeWrite.treeWrite);
+          }
           sequence += 1;
           const mark: TrustMark = { ...request, realm, sequence, origin, version: root?.version ?? 0 };
           transaction.objectStore('marks').put(mark);
@@ -402,7 +431,8 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const current = (await settle(roots.get(root))) as { version: number } | undefined;
           const version = (current?.version ?? 0) + 1;
-          roots.put({ root, version });
+          /* The root's `treeWrite` row rides on the same record and is kept. */
+          roots.put({ ...current, root, version });
           versions.set(root, version);
         }
         for (const { root, prefix } of prefixes) {
@@ -466,6 +496,22 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       ) as Promise<TrustMark[]>,
   };
 };
+
+/**
+ * A changeset that names a tree write it does not own: no `treeWrite` row of that id, or another generation, or another
+ * owner realm. Refused before anything is written.
+ *
+ * @internal
+ */
+export class TreeWriteRefusedError extends Error {
+  public readonly code: string;
+
+  public constructor(treeWrite: string) {
+    super(`ETREEWRITE: this realm does not own tree write '${treeWrite}' at its generation; nothing was written.`);
+    this.name = 'TreeWriteRefusedError';
+    this.code = 'ETREEWRITE';
+  }
+}
 
 /** What {@link withinTrustDeadline} rejects with when the deadline passes first. @internal */
 export class TrustDeadlineError extends Error {

@@ -92,6 +92,9 @@ import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
 import { batchWriteScope, withWriteScope, withWriteScopes } from '#write-seam.js';
 import type { WriteScope } from '#write-seam.js';
+import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import type { WriteOrigin } from '#backend/trust-table.js';
+import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
 const maximumCheckedWritePreconditions = 32;
 const maximumCheckedWriteBytes = 8 * 1024 * 1024;
@@ -137,12 +140,16 @@ type PreparedEntry = Readonly<{
  * it copies to one and removes from the other.
  *
  * @param prepared - Every admitted entry.
+ * @param origin - A tree write's origin, read from its changeset; absent for an edit.
  * @returns Each provider's scope.
  */
-const changesetWriteScopes = (prepared: readonly PreparedEntry[]): Map<FileSystemProvider, WriteScope> => {
-  const scopes = new Map<FileSystemProvider, { paths: string[]; prefixes: string[] }>();
+const changesetWriteScopes = (
+  prepared: readonly PreparedEntry[],
+  origin: WriteOrigin | undefined,
+): Map<FileSystemProvider, WriteScope> => {
+  const scopes = new Map<FileSystemProvider, { paths: string[]; prefixes: string[]; origin?: WriteOrigin }>();
   const add = (provider: FileSystemProvider, scope: WriteScope): void => {
-    const into = scopes.get(provider) ?? { paths: [], prefixes: [] };
+    const into = scopes.get(provider) ?? { paths: [], prefixes: [], ...(origin === undefined ? {} : { origin }) };
     into.paths.push(...scope.paths);
     into.prefixes.push(...(scope.prefixes ?? []));
     scopes.set(provider, into);
@@ -512,7 +519,8 @@ export class MutationPipeline {
       ]),
       { lifecycle: changeset.lifecycle === true },
     );
-    return this._withClaims(claims, async () => this._applyLocked(prepared, signal, context));
+    const origin = treeWriteOrigin(changeset);
+    return this._withClaims(claims, async () => this._applyLocked(prepared, signal, context, origin));
   }
 
   /**
@@ -1835,12 +1843,15 @@ export class MutationPipeline {
    * @param prepared - Admitted entries.
    * @param signal - Abort stops later phases.
    * @param context - Optional mutation source metadata.
+   * @param origin - A tree write's origin, read from its changeset; absent for an edit.
    * @returns Every entry's outcome.
    */
+  // oxlint-disable-next-line max-params -- the origin rides beside the changeset's own fields.
   private async _applyLocked(
     prepared: readonly PreparedEntry[],
     signal: AbortSignal | undefined,
     context: WorkspaceMutationContext | undefined,
+    origin?: WriteOrigin,
   ): Promise<ChangesetReceipt> {
     workerTimings.count('changesets');
     const receipts = Array.from<ChangesetEntryReceipt>({ length: prepared.length });
@@ -1855,9 +1866,65 @@ export class MutationPipeline {
     } catch (error) {
       refreshFailure = error;
     }
-    let halted = refreshFailure !== undefined;
+    const halted = refreshFailure !== undefined;
+    /* The tree write's precondition, under the lock set and before anything is marked or written: each path it
+     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). */
+    if (!halted) {
+      const expected = prepared.flatMap(({ entry, resolution }, index) => {
+        const file = treeWriteExpected(entry);
+        return file === undefined
+          ? []
+          : [{ index, provider: resolution.provider, path: resolution.path, expected: file }];
+      });
+      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
+      if (changed !== -1) {
+        const { index } = expected[changed]!;
+        for (const position of prepared.keys()) {
+          receipts[position] =
+            position === index
+              ? { index, outcome: 'failed', error: changedFileError(prepared[index]!.path) }
+              : { index: position, outcome: 'skipped' };
+        }
+        return changesetReceipt(receipts);
+      }
+    }
     /* One scope per provider for the whole lock set, every phase inside it (the write seam, E1a). */
-    await withWriteScopes(changesetWriteScopes(prepared), async () => {
+    try {
+      await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
+    } catch (error) {
+      if (!(error instanceof TreeWriteRefusedError)) {
+        throw error;
+      }
+      /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
+      return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
+    }
+    this._recordChangeset(prepared, receipts, batches, context);
+    return changesetReceipt(receipts);
+  }
+
+  /**
+   * Every phase of one changeset, inside one write scope per provider.
+   *
+   * @param prepared - Admitted entries.
+   * @param state - The tree write's origin, the abort signal, a refresh failure, and whether the changeset halted.
+   * @param receipts - Filled with each entry's receipt.
+   * @param batches - Filled with each entry's provider receipt.
+   */
+  // oxlint-disable-next-line max-params -- the phase runner fills the caller's two receipt arrays in place.
+  private async _runPhasesScoped(
+    prepared: readonly PreparedEntry[],
+    state: Readonly<{
+      origin: WriteOrigin | undefined;
+      signal: AbortSignal | undefined;
+      refreshFailure: unknown;
+      halted: boolean;
+    }>,
+    receipts: ChangesetEntryReceipt[],
+    batches: Array<BatchReceipt | undefined>,
+  ): Promise<void> {
+    const { origin, signal, refreshFailure } = state;
+    let { halted } = state;
+    await withWriteScopes(changesetWriteScopes(prepared, origin), async () => {
       for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
         const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
         if (halted || signal?.aborted === true) {
@@ -1872,8 +1939,6 @@ export class MutationPipeline {
         halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
       }
     });
-    this._recordChangeset(prepared, receipts, batches, context);
-    return changesetReceipt(receipts);
   }
 
   /**

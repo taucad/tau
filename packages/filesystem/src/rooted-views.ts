@@ -65,6 +65,7 @@ import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
 import { withWriteScope } from '#write-seam.js';
+import { treeWriteOrigin, treeWriteOriginKey } from '#tree-write.js';
 import {
   PendingContentError,
   asMarkedRow,
@@ -950,6 +951,8 @@ export class RootedViews {
           }),
           ...(changeset.lifecycle === undefined ? {} : { lifecycle: changeset.lifecycle }),
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
+          /* A tree write's origin passes through as it came (`tree-write.ts`). */
+          ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
         },
         mutationContext,
       );

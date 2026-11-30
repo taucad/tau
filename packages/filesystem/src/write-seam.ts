@@ -25,7 +25,13 @@ import type { BatchEntry } from '#changeset.js';
 import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
-import { keyedPath, readRootId, TrustDeadlineError, withinTrustDeadline } from '#backend/trust-table.js';
+import {
+  keyedPath,
+  readRootId,
+  TreeWriteRefusedError,
+  TrustDeadlineError,
+  withinTrustDeadline,
+} from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, RowChange, TrustMark, TrustTable, WriteOrigin } from '#backend/trust-table.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
@@ -42,7 +48,7 @@ export type WriteScope = Readonly<{
   prefixes?: readonly string[];
   /** Opened for a write that came with no scope of its own (the writer table counts these). */
   unscoped?: boolean;
-  /** Where the write came from; an edit when absent. Sub-lane 4 sets a tree write's here, read from its changeset. */
+  /** Where the write came from; an edit when absent. A tree write's is read from its changeset (`tree-write.ts`). */
   origin?: WriteOrigin;
 }>;
 
@@ -276,6 +282,21 @@ const countLateMark = async (marking: Promise<unknown>): Promise<void> => {
   }
 };
 
+/** A mark that landed after its tree write was refused: removed with no row, or, if that fails, left as debt. */
+const removeLateMark = async (marking: Promise<TrustMark[]>, table: TrustTable): Promise<void> => {
+  let marks: TrustMark[];
+  try {
+    marks = await marking;
+  } catch {
+    return;
+  }
+  try {
+    await table.record({ own: marks, rows: [], prefixes: [] });
+  } catch {
+    workerTimings.count('trust.debt');
+  }
+};
+
 /** Whether another scope open on the provider removes `root` as a whole, so a scope nested in it never makes its id. */
 const insideRemoval = (slot: ScopeSlot, root: string): boolean =>
   [...(slot[openScopes] ?? [])].some(
@@ -288,6 +309,11 @@ const insideRemoval = (slot: ScopeSlot, root: string): boolean =>
  * root with no id has no row to guard, so it is covered without a mark; a scope that removes a whole root, or runs
  * inside such a removal, never makes it one. A write the table does not mark is written unmarked; it throws only when
  * that write must be refused, because a canary could not be removed.
+ *
+ * A tree write is never written unmarked: its mark is what proves, in one transaction, that this realm owns the
+ * `treeWrite` row at the generation the changeset names. Anything short of that mark (no table, no root to check, a
+ * refusal, a deadline) refuses it with {@link TreeWriteRefusedError} before it writes. A provider bound to no table
+ * speaks no protocol (not a root only Tau writes), so there is no row to check there.
  */
 const markScope = async (open: OpenWriteScope): Promise<void> => {
   const slot = open.provider as ScopeSlot;
@@ -295,6 +321,8 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
   if (bound === undefined) {
     return;
   }
+  const { origin } = open.scope;
+  const treeWrite = typeof origin === 'object' ? origin : undefined;
   const versioned = bound.layout === 'project' ? isVersionedPath : isVersionedRootPath;
   const named = new Map<string, { paths: string[]; prefixes: string[] }>();
   const into = (root: string): { paths: string[]; prefixes: string[] } => {
@@ -314,10 +342,13 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
       into(root).prefixes.push(prefix);
     }
   }
+  const { table } = bound;
+  if (treeWrite !== undefined && (table === undefined || named.size === 0)) {
+    throw new TreeWriteRefusedError(treeWrite.treeWrite);
+  }
   if (named.size === 0) {
     return;
   }
-  const { table } = bound;
   if (table === undefined) {
     await writeUnmarked(open, bound, named);
     return;
@@ -352,14 +383,26 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
         });
       }
     }
+    if (treeWrite !== undefined && requests.length < roots.length) {
+      throw new TreeWriteRefusedError(treeWrite.treeWrite);
+    }
     if (requests.length > 0) {
-      marking = table.mark({ realm: bound.realm, requests, origin: originName(open.scope.origin) });
+      marking = table.mark({
+        realm: bound.realm,
+        requests,
+        origin: originName(origin),
+        ...(treeWrite === undefined ? {} : { treeWrite }),
+      });
     }
     const marks = marking === undefined ? [] : await withinTrustDeadline(async () => marking!);
     open.marked = { marks, covered: new Set(roots), named: withIds };
   } catch (error) {
     if (error instanceof TrustDeadlineError && marking !== undefined) {
-      void countLateMark(marking);
+      /* A refused tree write writes nothing, so a mark that lands late names nothing to measure: it is removed. */
+      void (treeWrite === undefined ? countLateMark(marking) : removeLateMark(marking, table));
+    }
+    if (treeWrite !== undefined) {
+      throw error instanceof TreeWriteRefusedError ? error : new TreeWriteRefusedError(treeWrite.treeWrite);
     }
     console.warn('[filesystem] A write is unmarked: the trust table did not open its mark.', error);
     await writeUnmarked(open, bound, named);

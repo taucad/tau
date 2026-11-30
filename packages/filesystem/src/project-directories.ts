@@ -94,6 +94,7 @@ import { directoryConcurrency, mapConcurrent } from '#concurrency.js';
 import { workerTimings } from '#worker-timings.js';
 import type { IndexVersion, ProjectDirectoryIndex } from '#project-directory-index.js';
 import { foldPathSpelling } from '#path-fold.js';
+import { withWriteScope } from '#write-seam.js';
 
 /** Declaration or generated-identity failure affecting one discovery entry. @public */
 export type ProjectDiscoveryIssue =
@@ -940,7 +941,10 @@ export class ProjectDirectories {
           throw new Error(`Project identity could not be established: ${JSON.stringify(identity)}`);
         }
         const manifest = projectToManifest(reading.manifest);
-        await provider.writeFile(`${path}/tau.json`, serializeProjectManifest(manifest));
+        /* The manifest is written off the changesets (writer table: unscoped until it moves onto them). */
+        await withWriteScope(provider, { paths: [`${path}/tau.json`], unscoped: true }, async () =>
+          provider.writeFile(`${path}/tau.json`, serializeProjectManifest(manifest)),
+        );
         this._crossTabCoordinator.notifyChanges([
           { type: 'directory-change', path: '/', authority: this._scopedPhysicalAuthority(root.scope, '') },
           namedDirectoryFact(locator.storageRootKey, `${path}/tau.json`),
@@ -1210,7 +1214,7 @@ export class ProjectDirectories {
           }
 
           mutationBegan = true;
-          await provider.mkdir(path, { recursive: true });
+          await withWriteScope(provider, { paths: [path] }, async () => provider.mkdir(path, { recursive: true }));
           this._projectIndexes.removeDirectory(logicalRoot);
           const identity = await this._resolveIdentity({
             provider,
@@ -2148,8 +2152,10 @@ export class ProjectDirectories {
    */
   private async _removeHusk(provider: FileSystemProvider, path: string): Promise<void> {
     const entries = await readDirectoryEntries(provider, path);
-    await Promise.all(entries.map(async (entry) => provider.rmdir(joinRelativePath(path, entry.name))));
-    await provider.rmdir(path);
+    await withWriteScope(provider, { paths: [], prefixes: [path] }, async () => {
+      await Promise.all(entries.map(async (entry) => provider.rmdir(joinRelativePath(path, entry.name))));
+      await provider.rmdir(path);
+    });
   }
 
   /**
@@ -2290,12 +2296,16 @@ export class ProjectDirectories {
       if (!input.provider.capabilities.writable) {
         throw new Error('Project identity persistence is unavailable on this read-only storage.');
       }
+      /* Off the changesets, so the seam scopes it for itself (writer table: unscoped). */
+      const scope = { paths: [input.path], unscoped: true };
       if (input.provider.writeFileChecked !== undefined) {
-        return input.provider.writeFileChecked({
-          path: input.path,
-          data: input.data,
-          preconditions: input.preconditions,
-        });
+        return withWriteScope(input.provider, scope, async () =>
+          input.provider.writeFileChecked!({
+            path: input.path,
+            data: input.data,
+            preconditions: input.preconditions,
+          }),
+        );
       }
       const conflicts = [];
       for (const precondition of input.preconditions) {
@@ -2325,7 +2335,7 @@ export class ProjectDirectories {
         return { status: 'conflict', conflicts };
       }
       input.signal.throwIfAborted();
-      await input.provider.writeFile(input.path, input.data);
+      await withWriteScope(input.provider, scope, async () => input.provider.writeFile(input.path, input.data));
       return { status: 'applied', content: input.data };
     };
     const locked = async (): Promise<CheckedFileWriteResult> =>
@@ -2736,8 +2746,9 @@ export class ProjectDirectories {
     }
     const executable = entries.filter((entry) => entry.mode === '100755');
     if (provider.setFileMode !== undefined) {
-      await mapConcurrent(executable, directoryConcurrency, async (entry) =>
-        provider.setFileMode?.(`${target}/${entry.path}`, '100755'),
+      const paths = executable.map((entry) => `${target}/${entry.path}`);
+      await withWriteScope(provider, { paths }, async () =>
+        mapConcurrent(paths, directoryConcurrency, async (path) => provider.setFileMode?.(path, '100755')),
       );
     }
     return entries;
@@ -2790,31 +2801,34 @@ export class ProjectDirectories {
     const manifestPath = joinRelativePath(directoryPath, 'tau.json');
     const identityPath = joinRelativePath(directoryPath, projectIdentityPath);
     const stateDirectory = joinRelativePath(directoryPath, '.tau');
-    if (manifest !== undefined) {
-      await provider.unlink(manifestPath);
-    }
-    try {
-      await this._clearProjectDirectoryContents(provider, directoryPath);
-      if (await provider.exists(identityPath)) {
-        await provider.unlink(identityPath);
+    /* The removal of the whole project, its restore of the identity record included, is one subtree. */
+    await withWriteScope(provider, { paths: [], prefixes: [directoryPath] }, async () => {
+      if (manifest !== undefined) {
+        await provider.unlink(manifestPath);
       }
-      if (await provider.exists(stateDirectory)) {
-        await provider.rmdir(stateDirectory);
-      }
-      await provider.rmdir(directoryPath);
-    } catch (error) {
       try {
-        if (
-          identity !== undefined &&
-          (await provider.exists(directoryPath)) &&
-          !(await provider.exists(identityPath))
-        ) {
-          await provider.writeFile(identityPath, identity);
+        await this._clearProjectDirectoryContents(provider, directoryPath);
+        if (await provider.exists(identityPath)) {
+          await provider.unlink(identityPath);
         }
-      } catch {
-        // Preserve the original removal failure; durable journal remains for retry.
+        if (await provider.exists(stateDirectory)) {
+          await provider.rmdir(stateDirectory);
+        }
+        await provider.rmdir(directoryPath);
+      } catch (error) {
+        try {
+          if (
+            identity !== undefined &&
+            (await provider.exists(directoryPath)) &&
+            !(await provider.exists(identityPath))
+          ) {
+            await provider.writeFile(identityPath, identity);
+          }
+        } catch {
+          // Preserve the original removal failure; durable journal remains for retry.
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 }

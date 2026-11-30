@@ -38,21 +38,25 @@ const openScopes = Symbol('tau.fs.openWriteScopes');
 
 type ScopeSlot = { [openScopes]?: Set<{ readonly scope: WriteScope }> };
 
+/** A provider, a view of one, or the primitives a bare changeset is driven through: anything a write reaches. */
+type WriteTarget = Pick<FileSystemProvider, 'writeFile'>;
+
 /**
  * Run `write` with each scope open on its provider until the write settles, whether it resolves or rejects.
  *
+ * @internal
  * @param scopes - Each provider with what this lock set writes on it.
  * @param write - The writes, made through those providers.
  * @returns What `write` returns.
- * @internal
  */
 export const withWriteScopes = async <Result>(
-  scopes: Iterable<readonly [FileSystemProvider, WriteScope]>,
+  scopes: Iterable<readonly [WriteTarget, WriteScope]>,
   write: () => Promise<Result>,
 ): Promise<Result> => {
   const closers = [...scopes].map(([provider, scope]) => {
-    const slot = provider as FileSystemProvider & ScopeSlot;
-    const open = (slot[openScopes] ??= new Set());
+    const slot = provider as ScopeSlot;
+    slot[openScopes] ??= new Set();
+    const open = slot[openScopes];
     const handle = { scope };
     open.add(handle);
     return () => open.delete(handle);
@@ -69,14 +73,14 @@ export const withWriteScopes = async <Result>(
 /**
  * Run `write` with one scope open on `provider`.
  *
- * @param provider - The provider written, or a view of it.
- * @param scope - What the write names.
- * @param write - The write.
- * @returns What `write` returns.
  * @internal
+ * @param provider - Where the write lands: the provider or a registry view of it.
+ * @param scope - The paths and subtrees those calls touch.
+ * @param write - Makes the provider calls the scope covers.
+ * @returns What `write` returns.
  */
 export const withWriteScope = async <Result>(
-  provider: FileSystemProvider,
+  provider: WriteTarget,
   scope: WriteScope,
   write: () => Promise<Result>,
 ): Promise<Result> => withWriteScopes([[provider, scope]], write);
@@ -84,20 +88,20 @@ export const withWriteScope = async <Result>(
 /**
  * The scopes open on a provider now.
  *
- * @param provider - The provider, or a view of it.
- * @returns The open scopes.
  * @internal
+ * @param provider - Where writes land: the provider or a registry view of it.
+ * @returns The open scopes.
  */
-export const openWriteScopes = (provider: FileSystemProvider): readonly WriteScope[] =>
-  [...((provider as FileSystemProvider & ScopeSlot)[openScopes] ?? [])].map(({ scope }) => scope);
+export const openWriteScopes = (provider: WriteTarget): readonly WriteScope[] =>
+  [...((provider as ScopeSlot)[openScopes] ?? [])].map(({ scope }) => scope);
 
 /**
  * The scope of a provider batch: a write, an append or a directory creation names its path; a removal that may be a
  * directory, and either end of a move, name a subtree.
  *
+ * @internal
  * @param entries - The batch, in provider paths.
  * @returns Its scope.
- * @internal
  */
 export const batchWriteScope = (entries: readonly BatchEntry[]): WriteScope => {
   const paths: string[] = [];

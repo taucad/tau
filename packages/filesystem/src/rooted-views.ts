@@ -64,6 +64,7 @@ import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
+import { withWriteScope } from '#write-seam.js';
 import {
   PendingContentError,
   asMarkedRow,
@@ -735,7 +736,10 @@ export class RootedViews {
     const setFileMode = captured.provider.setFileMode
       ? async (path: string, mode: '100644' | '100755') => {
           const { resolution } = resolveLocal(path);
-          await resolution.provider.setFileMode!(resolution.path, mode);
+          /* Off the pipeline and its locks, as before; through the write seam like every write (E1a). */
+          await withWriteScope(resolution.provider, { paths: [resolution.path] }, async () =>
+            resolution.provider.setFileMode!(resolution.path, mode),
+          );
         }
       : undefined;
     const writeFile = async (path: string, data: Uint8Array<ArrayBuffer> | string): Promise<void> => {

@@ -13,8 +13,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { BatchEntry } from '#changeset.js';
-import { classify } from '#path-registry.js';
-import type { FileSystemProvider } from '#types.js';
+import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { openWriteScopes } from '#write-seam.js';
 import type { WriteScope } from '#write-seam.js';
 
@@ -36,22 +35,23 @@ const writtenPaths: Readonly<Record<string, (arguments_: readonly unknown[]) => 
     ),
 };
 
-const trimmed = (path: string): string => path.replace(/^\/+|\/+$/gu, '');
+const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
 /**
- * Whether a provider path is versioned, read as a project-relative path: the path registry's answer, except the
- * origin's old staging directory, which the writer table puts outside by path rule.
+ * Whether a project-relative path is versioned: the policy's answer, except the origin's old staging directory, which
+ * the writer table puts outside by path rule.
  *
- * @param path - A provider path.
+ * @param policy - The path policy composition passes (`tauPathPolicy`).
+ * @param path - A path read as project-relative.
  * @returns Whether a write to it must be scoped.
  * @public
  */
-export const isVersionedProviderPath = (path: string): boolean => {
+export const isVersionedPath = (policy: PathPolicy, path: string): boolean => {
   const relative = trimmed(path);
   if (relative === '' || relative === '.tau-staging' || relative.startsWith('.tau-staging/')) {
     return false;
   }
-  return classify(relative).versioned;
+  return policy.classify(relative).versioned;
 };
 
 const covers = (scope: WriteScope, path: string): boolean =>
@@ -80,17 +80,16 @@ const insideCall = new AsyncLocalStorage<true>();
  * Instrument every mutating method of `provider` until {@link InstrumentedWrites.restore}.
  *
  * @param provider - The instance the authority writes, or the view its registry hands out.
- * @param options - `versioned`, to judge provider paths other than as project-relative ones.
+ * @param versioned - Whether a provider path must be scoped; {@link isVersionedPath} for a root that is one project.
  * @returns What it has seen, and how to reset and restore it.
  * @public
  */
 export const instrumentWrites = (
   provider: FileSystemProvider,
-  options?: Readonly<{ versioned?: (path: string) => boolean }>,
+  versioned: (path: string) => boolean,
 ): InstrumentedWrites => {
-  const versioned = options?.versioned ?? isVersionedProviderPath;
-  let unmarked: string[] = [];
-  let unscoped: string[] = [];
+  const unmarked: string[] = [];
+  const unscoped: string[] = [];
   const own = new Map<string, PropertyDescriptor | undefined>();
   for (const [name, pathsOf] of Object.entries(writtenPaths)) {
     const method: unknown = Reflect.get(provider, name);
@@ -105,7 +104,7 @@ export const instrumentWrites = (
       value: function instrumented(this: unknown, ...arguments_: unknown[]): unknown {
         if (insideCall.getStore() !== true) {
           const scopes = openWriteScopes(provider);
-          for (const path of pathsOf(arguments_).map(trimmed)) {
+          for (const path of pathsOf(arguments_).map((path) => trimmed(path))) {
             if (!versioned(path)) {
               continue;
             }
@@ -125,8 +124,8 @@ export const instrumentWrites = (
     unmarked: () => [...unmarked],
     unscoped: () => [...unscoped],
     reset: () => {
-      unmarked = [];
-      unscoped = [];
+      unmarked.length = 0;
+      unscoped.length = 0;
     },
     restore: () => {
       for (const [name, descriptor] of own) {

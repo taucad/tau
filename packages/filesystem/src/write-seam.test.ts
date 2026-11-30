@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { ProviderRegistry } from '#provider-registry.js';
-import { instrumentWrites } from '#testing/instrumented-provider.js';
+import { tauPathPolicy } from '#path-registry.js';
+import { instrumentWrites, isVersionedPath } from '#testing/instrumented-provider.js';
 import { withWriteScope } from '#write-seam.js';
+
+/** A root that is one project. */
+const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path);
 
 /**
  * The write seam and the instrumented provider that holds every writer to it (STO-25 E1a, sub-lane 1): a write to a
@@ -11,7 +15,7 @@ import { withWriteScope } from '#write-seam.js';
 describe('write seam', () => {
   it('should count a write to a versioned path that no scope names', async () => {
     const provider = new MemoryProvider();
-    const writes = instrumentWrites(provider);
+    const writes = instrumentWrites(provider, versioned);
 
     await provider.writeFile('main.ts', 'export {};');
 
@@ -20,7 +24,7 @@ describe('write seam', () => {
 
   it('should not count a write its open scope names, and close the scope when the write settles', async () => {
     const provider = new MemoryProvider();
-    const writes = instrumentWrites(provider);
+    const writes = instrumentWrites(provider, versioned);
 
     await withWriteScope(provider, { paths: ['main.ts'] }, async () => provider.writeFile('main.ts', 'a'));
     await expect(
@@ -37,7 +41,7 @@ describe('write seam', () => {
     const provider = new MemoryProvider();
     await provider.writeFile('src/a.ts', 'a');
     await provider.writeFile('src/deep/b.ts', 'b');
-    const writes = instrumentWrites(provider);
+    const writes = instrumentWrites(provider, versioned);
 
     await withWriteScope(provider, { paths: [], prefixes: ['src'] }, async () =>
       provider.applyBatch([{ op: 'delete', path: 'src', kind: 'dir', recursive: true }]),
@@ -49,7 +53,7 @@ describe('write seam', () => {
 
   it('should leave unversioned paths alone', async () => {
     const provider = new MemoryProvider();
-    const writes = instrumentWrites(provider);
+    const writes = instrumentWrites(provider, versioned);
 
     await provider.writeFile('.git/HEAD', 'ref: refs/heads/main\n');
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -62,7 +66,7 @@ describe('write seam', () => {
 
   it('should count a write the seam scoped for want of a caller scope as unscoped, not unmarked', async () => {
     const provider = new MemoryProvider();
-    const writes = instrumentWrites(provider);
+    const writes = instrumentWrites(provider, versioned);
 
     await withWriteScope(provider, { paths: ['tau.json'], unscoped: true }, async () =>
       provider.writeFile('tau.json', '{}'),
@@ -75,7 +79,7 @@ describe('write seam', () => {
   it('should see a scope opened on a registry view at the provider the view wraps', async () => {
     const registry = new ProviderRegistry({ databasePrefix: 'write-seam-view' });
     const view = await registry.getProvider({ backend: 'memory', storageRootKey: 'memory:seam' });
-    const writes = instrumentWrites(view);
+    const writes = instrumentWrites(view, versioned);
     const background = registry.backgroundOperation(view);
 
     await withWriteScope(background, { paths: ['main.ts'] }, async () => view.writeFile('main.ts', 'a'));

@@ -296,7 +296,7 @@ const prepare = async (fault?: Fault) => {
           ];
           for (const { name, version, integrity, payload, prefix } of registry) {
             const root = path.join(options.cwd, 'node_modules', name);
-            // geospec publishes the exact Vitest it was tested against, which the consumer then installs.
+            // The geospec release names the exact Vitest it was tested against, which the consumer then installs.
             add(
               path.join(root, 'package.json'),
               name === geospec ? { name, version, devDependencies: { vitest: '4.1.11' } } : { name, version },

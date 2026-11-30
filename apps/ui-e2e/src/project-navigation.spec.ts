@@ -475,13 +475,18 @@ test('chat navigation preserves ordering until an accepted user submit advances 
   const beforeNavigation = await readChatActivitySnapshot();
   expect(beforeNavigation.chats.find(({ name }) => name === chatNames.newer)?.unread).toBe(true);
   await openActivityChat(chatNames.newer);
-  /* `markViewed` writes the record once the chat's composer binds, after the row turns active. The
+  /* `markViewed` writes the record once the chat's composer binds, after the row turns active, and the
+   * write and this read queue behind the chat's own opening I/O: the clear landed after more than the
+   * default 1 s poll in 7 of 79 queue runs (#2988), up to 9.5 s in 49 loaded local runs. The
    * repeated-focus read below stays immediate: once cleared, nothing may mark it unread again. */
   await expect
-    .poll(async () => {
-      const snapshot = await readChatActivitySnapshot();
-      return snapshot.chats.find(({ name }) => name === chatNames.newer)?.unread;
-    })
+    .poll(
+      async () => {
+        const snapshot = await readChatActivitySnapshot();
+        return snapshot.chats.find(({ name }) => name === chatNames.newer)?.unread;
+      },
+      { timeout: 15_000 },
+    )
     .toBe(false);
   const afterFirstFocus = await readChatActivitySnapshot();
   await openActivityChat(chatNames.older);

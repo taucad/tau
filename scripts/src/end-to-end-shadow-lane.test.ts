@@ -479,8 +479,8 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     const fileRows = [browserHostRow, isolatedWorkspaceRow].flatMap((row) => specsOf(row));
     expect(fileRows.length).toBe(new Set(fileRows).size);
     expect(fileRows).not.toContain(browserAgentHostFile);
-    const rowFiles = Object.values(browserHostRows).flatMap((row) => specsOf(row));
-    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.includes(file))).toEqual([]);
+    const rowFiles = new Set(Object.values(browserHostRows).flatMap((row) => specsOf(row)));
+    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.has(file))).toEqual([]);
   });
 
   it('should split browser-agent-host into rows by its top-level describe blocks, each block in exactly one row', () => {
@@ -489,10 +489,13 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     const each = /^describe\.each\(\[([^\]]*)\][^)]*\)\('\$backend ([^']+)'/mu.exec(source);
     const backends = [...(each?.[1] ?? '').matchAll(/backend: '([^']+)'/gu)].map((match) => match[1] ?? '');
     expect(backends).toEqual(['opfs', 'indexeddb', 'webaccess']);
+    const eachTitle = each?.[2] ?? '';
     const blocks = [
       ...[...source.matchAll(/^describe\('([^']+)'/gmu)].map((match) => match[1] ?? ''),
-      ...backends.map((backend) => `${backend} ${each?.[2] ?? ''}`),
+      ...backends.map((backend) => `${backend} ${eachTitle}`),
     ];
+    /** A `describe.each` block as Vitest may print it, with its backend quoted. */
+    const quotedBlocks = new Map(backends.map((backend) => [`${backend} ${eachTitle}`, `'${backend}' ${eachTitle}`]));
     // No test sits outside a block, or no row could select it.
     expect(source).not.toMatch(/^(?:test|it|streamingFadeTest)\(/mu);
     const rowBlocks = Object.values(browserAgentHostRows).flat();
@@ -505,10 +508,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       const pattern = new RegExp(namePatternOf(ui[name]) ?? '(?!)', 'u');
       // Vitest matches -t against "<describe> > <test>"; a `describe.each` title may quote its backend.
       for (const block of blocks) {
-        const quoted = backends.reduce(
-          (title, backend) => title.replace(new RegExp(`^${backend} `, 'u'), `'${backend}' `),
-          block,
-        );
+        const quoted = quotedBlocks.get(block) ?? block;
         expect(pattern.test(`${block} > should run`), `${name}: ${block}`).toBe(selected.includes(block));
         expect(pattern.test(`${quoted} > should run`), `${name}: ${quoted}`).toBe(selected.includes(block));
       }

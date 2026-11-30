@@ -463,6 +463,50 @@ describe('a replace on an engine with both primitives', () => {
     expect(await stagedCount(root)).toBe(0);
   });
 
+  it('writes two new files into one new directory at once, both whole', async () => {
+    const { root, provider } = await mount();
+
+    await Promise.all([provider.writeFile('made/a.bin', shrunk), provider.writeFile('made/b.bin', grown)]);
+
+    const made = await root.getDirectoryHandle('made');
+    expect(equal(await read(made, 'a.bin'), shrunk)).toBe(true);
+    expect(equal(await read(made, 'b.bin'), grown)).toBe(true);
+  });
+
+  it('writes a new file into a new directory with no move, never making and removing a parent a sibling may hold', async () => {
+    const moved: string[] = [];
+    const calls: string[] = [];
+    const root = createMockRootHandle({
+      nativeMove: true,
+      onMove: (from, to) => moved.push(`${from} to ${to}`),
+      onBrowserCall: (call) => calls.push(call),
+    });
+    vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+    const provider = new OPFSProvider({ uncommitted: false });
+    await provider.initialize();
+    const before = new Set<string>();
+    for await (const [entry] of root.entries()) {
+      before.add(entry);
+    }
+
+    calls.length = 0;
+
+    await provider.writeFile('made/deeper/doc.bin', shrunk);
+
+    const after = new Set<string>();
+    for await (const [entry] of root.entries()) {
+      after.add(entry);
+    }
+    expect(moved).toEqual([]);
+    /* A parent made and then removed would race a sibling create that already holds it (NotFoundError). */
+    expect(calls).not.toContain('removeEntry');
+    expect([...after].filter((entry) => !before.has(entry))).toEqual(['made']);
+    const made = await root.getDirectoryHandle('made');
+    const deeper = await made.getDirectoryHandle('deeper');
+    expect(equal(await read(deeper, 'doc.bin'), shrunk)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+  });
+
   it('refuses a directory at the path with EISDIR', async () => {
     const { root, provider } = await mount();
     await root.getDirectoryHandle('folder', { create: true });

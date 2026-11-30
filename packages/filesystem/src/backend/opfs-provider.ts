@@ -364,53 +364,44 @@ export class OPFSProvider extends FileSystemAccessProvider {
     if (name === undefined) {
       throw this._eisdir(path);
     }
-    const { directoryHandle: directory, createdDirectories } = await this._openDirectoryForWrite(segments.join('/'));
-    let existing: FileSystemFileHandle | undefined;
+    /* A new file, or one under a missing parent, has nothing to replace: the caller writes it in place, as main
+     * does, so a create costs no move (S3: renames on an empty target = 0). The probe makes nothing: a parent made
+     * here and removed again would race a sibling create that already holds it. */
+    let directory: FileSystemDirectoryHandle;
+    let existing: FileSystemFileHandle;
     try {
-      try {
-        existing = await directory.getFileHandle(name);
-      } catch (error) {
-        if (hasDomName(error, 'TypeMismatchError')) {
-          throw this._eisdir(path);
-        }
-        if (!hasDomName(error, 'NotFoundError')) {
-          throw error;
-        }
+      directory = await this._resolveDirectoryHandle(segments.join('/'));
+      existing = await directory.getFileHandle(name);
+    } catch (error) {
+      if (hasDomName(error, 'TypeMismatchError')) {
+        throw this._eisdir(path);
       }
-      if (existing === undefined) {
-        /* A new file has nothing to replace: it is written in place, as main writes it, so a create costs no move
-         * (S3: renames on an empty target = 0). */
-        await this._cleanupCreatedDirectories(createdDirectories);
+      const { code } = error as { code?: unknown };
+      if (hasDomName(error, 'NotFoundError') || code === 'ENOENT' || code === 'ENOTDIR') {
         return false;
       }
-      let staged: boolean;
-      try {
-        staged = await this._stageAndMove(bytes, { directory, name }, path);
-      } catch (error) {
-        if (
-          (error as { code?: unknown }).code !== 'ENOSPC' ||
-          !this._isEdit([...segments, name].join('/')) ||
-          bytes.byteLength > (await this._sizeOf(existing))
-        ) {
-          throw error;
-        }
-        /* ponytail: an edit that does not grow the file is written in place at a full disk, as main writes every
-         * edit, so a save that succeeds whole today still does. The spec writes it under the same mark flagged in
-         * place, so a kill here is flagged rather than recorded torn (P30). That flag (the write seam's marks,
-         * recovered by sub-lane 5) must land before E1b trusts rows; until then nothing trusts rows, so an unflagged
-         * in-place write is no worse than main. */
-        await this._writeBytes(existing, bytes);
-        return true;
-      }
-      if (!staged) {
-        /* Written the old way by the caller, which makes and, on failure, removes its own parents. */
-        await this._cleanupCreatedDirectories(createdDirectories);
-      }
-      return staged;
-    } catch (error) {
-      await this._cleanupCreatedDirectories(createdDirectories);
       throw error;
     }
+    let staged: boolean;
+    try {
+      staged = await this._stageAndMove(bytes, { directory, name }, path);
+    } catch (error) {
+      if (
+        (error as { code?: unknown }).code !== 'ENOSPC' ||
+        !this._isEdit([...segments, name].join('/')) ||
+        bytes.byteLength > (await this._sizeOf(existing))
+      ) {
+        throw error;
+      }
+      /* ponytail: an edit that does not grow the file is written in place at a full disk, as main writes every
+       * edit, so a save that succeeds whole today still does. The spec writes it under the same mark flagged in
+       * place, so a kill here is flagged rather than recorded torn (P30). That flag (the write seam's marks,
+       * recovered by sub-lane 5) must land before E1b trusts rows; until then nothing trusts rows, so an unflagged
+       * in-place write is no worse than main. */
+      await this._writeBytes(existing, bytes);
+      return true;
+    }
+    return staged;
   }
 
   /**

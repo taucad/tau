@@ -17,7 +17,9 @@ describe('viewportRenderTiers', () => {
 
     expect(viewportRenderTiers.model).toBeLessThan(viewportRenderTiers.sectionCapFill);
     expect(viewportRenderTiers.sectionCapFill).toBeLessThan(viewportRenderTiers.sectionContourOutline);
-    expect(viewportRenderTiers.sectionContourOutline).toBeLessThan(viewportRenderTiers.sectionControlBody);
+    expect(viewportRenderTiers.sectionContourOutline).toBeLessThan(viewportRenderTiers.modelEmphasisEdge);
+    expect(viewportRenderTiers.modelEmphasisEdge).toBeLessThan(viewportRenderTiers.modelAnnotation);
+    expect(viewportRenderTiers.modelAnnotation).toBeLessThan(viewportRenderTiers.sectionControlBody);
     expect(viewportRenderTiers.sectionControlBody).toBeLessThan(viewportRenderTiers.sectionControlLabel);
     expect(viewportRenderTiers.sectionControlLabel).toBeLessThan(viewportRenderTiers.viewportGizmo);
   });

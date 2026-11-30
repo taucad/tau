@@ -7,14 +7,23 @@
  * directory operation's whole subtree (a recursive removal, a move or copy that may be a directory). A write that came
  * with no caller scope opens one over its own paths and says so (`unscoped`): correct, and counted.
  *
- * Nothing here changes what a write does or what is trusted. A scope lives in memory on the provider instance only
- * while its write runs, so a test can tell which writes reached a versioned path that no open scope names. The writer
- * protocol's later steps (the mark, a tree write's precondition, the stat and the record) land on this seam.
+ * On a provider bound to the trust table ({@link bindTrust}), the seam also runs the writer protocol's mark and record
+ * (sub-lane 2): before the write it opens one mark per root naming the scope's versioned paths and prefixes, and after
+ * the scope closes it stats each path and records its row, which removes the mark. A mark the table refuses, or does
+ * not answer before its deadline, leaves the write unmarked: it is written all the same and counted. A record that
+ * fails leaves its mark open, as the realm's debt. Nothing is trusted from the rows yet (E1b).
+ *
+ * A scope lives in memory on the provider instance only while its write runs, so a test can tell which writes reached
+ * a versioned path that no open mark names.
  *
  * @module
  */
 import type { BatchEntry } from '#changeset.js';
-import type { FileSystemProvider } from '#types.js';
+import type { FileSystemProvider, PathPolicy } from '#types.js';
+import { isNotFoundError } from '#workspace-errors.js';
+import { workerTimings } from '#worker-timings.js';
+import { keyedPath, readRootId, withinTrustDeadline } from '#backend/trust-table.js';
+import type { MarkRequest, PathKey, RowChange, TrustMark, TrustTable, WriteOrigin } from '#backend/trust-table.js';
 
 /**
  * What one lock set is about to write on one provider, in that provider's paths.
@@ -28,6 +37,8 @@ export type WriteScope = Readonly<{
   prefixes?: readonly string[];
   /** Opened for a write that came with no scope of its own (the writer table counts these). */
   unscoped?: boolean;
+  /** Where the write came from; an edit when absent. Sub-lane 4 sets a tree write's here, read from its changeset. */
+  origin?: WriteOrigin;
 }>;
 
 /**
@@ -36,25 +47,330 @@ export type WriteScope = Readonly<{
  */
 const openScopes = Symbol('tau.fs.openWriteScopes');
 
+/** The slot a provider bound to the trust table carries its binding in. */
+const trustSlot = Symbol('tau.fs.trust');
+
 /** A provider, a view of one, or the primitives a bare changeset is driven through: anything a write reaches. */
 type WriteTarget = Pick<FileSystemProvider, 'writeFile'>;
 
 /**
- * One scope while it is open: what a writer is handed, so the protocol's later steps (its mark, its precondition, its
- * record) can be asked of the scope the write runs under.
+ * What one scope's marks are, once the seam asked the table: the marks it opened, and every root whose versioned
+ * paths it covers, marked or holding no id (so no row can name them).
  *
  * @internal
  */
-export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }>;
+export type ScopeMarks = Readonly<{
+  marks: readonly TrustMark[];
+  covered: ReadonlySet<string>;
+  /** Per root, the provider paths and prefixes its mark names, as written. */
+  named: ReadonlyMap<string, Readonly<{ id?: string; paths: readonly string[]; prefixes: readonly string[] }>>;
+}>;
 
-type ScopeSlot = { [openScopes]?: Set<OpenWriteScope> };
+/**
+ * One scope while it is open: what a writer is handed, so the protocol's later steps (its precondition, its record)
+ * can be asked of the scope the write runs under. `marked` is set once the table opened the scope's marks.
+ *
+ * @internal
+ */
+export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }> & { marked?: ScopeMarks };
+
+type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
+
+/** How a bound provider's paths fall into roots: a root that is one project, or a root of project directories. */
+type TrustLayout = 'project' | 'project-directories';
+
+/**
+ * What binds a provider to the trust table.
+ *
+ * @internal
+ */
+export type TrustBinding = Readonly<{
+  table: TrustTable;
+  /** This realm's owner id. */
+  realm: string;
+  /** The row key registration chose. */
+  key: PathKey;
+  layout: TrustLayout;
+  policy: PathPolicy;
+  /** Names the root's `tau-fs-root-id:` lock. */
+  storageRootKey: string;
+}>;
+
+type Bound = TrustBinding & {
+  provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'>;
+  /** Root ids this realm has read or made, by root path. */
+  ids: Map<string, string>;
+};
+
+const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
+
+/** A linked checkout's tree, `.tau/checkouts/<projectId>/<id>/<rest>` on its project's storage root. */
+const checkoutPath = /^(?<root>\.tau\/checkouts\/[^/]+\/[^/]+)(?:\/(?<rest>.*))?$/u;
+
+/** Whether a path is a root-level staging directory's or the old origin staging's, outside by path rule. */
+const isStaging = (relative: string): boolean => relative === '.tau-staging' || relative.startsWith('.tau-staging/');
+
+/**
+ * Whether a path of a root that is one project is versioned: the policy's answer for it, or, inside a linked
+ * checkout's tree, for the path in that tree; the origin's old staging directory and the project directory itself are
+ * outside by path rule.
+ *
+ * @internal
+ * @param policy - The path policy composition passes (`tauPathPolicy`).
+ * @param path - A provider path of a root that is one project.
+ * @returns Whether a write to it must be marked.
+ */
+export const isVersionedPath = (policy: PathPolicy, path: string): boolean => {
+  const relative = trimmed(path);
+  const checkout = checkoutPath.exec(relative);
+  if (checkout !== null) {
+    const rest = checkout.groups?.['rest'] ?? '';
+    return rest !== '' && policy.classify(rest).versioned;
+  }
+  if (relative === '' || isStaging(relative)) {
+    return false;
+  }
+  return policy.classify(relative).versioned;
+};
+
+/**
+ * Whether a path of a root of project directories is versioned: a linked checkout's tree as in
+ * {@link isVersionedPath}; the root's own `.tau-staging` and `.tau` outside; otherwise the policy's answer for what
+ * follows the project directory, the directory itself outside.
+ *
+ * @internal
+ * @param policy - The path policy composition passes (`tauPathPolicy`).
+ * @param path - A provider path of a root that holds project directories.
+ * @returns Whether a write to it must be marked.
+ */
+export const isVersionedRootPath = (policy: PathPolicy, path: string): boolean => {
+  const relative = trimmed(path);
+  if (checkoutPath.test(relative)) {
+    return isVersionedPath(policy, relative);
+  }
+  if (isStaging(relative) || relative === '.tau' || relative.startsWith('.tau/')) {
+    return false;
+  }
+  const slash = relative.indexOf('/');
+  return slash !== -1 && isVersionedPath(policy, relative.slice(slash + 1));
+};
+
+/**
+ * The root a provider path is in: a linked checkout's tree, else the provider itself for a root that is one project,
+ * or the project directory for a root of project directories.
+ */
+const rootOf = (layout: TrustLayout, path: string): string | undefined => {
+  const relative = trimmed(path);
+  const checkout = checkoutPath.exec(relative)?.groups?.['root'];
+  if (checkout !== undefined) {
+    return checkout;
+  }
+  if (layout === 'project') {
+    return '';
+  }
+  const head = relative.split('/', 1)[0]!;
+  return head === '' || head === '.tau' || head === '.tau-staging' ? undefined : head;
+};
+
+/**
+ * Whether a scope names a path: by the path, or by a prefix it is in. A `''` prefix covers the whole provider.
+ *
+ * @internal
+ * @param scope - The scope.
+ * @param path - A provider path, trimmed.
+ * @returns Whether the scope names it.
+ */
+export const scopeCovers = (scope: WriteScope, path: string): boolean =>
+  scope.paths.some((named) => trimmed(named) === path) ||
+  (scope.prefixes ?? []).some((prefix) => {
+    const root = trimmed(prefix);
+    return root === '' || path === root || path.startsWith(`${root}/`);
+  });
+
+/**
+ * Bind a provider to the trust table: from now on the seam marks and records every write to it. Composition binds a
+ * provider on a root only Tau writes (OPFS); a test binds any provider.
+ *
+ * @internal
+ * @param provider - The provider instance.
+ * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
+ */
+export const bindTrust = (
+  provider: Pick<FileSystemProvider, 'readFile' | 'writeFile' | 'mkdir' | 'stat'>,
+  binding: TrustBinding,
+): void => {
+  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, ids: new Map() };
+};
+
+/**
+ * Whether a provider is bound to the trust table, and if so whether an open scope's mark names a path now.
+ *
+ * @internal
+ * @param provider - Where writes land: the provider or a registry view of it.
+ * @param path - A provider path, trimmed.
+ * @returns `undefined` for a provider not bound; otherwise whether a mark names the path, or its root has no id.
+ */
+export const marksCover = (provider: WriteTarget, path: string): boolean | undefined => {
+  const slot = provider as ScopeSlot;
+  const bound = slot[trustSlot];
+  if (bound === undefined) {
+    return undefined;
+  }
+  const root = rootOf(bound.layout, path);
+  return [...(slot[openScopes] ?? [])].some(
+    (open) => root !== undefined && open.marked?.covered.has(root) === true && scopeCovers(open.scope, path),
+  );
+};
+
+const originName = (origin: WriteOrigin | undefined): string =>
+  origin === undefined ? 'edit' : typeof origin === 'string' ? origin : origin.treeWrite;
+
+/**
+ * Open a scope's marks: one per root its versioned paths and prefixes fall in. A root with no id has no row to guard,
+ * so it is covered without a mark; a scope that removes a whole root never makes it one. Never throws: a mark the
+ * table refuses or does not answer in time leaves the write unmarked, counted.
+ */
+const markScope = async (open: OpenWriteScope): Promise<void> => {
+  const bound = (open.provider as ScopeSlot)[trustSlot];
+  if (bound === undefined) {
+    return;
+  }
+  const versioned = bound.layout === 'project' ? isVersionedPath : isVersionedRootPath;
+  const named = new Map<string, { paths: string[]; prefixes: string[] }>();
+  const into = (root: string): { paths: string[]; prefixes: string[] } => {
+    const entry = named.get(root) ?? { paths: [], prefixes: [] };
+    named.set(root, entry);
+    return entry;
+  };
+  for (const path of open.scope.paths.map((named) => trimmed(named))) {
+    const root = rootOf(bound.layout, path);
+    if (root !== undefined && versioned(bound.policy, path)) {
+      into(root).paths.push(path);
+    }
+  }
+  for (const prefix of (open.scope.prefixes ?? []).map((named) => trimmed(named))) {
+    const root = rootOf(bound.layout, prefix);
+    if (root !== undefined && (prefix === root || versioned(bound.policy, prefix))) {
+      into(root).prefixes.push(prefix);
+    }
+  }
+  if (named.size === 0) {
+    return;
+  }
+  try {
+    const roots = [...named.keys()];
+    const ids = await withinTrustDeadline(
+      Promise.all(
+        roots.map(async (root) => {
+          const known = bound.ids.get(root);
+          if (known !== undefined) {
+            return known;
+          }
+          const removesRoot = named.get(root)!.prefixes.includes(root);
+          const id = await readRootId({
+            provider: bound.provider,
+            lockName: `tau-fs-root-id:${bound.storageRootKey}/${root}`,
+            root,
+            create: !removesRoot,
+          });
+          if (id !== undefined) {
+            bound.ids.set(root, id);
+          }
+          return id;
+        }),
+      ),
+    );
+    const requests: MarkRequest[] = [];
+    const withIds = new Map<string, { id?: string; paths: string[]; prefixes: string[] }>();
+    for (const [index, root] of roots.entries()) {
+      const id = ids[index];
+      const entry = named.get(root)!;
+      withIds.set(root, { ...entry, ...(id === undefined ? {} : { id }) });
+      if (id !== undefined) {
+        requests.push({
+          root: id,
+          paths: entry.paths.map((path) => keyedPath(bound.key, path)),
+          prefixes: entry.prefixes.map((prefix) => keyedPath(bound.key, prefix)),
+        });
+      }
+    }
+    const marks =
+      requests.length === 0
+        ? []
+        : await withinTrustDeadline(
+            bound.table.mark({ realm: bound.realm, requests, origin: originName(open.scope.origin), key: bound.key }),
+          );
+    open.marked = { marks, covered: new Set(roots), named: withIds };
+  } catch (error) {
+    workerTimings.count('trust.unmarked');
+    console.warn('[filesystem] A write is unmarked: the trust table did not open its mark.', error);
+  }
+};
+
+/**
+ * Record a scope's rows once its write settled: stat each path it named and write its row, or remove the row of a path
+ * that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A whole
+ * root's removal drops the root's rows and marks. Never throws: a record that fails leaves the marks open, as debt.
+ */
+const recordScope = async (open: OpenWriteScope): Promise<void> => {
+  const bound = (open.provider as ScopeSlot)[trustSlot];
+  const { marked } = open;
+  if (bound === undefined || marked === undefined || marked.marks.length === 0) {
+    return;
+  }
+  try {
+    if (open.scope.origin === 'remove-root') {
+      for (const [root, { id }] of marked.named) {
+        if (id !== undefined) {
+          bound.ids.delete(root);
+          // oxlint-disable-next-line no-await-in-loop -- one root at a time; a removal names one.
+          await withinTrustDeadline(bound.table.dropRoot(id));
+        }
+      }
+      return;
+    }
+    const rows: RowChange[] = [];
+    const prefixes: Array<{ root: string; prefix: string }> = [];
+    for (const { id, paths, prefixes: named } of marked.named.values()) {
+      if (id === undefined) {
+        continue;
+      }
+      for (const prefix of named) {
+        prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one root's stats together, then the next.
+      const stats = await Promise.all(
+        paths.map(async (path) => {
+          try {
+            const stat = await bound.provider.stat(path);
+            return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
+          } catch (error) {
+            if (isNotFoundError(error)) {
+              return undefined;
+            }
+            throw error;
+          }
+        }),
+      );
+      for (const [index, path] of paths.entries()) {
+        const stat = stats[index];
+        rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+      }
+    }
+    await withinTrustDeadline(bound.table.record(marked.marks, rows, prefixes));
+  } catch (error) {
+    workerTimings.count('trust.debt');
+    console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
+  }
+};
 
 /**
  * Run `write` with each scope open on its provider until the write settles, whether it resolves or rejects.
  *
  * Each scope opens inside the `try` and leaves its closer as it opens, so a scope that fails to open closes those
- * before it. Today the record a later sub-lane adds would run after the scope closes; sub-lane 5 (recovery) moves it
- * inside, before the close, so no reader sees the path unmarked and unrecorded.
+ * before it. On a bound provider each scope's marks open before `write` runs, and its record runs after the scopes
+ * close, whatever `write` did, still under the caller's lock set. Sub-lane 5 (recovery) moves the record inside,
+ * before the close.
  *
  * @internal
  * @param scopes - Each provider with what this lock set writes on it.
@@ -77,11 +393,13 @@ export const withWriteScopes = async <Result>(
       closers.push(() => open.delete(handle));
       opened.push(handle);
     }
+    await Promise.all(opened.map(async (handle) => markScope(handle)));
     return await write(opened);
   } finally {
     for (const close of closers) {
       close();
     }
+    await Promise.all(opened.map(async (handle) => recordScope(handle)));
   }
 };
 

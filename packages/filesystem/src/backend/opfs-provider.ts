@@ -5,13 +5,16 @@
  * provider only supplies initialization, identity, and initialization guards.
  */
 
-import type { ProviderCapabilities } from '#types.js';
+import type { PathPolicy, ProviderCapabilities } from '#types.js';
 import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { RootedFileSystemError } from '#workspace-errors.js';
 import { holdRealmOwner, liveRealmOwners, realmOwnerId } from '#backend/uncommitted-changesets.js';
 import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
+import { openTrustTable, registerRealm } from '#backend/trust-table.js';
+import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
+import { bindTrust } from '#write-seam.js';
 
 /**
  * Subset of `FileSystemSyncAccessHandle` this provider uses. Declared locally
@@ -81,6 +84,32 @@ const stagingHandle = async (root: FileSystemDirectoryHandle, create: boolean): 
 
 const readChunkBytes = 4 * 1024 * 1024;
 
+/** This realm's trust table, opened once; its `table` is `undefined` without IndexedDB. */
+let trustTable: Readonly<{ table: TrustTable | undefined }> | undefined;
+/** This realm's registration, run once by the first OPFS provider to initialise. */
+let realmRegistration: Promise<KeyChoice | undefined> | undefined;
+
+/**
+ * Whether the directory the engine folds one spelling of a name onto another: `written` is made, then `other` looked
+ * up.
+ */
+const foldsOnto = async (
+  directory: FileSystemDirectoryHandle,
+  written: string,
+  other: string,
+): Promise<'exact' | 'folded'> => {
+  await directory.getFileHandle(written, { create: true });
+  try {
+    await directory.getFileHandle(other);
+    return 'folded';
+  } catch (error) {
+    if (hasDomName(error, 'NotFoundError')) {
+      return 'exact';
+    }
+    throw error;
+  }
+};
+
 /** Filesystem provider backed by the origin-private filesystem. @public */
 export class OPFSProvider extends FileSystemAccessProvider {
   /**
@@ -103,19 +132,25 @@ export class OPFSProvider extends FileSystemAccessProvider {
   };
 
   private _initialized = false;
+  private readonly _storageRoot: string;
+  private readonly _trustPolicy: PathPolicy | undefined;
 
   /**
    * Create an uninitialized provider. Call {@link initialize} before use.
    *
    * @param options - Where unsettled create changesets are recorded (I1):
    *   IndexedDB by default, `false` to keep no record; the storage-root key
-   *   they are recorded under; and who is told the paths a recovery removed.
+   *   they are recorded under; who is told the paths a recovery removed; and
+   *   the path policy that says which writes the trust table marks (STO-25
+   *   E1a), without which the provider is not bound to it.
    */
   public constructor(
     options?: Readonly<{
       uncommitted?: UncommittedChangesetStore | false;
       root?: string;
       onRecovered?: (paths: readonly string[]) => void;
+      /** @internal */
+      trustPolicy?: PathPolicy;
     }>,
   ) {
     // oxlint-disable-next-line typescript/no-unsafe-argument -- Placeholder handle is replaced in initialize().
@@ -123,6 +158,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
       uncommitted: { root: options?.root ?? 'opfs:origin', store: options?.uncommitted },
       onRecovered: options?.onRecovered,
     });
+    this._storageRoot = options?.root ?? 'opfs:origin';
+    this._trustPolicy = options?.trustPolicy;
   }
 
   /**
@@ -145,7 +182,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
     this.capabilities.durability = (await this._supportsSyncAccess()) ? 'exclusive-append' : 'stream-append';
     this._initialized = true;
     await super.refresh();
-    await holdRealmOwner();
+    await this._register();
     await this._recoverDeadOwners();
   }
 
@@ -361,6 +398,65 @@ export class OPFSProvider extends FileSystemAccessProvider {
           ? this._errno('EBUSY', 'resource busy or locked', from)
           : undefined;
     return mapped === undefined ? error : Object.assign(mapped, { cause: error });
+  }
+
+  /**
+   * Take this realm's owner lock and, where the realm has a trust table and a path policy, register it there and bind
+   * this provider to it, so the write seam marks and records its writes (STO-25 E1a). Registration writes the
+   * realm's row before the owner lock and chooses the row key after it, by a probe in the realm's own staging
+   * directory; it runs once per realm.
+   */
+  private async _register(): Promise<void> {
+    trustTable ??= { table: openTrustTable() };
+    const { table } = trustTable;
+    if (table === undefined || this._trustPolicy === undefined) {
+      await holdRealmOwner();
+      return;
+    }
+    realmRegistration ??= registerRealm({
+      table,
+      realm: realmOwnerId,
+      holdOwner: holdRealmOwner,
+      probe: async () => this._probeKey(),
+    });
+    const choice = await realmRegistration;
+    await holdRealmOwner();
+    if (choice !== undefined) {
+      bindTrust(this, {
+        table,
+        realm: realmOwnerId,
+        key: choice.key,
+        layout: 'project-directories',
+        policy: this._trustPolicy,
+        storageRootKey: this._storageRoot,
+      });
+    }
+  }
+
+  /**
+   * Ask the engine how it spells names (registration's probe): `Part.step` then `part.step` decide case, the NFC then
+   * the NFD spelling of `é` decide normalisation, each pair in a fresh directory under the realm's own staging
+   * directory, removed after.
+   *
+   * @returns The key the engine keeps, or `undefined` when the probe could not run.
+   */
+  private async _probeKey(): Promise<PathKey | undefined> {
+    const name = `key-probe-${randomUuid()}`;
+    let owner: FileSystemDirectoryHandle | undefined;
+    try {
+      const staging = await stagingHandle(this._rootHandle, true);
+      owner = await staging.getDirectoryHandle(realmOwnerId, { create: true });
+      const probe = await owner.getDirectoryHandle(name, { create: true });
+      return {
+        case: await foldsOnto(probe, 'Part.step', 'part.step'),
+        normalization: await foldsOnto(probe, 'é.step', 'é.step'),
+      };
+    } catch (error) {
+      console.warn('[filesystem] The row-key probe could not run.', error);
+      return undefined;
+    } finally {
+      await owner?.removeEntry(name, { recursive: true }).catch(() => undefined);
+    }
   }
 
   /**

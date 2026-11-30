@@ -4,7 +4,7 @@ import { reachesReadiness } from '@taucad/revisions';
 import { useSelector } from '@xstate/react';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
-import { useRevisionClient, useRevisionStatus, useRevisionStatusFacet } from '#hooks/use-revision-status.js';
+import { useRevisionClient, useRevisionStatusFacet } from '#hooks/use-revision-status.js';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import { canOpenCloudProject } from '#lib/tau-cloud-intent.js';
@@ -604,7 +604,6 @@ export function ownOpenReadiness(
 export function useProjectReadiness(): ProjectReadiness | undefined {
   const { projectId } = useProject();
   const pending = useTauCloudIntent(projectId) === 'open';
-  const status = useRevisionStatus();
   const [followed, setFollowed] = useState<Readonly<{ projectId: string; readiness: ProjectReadiness }>>();
   useEffect(
     () =>
@@ -615,9 +614,11 @@ export function useProjectReadiness(): ProjectReadiness | undefined {
         : undefined,
     [pending, projectId],
   );
-  return pending
-    ? pendingOpenReadiness(status, followed?.projectId === projectId ? followed.readiness : undefined)
-    : status?.readiness;
+  const followedReadiness = followed?.projectId === projectId ? followed.readiness : undefined;
+  /* A facet (U2): the reader re-renders when the readiness changes, not on every frame. */
+  return useRevisionStatusFacet((status) =>
+    pending ? pendingOpenReadiness(status, followedReadiness) : status?.readiness,
+  );
 }
 
 /** {@link readyFor} over the published readiness. */

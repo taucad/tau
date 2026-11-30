@@ -12,12 +12,7 @@ import { useModelAvailability, useProjectAvailability } from '#hooks/use-project
 import { projectOpenStartContext } from '#hooks/use-project-open-mark.js';
 import { observeProjectOpenMarks } from '@taucad/ui-core/lib/project-open-performance';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
-import {
-  useRevisionClient,
-  useRevisionCommands,
-  useRevisionStatus,
-  useRevisionStatusFacet,
-} from '#hooks/use-revision-status.js';
+import { useRevisionClient, useRevisionCommands, useRevisionStatusFacet } from '#hooks/use-revision-status.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { createModelWaitReporter } from '#lib/model-wait-reporting.js';
 import { announcementOf, projectFilesCopy } from '#lib/project-open-copy.js';
@@ -156,17 +151,20 @@ export function ProjectFilesAction({
 }: {
   readonly state: Extract<ProjectAvailability, 'offline' | 'failed' | 'account'>;
 }): React.JSX.Element {
-  const status = useRevisionStatus();
+  /* A facet (U2): the action re-renders when its choice changes, not on every frame. */
+  const needsDetails = useRevisionStatusFacet((status) => {
+    const reason = status?.remote.reason ?? status?.sync.reason;
+    return (
+      state === 'account' ||
+      status?.sync.state === 'conflicted' ||
+      (reason !== undefined && reason !== 'unknown' && reason !== 'offline')
+    );
+  });
   const retry = useProjectOpenRetry();
   const location = useLocation();
   const parameters = new URLSearchParams(location.search);
   parameters.set('workbench', 'revisions');
   const detailsUrl = `${location.pathname}?${parameters.toString()}`;
-  const reason = status?.remote.reason ?? status?.sync.reason;
-  const needsDetails =
-    state === 'account' ||
-    status?.sync.state === 'conflicted' ||
-    (reason !== undefined && reason !== 'unknown' && reason !== 'offline');
   return needsDetails ? (
     <Button asChild variant='outline' size='sm'>
       <Link to={detailsUrl}>Open History</Link>

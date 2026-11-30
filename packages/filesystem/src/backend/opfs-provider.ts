@@ -900,6 +900,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * recovery completes. Recovery takes each path's tokens only if free, so a
    * held token keeps the owner's staging for a later sweep and `initialize()`
    * never waits on one.
+   *
+   * A crashed create's empty file is undone first, under its tokens taken only
+   * if free, and then the owner's marks are recovered (the writer table: the
+   * provider's own recovery runs as a reader's), so the row recovery writes
+   * for the path measures what the undo left. A dead owner with records and no
+   * staging directory has its marks recovered all the same.
    */
   private async _recoverDeadOwners(): Promise<void> {
     let staging: FileSystemDirectoryHandle | undefined;
@@ -931,6 +937,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
     if (live === undefined) {
       return;
     }
+    await this._verifyUncommitted(live, records);
+    const unstaged = new Set(
+      records.map(({ owner }) => owner).filter((owner) => owner !== realmOwnerId && !live.has(owner)),
+    );
+    for (const owner of owners) {
+      unstaged.delete(owner);
+    }
+    for (const owner of unstaged) {
+      // oxlint-disable-next-line no-await-in-loop -- one dead owner's marks at a time.
+      await recoverOwner(this, owner, new Set());
+    }
     await Promise.all(
       owners
         /* An import's staging is its journal, kept until its operation commits or is discarded (D12). A realm on the
@@ -960,7 +977,6 @@ export class OPFSProvider extends FileSystemAccessProvider {
           }
         }),
     );
-    await this._verifyUncommitted(live, records);
   }
 
   /**

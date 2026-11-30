@@ -265,6 +265,8 @@ describe('the shadow-row registry', () => {
       'desktop-e2e:test:e2e:chat',
       'desktop-e2e:test:e2e:onboarding',
       'desktop-e2e:test:e2e:project',
+      'desktop-e2e:test:e2e:two-client-continue',
+      'desktop-e2e:test:e2e:two-client-live',
     ]);
     expect(new Set(workspace.rows.map((row) => row.projectFile))).toEqual(
       new Set(['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json']),

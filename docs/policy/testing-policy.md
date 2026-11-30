@@ -3,7 +3,7 @@ title: 'Testing Policy'
 description: 'Writing high-quality tests across the Tau monorepo. Assert observable behavior, error assertions, resource cleanup, mock factories, and async patterns. Covers Vitest, kernel tests, and API tests.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-28'
+updated: '2026-11-30'
 related:
   - docs/policy/react-testing-policy.md
   - docs/policy/typescript-policy.md
@@ -404,11 +404,11 @@ The held-out files now:
 | Project                                 | Held out                                                      | Owner issues |
 | --------------------------------------- | ------------------------------------------------------------- | ------------ |
 | `desktop-e2e`                           | desktop-adaptive-mode                                         | #2891        |
-| `desktop-e2e`                           | desktop-onboarding-offline, two-client                        | #2285        |
 | `desktop-e2e`                           | desktop-share-link-copy, sync-refusals, desktop-print-dry-run | #2754        |
+| `desktop-e2e` (two-client rows)         | two-client's "a project on the browser client" block          | #3068, #3072 |
 | `ui-e2e` (`test:e2e:browser-host-chat`) | browser-agent-host                                            | #2890, #2297 |
 
-A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969). The project's `metadata.description` is the source of truth, and this table follows it.
+A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969). A file over the bound on its own is split into rows by its top-level `describe` blocks, each row selecting its blocks with Vitest's `-t`; a red block is then held out as a file is (two-client, `test:e2e:two-client-live` and `test:e2e:two-client-continue`, #2285). The project's `metadata.description` is the source of truth, and this table follows it.
 
 ### 16.7 Order Independence
 

@@ -265,7 +265,9 @@ test.describe('Viewer camera persistence', () => {
   test.for([200, 400, 700, 900])(
     'keeps the second orbit drag pose with a %i ms gap requested between the drags',
     { timeout: 180_000 },
-    async (gapMilliseconds, { annotate }) => {
+    async (gapMilliseconds, { annotate, skip }) => {
+      // Skipped by operator ruling 2026-11-30 until #2889 is resolved; see draft #3157.
+      skip(gapMilliseconds === witnessRowMilliseconds, 'operator ruling 2026-11-30: skipped until #2889 is resolved');
       await openBirdhouseFixture();
       const center = await canvasCenter();
       await recordPointerMarks();

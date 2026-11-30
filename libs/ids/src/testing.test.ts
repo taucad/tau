@@ -10,6 +10,8 @@ describe('examplePrefixedId', () => {
 
   it('should refuse a seed an id cannot hold, so two seeds never give one id', () => {
     expect(() => examplePrefixedId(idPrefix.chat, 'a-b')).toThrow(RangeError);
+    // 'a0' would pad to the same id as 'a'.
+    expect(() => examplePrefixedId(idPrefix.chat, 'a0')).toThrow(RangeError);
     expect(() => examplePrefixedId(idPrefix.chat, 'x'.repeat(22))).toThrow(
       'A fixture id seed holds at most 21 letters or digits',
     );
@@ -22,7 +24,7 @@ describe('examplePrefixedId', () => {
   });
 
   it("should produce an id the kind's format accepts", () => {
-    for (const seed of ['', 'a', 'Z9', 'aLongSeedOf21Letters0']) {
+    for (const seed of ['', 'a', 'Z9', 'aLongSeedOf21Letters1']) {
       expect(
         prefixedIdFormat({ prefix: idPrefix.stream, noun: 'stream id' }).parse(
           examplePrefixedId(idPrefix.stream, seed),

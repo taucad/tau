@@ -7,8 +7,9 @@
  * `gate` validates the dispatch and admits it: fewer than three earlier runs of the workflow still going, and under
  * 3,000 runner-minutes of it in seven days. It appends the week's minutes to the job summary.
  *
- * `browsers` writes the Playwright browsers the target's Vitest command selects (`--project chromium`) to
- * `GITHUB_OUTPUT`, so the workflow installs them and their system dependencies (through `apt-install`) before `run`.
+ * `browsers` writes the Playwright browsers the target's Vitest command selects (`--project chromium`), or else the
+ * ones the target declares in `metadata.browsers`, to `GITHUB_OUTPUT`, so the workflow installs them and their system
+ * dependencies (through `apt-install`) before `run`.
  *
  * `run` resolves the target's Vitest command from `nx show project`, builds the target's task dependencies once
  * (`nx run <dependency>`) and runs its other commands (a UI build), then runs the test in each variant of each mode
@@ -467,7 +468,14 @@ const environment = (root: string): Record<string, string | number | undefined> 
 /** The identity, the target's project root and its launcher, from the options and `nx show project`. */
 const resolveTarget = (
   values: Record<string, string | undefined>,
-): { root: string; identity: Identity; file: string; projectRoot: string; launcher: Launcher } => {
+): {
+  root: string;
+  identity: Identity;
+  file: string;
+  projectRoot: string;
+  launcher: Launcher;
+  declaredBrowsers: readonly string[];
+} => {
   const root = process.cwd();
   const required = (name: string): string => {
     const value = values[name];
@@ -509,12 +517,13 @@ const resolveTarget = (
     file: identity.file,
     ...(commandIndex === undefined ? {} : { commandIndex }),
   });
-  return { root, identity, file, projectRoot, launcher };
+  return { root, identity, file, projectRoot, launcher, declaredBrowsers: target.metadata?.browsers ?? [] };
 };
 
 /** `browsers`: the Playwright browsers the target selects, as `browsers=<list>` in `GITHUB_OUTPUT` (or stdout). */
 const browsersCommand = async (values: Record<string, string | undefined>): Promise<number> => {
-  const line = `browsers=${browsersFor(resolveTarget(values).launcher).join(' ')}\n`;
+  const { launcher, declaredBrowsers } = resolveTarget(values);
+  const line = `browsers=${browsersFor(launcher, declaredBrowsers).join(' ')}\n`;
   const output = process.env['GITHUB_OUTPUT'];
   if (output) {
     await appendFile(output, line);

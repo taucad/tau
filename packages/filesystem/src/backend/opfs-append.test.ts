@@ -242,6 +242,86 @@ describe('the append rule (P28)', () => {
     expect(await table.marks(id)).toEqual([]);
   });
 
+  it('B1: never cuts back a later acknowledged replace when its records and the append’s all failed', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const replaced = fill(6000, 7);
+
+    await scopedAppend(provider, 'proj/doc.bin', appended);
+    await scopedWrite(provider, 'proj/doc.bin', replaced);
+    vi.restoreAllMocks();
+    await recoverOwner(provider, realmOwnerId, new Set());
+
+    expect(equal(await read(root), replaced)).toBe(true);
+    const rows = await table.rows(id);
+    expect(rows).toEqual([expect.objectContaining({ path: 'proj/doc.bin', size: replaced.byteLength })]);
+    expect(await table.marks(id)).toEqual([]);
+  });
+
+  it('B1: never cuts back bytes another realm wrote, acknowledged and unrecorded, over a dead append', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await deadMark(table, provider, { prior: before.byteLength, size: after.byteLength });
+    vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const written = after.subarray(0, 5000);
+
+    await scopedWrite(provider, 'proj/doc.bin', written);
+    vi.restoreAllMocks();
+    await recoverOwner(provider, 'dead-realm', new Set());
+
+    expect(equal(await read(root), written)).toBe(true);
+    const rows = await table.rows(id);
+    expect(rows).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', size: 5000, flag: { reason: 'possibly-incomplete' } }),
+    ]);
+  });
+
+  it('B1: never records as whole the torn tail of a later append over an earlier one', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await scopedAppend(provider, 'proj/doc.bin', appended);
+    await scopedAppend(provider, 'proj/doc.bin', appended);
+    vi.restoreAllMocks();
+    /* The second append was torn: half its bytes are on disk. */
+    await write(root, new Uint8Array([...after, ...appended.subarray(0, 1024)]));
+
+    await recoverOwner(provider, realmOwnerId, new Set());
+
+    /* The torn tail is cut back to where the first, finished append left the file, or else flagged. */
+    const target = await read(root);
+    const [row] = await table.rows(id);
+    expect(row?.size).toBe(target?.byteLength);
+    expect(equal(target, after) || row?.flag !== undefined).toBe(true);
+    expect(await table.marks(id)).toEqual([]);
+  });
+
+  it('flags a dead append, cutting nothing, while another realm’s open mark names the path', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await deadMark(table, provider, { prior: before.byteLength, size: after.byteLength });
+    await table.mark({
+      realm: 'live-realm',
+      requests: [{ root: id, paths: ['proj/doc.bin'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await write(root, after.subarray(0, 5000));
+
+    await recoverOwner(provider, 'dead-realm', new Set());
+
+    const target = await read(root);
+    expect(target?.byteLength).toBe(5000);
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', size: 5000, flag: { reason: 'possibly-incomplete' } }),
+    ]);
+  });
+
   it('never cuts back appends a live writer made after its record failed (P6)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

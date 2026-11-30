@@ -567,13 +567,30 @@ type PathRecovery = Readonly<{ row?: RowChange; decided: boolean; keep: boolean 
  * silently.
  */
 const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
-  const { prior = 0, size } = mark.notes![path]!;
+  const { prior, size } = mark.notes![path]!;
   const since = await rowSince(table, mark, path);
   if (since.newer) {
     return { decided: true, keep: false };
   }
+  /* Another realm's open mark, or a later one of this realm, may name a write made after this append, acknowledged and
+   * not recorded: what the file holds may be that write's, so it is neither cut back nor recorded as whole. */
+  const marks = await withinTrustDeadline(async () => table.marks(mark.root));
+  const overtaken = marks.some(
+    (other) =>
+      (other.realm !== mark.realm || other.sequence > mark.sequence) &&
+      (other.paths.includes(path) ||
+        other.prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))),
+  );
   let stat = await fileStat(bound.provider, path);
-  if (stat !== undefined && stat.size < size && stat.size >= prior) {
+  if (overtaken) {
+    workerTimings.count('trust.flagged');
+    return {
+      row: { root: mark.root, path, ...(stat === undefined ? {} : { stat }), flag: { reason: 'possibly-incomplete' } },
+      decided: true,
+      keep: false,
+    };
+  }
+  if (prior !== undefined && stat !== undefined && stat.size < size && stat.size >= prior) {
     await bound.provider.truncateUnfinishedAppend?.({ owner: mark.realm, path, prior, size });
     stat = await fileStat(bound.provider, path);
   }
@@ -797,7 +814,8 @@ export const recoverOwner = async (
       kept: new Set(flagged.flatMap(({ flag }) => (flag?.staged === undefined ? [] : [flag.staged]))),
     };
     const removable: string[] = [];
-    for (const mark of marks) {
+    /* Newest first: a later write's mark is settled before an older append's, whose recovery then finds its row. */
+    for (const mark of marks.toSorted((left, right) => right.sequence - left.sequence)) {
       // oxlint-disable-next-line no-await-in-loop -- one mark at a time, each under its own tokens.
       const recovered = await recoverMark(reader, mark);
       removable.push(...recovered.staged);

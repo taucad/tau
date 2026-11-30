@@ -193,7 +193,6 @@ function scriptedDock() {
     openPanel: () => undefined,
     isPanelOffered: () => true,
     drop: () => undefined,
-    launcherId: () => undefined,
     shownNode: () => ({ kind: 'group', tabs: [...tabs] }),
     // `fromJSON` with reused panels: the node's tabs, and every other panel removed.
     showNode: (shownOn, node) => {

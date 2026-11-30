@@ -279,7 +279,6 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .find((pattern) => pattern !== undefined);
   /** The desktop-e2e test:e2e files red on an e2e-nightly from 11-22 to 11-25, with their owner issues. */
   const heldOut: Record<string, string> = {
-    'src/desktop-adaptive-mode.spec.ts': '#2891',
     'src/sync-refusals.spec.ts': '#2754',
     'src/desktop-share-link-copy.spec.ts': '#2754',
     'src/desktop-print-dry-run.spec.ts': '#2754',

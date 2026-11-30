@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/types';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -173,7 +174,7 @@ const chat = (index: number, updatedAt = index): ChatRecord => ({
 });
 
 const project: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_one000000000000000000',
+  projectId: projectIdSchema.parse('proj_one000000000000000000'),
   name: 'Project one',
   description: 'Project one',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/project-one' },
@@ -328,7 +329,10 @@ describe('ProjectChatList', () => {
     const { rerender, unmount } = render(
       <ProjectChatList project={project} isProjectActive={false} isExpanded={false} />,
     );
-    const replacement = createProjectListItemFixture({ ...project, projectId: 'proj_replacement0000000000' });
+    const replacement = createProjectListItemFixture({
+      ...project,
+      projectId: projectIdSchema.parse('proj_replacement0000000000'),
+    });
     rerender(<ProjectChatList project={replacement} isProjectActive={false} isExpanded={false} />);
     expect(mockRelease).toHaveBeenCalledTimes(5);
     expect(Math.max(...mockRelease.mock.invocationCallOrder)).toBeLessThan(mockObserve.mock.invocationCallOrder[5]!);

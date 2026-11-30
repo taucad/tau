@@ -7,7 +7,7 @@ import { createAsyncLogic, setup, types } from 'xstate';
 import type { AsyncActorLogic, AnyActorRef } from 'xstate';
 import { projectIdentitySchema } from '#identity-record.js';
 import type { ProjectIdentityRecord } from '#identity-record.js';
-import { projectIdSchema } from '#project-manifest.js';
+import { projectIdSchema } from '#project-id.js';
 
 /** One physical storage location; hosts canonicalize it before requesting identity. @public */
 export type ProjectIdentityLocation = Readonly<{ locationKey: string }>;

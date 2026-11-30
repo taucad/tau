@@ -70,6 +70,7 @@
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-bridge": "workspace:*",
     "@taucad/fs-client": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/types": "workspace:*",

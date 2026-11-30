@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
+import { projectIdSchema, projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
 import { ProjectLibrary } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as AlertDialogModule from '@taucad/ui/components/alert-dialog';
@@ -49,7 +49,7 @@ function TestRouter({
 
 const makeProject = (projectId: string, name: string, directory = `/${projectId}`): ProjectListItem =>
   createProjectListItemFixture({
-    projectId,
+    projectId: projectIdSchema.parse(projectId),
     name,
     description: `${name} description`,
     locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: directory },

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { projectIdSchema } from '#project-manifest.js';
+import { projectIdSchema } from '#project-id.js';
 
 /** Generated, unversioned identity record relative to a project root. @public */
 export const projectIdentityPath = '.tau/project.json';
@@ -21,10 +21,11 @@ export const parseProjectIdentityBytes = (bytes: Uint8Array<ArrayBuffer>): Proje
   return projectIdentitySchema.parse(value);
 };
 /**
- * Validate and encode the generated identity record.
+ * Validate and encode the generated identity record. It parses what it writes, so it takes the record's input shape: a
+ * project id still as a string, refused unless it is one.
  * @param record - Generated durable identity.
  * @returns Encoded identity bytes with a trailing newline.
  * @public
  */
-export const serializeProjectIdentity = (record: ProjectIdentityRecord): Uint8Array<ArrayBuffer> =>
+export const serializeProjectIdentity = (record: z.input<typeof projectIdentitySchema>): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(`${JSON.stringify(projectIdentitySchema.parse(record))}\n`);

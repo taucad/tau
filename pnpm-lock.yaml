@@ -4343,6 +4343,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
@@ -6223,9 +6226,6 @@ importers:
       '@taucad/json-schema':
         specifier: workspace:*
         version: link:../json-schema
-      '@taucad/project-core':
-        specifier: workspace:*
-        version: link:../../packages/core/project
       '@taucad/types':
         specifier: workspace:*
         version: link:../types
@@ -6693,10 +6693,16 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
+      nanoid:
+        specifier: 'catalog:'
+        version: 5.1.16
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/xstate-testing':
         specifier: workspace:*
         version: link:../../../libs/xstate-testing

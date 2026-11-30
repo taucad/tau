@@ -15,11 +15,11 @@ const baseConfig: UserConfig = {
   ],
   sourcemap: false,
   clean: true,
-  dts: true,
+  dts: { eager: true },
   minify: true,
   tsconfig: 'tsconfig.build.json',
   unbundle: true,
-  external: ['zod', 'jose', 'jszip', 'xstate'],
+  external: ['zod', 'jose', 'jszip', 'nanoid', 'xstate'],
 };
 
 const packageConfig: UserConfig = {

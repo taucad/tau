@@ -21,7 +21,6 @@
   "license": "Apache-2.0",
   "exports": {
     "./id": "./src/id.utils.ts",
-    "./working-copy-id": "./src/working-copy-id.utils.ts",
     "./path": "./src/path.utils.ts",
     "./file": "./src/file.utils.ts",
     "./import": "./src/import.utils.ts",
@@ -44,11 +43,6 @@
         "types": "./dist/id.utils.d.mts",
         "import": "./dist/id.utils.mjs",
         "default": "./dist/id.utils.mjs"
-      },
-      "./working-copy-id": {
-        "types": "./dist/working-copy-id.utils.d.mts",
-        "import": "./dist/working-copy-id.utils.mjs",
-        "default": "./dist/working-copy-id.utils.mjs"
       },
       "./path": {
         "types": "./dist/path.utils.d.mts",
@@ -125,7 +119,6 @@
   "dependencies": {
     "@taucad/ids": "workspace:*",
     "@taucad/json-schema": "workspace:*",
-    "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "cdn-resolve": "catalog:"
   },

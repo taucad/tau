@@ -1134,9 +1134,8 @@
       "branded-id-signature:actualProjectId": 1,
       "branded-id-signature:expectedProjectId": 1,
       "branded-id-signature:preferredProjectId": 1,
-      "branded-id-signature:projectId": 4,
+      "branded-id-signature:projectId": 3,
       "branded-id-signature:providerId": 1,
-      "id-declaration:projectIdSchema": 1,
       "id-declaration:RevisionId": 2
     },
     "packages/core/python-kernel": {

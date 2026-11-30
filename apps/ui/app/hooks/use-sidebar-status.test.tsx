@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { act, render, screen } from '@testing-library/react';
@@ -142,7 +143,7 @@ const registrySend = vi.fn();
 const sessionSend = vi.fn();
 
 const sidebarProject: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_enclosure000000000000',
+  projectId: projectIdSchema.parse('proj_enclosure000000000000'),
   name: 'Enclosure',
   description: 'Enclosure',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/enclosure' },
@@ -1076,8 +1077,8 @@ describe('use-sidebar-status — pin (P64): sync remains a project fact', () => 
 
 describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row is bound to', () => {
   it('binds each live project session once and releases the replaced actor', () => {
-    const first = createActor(projectSessionMachine, { input: { projectId: 'proj_enclosure000000000000' } });
-    const replacement = createActor(projectSessionMachine, { input: { projectId: 'proj_enclosure000000000000' } });
+    const first = createActor(projectSessionMachine, { input: { projectId: 'enclosure' } });
+    const replacement = createActor(projectSessionMachine, { input: { projectId: 'enclosure' } });
     first.start();
     replacement.start();
     for (const actor of [first, replacement]) {

@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { projectIdSchema } from '@taucad/types';
 import { createProjectListItemFixture, migratedProjectListItem } from '#runtime/project-library.fixture.js';
 
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
+const otherProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
 
 describe('createProjectListItemFixture', () => {
   it('should mint a distinct working-copy key for every row, even of one project', () => {
     const rows = [
       createProjectListItemFixture({ projectId, name: 'One' }),
       createProjectListItemFixture({ projectId, name: 'Two' }),
-      createProjectListItemFixture({ projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Three' }),
+      createProjectListItemFixture({ projectId: otherProjectId, name: 'Three' }),
     ];
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
-    expect(rows.map((row) => row.projectId)).toEqual([projectId, projectId, 'proj_bbbbbbbbbbbbbbbbbbbbb']);
+    expect(rows.map((row) => row.projectId)).toEqual([projectId, projectId, otherProjectId]);
   });
 
   it('should mint a key that is never a project id', () => {
@@ -21,8 +24,9 @@ describe('createProjectListItemFixture', () => {
     expect(projectIdSchema.safeParse(row.id).success).toBe(false);
   });
 
-  it('should refuse a project id that projectIdSchema refuses', () => {
-    expect(() => createProjectListItemFixture({ projectId: 'project-1', name: 'One' })).toThrow();
+  it('should take only a parsed project id', () => {
+    // @ts-expect-error A placeholder string is not a project id; a fixture parses its id first.
+    expect(createProjectListItemFixture({ projectId: 'project-1', name: 'One' }).projectId).toBe('project-1');
   });
 
   it('should keep what the test gives it', () => {

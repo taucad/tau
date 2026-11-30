@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -24,7 +25,7 @@ vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test
  */
 
 const held: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Gearbox Alpha',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/gearbox-alpha' },
   slugs: { workspaceSlug: 'home', projectSlug: 'gearbox-alpha' },
@@ -32,7 +33,7 @@ const held: ProjectListItem = createProjectListItemFixture({
 
 /* In this device's Trash: held, so *Open* must not try to create it again. */
 const trashed: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_ccccccccccccccccccccc',
+  projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
   name: 'Old Hinge',
   locator: held.locator,
   slugs: { workspaceSlug: 'home', projectSlug: 'old-hinge' },

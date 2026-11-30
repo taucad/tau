@@ -26,11 +26,12 @@ import type {
   ProjectRouteVerification,
   StorageRootConfig,
 } from '@taucad/filesystem';
-import { parseProjectManifestBytes, projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
-import { assumeProjectId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
-import { generateWorkingCopyId } from '@taucad/utils/working-copy-id';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
@@ -47,7 +48,7 @@ import type { ChatStorage } from '#types/chat-storage.types.js';
 /* Listed rows (project identity blueprint, OQ3). */
 
 /** What a test says of a listed row: its project and name, and any other field it cares about. @public */
-export type ProjectListItemFixtureInput = Readonly<{ projectId: string; name: string }> &
+export type ProjectListItemFixtureInput = Readonly<{ projectId: ProjectId; name: string }> &
   Partial<Omit<ProjectListItem, '$schema' | 'id' | 'projectId' | 'name'>>;
 
 const listItemFixture = (
@@ -74,17 +75,17 @@ const listItemFixture = (
 
 /**
  * A listed row with a freshly minted working-copy key, distinct from every other row's, its project's other copies
- * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails. The project id must
- * pass `projectIdSchema`, as a discovered one does.
+ * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails. The project id is
+ * parsed by the caller, as a discovered one is.
  *
  * @param input - The row's project id, name and any other field.
  * @returns The row.
  * @public
  */
 export const createProjectListItemFixture = (input: ProjectListItemFixtureInput): ProjectListItem =>
-  listItemFixture(generateWorkingCopyId(), assumeProjectId(projectIdSchema.parse(input.projectId)), input);
+  listItemFixture(generateWorkingCopyId(), input.projectId, input);
 
-const migratedProjectId = assumeProjectId('proj_migratedfixture000000');
+const migratedProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'migrated'));
 
 /** The one listed row keyed by its project id, as a row the working-copies store upgrade carries over is. @public */
 export const migratedProjectListItem: ProjectListItem = listItemFixture(

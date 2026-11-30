@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,7 @@ vi.mock('#hooks/use-sidebar-status.js', () => ({
 }));
 
 const project: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Readable Project',
   lastActivityAt: 1,
   locator: {

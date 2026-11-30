@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
@@ -6,13 +7,17 @@ import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 
 const projects = [
   createProjectListItemFixture({
-    projectId: 'proj_projectone00000000000',
+    projectId: projectIdSchema.parse('proj_projectone00000000000'),
     name: 'Bracket Assembly',
     description: '  Wall bracket with gussets ',
     lastActivityAt: 2,
     slugs: { workspaceSlug: 'home', projectSlug: 'Bracket Assembly' },
   }),
-  createProjectListItemFixture({ projectId: 'proj_unresolved00000000000', name: 'Unresolved', lastActivityAt: 3 }),
+  createProjectListItemFixture({
+    projectId: projectIdSchema.parse('proj_unresolved00000000000'),
+    name: 'Unresolved',
+    lastActivityAt: 3,
+  }),
 ];
 const chats = [
   {

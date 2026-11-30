@@ -106,9 +106,11 @@
   "dependencies": {
     "jose": "^6.2.3",
     "jszip": "^3.10.1",
+    "nanoid": "catalog:",
     "xstate": "catalog:"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
     "zod": "catalog:"
   },

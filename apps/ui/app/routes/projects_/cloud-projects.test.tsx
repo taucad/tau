@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { mock } from 'vitest-mock-extended';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -19,18 +20,18 @@ const locator = {
   relativeDirectory: '/gearbox-alpha',
 } as const;
 const held: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Gearbox Alpha',
   locator,
 });
 const heldLocal: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_ccccccccccccccccccccc',
+  projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
   name: 'Local Only',
   locator,
 });
 /* In this device's Trash: still held, so never Tau Cloud's alone. */
 const trashed: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+  projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
   name: 'Bracket Beta',
   locator,
   deletedAt: 5,

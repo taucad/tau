@@ -136,6 +136,9 @@
 \* provider the path policy (its `trustPolicy`) that binds it to that table. A bound provider's first versioned write in
 \* a directory reads, or makes, `<dir>/.tau/index/root-id` through the same tap: inside `.tau/index`, not evidence the
 \* index takes. Every action and verdict is unchanged.
+\* Branded project id (2026-11-30, working copies W1): the identity record's `projectId` is now the `ProjectId` kind, so
+\* `project-directories.ts` parses the minted candidate with `projectIdSchema` before it writes the record, as
+\* `serializeProjectIdentity` already did. Types only: every action and verdict is unchanged.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Dirs,         \* project directories: the immediate children of one root

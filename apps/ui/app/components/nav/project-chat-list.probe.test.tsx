@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +60,7 @@ const { ChatSessionStore: Store } = await import('#services/chat-session-store.j
 
 const project = (projectId: string): ProjectListItem =>
   createProjectListItemFixture({
-    projectId,
+    projectId: projectIdSchema.parse(projectId),
     name: projectId,
     description: projectId,
     locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: `/${projectId}` },

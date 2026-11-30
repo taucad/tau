@@ -1,65 +1,107 @@
 /*
- * The two keys of a project directory (project identity blueprint, Vocabulary and Data model).
+ * The two keys of a project directory (project identity blueprint, Vocabulary, Data model and Branded ids from
+ * schemas).
  *
  * - A **project id** names a project: one line of history on every device and in the cloud. It is what a directory's
- *   `.tau/project.json` carries and what `projectIdSchema` guards.
+ *   `.tau/project.json` carries.
  * - A **working-copy id** keys this device's row for one project directory. The device assigns it; it is never written
  *   into the directory, never sent to the cloud and never compared across devices.
  *
- * The brands keep the two apart: neither assigns to the other, and a project id becomes a working-copy id only through
- * {@link migratedWorkingCopyId}.
+ * Each kind has one schema that validates and brands it, and a value gets a kind only by parsing or by a mint, which
+ * parses. The two never assign to each other: a project id becomes a working-copy id only through
+ * `migratedWorkingCopyId` or `workingCopyKeysSchema` (OQ3).
  */
-
-declare const projectIdBrand: unique symbol;
-declare const workingCopyIdBrand: unique symbol;
+import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
+import { z } from 'zod';
 
 /** The id of a project, as its directory's identity record and the cloud carry it. @public */
-export type ProjectId = string & { readonly [projectIdBrand]: true };
-
-/** The device-local key of one working copy: one project directory on this device. @public */
-export type WorkingCopyId = string & { readonly [workingCopyIdBrand]: true };
-
-/* `idPrefix.workingCopy` in `@taucad/types`, followed by the 21-character body `generatePrefixedId` mints. */
-const mintedWorkingCopyIdPattern = /^wc_[\dA-Za-z]{21}$/u;
+export type ProjectId = Id<'ProjectId'>;
 
 /**
- * Validate and brand a minted working-copy id.
+ * Validates and brands a project id: `proj_` followed by 21 letters or digits. A working-copy key is refused (I12).
  *
- * A project id is refused: the key of a migrated row is made with {@link migratedWorkingCopyId}, never parsed.
- *
- * @param value - A key minted with the working-copy id prefix.
- * @returns The branded key.
- * @throws TypeError when the value is not a minted working-copy id.
  * @public
  */
-export const parseWorkingCopyId = (value: string): WorkingCopyId => {
-  if (!mintedWorkingCopyIdPattern.test(value)) {
-    throw new TypeError('WorkingCopyId must be a minted working-copy id.');
-  }
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- runtime validation establishes the brand.
-  return value as WorkingCopyId;
-};
+export const projectIdSchema: IdSchema<ProjectId> = idSchema(
+  prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
+);
+
+/**
+ * Mints a project id.
+ *
+ * @returns A fresh project id.
+ * @public
+ */
+export const generateProjectId = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));
+
+/** The device-local key of one working copy: one project directory on this device. @public */
+export type WorkingCopyId = Id<'WorkingCopyId'>;
+
+/**
+ * Validates and brands a minted working-copy key: `wc_` followed by 21 letters or digits. A project id is refused; the
+ * key of a migrated row is made with `migratedWorkingCopyId` or read with `workingCopyKeysSchema`.
+ *
+ * @public
+ */
+export const workingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(
+  prefixedIdFormat({ prefix: idPrefix.workingCopy, noun: 'working-copy id' }),
+);
+
+/**
+ * Mints a working-copy key, as every row created after the working-copies store upgrade takes (OQ3).
+ *
+ * @returns A fresh key that no project id equals.
+ * @public
+ */
+export const generateWorkingCopyId = (): WorkingCopyId =>
+  workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
+
+/*
+ * Module-private: the only schema that brands a project-id-shaped string as a key. Its format is the project id's own
+ * schema rather than a second `prefixedIdFormat` over `proj`, so the working-copy kind claims only its own prefix
+ * (`scripts:check-id-kinds`) and a migrated key is exactly what `projectIdSchema` accepts.
+ */
+// oxlint-disable-next-line tau-lint/id-declaration -- OQ3: the one working-copy schema over the project id's own format.
+const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
 
 /**
  * The key of a migrated row: a row the device store's upgrade carried over keeps its project id as its key, so no
- * existing database, lock name or stored entry moves (blueprint OQ3). Every row created afterwards takes a minted key.
+ * existing database, lock name or stored entry moves (OQ3). The one conversion between the two kinds.
  *
  * @param projectId - The project id the row held before the upgrade.
  * @returns The same value, as the row's working-copy id.
  * @public
  */
-export const migratedWorkingCopyId = (projectId: ProjectId): WorkingCopyId =>
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the named conversion OQ3 allows.
-  projectId as string as WorkingCopyId;
+export const migratedWorkingCopyId = (projectId: ProjectId): WorkingCopyId => migratedKeySchema.parse(projectId);
+
+const mintedKeyPattern = /^wc_[\dA-Za-z]{21}$/u;
 
 /**
- * Brand a value that a trusted source already read as a project id, such as discovery or an identity record, without
- * checking it again. Use `projectIdSchema` where the value comes from outside.
+ * Re-validates a stored row's two keys together: a minted key, or on a migrated row the row's own project id (OQ3,
+ * I15). Any other key fails at `workingCopyId`.
  *
- * @param value - A project id an identity read produced.
- * @returns The same value, branded.
  * @public
  */
-export const assumeProjectId = (value: string): ProjectId =>
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the caller's source validated it.
-  value as ProjectId;
+export const workingCopyKeysSchema = z
+  /* The key is read as a string here, not by either kind's schema: which kind it is depends on the project id beside
+   * it, and a schema that accepted either shape alone would make a project id a key anywhere it was used. */
+  // oxlint-disable-next-line tau-lint/branded-id-field -- the transform below parses the key into its kind.
+  .object({ workingCopyId: z.string(), projectId: projectIdSchema })
+  .transform(({ workingCopyId, projectId }, context) => {
+    /* The pattern is tested before parsing: a failing parse builds an error, about a hundred times the cost. */
+    if (mintedKeyPattern.test(workingCopyId)) {
+      return { workingCopyId: workingCopyIdSchema.parse(workingCopyId), projectId };
+    }
+    if (workingCopyId === projectId) {
+      return { workingCopyId: migratedWorkingCopyId(projectId), projectId };
+    }
+    context.issues.push({
+      code: 'custom',
+      input: workingCopyId,
+      path: ['workingCopyId'],
+      message:
+        "A working-copy id is a minted wc_ key, or on a migrated row the row's own project id; this row holds neither.",
+    });
+    return z.NEVER;
+  });

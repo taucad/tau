@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/types';
 import { act, render, screen } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 import { createContext, useContext, useState } from 'react';
@@ -29,7 +30,7 @@ function TestRouter({
 }
 
 const mockProject: ProjectListItem = createProjectListItemFixture({
-  projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Library Preview Demo',
   description: 'Test project',
   assets: { main: { entryPath: 'main.scad' } },
@@ -318,7 +319,7 @@ describe('ProjectLibraryCard live preview', () => {
     const firstToken = firstProvider.dataset['mountToken'];
     const nextProject: ProjectListItem = createProjectListItemFixture({
       ...mockProject,
-      projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+      projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
       name: 'Second project',
     });
 

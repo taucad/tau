@@ -19,3 +19,9 @@ describe('projectLibraryEntryToListItem', () => {
     expect(projectLibraryEntryToListItem(entry).id).toBe('proj_aaaaaaaaaaaaaaaaaaaaa');
   });
 });
+
+describe('projectLibraryEntryToListItem at the discovery boundary', () => {
+  it('should parse the entry project id, refusing one that is not a project id', () => {
+    expect(() => projectLibraryEntryToListItem({ ...entry, projectId: 'p1' })).toThrow();
+  });
+});

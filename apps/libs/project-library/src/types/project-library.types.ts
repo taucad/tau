@@ -1,4 +1,4 @@
-import { assumeProjectId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
@@ -57,9 +57,11 @@ export type ProjectListItem = Omit<Project, 'id'> & {
  *
  * @param entry - A discovered project with its library state.
  * @returns The row.
+ * @throws {z.ZodError} When the entry's project id is not one, which discovery never yields.
  */
 export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): ProjectListItem => {
-  const projectId = assumeProjectId(entry.projectId);
+  /* Discovery's entry carries a plain string until W2 brands it at the identity read; the row parses it here. */
+  const projectId = projectIdSchema.parse(entry.projectId);
   return {
     ...entry.manifest,
     id: migratedWorkingCopyId(projectId),

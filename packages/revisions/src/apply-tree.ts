@@ -53,13 +53,39 @@ type TargetFile = Readonly<{
   oid?: string;
 }>;
 
+/*
+ * The key a tree write's expected file rides under on an entry (`@taucad/filesystem`, `tree-write.ts`; STO-25 E1a):
+ * the authority reads it under the path's token, and writes nothing of the changeset unless the file is still it.
+ */
+const treeWriteExpectedKey = Symbol.for('tau.fs.treeWrite.expected');
+
+/**
+ * An entry that replaces or removes a file, carrying the file this write captured there as its precondition.
+ *
+ * @param entry - The write or delete.
+ * @param expected - What the checkout held at the path when this write captured it.
+ * @returns The entry, conditional on that file.
+ */
+const expecting = (
+  entry: ChangesetEntry,
+  expected: Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined,
+): ChangesetEntry => {
+  if (expected === undefined) {
+    return entry;
+  }
+  const precondition = { [treeWriteExpectedKey]: { content: expected.content, mode: expected.mode } };
+  return { ...entry, ...precondition };
+};
+
 /**
  * Recover a checkout an apply died in: put back every backup sibling whose
  * original is missing, and remove every other staged or backup sibling.
  *
- * An apply moves a replaced file aside before it publishes its staged bytes,
- * so between the two the path is absent and the backup is its only copy; this
- * leaves every path holding its old bytes or its new ones (I1). Exported at
+ * An apply on a checkout other programs write moves a replaced file aside
+ * before it publishes its staged bytes, so between the two the path is absent
+ * and the backup is its only copy; this leaves every path holding its old
+ * bytes or its new ones (I1). (A checkout only Tau writes takes a precondition
+ * instead and writes no sibling, STO-25 E1a.) Exported at
  * `@taucad/revisions/apply-tree` beside the apply so the filesystem scenario
  * harness recovers a killed apply exactly as an open does.
  *
@@ -480,6 +506,7 @@ export const createApplyTreeEffects = (
   entryOf: (
     live: RevisionFileSystem,
     path: string,
+    modeless?: FileMode,
   ) => Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined>;
   materializeTree: <Result = void>(
     place: Checkout,
@@ -512,13 +539,15 @@ export const createApplyTreeEffects = (
   ): boolean =>
     left === undefined ? right === undefined : right?.mode === left.mode && equalBytes(left.content, right.content);
 
+  /** `modeless` is the mode read where the checkout keeps none (OPFS, IndexedDB, a picked folder): the expected one. */
   const entryOf = async (
     live: RevisionFileSystem,
     path: string,
+    modeless: FileMode = '100644',
   ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined> => {
     try {
       const content = await live.readFile(path);
-      const mode = (await live.getFileMode?.(path)) ?? '100644';
+      const mode = (await live.getFileMode?.(path)) ?? modeless;
       return { content, mode };
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
@@ -579,16 +608,25 @@ export const createApplyTreeEffects = (
    * @param live - The checkout's tree.
    * @param changesets - Each changeset's entries, every one within the bound.
    * @param signal - Abort stops later changesets and later phases.
+   * @param recovering - A put-back or clean-up runs every changeset; any other write stops at the first changeset
+   *   with an entry that did not apply, and skips the rest.
    * @returns Every entry's receipt, in the order given.
    */
+  // oxlint-disable-next-line max-params -- a put-back's flag beside the three the write passes.
   const applyChangesets = async (
     live: RevisionFileSystem,
     changesets: ReadonlyArray<readonly ChangesetEntry[]>,
     signal: AbortSignal | undefined,
+    recovering = false,
   ): Promise<ChangesetEntryReceipt[]> => {
     const receipts: ChangesetEntryReceipt[] = [];
+    let refused = false;
     for (const entries of changesets) {
       if (entries.length === 0) {
+        continue;
+      }
+      if (refused) {
+        receipts.push(...entries.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'skipped' })));
         continue;
       }
       /* An abort between changesets skips the rest rather than throwing, so a
@@ -599,25 +637,32 @@ export const createApplyTreeEffects = (
         );
         continue;
       }
+      /* No origin key yet: until STO-25 E4c opens the checkout's `treeWrite` row, this tree write's changesets are
+       * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
+       * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
       const changeset = { entries, ...(signal === undefined ? {} : { signal }) };
       // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
       const receipt = await (live.apply === undefined
         ? applyChangesetToProvider(live, changeset)
         : live.apply(changeset));
       receipts.push(...receipt.entries);
+      refused = !recovering && receipt.entries.some(({ outcome }) => outcome !== 'applied');
     }
     return receipts;
   };
 
   /**
    * Raise the first entry that did not apply: a create that found its path
-   * taken is a checkout conflict, anything else the provider's own error.
+   * taken, or a replacement or removal whose file changed since the capture,
+   * is a checkout conflict; anything else the provider's own error.
    *
    * @param receipts - Receipts, in the order of `paths`.
    * @param paths - The checkout path each receipt is for.
    */
   const raiseRefusal = (receipts: readonly ChangesetEntryReceipt[], paths: readonly string[]): void => {
-    const index = receipts.findIndex(({ outcome }) => outcome !== 'applied');
+    /* The entry that refused or broke, before one its changeset then skipped. */
+    const failed = receipts.findIndex(({ outcome }) => outcome === 'failed' || outcome === 'uncertain');
+    const index = failed === -1 ? receipts.findIndex(({ outcome }) => outcome !== 'applied') : failed;
     if (index === -1) {
       return;
     }
@@ -636,6 +681,12 @@ export const createApplyTreeEffects = (
         `${paths[index]!} was created while these files were being updated.${also}`,
       );
     }
+    if ((error as { code?: unknown } | undefined)?.code === 'ECHANGED') {
+      throw new RevisionPortError(
+        'CHECKOUT_CONFLICT',
+        `${paths[index]!} changed while these files were being updated.`,
+      );
+    }
     /* The provider's error is thrown unchanged: a DOMException's message cannot
      * be assigned, so the other refusals are logged instead of appended. */
     if (also !== '') {
@@ -648,6 +699,11 @@ export const createApplyTreeEffects = (
    * Move each path aside to its backup and prove the bytes moved are the ones
    * this apply expected to replace. On a mismatch or a refusal every backup
    * goes back where nothing took its path since, and the apply stops.
+   *
+   * The write on a checkout other programs also write (`externallyEdited`: a
+   * folder on disk). There a read before the write cannot hold the file still,
+   * since no lock of ours stops another program; a move is one step, so the
+   * bytes it moved are the bytes it proves (STO-25 E1a keeps it there).
    *
    * @param live - The checkout's tree.
    * @param moves - Each live path, its expected entry and its backup sibling.
@@ -665,7 +721,7 @@ export const createApplyTreeEffects = (
     );
     const moved = moves.filter((_, index) => receipts[index]?.outcome === 'applied');
     const verified = await Promise.all(
-      moved.map(async (move) => equalEntry(await entryOf(live, move.backup), move.expected)),
+      moved.map(async (move) => equalEntry(await entryOf(live, move.backup, move.expected?.mode), move.expected)),
     );
     const changed = moved.find((_, index) => !verified[index]);
     if (changed === undefined && moved.length === moves.length) {
@@ -680,6 +736,7 @@ export const createApplyTreeEffects = (
         ),
       ),
       undefined,
+      true,
     );
     if (changed !== undefined) {
       throw new RevisionPortError('CHECKOUT_CONFLICT', `${changed.path} changed while these files were being updated.`);
@@ -763,6 +820,10 @@ export const createApplyTreeEffects = (
       const { deferred, held, shape, targetFiles } = targetOf(target);
       assertMaterializableRevisionTree(shape, policy);
       const liveFiles = new Map(from.entries().map((entry) => [entry.path, entry]));
+      /* Other programs write this checkout (a folder on disk): no lock of ours holds a file between a read and a
+       * write, so its replacements and removals move aside and verify, as before E1a. A checkout only Tau writes
+       * takes the precondition, checked under the path's lock. */
+      const outsideWriters = live.capabilities.externallyEdited === true;
       const sourced = sourcedLargeObjects(live, targetFiles, applyOptions.largeObjects);
       const removedPaths = [...liveFiles.keys()]
         .filter((path) => !targetFiles.has(path))
@@ -866,6 +927,15 @@ export const createApplyTreeEffects = (
               signal,
             );
             receipts.push(...landed);
+            /* A changeset that did not land whole stops the write: the later ones are skipped, never read. */
+            if (landed.some(({ outcome }) => outcome !== 'applied')) {
+              for (const rest of chunks.slice(index + 1)) {
+                receipts.push(
+                  ...rest.map((_, position): ChangesetEntryReceipt => ({ index: position, outcome: 'skipped' })),
+                );
+              }
+              break;
+            }
           }
         } finally {
           /* A changeset that failed leaves the next one's read unawaited; it settles as a value, never needed. */
@@ -951,26 +1021,43 @@ export const createApplyTreeEffects = (
             console.warn('[revisions] the checkout index could not learn this tree write', error);
           }
         }
-        /* Removals: every removed file moves aside, its moved bytes prove it
-         * was the file this apply meant to remove, and the backups go — a
-         * changeset per bound for each step, not a lock set per file. */
+        /* Removals, a changeset per bound, not a lock set per file. Each file
+         * goes under the precondition that it is still the file this apply
+         * captured; on a checkout other programs write, it moves aside, its
+         * moved bytes prove it, and the backups go (`moveAsideVerified`). */
         signal?.throwIfAborted();
-        const removals = removedPaths.map((path) => ({
-          path,
-          backup: temporarySibling(path, 'backup'),
-          expected: liveFiles.get(path),
-        }));
-        await moveAsideVerified(live, removals, signal);
-        raiseRefusal(
-          await applyChangesets(
-            live,
-            splitChangeset(
-              removals.map(({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file' })),
+        if (outsideWriters) {
+          const removals = removedPaths.map((path) => ({
+            path,
+            backup: temporarySibling(path, 'backup'),
+            expected: liveFiles.get(path),
+          }));
+          await moveAsideVerified(live, removals, signal);
+          raiseRefusal(
+            await applyChangesets(
+              live,
+              splitChangeset(
+                removals.map(({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file' })),
+              ),
+              undefined,
+              true,
             ),
-            undefined,
-          ),
-          removals.map(({ backup }) => backup),
-        );
+            removals.map(({ backup }) => backup),
+          );
+        } else {
+          raiseRefusal(
+            await applyChangesets(
+              live,
+              splitChangeset(
+                removedPaths.map(
+                  (path): ChangesetEntry => expecting({ op: 'delete', path, kind: 'file' }, liveFiles.get(path)),
+                ),
+              ),
+              signal,
+            ),
+            removedPaths,
+          );
+        }
         await pruneEmptiedDirectories(live, removedPaths, targetFiles.keys());
         signal?.throwIfAborted();
 
@@ -1015,110 +1102,136 @@ export const createApplyTreeEffects = (
             created.map(([path]) => path),
           );
 
-          /* A replacement stages its bytes beside the file, moves the file aside
-           * and verifies it, then publishes the staged sibling with one native
-           * move and drops the backup a phase later — so the checkout holds the
-           * old bytes or the new ones at every instant (I1). */
-          const replaced = files
-            .filter(([path]) => liveFiles.has(path))
-            .map(([path, file]) => ({
-              path,
-              file,
-              staged: temporarySibling(path, 'staged'),
-              backup: temporarySibling(path, 'backup'),
-              expected: liveFiles.get(path),
-            }));
-          const staged = new Set<string>();
-          const published = new Set<string>();
-          try {
-            const stagedAt = new Map(replaced.map(({ path, staged: stagedPath }) => [path, stagedPath]));
-            const stagedReceipts = await landInChunks(
-              replaced.map(({ file }) => file),
-              (file, content): ChangesetEntry => ({
-                op: 'write',
-                path: stagedAt.get(file.path)!,
-                data: dataOf(file.path, content),
-                mode: file.mode,
-                create: true,
-              }),
-            );
-            noteLanded(
-              stagedReceipts,
-              replaced.map(({ path }) => path),
-            );
-            for (const [index, { staged: stagedPath }] of replaced.entries()) {
-              if (stagedReceipts[index]?.outcome !== 'failed') {
-                staged.add(stagedPath);
-              }
-            }
-            /* Before anything is moved aside: every replaced file is still the one the checkout held. */
-            raiseUnstored(
-              stagedReceipts,
-              replaced.map(({ path }) => path),
-            );
-            raiseRefusal(
-              stagedReceipts,
-              replaced.map(({ staged: stagedPath }) => stagedPath),
-            );
-            await moveAsideVerified(live, replaced, signal);
-            /* Each replacement is one publish and, a phase later, one backup removal. */
-            const pairs = Math.floor(maximumChangesetEntries / 2);
-            const chunks: Array<typeof replaced> = [];
-            for (let start = 0; start < replaced.length; start += pairs) {
-              chunks.push(replaced.slice(start, start + pairs));
-            }
-            const publishReceipts = await applyChangesets(
-              live,
-              chunks.map((chunk) => [
-                ...chunk.map(({ staged: from, path }): ChangesetEntry => ({ op: 'move', from, to: path })),
-                ...chunk.map(({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file', phase: 1 })),
-              ]),
-              undefined,
-            );
-            const publications: ChangesetEntryReceipt[] = [];
-            const backupsDropped = new Set<string>();
-            let offset = 0;
-            for (const chunk of chunks) {
-              publications.push(...publishReceipts.slice(offset, offset + chunk.length));
-              for (const [position, { backup }] of chunk.entries()) {
-                if (publishReceipts[offset + chunk.length + position]?.outcome === 'applied') {
-                  backupsDropped.add(backup);
+          if (outsideWriters) {
+            /* A replacement stages its bytes beside the file, moves the file aside
+             * and verifies it, then publishes the staged sibling with one native
+             * move and drops the backup a phase later — so the checkout holds the
+             * old bytes or the new ones at every instant (I1). */
+            const replaced = files
+              .filter(([path]) => liveFiles.has(path))
+              .map(([path, file]) => ({
+                path,
+                file,
+                staged: temporarySibling(path, 'staged'),
+                backup: temporarySibling(path, 'backup'),
+                expected: liveFiles.get(path),
+              }));
+            const staged = new Set<string>();
+            const published = new Set<string>();
+            try {
+              const stagedAt = new Map(replaced.map(({ path, staged: stagedPath }) => [path, stagedPath]));
+              const stagedReceipts = await landInChunks(
+                replaced.map(({ file }) => file),
+                (file, content): ChangesetEntry => ({
+                  op: 'write',
+                  path: stagedAt.get(file.path)!,
+                  data: dataOf(file.path, content),
+                  mode: file.mode,
+                  create: true,
+                }),
+              );
+              noteLanded(
+                stagedReceipts,
+                replaced.map(({ path }) => path),
+              );
+              for (const [index, { staged: stagedPath }] of replaced.entries()) {
+                if (stagedReceipts[index]?.outcome !== 'failed') {
+                  staged.add(stagedPath);
                 }
               }
-              offset += chunk.length * 2;
-            }
-            for (const [index, { staged: from }] of replaced.entries()) {
-              if (publications[index]?.outcome === 'applied') {
-                published.add(from);
+              /* Before anything is moved aside: every replaced file is still the one the checkout held. */
+              raiseUnstored(
+                stagedReceipts,
+                replaced.map(({ path }) => path),
+              );
+              raiseRefusal(
+                stagedReceipts,
+                replaced.map(({ staged: stagedPath }) => stagedPath),
+              );
+              await moveAsideVerified(live, replaced, signal);
+              /* Each replacement is one publish and, a phase later, one backup removal. */
+              const pairs = Math.floor(maximumChangesetEntries / 2);
+              const chunks: Array<typeof replaced> = [];
+              for (let start = 0; start < replaced.length; start += pairs) {
+                chunks.push(replaced.slice(start, start + pairs));
               }
-            }
-            /* A replacement whose publish did not land puts its backup back; one
-             * that did drops a backup its removal phase skipped. */
-            await applyChangesets(
-              live,
-              splitChangeset(
+              const publishReceipts = await applyChangesets(
+                live,
+                chunks.map((chunk) => [
+                  ...chunk.map(({ staged: from, path }): ChangesetEntry => ({ op: 'move', from, to: path })),
+                  ...chunk.map(
+                    ({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file', phase: 1 }),
+                  ),
+                ]),
+                undefined,
+              );
+              const publications: ChangesetEntryReceipt[] = [];
+              const backupsDropped = new Set<string>();
+              let offset = 0;
+              for (const chunk of chunks) {
+                publications.push(...publishReceipts.slice(offset, offset + chunk.length));
+                for (const [position, { backup }] of chunk.entries()) {
+                  if (publishReceipts[offset + chunk.length + position]?.outcome === 'applied') {
+                    backupsDropped.add(backup);
+                  }
+                }
+                offset += chunk.length * 2;
+              }
+              for (const [index, { staged: from }] of replaced.entries()) {
+                if (publications[index]?.outcome === 'applied') {
+                  published.add(from);
+                }
+              }
+              /* A replacement whose publish did not land puts its backup back; one
+               * that did drops a backup its removal phase skipped. */
+              await applyChangesets(
+                live,
+                splitChangeset(
+                  replaced
+                    .filter(({ staged: from }) => !published.has(from))
+                    .map(({ backup, path }): ChangesetEntry => ({ op: 'move', from: backup, to: path })),
+                ),
+                undefined,
+                true,
+              );
+              await Promise.all(
                 replaced
-                  .filter(({ staged: from }) => !published.has(from))
-                  .map(({ backup, path }): ChangesetEntry => ({ op: 'move', from: backup, to: path })),
-              ),
-              undefined,
-            );
-            await Promise.all(
-              replaced
-                .filter(({ staged: from, backup }) => published.has(from) && !backupsDropped.has(backup))
-                .map(async ({ backup }) => unlinkIfPresent(live, backup)),
-            );
-            raiseRefusal(
-              publications,
-              replaced.map(({ path }) => path),
-            );
-          } finally {
-            /* Bytes staged and never published are this call's litter, swept
-             * before the verification re-reads the tree they would appear in. */
-            await Promise.all(
-              [...staged].filter((path) => !published.has(path)).map(async (path) => unlinkIfPresent(live, path)),
-            );
+                  .filter(({ staged: from, backup }) => published.has(from) && !backupsDropped.has(backup))
+                  .map(async ({ backup }) => unlinkIfPresent(live, backup)),
+              );
+              raiseRefusal(
+                publications,
+                replaced.map(({ path }) => path),
+              );
+            } finally {
+              /* Bytes staged and never published are this call's litter, swept
+               * before the verification re-reads the tree they would appear in. */
+              await Promise.all(
+                [...staged].filter((path) => !published.has(path)).map(async (path) => unlinkIfPresent(live, path)),
+              );
+            }
+            return;
           }
+
+          /* Elsewhere, a replacement is one write over the file, under the precondition
+           * that the file is still the one this apply captured: a save that
+           * landed since stops the changeset before any of it is written, so a
+           * tree write never overwrites it (E1a). The provider's write replaces
+           * the file whole, so the checkout holds the old bytes or the new ones
+           * at every instant (I1). */
+          const replaced = files.filter(([path]) => liveFiles.has(path)).map(([, file]) => file);
+          const replacedReceipts = await landInChunks(
+            replaced,
+            (file, content): ChangesetEntry =>
+              expecting(
+                { op: 'write', path: file.path, data: dataOf(file.path, content), mode: file.mode },
+                liveFiles.get(file.path),
+              ),
+          );
+          const replacedPaths = replaced.map(({ path }) => path);
+          noteLanded(replacedReceipts, replacedPaths);
+          raiseUnstored(replacedReceipts, replacedPaths);
+          raiseRefusal(replacedReceipts, replacedPaths);
         };
         if (
           changedFiles.some(([path]) => first.has(path) && liveFiles.has(path)) &&

@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
+import { Label } from '@taucad/ui/components/label';
 import { cn } from '@taucad/ui/utils/cn';
 import { InputGroup, InputGroupTextarea } from '@taucad/ui/components/input-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -98,9 +99,9 @@ export function QuestionTextAnswer({
         }
       }}
     >
-      <label htmlFor={textId} className='sr-only'>
+      <Label htmlFor={textId} className='sr-only'>
         Your answer
-      </label>
+      </Label>
       <InputGroup
         aria-label='Answer input'
         className='h-auto min-h-10 flex-wrap items-end gap-1 rounded-xl p-1 shadow-none'

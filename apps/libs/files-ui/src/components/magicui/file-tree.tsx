@@ -2,6 +2,7 @@ import { Accordion as AccordionPrimitive } from 'radix-ui';
 import { FolderIcon, FolderOpenIcon } from 'lucide-react';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -298,10 +299,9 @@ function File({
         className,
       )}
     >
-      <button
-        type='button'
+      <ButtonBase
         disabled={!isSelectable}
-        className='flex min-w-0 flex-1 items-center gap-2'
+        className='flex min-w-0 flex-1 items-center gap-2 disabled:opacity-100'
         onClick={() => {
           selectItem(value);
         }}
@@ -309,7 +309,7 @@ function File({
       >
         {fileIcon ?? <FileExtensionIcon filename={filename} className='size-4 shrink-0' />}
         <span className='truncate text-muted-foreground group-hover:text-foreground'>{children}</span>
-      </button>
+      </ButtonBase>
       <span className='text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100'>
         {actions}
       </span>

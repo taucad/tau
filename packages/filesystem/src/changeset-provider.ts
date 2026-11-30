@@ -31,6 +31,8 @@ import type { Occupancy } from '#changeset-admission.js';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
+import { batchWriteScope, withWriteScope } from '#write-seam.js';
+import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 
 const encoder = new TextEncoder();
 
@@ -204,40 +206,82 @@ export const applyChangesetToProvider = async (
     return batch;
   });
   const receipts = Array.from<ChangesetEntryReceipt>({ length: entries.length });
-  let halted = false;
-  for (const phase of [...phases.keys()].sort((left, right) => left - right)) {
-    const indexes = entries.flatMap((entry, index) => ((entry.phase ?? 0) === phase ? [index] : []));
-    if (halted || signal?.aborted === true) {
-      for (const index of indexes) {
+  /*
+   * A tree write's precondition, before anything is written. No lock is held on this route, so the read and the
+   * write are not one step against another writer; an authority's `apply` takes the path tokens around both.
+   */
+  const expected = entries.flatMap((entry, index) => {
+    const file = treeWriteExpected(entry);
+    return file === undefined || entry.op === 'move' ? [] : [{ index, provider, path: entry.path, expected: file }];
+  });
+  const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
+  if (changed !== -1) {
+    const { index, path } = expected[changed]!;
+    return changesetReceipt(
+      entries.map(
+        (_, position): ChangesetEntryReceipt =>
+          position === index
+            ? { index, outcome: 'failed', error: changedFileError(path) }
+            : { index: position, outcome: 'skipped' },
+      ),
+    );
+  }
+  const options = signal === undefined ? undefined : { signal };
+  const origin = treeWriteOrigin(changeset);
+  /* An edit's phases are a scope each; a tree write's are one scope, so its origin is checked once (E1a). */
+  const inScope = async (phaseEntries: readonly BatchEntry[], write: () => Promise<BatchReceipt[]>) =>
+    origin === undefined ? withWriteScope(provider, batchWriteScope(phaseEntries), write) : write();
+  const runPhases = async (): Promise<void> => {
+    let halted = false;
+    for (const phase of [...phases.keys()].sort((left, right) => left - right)) {
+      const indexes = entries.flatMap((entry, index) => ((entry.phase ?? 0) === phase ? [index] : []));
+      if (halted || signal?.aborted === true) {
+        for (const index of indexes) {
+          receipts[index] = {
+            index,
+            outcome: 'skipped',
+            ...(signal?.aborted === true ? { error: signal.reason } : {}),
+          };
+        }
+        continue;
+      }
+      const phaseEntries = indexes.map((index) => batches[index]!);
+      let results: BatchReceipt[];
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one applied.
+        results = await inScope(
+          phaseEntries,
+          async () =>
+            provider.applyBatch?.(phaseEntries, options) ?? applyBatchWithPrimitives(provider, phaseEntries, options),
+        );
+      } catch (error) {
+        results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));
+      }
+      for (const [position, index] of indexes.entries()) {
+        const result = results[position] ?? {
+          outcome: 'uncertain',
+          error: new Error('Provider batch lost a receipt.'),
+        };
         receipts[index] = {
           index,
-          outcome: 'skipped',
-          ...(signal?.aborted === true ? { error: signal.reason } : {}),
+          outcome: result.outcome,
+          ...(result.error === undefined ? {} : { error: result.error }),
+          ...(result.kind === undefined ? {} : { kind: result.kind }),
+          ...(result.largeObject === undefined ? {} : { largeObject: result.largeObject }),
         };
       }
-      continue;
+      halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
     }
-    const phaseEntries = indexes.map((index) => batches[index]!);
-    const options = signal === undefined ? undefined : { signal };
-    let results: BatchReceipt[];
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one applied.
-      results = await (provider.applyBatch?.(phaseEntries, options) ??
-        applyBatchWithPrimitives(provider, phaseEntries, options));
-    } catch (error) {
-      results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));
-    }
-    for (const [position, index] of indexes.entries()) {
-      const result = results[position] ?? { outcome: 'uncertain', error: new Error('Provider batch lost a receipt.') };
-      receipts[index] = {
-        index,
-        outcome: result.outcome,
-        ...(result.error === undefined ? {} : { error: result.error }),
-        ...(result.kind === undefined ? {} : { kind: result.kind }),
-        ...(result.largeObject === undefined ? {} : { largeObject: result.largeObject }),
-      };
-    }
-    halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
+  };
+  if (origin === undefined) {
+    await runPhases();
+    return changesetReceipt(receipts);
+  }
+  try {
+    await withWriteScope(provider, { ...batchWriteScope(batches), origin }, runPhases);
+  } catch (error) {
+    /* The scope throws only from its mark, before any phase ran: a tree write the realm does not own, refused. */
+    return changesetReceipt(entries.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
   }
   return changesetReceipt(receipts);
 };

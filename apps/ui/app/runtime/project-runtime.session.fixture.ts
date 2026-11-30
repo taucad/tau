@@ -62,7 +62,6 @@ export type SessionRuntimeStandIn = SessionRuntime &
 export const loadedSessionRuntimeFacts: SessionRuntimeFacts = {
   loaded: true,
   kernelRefusal: undefined,
-  chatReady: true,
   chatDeferred: false,
   focusedChat: undefined,
 };

@@ -8,7 +8,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { desktopE2EApiUrl, desktopE2EDesktopCloudEnabled } from '#support/config.js';
+import { desktopE2EApiFunded, desktopE2EApiUrl } from '#support/config.js';
 import type { DesktopSession } from '#support/desktop-app.js';
 import {
   backupLine,
@@ -80,10 +80,9 @@ const seed = async (label: string, plan: 'free' | 'pro'): Promise<Seeded> => {
   if (plan === 'pro') {
     await seedProPlan(owner);
   }
-  // Playwright recommends blocking service workers when intercepting requests. Mixing them
-  // here can abort startup chunks after navigation, before the refusal assertion even runs.
-  // Ordinary identity/browser clients retain workers; this fixture owns the fault-injected wire.
-  const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer), serviceWorkers: 'block' });
+  // The browser client blocks service workers, as Playwright recommends when intercepting requests: this fixture
+  // owns the fault-injected wire.
+  const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer) });
   return { email: account.email, bearer, owner, client };
 };
 
@@ -235,12 +234,12 @@ describe('a Pro owner whose pushes are refused', () => {
     {
       name: '403 forbidden',
       refusal: { status: 403, message: 'This account may not write to that project (W8 403F).' },
-      action: /^Retry$/u,
+      action: /^Try again$/u,
     },
     {
       name: '404',
       refusal: { status: 404, code: 'GIT_REPOSITORY_NOT_FOUND', message: 'No Tau Cloud project here (W8 404).' },
-      action: /^Retry$/u,
+      action: /^Try again$/u,
     },
     {
       name: '413',
@@ -255,8 +254,11 @@ describe('a Pro owner whose pushes are refused', () => {
      * (`git.http.integration.test.ts`, `fault-injection.spec.ts`) and never
      * rendered. A 422 is the remote refusing the refs, not the device, so its
      * action is the class that syncs again, worded *Try again* since C4
-     * (dbee175fd2); a 503 is the retryable busy class, so it is *Retry*
-     * (`remotes.ts` classification, `revision-sync-region.tsx` actions). */
+     * (dbee175fd2); a 503 is the retryable busy class (`remotes.ts`
+     * classification, `revision-sync-region.tsx` actions), whose verb has also
+     * read *Try again* since #2585 (naming audit N-038: UX Rule 10 bans
+     * "Retry"). The Sync row offers both with the same push, so the copy is one
+     * verb and the classes differ only in their icon. */
     {
       name: '422',
       refusal: { status: 422, message: 'The pushed refs failed the remote connectivity check (W3 422).' },
@@ -265,7 +267,7 @@ describe('a Pro owner whose pushes are refused', () => {
     {
       name: '503',
       refusal: { status: 503, message: 'Tau Cloud storage is busy right now (W3 503).' },
-      action: /^Retry$/u,
+      action: /^Try again$/u,
     },
   ];
 
@@ -646,9 +648,10 @@ describe('a free-tier owner (W8)', () => {
       await openRevisions(b);
       await b.page.keyboard.press(`${modifier}+KeyS`);
       const actions = await refusedRow(b, ownerSentence, 'W8 row 4 desktop');
-      // Both builds classify quota without retry; only the Cloud build offers a plan action.
-      expect(actions, 'D17: exactly the actions supported by the desktop build').toEqual(
-        desktopE2EDesktopCloudEnabled ? [expect.stringMatching(/Upgrade/u)] : [],
+      /* Quota is never retried. The plan action is offered exactly when this run's API answers its deployment route
+       * as funded: the desktop renderer has no compiled mode since the adaptive flip (W8 #2732, W12; docs/FLAGS.md). */
+      expect(actions, 'D17: exactly the actions the deployment supports').toEqual(
+        desktopE2EApiFunded ? [expect.stringMatching(/Upgrade/u)] : [],
       );
       await expect
         .poll(async () => revisionStrip(b.page).textContent(), { timeout: 30_000 })

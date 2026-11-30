@@ -209,6 +209,9 @@ const desktopSourceOverrides = new Map([
 export const cloudCoreModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/](?:runtime[\\/]deployment(?:\.machine)?|cloud[\\/]deployment-mode)|libs[\\/](?:types[\\/]src[\\/]deployment|utils[\\/]src[\\/](?:deployment-mode|origin-answer)\.utils))\.ts$/u;
 
+/** The shared Table primitives, pinned to one client chunk (gate G1). */
+const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]table\.tsx$/u;
+
 const normalizeProvenancePath = (moduleId: string): string => {
   const normalized = moduleId.replaceAll('\\', '/');
   const workspaceRoot = `${path.resolve(__dirname, '../..').replaceAll('\\', '/')}/`;
@@ -736,6 +739,15 @@ export default defineConfig(({ command, mode }) => {
                    * gives them: a group around them took the app runtime with it.
                    */
                   { name: 'cloud-core', test: cloudCoreModulePattern },
+                  /*
+                   * Gate G1: the shared Table primitives in one named chunk, with the dependencies the group takes
+                   * (`cn`, clsx, tailwind-merge and the JSX runtime, which every route loads anyway). Left to automatic
+                   * chunking, a second importer of `@taucad/ui/components/table` (the project route's chat usage
+                   * table, beside Home's data table) split the module into a chunk of its own, one more request in
+                   * Home's interactive tier. Pinned, Home measured 241 requests against 244 unpinned, so any surface
+                   * may import the shared Table.
+                   */
+                  { name: 'ui-table', test: uiTableModulePattern },
                 ],
               },
             },

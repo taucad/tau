@@ -1,13 +1,15 @@
 import type { GoalId, LanguageId, PersonProfile, ToolId } from '@taucad/preferences';
 import { goalIds, languageIds, toolIds } from '@taucad/preferences';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { Label } from '@taucad/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { backgroundCopy, goalCopy, languageCopy, setupStepCopy, toolCopy } from '#components/onboarding/setup-copy.js';
 import { toggleGoal, toggleLanguage } from '#components/onboarding/setup-model.js';
 
+/* A Label, so its own type (`text-sm leading-none font-medium`) is reset to the rows' inherited type. */
 const optionClassName =
-  'flex min-h-11 items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40';
+  'min-h-11 items-start gap-3 rounded-lg border bg-card px-3 py-2.5 leading-[inherit] font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40';
 
 const isToolId = (value: string): value is ToolId => (toolIds as readonly string[]).includes(value);
 const isLanguageId = (value: string): value is LanguageId => (languageIds as readonly string[]).includes(value);
@@ -28,7 +30,7 @@ export function SetupGoalsStep({
   return (
     <div className='grid gap-2 sm:grid-cols-2' role='group' aria-label={setupStepCopy.goals.heading}>
       {goalIds.map((goal) => (
-        <label key={goal} className={optionClassName}>
+        <Label key={goal} className={optionClassName}>
           <Checkbox
             checked={profile.goals.includes(goal)}
             onCheckedChange={(checked) => {
@@ -40,7 +42,7 @@ export function SetupGoalsStep({
             <span className='text-sm font-medium'>{goalCopy[goal].label}</span>
             <span className='text-xs text-muted-foreground'>{goalCopy[goal].hint}</span>
           </span>
-        </label>
+        </Label>
       ))}
     </div>
   );
@@ -74,10 +76,10 @@ export function SetupBackgroundStep({
         aria-label={backgroundCopy.toolsLabel}
       >
         {toolIds.map((tool) => (
-          <label key={tool} className={`${optionClassName} items-center text-sm`}>
+          <Label key={tool} className={`${optionClassName} items-center leading-5`}>
             <RadioGroupItem value={tool} />
             {toolCopy[tool]}
-          </label>
+          </Label>
         ))}
       </RadioGroup>
       <div className='flex flex-col gap-2'>

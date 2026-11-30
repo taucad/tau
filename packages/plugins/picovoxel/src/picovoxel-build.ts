@@ -10,8 +10,8 @@
  * @internal
  */
 export const picovoxelBuild = {
-  version: '0.3.0',
-  serial: 'a821a753180853231fb8d2be3073d3668b99c9449e7c9ccde78a2623dff0c85c',
-  multi: 'dc7f9fbbd7d3ec0aeca5fbaed4499f668b834a6410e55cdbcdeac70541241594',
-  scripts: '1652c1f092413d6f7e7c02fc39756e46897d839f76c5e8f51a6d0fcfb0cb7f39',
+  version: '0.4.0',
+  serial: '35300f392592e09ee1d18d7b1d95e41c610997933174396c59800874bead09b2',
+  multi: 'f9a05455650858c3d4efc275ca3a653a2990e14f147a6a0905767f9ea1f8848a',
+  scripts: '0be39b65b68ba0e4d1824b8d72ed3e372ec039d17911e49c678343a112819b3e',
 } as const;

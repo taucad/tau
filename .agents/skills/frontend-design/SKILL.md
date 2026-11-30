@@ -6,6 +6,12 @@ license: Complete terms in LICENSE.txt
 
 # Frontend Design
 
+Before building any control or repeated piece, look it up in the
+[component catalogue](../../../docs/architecture/ui-components.md) and use the
+shared component. If nothing fits, extend `@taucad/ui` or `@taucad/ui-kit`
+with a variant instead of styling a raw element
+([UI Policy §5](../../../docs/policy/ui-policy.md#one-component-per-repeated-piece)).
+
 Read [docs/policy/design-policy.md](../../../docs/policy/design-policy.md) before designing. It owns Tau's visual
 language, personas, progressive disclosure, visible affordances, copy and
 design/critique workflow. Follow its policy routes and use current product

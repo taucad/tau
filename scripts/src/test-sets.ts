@@ -34,6 +34,7 @@ export const workspaceTests = [
   'src/end-to-end-shadow-lane.test.ts',
   'src/burn-in-cli.test.ts',
   'src/flake-repro-cli.test.ts',
+  'src/generate-ui-components.test.ts',
   'src/flake-repro-workflow.test.ts',
   'src/formal-plugin-target.test.ts',
   'src/nx-cache-inputs.test.ts',

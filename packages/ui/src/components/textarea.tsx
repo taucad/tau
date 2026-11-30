@@ -19,7 +19,6 @@ import { cn } from '#utils/cn.js';
  */
 function Textarea({ className, ...properties }: React.ComponentProps<'textarea'>): React.JSX.Element {
   return (
-    // oxlint-disable-next-line tau-lint/no-raw-text-field -- the Textarea primitive itself.
     <textarea
       data-slot='textarea'
       className={cn(

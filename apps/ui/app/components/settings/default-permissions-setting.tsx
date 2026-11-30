@@ -10,6 +10,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import type { PermissionMode } from '@taucad/files-ui/filesystem/desktop-permissions';
 import { useDefaultPermissionMode } from '#hooks/use-permission-mode.js';
 import { Button } from '@taucad/ui/components/button';
+import { Label } from '@taucad/ui/components/label';
 
 /**
  * Settings → Agents → Default permissions (blueprint D19, RQ2a, RQ4): the mode new desktop chats copy when they are
@@ -88,7 +89,11 @@ export function DefaultPermissionsSetting(): React.JSX.Element | undefined {
         {permissionModeOptions.map((option) => {
           const id = `default-permissions-${option.value}`;
           return (
-            <label key={option.value} htmlFor={id} className='flex cursor-action items-start gap-3'>
+            <Label
+              key={option.value}
+              htmlFor={id}
+              className='cursor-action items-start gap-3 leading-[inherit] font-normal'
+            >
               <RadioGroupItem
                 id={id}
                 value={option.value}
@@ -105,7 +110,7 @@ export function DefaultPermissionsSetting(): React.JSX.Element | undefined {
                 <span className='text-sm'>{option.name}</span>
                 <span className='text-xs text-muted-foreground'>{option.description}</span>
               </span>
-            </label>
+            </Label>
           );
         })}
       </RadioGroup>

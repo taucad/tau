@@ -1,9 +1,10 @@
 /**
- * The runtime definition every qualification arm uses: the Replicad kernel, esbuild and the production
- * middleware preset. Shared by the in-process arm and the worker entry (`qualify-worker.mts`).
+ * The runtime definition every qualification arm uses: the model's kernel (Replicad or PicoVoxel), esbuild and the
+ * production middleware preset. Shared by the in-process arm and the worker entry (`qualify-worker.mts`).
  */
 import { esbuild } from '@taucad/esbuild';
 import { geometryCache, gltfEdgeDetection, parameterFileResolver, parameterUnits } from '@taucad/middleware';
+import { picovoxel } from '@taucad/picovoxel';
 import { replicadKernel } from '@taucad/replicad';
 import { defineRuntime } from '@taucad/runtime/worker';
 
@@ -14,15 +15,36 @@ import { defineRuntime } from '@taucad/runtime/worker';
 export const qualifyPhaseChannel = 'tau-qualify-phase';
 
 export type QualifyRuntimeOptions = {
-  /** `off` switches the Replicad live tier off (`computeReuse: false`, the reuse-off reference). */
+  /** `off` switches each kernel's live tier off (`computeReuse: false`, the reuse-off reference). */
   readonly arm: string;
-  readonly wasm: 'single' | 'multi' | 'auto';
+  /**
+   * The WASM build. `single` is Replicad's single-thread build and PicoVoxel's `serial` artifact; `multi` and `auto`
+   * mean the same for both. PicoVoxel's exact lane always runs on `serial`; `wasm` selects its fast lane's artifact.
+   */
+  readonly wasm: 'single' | 'serial' | 'multi' | 'auto';
+  /** The model's kernel; Replicad when absent. */
+  readonly kernel?: 'replicad' | 'picovoxel';
 };
 
 export const qualifyRuntime = async (options: QualifyRuntimeOptions) => {
+  const middleware = [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()];
+  if (options.kernel === 'picovoxel') {
+    // The off arm switches the PicoVoxel operation tier off too (`computeReuse: false`), as it does Replicad's.
+    const wasm = options.wasm === 'single' ? 'serial' : options.wasm;
+    const reuse = options.arm === 'off' ? { computeReuse: false } : {};
+    return defineRuntime({
+      plugins: [picovoxel({ kernels: { default: { wasm, ...reuse } } }), esbuild()],
+      middleware,
+    } as any);
+  }
   return defineRuntime({
     plugins: [esbuild()],
-    kernels: [replicadKernel({ wasm: options.wasm, ...(options.arm === 'off' ? { computeReuse: false } : {}) } as any)],
-    middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],
+    kernels: [
+      replicadKernel({
+        wasm: options.wasm === 'serial' ? 'single' : options.wasm,
+        ...(options.arm === 'off' ? { computeReuse: false } : {}),
+      } as any),
+    ],
+    middleware,
   } as any);
 };

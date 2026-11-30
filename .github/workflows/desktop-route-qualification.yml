@@ -179,6 +179,110 @@ jobs:
       - name: Remove only this run's temporary TLS trust even after failure
         if: always() && inputs.scope != 'linux'
         run: pnpm nx run desktop:cleanup-qualification-trust
+      # A Windows row that fails keeps the host's Defender view of the run: a scanner holding a freshly unpacked file
+      # refuses its open exactly like a missing grant (route qualification run 46377868240, Build123d's seal compile).
+      # Only allow-listed message lines are kept (threat name, path, process image, origin, action and setting names),
+      # so no command line, script content, token or environment value can reach the artifact; the status keeps only
+      # the protection switches.
+      - name: Record Windows Defender events and protection state after a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $directory = 'out/route-qualification'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          $since = (Get-Date).AddHours(-3)
+          try {
+            $kept = '^\s*(Name|Path|Process Name|Detection Origin|Detection Type|Detection Source|Action|Action Status|Feature Name|Scan Type|Scan Resources|Error Code|Error Description):'
+            Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = $since } -ErrorAction Stop |
+              ForEach-Object {
+                [ordered]@{
+                  time = $_.TimeCreated.ToUniversalTime().ToString('o')
+                  id = $_.Id
+                  level = $_.LevelDisplayName
+                  fields = @(($_.Message -split "`r?`n") | Where-Object { $_ -match $kept } | ForEach-Object { $_.Trim() })
+                }
+              } |
+              ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$directory/windows-defender-events.json"
+          } catch {
+            @{ unavailable = $_.Exception.Message } | ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-events.json"
+          }
+          try {
+            Get-MpComputerStatus -ErrorAction Stop |
+              Select-Object AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, IoavProtectionEnabled, BehaviorMonitorEnabled |
+              ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-status.json"
+          } catch {
+            @{ unavailable = $_.Exception.Message } | ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-status.json"
+          }
+      # Diagnostic only (Windows staging investigation, branch run): the descriptors of Tau's userData, its native store
+      # and the store's preparation staging, as names and SDDL only (no file contents), each marked where an ACE names
+      # the sandbox group or account, plus the times of the app log's shell-probe and native-preparation events (event
+      # names and times only), so a TauSandboxUsers deny that outlives the probe shows against the dump's own time.
+      - name: Record the Windows sandbox descriptors under userData after a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $directory = 'out/route-qualification'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          $userData = Join-Path $env:APPDATA 'Tau Staging'
+          $sid = { param($name) try { ([System.Security.Principal.NTAccount]::new($name)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $null } }
+          $group = & $sid 'TauSandboxUsers'
+          $account = & $sid 'TauSandbox'
+          $describe = {
+            param($path)
+            try {
+              $sddl = (Get-Acl -LiteralPath $path -ErrorAction Stop).Sddl
+              $aces = @([regex]::Matches(($sddl -replace '^.*?D:[A-Z]*', '' -replace 'S:.*$', ''), '\([^)]*\)') | ForEach-Object { $_.Value })
+              [ordered]@{
+                path = $path.Substring($userData.Length).TrimStart('\')
+                directory = (Test-Path -LiteralPath $path -PathType Container)
+                sddl = $sddl
+                groupAces = @($aces | Where-Object { $group -and $_.Contains($group) })
+                accountAces = @($aces | Where-Object { $account -and $_.Contains($account) })
+              }
+            } catch {
+              [ordered]@{ path = $path.Substring($userData.Length).TrimStart('\'); unavailable = $_.Exception.Message }
+            }
+          }
+          $paths = [System.Collections.Generic.List[string]]::new()
+          foreach ($relative in @('', 'config', 'config\dependencies', 'config\dependencies\tmp')) {
+            $path = Join-Path $userData $relative
+            if (Test-Path -LiteralPath $path) { $paths.Add($path.TrimEnd('\')) }
+          }
+          $dependencies = Join-Path $userData 'config\dependencies'
+          if (Test-Path -LiteralPath $dependencies) {
+            Get-ChildItem -LiteralPath $dependencies -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $paths.Add($_.FullName) }
+          }
+          $staging = Join-Path $userData 'config\dependencies\tmp'
+          if (Test-Path -LiteralPath $staging) {
+            Get-ChildItem -LiteralPath $staging -Recurse -Depth 2 -Directory -Force -ErrorAction SilentlyContinue |
+              Select-Object -First 150 | ForEach-Object { $paths.Add($_.FullName) }
+            foreach ($leaf in @('python\python.exe', 'python\python._pth', 'python\Lib', 'python\Lib\types.py', 'python\Lib\runpy.py', 'python\Lib\site-packages\ezdxf\math\triangulation.py')) {
+              Get-ChildItem -LiteralPath $staging -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                $candidate = Join-Path $_.FullName (Join-Path '0' $leaf)
+                if (Test-Path -LiteralPath $candidate) { $paths.Add($candidate) }
+              }
+            }
+          }
+          $journals = @()
+          if (Test-Path -LiteralPath $userData) {
+            $journals = @(Get-ChildItem -LiteralPath $userData -Recurse -Force -File -ErrorAction SilentlyContinue -Include '*.acl.json', '*.native.json' |
+              ForEach-Object { [ordered]@{ path = $_.FullName.Substring($userData.Length).TrimStart('\'); written = $_.LastWriteTimeUtc.ToString('o') } })
+          }
+          $events = @()
+          $log = Join-Path $userData 'logs\desktop.log'
+          if (Test-Path -LiteralPath $log) {
+            $events = @(Select-String -LiteralPath $log -Pattern '^(\S+Z) (INFO|WARN|ERROR|DEBUG) (services\.shell[\w.-]*|native\.prepare[\w.-]*|services\.forked|kernel\.fork|main\.ready)\b' |
+              ForEach-Object { [ordered]@{ time = $_.Matches[0].Groups[1].Value; event = $_.Matches[0].Groups[3].Value } })
+          }
+          [ordered]@{
+            dumpedAt = (Get-Date).ToUniversalTime().ToString('o')
+            userDataExists = (Test-Path -LiteralPath $userData)
+            sandboxGroupSid = $group
+            sandboxAccountSid = $account
+            appLogEvents = $events
+            journals = $journals
+            descriptors = @($paths | Select-Object -Unique | ForEach-Object { & $describe $_ })
+          } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$directory/windows-acl-dump.json"
       - name: Preserve diagnostic observations without private TLS keys or app profile contents
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -190,6 +294,8 @@ jobs:
             out/route-qualification/renderer-*.png
             out/route-qualification/renderer-*.txt
             out/route-qualification/mirror-trust.json
+            out/route-qualification/windows-defender-*.json
+            out/route-qualification/windows-acl-dump.json
           if-no-files-found: warn
       # A recovery row keeps its T-B22.4 receipt apart from the route receipts, which only chain rows produce.
       - name: Keep passed row separate until every required host succeeds

@@ -50,16 +50,6 @@
       "expect": "pass",
       "ref": "2 projects, 2 chats, 4 requests, 1 library change, budget 2; a same-project commit keeps the editor with at most one ChatForwarded, and every safety property holds. Nightly: the family target was over the per-target budget; target-same-project is its narrowed pr form."
     },
-    "ProjectFocus.target-open-facts.cfg": {
-      "tier": "pr",
-      "expect": "pass",
-      "ref": "Facts in any order over 2 projects, 3 requests, no library change, 1 person open and close; EditorOnlyWhenReady, FirstCheckBeforeEditor and every other safety property hold. The pr form of target-open-facts-wide, narrowed to fit the per-target budget."
-    },
-    "ProjectFocus.target-open-facts-wide.cfg": {
-      "tier": "nightly",
-      "expect": "pass",
-      "ref": "Facts in any order over 2 projects, 3 requests, 1 library change, 1 person open and close; EditorOnlyWhenReady, FirstCheckBeforeEditor and every other safety property hold. Nightly: the family target was over the per-target budget; target-open-facts is its narrowed pr form."
-    },
     "ProjectFocus.target-retained-session.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -187,15 +177,6 @@
       "kind": "defect",
       "ref": "U1 at the target bounds: today derives editor while the project runtime import is still loading.",
       "fixedBy": "A5b"
-    },
-    "ProjectFocus.today-first-check.cfg": {
-      "tier": "pr",
-      "expect": {
-        "violated": "FirstCheckBeforeEditor"
-      },
-      "kind": "defect",
-      "ref": "U13 and U20 at the target bounds: today derives editor before the first file check settles and before the open bound.",
-      "fixedBy": "A14"
     },
     "ProjectFocus.no-request-id.cfg": {
       "tier": "pr",

@@ -4,7 +4,6 @@ import { useSelector } from '@xstate/react';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { Button } from '@taucad/ui/components/button';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
-import { indicatorDelayMilliseconds } from '@taucad/ui/utils/wait-timing';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
@@ -46,8 +45,8 @@ export const isModelFilesWait = (state: ModelAvailability): state is ModelFilesW
   state === 'filesChecking' || state === 'files' || state === 'filesFailed';
 
 /**
- * Whether the session still reports the project's open as owed (`pending`, or `slow` past its bound, A14): a wait for
- * the model's files that starts now is one the open itself bore.
+ * Whether the session still reports the project's open as owed (`pending` or `slow`): a wait for the model's files that
+ * starts now is shown with the open's words.
  *
  * @returns `true` while the open is owed.
  */
@@ -66,19 +65,15 @@ type TrackedFilesWait = Readonly<{ active: boolean; startedAt: number }>;
  * When the stage's wait for the model's files started, on the wait clock, read in render when the wait starts (React's
  * "information from previous renders" pattern; no effect, no timer).
  *
- * A wait the open itself waited for (the session still reports the first check `pending` or `slow`) began with the
- * open, which has already waited the open bound for it (A14): the bound is the indicator delay, so its indicator shows
- * as the stage mounts. Every other wait, such as a later check or a download that begins on screen, starts now, and so
- * does a wait that began with the project's own open on the stage, whose pill keeps the open's start.
+ * Every wait starts now, with its full indicator delay: the open no longer waits for the model's files (T9), so a check
+ * that settles within the delay never shows the indicator.
  *
  * @param active - Whether the stage waits for the model's files now.
- * @param isOpenBound - Whether a wait that starts now may be one the open waited for; `false` for a project open.
  * @returns The current wait's start, in milliseconds on the wait clock.
  */
-export function useStageWaitStart(active: boolean, isOpenBound = true): number {
+export function useStageWaitStart(active: boolean): number {
   const clock = useWaitClockSource();
-  const isOpenWait = useIsOpenBoundWait();
-  const startNow = (): number => clock.now() - (isOpenBound && isOpenWait ? indicatorDelayMilliseconds : 0);
+  const startNow = (): number => clock.now();
   const [tracked, setTracked] = useState<TrackedFilesWait>(() => ({
     active,
     startedAt: startNow(),

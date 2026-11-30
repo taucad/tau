@@ -80,6 +80,30 @@ const picovoxelExactPins = (
   ) as { readonly 'sphere-minus-beams': { readonly stl: ExactPin; readonly glb: ExactPin } }
 )['sphere-minus-beams'];
 
+/* PicoVoxel compute reuse (BP-0): the facade calls each reuse-off edit step runs, `lane:main+kernel` per delivered
+ * build, read from the pins runtime-e2e asserts in Node (`qualification-baselines.json` `picovoxelModels`). */
+type PicovoxelModelPins = {
+  readonly off: { readonly edits: ReadonlyArray<{ readonly token: string }> };
+  readonly counts: {
+    readonly off: { readonly edits: ReadonlyArray<{ readonly work: { readonly calls: readonly string[] } }> };
+  };
+};
+const picovoxelReuseOffCalls = Object.fromEntries(
+  Object.entries(
+    (
+      JSON.parse(
+        readFileSync(
+          resolve(import.meta.dirname, '../runtime-e2e/src/compute-baseline/qualification-baselines.json'),
+          'utf8',
+        ),
+      ) as { readonly picovoxelModels: Readonly<Record<string, PicovoxelModelPins>> }
+    ).picovoxelModels,
+  ).map(([model, pins]) => [
+    model,
+    Object.fromEntries(pins.off.edits.map(({ token }, index) => [token, pins.counts.off.edits[index]!.work.calls])),
+  ]),
+);
+
 /** One file of the prepared PicoGK browser bundle, as its own manifest records it. */
 type PicogkBundleFile = { readonly path: string; readonly sha256: string; readonly byteLength: number };
 /*
@@ -145,6 +169,7 @@ export default defineConfig({
       /* FL4: the run's flag state, so a spec can declare the states it runs in (`#support/flag-state-test.js`). */
       flagState: resolveFlagState(process.env[flagStateVariable]),
       picovoxelExactPins,
+      picovoxelReuseOffCalls,
       /* Names only: the live GitHub rows skip naming what is missing (R17). */
       picogkBundle,
       liveGithubMissing: {

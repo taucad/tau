@@ -20,6 +20,29 @@ export type QualifyCounts = {
   readonly storeWrites: number;
 };
 
+/** What the PicoVoxel kernel ran in one step (`picovoxelWorkOf` in `harness/qualify-arm.mts`). */
+export type PicovoxelWork = {
+  /** `picovoxel.run-main` spans by lane, delivered or superseded. */
+  readonly builds: { readonly fast: number; readonly exact: number };
+  /** One `lane:main+kernel` per delivered build: its facade calls in the author's `main()` and in the kernel. */
+  readonly calls: readonly string[];
+  /** Per delivered build, its `main()` calls by `Facade.method` as sorted `Facade.method=count` pairs. */
+  readonly main: readonly string[];
+  /** Voxels parts the delivered builds meshed. */
+  readonly meshed: number;
+  /** Parts the delivered builds took from an earlier build. */
+  readonly reused: number;
+  /** Builds a newer edit stopped; they report no counts. */
+  readonly superseded: number;
+  /**
+   * Per delivered build the operation tier served: `lane:hits/misses/missesSeenBefore/opaque`, where `hits` includes
+   * the exact lane's calls a fast session held with exact provenance, served or declined (BP-6; split in `tierShare`).
+   */
+  readonly tier: readonly string[];
+  /** Entries the step's builds evicted. */
+  readonly evictions: number;
+};
+
 export type QualifyStep = {
   readonly index: number;
   readonly token: string;
@@ -45,9 +68,25 @@ export type QualifyStep = {
     readonly nextBuildAfterIssue?: number;
   };
   readonly counts: QualifyCounts;
+  /** What the PicoVoxel kernel ran in the step, from its spans; PicoVoxel models only. */
+  readonly work?: PicovoxelWork;
+  /** PicoVoxel: the largest resident byte estimate of the operation tier after a build of the step. */
+  readonly tierResident?: number;
+  /** PicoVoxel: how the tier's hits split between resident and shared calls, what was copied and refused (data). */
+  readonly tierShare?: {
+    readonly hits: number;
+    readonly served: number;
+    readonly declined: number;
+    readonly copied: number;
+    readonly copiedBytes: number;
+    /** Fast entries matched by key that carried fast provenance: always 0, since provenance follows lineage. */
+    readonly refused: number;
+  };
   readonly output?: {
     readonly sha256?: string;
     readonly triangles?: number;
+    /** Files of an export step (`edits`); the hash covers each file's name and bytes, in order. */
+    readonly files?: number;
     readonly evaluated?: boolean;
     /** Topology and geometry of the rendered GLB, compared across hosts where bytes may differ. */
     readonly shape?: GlbShape;
@@ -66,8 +105,9 @@ export type QualifyReport = {
 export type QualifyOptions = {
   readonly model: string;
   readonly arm: 'off' | 'memory' | 'durable';
-  readonly scenario: 'matrix' | 'scrub' | 'agent' | 'history' | 'abort';
-  readonly wasm?: 'single' | 'multi';
+  readonly scenario: 'matrix' | 'scrub' | 'agent' | 'history' | 'abort' | 'edits';
+  /** `single` is PicoVoxel's `serial`; `auto` selects PicoVoxel's multi artifact for its fast lane on Node. */
+  readonly wasm?: 'single' | 'serial' | 'multi' | 'auto';
   readonly steps?: readonly string[];
   readonly histories?: number;
   readonly seed?: number;

@@ -3,6 +3,7 @@ import { Slot as SlotPrimitive } from 'radix-ui';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
+import { nestedActionVariants } from '#components/nested-action.variants.js';
 
 /**
  * Build class names for Tau button variants and sizes.
@@ -34,6 +35,12 @@ const buttonVariants = cva(
         neutral: 'bg-accent/70 text-foreground shadow-xs hover:bg-accent',
         ghost: 'hover:bg-accent/50 hover:text-accent-foreground dark:hover:bg-accent/80',
         link: 'underline-offset-4 hover:underline',
+        // A small action inside a surface that is already hovered or selected (a row, a header, a chip): muted until
+        // the pointer or keyboard focus reaches it, then the nested-action hover fill.
+        nested: [
+          'text-muted-foreground focus-visible:bg-nested-action-hover focus-visible:text-foreground',
+          nestedActionVariants(),
+        ],
       },
       size: {
         default: 'h-8 px-4 py-2 has-[>svg]:px-3',
@@ -41,13 +48,25 @@ const buttonVariants = cva(
         sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5 text-xs',
         lg: 'h-10 rounded-md px-8 has-[>svg]:px-4',
         icon: 'size-8',
+        // A 16 px tree toggle that grows to the 24 px touch floor under a coarse pointer.
+        'icon-2xs': "size-4 rounded-sm pointer-coarse:size-6 [&_svg:not([class*='size-'])]:size-3",
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
         'icon-sm': 'size-7',
         'icon-lg': 'size-10',
         'icon-touch': 'size-11 min-h-11 min-w-11',
         touch: 'h-11 min-h-11 min-w-11 px-2',
+        // A text action inside a sentence: no height or padding, the surrounding text's size, weight and line height,
+        // free to wrap, and the 24 px touch floor under a coarse pointer.
+        inline:
+          'h-auto gap-1 rounded-sm p-0 has-[>svg]:px-0 text-left text-[length:inherit] font-[weight:inherit] leading-[inherit] whitespace-normal pointer-coarse:min-h-6',
       },
     },
+    compoundVariants: [
+      // One underline for every inline link, because the sites it replaced disagreed: always on, 2 px under the text.
+      { variant: 'link', size: 'inline', className: 'underline underline-offset-2' },
+      // A nested action at the 24 px size keeps the 14 px glyph its hand-built sites drew.
+      { variant: 'nested', size: 'icon-xs', className: "[&_svg:not([class*='size-'])]:size-3.5" },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
@@ -59,6 +78,11 @@ const buttonVariants = cva(
  * Render a native button or slot. Enter and Space activate native buttons;
  * consumers must preserve equivalent semantics when using `asChild`.
  *
+ * Every button that holds a text label or a single icon is a `Button`. `variant='nested'` is a small action inside an
+ * already hovered or selected surface; `size='icon-2xs'` is a 16 px tree toggle; `size='inline'` is a text action
+ * inside a sentence, with `variant='link'` always underlined. A button that is itself a surface with its own content
+ * (a row, tile, tab or title bar) is a `ButtonBase`.
+ *
  * @public
  * @param properties - Button properties and Tau variants.
  * @returns The button or slotted child.
@@ -69,6 +93,14 @@ const buttonVariants = cva(
  * import { Button } from '@taucad/ui/components/button';
  *
  * export const example = createElement(Button, null, 'Save model');
+ * ```
+ *
+ * @example <caption>Offer a retry inside a status sentence</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { Button } from '@taucad/ui/components/button';
+ *
+ * export const example = createElement(Button, { variant: 'link', size: 'inline' }, 'Retry');
  * ```
  */
 function Button({

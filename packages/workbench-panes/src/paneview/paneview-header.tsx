@@ -4,7 +4,8 @@ import type { PaneviewPanelApi } from 'dockview-react';
 import { cn } from '@taucad/ui/utils/cn';
 import { paneSpacingClassName } from '@taucad/ui/components/pane-spacing.variants';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
+import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 
 const defaultExpandedHeight = 200;
 
@@ -166,12 +167,11 @@ export function PaneviewHeader({
         )}
         onClick={handleRootClick}
       >
-        <button
-          type='button'
+        <ButtonBase
           aria-expanded={expanded}
           aria-label={title === undefined ? 'Toggle panel' : undefined}
           draggable
-          className='flex h-full min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:focus-outline'
+          className='flex h-full min-w-0 items-center gap-2 rounded-lg px-2 text-left'
           onClick={handleClick}
         >
           <ChevronDown
@@ -181,7 +181,7 @@ export function PaneviewHeader({
             )}
           />
           {title === undefined ? undefined : <PaneviewHeaderTitle>{title}</PaneviewHeaderTitle>}
-        </button>
+        </ButtonBase>
         {children}
       </div>
     </PaneviewHeaderContext>
@@ -286,23 +286,9 @@ export function PaneviewHeaderAction({
   readonly tooltipSide?: 'left' | 'right' | 'top' | 'bottom';
 }): React.JSX.Element {
   const button = (
-    <button
-      type='button'
-      className={nestedActionVariants({
-        className: cn(
-          'flex size-6 items-center justify-center rounded-md',
-          'text-muted-foreground',
-          'outline-none focus-visible:bg-nested-action-hover focus-visible:text-foreground focus-visible:focus-outline',
-          'disabled:pointer-events-none disabled:opacity-50',
-          "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-          'shrink-0 select-none',
-          className,
-        ),
-      })}
-      {...properties}
-    >
+    <Button type='button' variant='nested' size='icon-xs' className={className} {...properties}>
       {children}
-    </button>
+    </Button>
   );
 
   if (tooltip) {

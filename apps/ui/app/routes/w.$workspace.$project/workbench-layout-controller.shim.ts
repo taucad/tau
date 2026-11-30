@@ -26,7 +26,11 @@ import {
   viewIdsIn,
 } from '#runtime/project-runtime.layout.js';
 import type { ProjectLayoutHost, WorkbenchLayoutRef } from '#runtime/project-runtime.layout.js';
-import { selectAppliedLayoutDigest, selectLayoutReadSettled } from '#workbench-records/workbench-layout.machine.js';
+import {
+  selectAppliedLayoutDigest,
+  selectArrangement,
+  selectLayoutReadSettled,
+} from '#workbench-records/workbench-layout.machine.js';
 import { intentOf } from '#workbench-records/pane-intents.js';
 import type { LayoutAdapterId } from '#workbench-records/pane-intents.js';
 import type {
@@ -275,14 +279,30 @@ export function createWorkbenchLayoutControllerShim(
     }
   };
 
+  /*
+   * Whether the viewer adapter registered now has reported a show (`viewerArranged`, E2c). Set before the report, whose
+   * layout change then tells the controller's readers, so the shim emits nothing of its own for it.
+   */
+  let viewerShown = false;
   const register = <Node extends ViewerNode | WorkbenchLaneNode>(
     adapter: LayoutAdapterId,
     apply: (node: Node, applied: (shown?: Node) => void) => void,
   ): (() => void) => {
     let registered = true;
     onScreen.delete(adapter);
+    if (adapter === 'viewer') {
+      // A dock that registers now has not been shown the record's arrangement yet.
+      viewerShown = false;
+    }
     // The route the adapter's deliveries are checked against.
     syncLayoutFacts(layout, host.facts());
+    /* Rule 4's report. */
+    const reportShown = (showId: number): void => {
+      if (adapter === 'viewer') {
+        viewerShown = true;
+      }
+      layout.send({ type: 'adapterShown', adapter, showId });
+    };
     const subscriptions = [
       layout.on('show', (event) => {
         if (event.adapter !== adapter || !registered) {
@@ -290,7 +310,7 @@ export function createWorkbenchLayoutControllerShim(
         }
         if (event.layout === undefined) {
           // Rule 4: report what is on screen; an apply this adapter took has reported through its own show.
-          layout.send({ type: 'adapterShown', adapter, showId: event.showId });
+          reportShown(event.showId);
           return;
         }
         const node = (adapter === 'viewer' ? event.layout.viewer : event.layout.workbench) as Node;
@@ -298,7 +318,7 @@ export function createWorkbenchLayoutControllerShim(
         if (onScreen.get(adapter) === shown && !(adapter === 'workbench' && workbenchApplying !== undefined)) {
           // Already on screen (a change to the other adapter's tree or the lanes): not applied again. While an older
           // apply is still held, it is applied anyway, so the Dockview replaces the held node and does not land it later.
-          layout.send({ type: 'adapterShown', adapter, showId: event.showId });
+          reportShown(event.showId);
           return;
         }
         if (adapter === 'workbench') {
@@ -318,7 +338,7 @@ export function createWorkbenchLayoutControllerShim(
                   : { type: 'personEdited', adapter, node: landed as WorkbenchLaneNode },
               );
             }
-            layout.send({ type: 'adapterShown', adapter, showId: event.showId });
+            reportShown(event.showId);
           }
           // A newer apply replaces this one, and only the newest lands.
           if (adapter === 'workbench' && workbenchApplying === event.showId) {
@@ -368,6 +388,9 @@ export function createWorkbenchLayoutControllerShim(
         // The layout queues its delivered intents again for the next attach (rule 4).
         held.clear();
         workbenchApplying = undefined;
+      }
+      if (adapter === 'viewer') {
+        viewerShown = false;
       }
       layout.send({ type: 'adapterDetached', adapter });
     };
@@ -432,6 +455,11 @@ export function createWorkbenchLayoutControllerShim(
       layout.send({ type: 'personEdited', adapter: 'workbench', node });
     },
     ready: () => selectLayoutReadSettled(layout.getSnapshot()),
+    viewerArranged: () => {
+      // Shown its arrangement, or there is none to show: the first read settled missing, refused or unreadable.
+      const state = layout.getSnapshot();
+      return viewerShown || (selectLayoutReadSettled(state) && selectArrangement(state) === undefined);
+    },
     connectViewerIntents: (open) => {
       viewerOpener = open;
       return () => {

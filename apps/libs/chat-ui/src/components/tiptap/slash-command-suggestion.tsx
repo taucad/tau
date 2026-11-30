@@ -8,7 +8,8 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Blocks, Zap } from 'lucide-react';
 import { cn } from '@taucad/ui/utils/cn';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
-import { menuContentVariants, menuGroupHeadingClass, menuItemVariants } from '@taucad/ui/components/menu.variants';
+import { menuContentVariants, menuGroupHeadingClass } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import type {
   SlashCommandItem,
   SuggestionPopupState,
@@ -200,11 +201,10 @@ function SkillItemButton({
   readonly buttonRef: (element: HTMLButtonElement | null) => void;
 }): React.JSX.Element {
   const button = (
-    <button
+    <MenuItemButton
       ref={buttonRef}
-      type='button'
       data-selected={isSelected}
-      className={cn(menuItemVariants({ highlight: 'selected' }), 'h-7 w-full gap-2 px-2.25 text-left font-normal')}
+      className='h-7 gap-2 px-2.25 font-normal'
       /* F2: a click must not move focus out of the editor — that would end an edit. */
       onMouseDown={(event) => {
         event.preventDefault();
@@ -220,7 +220,7 @@ function SkillItemButton({
       <span className='shrink-0 text-foreground'>{item.title ?? titleFromCommandId(item.id)}</span>
       <span className='min-w-0 flex-1 truncate text-muted-foreground'>{item.description}</span>
       <span className='ml-2 shrink-0 text-muted-foreground'>{item.source ?? item.group}</span>
-    </button>
+    </MenuItemButton>
   );
 
   if (!item.fullDescription) {

@@ -780,33 +780,62 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
   await setup.finish(b);
 };
 
+/** How a denial-window row arranges the denying launches, the closure and the grant (NW09, NW10). */
+type DenialWindowShape = Readonly<{
+  /** The row's id, in every recorded line. */
+  id: 'NW09' | 'NW10';
+  /**
+   * `grant-during-denial`: the closure is created, filled and granted while the denial holds. `files-during-denial`:
+   * the empty closure is granted first and filled during the denial. `filled-before-denial`: the closure is created
+   * and filled before the denial and granted during it, so the denying launch's journal holds its pre-grant descriptors.
+   */
+  order: 'grant-during-denial' | 'files-during-denial' | 'filled-before-denial';
+  /** Deny `user-data` and `user-data\config` together and keep the store under `config`, as staging's shells do. */
+  nested: boolean;
+  /** A second shell-shaped launch with the same denials starts after the first and ends before it. */
+  overlap: boolean;
+}>;
+
 /**
- * Run NW09: the app's order. A launch denying the user-data tree starts first (the services probe's shell); while its
- * denial holds, the parent creates and fills a closure and grants it, writable, to a worker beside a readable staging
- * folder (`grant-during-denial`), or the worker is granted the empty closure first and the parent fills it during the
- * denial (`files-during-denial`). The denying launch then ends and restores, and only after that does the worker read
- * and load from the closure: the same worker once, then a fresh worker over the same folders each round. Every read
- * and load must succeed. The closure root's and one file's `icacls` lines are recorded at each phase.
+ * Run NW09 and NW10: the app's order. A launch denying the user-data tree starts first (the services probe's shell);
+ * while its denial holds, the parent creates and fills a closure and grants it, writable, to a worker beside a readable
+ * staging folder, or one of the other orders in {@link DenialWindowShape}. NW10 denies `user-data` and
+ * `user-data\config` together, with the store under `config` as on the staging channel, and may overlap a second
+ * such launch that ends first. The denying launches then end and restore, and only after that does the worker read and
+ * load from the closure: the same worker once, then a fresh worker over the same folders each round. Every read and
+ * load must succeed. The `icacls` lines of the closure's ancestors, its root and one file are recorded at each phase.
  *
  * @param context - The suite's root, helper, probe and outside observers.
- * @param order - Whether the grant or only the closure's files come during the denial.
+ * @param shape - The denials, their overlap and the order of closure, fill and grant.
  */
 export const grantInsideDenialWindowConformance = async (
   context: NativeWorkerContext,
-  order: 'grant-during-denial' | 'files-during-denial',
+  shape: DenialWindowShape,
 ): Promise<void> => {
   const { systemRoot, recordHelperDiagnostic } = context;
-  const setup = concurrencySetup(context, `nw09-${order}`);
+  const { id, order, nested, overlap } = shape;
+  const label = `${id} ${order}${overlap ? ' overlap' : ''}`;
+  const setup = concurrencySetup(
+    context,
+    `${id.toLowerCase()}-${order}${nested ? '-nested' : ''}${overlap ? '-overlap' : ''}`,
+  );
   const madeA = setup.folders('a');
+  const madeOverlap = overlap ? setup.folders('a2') : undefined;
   const userDataPath = join(setup.base, 'user-data');
+  const storePath = nested ? join(userDataPath, 'config', 'dependencies') : join(userDataPath, 'dependencies');
   for (let index = 0; index < 2000; index += 1) {
-    const folder = join(userDataPath, 'bulk', String(index % 20));
+    const folder =
+      nested && index % 2 === 1
+        ? join(storePath, 'kernels', String(index % 20))
+        : join(userDataPath, 'bulk', String(index % 20));
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
   }
-  mkdirSync(join(userDataPath, 'dependencies', 'tmp'), { recursive: true });
+  mkdirSync(join(storePath, 'tmp'), { recursive: true });
   const userData = realpathSync.native(userDataPath);
-  const attempt = join(userData, 'dependencies', 'tmp', 'attempt');
+  const store = realpathSync.native(storePath);
+  const denied = nested ? [userData, realpathSync.native(join(userDataPath, 'config'))] : [userData];
+  const attempt = join(store, 'tmp', 'attempt');
   const closurePath = join(attempt, '0');
   const stagingPath = join(attempt, 'seal-x', 'compile');
   const sources = Array.from({ length: 120 }, (_, index) =>
@@ -828,13 +857,21 @@ export const grantInsideDenialWindowConformance = async (
     }
     copyFileSync(join(systemRoot, 'System32', 'version.dll'), join(stagingPath, 'staged.dll'));
   };
+  const observed: ReadonlyArray<readonly [string, string]> = [
+    ...(nested ? [['config', join(userData, 'config')] as const] : []),
+    ['dependencies', store],
+    ['root', closurePath],
+    ['file', sources[0]!],
+  ];
   const record = (phase: string): void => {
-    for (const path of [closurePath, sources[0]!]) {
-      const lines = spawnSync('icacls', [path], { encoding: 'utf8' })
-        .stdout.split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line !== '' && !line.startsWith('Successfully'));
-      recordHelperDiagnostic(`NW09 ${order} ${phase} ${path === closurePath ? 'root' : 'file'}: ${lines.join(' | ')}`);
+    for (const [name, path] of observed) {
+      const lines = existsSync(path)
+        ? spawnSync('icacls', [path], { encoding: 'utf8' })
+            .stdout.split(/\r?\n/u)
+            .map((line) => line.trim())
+            .filter((line) => line !== '' && !line.startsWith('Successfully'))
+        : ['(absent)'];
+      recordHelperDiagnostic(`${label} ${phase} ${name}: ${lines.join(' | ')}`);
     }
   };
   const worker = async (name: string): Promise<Worker> => {
@@ -860,25 +897,49 @@ export const grantInsideDenialWindowConformance = async (
       }
     }
   };
+  /** Start the denying launch, and the overlapping one after it. */
+  const deny = async (): Promise<readonly Worker[]> => {
+    const first = await setup.start('l1', madeA, { denied });
+    return madeOverlap === undefined ? [first] : [first, await setup.start('l1-overlap', madeOverlap, { denied })];
+  };
+  /** End the overlapping launch first, then the first denying launch. */
+  const restore = async (launches: readonly Worker[]): Promise<void> => {
+    for (const launch of [...launches].reverse()) {
+      // oxlint-disable-next-line no-await-in-loop -- the overlapping launch must end before the first one.
+      await setup.finish(launch);
+      record(`${launch.name}-restored`);
+    }
+  };
 
   let first: Worker;
   if (order === 'grant-during-denial') {
-    const denying = await setup.start('l1', madeA, { denied: [userData] });
+    const denying = await deny();
+    record('denied');
     makeFolders();
     fill();
     record('filled-under-denial');
     first = await worker('l2');
     record('granted-under-denial');
-    await setup.finish(denying);
-  } else {
+    await restore(denying);
+  } else if (order === 'files-during-denial') {
     makeFolders();
     first = await worker('l2');
-    const denying = await setup.start('l1', madeA, { denied: [userData] });
+    record('granted');
+    const denying = await deny();
+    record('denied');
     fill();
     record('filled-under-denial');
-    await setup.finish(denying);
+    await restore(denying);
+  } else {
+    makeFolders();
+    fill();
+    record('filled');
+    const denying = await deny();
+    record('denied');
+    first = await worker('l2');
+    record('granted-under-denial');
+    await restore(denying);
   }
-  record('denial-restored');
   await readAll(first, 'first worker');
   await setup.finish(first);
   record('first-worker-restored');
@@ -893,6 +954,40 @@ export const grantInsideDenialWindowConformance = async (
 
   assert.deepEqual(failed.slice(0, 8), []);
 };
+
+/** NW10's rows: staging's nested `user-data` and `user-data\config` denials, in every order, alone and overlapped. */
+const nw10Rows: ReadonlyArray<readonly [string, string, DenialWindowShape['order'], boolean]> = [
+  [
+    '',
+    'a closure filled and granted while a launch denies user-data and its config folder together reads and loads once that launch has restored',
+    'grant-during-denial',
+    false,
+  ],
+  [
+    'b',
+    "a closure granted before a launch's nested user-data and config denials and filled during them reads and loads once that launch has restored",
+    'files-during-denial',
+    false,
+  ],
+  [
+    'c',
+    "a closure filled before a launch's nested user-data and config denials and granted during them reads and loads once that launch has restored",
+    'filled-before-denial',
+    false,
+  ],
+  [
+    'd',
+    'a closure filled and granted during two overlapping nested denials, the second ending first, reads and loads once both have restored',
+    'grant-during-denial',
+    true,
+  ],
+  [
+    'e',
+    'a closure filled before two overlapping nested denials and granted during them, the second ending first, reads and loads once both have restored',
+    'filled-before-denial',
+    true,
+  ],
+];
 
 /**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
@@ -951,13 +1046,33 @@ export const nativeWorkerRows = (
   [
     'NW09',
     "a closure filled and granted during another launch's denial of the tree above it reads and loads once that launch has restored",
-    async () => grantInsideDenialWindowConformance(context(), 'grant-during-denial'),
+    async () =>
+      grantInsideDenialWindowConformance(context(), {
+        id: 'NW09',
+        order: 'grant-during-denial',
+        nested: false,
+        overlap: false,
+      }),
   ],
   [
     'NW09b',
     "a closure granted before another launch's denial and filled during it reads and loads once that launch has restored",
-    async () => grantInsideDenialWindowConformance(context(), 'files-during-denial'),
+    async () =>
+      grantInsideDenialWindowConformance(context(), {
+        id: 'NW09',
+        order: 'files-during-denial',
+        nested: false,
+        overlap: false,
+      }),
   ],
+  ...nw10Rows.map(
+    ([suffix, title, order, overlap]) =>
+      [
+        `NW10${suffix}`,
+        title,
+        async () => grantInsideDenialWindowConformance(context(), { id: 'NW10', order, nested: true, overlap }),
+      ] as const,
+  ),
 ];
 
 /** The person's GUI session as a process of theirs sees it: what every launch must leave unchanged. */

@@ -622,6 +622,70 @@ export const grantUnderDenialConformance = async (
 };
 
 /**
+ * Run NW07: a worker reading its granted files without pause while another launch denies, then restores, the large
+ * folder they lie in (Tau's user data, which every shell launch denies whole, holds every native closure). Every read
+ * the worker makes while the other launch starts and ends must succeed.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ */
+export const grantDuringDenialConformance = async (context: NativeWorkerContext): Promise<void> => {
+  const setup = concurrencySetup(context, 'nw07');
+  const madeA = setup.folders('a');
+  const userDataPath = join(setup.base, 'user-data');
+  for (let index = 0; index < 4000; index += 1) {
+    const folder = join(userDataPath, 'bulk', String(index % 40));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
+  }
+  mkdirSync(join(userDataPath, 'b-private', 'lib'), { recursive: true });
+  mkdirSync(join(userDataPath, 'b-artifacts'), { recursive: true });
+  const userData = realpathSync.native(userDataPath);
+  const own = realpathSync.native(join(userData, 'b-private'));
+  const files = Array.from({ length: 200 }, (_, index) => join(own, 'lib', `${String(index)}.py`));
+  for (const file of files) {
+    writeFileSync(file, file);
+  }
+  const madeB = {
+    own,
+    artifacts: realpathSync.native(join(userData, 'b-artifacts')),
+    secret: join(own, 'secret.txt'),
+    nonce: randomUUID(),
+  };
+  writeFileSync(madeB.secret, madeB.nonce);
+  const b = await setup.start('b', madeB);
+  const failed: string[] = [];
+  let denying = true;
+  const reading = (async () => {
+    while (denying) {
+      // oxlint-disable-next-line no-await-in-loop -- one batch at a time: the worker answers in order.
+      const answers = await setup.ask(
+        b,
+        files.map((path) => ({ op: 'read', path })),
+      );
+      answers.forEach((answer, index) => {
+        if (answer['ok'] !== true) {
+          failed.push(files[index]!);
+        }
+      });
+    }
+  })();
+  try {
+    for (let round = 0; round < 3; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- the denying launch starts and ends once per round.
+      const a = await setup.start('a', madeA, { denied: [userData] });
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(a);
+    }
+  } finally {
+    denying = false;
+    await reading;
+  }
+
+  assert.deepEqual([...new Set(failed)].slice(0, 5), []);
+  await setup.finish(b);
+};
+
+/**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
  * @param context - Builds the suite's context when a row runs (its root exists only then).
@@ -664,6 +728,11 @@ export const nativeWorkerRows = (
     'NW06b',
     "a worker granted folders inside another live launch's denied path keeps them when that launch starts after it",
     async () => grantUnderDenialConformance(context(), 'grant-first'),
+  ],
+  [
+    'NW07',
+    "a worker's every read of its granted files succeeds while another launch denies and restores the large folder they lie in",
+    async () => grantDuringDenialConformance(context()),
   ],
 ];
 

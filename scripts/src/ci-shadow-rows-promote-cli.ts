@@ -116,10 +116,21 @@ export const applyRuling4 = (
 const format = (value: number): string => (Number.isFinite(value) ? value.toFixed(1) : 'n/a');
 
 const heldHeading = '### Held by ruling 4';
+/** The bounds of the held section in a body, so a later run compares the whole section, not a part of it. */
+const heldStart = '<!-- shadow-promote held -->';
+const heldEnd = '<!-- /shadow-promote held -->';
+
+/** The held section of a body, between its bounds (the bounds included); undefined when the body has none. */
+export const heldSectionOf = (body: string): string | undefined => {
+  const start = body.indexOf(heldStart);
+  const end = body.indexOf(heldEnd, start);
+  return start === -1 || end === -1 ? undefined : body.slice(start, end + heldEnd.length);
+};
 
 /** The body's "Held by ruling 4" section; none when nothing is held. */
-const heldSection = (held: readonly HeldRow[]): string[] =>
-  held.length === 0
+const heldSection = (held: readonly HeldRow[]): string[] => [
+  heldStart,
+  ...(held.length === 0
     ? []
     : [
         heldHeading,
@@ -133,7 +144,9 @@ const heldSection = (held: readonly HeldRow[]): string[] =>
             `| \`${shadowRowKey(row)}\` | ${measure.samples} | ${format(measure.endP90)} | ${format(measure.jobP90)} | ${measure.held.join('; ')} |`,
         ),
         '',
-      ];
+      ]),
+  heldEnd,
+];
 
 /** The proposal's title: `test(<project>): Gate …`, within the 72 characters of the policy. */
 export const promotionTitle = (proposal: Proposal): string => {
@@ -242,6 +255,7 @@ const bodyOf = (proposal: Proposal, options: BodyOptions, compact: boolean): str
       : '**Promotion changes the gate, so this pull request is not merged automatically.** It was opened with the workflow token, which starts no CI: close and reopen it to run CI, review, then enable auto-merge.',
     '',
     ...heldSection(proposal.held ?? []),
+    '',
     `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
     '',
     ...(compact
@@ -505,8 +519,8 @@ const keepCurrent = async (
 ): Promise<Outcome> => {
   const { proposal, existing, listed, dryRun, startsCi } = input;
   const line = `\`${proposal.project}\`: #${existing.number} proposes ${listed} already`;
-  const section = heldSection(proposal.held ?? []).join('\n');
-  const current = section === '' ? !existing.body.includes(heldHeading) : existing.body.includes(section);
+  // The whole section, bounds included: a part of it (a held row since dropped) or a body without one is stale.
+  const current = heldSectionOf(existing.body) === heldSection(proposal.held ?? []).join('\n');
   if (current) {
     return { project: proposal.project, line };
   }

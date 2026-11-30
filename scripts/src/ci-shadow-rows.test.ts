@@ -12,6 +12,7 @@ import { entryBranchPrefix } from '#ci-flake-quarantine-entry.js';
 import { expiryBranchPrefix, releaseBranchPrefix } from '#ci-flake-quarantine-release.js';
 import {
   closedByWorkflowMarker,
+  heldSectionOf,
   maximumBodyCharacters,
   promotionBody,
   promotionBranch,
@@ -748,9 +749,18 @@ describe('proposing a promotion through the REST API', () => {
   });
 
   it('should leave an open proposal of the same rows alone', async () => {
+    // The body as the workflow opened it: the rows, and an empty held section.
     const { github, calls } = fake({
       branch: true,
-      pulls: [{ number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(proposalKeys(proposal())) }],
+      pulls: [
+        {
+          number: 9,
+          html_url: 'u',
+          state: 'open',
+          merged_at: null,
+          body: promotionBody(proposal(), { repository: 'taucad/tau', startsCi: true }),
+        },
+      ],
     });
     const outcome = await propose(github, { ...input, proposal: proposal() });
     expect(outcome.line).toContain('#9 proposes');
@@ -782,6 +792,27 @@ describe('proposing a promotion through the REST API', () => {
       '| `ui-e2e:test:e2e:journey-z` | 30 | 15.2 | 9.0 | p90 end +15.2 min, over +14 |',
     );
     expect(rowsOfBody(rewritten?.body)).toEqual(proposalKeys(withHeld));
+    // A held row dropped since: the old section, a longer one, is stale even though it starts with the new one.
+    const dropped = fake({
+      branch: true,
+      pulls: [
+        {
+          number: 9,
+          html_url: 'u',
+          state: 'open',
+          merged_at: null,
+          body: promotionBody(
+            { ...withHeld, held: [...held, { ...held[0]!, row: { ...first.row, target: 'test:e2e:journey-zz' } }] },
+            { repository: 'taucad/tau' },
+          ),
+        },
+      ],
+    });
+    await propose(dropped.github, { ...input, proposal: withHeld });
+    expect(writes(dropped.calls)).toEqual(['PATCH /repos/taucad/tau/pulls/9']);
+    const refreshed = dropped.calls.at(-1)?.body as { body: string } | undefined;
+    expect(heldSectionOf(refreshed?.body ?? '')).toContain('journey-z`');
+    expect(heldSectionOf(refreshed?.body ?? '')).not.toContain('journey-zz');
     // Up to date already: nothing is written.
     const current = fake({
       branch: true,

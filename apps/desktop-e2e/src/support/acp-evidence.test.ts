@@ -127,5 +127,7 @@ it('reads a replacement written compactly with the content the file last wrote f
       replacement: { id: 'reply', role: 'assistant', stopReason: 'stop', contentKept: true },
     },
   ]);
-  expect(durableMessages(events)).toMatchObject([{ id: 'reply', role: 'assistant', runId: 'run', content }]);
+  expect(durableMessages(events)).toMatchObject([
+    { id: 'reply', role: 'assistant', runId: 'run', stopReason: 'stop', content },
+  ]);
 });

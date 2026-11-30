@@ -18,18 +18,10 @@ export type DurableMessage = {
  */
 export const durableMessages = (events: string): readonly DurableMessage[] => {
   const messages = new Map<string, DurableMessage>();
-  for (const row of parseEventLog(events)) {
-    const event = row as unknown as {
-      type: string;
-      runId: string;
-      message?: DurableMessage;
-      messageId?: string;
-      replacement?: DurableMessage;
-    };
-    if (event.type === 'message.appended' && event.message) {
+  for (const event of parseEventLog(events)) {
+    if (event.type === 'message.appended') {
       messages.set(event.message.id, { ...event.message, runId: event.runId });
-    }
-    if (event.type === 'message.envelope-replaced' && event.replacement && event.messageId) {
+    } else if (event.type === 'message.envelope-replaced') {
       const original = messages.get(event.messageId);
       if (original) {
         messages.set(original.id, { ...event.replacement, runId: original.runId });

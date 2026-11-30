@@ -55,6 +55,8 @@ const selectLocation = async (currentLabel: string | RegExp, targetLabel: string
   await target.click(selectors.getByRole('option', { name: targetLabel }));
 };
 
+const currentPathname = async (): Promise<string> => target.evaluate(() => location.pathname);
+
 const projectSlugFromPath = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 const waitForCurrentConfig = async (
@@ -150,8 +152,11 @@ describe('project creation locations', () => {
     const config = await createFromHomepage('Create a precise browser fixture');
 
     expect(config.backend).toBe('opfs');
+    /* Signed out, nothing is named ahead, so the create takes the prompt's own words at once, for the display name and
+     * the slug alike (WP-12 step 1, ruling O-1, #2906): the fixture's naming answer is never asked for. */
+    expect(await currentPathname()).toBe('/w/home/create-a-precise-browser-fixture');
     const evidence = await readOpfsProjectEvidence({ providerBasePath: config.providerBasePath });
-    expectManifest(evidence, { id: config.projectId, name: 'Home Browser Project' });
+    expectManifest(evidence, { id: config.projectId, name: 'Create a precise browser fixture' });
     expect(evidence!.sourceText).toContain("import {} from 'replicad'");
     const state = await readProjectStorageState();
     expect(state.preference).toEqual({ kind: 'home' });
@@ -175,12 +180,13 @@ describe('project creation locations', () => {
     const config = await createFromHomepage('Create on the selected disk');
 
     expect(config).toMatchObject({ backend: 'webaccess', workspaceId: workspace.workspaceId });
-    await target.expectUrl(new RegExp(`/w/${workspace.slug}/[^/]+$`, 'u'));
+    /* The prompt's own words name the project at once, display name and slug alike (WP-12 step 1, ruling O-1). */
+    expect(await currentPathname()).toBe(`/w/${workspace.slug}/create-on-the-selected-disk`);
     const evidence = await readOpfsProjectEvidence({
       fixture,
       providerBasePath: config.providerBasePath,
     });
-    expectManifest(evidence, { id: config.projectId, name: 'Disk Browser Project' });
+    expectManifest(evidence, { id: config.projectId, name: 'Create on the selected disk' });
     expect(evidence!.sourceText).toContain("import {} from 'replicad'");
     expect(await readOpfsProjectEvidence({ providerBasePath: config.providerBasePath })).toBeUndefined();
   });

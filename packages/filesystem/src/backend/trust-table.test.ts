@@ -155,7 +155,7 @@ describe('trust table rows and marks', () => {
     ]);
   });
 
-  it('should mark a file delete by its path and remove its row when recorded', async () => {
+  it('should mark a file delete by its path and leave a tombstone row stamped with its version when recorded', async () => {
     const { provider, table } = boundProject();
     await write(provider, 'gone.ts', 'x');
     let during: TrustMark[] = [];
@@ -166,7 +166,9 @@ describe('trust table rows and marks', () => {
     });
 
     expect(during[0]?.paths).toEqual(['gone.ts']);
-    expect(await table.rows(await rootIdOf(provider))).toEqual([]);
+    expect(await table.rows(await rootIdOf(provider))).toEqual([
+      expect.objectContaining({ path: 'gone.ts', size: -1, mtimeMs: -1, version: 2 }),
+    ]);
   });
 
   it('should leave unversioned paths unmarked', async () => {
@@ -264,8 +266,13 @@ describe('trust table rows and marks', () => {
     });
 
     expect(during.map(({ prefixes }) => prefixes)).toEqual([['src', 'lib']]);
-    /* Every row under either prefix is gone, so each path there is measured, never answered from an old row. */
-    expect(await table.rows(root)).toEqual([]);
+    /* Every row under either prefix is gone, so each path there is measured, never answered from an old row; each
+     * prefix keeps one tombstone, stamped with the removal's version. */
+    const rows = await table.rows(root);
+    expect(rows.map(({ path, size }) => [path, size])).toEqual([
+      ['lib', -1],
+      ['src', -1],
+    ]);
   });
 
   it('P6 (record part): a record that fails leaves the mark open as debt, and the write stands', async () => {
@@ -1125,7 +1132,7 @@ describe('sub-lane 5: recovery and debt', () => {
     /* The dead writer wrote, and died before its record. */
     await provider.writeFile('p.ts', 'new and longer');
 
-    await expect(recoverOwner(provider, 'realm-dead')).resolves.toBe('clear');
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual([]);
 
     const stat = await provider.stat('p.ts');
     expect(await table.rows(root)).toEqual([
@@ -1141,9 +1148,11 @@ describe('sub-lane 5: recovery and debt', () => {
     const root = await rootIdOf(provider);
     await deadMark(table, { root, paths: [], prefixes: ['dir'] });
 
-    await recoverOwner(provider, 'realm-dead');
+    await recoverOwner(provider, 'realm-dead', new Set());
 
-    expect(await rowPaths(table, root)).toEqual(['keep.ts']);
+    expect(await rowPaths(table, root)).toEqual(['dir', 'keep.ts']);
+    const directory = await table.row(root, 'dir');
+    expect(directory?.size).toBe(-1);
     expect(await table.marks(root)).toEqual([]);
   });
 
@@ -1155,7 +1164,7 @@ describe('sub-lane 5: recovery and debt', () => {
     await table.mark({ realm: 'realm-dead', requests: [{ root, paths: ['p.ts'], prefixes: [] }], origin: 'pull-1' });
     await provider.writeFile('p.ts', 'half');
 
-    await expect(recoverOwner(provider, 'realm-dead')).resolves.toBe('clear');
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual([]);
 
     expect(await table.rows(root)).toEqual([before]);
     expect(await table.marks(root)).toHaveLength(1);
@@ -1174,7 +1183,7 @@ describe('sub-lane 5: recovery and debt', () => {
     }
     await provider.writeFile('torn.ts', 'ne');
 
-    await recoverOwner(provider, 'realm-dead');
+    await recoverOwner(provider, 'realm-dead', new Set());
 
     const rows = await table.rows(root);
     expect(rows.find(({ path }) => path === 'same.ts')?.flag).toBeUndefined();
@@ -1185,6 +1194,6 @@ describe('sub-lane 5: recovery and debt', () => {
   it('answers undefined for an owner the table never registered, so its staging is left as it is', async () => {
     const { provider } = boundProject();
 
-    await expect(recoverOwner(provider, 'realm-unknown')).resolves.toBeUndefined();
+    await expect(recoverOwner(provider, 'realm-unknown', new Set())).resolves.toBeUndefined();
   });
 });

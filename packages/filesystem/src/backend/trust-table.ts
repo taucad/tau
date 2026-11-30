@@ -225,6 +225,8 @@ export type TrustTable = Readonly<{
       rows: readonly RowChange[];
       prefixes: readonly string[];
       settled: readonly string[];
+      /** Keep the mark, naming nothing, once it is settled: its notes still name a staged sibling a flag keeps. */
+      retain?: boolean;
       signal?: AbortSignal;
     }>,
   ) => Promise<boolean>;
@@ -278,19 +280,14 @@ const markId = (mark: Pick<TrustMark, 'root' | 'realm' | 'sequence'>): [string, 
   mark.sequence,
 ];
 
+type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
+
 /**
- * Write one row change: its stat as a row, with its flag if recovery set one, or remove the row of a path with none. A
- * flagged path that holds no file keeps its row, at size and mtime -1, which no file's stat equals, so the flag lasts.
+ * Write one row change: its stat as a row, with its flag if recovery set one. A path that holds no file keeps a row
+ * at size and mtime -1, which no file's stat equals: a tombstone stamped with the version that removed it, so a dead
+ * writer's older mark is never recovered over a later removal; or, with a flag, the flag, so it lasts.
  */
-const putRow = (
-  store: IDBObjectStore,
-  { root, path, stat, flag }: RowChange,
-  stamp: Readonly<{ version: number; epoch: number; origin: string }>,
-): void => {
-  if (stat === undefined && flag === undefined) {
-    store.delete([root, path]);
-    return;
-  }
+const putRow = (store: IDBObjectStore, { root, path, stat, flag }: RowChange, stamp: RowStamp): void => {
   store.put({
     root,
     path,
@@ -299,6 +296,29 @@ const putRow = (
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
   } satisfies TrustRow);
+};
+
+/**
+ * Whether a row is a tombstone: the record of a removal, holding no file and no flag.
+ *
+ * @internal
+ * @param row - A row.
+ * @returns Whether it records a removal.
+ */
+export const isTombstone = (row: TrustRow): boolean => row.size === -1 && row.flag === undefined;
+
+/**
+ * Remove a directory operation's rows: every row under `prefix` goes, and the prefix itself keeps one tombstone stamped
+ * with the version, so a later reader sees the removal on each path's ancestor (ponytail: one row per prefix, not one
+ * per removed path).
+ */
+const removeUnder = (
+  store: IDBObjectStore,
+  { root, prefix, under }: Readonly<{ root: string; prefix: string; under: IDBKeyRange }>,
+  stamp: RowStamp,
+): void => {
+  store.delete(under);
+  putRow(store, { root, path: prefix }, stamp);
 };
 
 /**
@@ -506,13 +526,17 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           roots.put({ ...current, root, version });
           versions.set(root, version);
         }
-        for (const { root, prefix } of prefixes) {
-          rowStore.delete([root, prefix]);
-          rowStore.delete(rowsUnder(root, prefix));
-        }
         const origins = new Map(own.map((mark) => [mark.root, mark.origin]));
+        const stamp = (root: string): RowStamp => ({
+          version: versions.get(root)!,
+          epoch,
+          origin: origins.get(root) ?? 'edit',
+        });
+        for (const { root, prefix } of prefixes) {
+          removeUnder(rowStore, { root, prefix, under: rowsUnder(root, prefix) }, stamp(root));
+        }
         for (const row of rows) {
-          putRow(rowStore, row, { version: versions.get(row.root)!, epoch, origin: origins.get(row.root) ?? 'edit' });
+          putRow(rowStore, row, stamp(row.root));
         }
         const mine = new Set(own.map((mark) => markId(mark).join('\0')));
         for (const mark of own) {
@@ -527,8 +551,9 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             if (mine.has(markId(mark).join('\0')) || paths.length === mark.paths.length) {
               continue;
             }
-            /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it. */
-            if (paths.length === 0 && mark.prefixes.length === 0) {
+            /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it; a mark
+             * whose notes name staged siblings stays, naming nothing, until a sweep removes what they name. */
+            if (paths.length === 0 && mark.prefixes.length === 0 && mark.notes === undefined) {
               markStore.delete(markId(mark));
             } else {
               markStore.put({ ...mark, paths });
@@ -545,7 +570,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
         store.put({ ...current, notes: { ...current.notes, [path]: note } });
       }),
-    recover: async ({ mark, rows, prefixes, settled, signal }) =>
+    recover: async ({ mark, rows, prefixes, settled, retain, signal }) =>
       run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const markStore = transaction.objectStore('marks');
         const current = (await settle(markStore.get(markId(mark)))) as TrustMark | undefined;
@@ -571,18 +596,18 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           const root = (await settle(roots.get(current.root))) as { version: number } | undefined;
           const version = (root?.version ?? 0) + 1;
           roots.put({ ...root, root: current.root, version });
+          const stamp: RowStamp = { version, epoch: stored.epoch, origin: current.origin };
           for (const prefix of prefixes) {
-            rowStore.delete([current.root, prefix]);
-            rowStore.delete(rowsUnder(current.root, prefix));
+            removeUnder(rowStore, { root: current.root, prefix, under: rowsUnder(current.root, prefix) }, stamp);
           }
           for (const row of fresh) {
-            putRow(rowStore, row, { version, epoch: stored.epoch, origin: current.origin });
+            putRow(rowStore, row, stamp);
           }
         }
         const done = new Set(settled);
         const paths = current.paths.filter((path) => !done.has(path));
         const left = current.prefixes.filter((prefix) => !done.has(prefix));
-        if (paths.length === 0 && left.length === 0) {
+        if (paths.length === 0 && left.length === 0 && retain !== true) {
           markStore.delete(markId(current));
         } else {
           markStore.put({ ...current, paths, prefixes: left });

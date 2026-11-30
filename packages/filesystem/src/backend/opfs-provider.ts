@@ -432,7 +432,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
       }
       /* An edit that does not grow the file is written in place at a full disk, as main writes every edit, under its
        * mark flagged in place, so a kill here is flagged rather than recorded torn (P30). A mark that cannot take the
-       * flag refuses the write, untouched: a deadline only ever refuses, never lets a torn file be recorded whole. */
+       * flag refuses the write, untouched: a deadline only ever refuses, never lets a torn file be recorded whole. A
+       * write no mark names (an unmarked realm, or an unbound provider) has nothing to flag and goes ahead in place,
+       * unflagged: trust is already void for it, by the canary it removed or the table it has not. */
       try {
         await noteWrite(this, path, () => ({ size: bytes.byteLength, inPlace: true }));
       } catch (flagError) {
@@ -685,6 +687,36 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * Recover a dead owner's marks, then remove from its staging directory only the files recovery names (each a settled
+   * mark's noted sibling that no flag keeps) and its empty directories. Anything else stays.
+   *
+   * @param staging - The staging directory.
+   * @param owner - The dead owner's directory name.
+   */
+  private async _sweepOwner(staging: FileSystemDirectoryHandle, owner: string): Promise<void> {
+    let directory: FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
+    const files = new Set<string>();
+    const directories: string[] = [];
+    try {
+      directory = (await staging.getDirectoryHandle(owner)) as typeof directory;
+      for await (const [name, entry] of directory.entries()) {
+        if (entry.kind === 'file') {
+          files.add(name);
+        } else {
+          directories.push(name);
+        }
+      }
+    } catch {
+      return;
+    }
+    const removable = (await recoverOwner(this, owner, files)) ?? [];
+    /* Not recursive: a directory left in an owner's staging is removed only when empty. */
+    await Promise.all(
+      [...removable, ...directories].map(async (name) => directory.removeEntry(name).catch(() => undefined)),
+    );
+  }
+
+  /**
    * Translate a native `move()` refusal into the errno vocabulary of `rename`.
    *
    * @param error - What `move()` rejected with.
@@ -825,13 +857,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
             !(this._trustPolicy !== undefined && owner.startsWith(canaryPrefix)),
         )
         /* Recover before remove: the owner's open marks first, so a sibling that holds the only whole copy completes its
-         * replace. Then its staging goes whole, unless recovery keeps a sibling or could not decide, or nothing in the
-         * table tells its staged files apart: then only an empty directory goes, and one that holds a file is kept,
-         * counted. */
+         * replace. Then only the staged files a settled mark's note names go, and empty directories; never recursive,
+         * so a directory that still holds any other file is kept, counted. */
         .map(async (owner) => {
-          const recovered = await recoverOwner(this, owner);
+          await this._sweepOwner(staging!, owner);
           try {
-            await staging?.removeEntry(owner, { recursive: recovered === 'clear' });
+            await staging?.removeEntry(owner);
           } catch (error) {
             if (hasDomName(error, 'InvalidModificationError')) {
               await this._countKept(staging!, owner);

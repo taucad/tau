@@ -767,7 +767,10 @@ describe('recovery of a replace killed at each step, by owner lock', () => {
 
         /* The sweep judges the writer dead by its owner lock; this file's realm holds its own for life, so the test
          * asks recovery directly, as the sweep does for a dead owner. */
-        await expect(recoverOwner(provider, realmOwnerId)).resolves.toBe('clear');
+        const stagedFiles = await staged(root);
+        const files = new Set(stagedFiles.keys());
+        const removable = await recoverOwner(provider, realmOwnerId, files);
+        expect(removable!.every((name) => files.has(name))).toBe(true);
 
         const target = await read(await root.getDirectoryHandle('proj'), 'doc.bin');
         expect(equal(target, before) || equal(target, grown)).toBe(true);
@@ -798,12 +801,10 @@ describe('a full-disk edit written in place, flagged on its mark', () => {
 
     await scopedWrite(provider, 'proj/doc.bin', shrunk);
 
-    expect(noted).toHaveBeenCalledWith({
-      mark: expect.objectContaining({ paths: ['proj/doc.bin'] }),
-      path: 'proj/doc.bin',
-      note: { size: shrunk.byteLength, inPlace: true },
-      signal: expect.anything(),
-    });
+    const [call] = noted.mock.calls;
+    expect(call?.[0].mark.paths).toEqual(['proj/doc.bin']);
+    expect(call?.[0].path).toBe('proj/doc.bin');
+    expect(call?.[0].note).toEqual({ size: shrunk.byteLength, inPlace: true });
     expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), shrunk)).toBe(true);
   });
 
@@ -826,7 +827,7 @@ describe('a full-disk edit written in place, flagged on its mark', () => {
     });
     vi.restoreAllMocks();
 
-    await expect(recoverOwner(provider, realmOwnerId)).resolves.toBe('clear');
+    await expect(recoverOwner(provider, realmOwnerId, new Set())).resolves.toEqual([]);
 
     expect(await table.rows(id)).toEqual([
       expect.objectContaining({
@@ -947,7 +948,8 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
         flag: { reason: 'possibly-incomplete', owner: 'dead-realm', staged: 'sibling' },
       }),
     ]);
-    expect(await table.marks(id)).toEqual([]);
+    /* The mark stays, naming nothing, while the flag keeps the sibling its note names. */
+    expect(await table.marks(id)).toEqual([expect.objectContaining({ paths: [] })]);
     expect(await read(await ownerDirectory(root, 'dead-realm'), 'sibling')).toEqual(fill(100, 2));
 
     /* A sweep while the flag stands keeps it; a later write that records the path clears the flag, and the next
@@ -957,6 +959,77 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     await scopedWrite(provider, 'proj/doc.bin', shrunk);
     await mountBound({ root, table, locks: realLocks });
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+    expect(await table.marks(id)).toEqual([]);
+  });
+
+  it('B1: keeps a staged file of a dead registered realm that has no marks: no settled note names it', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    /* Registered, then wrote unmarked: a sibling no mark names may be the only whole copy after a kill in move. */
+    await table.register('dead-realm');
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
+  it('B2: keeps a dead tree write’s staged file, its mark left to whoever resumes it', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    await table.mark({
+      realm: 'dead-realm',
+      requests: [{ root: id, paths: ['proj/doc.bin'], prefixes: [] }],
+      origin: 'pull-1',
+    });
+    await write(await ownerDirectory(root, 'dead-realm', true), 'batch-sibling', large);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'batch-sibling'), large)).toBe(true);
+    expect(await table.marks(id)).toHaveLength(1);
+  });
+
+  it('B3: leaves undecided a noteless replace whose target is absent while an unnamed sibling is staged', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await deadMark(table, provider, {});
+    /* A Firefox kill inside an unnoted move left the target absent and the sibling the only whole copy. */
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.marks(id)).toEqual([expect.objectContaining({ paths: ['proj/doc.bin'] })]);
+    expect(await table.rows(id)).toEqual([expect.objectContaining({ path: 'proj/doc.bin', size: before.byteLength })]);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
+  it.each([
+    ['the file, removed as a subtree that may be a directory', 'proj/sub/doc.bin', 'proj/sub/doc.bin'],
+    ['its directory, made again empty', 'proj/sub/doc.bin', 'proj/sub'],
+  ])('B4: never brings back a file another realm removed after the kill: %s', async (_case, path, removed) => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, path, before);
+    const project = await root.getDirectoryHandle('proj');
+    const sub = await project.getDirectoryHandle('sub');
+    await write(sub, 'doc.bin', new Uint8Array(0));
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    await deadMark(table, provider, { path, note: await replaceNote(grown) });
+    /* Another realm removes it, recorded under a prefix, which strips no path from the dead mark. */
+    await withWriteScope(provider, { paths: [], prefixes: [removed] }, async () => {
+      await provider.unlink(path);
+      if (removed !== path) {
+        await provider.rmdir(removed);
+      }
+    });
+    await provider.mkdir('proj/sub', { recursive: true });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await read(await project.getDirectoryHandle('sub'), 'doc.bin')).toBeUndefined();
   });
 
   it('skips a mark whose path token is held, without waiting, and keeps the staging for a later sweep (c)', async () => {

@@ -5,6 +5,8 @@ import { ToolToggle } from '#cad/section-view-control.jsx';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 
 type CommentControlProps = Readonly<{
+  /** The formatted shortcut the tooltip shows. */
+  shortcut?: string;
   /** Runs once the toggle has started commenting and its row is on screen. */
   onStart?: () => void;
 }>;
@@ -14,7 +16,7 @@ type CommentControlProps = Readonly<{
  *
  * @public
  */
-export function CommentControl({ onStart }: CommentControlProps): React.JSX.Element {
+export function CommentControl({ shortcut, onStart }: CommentControlProps): React.JSX.Element {
   const graphicsRef = useGraphics();
   const isCommentActive = useGraphicsSelector((state) => state.context.isCommentActive);
 
@@ -35,6 +37,7 @@ export function CommentControl({ onStart }: CommentControlProps): React.JSX.Elem
       label='Comment'
       icon={<MessageSquarePlus className='size-4' />}
       isActive={isCommentActive}
+      shortcut={shortcut}
       onToggle={handleToggle}
     />
   );

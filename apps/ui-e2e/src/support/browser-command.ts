@@ -53,6 +53,8 @@ import { completeGithubAuthorization } from './github-identity.ts';
 import { flagStateInitScript, flagStateVariable, resolveFlagState } from './flag-state.ts';
 import type { FlagStateName } from './flag-state.ts';
 import { startLinkedGithubFixture } from './linked-github-fixture.ts';
+import { startCloudRepositoryStandIn } from './cloud-repository-stand-in.ts';
+import type { CloudRepositoryStandIn } from './cloud-repository-stand-in.ts';
 import {
   cloudLoadTierVariable,
   cloudStandInBody,
@@ -66,6 +68,8 @@ import type {
   CloudStandInDelays,
   CloudStandInEndpoint,
   CloudStandInFailures,
+  CloudRepositoryRecord,
+  CloudRepositoryServed,
 } from './cloud-stand-ins.ts';
 import type { LinkedGithubFixture } from './linked-github-fixture.ts';
 import type { GatewayScriptTurn, GatewayScriptWalk, GatewayTurnCount } from './agent-host-gateway-script.ts';
@@ -157,6 +161,8 @@ type Session = {
   agentHostGatewayWalk?: GatewayScriptWalk;
   /** The GitHub-linked project's far side, while a spec has one (R15). */
   linkedGithub?: LinkedGithubFixture;
+  /** The stand-in project's Tau Cloud repository, while a spec serves one (WP10). */
+  cloudRepository?: CloudRepositoryStandIn;
   /** The stand-in API serving the model catalog on the API origin, while a spec has one. */
   modelCatalogApi?: Server;
   /** What `uiSetTargetOffline` last said, so a routed fixture answers offline too. */
@@ -365,6 +371,15 @@ const disposeSession = async (session: Session): Promise<void> => {
     session.linkedGithub = undefined;
     try {
       await fixture.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (session.cloudRepository) {
+    const repository = session.cloudRepository;
+    session.cloudRepository = undefined;
+    try {
+      await repository.dispose();
     } catch (error) {
       errors.push(error);
     }
@@ -1158,6 +1173,33 @@ export const uiReadCloudRequestCounts: BrowserCommand<[reset?: boolean], CloudRe
     }
   }
   return counts;
+};
+
+/**
+ * Serve the stand-in project's Tau Cloud repository on the API origin for this target (WP10): smart HTTP by
+ * `git http-backend`, and its catalogue as 404 (`cloud-repository-stand-in.ts`). Call it after
+ * `uiInstallCloudStandIns` and before the first navigation.
+ */
+export const uiServeCloudStandInRepository: BrowserCommand<[], CloudRepositoryServed> = async (commandContext) => {
+  const session = sessionFor(commandContext);
+  if (session.cloudRepository) {
+    throw new Error('This target already serves the stand-in repository.');
+  }
+  session.cloudRepository = await startCloudRepositoryStandIn({
+    context: session.context,
+    apiOrigin: new URL(tauApiUrl).origin,
+    pageOrigin: new URL(testBaseURL).origin,
+  });
+  return session.cloudRepository.served;
+};
+
+/** Every request event the stand-in repository recorded so far, oldest first, and the API requests left unanswered. */
+export const uiReadCloudRepositoryRecord: BrowserCommand<[], CloudRepositoryRecord> = (commandContext) => {
+  const repository = sessionFor(commandContext).cloudRepository;
+  if (!repository) {
+    throw new Error('This target serves no stand-in repository; call uiServeCloudStandInRepository first.');
+  }
+  return repository.record();
 };
 
 /** CDP sessions holding a page's CPU throttle; the rate lasts only while its session stays attached. */
@@ -4243,6 +4285,8 @@ export const uiBrowserCommands = {
   uiSetCloudStandInFailures,
   uiReleaseCloudStandIn,
   uiReadCloudRequestCounts,
+  uiServeCloudStandInRepository,
+  uiReadCloudRepositoryRecord,
   uiInstallPostHogFixture,
   uiReadAgentHostApiRequests,
   uiReadLinkedGithubFixture,

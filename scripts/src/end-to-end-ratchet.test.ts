@@ -85,7 +85,10 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
 
   it('should plan the lane from test:e2e:queue, in the merge queue and for a pull request that touches the project', () => {
     expect(laneSelectors['e2e-queue']).toEqual({ targets: ['test:e2e:queue'], pr: 'touched' });
-    expect(planScript).toContain('e2e_queue=$(flag e2e-queue)');
+    // The lane runs when a row is planned, not merely when a project with the target is selected (an empty matrix fails).
+    expect(planScript).toContain(
+      `e2e_queue=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_suites")`,
+    );
     expect(planScript).toContain('echo "e2e-queue-suites=$e2e_queue_suites"');
     expect(ci.jobs['plan']?.outputs?.['e2e-queue-suites']).toBe(expression('steps.plan.outputs.e2e-queue-suites'));
     expect(lane?.needs).toEqual(['plan', 'queue-builds']);

@@ -11,6 +11,7 @@ import type { Client } from '#ci-github-client.js';
 import { entryBranchPrefix } from '#ci-flake-quarantine-entry.js';
 import { expiryBranchPrefix, releaseBranchPrefix } from '#ci-flake-quarantine-release.js';
 import {
+  closedByWorkflowMarker,
   promotionBody,
   promotionBranch,
   promotionBranchPrefix,
@@ -440,7 +441,10 @@ describe('the promotion pull request', () => {
     const created = (JSON.parse(once) as Parsed).targets[queueTarget];
     expect(created?.dependsOn).toEqual(['test:e2e:onboarding']);
     expect(created?.metadata?.lane).toBe('desktop');
-    expect(created?.metadata?.description).toContain('the rows run when that lane (desktop) selects a project');
+    expect(created?.metadata?.description).toContain(
+      'when the desktop lane selects a project or the entry changes a file',
+    );
+    expect(created?.metadata?.description).not.toContain('merge queue whenever this project is affected');
     // The next promotion joins the queue the first one created, in the same lane.
     const twice = JSON.parse(promoteProjectJson(once, 'test:e2e:project')) as Parsed;
     expect(twice.targets[queueTarget]?.dependsOn).toEqual(['test:e2e:onboarding', 'test:e2e:project']);
@@ -594,6 +598,12 @@ describe('the promotion pull request', () => {
       kind: 'open',
     },
     {
+      when: 'this workflow closed one of the same rows',
+      keys: ['a'],
+      existing: { open: false, merged: false, closedByWorkflow: true, rows: ['a'] },
+      kind: 'open',
+    },
+    {
       when: 'a human closed one of the same rows',
       keys: ['a'],
       existing: { open: false, merged: false, rows: ['a', 'b'] },
@@ -653,7 +663,13 @@ describe('proposing a promotion through the REST API', () => {
       get: async <T>(path: string): Promise<T> => {
         calls.push({ method: 'GET', path });
         if (path.startsWith('/repos/taucad/tau/pulls?')) {
-          return answer<T>(options.pulls ?? []);
+          const pulls: Array<Record<string, unknown>> = (options.pulls ?? []).map((pull) => ({
+            base: { ref: 'main' },
+            ...pull,
+          }));
+          return answer<T>(
+            path.includes('state=open') ? pulls.filter((pull) => pull['state'] === 'open') : pulls.slice(0, 1),
+          );
         }
         if (path === '/repos/taucad/tau/git/ref/heads/main') {
           return answer<T>({ object: { sha: 'tip' } });
@@ -756,7 +772,11 @@ describe('proposing a promotion through the REST API', () => {
       'POST /repos/taucad/tau/pulls',
       'POST /repos/taucad/tau/issues/9/comments',
     ]);
-    expect(calls.find(({ path }) => path.endsWith('/pulls/9'))?.body).toEqual({ state: 'closed' });
+    // The close marks the body in the same request, so a failed write after it is never read as a human's decline.
+    expect(calls.find(({ path }) => path.endsWith('/pulls/9'))?.body).toEqual({
+      state: 'closed',
+      body: `${rowsMarker(['ui-e2e:test:e2e:journey-a'])}\n${closedByWorkflowMarker}\n`,
+    });
     expect(calls.find(({ path }) => path.endsWith('/refs/heads/shadow-promote/ui-e2e'))?.body).toEqual({
       sha: 'commits-sha',
       force: true,
@@ -802,6 +822,55 @@ describe('proposing a promotion through the REST API', () => {
     ]);
   });
 
+  it('should propose again rows whose proposal this workflow closed, unlike rows a human declined', async () => {
+    const reopened = fake({
+      branch: true,
+      pulls: [
+        {
+          number: 9,
+          html_url: 'u',
+          state: 'closed',
+          merged_at: null,
+          body: `${rowsMarker(proposalKeys(proposal()))}\n${closedByWorkflowMarker}\n`,
+        },
+      ],
+    });
+    const outcome = await propose(reopened.github, { ...input, proposal: proposal() });
+    expect(outcome.line).toContain('opened #42');
+    expect(writes(reopened.calls)).toContain('POST /repos/taucad/tau/pulls');
+  });
+
+  it('should leave the branch alone while it has an open pull request into another base', async () => {
+    const { github, calls } = fake({
+      branch: true,
+      pulls: [{ number: 5, html_url: 'u', state: 'open', merged_at: null, body: '', base: { ref: 'production' } }],
+    });
+    const outcome = await propose(github, { ...input, proposal: proposal() });
+    expect(outcome.line).toContain('#5 proposes `shadow-promote/ui-e2e` into `production`');
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('should keep the body within the GitHub limit however many rows reach the bar, with every row marked', () => {
+    const [first] = ready();
+    if (!first) {
+      throw new Error('no row');
+    }
+    const many: Proposal = {
+      project: 'ui-e2e',
+      projectFile: 'apps/ui-e2e/project.json',
+      rows: Array.from({ length: 12 }, (_, index) => ({
+        row: { ...first.row, target: `test:e2e:journey-${String(index).padStart(2, '0')}` },
+        state: first.state,
+      })),
+    };
+    const body = promotionBody(many, { repository: 'taucad/tau' });
+    expect(body.length).toBeLessThanOrEqual(65_536);
+    expect(rowsOfBody(body)).toHaveLength(12);
+    // The tables that fit are kept; the rest point to the ledger.
+    expect(body.match(/<details>/gu)?.length).toBeGreaterThan(0);
+    expect(body).toContain("are its `history` in the ledger's `shadowRows`");
+  });
+
   it('should write nothing on a dry run, and keep the branch when workflows may not open pull requests', async () => {
     const dry = fake({});
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -812,6 +881,8 @@ describe('proposing a promotion through the REST API', () => {
       const forbidden = fake({ forbidPulls: true });
       const pushed = await propose(forbidden.github, { ...input, proposal: proposal() });
       expect(pushed.line).toContain('open it by hand');
+      // The operator gets the body, marker included, to open it with.
+      expect(log.mock.calls.flat().some((line) => rowsOfBody(String(line)) !== undefined)).toBe(true);
       expect(writes(forbidden.calls)).toContain('POST /repos/taucad/tau/git/refs');
     } finally {
       log.mockRestore();

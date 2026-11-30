@@ -94,6 +94,9 @@ const rowsMarkerPattern = /<!-- shadow-promote rows: ([^>]*?) -->/u;
 /** The marker in a proposal's body that names its rows, so the next run can compare them. */
 export const rowsMarker = (keys: readonly string[]): string => `<!-- shadow-promote rows: ${keys.join(' ')} -->`;
 
+/** The marker this workflow adds to a body when it closes the pull request, so a later run tells it from a decline. */
+export const closedByWorkflowMarker = '<!-- shadow-promote closed-by-workflow -->';
+
 /** The row keys a proposal's body names, sorted; undefined when the body has no marker. */
 export const rowsOfBody = (body: string | undefined): string[] | undefined => {
   const match = rowsMarkerPattern.exec(body ?? '');
@@ -110,6 +113,25 @@ export const proposalKeys = (proposal: Proposal): string[] => proposal.rows.map(
 
 const countedRuns = (state: ShadowRowState): ShadowRowState['history'] =>
   state.streak > 0 ? state.history.slice(-state.streak) : [];
+
+/**
+ * The characters the per-run tables may take in a body. GitHub refuses a body over 65,536 characters (HTTP 422), and
+ * a table of 100 runs is about 13,000, so a project with many rows at the bar would otherwise lose its proposal.
+ */
+export const maximumTableCharacters = 45_000;
+
+/** The rows' run tables, in order, while they fit in {@link maximumTableCharacters}; a pointer to the ledger for the rest. */
+const runTables = (tables: ReadonlyArray<{ readonly key: string; readonly lines: readonly string[] }>): string[] => {
+  let used = 0;
+  return tables.flatMap(({ key, lines }) => {
+    const size = lines.join('\n').length;
+    if (used + size > maximumTableCharacters) {
+      return [`The runs counted for \`${key}\` are its \`history\` in the ledger's \`shadowRows\`.`, ''];
+    }
+    used += size;
+    return [...lines];
+  });
+};
 
 /** The proposal's body: each row's count, the runs it was counted over, and what the reviewer has to do. */
 export const promotionBody = (
@@ -143,19 +165,24 @@ export const promotionBody = (
     '',
     `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
     '',
-    ...rows.flatMap(({ row, counted }) => [
-      `<details><summary>\`${shadowRowKey(row)}\`: the ${counted.length} runs counted</summary>`,
-      '',
-      '| Run | Attempt | Completed | Tests | Retried passes |',
-      '| --- | ---: | --- | ---: | ---: |',
-      ...counted.map(
-        (record) =>
-          `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
-      ),
-      '',
-      '</details>',
-      '',
-    ]),
+    ...runTables(
+      rows.map(({ row, counted }) => ({
+        key: shadowRowKey(row),
+        lines: [
+          `<details><summary>\`${shadowRowKey(row)}\`: the ${counted.length} runs counted</summary>`,
+          '',
+          '| Run | Attempt | Completed | Tests | Retried passes |',
+          '| --- | ---: | --- | ---: | ---: |',
+          ...counted.map(
+            (record) =>
+              `| [${record.run}](${server}/${options.repository}/actions/runs/${record.run}/attempts/${record.attempt}) | ${record.attempt} | ${record.at} | ${record.tests} | ${record.retried} |`,
+          ),
+          '',
+          '</details>',
+          '',
+        ],
+      })),
+    ),
     rowsMarker(proposalKeys(proposal)),
     '',
     'Opened by `.github/workflows/shadow-row-promotion.yml` (`scripts/src/ci-shadow-rows-promote-cli.ts`).',
@@ -200,6 +227,8 @@ export type ExistingProposal = {
   readonly url: string;
   readonly open: boolean;
   readonly merged: boolean;
+  /** This workflow closed it (superseded or withdrawn), so it is no human's decline. */
+  readonly closedByWorkflow?: boolean;
   /** The rows its body names; undefined when the marker is gone. */
   readonly rows: readonly string[] | undefined;
 };
@@ -213,7 +242,7 @@ export type ProposalAction =
   | { readonly kind: 'supersede' }
   /** The open pull request lists rows of which none meets the bar now: close it. */
   | { readonly kind: 'withdraw' }
-  /** A human closed a proposal of every row at the bar unmerged: wait for another row. */
+  /** A human closed a proposal of every row at the bar unmerged (not this workflow): wait for another row. */
   | { readonly kind: 'declined' }
   /** Nothing to propose and nothing open. */
   | { readonly kind: 'none' };
@@ -234,7 +263,7 @@ export const proposalAction = (keys: readonly string[], existing: ExistingPropos
   if (sorted.length === 0) {
     return { kind: 'none' };
   }
-  if (existing && !existing.merged && existing.rows !== undefined) {
+  if (existing && !existing.merged && existing.closedByWorkflow !== true && existing.rows !== undefined) {
     const declined = new Set(existing.rows);
     if (sorted.every((key) => declined.has(key))) {
       return { kind: 'declined' };
@@ -263,25 +292,36 @@ type PullRequest = {
   readonly merged_at?: string;
   /** `null` in the payload when it is empty. */
   readonly body?: string;
+  readonly base: { readonly ref: string };
 };
 
-/** The newest pull request from `branch` into `base`, in any state. */
+/**
+ * The proposal a run compares with: the open pull request from `branch` into `base`, else the newest one from it in
+ * any state. `otherBase` names an open pull request from the branch into another base, whose branch is never moved.
+ */
 export const latestProposal = async (
   github: Client,
   input: { readonly branch: string; readonly base: string },
-): Promise<ExistingProposal | undefined> => {
+): Promise<
+  (ExistingProposal & { readonly body: string }) | { readonly otherBase: string; readonly number: number } | undefined
+> => {
   const owner = github.repository.split('/')[0] ?? '';
-  const pulls = await github.get<PullRequest[]>(
-    `/repos/${github.repository}/pulls?state=all&head=${encodeURIComponent(`${owner}:${input.branch}`)}&base=${encodeURIComponent(input.base)}&sort=created&direction=desc&per_page=1`,
-  );
-  const [pull] = pulls;
+  const pulls = `/repos/${github.repository}/pulls?head=${encodeURIComponent(`${owner}:${input.branch}`)}&sort=created&direction=desc`;
+  const open = await github.get<PullRequest[]>(`${pulls}&state=open&per_page=100`);
+  const elsewhere = open.find((pull) => pull.base.ref !== input.base);
+  if (elsewhere) {
+    return { otherBase: elsewhere.base.ref, number: elsewhere.number };
+  }
+  const [pull] = open.length > 0 ? open : await github.get<PullRequest[]>(`${pulls}&state=all&per_page=1`);
   return pull
     ? {
         number: pull.number,
         url: pull.html_url,
         open: pull.state === 'open',
         merged: Boolean(pull.merged_at),
+        closedByWorkflow: (pull.body ?? '').includes(closedByWorkflowMarker),
         rows: rowsOfBody(pull.body ?? undefined),
+        body: pull.body ?? '',
       }
     : undefined;
 };
@@ -292,8 +332,12 @@ const comment = async (github: Client, number: number, body: string): Promise<vo
   await github.send('POST', `/repos/${github.repository}/issues/${number}/comments`, { body });
 };
 
-const close = async (github: Client, number: number): Promise<void> => {
-  await github.send('PATCH', `/repos/${github.repository}/pulls/${number}`, { state: 'closed' });
+/** Close a proposal and mark its body in the same request, so no later run reads the close as a human's decline. */
+const close = async (github: Client, existing: { readonly number: number; readonly body: string }): Promise<void> => {
+  await github.send('PATCH', `/repos/${github.repository}/pulls/${existing.number}`, {
+    state: 'closed',
+    body: `${existing.body}\n${closedByWorkflowMarker}\n`,
+  });
 };
 
 /**
@@ -311,7 +355,7 @@ const push = async (
     readonly edited: string;
     readonly title: string;
     readonly body: string;
-    readonly supersedes: number | undefined;
+    readonly supersedes: { readonly number: number; readonly body: string } | undefined;
   },
 ): Promise<{ number: number; html_url: string } | undefined> => {
   const { proposal, base, branch, tip, edited, title, body, supersedes } = input;
@@ -347,7 +391,10 @@ const push = async (
     if (!(error instanceof GitHubError && error.status === 403)) {
       throw error;
     }
-    console.log(`::warning::Workflows may not open pull requests here; open one from ${branch} by hand.`);
+    console.log(
+      `::warning::Workflows may not open pull requests here; open one from ${branch} by hand, titled "${title}", with the body below: its row marker is what later runs compare.`,
+    );
+    console.log(body);
     return undefined;
   }
 };
@@ -358,7 +405,7 @@ const settle = async (
   input: {
     readonly project: string;
     readonly action: 'keep' | 'declined' | 'withdraw' | 'none';
-    readonly existing: ExistingProposal | undefined;
+    readonly existing: (ExistingProposal & { readonly body: string }) | undefined;
     readonly listed: string;
     readonly dryRun: boolean;
   },
@@ -384,7 +431,7 @@ const settle = async (
           existing.number,
           `No row of this proposal meets the bar of ${shadowBar} consecutive passing runs now (the flake ledger's \`shadowRows\`), so it is closed. The workflow proposes them again once they do.`,
         );
-        await close(github, existing.number);
+        await close(github, existing);
       }
       return {
         project,
@@ -410,7 +457,14 @@ export const propose = async (
   const branch = promotionBranch(proposal);
   const keys = proposalKeys(proposal);
   const listed = keys.map((key) => `\`${key}\``).join(', ');
-  const existing = await latestProposal(github, { branch, base });
+  const found = await latestProposal(github, { branch, base });
+  if (found && 'otherBase' in found) {
+    return {
+      project,
+      line: `\`${project}\`: #${found.number} proposes \`${branch}\` into \`${found.otherBase}\`; its branch is left alone`,
+    };
+  }
+  const existing = found;
   const action = proposalAction(keys, existing);
   if (action.kind !== 'open' && action.kind !== 'supersede') {
     return settle(github, { project, action: action.kind, existing, listed, dryRun });
@@ -441,7 +495,7 @@ export const propose = async (
     edited,
     title,
     body,
-    supersedes: action.kind === 'supersede' ? existing?.number : undefined,
+    supersedes: action.kind === 'supersede' ? existing : undefined,
   });
   if (action.kind === 'supersede' && existing) {
     await comment(

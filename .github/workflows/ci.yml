@@ -409,9 +409,9 @@ jobs:
               | $graph[0].graph.nodes as $nodes
               | reduce ({"e2e-queue": "test:e2e:queue", "e2e-shadow": "test:e2e:shadow"} | to_entries[]) as $rows ($lanes;
                   .[$rows.key] |= map(. as $project
-                    | ($nodes[$project].data.targets[$rows.value].metadata.lane // null) as $lane
+                    | $nodes[$project].data.targets[$rows.value].metadata.lane as $lane
                     | if $lane == null then $project
-                      elif $selectors[$lane] == null then
+                      elif ($lane | type) != "string" or $selectors[$lane] == null then
                         error("\($project):\($rows.value) names lane \($lane | tojson), which is not a lane of this plan")
                       elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
                       else empty end))')
@@ -468,7 +468,6 @@ jobs:
           shell_projects=$(jq -c '.shell' <<< "$lanes")
           windows_unit=$(flag windows-unit)
           windows_unit_projects=$(jq -c '."windows-unit"' <<< "$lanes")
-          e2e_queue=$(flag e2e-queue)
           # One row per ratcheted suite of the selected projects: each entry of a project's `test:e2e:queue`
           # `dependsOn` is a target of that project, run unsharded (an `e2e-chat-logs` merge of shards is the
           # nightly's alone), so anything else fails the plan rather than drop a suite.
@@ -481,7 +480,6 @@ jobs:
                   elif ($targets[.].metadata.shards // 1) > 1 then
                     error("\($project):\(.) declares shards; the e2e-queue lane runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-"))} end]' <<< "$lanes")
-          e2e_shadow=$(flag e2e-shadow)
           # One row per shadow suite of the selected projects, checked as the ratchet's rows are, and never a suite its
           # project also lists in `test:e2e:queue` (a suite gates or is on probation, never both). `browsers` is what the
           # row installs: the suite's `metadata.browsers`, else all three, as an `e2e-queue` row.
@@ -497,6 +495,10 @@ jobs:
                     error("\($project):\(.) declares shards; the e2e-shadow lane runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
                     browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' <<< "$lanes")
+          # A project whose rows were all promoted keeps an empty `test:e2e:shadow`: the lane runs only when a row is left,
+          # since an empty matrix fails the job. The same holds for the ratchet's rows.
+          e2e_shadow=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_shadow_suites")
+          e2e_queue=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_suites")
           # Package checks (`pkgcheck`): every affected project with a `pkgcheck`, `audit-public-surface` or
           # `readme-quickstart` target, under no pull-request or merge-queue rule (as the lane ran them before it
           # waited for this plan), dealt by measured seconds into one shard per 600 s, at most four. A push that

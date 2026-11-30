@@ -172,6 +172,9 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
     ];
     // Ruling 7: one row each, in one list. A promotion (testing policy § 16.6) moves a row from the shadow list to the
     // queue list, so the lists are read from project.json, never pinned here.
+    // Each list names a suite once, or the plan would run it as two rows.
+    expect(new Set(shadow).size).toBe(shadow.length);
+    expect(new Set(queued).size).toBe(queued.length);
     for (const row of rows) {
       expect(Number(shadow.includes(row)) + Number(queued.includes(row)), row).toBe(1);
     }
@@ -299,6 +302,8 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     const queueList = (queueRows?.dependsOn ?? []) as readonly string[];
     expect(shadowRows?.executor).toBe('nx:noop');
     // Ruling 7: one row each, in one list; a promotion moves a row to test:e2e:queue, which it creates the first time.
+    expect(new Set(shadowList).size).toBe(shadowList.length);
+    expect(new Set(queueList).size).toBe(queueList.length);
     for (const row of rows) {
       expect(Number(shadowList.includes(row)) + Number(queueList.includes(row)), row).toBe(1);
     }

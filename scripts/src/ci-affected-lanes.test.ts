@@ -2064,7 +2064,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
 
   it('should run a promoted desktop row, once it gates, on the same entries as its shadow row (DC-27)', () => {
     // The shape a promotion leaves: one row moved to test:e2e:queue, which carries the shadow target's lane.
-    const desktopNodes = (lane: string | undefined): Record<string, Node> => ({
+    const desktopNodes = (lane: unknown): Record<string, Node> => ({
       ...nodes,
       'desktop-e2e': {
         root: 'apps/desktop-e2e',
@@ -2138,6 +2138,41 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(unknown.stderr).toContain(
       'desktop-e2e:test:e2e:queue names lane "electron", which is not a lane of this plan',
     );
+    // Every desktop row promoted leaves an empty test:e2e:shadow: no shadow row, so no shadow job with an empty matrix.
+    const promoted = desktopNodes('desktop');
+    const desktop = promoted['desktop-e2e'];
+    const allPromoted = plan('merge_group', {
+      affected: ['desktop-e2e', 'ui'],
+      files: ['apps/ui/app/root.tsx'],
+      graphNodes: {
+        ...promoted,
+        'desktop-e2e': {
+          root: 'apps/desktop-e2e',
+          targets: desktop?.targets ?? [],
+          config: {
+            ...desktop?.config,
+            'test:e2e:queue': {
+              executor: 'nx:noop',
+              dependsOn: ['test:e2e:chat', 'test:e2e:project'],
+              metadata: { lane: 'desktop' },
+            },
+            'test:e2e:shadow': { executor: 'nx:noop', dependsOn: [], metadata: { lane: 'desktop' } },
+          },
+        },
+      },
+    });
+    expect(allPromoted.status, allPromoted.stderr).toBe(0);
+    expect(allPromoted.outputs['e2e-shadow']).toBe('false');
+    expect(allPromoted.outputs['e2e-shadow-suites']).toBe('[]');
+    expect(desktopRows(allPromoted, 'e2e-queue-suites')).toHaveLength(2);
+    // A lane that is not a name is refused, not read as no lane.
+    const booleanLane = plan('merge_group', {
+      affected: ['desktop-e2e'],
+      files: [],
+      graphNodes: desktopNodes(false),
+    });
+    expect(booleanLane.status).not.toBe(0);
+    expect(booleanLane.stderr).toContain('desktop-e2e:test:e2e:queue names lane false');
   });
 
   it.each([

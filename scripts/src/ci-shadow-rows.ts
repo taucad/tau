@@ -420,9 +420,15 @@ const replaceDependsOn = (text: string, objectStart: number, items: readonly str
 export const queueDescription =
   "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all.";
 
-/** The sentence a created `test:e2e:queue` adds when its rows run in a plan lane (`metadata.lane`). */
+/**
+ * The description of a created `test:e2e:queue` whose rows run in plan lane `lane` (`metadata.lane`): they run when
+ * that lane selects a project or the entry changes a file of this project, not whenever this project is affected.
+ */
 export const queueLaneDescription = (lane: string): string =>
-  ` lane names the plan lane that selects them, as it does for test:e2e:shadow: the rows run when that lane (${lane}) selects a project or the entry changes a file of this project, not whenever this project is affected (CI decomposition DC-27).`;
+  queueDescription.replace(
+    'whenever this project is affected',
+    `when the ${lane} lane selects a project or the entry changes a file of this project, not whenever this project is affected (lane names that plan lane, as test:e2e:shadow's does; CI decomposition DC-27)`,
+  );
 
 /** A created `test:e2e:queue` target listing `target`, in `lane` when the shadow rows name one, at `indent`. */
 const queueBlock = (input: {
@@ -436,7 +442,7 @@ const queueBlock = (input: {
     lane === undefined
       ? [`${inner}  "description": ${JSON.stringify(queueDescription)}`]
       : [
-          `${inner}  "description": ${JSON.stringify(`${queueDescription}${queueLaneDescription(lane)}`)},`,
+          `${inner}  "description": ${JSON.stringify(queueLaneDescription(lane))},`,
           `${inner}  "lane": ${JSON.stringify(lane)}`,
         ];
   return [

@@ -3,9 +3,10 @@ title: 'TypeScript Policy'
 description: 'Type assertion rules, mock typing patterns, generic inference, and common gotchas for safe TypeScript usage across the Tau monorepo.'
 status: active
 created: '2026-03-09'
-updated: '2026-09-25'
+updated: '2026-11-30'
 related:
   - docs/policy/testing-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/research/typescript-overloads.md
   - docs/policy/xstate-policy.md
 ---
@@ -361,6 +362,23 @@ Prefer early returns to reduce nesting, composition over inheritance, functional
 
 When removing temporary investigation logs, retain structured error reporting at the owning boundaries. WASM parse failures (including relaxed SIMD), OpenCascade.js initialization, render/network failures and FileManager worker errors must expose named, useful error fields instead of opaque or `undefined` messages. Preserve the concrete failure information needed to diagnose the affected layer.
 
+### 14. Branded Ids
+
+Every id that one authority mints to name one entity and that crosses a boundary (wire, storage, URL, cloud, agent tool or a published signature) has a branded kind, declared once in the module that owns it with `@taucad/ids`:
+
+```typescript
+export type ProjectId = Id<'ProjectId'>;
+export const projectIdSchema: IdSchema<ProjectId> = idSchema(
+  prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }),
+);
+```
+
+A value gets a kind only by parsing with its schema, or by an owner's mint, which parses. Never cast to an id kind (`as ProjectId`), never call `.brand()` outside `@taucad/ids`, and never declare the same brand name twice. Closed sets use `z.enum`; names an author chooses, module-local tokens and opaque handles are not ids. An opaque handle keeps a module-private `unique symbol`. Choose the format by who mints: `prefixedIdFormat` for ids Tau mints and only Tau stores, `opaqueIdFormat` for ids a client chooses or another system mints, and `sha256DigestFormat` for content digests. A format accepts only its kind's current shape: a stored value in an older shape is not read as the kind, and no format reads two shapes. Each kind Tau mints has its own prefix in `idPrefix`; another system's prefix never constrains that table, and its ids are kept apart by their brand.
+
+**Why**: Ids are otherwise strings whose checks drift; a brand turns two kinds meeting into a compile error and leaves one check per kind.
+
+**Enforced by**: `tau-lint/branded-id-field`, `tau-lint/branded-id-signature`, `tau-lint/id-declaration` and `scripts:check-id-kinds`. Projects not yet migrated are held at `warn` with a count baseline ([Lint policy, branded-id rules](lint-policy.md#branded-id-rules--oxlint-ratcheted)).
+
 ## Anti-Patterns
 
 ### `as unknown as` for Empty Mock Stubs in Tests
@@ -425,12 +443,14 @@ When removing temporary investigation logs, retain structured error reporting at
 - [ ] Plugin-union types constrain `Id extends string`, not `any` (Rule 6c)
 - [ ] Inline named-type expansion when variance blocks narrow → wide assignment, before reaching for `unknown`/`any` (Rule 6a)
 - [ ] Every `as unknown as` in the runtime client surface has a `// SAFETY:` comment block within 5 lines above (Rule 6d)
+- [ ] An id that crosses a boundary is a kind from its owner's `idSchema`, parsed where it arrives, never cast (Rule 14)
 
 ## References
 
 - Related: `docs/policy/testing-policy.md` — `mock<T>()` usage and type-safe mock patterns
 - Related: `docs/research/typescript-overloads.md` — overloaded function patterns and mock compatibility
 - Related: `docs/policy/xstate-policy.md` — `fromSafeAsync` usage and async actor patterns
+- Research: `docs/research/branded-ids-blueprint.md` — the id census, the scope rule and the branded-id rollout (Rule 14)
 - Related: `docs/research/runtime-client-type-preservation-audit.md` — generic type-info preservation across the runtime client surface (Rule 6)
 - Related: `docs/research/runtime-type-bag-propagation.md` — top-level `Kernels`/`Transcoders` bag propagation through `RuntimeClient`
 - [TypeScript Handbook — Type Assertions](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions)

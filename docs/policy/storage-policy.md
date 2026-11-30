@@ -3,8 +3,9 @@ title: 'Storage Policy'
 description: 'Store-selection boundary (what belongs in IndexedDB at all) plus rules for atomic read-modify-write semantics, field-scoped patches, and concurrent-writer safety in client-side persistent storage providers.'
 status: active
 created: '2026-04-20'
-updated: '2026-11-16'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
   - docs/policy/project-manifest-policy.md
   - docs/policy/filesystem-authority-policy.md
   - docs/policy/xstate-policy.md
@@ -254,6 +255,12 @@ const patchChat = useCallback(
 );
 ```
 
+### 9. Re-validate stored ids on read
+
+A stored row's ids are re-validated on read by the schema that wrote them ([TypeScript policy § 14](typescript-policy.md)). A row that fails is the storage owner's recovery case, not a cast. A row whose id predates its kind's format fails the parse: no format reads an older shape.
+
+**Why**: Storage is a boundary; a cast there lets a malformed or foreign id into code that trusts its kind.
+
 ## Anti-Patterns
 
 - Creating a new object store (or new fields on the frozen `projects` store) for portable project content. Per Rule 0 that data lives in the project filesystem.
@@ -301,6 +308,7 @@ Before merging a storage-layer change:
 - [ ] Derived metadata and navigation repair use semantic operations, not timestamp flags.
 - [ ] A concurrency regression test beside the store covers the new field with ≥100 iterations.
 - [ ] React Query invalidation hits both collection and row keys only when a material row change occurred, except create/delete membership changes.
+- [ ] Ids read from a row are parsed by their kind's schema; a failing row is a recovery case, never a cast.
 
 ## References
 

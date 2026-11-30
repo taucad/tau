@@ -3,8 +3,10 @@ title: 'Public Surface Policy'
 description: 'Freeze register and admission rules for published Tau package exports, subpaths, declarations, and unstable internal escape hatches.'
 status: active
 created: '2026-08-15'
-updated: '2026-09-13'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/version-policy.md
   - docs/policy/library-api-policy.md
   - docs/policy/release-policy.md
@@ -170,6 +172,10 @@ Do not create a competing `/internal` spelling. Do not use `@internal` JSDoc as 
 
 Do not suppress the rule to land a new surface. Either document the declaration as public or remove it from the export graph.
 
+## Id Kinds in Declarations
+
+Published declarations name id kinds through `Id` and `IdSchema` from `@taucad/ids` only, so they compile on the declared `zod` peer range (`^4.1.0`). A declaration that names `z.core.$ZodBranded` is a defect: zod 4.1 and 4.2 reject it (TS2314). An id kind owned by an application library is never named by a published package. The kinds themselves follow [TypeScript policy § 14](typescript-policy.md).
+
 ## Grandfathered Plural Subpaths
 
 The `./types` segment is grandfathered and may remain.
@@ -199,4 +205,5 @@ Reviewers must confirm:
 4. plural names are either grandfathered here or rejected;
 5. `-internals` is used only for a documented unstable escape hatch;
 6. the version plan and freeze register reflect the published change;
-7. no beta-only atomic replacement crosses a package's freeze event.
+7. no beta-only atomic replacement crosses a package's freeze event;
+8. declarations name id kinds through `Id` and `IdSchema`, never `$ZodBranded`, and name no application-owned kind.

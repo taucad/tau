@@ -3,8 +3,10 @@ title: 'Library API Policy'
 description: 'Design rules for world-class JavaScript/TypeScript library APIs: factories, defineX, named operation inputs, max 3 params, naming, subpath exports, events, plugins, and lazy init.'
 status: active
 created: '2026-02-23'
-updated: '2026-10-12'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/api-evolution-policy.md
   - docs/policy/resource-cleanup-policy.md
   - docs/policy/runtime-api-policy.md
@@ -201,6 +203,24 @@ evaluate({ entryPath: file, parameters, options })
 
 **3. Inconsistent destructuring.** If you destructure the first param but pass others through as-is at the same conceptual level, the grouping is wrong. When params at the same level are split across positions, they should be merged.
 
+### Ids are kinds, not strings
+
+A published signature takes and returns id kinds, never `string`, for any id in scope of [TypeScript policy § 14](typescript-policy.md).
+
+```typescript
+// INCORRECT: any string is accepted, and a chat id passes where a project id belongs
+export const openProject = (input: { readonly projectId: string }): Promise<Project> => {
+  /* … */
+};
+
+// CORRECT: the caller parses at its boundary; two kinds meeting is a compile error
+export const openProject = (input: { readonly projectId: ProjectId }): Promise<Project> => {
+  /* … */
+};
+```
+
+**Enforced by**: `tau-lint/branded-id-signature`.
+
 ### Consistency principle
 
 Within a contract interface (`KernelDefinition`, `BundlerDefinition`, middleware hooks), every operation follows its declared positional pattern. A developer who learns `evaluate(input, services, context)` can predict `describe(input, services, context)`; middleware follows `(input, next, services)`. This consistency builds muscle memory and preserves each argument's ownership.
@@ -291,6 +311,8 @@ Each naming prefix signals a specific role:
 | `is*`      | Type guard                      | `isGeometryFile`, `isKernelPlugin`                  |
 | `from*`    | Conversion constructor          | `fromNodeFs`, `fromMemoryFs`, `fromFsLike`          |
 | `on*`      | Framework hook / event callback | `onInitialize`, `onLog`, `onProgress`               |
+
+An id kind exports its schema as `<kind>Schema: IdSchema<Kind>` (`projectIdSchema`) and its mint as `generate<Kind>()` (`generateProjectId`). Export no guard for a kind (`isProjectId`); a caller uses `schema.safeParse`.
 
 ### Callback and hook naming
 

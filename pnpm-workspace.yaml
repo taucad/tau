@@ -533,6 +533,7 @@ overrides:
   '@streamdown/math>katex': 0.18.2
   '@tailwindcss/typography@0.5.20>postcss-selector-parser': 7.1.6
   '@types/express': 'catalog:'
+  '@types/node': 'catalog:'
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
   fastify: 'catalog:'

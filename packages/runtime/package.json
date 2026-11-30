@@ -358,7 +358,7 @@
     "@taucad/utils": "workspace:*",
     "@types/ws": "^8.18.1",
     "next": "catalog:next16",
-    "vite": "catalog:electron-vite7",
+    "vite": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
   }

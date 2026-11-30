@@ -25,7 +25,13 @@
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
-        "test:e2e:non-isolated"
+        "test:e2e:journey-chat-4",
+        "test:e2e:journey-chat-5",
+        "test:e2e:journey-project-1",
+        "test:e2e:journey-viewer-4",
+        "test:e2e:journey-viewer-6",
+        "test:e2e:non-isolated",
+        "test:e2e:service-worker"
       ],
       "metadata": {
         "description": "The merge-queue e2e ratchet: the suites of this project that passed five consecutive e2e-nightly runs (two before 2026-11-17). ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A suite joins by being added to dependsOn (a target of this project) once green on five consecutive nightlies, and never moves back. Running this target runs them all."
@@ -34,16 +40,12 @@
     "test:e2e:shadow": {
       "executor": "nx:noop",
       "dependsOn": [
-        "test:e2e:service-worker",
         "test:e2e:journey-chat-1",
         "test:e2e:journey-chat-2",
         "test:e2e:journey-chat-3",
-        "test:e2e:journey-chat-4",
-        "test:e2e:journey-chat-5",
         "test:e2e:journey-mobile-1",
         "test:e2e:journey-mobile-2",
         "test:e2e:journey-mobile-3",
-        "test:e2e:journey-project-1",
         "test:e2e:journey-project-2",
         "test:e2e:journey-project-3",
         "test:e2e:journey-project-4",
@@ -52,9 +54,7 @@
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
         "test:e2e:journey-viewer-3",
-        "test:e2e:journey-viewer-4",
         "test:e2e:journey-viewer-5",
-        "test:e2e:journey-viewer-6",
         "test:e2e:browser-host-chat",
         "test:e2e:browser-host-isolated-workspace"
       ],

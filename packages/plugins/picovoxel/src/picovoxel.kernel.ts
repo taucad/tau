@@ -1465,15 +1465,16 @@ export const picovoxelKernel = defineKernel({
       let pico: Pico | undefined;
       let recycleReason: string | undefined;
       try {
-        const voxelSize = resolveVoxelSize(parameters);
-        pico = await openSession(context, runtime, { artifact: sessionArtifact, lane, voxelSize });
-        runtime.logger.debug(
-          `PicoVoxel session variant=${sessionArtifact} pthreads=${pico.module.PThread?.runningWorkers.length ?? 0} lane=${pico.lane}`,
-        );
-        const session = pico;
+        // The span covers the session's open too, so an attempt whose runtime or session fails to start still ends one.
         const built = await inSpan(
           runtime.tracer.startSpan('picovoxel.run-main', { stage: 'voxels', lane, artifact: sessionArtifact }),
           async () => {
+            const voxelSize = resolveVoxelSize(parameters);
+            const session = await openSession(context, runtime, { artifact: sessionArtifact, lane, voxelSize });
+            pico = session;
+            runtime.logger.debug(
+              `PicoVoxel session variant=${sessionArtifact} pthreads=${session.module.PThread?.runningWorkers.length ?? 0} lane=${session.lane}`,
+            );
             const result = await runMain(module, withAbortChecks(session), parameters);
             calls.phase = 'kernel';
             const { handle: nativeHandle } = await inSpan(
@@ -1506,7 +1507,7 @@ export const picovoxelKernel = defineKernel({
           },
           (value) => ({ parts: value.handle.shapes.length, ...callAttributes(calls) }),
         );
-        logSessionMemory(runtime.logger, session, sessionArtifact);
+        logSessionMemory(runtime.logger, pico!, sessionArtifact);
         // No operation tier yet: every call the model made was computed in this build.
         return { ...built, build: { operations: { reused: 0, computed: totalCalls(calls.main) } } };
       } catch (error) {

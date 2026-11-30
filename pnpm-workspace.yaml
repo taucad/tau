@@ -420,11 +420,6 @@ catalogs:
     next: 15.5.27
   next16:
     next: 16.4.0
-  # The Vitest an installed GeoSpec consumer runs: geospec's `geospec/vitest` adapter declares a Vitest 4 peer
-  # (taucad/geospec keeps its own suites on Vitest 4 for the same reason), and npm refuses Vitest 5 beside it.
-  # Read by scripts/src/prepare-geospec-test-consumer.ts; move to the workspace Vitest once geospec widens that peer.
-  geospec-consumer:
-    vitest: 4.1.11
 catalogMode: prefer
 minimumReleaseAgeExclude:
   - '@taucad/*'

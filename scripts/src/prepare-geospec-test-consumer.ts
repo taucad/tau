@@ -3,7 +3,7 @@
  * Usage: node scripts/src/prepare-geospec-test-consumer.ts <receipt.json>
  * Inputs: completed SDK dependency builds, and the `geospec` and `geospec-engine` catalog pins with
  * their pnpm-lock.yaml integrity; both install from the npm registry at exactly those pins. The consumer's
- * Vitest is the `geospec-consumer` catalog's pin, the line geospec's adapter peer accepts.
+ * Vitest is the exact one the installed geospec was published against.
  * Output: retained consumer and initial SDK/framework receipts.
  * Environment: existing Node/pnpm/npm/tar/git on PATH and registry access; no build or install scripts run.
  * Exit: 0 prepared and inventoried; 1 missing inputs, incomplete closure or install failure.
@@ -38,6 +38,7 @@ type Manifest = {
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 };
 type LockEntry = { version?: string; resolved?: string; integrity?: string; link?: boolean };
 
@@ -129,7 +130,6 @@ const main = async (): Promise<void> => {
   rmSync(receiptPath, { force: true });
   const catalog = load(readFileSync(join(repositoryRoot, 'pnpm-workspace.yaml'), 'utf8')) as {
     catalog: Record<string, unknown>;
-    catalogs?: Record<string, Record<string, unknown> | undefined>;
   };
   const lockfile = load(readFileSync(join(repositoryRoot, 'pnpm-lock.yaml'), 'utf8')) as {
     packages?: Record<string, { resolution?: { integrity?: string } }>;
@@ -328,11 +328,16 @@ const main = async (): Promise<void> => {
   for (const name of ['package.json', 'package-lock.json']) {
     writeFileSync(join(temporaryRoot, `sdk-${name}`), readFileSync(join(consumerRoot, name)));
   }
-  /* The consumer runs the Vitest geospec's adapter peer accepts, pinned in the `geospec-consumer` catalog. */
-  const vitestVersion = catalog.catalogs?.['geospec-consumer']?.['vitest'];
+  /*
+   * The consumer runs the Vitest the installed geospec was published against, which its `geospec/vitest` adapter's
+   * peer accepts; the workspace's own Vitest can be a line that peer refuses, and npm then fails the install.
+   */
+  const vitestVersion = readManifest(join(consumerRoot, 'node_modules/geospec/package.json')).devDependencies?.[
+    'vitest'
+  ];
   assert.ok(
     typeof vitestVersion === 'string' && /^\d+\.\d+\.\d+$/.test(vitestVersion),
-    'Pin an exact Vitest version in the geospec-consumer catalog',
+    'The installed geospec names the exact Vitest it was published against',
   );
   run(
     'npm',

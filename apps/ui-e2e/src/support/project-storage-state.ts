@@ -425,35 +425,51 @@ export const readIndexedDbTree = async (providerBasePath: string): Promise<Reado
  * An absent directory answers `{}` rather than throwing: a tree that has not
  * been materialized yet is a legitimate reading, and every caller's assertion is
  * over the returned map either way.
+ *
+ * The page keeps writing while the walk reads, so an entry it listed can be gone by the time it is read (a record
+ * replaced through a temporary file, a closed view's record removed). Such a walk saw no single state of the tree; it is
+ * read again from the top until one completes, and never answers with the torn one.
  */
 export const readOpfsTree = async (fixture: string): Promise<Readonly<Record<string, string>>> =>
   target.evaluate(async (fixtureName) => {
-    const root = await navigator.storage.getDirectory();
-    let fixtureRoot = root;
-    try {
-      for (const segment of fixtureName.split('/').filter(Boolean)) {
-        fixtureRoot = await fixtureRoot.getDirectoryHandle(segment);
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'NotFoundError') {
-        return {};
-      }
-      throw error;
-    }
-    const entries: Array<readonly [string, string]> = [];
-    const visit = async (directory: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
-      for await (const [name, handle] of directory.entries()) {
-        const path = `${prefix}/${name}`;
-        if (handle.kind === 'directory') {
-          await visit(handle, path);
-        } else {
-          const file = await handle.getFile();
-          entries.push([path, await file.text()]);
+    const isNotFound = (error: unknown): boolean => error instanceof DOMException && error.name === 'NotFoundError';
+    const attempts = 5;
+    for (let attempt = 1; ; attempt += 1) {
+      const root = await navigator.storage.getDirectory();
+      let fixtureRoot = root;
+      try {
+        for (const segment of fixtureName.split('/').filter(Boolean)) {
+          fixtureRoot = await fixtureRoot.getDirectoryHandle(segment);
         }
+      } catch (error) {
+        if (isNotFound(error)) {
+          return {};
+        }
+        throw error;
       }
-    };
-    await visit(fixtureRoot, '');
-    return Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)));
+      const entries: Array<readonly [string, string]> = [];
+      const visit = async (directory: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
+        for await (const [name, handle] of directory.entries()) {
+          const path = `${prefix}/${name}`;
+          if (handle.kind === 'directory') {
+            await visit(handle, path);
+          } else {
+            const file = await handle.getFile();
+            entries.push([path, await file.text()]);
+          }
+        }
+      };
+      try {
+        await visit(fixtureRoot, '');
+      } catch (error) {
+        /* An entry vanished under the walk: read the whole tree again. */
+        if (isNotFound(error) && attempt < attempts) {
+          continue;
+        }
+        throw error;
+      }
+      return Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)));
+    }
   }, fixture);
 
 /** Read a project's physical tree through the backend selected by its durable config. */

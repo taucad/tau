@@ -64,6 +64,16 @@ export type PicovoxelNativeHandle = GlbResources & {
   readonly tessellation?: TessellationReport;
 };
 
+/**
+ * The bytes a handle's snapshot carries, which the runtime's publication guard charges a queued build (BP-2): every
+ * part's vertex and triangle arrays, each copied as `serializeHandle` copies them.
+ *
+ * @param handle - A build's handle.
+ * @returns The arrays' summed byte length.
+ */
+export const handleBytes = (handle: Pick<PicovoxelNativeHandle, 'shapes'>): number =>
+  handle.shapes.reduce((bytes, shape) => bytes + shape.vertices.byteLength + shape.triangles.byteLength, 0);
+
 type PicovoxelGltfOptions = GeometryOutputTransformOptions & {
   includeTopology?: boolean;
   onMechanismIssues?: (issues: KernelIssue[]) => void;

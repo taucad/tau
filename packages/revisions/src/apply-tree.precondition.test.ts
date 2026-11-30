@@ -38,10 +38,7 @@ const treeOf = async (files: Readonly<Record<string, string>>): Promise<NodeFsPr
   const root = await mkdtemp(join(tmpdir(), 'tau-apply-precondition-'));
   roots.push(root);
   const tree = new NodeFsProvider(root);
-  for (const [path, content] of Object.entries(files)) {
-    // oxlint-disable-next-line no-await-in-loop -- a handful of fixture files, written in order.
-    await tree.writeFile(path, content);
-  }
+  await Promise.all(Object.entries(files).map(async ([path, content]) => tree.writeFile(path, content)));
   return tree;
 };
 

@@ -205,21 +205,7 @@ evaluate({ entryPath: file, parameters, options })
 
 ### Ids are kinds, not strings
 
-A published signature takes and returns id kinds, never `string`, for any id in scope of [TypeScript policy § 14](typescript-policy.md).
-
-```typescript
-// INCORRECT: any string is accepted, and a chat id passes where a project id belongs
-export const openProject = (input: { readonly projectId: string }): Promise<Project> => {
-  /* … */
-};
-
-// CORRECT: the caller parses at its boundary; two kinds meeting is a compile error
-export const openProject = (input: { readonly projectId: ProjectId }): Promise<Project> => {
-  /* … */
-};
-```
-
-**Enforced by**: `tau-lint/branded-id-signature`.
+A published signature takes and returns id kinds, never `string`, for any id in scope of [TypeScript policy § 14](typescript-policy.md), which also names a kind's schema and mint. **Enforced by**: `tau-lint/branded-id-signature`.
 
 ### Consistency principle
 
@@ -311,8 +297,6 @@ Each naming prefix signals a specific role:
 | `is*`      | Type guard                      | `isGeometryFile`, `isKernelPlugin`                  |
 | `from*`    | Conversion constructor          | `fromNodeFs`, `fromMemoryFs`, `fromFsLike`          |
 | `on*`      | Framework hook / event callback | `onInitialize`, `onLog`, `onProgress`               |
-
-An id kind exports its schema as `<kind>Schema: IdSchema<Kind>` (`projectIdSchema`) and its mint as `generate<Kind>()` (`generateProjectId`). Export no guard for a kind (`isProjectId`); a caller uses `schema.safeParse`.
 
 ### Callback and hook naming
 

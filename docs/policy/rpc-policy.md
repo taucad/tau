@@ -249,6 +249,12 @@ The runtime package must be completely decoupled from ZenFS. The package provide
 
 **Rationale:** A developer using a browser filesystem such as BrowserFS, memfs, or lightning-fs can pass it to `fromFsLike()` without library-specific naming.
 
+## Wire Schemas
+
+A wire schema's id fields use the owner's id schema ([TypeScript policy § 14](typescript-policy.md)). Inputs stay `string` (`z.input`); a validated handler receives the kind. Correlation ids (request, command, run, operation) have their own kinds even when their formats coincide, and a receiver never checks a correlation id's prefix.
+
+**Enforced by**: `tau-lint/branded-id-field`.
+
 ## Architectural Invariants
 
 1. **KernelFileSystem is the only filesystem dependency in runtime execution.** Kernels, bundlers, and middleware never see MessagePort, Bridge, project ids, or constructor details. Application consumers supply the opaque `RuntimeFileSystem`; runtime execution receives the enhanced local filesystem via `KernelRuntime.fileSystem`.
@@ -264,8 +270,6 @@ The runtime package must be completely decoupled from ZenFS. The package provide
 6. **One serialization point per browser tab.** In the browser, all filesystem mutations flow through a single file-manager worker with a serialization queue. The bridge primitives enable multiple consumers (kernel workers, git, main thread) to connect to this single worker. This prevents the ZenFS TOCTOU race condition documented in `zen-fs/core#256`.
 
 7. **Errors propagate with full context.** `BridgeError` preserves the worker-side error's name, stack trace, errno code, and metadata. The consumer-side proxy reconstructs a proper `Error` object, so `catch` blocks and error boundaries work naturally.
-
-8. **Wire ids are kinds.** A wire schema's id fields use the owner's id schema ([TypeScript policy § 14](typescript-policy.md)). Inputs stay `string` (`z.input`); a validated handler receives the kind. Correlation ids (request, command, run, operation) have their own kinds even when their formats coincide, and a receiver never checks a correlation id's prefix. Enforced by `tau-lint/branded-id-field`.
 
 ## Naming Rationale
 

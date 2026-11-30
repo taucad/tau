@@ -111,9 +111,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileError: permissionError,
     });
 
-    await expect(evaluateThrough(input, handler, runtime)).rejects.toThrow(
-      permissionError,
-    );
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toThrow(permissionError);
     expect(permissionError.name).toBe('Error');
     expect(permissionError.message).toBe('EACCES: permission denied');
     expect(handler).not.toHaveBeenCalled();
@@ -196,9 +194,9 @@ describe('parameterFileResolverMiddleware', () => {
         groups: { default: { values: { width: 99 } } },
       }),
     });
-    await expect(
-      evaluateThrough(retired.input, retired.handler, retired.runtime),
-    ).rejects.toMatchObject({ issues: [{ code: 'INVALID_RECORD' }] });
+    await expect(evaluateThrough(retired.input, retired.handler, retired.runtime)).rejects.toMatchObject({
+      issues: [{ code: 'INVALID_RECORD' }],
+    });
     expect(retired.handler).not.toHaveBeenCalled();
   });
 
@@ -437,7 +435,12 @@ describe('parameterFileResolverMiddleware', () => {
       );
 
       expect(result).toEqual([
-        { path: `${parametersDirectory}/main.ts.json`, affects: ['evaluate'], watchDebounce: 200, keyedBy: 'parameters' },
+        {
+          path: `${parametersDirectory}/main.ts.json`,
+          affects: ['evaluate'],
+          watchDebounce: 200,
+          keyedBy: 'parameters',
+        },
       ]);
     });
 

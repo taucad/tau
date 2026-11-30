@@ -3926,7 +3926,10 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     const start = performance.now();
 
     /** An admitted failure before any key: no dependencies, no build. */
-    const refused = (issues: KernelIssue[], renderOptions: Record<string, unknown>): { artifact: MaterializedRender } => ({
+    const refused = (
+      issues: KernelIssue[],
+      renderOptions: Record<string, unknown>,
+    ): { artifact: MaterializedRender } => ({
       artifact: {
         identity: this.createRenderIdentity({
           file: entry.file,
@@ -7054,9 +7057,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       // The evaluate options, so a request-scoped export can open its document as the export's own build.
       const evaluateSchema = this.kernelCreateOptionsZodSchemaMap.get(kernelId);
       renderCapabilities[kernelId] = {
-        ...(evaluateSchema
-          ? { evaluateOptions: this.deriveJsonSchema(evaluateSchema, `evaluate:${kernelId}`) }
-          : {}),
+        ...(evaluateSchema ? { evaluateOptions: this.deriveJsonSchema(evaluateSchema, `evaluate:${kernelId}`) } : {}),
         renderOptions,
         ...(content ? { content } : {}),
         ...(this.kernelCancellationMap.get(kernelId) ? { cancellation: 'cooperative' } : {}),
@@ -7911,7 +7912,9 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     }
     const kept = dependencies.filter(
       (dependency) =>
-        dependency.type !== 'option' || dependency.key === 'native-build-options' || !Object.hasOwn(options, dependency.key),
+        dependency.type !== 'option' ||
+        dependency.key === 'native-build-options' ||
+        !Object.hasOwn(options, dependency.key),
     );
     const keyed: OptionDependency[] = Object.keys(options)
       .filter((key) => Object.hasOwn(identity, key))

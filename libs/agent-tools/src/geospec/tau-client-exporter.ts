@@ -38,7 +38,11 @@ export type TauExporterClient = Pick<RuntimeClient, 'connect'> &
           readonly routes?: readonly unknown[];
           /** Per kernel: the evaluate options it declares, read to open an export's document as its build. */
           readonly renderCapabilities?: Readonly<
-            Record<string, { readonly evaluateOptions?: { readonly schema: { readonly properties?: Record<string, unknown> } } } | undefined>
+            Record<
+              string,
+              | { readonly evaluateOptions?: { readonly schema: { readonly properties?: Record<string, unknown> } } }
+              | undefined
+            >
           >;
         }
       | undefined;

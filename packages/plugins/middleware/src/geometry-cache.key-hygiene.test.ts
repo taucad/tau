@@ -119,9 +119,7 @@ const createKernel = (counters: Counters, options: { identity: boolean }) =>
       return { ...handle };
     },
     deserializeHandle({ serialized }): Handle {
-      return z
-        .object({ size: z.number(), lane: laneSchema, adaptivity: z.number() })
-        .parse(serialized);
+      return z.object({ size: z.number(), lane: laneSchema, adaptivity: z.number() }).parse(serialized);
     },
     async export({ handle }) {
       counters.exports++;
@@ -378,7 +376,9 @@ describe('geometry cache key hygiene', () => {
       expect(revert).toMatchObject({ fast: 0, exact: 0, exports: 0 });
 
       // So does an explicit spelling of the default.
-      const explicit = await during(host.counters, async () => host.step({ parameters: { size: 1 }, exportStep: true }));
+      const explicit = await during(host.counters, async () =>
+        host.step({ parameters: { size: 1 }, exportStep: true }),
+      );
       expect(explicit.result).toEqual(opened.result);
       expect(explicit).toMatchObject({ fast: 0, exact: 0, exports: 0 });
     });

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { instrumentWrites, isVersionedPath } from '#testing/instrumented-provider.js';
-import { withWriteScope } from '#write-seam.js';
+import { instrumentWrites, isVersionedPath, isVersionedRootPath } from '#testing/instrumented-provider.js';
+import { openWriteScopes, withWriteScope, withWriteScopes } from '#write-seam.js';
 
 /** A root that is one project. */
 const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path);
@@ -87,5 +87,52 @@ describe('write seam', () => {
     expect(writes.unmarked()).toEqual([]);
     writes.restore();
     registry.disposeAll();
+  });
+
+  it('should hand each write the scopes it runs under, and close every one when it settles', async () => {
+    const first = new MemoryProvider();
+    const second = new MemoryProvider();
+    const one = { paths: ['a.ts'] };
+    const two = { paths: [], prefixes: ['lib'] };
+
+    const handed = await withWriteScopes(
+      [
+        [first, one],
+        [second, two],
+      ],
+      async (open) => open.map(({ provider, scope }) => [provider, scope]),
+    );
+    const single = await withWriteScope(first, one, async (open) => open.scope);
+
+    expect(handed).toEqual([
+      [first, one],
+      [second, two],
+    ]);
+    expect(single).toBe(one);
+    expect(openWriteScopes(first)).toEqual([]);
+    expect(openWriteScopes(second)).toEqual([]);
+  });
+
+  it('should read a linked checkout tree as the tree, on a project root and on a root of projects', () => {
+    const one = (path: string): boolean => isVersionedPath(tauPathPolicy, path);
+    const many = (path: string): boolean => isVersionedRootPath(tauPathPolicy, path);
+
+    expect(
+      ['.tau/checkouts/p/c/main.ts', '.tau/checkouts/p/c/.git/HEAD', '.tau/checkouts/p/c', 'main.ts'].map((path) =>
+        one(path),
+      ),
+    ).toEqual([true, false, false, true]);
+    expect(
+      [
+        'project/main.ts',
+        'project',
+        'project/.tau/project.json',
+        '.tau/staging/import-x/tree/main.ts',
+        '.tau-staging/canary-1',
+        '.tau/index/root-id',
+        '.tau/checkouts/p/c/main.ts',
+        '.tau/checkouts/p/c/.tau/chats/a.json',
+      ].map((path) => many(path)),
+    ).toEqual([true, false, false, false, false, false, true, false]);
   });
 });

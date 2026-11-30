@@ -603,7 +603,8 @@ export class MutationPipeline {
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
       const chunkReceipts = await withWriteScope(
         provider,
-        batchWriteScope(chunk),
+        /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
+        { ...batchWriteScope(chunk), unscoped: true },
         async () => provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk),
       );
       receipts.push(...chunkReceipts);

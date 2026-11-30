@@ -36,33 +36,48 @@ export type WriteScope = Readonly<{
  */
 const openScopes = Symbol('tau.fs.openWriteScopes');
 
-type ScopeSlot = { [openScopes]?: Set<{ readonly scope: WriteScope }> };
-
 /** A provider, a view of one, or the primitives a bare changeset is driven through: anything a write reaches. */
 type WriteTarget = Pick<FileSystemProvider, 'writeFile'>;
 
 /**
+ * One scope while it is open: what a writer is handed, so the protocol's later steps (its mark, its precondition, its
+ * record) can be asked of the scope the write runs under.
+ *
+ * @internal
+ */
+export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }>;
+
+type ScopeSlot = { [openScopes]?: Set<OpenWriteScope> };
+
+/**
  * Run `write` with each scope open on its provider until the write settles, whether it resolves or rejects.
+ *
+ * Each scope opens inside the `try` and leaves its closer as it opens, so a scope that fails to open closes those
+ * before it. Today the record a later sub-lane adds would run after the scope closes; sub-lane 5 (recovery) moves it
+ * inside, before the close, so no reader sees the path unmarked and unrecorded.
  *
  * @internal
  * @param scopes - Each provider with what this lock set writes on it.
- * @param write - The writes, made through those providers.
+ * @param write - Makes the provider calls the scopes cover; handed the open scopes, in order.
  * @returns What `write` returns.
  */
 export const withWriteScopes = async <Result>(
   scopes: Iterable<readonly [WriteTarget, WriteScope]>,
-  write: () => Promise<Result>,
+  write: (open: readonly OpenWriteScope[]) => Promise<Result>,
 ): Promise<Result> => {
-  const closers = [...scopes].map(([provider, scope]) => {
-    const slot = provider as ScopeSlot;
-    slot[openScopes] ??= new Set();
-    const open = slot[openScopes];
-    const handle = { scope };
-    open.add(handle);
-    return () => open.delete(handle);
-  });
+  const closers: Array<() => void> = [];
+  const opened: OpenWriteScope[] = [];
   try {
-    return await write();
+    for (const [provider, scope] of scopes) {
+      const slot = provider as ScopeSlot;
+      slot[openScopes] ??= new Set();
+      const open = slot[openScopes];
+      const handle: OpenWriteScope = { provider, scope };
+      open.add(handle);
+      closers.push(() => open.delete(handle));
+      opened.push(handle);
+    }
+    return await write(opened);
   } finally {
     for (const close of closers) {
       close();
@@ -76,14 +91,14 @@ export const withWriteScopes = async <Result>(
  * @internal
  * @param provider - Where the write lands: the provider or a registry view of it.
  * @param scope - The paths and subtrees those calls touch.
- * @param write - Makes the provider calls the scope covers.
+ * @param write - Makes the provider calls the scope covers; handed its open scope.
  * @returns What `write` returns.
  */
 export const withWriteScope = async <Result>(
   provider: WriteTarget,
   scope: WriteScope,
-  write: () => Promise<Result>,
-): Promise<Result> => withWriteScopes([[provider, scope]], write);
+  write: (open: OpenWriteScope) => Promise<Result>,
+): Promise<Result> => withWriteScopes([[provider, scope]], async ([open]) => write(open!));
 
 /**
  * The scopes open on a provider now.

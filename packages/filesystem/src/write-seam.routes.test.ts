@@ -1,13 +1,18 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the project-directory rows.
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { applyBatchWithPrimitives } from '#backend/batch.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
+import { createInlineImportDecoder, createInlineImportMeasurer } from '#importer/decode.js';
+import { planImport, zipImportSource } from '#importer/sources.js';
+import { stageImport } from '#importer/staging.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
 import type { StorageRootConfig } from '#mount-table.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { instrumentWrites, isVersionedPath } from '#testing/instrumented-provider.js';
+import { instrumentWrites, isVersionedPath, isVersionedRootPath } from '#testing/instrumented-provider.js';
 import type { InstrumentedWrites } from '#testing/instrumented-provider.js';
 import { createWorkspaceFileService, encoder } from '#testing/workspace-service-harness.js';
 import type { WorkspaceHarness } from '#testing/workspace-service-harness.js';
@@ -16,6 +21,8 @@ import type { FileSystemProvider } from '#types.js';
 
 /** A root that is one project. */
 const versioned = (path: string): boolean => isVersionedPath(tauPathPolicy, path);
+/** A root of project directories. */
+const versionedInRoot = (path: string): boolean => isVersionedRootPath(tauPathPolicy, path);
 
 /**
  * Every writer route in `packages/filesystem` reaches its provider through the write seam (STO-25 E1a, sub-lane 1).
@@ -104,6 +111,8 @@ describe('writer routes through the write seam', () => {
     await rooted.setFileMode!('tool/run.sh', '100755');
 
     expect(writes.unmarked()).toEqual([]);
+    /* It holds no path token, so the seam scopes it as unscoped. */
+    expect(writes.unscoped()).toEqual(['tool/run.sh']);
   });
 
   it('should scope a move between two providers on both providers, and a copy on the second', async () => {
@@ -150,8 +159,7 @@ describe('writer routes through the write seam', () => {
 
     beforeEach(async () => {
       provider = await context.providerRegistry.getProvider(scope);
-      /* A root of project directories: a provider path is the directory, then the project-relative path. */
-      rootWrites = instrumentWrites(provider, (path) => versioned(path.split('/').slice(1).join('/')));
+      rootWrites = instrumentWrites(provider, versionedInRoot);
     });
 
     afterEach(() => {
@@ -173,6 +181,8 @@ describe('writer routes through the write seam', () => {
       ).resolves.toMatchObject({ status: 'deleted' });
 
       expect(rootWrites.unmarked()).toEqual([]);
+      /* The commit's batches run under its fence, not a changeset's lock set: unscoped. */
+      expect(rootWrites.unscoped()).toContain('pending/main.ts');
     });
 
     it('should scope an adoption, its manifest write counted as unscoped', async () => {
@@ -185,6 +195,53 @@ describe('writer routes through the write seam', () => {
 
       expect(rootWrites.unmarked()).toEqual([]);
       expect(rootWrites.unscoped()).toEqual(['lost/tau.json']);
+    });
+
+    it('should scope the removal of a husk a permanent delete finds', async () => {
+      await provider.mkdir('husk/.tau', { recursive: true });
+      rootWrites.reset();
+
+      await expect(
+        context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'husk', scope }),
+      ).resolves.toMatchObject({ status: 'absent' });
+
+      expect(await provider.exists('husk')).toBe(false);
+      expect(rootWrites.unmarked()).toEqual([]);
+    });
+
+    it('should scope the file modes a staged import places', async () => {
+      rootWrites.restore();
+      Object.assign(provider, { setFileMode: async (): Promise<void> => undefined });
+      const zip = new JSZip();
+      zip.file('repo/main.ts', 'export {};');
+      zip.file('repo/run.sh', '#!/bin/sh\n', { unixPermissions: 0o10_0755 });
+      const blob = new Blob([
+        (await zip.generateAsync({ type: 'uint8array', platform: 'UNIX' })) as Uint8Array<ArrayBuffer>,
+      ]);
+      const plan = await planImport(zipImportSource(blob), { policy: tauPathPolicy });
+      await stageImport({
+        port: { provider, apply: async (entries) => applyBatchWithPrimitives(provider, entries) },
+        operationId: 'req_seam',
+        plan,
+        decode: createInlineImportDecoder(),
+        measure: createInlineImportMeasurer(),
+      });
+      rootWrites = instrumentWrites(provider, versionedInRoot);
+      const setFileMode = vi.spyOn(provider, 'setFileMode');
+
+      await expect(
+        context.service.commitPendingProjectDirectory({
+          projectId,
+          providerBasePath: 'imported',
+          scope,
+          files: {},
+          manifest,
+          staging: { operationId: 'req_seam' },
+        }),
+      ).resolves.toEqual({ status: 'committed' });
+
+      expect(setFileMode).toHaveBeenCalledWith('imported/run.sh', '100755');
+      expect(rootWrites.unmarked()).toEqual([]);
     });
   });
 });

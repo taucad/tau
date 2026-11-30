@@ -1214,6 +1214,8 @@ export class ProjectDirectories {
           }
 
           mutationBegan = true;
+          /* The project directory itself, under its exclusive physical token: the path rule puts the directory
+           * itself outside the versioned tree, so this scope carries no gate today, only the mark sub-lane 2 writes. */
           await withWriteScope(provider, { paths: [path] }, async () => provider.mkdir(path, { recursive: true }));
           this._projectIndexes.removeDirectory(logicalRoot);
           const identity = await this._resolveIdentity({
@@ -2152,6 +2154,7 @@ export class ProjectDirectories {
    */
   private async _removeHusk(provider: FileSystemProvider, path: string): Promise<void> {
     const entries = await readDirectoryEntries(provider, path);
+    /* Under the delete's exclusive physical token on the directory, so a prefix scope, not an unscoped one. */
     await withWriteScope(provider, { paths: [], prefixes: [path] }, async () => {
       await Promise.all(entries.map(async (entry) => provider.rmdir(joinRelativePath(path, entry.name))));
       await provider.rmdir(path);
@@ -2296,11 +2299,13 @@ export class ProjectDirectories {
       if (!input.provider.capabilities.writable) {
         throw new Error('Project identity persistence is unavailable on this read-only storage.');
       }
-      /* Off the changesets, so the seam scopes it for itself (writer table: unscoped). */
+      /* Off the changesets, so scoped as unscoped. The identity record is outside the versioned tree by the path
+       * rule; a converted manifest's `tau.json` is not. */
       const scope = { paths: [input.path], unscoped: true };
-      if (input.provider.writeFileChecked !== undefined) {
+      const { writeFileChecked } = input.provider;
+      if (writeFileChecked !== undefined) {
         return withWriteScope(input.provider, scope, async () =>
-          input.provider.writeFileChecked!({
+          writeFileChecked.call(input.provider, {
             path: input.path,
             data: input.data,
             preconditions: input.preconditions,

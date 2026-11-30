@@ -129,6 +129,8 @@
 \* Write seam (2026-11-30, STO-25 E1a): `project-directories.ts` makes its manifest, identity, creation, husk and
 \* removal writes inside an in-memory write scope (`write-seam.ts`), and the commit's file modes in one. The same
 \* provider calls in the same order, through the same tap: every action and verdict is unchanged.
+\* Write seam review (2026-11-30): those scopes' comments say which are outside by path rule, and the checked write
+\* reads `writeFileChecked` once. The same provider calls: every action and verdict is unchanged.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Dirs,         \* project directories: the immediate children of one root

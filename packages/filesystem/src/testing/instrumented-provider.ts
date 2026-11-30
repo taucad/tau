@@ -9,6 +9,13 @@
  * while answering a recorded one (a batch's own `writeFile`) is not looked at again. Node-only, test-only: reachable
  * through the package's internal `#*` imports and deliberately absent from `exports`.
  *
+ * Its ceilings:
+ * - Coverage is by path, not by caller: a scope open on a path covers every write to it while open, so a raw write
+ *   racing a scoped one on the same path is not counted. The gate says the same ("no open mark names").
+ * - Calls chained inside an instrumented call (a batch's own primitives, a move's copy) are not looked at, so a
+ *   provider that wrote outside the paths its call named would not be caught.
+ * - A `''` prefix covers the whole provider: a scope over the root covers every path on it.
+ *
  * @module
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -37,21 +44,55 @@ const writtenPaths: Readonly<Record<string, (arguments_: readonly unknown[]) => 
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
+/** A linked checkout's tree, `.tau/checkouts/<projectId>/<id>/<rest>` on its project's storage root. */
+const checkoutPath = /^\.tau\/checkouts\/[^/]+\/[^/]+(?:\/(?<rest>.*))?$/u;
+
+/** Whether a path is a root-level staging directory's or the old origin staging's, outside by path rule. */
+const isStaging = (relative: string): boolean => relative === '.tau-staging' || relative.startsWith('.tau-staging/');
+
 /**
- * Whether a project-relative path is versioned: the policy's answer, except the origin's old staging directory, which
- * the writer table puts outside by path rule.
+ * Whether a path of a root that is one project is versioned: the policy's answer for it, or, inside a linked
+ * checkout's tree, for the path in that tree; the origin's old staging directory and the project directory itself are
+ * outside by path rule.
  *
  * @param policy - The path policy composition passes (`tauPathPolicy`).
- * @param path - A path read as project-relative.
+ * @param path - A provider path of a root that is one project.
  * @returns Whether a write to it must be scoped.
  * @public
  */
 export const isVersionedPath = (policy: PathPolicy, path: string): boolean => {
   const relative = trimmed(path);
-  if (relative === '' || relative === '.tau-staging' || relative.startsWith('.tau-staging/')) {
+  const checkout = checkoutPath.exec(relative);
+  if (checkout !== null) {
+    const rest = checkout.groups?.['rest'] ?? '';
+    return rest !== '' && policy.classify(rest).versioned;
+  }
+  if (relative === '' || isStaging(relative)) {
     return false;
   }
   return policy.classify(relative).versioned;
+};
+
+/**
+ * Whether a path of a root of project directories is versioned: a linked checkout's tree as in
+ * {@link isVersionedPath}; the root's own `.tau-staging` and `.tau` outside; otherwise the policy's answer for what
+ * follows the project directory, the directory itself outside.
+ *
+ * @param policy - The path policy composition passes (`tauPathPolicy`).
+ * @param path - A provider path of a root that holds project directories.
+ * @returns Whether a write to it must be scoped.
+ * @public
+ */
+export const isVersionedRootPath = (policy: PathPolicy, path: string): boolean => {
+  const relative = trimmed(path);
+  if (checkoutPath.test(relative)) {
+    return isVersionedPath(policy, relative);
+  }
+  if (isStaging(relative) || relative === '.tau' || relative.startsWith('.tau/')) {
+    return false;
+  }
+  const slash = relative.indexOf('/');
+  return slash !== -1 && isVersionedPath(policy, relative.slice(slash + 1));
 };
 
 const covers = (scope: WriteScope, path: string): boolean =>

@@ -5,7 +5,7 @@
  * its project's `test:e2e:shadow` to its `test:e2e:queue`, so it gates the merge queue.
  *
  * The pull request is a proposal: promotion changes the gate, so this never merges it or enables auto-merge. It is
- * one commit on `flake-ledger/promote-<project>-<target>`, based on the tip of `--base`, that edits one `project.json`;
+ * one commit on `shadow-promote/<project>-<target>`, based on the tip of `--base`, that edits one `project.json`;
  * its body holds the count and the runs it was counted over. A row whose branch already exists is left alone (an open
  * proposal, or one a human closed: delete the branch to propose it again), so a run of this CLI never opens a second
  * pull request for one row.
@@ -46,9 +46,16 @@ import {
 } from '#ci-shadow-rows.js';
 import type { ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
 
+/**
+ * The prefix of every proposal branch. It must not sit under a branch that exists: Git cannot create
+ * `refs/heads/a/b` while `refs/heads/a` exists, so a prefix under the ledger's `flake-ledger` state branch made every
+ * `POST git/refs` fail with 422 (Brain `research/artifacts/ci-decomposition-blueprint/measurements/2026-11-30-queue-health.md`).
+ */
+export const promotionBranchPrefix = 'shadow-promote/';
+
 /** The branch a row's proposal is pushed to. */
 export const promotionBranch = (row: { readonly project: string; readonly target: string }): string =>
-  `flake-ledger/promote-${`${row.project}-${row.target}`.replaceAll(/[^\w.-]+/gu, '-')}`;
+  `${promotionBranchPrefix}${`${row.project}-${row.target}`.replaceAll(/[^\w.-]+/gu, '-')}`;
 
 /** The proposal's title: `test(<project>): Gate <target> in the merge queue`, within the 72 characters of the policy. */
 export const promotionTitle = (row: { readonly project: string; readonly target: string }): string => {

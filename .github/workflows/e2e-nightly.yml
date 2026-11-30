@@ -49,7 +49,7 @@ env:
   TAU_WEBSOCKET_URL: ws://localhost:4001
   TAU_FRONTEND_URL: http://localhost:3000
   # End-to-end suites that open no chat, so capture no chat log for the empty-capture rule to find.
-  SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-1", "test:e2e:journey-viewer-4", "test:e2e:journey-viewer-6", "test:e2e:onboarding", "test:e2e:sync-refusals"]'
+  SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-5", "test:e2e:journey-project-6", "test:e2e:journey-viewer-6", "test:e2e:journey-viewer-7", "test:e2e:journey-viewer-8", "test:e2e:onboarding", "test:e2e:project-quit", "test:e2e:sync-refusals"]'
 
 jobs:
   # Picks the commit and lists every suite. Selectors are target names, so a new e2e
@@ -242,9 +242,11 @@ jobs:
       # only PicoVoxel specs, `test:e2e:deploy-skew` only the TAU-UI-6 deploy check, `test:e2e:service-worker`
       # only the PL7 service worker checks,
       # `test:e2e:filesystem-scenarios` only the filesystem scenario harness (Chromium, small profile), and the shadow
-      # rows `test:e2e:journey-project-1`, `test:e2e:journey-viewer-4`, `test:e2e:journey-viewer-6` (ui-e2e) and
-      # `test:e2e:onboarding` (desktop-e2e) open projects, viewers and onboarding but never a chat: their e2e-shadow
-      # rows captured no chat log in any run, so they join the list when they are promoted (testing policy § 16.6).
+      # rows `test:e2e:journey-project-5`, `test:e2e:journey-project-6`, `test:e2e:journey-viewer-6`,
+      # `test:e2e:journey-viewer-7`, `test:e2e:journey-viewer-8` (ui-e2e) and `test:e2e:onboarding` (desktop-e2e) open
+      # projects, viewers and onboarding but never a chat: their files captured no chat log in any e2e-shadow run, so
+      # they join the list when they are promoted (testing policy § 16.6). `test:e2e:project-quit` (desktop-e2e) closes
+      # and quits a project with a record pending and fills the composer without sending it, never a chat, likewise.
       # `test:e2e:sync-refusals` (desktop-e2e) drives the Sync pane's refusals and never a chat, likewise; the print row
       # (`test:e2e:print`) sends prompts and captures chat logs, so it is validated.
       # A shard holds only part of its suite's logs, so `e2e-chat-logs` validates those

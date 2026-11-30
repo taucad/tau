@@ -29,7 +29,9 @@
       "dependsOn": [
         "test:e2e:onboarding",
         "test:e2e:chat",
-        "test:e2e:project",
+        "test:e2e:project-recovery",
+        "test:e2e:project-quit",
+        "test:e2e:project-workbench",
         "test:e2e:two-client-live",
         "test:e2e:two-client-continue",
         "test:e2e:two-client-browser",
@@ -37,7 +39,7 @@
         "test:e2e:sync-refusals"
       ],
       "metadata": {
-        "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for this project's test:e2e:queue, which the first promotion creates in the same lane. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. two-client runs as three rows split by its top-level describe blocks (re-admitted after #2285; its \"a project on the browser client\" block after #3068 and #3072). desktop-adaptive-mode joins the onboarding row (re-admitted after #2891). After #2754, desktop-share-link-copy joins the project row, and the print dry run and sync-refusals run as rows of their own (test:e2e:print, test:e2e:sync-refusals). Running this target runs them all.",
+        "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for this project's test:e2e:queue, which the first promotion creates in the same lane. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. two-client runs as three rows split by its top-level describe blocks (re-admitted after #2285; its \"a project on the browser client\" block after #3068 and #3072). desktop-adaptive-mode joins the onboarding row (re-admitted after #2891). After #2754, desktop-share-link-copy joins the project family, and the print dry run and sync-refusals run as rows of their own (test:e2e:print, test:e2e:sync-refusals). The project family runs as three rows split by spec family (test:e2e:project-recovery, test:e2e:project-quit and test:e2e:project-workbench), since test:e2e:project was held by ruling 4 at its bar; that name is retired. Running this target runs them all.",
         "lane": "desktop"
       }
     },
@@ -192,11 +194,11 @@
         }
       }
     },
-    "test:e2e:project": {
+    "test:e2e:project-recovery": {
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5): 6 files that passed on every e2e-nightly from 11-22 to 11-25 (five runs), at most 4.3 min of specs on any of them, and desktop-share-link-copy, re-admitted after #2754 (24 s in e2e-nightly 46302771008); the family bound is 6.5. It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit.",
+        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. The project row it came from (test:e2e:project) was split by spec family into test:e2e:project-recovery, test:e2e:project-quit and test:e2e:project-workbench, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.1 min over +14, p90 job 9.4 min), and #3111's desktop-share-link-copy had made it about a minute heavier. Spec times are the Vitest durations of the files in the 22 green merge-group runs of test:e2e:project on 11-30; the family bound is 6.5. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit. This row: missing-folder recovery (the operator rehearsal), about 1.9 min of specs (p90 2.0).",
         "browsers": ["chromium"]
       },
       "dependsOn": [
@@ -211,7 +213,67 @@
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
           "./scripts/ensure-services.sh",
-          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-arrange-workbench.spec.ts src/desktop-kernel-freshness.spec.ts src/desktop-missing-folder-recovery.spec.ts src/desktop-record-recovery.spec.ts src/desktop-revision-author.spec.ts src/desktop-quit-hold.spec.ts src/desktop-share-link-copy.spec.ts"
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-missing-folder-recovery.spec.ts"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:project-quit": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. The project row it came from (test:e2e:project) was split by spec family into test:e2e:project-recovery, test:e2e:project-quit and test:e2e:project-workbench, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.1 min over +14, p90 job 9.4 min), and #3111's desktop-share-link-copy had made it about a minute heavier. Spec times are the Vitest durations of the files in the 22 green merge-group runs of test:e2e:project on 11-30; the family bound is 6.5. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit. This row: what the desktop holds through close and quit, record recovery and the quit hold, about 1.5 min of specs (p90 1.5). Neither file sends a chat: the quit hold fills the composer and never submits it, and the row's files captured no chat log in any of those runs.",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-record-recovery.spec.ts src/desktop-quit-hold.spec.ts"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_CLOUD_ENABLED": "true",
+          "TAU_API_URL": "http://localhost:4000",
+          "TAU_WEBSOCKET_URL": "ws://localhost:4001",
+          "TAU_FRONTEND_URL": "http://localhost:3000"
+        }
+      }
+    },
+    "test:e2e:project-workbench": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "A spec family of test:e2e (CI decomposition DC-27, global review ruling 5). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same dependsOn, env fixture, cloud ui:build and services first), and test:e2e still runs them all. The project row it came from (test:e2e:project) was split by spec family into test:e2e:project-recovery, test:e2e:project-quit and test:e2e:project-workbench, and retired: at its 100-run bar it was held by ruling 4 (p90 end +15.1 min over +14, p90 job 9.4 min), and #3111's desktop-share-link-copy had made it about a minute heavier. Spec times are the Vitest durations of the files in the 22 green merge-group runs of test:e2e:project on 11-30; the family bound is 6.5. browsers is what its CI row installs: Electron needs Chromium's system libraries, and no file here launches Firefox or WebKit. This row: the open project's workbench, arrangement, kernel freshness, the revision author and share links, about 1.4 min of specs (p90 1.6).",
+        "browsers": ["chromium"]
+      },
+      "dependsOn": [
+        { "projects": ["desktop"], "target": "build" },
+        { "projects": ["desktop"], "target": "prepare-build123d-python" },
+        { "projects": ["desktop"], "target": "prepare-picogk-dotnet" },
+        { "projects": ["api"], "target": "build" }
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}/apps/desktop-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run ui:build",
+          "./scripts/ensure-services.sh",
+          "../../node_modules/.bin/vitest run --config vitest.config.ts src/desktop-arrange-workbench.spec.ts src/desktop-kernel-freshness.spec.ts src/desktop-revision-author.spec.ts src/desktop-share-link-copy.spec.ts"
         ],
         "env": {
           "TAU_E2E_API_URL": "http://localhost:4014",

@@ -179,6 +179,40 @@ jobs:
       - name: Remove only this run's temporary TLS trust even after failure
         if: always() && inputs.scope != 'linux'
         run: pnpm nx run desktop:cleanup-qualification-trust
+      # A Windows row that fails keeps the host's Defender view of the run: a scanner holding a freshly unpacked file
+      # refuses its open exactly like a missing grant (route qualification run 46377868240, Build123d's seal compile).
+      # Only allow-listed message lines are kept (threat name, path, process image, origin, action and setting names),
+      # so no command line, script content, token or environment value can reach the artifact; the status keeps only
+      # the protection switches.
+      - name: Record Windows Defender events and protection state after a failure
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $directory = 'out/route-qualification'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          $since = (Get-Date).AddHours(-3)
+          try {
+            $kept = '^\s*(Name|Path|Process Name|Detection Origin|Detection Type|Detection Source|Action|Action Status|Feature Name|Scan Type|Scan Resources|Error Code|Error Description):'
+            Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = $since } -ErrorAction Stop |
+              ForEach-Object {
+                [ordered]@{
+                  time = $_.TimeCreated.ToUniversalTime().ToString('o')
+                  id = $_.Id
+                  level = $_.LevelDisplayName
+                  fields = @(($_.Message -split "`r?`n") | Where-Object { $_ -match $kept } | ForEach-Object { $_.Trim() })
+                }
+              } |
+              ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$directory/windows-defender-events.json"
+          } catch {
+            @{ unavailable = $_.Exception.Message } | ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-events.json"
+          }
+          try {
+            Get-MpComputerStatus -ErrorAction Stop |
+              Select-Object AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, IoavProtectionEnabled, BehaviorMonitorEnabled |
+              ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-status.json"
+          } catch {
+            @{ unavailable = $_.Exception.Message } | ConvertTo-Json | Set-Content -Encoding utf8 "$directory/windows-defender-status.json"
+          }
       - name: Preserve diagnostic observations without private TLS keys or app profile contents
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -190,6 +224,7 @@ jobs:
             out/route-qualification/renderer-*.png
             out/route-qualification/renderer-*.txt
             out/route-qualification/mirror-trust.json
+            out/route-qualification/windows-defender-*.json
           if-no-files-found: warn
       # A recovery row keeps its T-B22.4 receipt apart from the route receipts, which only chain rows produce.
       - name: Keep passed row separate until every required host succeeds

@@ -13,9 +13,11 @@
 import type { ActionDigest } from '@taucad/cache-core';
 import {
   computeDiscoveryKey,
+  computeRetentionClass,
   divergentComputeActions,
   maximumDiscoveryCandidates,
   normalizeValidatedComputeEntries,
+  planComputeEviction,
   validateComputeEntry,
   validateComputeGetInput,
   validateComputePutInput,
@@ -51,12 +53,12 @@ type Workspace = {
   bytes: number;
 };
 
-/** Bytes one memory workspace keeps before it evicts its least recently used entries. */
+/** Bytes one memory workspace keeps before it evicts entries by retention class, then recency. */
 const defaultMaxBytes = 64 * 1024 * 1024;
 
 /** Options for a memory compute engine. @public */
 export type MemoryComputeEngineOptions = {
-  /** Bytes each workspace keeps; the least recently used entries are evicted past it. Defaults to 64 MiB. */
+  /** Bytes each workspace keeps; past it exports go first, then meshes, then builds, least recently used first within each. Defaults to 64 MiB. */
   readonly maxBytes?: number;
 };
 
@@ -67,54 +69,40 @@ export type MemoryComputeEngine = {
 };
 
 /**
- * Remove one entry and every entry whose required content no longer has a producer.
- * @param workspace - The workspace that holds the entry.
- * @param digest - The entry to remove.
- */
-const evictEntry = (workspace: Workspace, digest: ActionDigest): void => {
-  const pending = [digest];
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    const entry = workspace.entries.get(next);
-    if (!entry) {
-      continue;
-    }
-    workspace.entries.delete(next);
-    workspace.bytes -= entry.bytes.byteLength;
-    for (const discovered of workspace.discovery.values()) {
-      discovered.delete(next);
-    }
-    const available = new Set([...workspace.entries.values()].map(({ contentDigest }) => contentDigest));
-    if (available.has(entry.contentDigest)) {
-      continue;
-    }
-    for (const [dependent, candidate] of workspace.entries) {
-      if (candidate.requiredContent?.includes(entry.contentDigest)) {
-        pending.push(dependent);
-      }
-    }
-  }
-};
-
-/**
- * Evict least recently used entries until the workspace fits its bound.
+ * Evict entries until the workspace fits its bound: exports, then meshes, then
+ * builds, least recently used first within each, never a leaf a surviving
+ * entry still requires (planComputeEviction).
  * @param workspace - The workspace to trim.
  * @param maxBytes - Its byte bound.
  */
 const trimWorkspace = (workspace: Workspace, maxBytes: number): void => {
-  for (const digest of workspace.entries.keys()) {
-    if (workspace.bytes <= maxBytes) {
-      return;
+  if (workspace.bytes <= maxBytes) {
+    return;
+  }
+  const records = [...workspace.entries.values()].map((entry) => ({
+    actionDigest: entry.actionDigest,
+    contentDigest: entry.contentDigest,
+    requiredContent: entry.requiredContent ?? [],
+    retention: computeRetentionClass(entry.action),
+    bytes: entry.bytes.byteLength,
+  }));
+  for (const digest of planComputeEviction(records, workspace.bytes - maxBytes)) {
+    workspace.bytes -= workspace.entries.get(digest)?.bytes.byteLength ?? 0;
+    workspace.entries.delete(digest);
+    for (const discovered of workspace.discovery.values()) {
+      discovered.delete(digest);
     }
-    evictEntry(workspace, digest);
   }
 };
 
 /**
  * Create one process-local memory compute engine.
  *
- * Each workspace is a least-recently-used cache bounded by bytes: a read or a
- * publication makes an entry the most recent, and an entry whose required
- * content is evicted goes with it, so a hit is never an incomplete closure.
+ * Each workspace is bounded by bytes. Past the bound it evicts exports, then
+ * meshes, then builds, and within each the least recently used first (a read
+ * or a publication makes an entry the most recent). A leaf a surviving entry
+ * requires is kept and a leaf left without a dependent goes with it, so a hit
+ * is never an incomplete closure.
  * @param options - The per-workspace byte bound.
  * @returns The engine and its authority control facet.
  * @public

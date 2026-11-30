@@ -163,8 +163,13 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
 
   it('should register every journey family and the service worker suite as shadow rows, none of them gating', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
-    // DC-27 adds the browser-host row after the families (pinned below).
-    expect(shadow).toEqual(['test:e2e:service-worker', ...families, 'test:e2e:browser-host-chat']);
+    // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace.
+    expect(shadow).toEqual([
+      'test:e2e:service-worker',
+      ...families,
+      'test:e2e:browser-host-chat',
+      'test:e2e:browser-host-isolated-workspace',
+    ]);
     // Ruling 7: one row each, never both lists.
     expect(shadow.filter((name) => queued.includes(name))).toEqual([]);
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
@@ -305,11 +310,21 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const commandsOf = (target: Target | undefined): readonly string[] =>
     (target?.options?.commands ?? []).map((command) => (typeof command === 'string' ? command : command.command));
 
-  it('should run the passing browser-host files under the env and first command of test:e2e:browser-host', () => {
-    expect(browserHostRow?.options?.env).toEqual(browserHost?.options?.env);
-    expect(commandsOf(browserHostRow)[0]).toEqual(commandsOf(browserHost)[0]);
-    expect(browserHostRow?.metadata?.browsers).toEqual(['chromium']);
-    expect(browserHostRow?.metadata?.shards).toBeUndefined();
+  const isolatedWorkspaceRow = ui['test:e2e:browser-host-isolated-workspace'];
+  const browserHostRows = {
+    'test:e2e:browser-host-chat': browserHostRow,
+    'test:e2e:browser-host-isolated-workspace': isolatedWorkspaceRow,
+  };
+
+  it('should run each browser-host row under the env and first command of test:e2e:browser-host', () => {
+    for (const [name, row] of Object.entries(browserHostRows)) {
+      expect(row?.options?.env, name).toEqual(browserHost?.options?.env);
+      expect(commandsOf(row)[0], name).toEqual(commandsOf(browserHost)[0]);
+      expect(commandsOf(row), name).toHaveLength(2);
+      expect(commandsOf(row)[1], name).toContain('--project chromium');
+      expect(row?.metadata?.browsers, name).toEqual(['chromium']);
+      expect(row?.metadata?.shards, name).toBeUndefined();
+    }
   });
 
   it('should take only the files test:e2e:browser-host runs on Chromium alone, none of the red ones', () => {
@@ -320,6 +335,19 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     // Each is in the Chromium command and in neither the Firefox nor the WebKit one, so the row's one command is all.
     expect(files.filter((file) => !chromium.includes(file))).toEqual([]);
     expect(others.filter((command) => files.some((file) => command.includes(file)))).toEqual([]);
+  });
+
+  it('should run chat-isolated-workspace as its own row, alone, on the Chromium instance test:e2e:browser-host gives it', () => {
+    // 4–5 min of specs on Chromium (#2969): with browser-host-chat in one row it would be about 10 min, over the bound.
+    const [, chromium = ''] = commandsOf(browserHost);
+    expect(specsOf(isolatedWorkspaceRow)).toEqual(['src/chat-isolated-workspace.spec.ts']);
+    expect(chromium).toContain('src/chat-isolated-workspace.spec.ts');
+    // Each browser-host file has one row at most, and browser-agent-host (#2890, #2297) is still held out.
+    const rowFiles = Object.values(browserHostRows).flatMap((row) => specsOf(row));
+    expect(rowFiles.length).toBe(new Set(rowFiles).size);
+    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.includes(file))).toEqual([
+      'src/browser-agent-host.spec.ts',
+    ]);
   });
 
   it('should keep the desktop diagnostics of a shadow row, as the nightly does', () => {

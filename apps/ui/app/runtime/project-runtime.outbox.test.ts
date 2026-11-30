@@ -79,7 +79,13 @@ const device = () => {
 };
 
 /* One tab: its fold, its editor's chat facts, its served input in a hand-off box, and its input lane. */
-const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string; watch?: true }> = {}) => {
+/* Other tabs' pending Sends, and the wait on their tab locks, for a test that sets them. */
+type OtherTabs = Readonly<{ pending: readonly string[]; gone: (tab: string) => Promise<void> }>;
+
+const tab = (
+  d: ReturnType<typeof device>,
+  route: Readonly<{ chatId?: string; watch?: true; tabs?: OtherTabs }> = {},
+) => {
   const admission = createActor(admissionLogic).start();
   const listeners = new Set<(snapshot: unknown) => void>();
   let context = { projectId: 'project', requestedChatId: route.chatId, focusedChatId: undefined as string | undefined };
@@ -127,7 +133,8 @@ const tab = (d: ReturnType<typeof device>, route: Readonly<{ chatId?: string; wa
       },
       /* Off unless a test asks: the lane's own moves must not lean on the watch. */
       watchEarlyOutbox: (path, listener) => (route.watch ? d.watch(path, listener) : undefined),
-      pendingTabsGone: async () => false,
+      pendingSendTabs: async () => route.tabs?.pending ?? [],
+      whenSendTabGone: async (tab) => route.tabs?.gone(tab),
       movePendingSends: async (projectId, chatId) => {
         const moved = await movePendingSends(d.client, { projectId, chatId, lock: d.lock });
         if (moved !== undefined) {
@@ -457,6 +464,36 @@ describe('input lane, a failed move (E2d fix 2)', () => {
     ]);
     expect(await d.pending()).toEqual([]);
     other.close();
+    t.close();
+  });
+});
+
+describe("input lane, another tab's Sends (E2d fix 4)", () => {
+  it('should wait on each other tab once, however many moves run, and again after that wait ends', async () => {
+    const d = device();
+    const lockRelease = Promise.withResolvers<void>();
+    const gone = vi.fn(async () => lockRelease.promise);
+    const t = tab(d, { tabs: { pending: ['x'], gone } });
+    t.facts({ ...cold, readiness: 'entryReady', chats: 'ready', focused: 'known' });
+
+    /* Three moves: the bind's, and one after each Send. */
+    t.focus('chat-a');
+    await settle();
+    t.type('first');
+    t.enter();
+    await settle();
+    t.type('second');
+    t.enter();
+    await settle();
+    expect(gone.mock.calls).toEqual([['x']]);
+
+    /* Tab x closes: the move runs again, and the next move waits on it anew. */
+    lockRelease.resolve();
+    await settle();
+    t.type('third');
+    t.enter();
+    await settle();
+    expect(gone.mock.calls).toEqual([['x'], ['x']]);
     t.close();
   });
 });

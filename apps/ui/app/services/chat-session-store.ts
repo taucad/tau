@@ -2468,26 +2468,34 @@ export class ChatSessionStore {
   }
 
   /**
-   * STO-25 E2d: wait until a tab that holds unstamped sends in the project's pending record closes (its tab lock is
-   * released), so this tab's move may take them. No timer: the lock's grant is the event.
+   * STO-25 E2d: the other tabs whose unstamped Sends wait in the project's pending record: this tab's move takes them
+   * only once each tab is gone ({@link whenSendTabGone}).
    *
    * @param projectId - The project.
-   * @returns `true` once such a tab is gone; `false` at once when the record holds no other tab's unstamped send.
+   * @returns Their tab ids, each once.
    * @public
    */
-  public async pendingTabsGone(projectId: string): Promise<boolean> {
+  public async pendingSendTabs(projectId: string): Promise<readonly string[]> {
     const own = outboxTab();
     const { items } = await this.earlyOutbox(projectId, undefined).store.read();
-    const tabs = new Set(
-      items.flatMap((item) =>
-        item.movingTo === undefined && item.tab !== undefined && item.tab !== own ? [item.tab] : [],
+    return [
+      ...new Set(
+        items.flatMap((item) =>
+          item.movingTo === undefined && item.tab !== undefined && item.tab !== own ? [item.tab] : [],
+        ),
       ),
-    );
-    if (tabs.size === 0) {
-      return false;
-    }
-    await Promise.race([...tabs].map(async (tab) => whenOutboxTabGone(tab)));
-    return true;
+    ];
+  }
+
+  /**
+   * STO-25 E2d: settle once a tab is gone (its tab lock is released); the grant is the event, no timer.
+   *
+   * @param tab - The tab, as a pending Send names it.
+   * @returns When it is gone.
+   * @public
+   */
+  public async whenSendTabGone(tab: string): Promise<void> {
+    await whenOutboxTabGone(tab);
   }
 
   /** Wake the durable outbox after admission or host history becomes available. */

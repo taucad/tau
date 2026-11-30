@@ -10949,7 +10949,7 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     const record = await store.queueEarlySend('project_e', undefined, 'make it taller');
 
     expect(record.items[0]?.tab).toEqual(expect.any(String));
-    await expect(store.pendingTabsGone('project_e')).resolves.toBe(false);
+    await expect(store.pendingSendTabs('project_e')).resolves.toEqual([]);
     await expect(store.movePendingSends('project_e', 'chat_e')).resolves.toBe(true);
   });
 });

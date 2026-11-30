@@ -56,10 +56,16 @@ let ownTab: string | undefined;
 
 /**
  * This tab's id in the pending record. The first call takes the tab's lock (`tau-outbox-tab-<id>`) and holds it until
- * the tab closes, so its liveness needs no timer and no heartbeat.
+ * the tab closes, so its liveness needs no timer and no heartbeat. Every later call returns the same id.
  *
- * @returns The tab's id.
+ * @returns The tab's id, the same for the tab's whole life.
  * @public
+ * @example <caption>Name the sending tab on a pending Send</caption>
+ * ```ts
+ * import { createPendingSendsStore, outboxTab } from '@taucad/chat-ui/db/pending-sends';
+ *
+ * await createPendingSendsStore(client, projectId).enqueue({ ...send, tab: outboxTab() });
+ * ```
  */
 export const outboxTab = (): string => {
   if (ownTab === undefined) {
@@ -76,10 +82,17 @@ export const outboxTab = (): string => {
 };
 
 /**
- * The tabs still open on this device: whose lock is held or requested.
+ * The tabs still open on this device: those whose tab lock (`tau-outbox-tab-<id>`) is held or requested. A move reads it
+ * so it never takes an open tab's unstamped Send.
  *
- * @returns Their ids; none without browser locks.
+ * @returns The open tabs' ids; an empty set without browser locks.
  * @public
+ * @example <caption>Ask whether a pending Send's tab is still open</caption>
+ * ```ts
+ * import { liveOutboxTabs } from '@taucad/chat-ui/db/pending-sends';
+ *
+ * const isOpen = (await liveOutboxTabs()).has(item.tab);
+ * ```
  */
 export const liveOutboxTabs = async (): Promise<ReadonlySet<string>> => {
   if (!hasLocks()) {
@@ -94,11 +107,20 @@ export const liveOutboxTabs = async (): Promise<ReadonlySet<string>> => {
 };
 
 /**
- * Resolves when a tab is gone: its lock is granted to this request once the tab released it.
+ * Wait for a tab to close: this request is granted the tab's lock (`tau-outbox-tab-<id>`) once the browser released it,
+ * and gives it back at once. The grant is the event, so no timer polls for it. Keep one wait per tab: each wait is a
+ * lock request, and while it is briefly granted the tab reads as open.
  *
- * @param tab - The tab.
- * @returns When it is gone.
+ * @param tab - The tab's id, as a pending Send names it.
+ * @returns A promise that settles once the tab is gone; at once without browser locks.
  * @public
+ * @example <caption>Move a closed tab's pending Sends</caption>
+ * ```ts
+ * import { movePendingSends, outboxTab, whenOutboxTabGone } from '@taucad/chat-ui/db/pending-sends';
+ *
+ * await whenOutboxTabGone(item.tab);
+ * await movePendingSends(client, { projectId, chatId, tab: outboxTab() });
+ * ```
  */
 export const whenOutboxTabGone = async (tab: string): Promise<void> => {
   if (hasLocks()) {

@@ -93,7 +93,8 @@ export type OutboxPorts = Readonly<{
     | 'queueEarlySend'
     | 'watchEarlyOutbox'
     | 'movePendingSends'
-    | 'pendingTabsGone'
+    | 'pendingSendTabs'
+    | 'whenSendTabGone'
     | 'refreshMessageQueue'
   >;
   /** The page's served composer input, while it waits for its adopter; the document's hand-off box by default. */
@@ -286,23 +287,38 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       await moveInto(chatId);
     }
   };
-  /* Another open tab's sends wait for that tab; when it closes (its tab lock is released), this tab's chat takes them. */
-  let isWaitingForTabs = false;
-  const waitForTabs = async (): Promise<void> => {
-    if (stopped || isWaitingForTabs) {
-      return;
-    }
-    isWaitingForTabs = true;
+  /* Another open tab's sends wait for that tab; when it closes (its tab lock is released), this tab's chat takes them.
+   * One wait per tab: each is a lock request, and a granted one briefly makes the gone tab read as open. */
+  const waitingTabs = new Set<string>();
+  const waitForTab = async (tab: string): Promise<void> => {
+    waitingTabs.add(tab);
     let isGone = false;
     try {
-      isGone = await ports.chats.pendingTabsGone(projectId);
+      await ports.chats.whenSendTabGone(tab);
+      isGone = true;
     } catch {
-      /* Unreadable: the next change to the record tries again. */
+      /* No lock to wait on: the next change to the record tries again. */
     } finally {
-      isWaitingForTabs = false;
+      waitingTabs.delete(tab);
     }
     if (isGone) {
       await retryMove();
+    }
+  };
+  const waitForTabs = async (): Promise<void> => {
+    if (stopped) {
+      return;
+    }
+    let tabs: readonly string[] = [];
+    try {
+      tabs = await ports.chats.pendingSendTabs(projectId);
+    } catch {
+      /* Unreadable: the next change to the record tries again. */
+    }
+    for (const tab of tabs) {
+      if (!waitingTabs.has(tab)) {
+        void waitForTab(tab);
+      }
     }
   };
   const move = (chatId: string | undefined): void => {

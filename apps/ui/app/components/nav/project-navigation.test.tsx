@@ -37,7 +37,9 @@ vi.mock('#hooks/use-app-ui-preferences.js', () => ({
     setProjectDisclosure: mockSetProjectDisclosure,
   }),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }) }));
+/* One client, as the root provider's is. */
+const queryClient = { invalidateQueries: mockInvalidateQueries };
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => queryClient }));
 vi.mock('react-router', () => ({
   Link: ({
     children,
@@ -185,9 +187,9 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
     useSidebarCommands: () => ({ closeProject: mockCloseProject, closeChat: vi.fn(), openProject: vi.fn() }),
   };
 });
-vi.mock('#hooks/chat-session-store-provider.js', () => ({
-  useChatSessionStore: () => ({ getProjectClosePlan: mockGetProjectClosePlan, noteCreatedEmpty: mockNoteCreatedEmpty }),
-}));
+/* One store, as the provider's is. */
+const chatSessionStore = { getProjectClosePlan: mockGetProjectClosePlan, noteCreatedEmpty: mockNoteCreatedEmpty };
+vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => chatSessionStore }));
 
 const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => ({
   projectId,
@@ -285,12 +287,24 @@ describe('ProjectNavigation', () => {
         reason: undefined,
       } satisfies SyncFacet,
     }));
-    rerender(<ProjectNavigation />);
-    expect(newChat).toHaveAttribute('aria-disabled', 'true');
+    /* The row's hooks are stand-ins, not subscriptions, and a row renders only when its props change (U2): mount the
+     * list again to read them. */
+    rerender(<ProjectNavigation key='synced' />);
+    expect(screen.getByRole('button', { name: 'New chat in One' })).toHaveAttribute('aria-disabled', 'true');
     mockCloudIntent.mockReturnValue(undefined);
-    rerender(<ProjectNavigation />);
-    expect(newChat).toHaveAttribute('aria-disabled', 'false');
+    rerender(<ProjectNavigation key='opened' />);
+    expect(screen.getByRole('button', { name: 'New chat in One' })).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
+  });
+
+  it('should not render its rows again when it renders again over the same projects (U2)', () => {
+    const { rerender } = render(<ProjectNavigation />);
+    expect(mockRow).toHaveBeenCalled();
+    mockRow.mockClear();
+
+    rerender(<ProjectNavigation />);
+
+    expect(mockRow).not.toHaveBeenCalled();
   });
 
   it('renders one Projects group with every project in deterministic activity order', () => {

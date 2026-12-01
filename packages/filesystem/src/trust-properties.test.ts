@@ -32,27 +32,27 @@ import {
  * | P2 | `tree-write.test.ts` "should remove nothing of a changeset whose removed file changed since the capture (P2)"; `revisions/src/apply-tree.precondition.test.ts` "should stop a removal with a checkout conflict and remove no path of its changeset (P2)" |
  * | P3 | `tree-write.test.ts` "should land a changeset whose files are as it captured them, and then refuse a save of the old digest (P3)" |
  * | P4 | Here: "P4: a stale row never answers the precondition" |
- * | P5 | Not built in E1a: a created path carries no precondition (`revisions/src/apply-tree.ts`, `expecting` is applied only to replaced and removed files), and the seam refusal is E4c's `landed(path)`. Reported as a spec gap |
- * | P6 | `backend/opfs-append.test.ts` "never cuts back appends a live writer made after its record failed (P6)"; `backend/trust-table.test.ts` "P6 (record part)…"; the reader's side: `backend/opfs-replace.test.ts` "never touches a live realm’s staged files or marks" |
+ * | P5 | Built in lane E1a-P5 (branch `claude/project-thread-a4094a-e1a-p5`): an expected-absent precondition for a created path. The seam refusal is E4c's `landed(path)` |
+ * | P6 | `backend/opfs-append.test.ts` "never cuts back appends a live writer made after its record failed (P6)" and "clears 49 append debts newest first at its next record of another file, the file whole and unflagged (P6)"; `backend/trust-table.test.ts` "P6 (record part)…"; the reader's side: `backend/opfs-replace.test.ts` "never touches a live realm’s staged files or marks"; the record-failure part also in the oracle |
  * | P7 | `backend/trust-table.test.ts` "P7 (mark part): a mark not answered by its deadline leaves the write unmarked, and a late mark stays as debt"; the reader's side as P6 |
  * | P8 | `backend/opfs-replace.test.ts` "recovery of a replace killed at each step, by owner lock" (each engine, each step); `backend/trust-table.test.ts` "P8 (mark part)…" and "P8 (recovery part)…" |
  * | P9 | `backend/trust-table.test.ts` "P9 (record part)…" (both) and "P9 (token part)…"; here: "P9: a recovery never acts on a path a live writer holds" |
  * | P10 | `backend/trust-table.test.ts` "P10 (mark part)…" and "P10 (recovery part)…" |
- * | P11 | `backend/canary.test.ts` "P11/P16: an unmarked writer holds the lock; the reset neither runs nor queues, then runs once it is free" |
+ * | P11 | `backend/canary.test.ts` "P11/P16: an unmarked writer holds the lock; the reset neither runs nor queues, then runs once it is free" and "rule 2 fails while the unmarked lock is held shared, though the canary is present (fix round 1)" |
  * | P12 | `backend/canary.test.ts` "P12: an unmarked writer waits only for a reset in progress, then removes its new canary" |
  * | P13 | `backend/canary.test.ts` "P13: two unmarked writers together are both admitted; two resets together raise one epoch per reset" |
  * | P14 | `backend/canary.test.ts` "P14: a reset whose epoch transaction fails leaves no canary matching the table epoch" |
  * | P15 | `backend/canary.test.ts` "P15/P16 (a)…", "P15/P16 (b)…", "P15/P16 (c)…" |
- * | P16 | The same three, and P11's, on the memory backend with a same-size rewrite; here: "the oracle over random interleavings" (every rewrite keeps size and mtime) |
+ * | P16 | The same three, and P11's, on the memory backend with a same-size rewrite; also the oracle (every rewrite keeps size and mtime) |
  * | P17 | `backend/canary.test.ts` "P17: a realm on an older protocol than the table saves…"; `backend/trust-table.test.ts` "P17: …it marks and records nothing" |
- * | P23 | `backend/canary.test.ts` "P23 (reset part)…". The measure's half (a reader's record refused at a changed epoch) needs the reader protocol's record, which E1a does not build (E1b) |
+ * | P23 | `backend/canary.test.ts` "P23 (reset part)…". The measure's half (a reader's record refused at a changed epoch) moves to E1b's exit by the design's amendment of fix round 1: it needs the reader protocol's record, which E1b builds |
  * | P28 | `backend/opfs-append.test.ts` "an append killed at each step, recovered by owner lock (P28)" and "the append rule (P28)" |
  * | P29 | `backend/canary.test.ts` "P29: a reset whose epoch transaction never completes releases at the deadline; ten unmarked saves raise no epoch" |
- * | P30 | `backend/opfs-replace.test.ts` "a replace whose staged write finds no space" (in place, refused untouched, tree write refused) and "flags the path as possibly incomplete when its writer dies after the write, before its record (P30)" |
+ * | P30 | `backend/opfs-replace.test.ts` "a replace whose staged write finds no space" (in place, refused untouched, tree write refused) "flags the path as possibly incomplete when its writer dies after the write, before its record (P30)" and "flags an in-place edit that %s the file, killed between its write and its truncate, at a coarse mtime (P30)"; `backend/trust-table.test.ts` "flags a dead write in place whether or not its stat still matches its row…" |
  * | P33 | `backend/canary.test.ts` "P33: a build without the protocol that sweeps %s runs alone and exits; rule 2 fails until a reset" (both directories) |
  * | P34 | `backend/opfs-replace.test.ts` "the next start’s sweep recovers a dead realm before it removes its staging (P34)" |
  * | P35 | `backend/trust-table.test.ts` "P35: the folded key on an engine that folds names" |
- * | Oracle | Here: "the oracle over random interleavings" (P6, P8, P11–P17 and P33 together) |
+ * | Oracle | Here: "the oracle over random interleavings": its steps produce P6's failed record, P8's death after the mark, P11's held unmarked lock against a reset, P16's same-size rewrites and P33's older build alone. P7, P9, P10, P12–P15 and P17 are not among its steps |
  */
 
 let databaseSequence = 0;
@@ -404,7 +404,7 @@ const interleave = async (
   return { violations, answered };
 };
 
-describe('the oracle over random interleavings (P6, P8, P11–P17, P33)', () => {
+describe('the oracle over random interleavings (P6, P8, P11, P16, P33)', () => {
   it('never answers a path from a row recorded before its last write, whichever writer wrote it', async () => {
     /* Every write lands at one instant, so a rewrite of the same size leaves the stat its row recorded (P16). */
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);

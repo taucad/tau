@@ -858,12 +858,13 @@ describe('fix round 1', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async ({ signal }): Promise<void> => {
+      record: async ({ signal }): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         signal?.throwIfAborted();
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -1046,11 +1047,12 @@ describe('fix round 2', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async (): Promise<void> => {
+      record: async (): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -1161,6 +1163,15 @@ describe('sub-lane 5: recovery and debt', () => {
     const root = await rootIdOf(provider);
     await deadMark(table, { root, paths: [], prefixes: ['dir'] });
 
+    /* While the directory still holds files, the removal may never have run: the prefix stays in the mark, which keeps
+     * every path under it untrusted until it is measured (E1b-1 review P1). */
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: true });
+    expect(await rowPaths(table, root)).toEqual(['dir/a.ts', 'keep.ts']);
+    expect(await table.marks(root)).toEqual([expect.objectContaining({ prefixes: ['dir'] })]);
+
+    /* Once the directory is gone, the removal ran: its rows go, and its prefix keeps one tombstone. */
+    await provider.unlink('dir/a.ts');
+    await provider.rmdir('dir');
     await recoverOwner(provider, 'realm-dead', new Set());
 
     expect(await rowPaths(table, root)).toEqual(['dir', 'keep.ts']);

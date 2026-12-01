@@ -1193,7 +1193,11 @@ export class OPFSProvider extends FileSystemAccessProvider {
         (found !== undefined && found === (await targetState(destination)))
       ) {
         await staging.removeEntry(stagedName).catch(() => undefined);
-        throw this._moveError(error, path, path);
+        const mapped = this._moveError(error, path, path);
+        /* A create whose move failed leaves nothing: an errno says so, whatever the engine threw (E1b). */
+        throw destination.created === true && typeof (mapped as { code?: unknown }).code !== 'string'
+          ? Object.assign(this._errno('EIO', 'move failed, nothing created', path), { cause: error })
+          : mapped;
       }
       throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), {
         cause: error,

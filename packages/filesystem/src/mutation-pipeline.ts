@@ -1122,7 +1122,7 @@ export class MutationPipeline {
     };
     const run = async (): Promise<CheckedFileWriteResult> =>
       this._resourceQueue.queueForClaims(toQueueClaims(locks), async () =>
-        withWriteScope(resolution.provider, { paths: [resolution.path] }, async () => {
+        withWriteScope(resolution.provider, { paths: [resolution.path], digestOf: resolution.path }, async () => {
           await this._refreshScoped(operations.map(({ resolution }) => resolution));
           throwIfAborted();
           /* Each digest is checked here, under the locks, from one read of the file it names:
@@ -1948,6 +1948,12 @@ export class MutationPipeline {
           const error = refreshFailure ?? (signal?.aborted === true ? abortError(signal) : undefined);
           for (const index of indexes) {
             receipts[index] = { index, outcome: 'skipped', ...(error === undefined ? {} : { error }) };
+            /* Never run, so known not applied: the seam records none of its paths or prefixes (E1b-1 review). */
+            const { resolution, targetResolution } = prepared[index]!;
+            unsettledWrite(resolution.provider, [resolution.path], receipts[index]);
+            if (targetResolution !== undefined) {
+              unsettledWrite(targetResolution.provider, [targetResolution.path], receipts[index]);
+            }
           }
           continue;
         }

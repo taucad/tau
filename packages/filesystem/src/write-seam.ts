@@ -29,6 +29,7 @@ import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
 import {
+  hasId,
   isTombstone,
   keyedPath,
   readRootId,
@@ -38,15 +39,19 @@ import {
 } from '#backend/trust-table.js';
 import type {
   MarkNote,
+  MarkOperation,
   MarkRequest,
   PathKey,
   RowChange,
   RowFlag,
+  RowIds,
   TrustMark,
   TrustRow,
   TrustTable,
   WriteOrigin,
 } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
 import { withCrossTabLocks, withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
@@ -65,7 +70,19 @@ export type WriteScope = Readonly<{
   unscoped?: boolean;
   /** Where the write came from; an edit when absent. A tree write's is read from its changeset (`tree-write.ts`). */
   origin?: WriteOrigin;
-}>;
+  /**
+   * By provider path, what the write does to it, written with its mark (E1b): recovery records a dead realm's finished
+   * delete as a removal. A path with none is recovered conservatively.
+   */
+  operations?: Readonly<Record<string, MarkOperation>>;
+  /**
+   * A checked write's destination (E1b): its result's `sha256`, of the bytes that are on the path once it applied or
+   * found them unchanged, goes into the path's row.
+   */
+  digestOf?: string;
+}> &
+  /** By provider path, the raw ids of what the write leaves on each path (a tree write's entries, a placement). */
+  EntryIdsCarrier;
 
 /**
  * The slot a provider carries its open scopes in. A registry hands out views that proxy the instance, so a scope
@@ -108,12 +125,20 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
   kept?: boolean;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
+  /** By provider path, the ids the write's result names (a checked write's `sha256`). */
+  written?: Readonly<Record<string, RowIds>>;
+  /** By root id, the version the scope's record committed, once it committed before its deadline (E1b's notice). */
+  committed?: ReadonlyMap<string, number>;
 };
 
 type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
 
-/** How a bound provider's paths fall into roots: a root that is one project, or a root of project directories. */
-type TrustLayout = 'project' | 'project-directories';
+/**
+ * How a bound provider's paths fall into roots: a root that is one project, or a root of project directories.
+ *
+ * @internal
+ */
+export type TrustLayout = 'project' | 'project-directories';
 
 /**
  * What binds a provider to the trust table.
@@ -139,8 +164,13 @@ export type TrustBinding = Readonly<{
 /** What a provider answers when asked to complete a dead writer's replace from its staged sibling (OPFS). */
 type SiblingOutcome = 'completed' | 'absent' | 'mismatch' | 'target-written' | 'parent-gone' | 'unsupported';
 
-/** A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. */
-type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
+/**
+ * A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. It
+ * is the canary store as well (rule 2 reads and resets the canary through it).
+ *
+ * @internal
+ */
+export type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
   CanaryStore & {
     completeReplaceFromSibling?: (
       replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
@@ -231,8 +261,13 @@ export const isVersionedRootPath = (policy: PathPolicy, path: string): boolean =
 /**
  * The root a provider path is in: a linked checkout's tree, else the provider itself for a root that is one project,
  * or the project directory for a root of project directories.
+ *
+ * @internal
+ * @param layout - How the bound provider's paths fall into roots.
+ * @param path - A provider path.
+ * @returns The root's provider path, or `undefined` for a path in no root.
  */
-const rootOf = (layout: TrustLayout, path: string): string | undefined => {
+export const rootOf = (layout: TrustLayout, path: string): string | undefined => {
   const relative = trimmed(path);
   const checkout = checkoutPath.exec(relative)?.groups?.['root'];
   if (checkout !== undefined) {
@@ -262,7 +297,8 @@ export const unsettledWrite = (
   paths: readonly string[],
   receipt?: Readonly<{ outcome: string; error?: unknown }>,
 ): void => {
-  const refused = receipt?.outcome === 'failed';
+  /* `failed` is refused before it changed anything; `skipped` never ran (an earlier phase halted): neither applied. */
+  const refused = receipt?.outcome === 'failed' || receipt?.outcome === 'skipped';
   const kept = keptStagedCopy(receipt?.error);
   for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
     for (const path of paths.map((candidate) => trimmed(candidate))) {
@@ -313,6 +349,18 @@ export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void 
     refused: new Map(),
   };
 };
+
+/**
+ * The binding a provider is bound to the trust table with, and the provider it binds (E1b's trust rule reads its
+ * table, key and layout), or `undefined` for a provider not bound.
+ *
+ * @internal
+ * @param provider - Where writes land: the provider or a registry view of it.
+ * @returns The binding.
+ */
+export const trustBindingOf = (
+  provider: WriteTarget,
+): (TrustBinding & Readonly<{ provider: BoundProvider }>) | undefined => (provider as ScopeSlot)[trustSlot];
 
 /**
  * Whether a provider is bound to the trust table, and if so whether an open scope's mark names a path now.
@@ -478,10 +526,20 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
       const entry = named.get(root)!;
       withIds.set(root, { ...entry, ...(id === undefined ? {} : { id }) });
       if (id !== undefined) {
+        /* What each path's write does, written with the mark (E1b), so recovery can tell a finished delete. Merged by
+         * keyed path: spellings a folded key makes one path keep an operation only while they all name the same. */
+        const operations = new Map<string, MarkOperation | undefined>();
+        for (const path of entry.paths) {
+          const keyed = keyedPath(bound.key, path);
+          const operation = open.scope.operations?.[path];
+          operations.set(keyed, operations.has(keyed) && operations.get(keyed) !== operation ? undefined : operation);
+        }
+        const known = [...operations].filter((pair): pair is [string, MarkOperation] => pair[1] !== undefined);
         requests.push({
           root: id,
           paths: entry.paths.map((path) => keyedPath(bound.key, path)),
           prefixes: entry.prefixes.map((prefix) => keyedPath(bound.key, prefix)),
+          ...(known.length === 0 ? {} : { operations: Object.fromEntries(known) }),
         });
       }
     }
@@ -516,7 +574,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
 };
 
 /** A record that missed its deadline is debt only if it did not commit after all: counted once, when it settles. */
-const countUnlessCommitted = async (recording: Promise<void>, owed: () => void): Promise<void> => {
+const countUnlessCommitted = async (recording: Promise<unknown>, owed: () => void): Promise<void> => {
   try {
     await recording;
   } catch (error) {
@@ -532,10 +590,10 @@ const countUnlessCommitted = async (recording: Promise<void>, owed: () => void):
  * @returns Whether it committed before the deadline.
  */
 const recordWithinDeadline = async (
-  record: (signal: AbortSignal) => Promise<void>,
+  record: (signal: AbortSignal) => Promise<unknown>,
   owed: () => void,
 ): Promise<boolean> => {
-  let recording: Promise<void> | undefined;
+  let recording: Promise<unknown> | undefined;
   try {
     await withinTrustDeadline(async (signal) => {
       recording = record(signal);
@@ -551,14 +609,20 @@ const recordWithinDeadline = async (
   }
 };
 
-/** A path's file, as a row records it: its size and mtime, or `undefined` when it holds no file. */
-const fileStat = async (
+/**
+ * What a path holds: a file's size and mtime, `'dir'` for a directory, or `undefined` when it holds nothing.
+ *
+ * @param provider - The bound provider.
+ * @param path - A provider path.
+ * @returns Its entry.
+ */
+const entryAt = async (
   provider: BoundProvider,
   path: string,
-): Promise<Readonly<{ size: number; mtimeMs: number }> | undefined> => {
+): Promise<Readonly<{ size: number; mtimeMs: number }> | 'dir' | undefined> => {
   try {
     const stat = await provider.stat(path);
-    return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
+    return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : 'dir';
   } catch (error) {
     if (isNotFoundError(error)) {
       return undefined;
@@ -566,6 +630,26 @@ const fileStat = async (
     throw error;
   }
 };
+
+/** A path's file, as a row records it: its size and mtime, or `undefined` when it holds no file. */
+const fileStat = async (
+  provider: BoundProvider,
+  path: string,
+): Promise<Readonly<{ size: number; mtimeMs: number }> | undefined> => {
+  const entry = await entryAt(provider, path);
+  return entry === 'dir' ? undefined : entry;
+};
+
+/**
+ * Whether a path holds a directory now: a mark that names it as a file is then not recovered (E1b-1 review F4), since
+ * recording it as no file would read as its subtree's removal.
+ *
+ * @param provider - The bound provider.
+ * @param path - A provider path.
+ * @returns Whether it is a directory.
+ */
+const directoryAt = async (provider: BoundProvider, path: string): Promise<boolean> =>
+  (await entryAt(provider, path)) === 'dir';
 
 /**
  * A path's lock set on a storage root, as the mutation pipeline claims it: the path exclusive, each ancestor shared.
@@ -625,6 +709,8 @@ const rowSince = async (
     Promise.all(paths.map(async (named) => table.row(mark.root, named))),
   );
   const [row] = rows;
+  /* Any newer row on an ancestor stands for a removal of the subtree: a prefix's tombstone, or a file there (so nothing
+   * was under it), or that file's tombstone. No row is ever written at a directory (E1b-1 review N1). */
   return { ...(row === undefined ? {} : { row }), newer: rows.some((named) => (named?.version ?? 0) > mark.version) };
 };
 
@@ -670,6 +756,9 @@ const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: st
   const since = await rowSince(table, mark, path);
   if (since.newer) {
     return { decided: true, keep: false };
+  }
+  if (await directoryAt(bound.provider, path)) {
+    return { decided: false, keep: true };
   }
   /* Another realm's open mark, or a later one of this realm, may name a write made after this append, acknowledged and
    * not recorded, and so may a writer the table could not see once the epoch has moved since the note: what the file
@@ -748,6 +837,10 @@ const recoverPath = async (
   if (since.newer) {
     return { decided: true, keep: false };
   }
+  /* A path a mark names as a file that is now a directory stays undecided: never recorded as no file. */
+  if (await directoryAt(bound.provider, path)) {
+    return { decided: false, keep: true };
+  }
   /* A tombstone records a removal: no file, as no row does. */
   const row = since.row !== undefined && isTombstone(since.row) ? undefined : since.row;
   let stat = await fileStat(bound.provider, path);
@@ -812,6 +905,11 @@ const recoverPath = async (
     if (unnamed) {
       return { decided: false, keep: true };
     }
+    /* A delete its mark names, whose path holds no file: it finished, so the path is recorded removed (E1b). Not while
+     * another open mark names the path, whose write may be what emptied it: that path stays flagged below. */
+    if (stat === undefined && mark.operations?.[path] === 'delete' && !(await overtakenBy(table, mark, path))) {
+      return { row: measured(), decided: true, keep: false };
+    }
     /* A write with nothing noted that left its path emptied may have lost the old version (a Firefox kill inside
      * createWritable empties its target) or kept a copy no note names: flagged, never recorded as whole. Not where
      * there was never a file, nor for this realm's own write it saw resolve or its batch entry refused, unapplied. */
@@ -864,7 +962,32 @@ const recoverMark = async (
       return { settled: true, keep: false, staged: [] };
     }
     const rows: RowChange[] = [];
-    const settled: string[] = [...current.prefixes];
+    const settled: string[] = [];
+    /* A prefix's tombstone stands for its whole subtree's removal (E1b-1 review P1): written only when the subtree is
+     * gone from disk, or this realm saw the write itself resolve. A prefix whose removal or move may never have run
+     * stays undecided in the mark, as a path that is now a directory does, and its owner's staging is kept. */
+    const removed: string[] = [];
+    let keep = false;
+    /* This realm's own entries refused (`failed`) changed nothing: their prefixes settle with no tombstone (R1). */
+    const refused = reader.own === true ? bound.refused.get(markKey(current)) : undefined;
+    for (const prefix of current.prefixes) {
+      if (refused?.has(prefix) === true) {
+        settled.push(prefix);
+      } else if (
+        reader.resolved?.has(markKey(current)) === true ||
+        // oxlint-disable-next-line no-await-in-loop -- one prefix at a time, under the tokens held.
+        (await entryAt(bound.provider, prefix)) === undefined
+      ) {
+        removed.push(prefix);
+      } else {
+        /* Follow-up E1b-1F: measure the subtree under the prefix's tokens and write its rows. That settles a dead realm's
+         * completed move (its `to` prefix holds files) and a dead realm's refused entry, which its mark cannot tell from
+         * one that never ran; until then such a prefix stays undecided. It also replaces the decided prefix's blanket
+         * removal (`table.recover`), which hides a dead mark opened under the prefix after it (review R3). */
+        keep = true;
+      }
+    }
+    settled.push(...removed);
     const undecided = new Set<string>();
     const kept = new Set(reader.kept);
     /* The mark's owner's flags are read again under the tokens: another pass (this realm's, or another tab's sweep of
@@ -876,7 +999,6 @@ const recoverMark = async (
         kept.add(flag.staged);
       }
     }
-    let keep = false;
     for (const path of current.paths) {
       // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
       const outcome = await (current.notes?.[path]?.prior === undefined ? recoverPath : recoverAppend)(
@@ -908,7 +1030,7 @@ const recoverMark = async (
       table.recover({
         mark: current,
         rows,
-        prefixes: current.prefixes,
+        prefixes: removed,
         settled,
         retain: staged.length < named.length,
         signal,
@@ -1114,6 +1236,19 @@ export const intendedReplace = async (
   });
 
 /**
+ * The ids a writer handed the seam for what its write left on a path (E1b): its result's, or its scope's entry ids.
+ * Never neither id (ruling 20).
+ *
+ * @param open - The scope.
+ * @param path - One of its paths, trimmed, that holds a file.
+ * @returns The row's `ids`, or nothing.
+ */
+const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds }> => {
+  const ids = open.written?.[path] ?? open.scope[entryIdsKey]?.[path];
+  return hasId(ids) ? { ids } : {};
+};
+
+/**
  * Record a scope's rows once its write succeeded: stat each path it named and write its row, or a tombstone for a
  * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
  * whole root's removal drops the root's rows and marks. The table's deadline cancels a record not yet committed, so
@@ -1125,6 +1260,8 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
   /* A batch entry that did not apply (failed or uncertain) left its paths unknown: they are not recorded, and the
    * scope's marks stay open as unresolved debt, after the record of the paths that did apply removes those from them. */
   const unsettled = open.unsettled ?? new Set<string>();
+  /* A refused entry (`failed`) stays out of the record too; its debt is cleared as the record commits, its paths measured
+   * and its prefixes settled with no tombstone (E1b-1 review R1), so only an uncertain entry's stay open. */
   const whole = unsettled.size === 0;
   /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole, unless an
    * entry of the scope did not apply. */
@@ -1156,26 +1293,39 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       if (id === undefined) {
         continue;
       }
+      /* Only a prefix whose entry applied is recorded removed: one that did not stays in the mark (E1b-1 review P1). */
       for (const prefix of named) {
-        prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
+        if (![...unsettled].some((path) => scopeCovers({ paths: [], prefixes: [prefix] }, path))) {
+          prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
+        }
       }
       // oxlint-disable-next-line no-await-in-loop -- one root's stats together, then the next.
-      const stats = await Promise.all(paths.map(async (path) => fileStat(bound.provider, path)));
+      const stats = await Promise.all(paths.map(async (path) => entryAt(bound.provider, path)));
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
+        /* No row at a directory (a mkdir's, or a path a write left one at): a row there would read as its subtree's
+         * removal, or, as no file, hide that removal (E1b-1 review N1). Only a file row it replaced is removed. */
         if (!unsettled.has(trimmed(path))) {
-          rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+          rows.push({
+            root: id,
+            path: keyedPath(bound.key, path),
+            ...(stat === 'dir' ? { directory: true } : stat === undefined ? {} : { stat, ...handedIds(open, path) }),
+          });
         }
       }
     }
     /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
      * as out of any other mark, and what is left stays as unresolved debt. */
+    let committed: ReadonlyMap<string, number> | undefined;
     if (
-      await recordWithinDeadline(
-        async (signal) => table.record({ own: whole ? marked.marks : [], rows, prefixes, signal }),
-        owed,
-      )
+      await recordWithinDeadline(async (signal) => {
+        committed = await table.record({ own: whole ? marked.marks : [], rows, prefixes, signal });
+      }, owed)
     ) {
+      /* Only a record that committed within its deadline tells its version: one that lands later is not waited for. */
+      if (committed !== undefined) {
+        open.committed = committed;
+      }
       if (!whole) {
         owed();
       }
@@ -1367,6 +1517,18 @@ export const withWriteScopes = async <Result>(
     try {
       const result = await write(opened);
       succeeded = true;
+      for (const handle of opened) {
+        const { digestOf } = handle.scope;
+        const checked = result as Readonly<{ status?: unknown; sha256?: unknown }> | undefined;
+        /* A checked write's digest of what is on its destination now: it applied, or found it so (E1b). */
+        if (
+          digestOf !== undefined &&
+          typeof checked?.sha256 === 'string' &&
+          (checked.status === 'applied' || checked.status === 'unchanged')
+        ) {
+          handle.written = { [trimmed(digestOf)]: { sha256: checked.sha256 } };
+        }
+      }
       return result;
     } catch (error) {
       kept = keptStagedCopy(error);
@@ -1419,6 +1581,8 @@ export const openWriteScopes = (provider: WriteTarget): readonly WriteScope[] =>
 export const batchWriteScope = (entries: readonly BatchEntry[]): WriteScope => {
   const paths: string[] = [];
   const prefixes: string[] = [];
+  /* What each path's entry does (E1b); a path two entries name differently has none, so recovery is conservative. */
+  const operations = new Map<string, MarkOperation | undefined>();
   for (const entry of entries) {
     if (entry.op === 'move') {
       prefixes.push(entry.from, entry.to);
@@ -1426,7 +1590,11 @@ export const batchWriteScope = (entries: readonly BatchEntry[]): WriteScope => {
       prefixes.push(entry.path);
     } else {
       paths.push(entry.path);
+      const operation = entry.op === 'mkdir' ? undefined : entry.op;
+      const path = trimmed(entry.path);
+      operations.set(path, operations.has(path) && operations.get(path) !== operation ? undefined : operation);
     }
   }
-  return { paths, prefixes };
+  const named = [...operations].filter((pair): pair is [string, MarkOperation] => pair[1] !== undefined);
+  return { paths, prefixes, ...(named.length === 0 ? {} : { operations: Object.fromEntries(named) }) };
 };

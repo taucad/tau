@@ -623,17 +623,20 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * the next {@link initialize} removes once its owner's lock is gone.
    *
    * @param source - The bytes, in order.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the bytes were moved into place; `false` without sync handles or `move`.
    */
   protected override async _stageStream(
     source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     if (this.capabilities.durability !== 'exclusive-append') {
       return false;
     }
-    return this._stageAndMove(source, destination);
+    /* As a large batch write: a replace of an existing file is noted, so a move that fails part way is completed from
+     * its kept copy; a new file has no old version, and a failed move removes its staged copy. */
+    const { path, created } = destination;
+    return this._stageAndMove(source, destination, path, created ? undefined : this._noteStaged(path));
   }
 
   /**
@@ -1183,7 +1186,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
       /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
        * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
        * only when the target is provably as the move found it. */
-      if (destination.created === true || (found !== undefined && found === (await targetState(destination)))) {
+      /* A target created for this write counts only while it was measured empty or absent: another writer may have
+       * made it whole since the caller looked, and the move may have emptied that version. */
+      if (
+        (destination.created === true && (found === 'absent' || found?.startsWith('0:') === true)) ||
+        (found !== undefined && found === (await targetState(destination)))
+      ) {
         await staging.removeEntry(stagedName).catch(() => undefined);
         throw this._moveError(error, path, path);
       }
@@ -1201,18 +1209,25 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * table refuses leaves the path undecided for recovery, which then keeps the staged file.
    *
    * @param path - The target's path.
-   * @param data - The new contents.
+   * @param data - The new contents; a stream's are read back from its staged file, only once a mark names the path.
    * @returns The `beforeMove` of {@link OPFSProvider._stageAndMove}.
    */
-  private _noteStaged(path: string, data: Uint8Array<ArrayBuffer> | Blob): (stagedName: string) => Promise<void> {
+  private _noteStaged(path: string, data?: Uint8Array<ArrayBuffer> | Blob): (stagedName: string) => Promise<void> {
     return async (stagedName) => {
       try {
-        await noteWrite(this, path, async () => ({
-          size: data instanceof Blob ? data.size : data.byteLength,
-          staged: stagedName,
-          // ponytail: hashes a large file in one buffer, as completing from its copy does.
-          sha256: await sha256Bytes(data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data),
-        }));
+        await noteWrite(this, path, async () => {
+          let bytes = data;
+          if (bytes === undefined) {
+            const copy = await stagedFile(this._rootHandle, { owner: realmOwnerId, stagedName });
+            bytes = await copy.getFile();
+          }
+          return {
+            size: bytes instanceof Blob ? bytes.size : bytes.byteLength,
+            staged: stagedName,
+            // ponytail: hashes a large file in one buffer, as completing from its copy does.
+            sha256: await sha256Bytes(bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes),
+          };
+        });
       } catch (error) {
         console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
       }

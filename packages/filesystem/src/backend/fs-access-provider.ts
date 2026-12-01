@@ -304,7 +304,8 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         }
       }
       try {
-        if (await this._stageStream(source, destination)) {
+        /* A path that did not exist has no old version to lose: a failed move removes the staged copy. */
+        if (await this._stageStream(source, { ...destination, path, created: existing === undefined })) {
           return;
         }
         await (existing === undefined
@@ -1264,12 +1265,12 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    * stream's swap file is used instead.
    *
    * @param _source - The bytes, in order.
-   * @param _destination - The target's directory and name.
+   * @param _destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the file now holds the bytes.
    */
   protected async _stageStream(
     _source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     return false;
   }

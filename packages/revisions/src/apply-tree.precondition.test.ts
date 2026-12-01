@@ -7,7 +7,7 @@ import fs, { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyChangesetToProvider, maximumChangesetEntries } from '@taucad/filesystem';
+import { applyChangesetToProvider, maximumChangesetBytes } from '@taucad/filesystem';
 import type { BatchEntry, BatchOptions, BatchReceipt, Changeset, ChangesetReceipt } from '@taucad/filesystem';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { captureRevisionTree, ImmutableRevisionTree } from '#algorithms/index.js';
@@ -19,6 +19,9 @@ import { tauRevisionPolicy } from '#workspace-config.js';
 import { diskKeepsExecutableBit } from '#test/native-git-harness.js';
 
 const roots: string[] = [];
+
+/* A file of exactly the changeset byte limit: it lands in a changeset of its own, so a few files span several. */
+const largeContent = 'x'.repeat(maximumChangesetBytes);
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
@@ -175,25 +178,24 @@ describe('a save that lands between a tree write’s capture and its changeset, 
 
   it('should stop at the changeset that conflicts and write none after it (fix 8)', async () => {
     const files = Object.fromEntries(
-      Array.from({ length: maximumChangesetEntries + 20 }, (_, index) => [
-        `src/file-${String(index).padStart(4, '0')}.ts`,
-        'old\n',
-      ]),
+      Array.from({ length: 4 }, (_, index) => [`src/file-${String(index).padStart(4, '0')}.ts`, 'old\n']),
     );
     const tree = await treeOf(files);
     const { checkout, calls } = browserLike(tree);
     const before = new ImmutableRevisionTree(Object.entries(files));
     /* The first changeset's first file was saved since the capture. */
     await tree.writeFile('src/file-0000.ts', 'saved\n');
-    const target = new ImmutableRevisionTree(Object.keys(files).map((path) => [path, 'new\n']));
+    /* One file at the changeset byte limit splits the write into three changesets with four files. */
+    const target = new ImmutableRevisionTree(
+      Object.keys(files).map((path) => [path, path === 'src/file-0002.ts' ? largeContent : 'new\n']),
+    );
 
     await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
       code: 'CHECKOUT_CONFLICT',
     });
 
     expect(calls.writeFile).toBe(0);
-    const last = `src/file-${String(maximumChangesetEntries + 19).padStart(4, '0')}.ts`;
-    await expect(tree.readFile(last, 'utf8')).resolves.toBe('old\n');
+    await expect(tree.readFile('src/file-0003.ts', 'utf8')).resolves.toBe('old\n');
   });
 });
 
@@ -241,14 +243,12 @@ describe('a file another origin creates at a path the tree write owes, on a chec
   });
 
   it('should resume past its own landing in the first of several changesets (fix 1)', async () => {
-    const paths = Array.from(
-      { length: maximumChangesetEntries + 20 },
-      (_, index) => `src/f-${String(index).padStart(4, '0')}.ts`,
-    );
+    const paths = Array.from({ length: 4 }, (_, index) => `src/f-${String(index).padStart(4, '0')}.ts`);
     /* The stopped tree write landed the first file of its first changeset. */
     const tree = await treeOf({ [paths[0]!]: 'new\n' });
     const { checkout, calls } = browserLike(tree);
-    const target = new ImmutableRevisionTree(paths.map((path) => [path, 'new\n']));
+    /* One file at the changeset byte limit splits the write into three changesets with four files. */
+    const target = new ImmutableRevisionTree(paths.map((path) => [path, path === paths[2] ? largeContent : 'new\n']));
 
     const result = await materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) });
 

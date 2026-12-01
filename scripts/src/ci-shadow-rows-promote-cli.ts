@@ -14,18 +14,18 @@
  * 12 min over at least 20 runs (`applyRuling4`). A held row stays a shadow row and is listed in the body and summary;
  * "the rows at the bar" below means the rows ruling 4 lets through.
  *
- * **Refresh: close and propose again, on the same branch.** Each run compares the rows at the bar with the newest
- * pull request from the project's branch:
+ * **Refresh: update the open proposal in place.** Each run compares the rows at the bar with the newest pull request
+ * from the project's branch:
  * - none, or a merged one: the branch is set to a new commit on the tip of `--base` and a pull request is opened;
  * - an open one that lists the same rows: left alone, so a review in progress is never disturbed for nothing;
- * - an open one that lists other rows (another row reached the bar, or one of its rows failed since): it is closed
- *   with a comment naming its successor, the branch is set to the new commit, and a new pull request is opened. A
- *   fresh branch per batch was the alternative; it leaves the old proposal open beside the new one, editing the same
- *   file, which is the conflict this layout removes, and still has to close it;
+ * - an open one that lists other rows (another row reached the bar, or one of its rows failed since): the branch is
+ *   force-updated to the new commit and the pull request's title and body are rewritten in place (autonomous flake
+ *   blueprint D18). Promotion stays one human decision per project: closing and proposing again on every change of
+ *   the set opened a new pull request, and a new review request, each time (13 on 2026-11-30). The body names the
+ *   rows it proposes and says the branch moves with them, so the reviewer reads the rows when enabling auto-merge;
  * - an open one while no row of the project meets the bar any more: closed with a comment;
  * - a closed one that was not merged and lists every row at the bar: a human declined it, so nothing is proposed
  *   until another row reaches the bar.
- * Force-updating the branch of an open pull request would rewrite what a reviewer is reading, so it is never done.
  *
  * The pull request is a proposal: promotion changes the gate, so this never merges it or enables auto-merge.
  *
@@ -256,7 +256,7 @@ const bodyOf = (proposal: Proposal, options: BodyOptions, compact: boolean): str
     '',
     ...heldSection(proposal.held ?? []),
     '',
-    `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow closes it and proposes the rows at the bar then from the same branch.`,
+    `One pull request proposes every row of \`${proposal.project}\` at the bar. If another of its rows reaches the bar, or a row here fails, before this one lands, the workflow moves this branch to a new commit on the tip of \`main\` and rewrites this description to list the rows at the bar then: check the rows listed here when you enable auto-merge.`,
     '',
     ...(compact
       ? [`The runs counted for each row are its \`history\` in the ledger's \`shadowRows\`.`, '']
@@ -329,7 +329,7 @@ export type ExistingProposal = {
   readonly url: string;
   readonly open: boolean;
   readonly merged: boolean;
-  /** This workflow closed it (superseded or withdrawn), so it is no human's decline. */
+  /** This workflow closed it (withdrawn, or superseded before proposals were updated in place): no human's decline. */
   readonly closedByWorkflow?: boolean;
   /** The rows its body names; undefined when the marker is gone. */
   readonly rows: readonly string[] | undefined;
@@ -340,8 +340,8 @@ export type ProposalAction =
   | { readonly kind: 'open' }
   /** The open pull request lists these rows already. */
   | { readonly kind: 'keep' }
-  /** The open pull request lists other rows: close it, then open one for these. */
-  | { readonly kind: 'supersede' }
+  /** The open pull request lists other rows: move its branch to a commit of these and rewrite its title and body. */
+  | { readonly kind: 'update' }
   /** The open pull request lists rows of which none meets the bar now: close it. */
   | { readonly kind: 'withdraw' }
   /** A human closed a proposal of every row at the bar unmerged (not this workflow): wait for another row. */
@@ -360,7 +360,7 @@ export const proposalAction = (keys: readonly string[], existing: ExistingPropos
     if (sorted.length === 0) {
       return { kind: 'withdraw' };
     }
-    return JSON.stringify(existing.rows) === JSON.stringify(sorted) ? { kind: 'keep' } : { kind: 'supersede' };
+    return JSON.stringify(existing.rows) === JSON.stringify(sorted) ? { kind: 'keep' } : { kind: 'update' };
   }
   if (sorted.length === 0) {
     return { kind: 'none' };
@@ -444,9 +444,10 @@ const close = async (github: Client, existing: { readonly number: number; readon
 };
 
 /**
- * Commit the edit on the tip of `base`, point the project's branch at it and open the pull request; an open proposal
- * it supersedes is closed first, so no reviewer ever reads a branch rewritten under them. Undefined when workflows may
- * not open pull requests here (HTTP 403): the branch is kept for a human.
+ * Commit the edit on the tip of `base` and point the project's branch at it (force-updated when it exists). Then
+ * open the pull request, or, for an open proposal of other rows (`updates`), rewrite its title and body in place:
+ * the branch moves first, so a body never names rows its branch does not hold for longer than one request. Undefined
+ * when workflows may not open pull requests here (HTTP 403): the branch is kept for a human.
  */
 const push = async (
   github: Client,
@@ -458,10 +459,10 @@ const push = async (
     readonly edited: string;
     readonly title: string;
     readonly body: string;
-    readonly supersedes: { readonly number: number; readonly body: string } | undefined;
+    readonly updates: { readonly number: number; readonly url: string } | undefined;
   },
 ): Promise<{ number: number; html_url: string } | undefined> => {
-  const { proposal, base, branch, tip, edited, title, body, supersedes } = input;
+  const { proposal, base, branch, tip, edited, title, body, updates } = input;
   const repo = `/repos/${github.repository}`;
   const commit = await github.get<{ tree: { sha: string } }>(`${repo}/git/commits/${tip}`);
   const blob = await github.send<{ sha: string }>('POST', `${repo}/git/blobs`, { content: edited });
@@ -475,12 +476,14 @@ const push = async (
     tree: tree.sha,
     parents: [tip],
   });
-  if (supersedes !== undefined) {
-    await close(github, supersedes);
-  }
   await ((await exists(github, `${repo}/git/ref/heads/${branch}`))
     ? github.send('PATCH', `${repo}/git/refs/heads/${branch}`, { sha: created.sha, force: true })
     : github.send('POST', `${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: created.sha }));
+  if (updates !== undefined) {
+    await github.send('PATCH', `${repo}/pulls/${updates.number}`, { title, body });
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- the REST API's field name
+    return { number: updates.number, html_url: updates.url };
+  }
   try {
     return await github.send<{ number: number; html_url: string }>('POST', `${repo}/pulls`, {
       title,
@@ -602,7 +605,7 @@ export const propose = async (
   if (action.kind === 'keep' && existing?.open === true && existing.rows !== undefined) {
     return keepCurrent(github, { proposal, existing, listed, dryRun, startsCi });
   }
-  if (action.kind !== 'open' && action.kind !== 'supersede') {
+  if (action.kind !== 'open' && action.kind !== 'update') {
     return settle(github, { project, action: action.kind, existing, listed, dryRun });
   }
   // The body is built first: one that cannot fit fails the run before it reads or writes anything.
@@ -621,7 +624,7 @@ export const propose = async (
     console.log(`--- ${proposal.projectFile} (${title})\n${edited}`);
     return {
       project,
-      line: `\`${project}\`: would ${action.kind === 'supersede' ? `close #${existing?.number} and ` : ''}open "${title}" for ${listed} (dry run)`,
+      line: `\`${project}\`: would ${action.kind === 'update' ? `update #${existing?.number} in place as` : 'open'} "${title}" for ${listed} (dry run)`,
     };
   }
   const opened = await push(github, {
@@ -632,22 +635,17 @@ export const propose = async (
     edited,
     title,
     body,
-    supersedes: action.kind === 'supersede' ? existing : undefined,
+    updates: action.kind === 'update' && existing ? existing : undefined,
   });
-  if (action.kind === 'supersede' && existing) {
-    await comment(
-      github,
-      existing.number,
-      `Superseded${opened ? ` by #${opened.number}` : ` (\`${branch}\` holds the new commit; open it by hand)`}: the rows at the bar of ${shadowBar} consecutive passing runs are now ${listed}.`,
-    );
+  if (!opened) {
+    return {
+      project,
+      line: `\`${project}\`: pushed \`${branch}\` for ${listed}; workflows may not open pull requests, so open it by hand`,
+    };
   }
-  const closed = action.kind === 'supersede' && existing ? `closed #${existing.number}; ` : '';
-  return {
-    project,
-    line: opened
-      ? `\`${project}\`: ${closed}opened #${opened.number} (${opened.html_url}) for ${listed}`
-      : `\`${project}\`: ${closed}pushed \`${branch}\` for ${listed}; workflows may not open pull requests, so open it by hand`,
-  };
+  const done = action.kind === 'update' ? 'updated' : 'opened';
+  const where = action.kind === 'update' ? ' in place' : '';
+  return { project, line: `\`${project}\`: ${done} #${opened.number} (${opened.html_url})${where} for ${listed}` };
 };
 
 const main = async (args: readonly string[]): Promise<number> => {

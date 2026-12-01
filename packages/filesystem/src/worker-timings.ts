@@ -135,6 +135,7 @@ export const workerTimingCounters = [
   'changesets',
   'uncommitted.verified',
   'uncommitted.removed',
+  'uncommitted.held',
   'uncommitted.puts',
   'uncommitted.deleteFailed',
   'watch.pathEvents',

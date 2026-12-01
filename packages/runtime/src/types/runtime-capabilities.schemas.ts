@@ -27,6 +27,7 @@ const runtimePluginPermissionsSchema = z
   .catchall(z.unknown());
 
 const runtimeRegistrationCommonShape = {
+  // oxlint-disable-next-line tau-lint/branded-id-field -- a plugin's registration name, chosen by its author (not-ids census)
   id: z.string(),
   permissions: runtimePluginPermissionsSchema.optional(),
 } as const;
@@ -62,6 +63,7 @@ const knownRuntimeCapabilityRegistrationSchema = discriminatedRegistrationUnion(
 const unknownRuntimeCapabilityRegistrationSchema = z
   .object({
     kind: z.string(),
+    // oxlint-disable-next-line tau-lint/branded-id-field -- a plugin's registration name, chosen by its author (not-ids census)
     id: z.string(),
   })
   .catchall(z.unknown())

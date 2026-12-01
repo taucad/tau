@@ -14,7 +14,15 @@ import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
 import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
-import { bindTrust, intendedReplace, noteWrite, openWriteScopes, recoverOwner, scopeCovers } from '#write-seam.js';
+import {
+  bindTrust,
+  intendedNote,
+  intendedReplace,
+  noteWrite,
+  openWriteScopes,
+  recoverOwner,
+  scopeCovers,
+} from '#write-seam.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
 import { workerTimings } from '#worker-timings.js';
@@ -333,6 +341,67 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * Cut an append a dead realm left part way back to the length the file held before it (P28). The caller is
+   * recovery by owner lock: it holds the path's token and has found `owner`'s lock free. Only a file at least its prior
+   * length and shorter than its noted length is cut; any other file, an absent one, or an engine without sync handles
+   * is left as it is, and recovery, which measures it again, flags it.
+   *
+   * Refused, typed (`EREPLACE`), unless an open mark of `owner` notes this append's prior and full length for the path
+   * and no row of the path is newer than that mark.
+   *
+   * @internal
+   * @param append - The owner realm, the file's path, and the prior and full lengths its mark noted.
+   */
+  public async truncateUnfinishedAppend(
+    append: Readonly<{ owner: string; path: string; prior: number; size: number }>,
+  ): Promise<void> {
+    this._assertReady();
+    const refused = (cause?: unknown): Error =>
+      Object.assign(
+        new Error(`EREPLACE: no open mark notes an unfinished append to '${append.path}'; nothing was cut.`),
+        {
+          code: 'EREPLACE',
+          ...(cause === undefined ? {} : { cause }),
+        },
+      );
+    let intended: boolean;
+    try {
+      intended = await intendedNote(this, {
+        owner: append.owner,
+        path: append.path,
+        matches: (note) => note.prior === append.prior && note.size === append.size,
+      });
+    } catch (error) {
+      throw refused(error);
+    }
+    if (!intended) {
+      throw refused();
+    }
+    let file: SyncAccessCapableFileHandle;
+    try {
+      file = await this._resolveFileHandle(append.path);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 'ENOENT') {
+        return;
+      }
+      throw error;
+    }
+    if (typeof file.createSyncAccessHandle !== 'function') {
+      return;
+    }
+    const handle = await file.createSyncAccessHandle();
+    try {
+      const length = handle.getSize();
+      if (length >= append.prior && length < append.size) {
+        handle.truncate(append.prior);
+        handle.flush();
+      }
+    } finally {
+      handle.close();
+    }
+  }
+
+  /**
    * Stage a large batch write through a sync access handle and move it over the target natively, as an edit is
    * ({@link OPFSProvider._stageReplace}): the target holds its old bytes or its new ones, or on Firefox an empty or
    * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. Smaller
@@ -535,12 +604,27 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
   }
 
-  /** Append at the sync handle's current size and flush before releasing exclusivity. */
+  /**
+   * Append at the sync handle's current size and flush before releasing exclusivity. An append writes in place, so a
+   * kill can leave a torn tail: under a mark it first notes the length the file holds and the length it will hold
+   * (P28), so recovery cuts an unfinished append back ({@link OPFSProvider.truncateUnfinishedAppend}). A mark that
+   * cannot take the note leaves the append to be written as a whole-file replace, which leaves no torn tail.
+   */
   protected override async _appendBytes(
     path: string,
     fileHandle: FileSystemFileHandle,
     bytes: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
+    try {
+      await noteWrite(this, path, async () => {
+        const prior = await this._sizeOf(fileHandle);
+        return { size: prior + bytes.byteLength, prior };
+      });
+    } catch (error) {
+      console.warn('[filesystem] An append was not noted on its mark; it is written as a whole-file replace.', error);
+      await this._appendFileByRewrite(path, bytes);
+      return;
+    }
     const acquire = (fileHandle as SyncAccessCapableFileHandle).createSyncAccessHandle;
     if (typeof acquire !== 'function') {
       await super._appendBytes(path, fileHandle, bytes);
@@ -816,6 +900,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * recovery completes. Recovery takes each path's tokens only if free, so a
    * held token keeps the owner's staging for a later sweep and `initialize()`
    * never waits on one.
+   *
+   * A crashed create's empty file is undone first, under its tokens taken only
+   * if free, and then the owner's marks are recovered (the writer table: the
+   * provider's own recovery runs as a reader's), so the row recovery writes
+   * for the path measures what the undo left. A dead owner with records and no
+   * staging directory has its marks recovered all the same.
    */
   private async _recoverDeadOwners(): Promise<void> {
     let staging: FileSystemDirectoryHandle | undefined;
@@ -847,6 +937,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
     if (live === undefined) {
       return;
     }
+    await this._verifyUncommitted(live, records);
+    const unstaged = new Set(
+      records.map(({ owner }) => owner).filter((owner) => owner !== realmOwnerId && !live.has(owner)),
+    );
+    for (const owner of owners) {
+      unstaged.delete(owner);
+    }
+    for (const owner of unstaged) {
+      // oxlint-disable-next-line no-await-in-loop -- one dead owner's marks at a time.
+      await recoverOwner(this, owner, new Set());
+    }
     await Promise.all(
       owners
         /* An import's staging is its journal, kept until its operation commits or is discarded (D12). A realm on the
@@ -876,7 +977,6 @@ export class OPFSProvider extends FileSystemAccessProvider {
           }
         }),
     );
-    await this._verifyUncommitted(live, records);
   }
 
   /**

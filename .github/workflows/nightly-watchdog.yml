@@ -24,6 +24,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # The open flake owner issues: a never-quarantine flake pages only when its issue is escalated or unclaimed (W9).
+  issues: read
 
 concurrency:
   group: ${{ github.workflow }}

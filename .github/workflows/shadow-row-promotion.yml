@@ -5,7 +5,9 @@
 # not gate. The flake ledger (`flake-ledger.yml`) counts each row's consecutive passing runs from the same outcome rows
 # as every test; once a row reaches the Q1 bar (100), this opens one pull request that moves the suite to the
 # project's `test:e2e:queue`, so it gates. Promotion changes the gate, so the pull request is only proposed: nothing
-# here merges it or enables auto-merge, whichever token opens it.
+# here merges it or enables auto-merge, whichever token opens it. There is one proposal per project: when the rows at
+# the bar change while it is open, its `shadow-promote/<project>` branch is force-updated and its title and body are
+# rewritten in place (autonomous flake blueprint D18), so no new pull request or review request follows each change.
 #
 # It reads the ledger state from the `flake-ledger` branch and `project.json` files from `main`. It writes with a
 # `tau-flake-bot` App token when the main-only `flake-bot` environment holds the App's secrets (`FLAKE_BOT_APP_ID`,

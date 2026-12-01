@@ -21,6 +21,11 @@
  * automation never renews: a renewal is the operator's edit of `quarantine.json` (`renewal: { by, on }`, `expires` at
  * most 28 days after `created`), which `validate-quarantine` holds to once.
  *
+ * **Owner issues without an entry** (blueprint W4, D9). A test that has an owner issue and no entry (never admitted,
+ * refused, or its entry gone) still needs a mechanical exit. {@link countIdentityTracks} counts every flaked identity's
+ * gating executions toward the same bar, over all its variants; {@link planIssueCloses} closes such an issue as
+ * released when the count meets it, or as retracted when `flake-ledger.json` retractions left no counted event.
+ *
  * **Return within 30 days of release** (D5). The release closes the owner issue with a record of the entry; a test
  * that meets the entry rule again within 30 days re-enters as the same entry (its issue, `created`, `expires` and
  * renewal) and goes to the operator, not the agent (`ci-flake-quarantine-entry.ts`).
@@ -29,8 +34,16 @@ import { entryKey, entryProblems, parseQuarantine, readQuarantine, variantCovers
 import type { QuarantineEntry, QuarantineRenewal, QuarantineVariant } from '@taucad/vitest-ci/quarantine';
 
 import { maximumStreakRuns } from '#ci-flake-ledger-state.js';
-import type { IngestRun, LedgerState, OutcomeRow, ReleaseTrack, StreakRun } from '#ci-flake-ledger-state.js';
-import { addDays, quarantinePath, returnKey } from '#ci-flake-quarantine-entry.js';
+import type {
+  IdentityState,
+  IngestRun,
+  LedgerState,
+  OutcomeRow,
+  ReleaseTrack,
+  StreakRun,
+  StreakTrack,
+} from '#ci-flake-ledger-state.js';
+import { addDays, identityHashOf, quarantinePath, returnKey } from '#ci-flake-quarantine-entry.js';
 import type { QuarantineText, WorkspaceProject } from '#ci-flake-quarantine-entry.js';
 
 /** The release bar of testing policy § 16.5 (the operator's Q1 bar, the same as a shadow row's). */
@@ -131,6 +144,9 @@ const covers = (test: QuarantinedTest, row: OutcomeRow): boolean =>
 const passesOf = (runs: ReadonlyArray<{ readonly passes: number }>): number =>
   runs.reduce((sum, run) => sum + run.passes, 0);
 
+const spanDays = (from: string | undefined, to: string | undefined): number =>
+  from !== undefined && to !== undefined ? (Date.parse(to) - Date.parse(from)) / dayMilliseconds : 0;
+
 /** Run order: by creation time, then run, then attempt (the attempts of one run share its creation time). */
 const runOrder = (
   a: { readonly at: string; readonly run: number; readonly attempt: number },
@@ -142,7 +158,7 @@ const runOrder = (
  * takes its place by when it was created, then by run and attempt. A failure ends the count there, so the passes before
  * it in run order no longer count, and a late pass from before the newest failure never joins the count after it.
  */
-const countAttempt = (track: ReleaseTrack, attempt: StreakRun, failures: number): void => {
+const countAttempt = (track: StreakTrack, attempt: StreakRun, failures: number): void => {
   if (failures > 0) {
     track.failures += failures;
     if (track.lastFailure === undefined || runOrder(attempt, track.lastFailure) >= 0) {
@@ -180,11 +196,164 @@ export const openQuarantineTracks = (state: LedgerState, tests: readonly Quarant
   return opened;
 };
 
+/** The rows of a gating run attempt a release count takes, with the attempt that ran each. */
+type CountInput = {
+  readonly run: IngestRun;
+  readonly rows: readonly OutcomeRow[];
+  readonly shadowTargets?: ReadonlySet<string> | undefined;
+};
+
+/** Passes and failures by track, then by attempt. */
+type Counts = Map<string, Map<number, { passes: number; failures: number }>>;
+
 /**
- * Count one run attempt's outcome rows into the quarantined tests' tracks (in place). Call it before `ingestRun`
- * records the attempt as ingested: like the ledger, it counts the rows this run executed at this attempt or an
- * earlier one not yet ingested, and leaves rows a cache replay restored alone. Rows of a non-gating shadow row (marked
- * by the ingestion, or of a registered shadow target) never count.
+ * The rows a count may take: this run's own test rows at this attempt or an earlier one not yet ingested (a cache
+ * replay is left alone), outside every non-gating shadow row, each once.
+ */
+const countableRows = (state: LedgerState, input: CountInput): OutcomeRow[] => {
+  const attempt = input.run.run_attempt ?? 1;
+  const done = new Set(state.ingested.filter((entry) => entry.run === input.run.id).map((entry) => entry.attempt));
+  const seen = new Set<string>();
+  const rows: OutcomeRow[] = [];
+  for (const row of input.rows) {
+    if (
+      row.kind !== 'test' ||
+      row.shadow === true ||
+      input.shadowTargets?.has(`${row.project}:${row.targetKey}`) === true ||
+      row.run !== input.run.id ||
+      row.attempt === undefined ||
+      row.attempt > attempt ||
+      done.has(row.attempt)
+    ) {
+      continue;
+    }
+    const rowKey = JSON.stringify([row.id, row.variant, row.hash, row.attempt, row.job, row.target]);
+    if (!seen.has(rowKey)) {
+      seen.add(rowKey);
+      rows.push(row);
+    }
+  }
+  return rows;
+};
+
+/** Add one execution to its track's count at its attempt. */
+const tally = (counts: Counts, key: string, row: OutcomeRow): void => {
+  const attempts = counts.get(key) ?? new Map<number, { passes: number; failures: number }>();
+  counts.set(key, attempts);
+  const attempt = row.attempt ?? 1;
+  const count = attempts.get(attempt) ?? { passes: 0, failures: 0 };
+  attempts.set(attempt, count);
+  if (row.state === 'passed' && !row.flaky) {
+    count.passes += 1;
+  } else {
+    count.failures += 1;
+  }
+};
+
+/** Count a track's attempts of one run, the oldest attempt first. */
+const countAttempts = (
+  track: StreakTrack,
+  run: IngestRun,
+  attempts: ReadonlyMap<number, { readonly passes: number; readonly failures: number }>,
+): void => {
+  for (const [rowAttempt, count] of [...attempts.entries()].sort(([a], [b]) => a - b)) {
+    track.executions += count.passes + count.failures;
+    countAttempt(track, { run: run.id, attempt: rowAttempt, at: run.created_at, passes: count.passes }, count.failures);
+  }
+};
+
+/** End every open count at a run whose outcome files held unreadable lines: one may hide a failure. */
+const endCounts = (tracks: ReadonlyArray<readonly [string, StreakTrack]>, run: IngestRun): string[] => {
+  const marker: StreakRun = { run: run.id, attempt: run.run_attempt ?? 1, at: run.created_at, passes: 0 };
+  const ended: string[] = [];
+  for (const [key, track] of tracks) {
+    if (Date.parse(run.created_at) >= Date.parse(track.since)) {
+      track.streakRuns = track.streakRuns.filter((entry) => runOrder(entry, marker) > 0);
+      track.streak = passesOf(track.streakRuns);
+      ended.push(key);
+    }
+  }
+  return ended;
+};
+
+/** Whether an identity has a gating flake event: one an owner issue could have been opened on. */
+const hasGatingEvent = (identity: IdentityState): boolean => identity.events.some((event) => event.shadow !== true);
+
+/**
+ * Keep an identity's count short: drop its oldest runs while the runs left still meet the bar without a fix (300
+ * passes over two days). Its verdict is met with or without a fix either way, so the runs dropped cannot change it;
+ * its `streak` is then a lower bound of the consecutive passes.
+ */
+const trimIdentityTrack = (track: StreakTrack): void => {
+  const runs = track.streakRuns;
+  const newest = runs.at(-1)?.at;
+  let passes = passesOf(runs);
+  let first = 0;
+  while (first < runs.length - 1) {
+    const left = passes - (runs[first]?.passes ?? 0);
+    if (left < releaseBar.withoutFix || spanDays(runs[first + 1]?.at, newest) < releaseBar.minimumDays) {
+      break;
+    }
+    passes = left;
+    first += 1;
+  }
+  if (first > 0) {
+    track.streakRuns = runs.slice(first);
+    track.streak = passes;
+  }
+};
+
+/**
+ * Count one gating run attempt into the identity tracks (in place; `ledger.json` `identityTracks`, blueprint W4): the
+ * release bar of an owner issue that has no quarantine entry. Every identity the state tracks that has a gating flake
+ * event gets a track at its first gating run after that event, counted over all its variants as a quarantine track is
+ * counted; the track stays while its identity does (`pruneState`). `countQuarantineRun` calls it, before `ingestRun`
+ * records the run. Returns the identities counted.
+ */
+export const countIdentityTracks = (
+  state: LedgerState,
+  input: CountInput & { readonly unreadable?: boolean | undefined },
+): string[] => {
+  const { run } = input;
+  const tracks = state.identityTracks ?? {};
+  if (input.unreadable === true) {
+    return endCounts(Object.entries(tracks), run);
+  }
+  const counts: Counts = new Map();
+  for (const row of countableRows(state, input)) {
+    const identity = state.identities[row.id];
+    const track = tracks[row.id];
+    if (
+      identity !== undefined &&
+      (track === undefined ? hasGatingEvent(identity) : Date.parse(run.created_at) >= Date.parse(track.since))
+    ) {
+      tally(counts, row.id, row);
+    }
+  }
+  for (const [id, attempts] of counts) {
+    const track: StreakTrack = tracks[id] ?? {
+      since: run.created_at,
+      executions: 0,
+      failures: 0,
+      streak: 0,
+      streakRuns: [],
+    };
+    tracks[id] = track;
+    countAttempts(track, run, attempts);
+    trimIdentityTrack(track);
+  }
+  if (counts.size > 0) {
+    state.identityTracks = tracks;
+  }
+  return [...counts.keys()];
+};
+
+/**
+ * Count one run attempt's outcome rows into the quarantined tests' tracks (in place), and into the identity tracks
+ * ({@link countIdentityTracks}). Call it before `ingestRun` records the attempt as ingested: like the ledger, it counts
+ * the rows this run executed at this attempt or an earlier one not yet ingested, and leaves rows a cache replay
+ * restored alone. Rows of a non-gating shadow row (marked by the ingestion, or of a registered shadow target) never
+ * count. Returns the quarantine tracks counted.
  */
 export const countQuarantineRun = (
   state: LedgerState,
@@ -201,62 +370,30 @@ export const countQuarantineRun = (
   },
 ): string[] => {
   const { run, tests } = input;
+  countIdentityTracks(state, input);
   if (tests.length === 0) {
     return [];
   }
-  const attempt = run.run_attempt ?? 1;
   if (input.unreadable === true) {
-    const marker: StreakRun = { run: run.id, attempt, at: run.created_at, passes: 0 };
-    const ended: string[] = [];
-    for (const test of tests) {
-      const track = state.quarantineTracks?.[test.key];
-      if (track && Date.parse(run.created_at) >= Date.parse(track.since)) {
-        track.streakRuns = track.streakRuns.filter((entry) => runOrder(entry, marker) > 0);
-        track.streak = passesOf(track.streakRuns);
-        ended.push(test.key);
-      }
-    }
-    return ended;
+    return endCounts(
+      tests.flatMap((test) => {
+        const track = state.quarantineTracks?.[test.key];
+        return track ? [[test.key, track] as const] : [];
+      }),
+      run,
+    );
   }
-  const done = new Set(state.ingested.filter((entry) => entry.run === run.id).map((entry) => entry.attempt));
   const byId = new Map<string, QuarantinedTest[]>();
   for (const test of tests) {
     byId.set(test.id, [...(byId.get(test.id) ?? []), test]);
   }
-  /* Passes and failures by track, then by attempt. */
-  const counts = new Map<string, Map<number, { passes: number; failures: number }>>();
-  const seen = new Set<string>();
-  for (const row of input.rows) {
-    if (
-      row.kind !== 'test' ||
-      row.shadow === true ||
-      input.shadowTargets?.has(`${row.project}:${row.targetKey}`) === true ||
-      row.run !== run.id ||
-      row.attempt === undefined ||
-      row.attempt > attempt ||
-      done.has(row.attempt)
-    ) {
-      continue;
-    }
-    const rowKey = JSON.stringify([row.id, row.variant, row.hash, row.attempt, row.job, row.target]);
-    if (seen.has(rowKey)) {
-      continue;
-    }
-    seen.add(rowKey);
+  const counts: Counts = new Map();
+  for (const row of countableRows(state, input)) {
     for (const test of byId.get(row.id) ?? []) {
       // Only runs from the entry's day on: a backlog ingested after the entry landed holds runs from before it.
       const since = state.quarantineTracks?.[test.key]?.since ?? `${test.entry.created}T00:00:00Z`;
-      if (!covers(test, row) || Date.parse(run.created_at) < Date.parse(since)) {
-        continue;
-      }
-      const attempts = counts.get(test.key) ?? new Map<number, { passes: number; failures: number }>();
-      counts.set(test.key, attempts);
-      const count = attempts.get(row.attempt) ?? { passes: 0, failures: 0 };
-      attempts.set(row.attempt, count);
-      if (row.state === 'passed' && !row.flaky) {
-        count.passes += 1;
-      } else {
-        count.failures += 1;
+      if (covers(test, row) && Date.parse(run.created_at) >= Date.parse(since)) {
+        tally(counts, test.key, row);
       }
     }
   }
@@ -277,14 +414,7 @@ export const countQuarantineRun = (
       streakRuns: [],
     };
     state.quarantineTracks[test.key] = track;
-    for (const [rowAttempt, count] of [...attempts.entries()].sort(([a], [b]) => a - b)) {
-      track.executions += count.passes + count.failures;
-      countAttempt(
-        track,
-        { run: run.id, attempt: rowAttempt, at: run.created_at, passes: count.passes },
-        count.failures,
-      );
-    }
+    countAttempts(track, run, attempts);
     counted.push(test.key);
   }
   return counted;
@@ -319,11 +449,8 @@ export type ReleaseVerdict = {
   readonly days: number;
 };
 
-const spanDays = (from: string | undefined, to: string | undefined): number =>
-  from !== undefined && to !== undefined ? (Date.parse(to) - Date.parse(from)) / dayMilliseconds : 0;
-
 /** Whether a track meets the release bar, with the linked fix when there is one. */
-export const releaseVerdict = (track: ReleaseTrack | undefined, fix?: LinkedFix): ReleaseVerdict => {
+export const releaseVerdict = (track: StreakTrack | undefined, fix?: LinkedFix): ReleaseVerdict => {
   const runs = track?.streakRuns ?? [];
   const allDays = spanDays(runs[0]?.at, runs.at(-1)?.at);
   const withoutFix: ReleaseVerdict = {
@@ -350,16 +477,20 @@ export const releaseVerdict = (track: ReleaseTrack | undefined, fix?: LinkedFix)
   };
 };
 
-/** The newest linked fix merged on or after the entry's `created` day: an older one did not fix this flake. */
-export const linkedFix = (fixes: readonly LinkedFix[], entry: QuarantineEntry): LinkedFix | undefined => {
+/** The newest fix merged on or after `day` (`YYYY-MM-DD`): an older one did not fix this flake. */
+export const newestFixSince = (fixes: readonly LinkedFix[], day: string): LinkedFix | undefined => {
   let newest: LinkedFix | undefined;
   for (const fix of fixes) {
-    if (fix.mergedAt >= `${entry.created}T00:00:00Z` && (newest === undefined || fix.mergedAt > newest.mergedAt)) {
+    if (fix.mergedAt >= `${day}T00:00:00Z` && (newest === undefined || fix.mergedAt > newest.mergedAt)) {
       newest = fix;
     }
   }
   return newest;
 };
+
+/** The newest linked fix merged on or after the entry's `created` day: an older one did not fix this flake. */
+export const linkedFix = (fixes: readonly LinkedFix[], entry: QuarantineEntry): LinkedFix | undefined =>
+  newestFixSince(fixes, entry.created);
 
 export type RemovalKind = 'release' | 'expiry';
 
@@ -523,7 +654,10 @@ export const removalTitle = (kind: RemovalKind, removals: readonly QuarantinedTe
 };
 
 /** How a verdict reads: `100 of 100 consecutive passes after #12 (2.4 days)`. */
-export const verdictLine = (removal: PlannedRemoval): string =>
+export const verdictLine = (removal: {
+  readonly verdict: ReleaseVerdict;
+  readonly fix?: LinkedFix | undefined;
+}): string =>
   `${removal.verdict.passes} of ${removal.verdict.bar} consecutive gating passes` +
   `${removal.verdict.kind === 'fix' && removal.fix ? ` after fix #${removal.fix.pull}` : ' without a linked fix'}` +
   ` over ${removal.verdict.days.toFixed(1)} days`;
@@ -728,6 +862,179 @@ export const renderRemovalMarkdown = (plan: RemovalPlan, outcome: readonly strin
   }
   for (const pending of plan.stale) {
     lines.push(`- Stale: \`${pending.branch}\`: ${pending.reason}.`);
+  }
+  lines.push(...outcome.map((line) => `- ${line}`), '');
+  return lines.join('\n');
+};
+
+/** Marks an owner issue closed because every flake event it was opened on was retracted (testing policy § 16.3). */
+export const retractedLabel = 'flake:retracted';
+/** The fix-flake procedure's processing labels: an issue the ledger closes needs none of them (blueprint W4). */
+export const processingLabels = [
+  'flake:in-progress',
+  'flake:attempt-2',
+  'flake:awaiting-review',
+  'flake:verifying',
+] as const;
+
+/** An open owner issue: the identity hash its `flake-identity` marker names, the day it opened and its labels. */
+export type OwnerIssue = {
+  readonly number: number;
+  readonly identity: string;
+  /** `YYYY-MM-DD` (UTC): a linked fix counts from that day on, as from an entry's `created`. */
+  readonly opened: string;
+  readonly labels: readonly string[];
+};
+
+/** How the ledger closes an owner issue that has no quarantine entry (blueprint W4, D9). */
+export type IssueCloseKind = 'released' | 'retracted';
+
+/** An owner issue the ledger closes. */
+export type IssueClose = {
+  readonly issue: number;
+  readonly id: string;
+  readonly kind: IssueCloseKind;
+  /** The count that met the bar: on a release only. */
+  readonly verdict?: ReleaseVerdict | undefined;
+  readonly fix?: LinkedFix | undefined;
+};
+
+export type IssueClosePlan = {
+  readonly closes: readonly IssueClose[];
+  /** Issues whose test is not at the bar yet. */
+  readonly waiting: ReadonlyArray<{
+    readonly issue: number;
+    readonly id: string;
+    readonly verdict: ReleaseVerdict;
+    readonly fix?: LinkedFix | undefined;
+  }>;
+  /** Issues the ledger leaves alone here, and why. */
+  readonly skipped: ReadonlyArray<{
+    readonly issue: number;
+    readonly id?: string | undefined;
+    readonly reason: string;
+  }>;
+};
+
+/**
+ * Every identity the state knows, by the hash of its `flake-identity` marker: its own, each alias's (an issue opened
+ * before the rename names the old identity) and each retraction's (an identity pruned since keeps its retraction note).
+ */
+export const identitiesByHash = (state: LedgerState): Map<string, string> => {
+  const byHash = new Map<string, string>();
+  for (const record of Object.values(state.retractions ?? {})) {
+    byHash.set(identityHashOf(record.identity), record.identity);
+  }
+  for (const [id, identity] of Object.entries(state.identities)) {
+    for (const alias of identity.aliases) {
+      byHash.set(identityHashOf(alias), id);
+    }
+    byHash.set(identityHashOf(id), id);
+  }
+  return byHash;
+};
+
+/**
+ * Whether no counted flake event remains for an identity because retractions dropped them: a `flake-ledger.json`
+ * retraction dropped at least one, none is left, and the test is not failing now (no unpaired failure, and its newest
+ * execution did not fail). Events that only aged out are not a retraction.
+ */
+export const isRetracted = (state: LedgerState, id: string): boolean => {
+  const dropped = Object.values(state.retractions ?? {}).some((record) => record.identity === id && record.events > 0);
+  const identity = state.identities[id];
+  return (
+    dropped &&
+    (identity === undefined ||
+      (identity.events.length === 0 && identity.openFailures.length === 0 && identity.lastOutcome !== 'failed'))
+  );
+};
+
+/**
+ * Decide which open owner issues without a quarantine entry close (blueprint W4, D9). Pure: the CLI reads the issues,
+ * the entries and the fixes, and closes. An issue whose test has an entry on `main` or on a pending entry branch is the
+ * release's to close; one with the operator (`flake:needs-operator`) is the operator's. Of the rest, an issue whose
+ * every counted event was retracted closes as retracted; one whose identity track meets the release bar of § 16.5
+ * (100 consecutive gating passes over two days after a linked fix merged on or after the day it opened, or 300
+ * without one) closes as released.
+ */
+export const planIssueCloses = (input: {
+  readonly state: LedgerState;
+  readonly issues: readonly OwnerIssue[];
+  /** The owner issues and the identities that have an entry on `main` or on a pending entry branch. */
+  readonly entries: { readonly issues: ReadonlySet<number>; readonly ids: ReadonlySet<string> };
+  /** The newest linked fix by issue, as the CLI found it. */
+  readonly fixes: ReadonlyMap<number, LinkedFix | undefined>;
+}): IssueClosePlan => {
+  const byHash = identitiesByHash(input.state);
+  const closes: IssueClose[] = [];
+  const waiting: Array<IssueClosePlan['waiting'][number]> = [];
+  const skipped: Array<IssueClosePlan['skipped'][number]> = [];
+  for (const issue of input.issues) {
+    const id = byHash.get(issue.identity);
+    if (id === undefined) {
+      skipped.push({ issue: issue.number, reason: 'its identity is not in the ledger state' });
+    } else if (input.entries.issues.has(issue.number) || input.entries.ids.has(id)) {
+      skipped.push({ issue: issue.number, id, reason: 'it has a quarantine entry, on main or pending' });
+    } else if (issue.labels.includes(operatorLabel)) {
+      skipped.push({ issue: issue.number, id, reason: `it is with the operator (\`${operatorLabel}\`)` });
+    } else if (isRetracted(input.state, id)) {
+      closes.push({ issue: issue.number, id, kind: 'retracted' });
+    } else {
+      const fix = input.fixes.get(issue.number);
+      const verdict = releaseVerdict(input.state.identityTracks?.[id], fix);
+      if (verdict.met) {
+        closes.push({ issue: issue.number, id, kind: 'released', verdict, fix });
+      } else {
+        waiting.push({ issue: issue.number, id, verdict, fix });
+      }
+    }
+  }
+  return { closes, waiting, skipped };
+};
+
+/** The marker of the ledger's closing comment on an owner issue without an entry: one per identity and kind. */
+export const issueCloseMarker = (close: Pick<IssueClose, 'id' | 'kind'>): string =>
+  `<!-- flake-closed: ${JSON.stringify({ identity: identityHashOf(close.id), kind: close.kind })} -->`;
+
+/** The comment that records why the ledger closed an owner issue without an entry. */
+export const issueCloseComment = (close: IssueClose): string =>
+  [
+    issueCloseMarker(close),
+    close.kind === 'retracted'
+      ? '**Retracted**: every flake event the ledger counted for this test was recorded in error and dropped through `scripts/src/flake-ledger.json` `retractions` (testing policy § 16.3), so no event remains to fix. The test was never quarantined for it and keeps gating. Closed as not planned; a new flake event opens a new owner issue through the entry rule.'
+      : `**Released** without a quarantine entry: ${close.verdict ? verdictLine({ verdict: close.verdict, fix: close.fix }) : 'the release bar is met'} (testing policy § 16.5). The test keeps gating; a new flake event opens a new owner issue through the entry rule.`,
+    '',
+    '_Closed by the flake ledger (`.github/workflows/flake-ledger.yml`, blueprint W4)._',
+  ].join('\n');
+
+/** The issue plan as a job-summary section. */
+export const renderIssueCloseMarkdown = (plan: IssueClosePlan, outcome: readonly string[]): string => {
+  const lines = ['## Owner issues without a quarantine entry (W4)', ''];
+  const rows: Array<readonly [number, string, string]> = [
+    ...plan.closes.map(
+      (close) =>
+        [
+          close.issue,
+          close.id,
+          close.kind === 'retracted'
+            ? 'close: retracted'
+            : `close: released, ${close.verdict ? verdictLine({ verdict: close.verdict, fix: close.fix }) : 'at the bar'}`,
+        ] as const,
+    ),
+    ...plan.waiting.map((entry) => [entry.issue, entry.id, `open: ${verdictLine(entry)}`] as const),
+    ...plan.skipped.map((entry) => [entry.issue, entry.id ?? '', `left alone: ${entry.reason}`] as const),
+  ];
+  if (rows.length === 0) {
+    lines.push('No open owner issue.', '');
+  } else {
+    lines.push(
+      `${plan.closes.length} to close, ${plan.waiting.length} not at the bar yet, ${plan.skipped.length} left alone.`,
+      '',
+      '| Issue | Test | Status |',
+      '| --- | --- | --- |',
+      ...rows.map(([issue, id, status]) => `| #${issue} | ${id === '' ? '' : cell(code(id, 200))} | ${cell(status)} |`),
+      '',
+    );
   }
   lines.push(...outcome.map((line) => `- ${line}`), '');
   return lines.join('\n');

@@ -591,9 +591,15 @@ export class MutationPipeline {
    *
    * @param provider - The provider.
    * @param entries - Entries in provider paths, in order; each chunk is one batch.
+   * @param options - `scoped` when the caller already holds one write scope over every path the entries name (an
+   *   import's placement): no chunk opens a scope of its own.
    * @returns One receipt per entry.
    */
-  public async applyUnlocked(provider: FileSystemProvider, entries: readonly BatchEntry[]): Promise<BatchReceipt[]> {
+  public async applyUnlocked(
+    provider: FileSystemProvider,
+    entries: readonly BatchEntry[],
+    options?: Readonly<{ scoped?: boolean }>,
+  ): Promise<BatchReceipt[]> {
     const receipts: BatchReceipt[] = [];
     let start = 0;
     while (start < entries.length) {
@@ -608,13 +614,13 @@ export class MutationPipeline {
         end += 1;
       }
       const chunk = entries.slice(start, end);
+      const apply = async (): Promise<BatchReceipt[]> =>
+        provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk);
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
-      const chunkReceipts = await withWriteScope(
-        provider,
-        /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
-        { ...batchWriteScope(chunk), unscoped: true },
-        async () => provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk),
-      );
+      const chunkReceipts = await (options?.scoped === true
+        ? apply()
+        : /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
+          withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: true }, apply));
       receipts.push(...chunkReceipts);
       start = end;
       if (chunkReceipts.some(({ outcome }) => outcome !== 'applied')) {

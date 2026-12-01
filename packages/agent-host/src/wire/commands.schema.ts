@@ -47,15 +47,25 @@ export const commandPayloads = {
   ),
   steer: z.strictObject({ chatId: chatIdSchema, runId, message: z.string() }),
   /** D17's "request cancellation". Aborting a wait and detaching are client-local. */
-  cancel: z.strictObject({
-    chatId: chatIdSchema,
-    runId,
-    /**
-     * The person takes the request back. When the turn is not kept, the run's `cancelled` row says so
-     * (`TURN_WITHDRAWN`); a kept turn's Stop is `USER_STOPPED` either way.
-     */
-    withdraw: z.literal(true).optional(),
-  }),
+  cancel: z
+    .strictObject({
+      chatId: chatIdSchema,
+      runId,
+      /**
+       * The person takes the request back. When the turn is not kept, the run's `cancelled` row says so
+       * (`TURN_WITHDRAWN`); a kept turn's Stop is `USER_STOPPED` either way.
+       */
+      withdraw: z.literal(true).optional(),
+      /**
+       * Send now: the person's next message takes over the run. The run's `cancelled` row says so
+       * (`TURN_SUPERSEDED`), kept turn or not, so no page reads the handoff as a Stop.
+       */
+      supersede: z.literal(true).optional(),
+    })
+    .refine((payload) => payload.withdraw === undefined || payload.supersede === undefined, {
+      path: ['supersede'],
+      message: 'a cancel takes the request back or hands the turn over, never both',
+    }),
   /** EQ1: no consent field. A charged lost reply is recorded and retried by the host without a gesture. */
   resume: z.strictObject({
     chatId: chatIdSchema,

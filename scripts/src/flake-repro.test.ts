@@ -6,8 +6,11 @@ import {
   attemptPlan,
   browsersFor,
   binomialCdf,
+  diagnoseMissing,
   exactInterval,
+  exitCodeFor,
   findPolluter,
+  judge,
   limits,
   namePattern,
   parseModes,
@@ -198,7 +201,8 @@ describe('reading a Vitest report', () => {
           { "ancestorTitles": [], "fullName": "w", "title": "w", "status": "skipped" }
         ]
       },
-      { "name": "/repo/b.test.ts", "assertionResults": [] }
+      { "name": "/repo/b.test.ts", "assertionResults": [] },
+      { "name": "/repo/c.test.ts", "status": "failed", "message": "Cannot find module", "assertionResults": [] }
     ]
   }`) as VitestJsonReport;
 
@@ -209,8 +213,23 @@ describe('reading a Vitest report', () => {
     // The reporter's space-joined `fullName` is not the test's name.
     expect(testOutcome(report, '/repo/a.test.ts', 's y')).toEqual({ outcome: 'missing' });
     expect(testOutcome(report, '/repo/a.test.ts', 'w')).toEqual({ outcome: 'missing' });
-    expect(testOutcome(report, '/repo/c.test.ts', 'x')).toEqual({ outcome: 'missing' });
+    expect(testOutcome(report, '/repo/d.test.ts', 'x')).toEqual({ outcome: 'missing' });
     expect(testOutcome(undefined, '/repo/a.test.ts', 'x')).toEqual({ outcome: 'error' });
+  });
+
+  it('says why a test is missing: the names the file contains, its status, the file error', () => {
+    expect(diagnoseMissing(report, '/repo/a.test.ts', 's y')).toEqual({
+      listed: true,
+      contains: ['x', 's > y', 's > t > z', 'w'],
+    });
+    expect(diagnoseMissing(report, '/repo/a.test.ts', 'w')).toMatchObject({ listed: true, status: 'skipped' });
+    expect(diagnoseMissing(report, '/repo/c.test.ts', 'x')).toEqual({
+      listed: true,
+      contains: [],
+      fileMessage: 'Cannot find module',
+    });
+    expect(diagnoseMissing(report, '/repo/d.test.ts', 'x')).toEqual({ listed: false, contains: [] });
+    expect(diagnoseMissing(undefined, '/repo/a.test.ts', 'x')).toEqual({ listed: false, contains: [] });
   });
 
   it('lists the polluter candidates of each scope', () => {
@@ -220,6 +239,7 @@ describe('reading a Vitest report', () => {
     ]);
     expect(pollutionUnits(report, { file: '/repo/a.test.ts', test: 'x', scope: 'project' })).toEqual([
       '/repo/b.test.ts',
+      '/repo/c.test.ts',
     ]);
     expect(pollutionUnits(undefined, { file: '/repo/a.test.ts', test: 'x', scope: 'file' })).toEqual([]);
   });
@@ -337,6 +357,96 @@ describe('summarizeRow and renderSummary', () => {
     expect(
       renderSummary({ ...report, verdict: 'not-reproduced', ref: undefined, sha: undefined, truncated: false }),
     ).toContain('Ref `HEAD` (unknown), seed 1, 12 attempts per variant, 2.3 min.');
+  });
+
+  const suiteFile = { mode: 'suite', variant: 'file' } as const;
+  const suiteProject = { mode: 'suite', variant: 'project' } as const;
+  const contains = ['order > victim', 'order > polluter'];
+
+  it('judges a missing attempt invalid, whatever the other rows hold', () => {
+    const rows = [
+      summarizeRow(suiteFile, [{ ...attempt(0, 'missing'), missing: { listed: true, contains } }], { planned: 4 }),
+      summarizeRow(suiteProject, [], { planned: 4 }),
+    ];
+    const missing = { variant: suiteFile, index: 0, log: 'out/a.log', missing: { listed: true, contains } };
+    expect(judge(rows, { test: 'order victim', missing })).toEqual({
+      verdict: 'invalid',
+      invalid: {
+        reason: 'test not found',
+        searched: 'order victim',
+        variant: 'suite:file',
+        attempt: 0,
+        log: 'out/a.log',
+        diagnosis: { listed: true, contains },
+      },
+    });
+    // A later missing attempt still makes the report invalid, even beside a failure.
+    const later = [
+      summarizeRow(suiteFile, [attempt(0, 'failed'), attempt(1, 'missing')], { planned: 2 }),
+      summarizeRow(suiteProject, [attempt(0, 'passed'), attempt(1, 'passed')], { planned: 2 }),
+    ];
+    expect(judge(later, { test: 't' })).toMatchObject({ verdict: 'invalid', invalid: { variant: 'suite:file' } });
+    // Listed but not run (skipped) is named as such.
+    expect(
+      judge(rows, { test: 'w', missing: { ...missing, missing: { listed: true, contains, status: 'skipped' } } })
+        .invalid?.reason,
+    ).toBe('test did not run (status `skipped`)');
+  });
+
+  it('judges a runnable variant with no counted attempt invalid, and an unavailable one not', () => {
+    const passed = summarizeRow(suiteFile, [attempt(0, 'passed')], { planned: 1 });
+    expect(judge([passed, summarizeRow(suiteProject, [], { planned: 1 })], { test: 't' })).toEqual({
+      verdict: 'invalid',
+      invalid: { reason: 'no counted attempt in `suite:project`', searched: 't' },
+    });
+    const noClock = summarizeRow({ mode: 'clock', variant: 'dst' }, [], { planned: 1, unavailable: 'no libfaketime' });
+    expect(judge([passed, noClock], { test: 't' })).toEqual({ verdict: 'not-reproduced' });
+    expect(judge([noClock], { test: 't' }).invalid?.reason).toBe('no variant could run on this machine');
+    expect(judge([summarizeRow(suiteFile, [attempt(0, 'timeout')], { planned: 1 })], { test: 't' })).toEqual({
+      verdict: 'reproduced',
+    });
+    expect([exitCodeFor('invalid'), exitCodeFor('reproduced'), exitCodeFor('not-reproduced')]).toEqual([1, 0, 0]);
+  });
+
+  it('renders an invalid report with the name searched for and the names the file contains', () => {
+    const rows = [summarizeRow(suiteFile, [attempt(0, 'missing')], { planned: 2 })];
+    const many = Array.from({ length: 52 }, (_, index) => `order > t${index}`);
+    const { verdict, invalid } = judge(rows, {
+      test: 'order victim',
+      missing: { variant: suiteFile, index: 0, log: 'out/a.log', missing: { listed: true, contains: many } },
+    });
+    const report: Report = {
+      schema: 'flake-repro/1',
+      identity: { project: 'p', target: 'test', file: 'src/a.test.ts', test: 'order victim' },
+      ref: 'main',
+      sha: undefined,
+      seed: 1,
+      attemptsPerVariant: 2,
+      startedAt: '',
+      finishedAt: '',
+      minutes: 0.5,
+      launcher: { cwd: '.', command: ['vitest'], prepare: [] },
+      environment: {},
+      rows,
+      verdict,
+      ...(invalid ? { invalid } : {}),
+      truncated: false,
+    };
+    const text = renderSummary(report);
+    expect(text).toContain('## Flake reproduction: invalid: test not found');
+    expect(text).toContain(
+      '**This report is not evidence: test not found.** It searched `src/a.test.ts` for the test "order victim" (describe titles and the test title joined by " > ").',
+    );
+    expect(text).toContain('First seen in `suite:file` attempt #0 (log `out/a.log`).');
+    expect(text).toContain('The file contains 52 tests:');
+    expect(text).toContain('- "order > t49"');
+    expect(text).not.toContain('- "order > t50"');
+    expect(text).toContain('- … 2 more');
+    const unlisted = renderSummary({
+      ...report,
+      invalid: { reason: 'test not found', searched: 'x', diagnosis: { listed: false, contains: [] } },
+    });
+    expect(unlisted).toContain("The file is not in Vitest's report");
   });
 });
 

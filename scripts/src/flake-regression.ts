@@ -602,7 +602,8 @@ export const renderIssueBody = (candidate: RegressionCandidate, repository: stri
     `After ${candidate.stableBefore} executions on ${code(candidate.variant)} without a flake event, this test has ` +
       `${candidate.events.length} events there from ${onset.at.slice(0, 16)}Z on, which meets the quarantine entry rule ` +
       '(2 in 80 or 3 in 230). A stable test that starts flaking after one landing is a regression with a culprit, not an ' +
-      `ordinary flake, so it goes to the operator. ${quarantineNote} The bisect under stress names the culprit in a comment.`,
+      'ordinary flake, so the flake agent fixes it forward at the culprit or reverts it, through the reviewer, and hands it ' +
+      `to the operator only after two failed attempts. ${quarantineNote} The bisect under stress names the culprit in a comment.`,
     '',
     `- Project and target: ${code(`${identity.project}:${identity.targetKey}`)}${identity.file ? `, file ${code(identity.file)}` : ''}`,
     `- Executions tracked: ${identity.executions}, failures ${identity.failures}, retried passes ${identity.retriedPasses}`,

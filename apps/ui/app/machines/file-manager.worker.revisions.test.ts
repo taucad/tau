@@ -46,6 +46,8 @@ import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-host-revisions';
 import { mayCreateChat } from '#runtime/project-runtime.helpers.js';
 import type { ReportingConsent } from '@taucad/telemetry/client';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type Harness = {
   readonly service: WorkspaceFileService;
@@ -155,14 +157,14 @@ const harness = (
     ...(extra.firstViewShown === undefined ? {} : { firstViewShown: extra.firstViewShown }),
     ...(extra.modelRendered === undefined ? {} : { modelRendered: extra.modelRendered }),
     ...(extra.safeMode === undefined ? {} : { safeMode: extra.safeMode }),
-    createPort: (projectId, _credential, telemetryConsent) => {
+    createPort: (copy, _credential, telemetryConsent) => {
       extra.onCreatePort?.(telemetryConsent);
       return wrapPort(
         createIsomorphicGitRevisionPort({
-          filesystem: service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
+          filesystem: service.createRootedFileSystem(`/projects/${copy.key}`, undefined, { placeholders: 'raw' }),
           /* Exactly what `file-manager.worker.ts` gives the real port, so a branch
            * created here is created the way the browser creates one (P24). */
-          checkouts: checkoutRoutes(projectId),
+          checkouts: checkoutRoutes(copy),
         }),
       );
     },
@@ -776,14 +778,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const status = root.status();
     const created = status.branches.find((row) => row.name === 'bracket-fillet');
     expect(created).toBeDefined();
-    expect(created?.checkoutRoot).toBe(`/checkouts/${created?.checkoutId ?? ''}`);
+    /* Under the working copy's key (OQ6), over the tree its registry records under the project's area. */
+    expect(created?.checkoutRoot).toBe(`/checkouts/alpha/${created?.checkoutId ?? ''}`);
+    expect(created?.checkoutTree).toMatch(
+      new RegExp(`^\\.tau/checkouts/alpha/${created?.checkoutId ?? ''}-[\\da-f]+$`, 'u'),
+    );
 
     /* The route is real on both sides of it: the checkout reads its own copy of
      * the tree, and the bytes are beside the project in the space discovery
      * never scans (D4). */
     const checkout = fixture.service.createRootedFileSystem(created?.checkoutRoot ?? '');
     expect(await checkout.readFile('main.scad', 'utf8')).toBe('cube(10);');
-    expect(await project.exists(`.tau/checkouts/alpha/${created?.checkoutId ?? ''}/main.scad`)).toBe(true);
+    expect(await project.exists(`${created?.checkoutTree ?? ''}/main.scad`)).toBe(true);
   });
 
   /* The composer's *New branch* is the only always-reachable way out of a fresh
@@ -2459,6 +2465,88 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       ]);
       /* The first advertisement came before the PUT, and the next after it. */
       expect(advertisements.slice(0, 2)).toEqual([requests.indexOf(puts[0]!), requests.indexOf(puts[0]!) + 1]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  /*
+   * Project identity W4 (I5, I7): two working copies of one project, open at once in one worker, are two roots keyed by
+   * their working copies, each over its own directory; every cloud call either makes names the project.
+   */
+  it('should open two working copies of one project as two roots and name the project to the cloud (I5, I7)', async () => {
+    const projectId = 'proj_W4WorkerProjectAAAAA';
+    const first = workingCopyIdSchema.parse('wc_W4WorkerFirstAAAAAAAA');
+    const second = workingCopyIdSchema.parse('wc_W4WorkerSecondAAAAAAA');
+    const requests: Array<{ method: string; url: string }> = [];
+    const advertised: string[] = [];
+    const fixture = harness([first, second], (port) => ({
+      ...port,
+      listRemoteRefs: async (remote) => {
+        advertised.push(typeof remote === 'string' ? remote : remote.url);
+        if (!requests.some((request) => request.method === 'PUT')) {
+          throw new RevisionPortError('REMOTE_NOT_FOUND', 'No repository here yet.');
+        }
+        return [];
+      },
+    }));
+    for (const key of [first, second]) {
+      // oxlint-disable-next-line no-await-in-loop -- two directories, written in turn.
+      await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', `// ${key}`);
+    }
+    const connect = async (workingCopyId: WorkingCopyId): Promise<Client> => {
+      const channel = new MessageChannel();
+      fixture.registry.connect(channel.port1, { workingCopyId, projectId });
+      const frames: WorkerRevisionResponse[] = [];
+      channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+        frames.push(data);
+      });
+      channel.port2.start();
+      channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+      await settle();
+      return {
+        port: channel.port2,
+        frames,
+        send: (request) => {
+          channel.port2.postMessage(request);
+        },
+        settle: async () => settle(),
+      };
+    };
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ method: init?.method ?? 'GET', url: input instanceof Request ? input.url : input.toString() });
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof globalThis.fetch;
+
+    try {
+      const one = await connect(first);
+      const two = await connect(second);
+      expect(fixture.registry.openProjectIds().toSorted()).toEqual([first, second].toSorted());
+      const live = async (key: WorkingCopyId) => {
+        const root = await fixture.root(key);
+        return root.status();
+      };
+      await expect(live(first)).resolves.toMatchObject({ checkoutRoot: `/projects/${first}` });
+      await expect(live(second)).resolves.toMatchObject({ checkoutRoot: `/projects/${second}` });
+
+      two.send({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
+      two.send({ command: 'connectRemote', kind: 'tau' });
+      await two.settle();
+
+      /* I5: the copy's key never reaches the cloud; the project id names the repository and the registration. */
+      expect(requests.filter((request) => request.method === 'PUT').map((request) => request.url)).toEqual([
+        `https://api.test/v1/projects/${projectId}`,
+      ]);
+      /* Asked by the recorded remote's name, which is the project's repository. */
+      expect([...new Set(advertised)]).toEqual(['tau']);
+      await expect(live(second)).resolves.toMatchObject({
+        remote: { url: `https://api.test/v1/git/${projectId}.git` },
+      });
+      expect(requests.some((request) => request.url.includes(first) || request.url.includes(second))).toBe(false);
+      /* The other copy's root saw none of it. */
+      await expect(live(first)).resolves.toMatchObject({ remote: { phase: 'none' } });
+      expect(one.frames.filter((frame) => frame.type === 'error')).toEqual([]);
     } finally {
       globalThis.fetch = original;
     }

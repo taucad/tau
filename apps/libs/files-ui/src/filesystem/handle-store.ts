@@ -2574,8 +2574,9 @@ export async function getProjectRootConfigs(
   ];
   /* A checkout of a project this configuration no longer routes has nothing to
    * ride: its route would resolve against a storage root that is gone. */
-  const routed = new Set(projects.map((config) => config.projectId));
-  const checkouts = checkoutRoutes.filter((config) => routed.has(config.projectId));
+  const routed = new Set<string>(projects.map((config) => config.routeId));
+  /* By the route it rides: a checkout belongs to one working copy, and another copy of its project has its own (OQ6). */
+  const checkouts = checkoutRoutes.filter((config) => routed.has(config.routeId));
   return { projects, roots, ...(checkouts.length === 0 ? {} : { checkouts }) };
 }
 

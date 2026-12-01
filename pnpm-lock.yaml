@@ -4532,6 +4532,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions

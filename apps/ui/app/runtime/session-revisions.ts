@@ -389,34 +389,40 @@ export const createSessionRevisionsAheadPorts = (
   },
 });
 
+/** One linked checkout a route is installed for: its id and the tree its working copy's registry records (OQ6). */
+type LinkedCheckout = Readonly<{ checkoutId: string; tree: string | undefined }>;
+
 /**
- * Give this project's linked checkouts their routes (blueprint S27, W2 review R4), as `WorkbenchCheckoutRoot` did.
+ * Give this working copy's linked checkouts their routes (blueprint S27, W2 review R4), as `WorkbenchCheckoutRoot` did.
  *
  * A checkout rides its own project's storage root in the dot-prefixed space project discovery never scans (charter
- * D4), so a route needs no new capability and no new storage root, only a base path beside the project.
+ * D4), so a route needs no new capability and no new storage root, only a base path beside the project: the tree the
+ * copy's registry records (project identity OQ6), mounted at `/checkouts/<routeId>/<id>` under the copy's own key.
  *
  * @returns The re-issue, or `undefined` when the set was already installed.
  */
 const mountCheckoutRoutes = (
-  projectId: string,
-  linkedIds: string,
+  routeKey: string,
+  linked: readonly LinkedCheckout[],
   syncProjectRoots: () => Promise<void>,
 ): Promise<void> | undefined => {
-  if (linkedIds === '') {
+  if (linked.length === 0) {
     /* Nothing to mount is still an answer: a discarded branch's route must go, or its rooted views keep answering
      * from a tree nothing writes. */
     return setCheckoutRootConfigs([]) ? syncProjectRoots() : undefined;
   }
   return (async () => {
     const configuration = await getProjectRootConfigs();
-    const project = configuration.projects.find((config) => config.projectId === projectId);
+    /* The copy's own route row, by its key: another copy of the project has its own (W2, W4). */
+    const project = configuration.projects.find((config) => config.routeId === routeKey);
     if (project === undefined) {
       return;
     }
-    const routes: readonly CheckoutRootConfig[] = linkedIds.split(' ').map((checkoutId) => ({
+    const routes: readonly CheckoutRootConfig[] = linked.map(({ checkoutId, tree }) => ({
       ...project,
       checkoutId,
-      providerBasePath: `.tau/checkouts/${projectId}/${checkoutId}`,
+      /* A record written before OQ6 has no recorded tree: its tree is at the path its id derives. */
+      providerBasePath: tree ?? `.tau/checkouts/${project.projectId}/${checkoutId}`,
     }));
     if (setCheckoutRootConfigs(routes)) {
       await syncProjectRoots();
@@ -922,12 +928,13 @@ export const sessionRevisionsCallback =
     const followCheckout = (): void => {
       const status = client?.status();
       const checkoutRoot = status?.checkoutRoot;
-      /* The route ids, not the rows: the facet array is rebuilt on every publication. */
-      const linkedIds = (status?.branches ?? [])
-        .flatMap((row) =>
-          row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${row.checkoutId}` ? [] : [row.checkoutId],
-        )
-        .join(' ');
+      /* The route ids and trees, not the rows: the facet array is rebuilt on every publication. */
+      const linked: LinkedCheckout[] = (status?.branches ?? []).flatMap((row) =>
+        row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${projectId}/${row.checkoutId}`
+          ? []
+          : [{ checkoutId: row.checkoutId, tree: row.checkoutTree }],
+      );
+      const linkedIds = linked.map(({ checkoutId, tree }) => `${checkoutId}=${tree ?? ''}`).join(' ');
       const key = !focused || checkoutRoot === undefined ? undefined : `${checkoutRoot}\0${linkedIds}`;
       if (key === checkoutFor) {
         return;
@@ -941,7 +948,7 @@ export const sessionRevisionsCallback =
       if (key === undefined || checkoutRoot === undefined) {
         return;
       }
-      const mounted = mountCheckoutRoutes(projectId, linkedIds, syncProjectRoots);
+      const mounted = mountCheckoutRoutes(projectId, linked, syncProjectRoots);
       if (mounted === undefined) {
         /* The file manager's own guard drops a `setRoot` that moves nothing, so following is idempotent. */
         fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId });

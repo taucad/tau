@@ -6,9 +6,9 @@
 import fs, { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { maximumChangesetEntries } from '@taucad/filesystem';
-import type { BatchEntry, BatchOptions, BatchReceipt } from '@taucad/filesystem';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyChangesetToProvider, maximumChangesetEntries } from '@taucad/filesystem';
+import type { BatchEntry, BatchOptions, BatchReceipt, Changeset, ChangesetReceipt } from '@taucad/filesystem';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { captureRevisionTree, ImmutableRevisionTree } from '#algorithms/index.js';
 import { createApplyTreeEffects } from '#apply-tree.js';
@@ -292,6 +292,111 @@ describe('a file another origin creates at a path the tree write owes, on a chec
     await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('someone else’s bytes\n');
     await expect(tree.exists('owed.ts')).resolves.toBe(false);
     expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+});
+
+/* Fix round 2: a rollback undoes what a changeset landed even when the apply or its own-landing read throws. */
+describe('a tree write whose changeset throws after it landed, on a checkout only Tau writes', () => {
+  it('should roll back a file a changeset landed before its apply threw (fix round 2, fix 1)', async () => {
+    const tree = await treeOf({ 'm.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    let thrown = false;
+    const throwing = Object.assign(Object.create(checkout) as RevisionFileSystem, {
+      apply: async (changeset: Changeset): Promise<ChangesetReceipt> => {
+        const receipt = await applyChangesetToProvider(checkout, changeset);
+        if (!thrown) {
+          thrown = true;
+          throw new Error('the authority went away after landing');
+        }
+        return receipt;
+      },
+    });
+
+    await expect(
+      materializer(throwing)(liveCheckout, new ImmutableRevisionTree([['m.ts', 'new\n']]), {
+        before: new ImmutableRevisionTree([['m.ts', 'old\n']]),
+      }),
+    ).rejects.toThrow('the authority went away after landing');
+
+    await expect(tree.readFile('m.ts', 'utf8')).resolves.toBe('old\n');
+  });
+
+  it('should roll back a sibling its changeset applied when the own-landing read fails (fix round 2, fix 2)', async () => {
+    /* A resumed tree write: `landed.ts` already holds its file, and its re-read after the refusal fails. */
+    const tree = await treeOf({ 'landed.ts': 'landed\n' });
+    const { checkout } = browserLike(tree);
+    let reads = 0;
+    const failing = new Proxy(checkout, {
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property !== 'readFile') {
+          return value;
+        }
+        return async (path: string, ...rest: unknown[]) => {
+          /* The precondition's read first, then the own-landing re-read. */
+          if (path === 'landed.ts' && ++reads === 2) {
+            throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+          }
+          return (value as (...values: unknown[]) => Promise<unknown>)(path, ...rest);
+        };
+      },
+    });
+    const target = new ImmutableRevisionTree([
+      ['a.ts', 'a\n'],
+      ['landed.ts', 'landed\n'],
+    ]);
+
+    await expect(
+      materializer(failing)(liveCheckout, target, { before: new ImmutableRevisionTree([]) }),
+    ).rejects.toMatchObject({ code: 'EIO' });
+
+    await expect(tree.exists('a.ts')).resolves.toBe(false);
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('landed\n');
+  });
+});
+
+/* Fix round 2, fix 3: each write keeps its own record of what it wrote, even when two share one checkout surface. */
+describe('two tree writes over one checkout surface', () => {
+  it('should roll back what the first wrote although a second began and ended meanwhile (fix round 2, fix 3)', async () => {
+    const tree = await treeOf({ 'r.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    const shared = Object.assign(Object.create(checkout) as RevisionFileSystem, {
+      apply: async (changeset: Changeset): Promise<ChangesetReceipt> => {
+        /* The first write's first changeset waits until the second write has ended. */
+        if (!held && changeset.entries.some((entry) => 'path' in entry && entry.path === 'x.ts')) {
+          held = true;
+          await gate;
+        }
+        return applyChangesetToProvider(checkout, changeset);
+      },
+    });
+    const apply = materializer(shared);
+    const first = apply(
+      liveCheckout,
+      new ImmutableRevisionTree([
+        ['r.ts', 'new\n'],
+        ['x.ts', 'x\n'],
+      ]),
+      { before: new ImmutableRevisionTree([['r.ts', 'old\n']]) },
+    );
+    await vi.waitFor(() => {
+      expect(held).toBe(true);
+    });
+    /* A save lands on `r.ts`, so the first write's replacement conflicts after its create lands. */
+    await tree.writeFile('r.ts', 'saved\n');
+    await apply({ ...liveCheckout, id: 'other' }, new ImmutableRevisionTree([['y.ts', 'y\n']]), {
+      before: new ImmutableRevisionTree([]),
+    });
+    release();
+
+    await expect(first).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(tree.exists('x.ts')).resolves.toBe(false);
+    await expect(tree.readFile('r.ts', 'utf8')).resolves.toBe('saved\n');
   });
 });
 

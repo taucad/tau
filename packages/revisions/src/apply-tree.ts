@@ -614,9 +614,6 @@ export const createApplyTreeEffects = (
     return new Map(entries.filter((entry) => entry !== undefined));
   };
 
-  /* The paths each running write has written itself, by the tree it writes through. */
-  const writtenBy = new WeakMap<RevisionFileSystem, Set<string>>();
-
   /**
    * A resumed tree write's own earlier landing, told as landed: a create whose path it found taken, and whose path
    * holds exactly the file it writes. Its precondition passed on that file under the path's token, so nothing else of
@@ -653,18 +650,27 @@ export const createApplyTreeEffects = (
    *
    * @param live - The checkout's tree.
    * @param changesets - Each changeset's entries, every one within the bound.
-   * @param signal - Abort stops later changesets and later phases.
-   * @param recovering - A put-back or clean-up runs every changeset; any other write stops at the first changeset
-   *   with an entry that did not apply, and skips the rest.
+   * @param options - `signal`: abort stops later changesets and later phases. `recovering`: a put-back or clean-up
+   *   runs every changeset; any other write stops at the first changeset with an entry that did not apply, and skips
+   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo.
    * @returns Every entry's receipt, in the order given.
    */
-  // oxlint-disable-next-line max-params -- a put-back's flag beside the three the write passes.
   const applyChangesets = async (
     live: RevisionFileSystem,
     changesets: ReadonlyArray<readonly ChangesetEntry[]>,
-    signal: AbortSignal | undefined,
-    recovering = false,
+    options: Readonly<{ signal?: AbortSignal | undefined; recovering?: boolean; written?: Set<string> }> = {},
   ): Promise<ChangesetEntryReceipt[]> => {
+    const { signal, recovering = false, written } = options;
+    /* An own landing was not written now, so it is never a path a rollback undoes (fix 3). */
+    const noteWritten = (entries: readonly ChangesetEntry[], landed: (index: number) => boolean): void => {
+      for (const [index, entry] of entries.entries()) {
+        if (landed(index)) {
+          for (const path of 'path' in entry ? [entry.path] : [entry.from, entry.to]) {
+            written?.add(path);
+          }
+        }
+      }
+    };
     const receipts: ChangesetEntryReceipt[] = [];
     let refused = false;
     for (const entries of changesets) {
@@ -687,22 +693,18 @@ export const createApplyTreeEffects = (
        * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
        * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
       const changeset = { entries, ...(signal === undefined ? {} : { signal }) };
-      // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
-      const receipt = await (live.apply === undefined
-        ? applyChangesetToProvider(live, changeset)
-        : live.apply(changeset));
+      let receipt: Awaited<ReturnType<typeof applyChangesetToProvider>>;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
+        receipt = await (live.apply === undefined ? applyChangesetToProvider(live, changeset) : live.apply(changeset));
+      } catch (error) {
+        /* Any of it may have landed: the rollback still reverts only a path that holds the target's file. */
+        noteWritten(entries, () => true);
+        throw error;
+      }
+      noteWritten(entries, (index) => ['applied', 'uncertain'].includes(receipt.entries[index]?.outcome ?? ''));
       // oxlint-disable-next-line no-await-in-loop -- read only for a create refused, before the next changeset.
       const landed = await ownLandings(live, entries, receipt.entries);
-      /* What this attempt wrote itself: all a rollback may undo. An own landing was not written now (fix 3). */
-      const written = writtenBy.get(live);
-      for (const [index, { outcome }] of receipt.entries.entries()) {
-        const entry = entries[index]!;
-        if (outcome === 'applied' || outcome === 'uncertain') {
-          for (const path of 'path' in entry ? [entry.path] : [entry.from, entry.to]) {
-            written?.add(path);
-          }
-        }
-      }
       receipts.push(...landed);
       refused = !recovering && landed.some(({ outcome }) => outcome !== 'applied');
     }
@@ -771,17 +773,17 @@ export const createApplyTreeEffects = (
    *
    * @param live - The checkout's tree.
    * @param moves - Each live path, its expected entry and its backup sibling.
-   * @param signal - Abort stops later changesets.
+   * @param writing - Abort stops later changesets; the paths moved are kept as the write's own.
    */
   const moveAsideVerified = async (
     live: RevisionFileSystem,
     moves: ReadonlyArray<Readonly<{ path: string; backup: string; expected: RevisionTreeEntry | undefined }>>,
-    signal: AbortSignal | undefined,
+    writing: Readonly<{ signal: AbortSignal | undefined; written: Set<string> }>,
   ): Promise<void> => {
     const receipts = await applyChangesets(
       live,
       splitChangeset(moves.map(({ path, backup }): ChangesetEntry => ({ op: 'move', from: path, to: backup }))),
-      signal,
+      writing,
     );
     const moved = moves.filter((_, index) => receipts[index]?.outcome === 'applied');
     const verified = await Promise.all(
@@ -799,8 +801,7 @@ export const createApplyTreeEffects = (
           free[index] === true ? [{ op: 'move', from: backup, to: path }] : [],
         ),
       ),
-      undefined,
-      true,
+      { recovering: true, written: writing.written },
     );
     if (changed !== undefined) {
       throw new RevisionPortError('CHECKOUT_CONFLICT', `${changed.path} changed while these files were being updated.`);
@@ -934,7 +935,10 @@ export const createApplyTreeEffects = (
         entryFor: (file: TargetFile, content: Uint8Array<ArrayBuffer>) => ChangesetEntry,
       ): Promise<ChangesetEntryReceipt[]> => {
         if (deferred === undefined) {
-          return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), signal);
+          return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), {
+            signal,
+            written,
+          });
         }
         const chunks: TargetFile[][] = [];
         let current: TargetFile[] = [];
@@ -990,7 +994,7 @@ export const createApplyTreeEffects = (
             const landed = await applyChangesets(
               live,
               [chunk.map((file) => entryFor(file, file.content ?? contents.get(file.path) ?? new Uint8Array()))],
-              signal,
+              { signal, written },
             );
             receipts.push(...landed);
             /* A changeset that did not land whole stops the write: the later ones are skipped, never read. */
@@ -1055,7 +1059,6 @@ export const createApplyTreeEffects = (
       let release: ReturnType<NonNullable<typeof onApplyingTree>> | undefined;
       let failed = true;
       const heldAt = workerTimings.now();
-      writtenBy.set(live, written);
       try {
         const manifest = closure === undefined ? undefined : targetFiles.get('tau.json')?.content;
         release = onApplyingTree?.(place, [...removedPaths, ...writtenPaths].sort(), {
@@ -1099,15 +1102,14 @@ export const createApplyTreeEffects = (
             backup: temporarySibling(path, 'backup'),
             expected: liveFiles.get(path),
           }));
-          await moveAsideVerified(live, removals, signal);
+          await moveAsideVerified(live, removals, { signal, written });
           raiseRefusal(
             await applyChangesets(
               live,
               splitChangeset(
                 removals.map(({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file' })),
               ),
-              undefined,
-              true,
+              { recovering: true, written },
             ),
             removals.map(({ backup }) => backup),
           );
@@ -1120,7 +1122,7 @@ export const createApplyTreeEffects = (
                   (path): ChangesetEntry => expecting({ op: 'delete', path, kind: 'file' }, liveFiles.get(path)),
                 ),
               ),
-              signal,
+              { signal, written },
             ),
             removedPaths,
           );
@@ -1228,7 +1230,7 @@ export const createApplyTreeEffects = (
                 stagedReceipts,
                 replaced.map(({ staged: stagedPath }) => stagedPath),
               );
-              await moveAsideVerified(live, replaced, signal);
+              await moveAsideVerified(live, replaced, { signal, written });
               /* Each replacement is one publish and, a phase later, one backup removal. */
               const pairs = Math.floor(maximumChangesetEntries / 2);
               const chunks: Array<typeof replaced> = [];
@@ -1243,7 +1245,7 @@ export const createApplyTreeEffects = (
                     ({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file', phase: 1 }),
                   ),
                 ]),
-                undefined,
+                { written },
               );
               const publications: ChangesetEntryReceipt[] = [];
               const backupsDropped = new Set<string>();
@@ -1271,8 +1273,7 @@ export const createApplyTreeEffects = (
                     .filter(({ staged: from }) => !published.has(from))
                     .map(({ backup, path }): ChangesetEntry => ({ op: 'move', from: backup, to: path })),
                 ),
-                undefined,
-                true,
+                { recovering: true, written },
               );
               await Promise.all(
                 replaced
@@ -1386,7 +1387,6 @@ export const createApplyTreeEffects = (
         return [...removedPaths, ...writtenPaths].sort();
       } finally {
         workerTimings.record('apply.hold', heldAt);
-        writtenBy.delete(live);
         if (closure !== undefined) {
           live.endExpectation?.({ failed });
         }

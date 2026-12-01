@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { AnnotationCamera, MessageAnnotations } from '@taucad/chat/annotations';
 import { useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import type { CommentSurfacePick } from '@taucad/viewer/cad/comment-pins';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ViewerCommentHeads, ViewerComments, withoutFailedRetake } from '#components/comments/viewer-comments.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
 
@@ -132,14 +133,17 @@ function ShowSent(): React.JSX.Element {
 }
 
 const renderViewer = (pick?: CommentSurfacePick): void => {
+  // The app's root layout holds the tooltip provider the card's actions need.
   render(
-    <ShownCommentsProvider chatId='chat-1'>
-      <ShowSent />
-      <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
-        <Surface pick={pick} />
-        <ViewerCommentHeads />
-      </ViewerComments>
-    </ShownCommentsProvider>,
+    <TooltipProvider>
+      <ShownCommentsProvider chatId='chat-1'>
+        <ShowSent />
+        <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
+          <Surface pick={pick} />
+          <ViewerCommentHeads />
+        </ViewerComments>
+      </ShownCommentsProvider>
+    </TooltipProvider>,
   );
 };
 
@@ -205,14 +209,14 @@ describe('ViewerComments', () => {
     expect(graphics.actor.send).toHaveBeenCalledWith({ type: 'setCommentActive', payload: true });
   });
 
-  it("should open a pin's card as a sheet on a phone, which Done and Escape close", async () => {
+  it("should open a pin's card as a sheet on a phone, which Add to chat and Escape close", async () => {
     phone.isPhone = true;
     const user = userEvent.setup();
     renderViewer();
     await user.click(await screen.findByRole('button', { name: 'Comment 1: Taller' }));
     const sheet = screen.getByRole('dialog', { name: 'Comment 1' });
     expect(sheet.parentElement).toBe(document.body);
-    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Add to chat' }));
     expect(screen.queryByRole('dialog', { name: 'Comment 1' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Comment 1: Taller' }));
     await user.keyboard('{Escape}');

@@ -276,14 +276,17 @@ describe('ImageMarkupDialog', () => {
     expect(at?.[1]).toBeCloseTo(0.55);
   });
 
-  it('should dock the open card under the picture on a phone, with its own Done', async () => {
+  it('should dock the open card under the picture on a phone, which Add to chat finishes', async () => {
     phone.isPhone = true;
     const user = userEvent.setup();
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     const card = screen.getByRole('group', { name: 'Comment 1' });
     expect(card).toContainElement(screen.getByRole('textbox', { name: 'Comment 1' }));
-    await user.click(within(card).getByRole('button', { name: 'Done' }));
+    // An empty comment has nothing to add yet.
+    expect(within(card).getByRole('button', { name: 'Add to chat' })).toBeDisabled();
+    await user.type(within(card).getByRole('textbox', { name: 'Comment 1' }), 'Here');
+    await user.click(within(card).getByRole('button', { name: 'Add to chat' }));
     expect(screen.queryByRole('group', { name: 'Comment 1' })).not.toBeInTheDocument();
   });
 

@@ -733,7 +733,6 @@ function MarkupSurface({
     <CommentCard
       comment={comment}
       isOutdated={false}
-      hasDoneButton={isPhone}
       onText={(text) => {
         if (annotations) {
           setRecord(setCommentText(annotations, comment.number, text));
@@ -844,7 +843,7 @@ function MarkupSurface({
                     <ButtonBase
                       aria-label={`Comment ${pin.number}${comment.text ? `: ${comment.text}` : ''}`}
                       aria-expanded={isOpen}
-                      className='relative flex size-6 touch-none items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5'
+                      className='relative flex size-6 touch-none items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white tabular-nums shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5'
                       onPointerDown={(event) => {
                         event.stopPropagation();
                         if (!isMovable || event.button !== 0 || !annotations || gestureRef.current) {

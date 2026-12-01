@@ -173,7 +173,8 @@ export const recordingIds = ({
         }
       }),
     );
-    await table.record(input);
+    /* What the table's record answers (its committed versions, or `undefined`) is the seam's to read: passed back. */
+    const committed = await table.record(input);
     const recorded = await Promise.all(
       input.rows.map(async (row, index) => {
         const stored = await table.row(row.root, row.path);
@@ -185,6 +186,7 @@ export const recordingIds = ({
       name,
       recorded.filter((row) => row !== undefined),
     );
+    return committed;
   },
 });
 

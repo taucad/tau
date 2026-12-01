@@ -28,6 +28,7 @@ import { joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
+import { mapConcurrent } from '#concurrency.js';
 import { rootOf, trustBindingOf } from '#write-seam.js';
 import type { BoundProvider, TrustLayout } from '#write-seam.js';
 import type { ExpectedFileCheck, RowAnswers } from '#tree-write.js';
@@ -512,6 +513,9 @@ const fileStat = async (
   }
 };
 
+/** How many files a measure reads and hashes at once. */
+const measureConcurrency = 4;
+
 /** How many times a measure reads a file that keeps changing under it before it gives up. */
 const measureAttempts = 3;
 
@@ -546,6 +550,8 @@ const readSteady = async (
       }
       throw error;
     }
+    /* A caller that gave up while the bytes were read gets no hash of them, and no record. */
+    signal?.throwIfAborted();
     // oxlint-disable-next-line no-await-in-loop -- as above.
     const second = await fileStat(provider, path);
     if (second?.size === first.size && second.mtimeMs === first.mtimeMs && content.byteLength === first.size) {
@@ -584,31 +590,38 @@ export const measureFiles = async ({
   const { table } = context;
   const id = await rootIdOf(context, root).catch(() => undefined);
   const epoch = id === undefined ? undefined : await epochOf(table).catch(() => undefined);
-  const measured = await Promise.all(
-    files.map(async ({ path, providerPath }) => {
-      const keyed = keyedPath(context.key, providerPath);
-      const row =
-        id === undefined || epoch === undefined
-          ? undefined
-          : await withinTrustDeadline(async () => table.row(id, keyed)).catch(() => undefined);
-      const found = await readSteady(read, providerPath, signal);
-      const record: MeasuredRecord | undefined =
-        id === undefined || epoch === undefined || found.stat === undefined
-          ? undefined
-          : {
-              token: { root: id, path: keyed, epoch, version: row?.version },
-              stat: found.stat,
-              ids: found.ids!,
-            };
-      return { path, found, record };
-    }),
-  );
+  /* A few files at a time, so a measure of many large files never holds all their bytes at once; in order. */
+  const measured = await mapConcurrent(files, measureConcurrency, async ({ path, providerPath }) => {
+    const keyed = keyedPath(context.key, providerPath);
+    const row =
+      id === undefined || epoch === undefined
+        ? undefined
+        : await withinTrustDeadline(async () => table.row(id, keyed)).catch(() => undefined);
+    const found = await readSteady(read, providerPath, signal);
+    const record: MeasuredRecord | undefined =
+      id === undefined || epoch === undefined || found.stat === undefined
+        ? undefined
+        : {
+            token: { root: id, path: keyed, epoch, version: row?.version },
+            stat: found.stat,
+            ids: found.ids!,
+          };
+    return { path, found, record };
+  });
   const records = measured.flatMap(({ record }) => (record === undefined ? [] : [record]));
   let kept: readonly boolean[] = records.map(() => false);
   if (records.length > 0 && table.recordMeasured !== undefined) {
+    signal?.throwIfAborted();
     try {
-      kept = await withinTrustDeadline(async (deadline) => table.recordMeasured!({ records, signal: deadline }));
+      /* The deadline's signal and the caller's together: once either aborts, no row of this measure commits. */
+      kept = await withinTrustDeadline(async (deadline) =>
+        table.recordMeasured!({
+          records,
+          signal: signal === undefined ? deadline : AbortSignal.any([deadline, signal]),
+        }),
+      );
     } catch (error) {
+      signal?.throwIfAborted();
       console.warn('[filesystem] A measure could not be recorded; its paths are measured again next time.', error);
     }
   }

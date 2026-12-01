@@ -58,6 +58,13 @@ describe('the committed version a notice carries', () => {
     expect(committedVersion([scope({ a: 'id-a', b: 'id-b' }, new Map([['id-a', 4]]))])).toBeUndefined();
     expect(committedVersion([scope({ a: 'id-a', b: undefined }, new Map([['id-a', 4]]))])).toBeUndefined();
     expect(committedVersion([scope({ a: 'id-a' }, new Map([['id-a', 4]])), scope({ b: 'id-b' })])).toBeUndefined();
+    /* Two providers that both name their root `proj`: two root ids, two roots. */
+    expect(
+      committedVersion([
+        scope({ proj: 'id-a' }, new Map([['id-a', 4]])),
+        scope({ proj: 'id-b' }, new Map([['id-b', 5]])),
+      ]),
+    ).toBeUndefined();
     /* A scope that says nothing of its roots, or a root that committed nothing. */
     expect(committedVersion([scope({ a: 'id-a' }, new Map([['id-a', 4]])), scope(undefined)])).toBeUndefined();
     expect(committedVersion([scope({ a: 'id-a' })])).toBeUndefined();
@@ -104,6 +111,47 @@ describe('the committed version a notice carries', () => {
           { op: 'write', path: 'other/c.ts', data: 'c' },
         ],
       });
+      expect(notify.mock.lastCall?.[1]).toBeUndefined();
+    } finally {
+      service.dispose();
+      coordinator.dispose();
+    }
+  });
+
+  it('carries none on a changeset that wrote `proj` on two storage authorities: two roots, though one name', async () => {
+    const table = openTrustTable('tau-notice-version-two-authorities')!;
+    await table.chooseKey(exactPathKey);
+    const mountTable = new MountTable();
+    const storages = ['memory:notice-a', 'memory:notice-b'].map((storageRootKey, index) => {
+      const storage = new MemoryProvider();
+      bindTrust(storage, {
+        table,
+        realm: 'realm-notice',
+        key: exactPathKey,
+        layout: 'project-directories',
+        policy: tauPathPolicy,
+        storageRootKey,
+      });
+      mountTable.mount(index === 0 ? '/a' : '/b', storage, { class: 'authored', backend: 'memory', storageRootKey });
+      return storage;
+    });
+    const coordinator = new CrossTabCoordinator();
+    const notify = vi.spyOn(coordinator, 'notifyChanges');
+    const service = new WorkspaceFileService({
+      providerRegistry: new ProviderRegistry({ databasePrefix: 'tau-notice-version-two-authorities' }),
+      resourceQueue: new ResourceQueue(),
+      eventBus: new ChangeEventBus(),
+      crossTabCoordinator: coordinator,
+      mountTable,
+    });
+    try {
+      await service.writeFiles({ '/a/proj/x.ts': { content: 'x' }, '/b/proj/y.ts': { content: 'y' } });
+
+      const ids = await Promise.all(
+        storages.map(async (storage) => storage.readFile('proj/.tau/index/root-id', 'utf8')),
+      );
+      expect(new Set(ids).size).toBe(2);
+      expect(notify).toHaveBeenCalledTimes(1);
       expect(notify.mock.lastCall?.[1]).toBeUndefined();
     } finally {
       service.dispose();

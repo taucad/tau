@@ -174,7 +174,12 @@ const changesetWriteScopes = (
    * between providers touches the subtree it leaves on one and the one it lands on the other. */
   const touched = new Map<FileSystemProvider, BatchEntry[]>();
   const touch = (provider: FileSystemProvider, batch: BatchEntry): void => {
-    touched.set(provider, [...(touched.get(provider) ?? []), batch]);
+    const batches = touched.get(provider);
+    if (batches === undefined) {
+      touched.set(provider, [batch]);
+    } else {
+      batches.push(batch);
+    }
   };
   for (const { batch, resolution, targetResolution } of prepared) {
     touch(resolution.provider, batch);
@@ -226,7 +231,8 @@ const trimmedPath = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '')
  * @returns The version, or `undefined`.
  */
 export const committedVersion = (scopes: readonly OpenWriteScope[]): number | undefined => {
-  const touched = new Map<string, string | undefined>();
+  /* Roots by identity, their root ids: two providers may both name a root `proj`, and they are two roots. */
+  const touched = new Set<string>();
   const committed = new Map<string, number>();
   for (const scope of scopes) {
     if (scope.marked === undefined) {
@@ -235,15 +241,18 @@ export const committedVersion = (scopes: readonly OpenWriteScope[]): number | un
       }
       continue;
     }
-    for (const [root, { id }] of scope.marked.named) {
-      touched.set(root, id);
+    for (const { id } of scope.marked.named.values()) {
+      if (id === undefined) {
+        return undefined;
+      }
+      touched.add(id);
     }
     for (const [id, version] of scope.committed ?? []) {
       committed.set(id, version);
     }
   }
-  const [only, ...others] = [...touched.values()];
-  return touched.size === 1 && others.length === 0 && only !== undefined ? committed.get(only) : undefined;
+  const [only] = touched;
+  return touched.size === 1 && only !== undefined ? committed.get(only) : undefined;
 };
 
 /** One change event and the resolved paths that attribute it. @public */
@@ -2023,7 +2032,7 @@ export class MutationPipeline {
       /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
       return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
     }
-    this._recordChangeset(prepared, receipts, batches, context, version);
+    this._recordChangeset(prepared, { receipts, batches, context, version });
     return changesetReceipt(receipts);
   }
 
@@ -2349,18 +2358,19 @@ export class MutationPipeline {
    * exact facts — never both.
    *
    * @param prepared - Every admitted entry.
-   * @param receipts - Every entry's receipt.
-   * @param batches - Every entry's provider receipt.
-   * @param context - Optional mutation source metadata.
+   * @param outcome - Every entry's receipt and provider receipt, the optional mutation source metadata, and the root
+   *   version the changeset committed, given only when it touched exactly one root.
    */
-  // oxlint-disable-next-line max-params -- the recorder reads the three parallel arrays one apply produced.
   private _recordChangeset(
     prepared: readonly PreparedEntry[],
-    receipts: readonly ChangesetEntryReceipt[],
-    batches: ReadonlyArray<BatchReceipt | undefined>,
-    context: WorkspaceMutationContext | undefined,
-    version?: number,
+    outcome: Readonly<{
+      receipts: readonly ChangesetEntryReceipt[];
+      batches: ReadonlyArray<BatchReceipt | undefined>;
+      context: WorkspaceMutationContext | undefined;
+      version?: number | undefined;
+    }>,
   ): void {
+    const { receipts, batches, context, version } = outcome;
     const events: AttributedChangeEvent[] = [];
     const notices: ChangeNotification[] = [];
     const notify = (type: ChangeNotification['type'], path: string, resolution: MountResolution): void => {

@@ -28,6 +28,7 @@ import {
 import type { TrustWorld } from '#testing/trust-rows.js';
 import {
   canaryDirectories,
+  committedCanary,
   noUnmarkedWriter,
   releaseUnmarkedHolds,
   resetEpoch,
@@ -705,13 +706,15 @@ describe('trust on (E1b-2)', () => {
         await world.live.writeFile('proj/p.ts', 'new writer, longer');
       }),
     );
-    await inside.promise;
+    try {
+      await inside.promise;
 
-    await recoverOwner(world.live, 'realm-dead', new Set());
-    expect(await untrustedOf(ruleAnswer(world, ['p.ts']))).toEqual([{ path: 'p.ts', reason: 'marked' }]);
-
-    finish.resolve();
-    await writing;
+      await recoverOwner(world.live, 'realm-dead', new Set());
+      expect(await untrustedOf(ruleAnswer(world, ['p.ts']))).toEqual([{ path: 'p.ts', reason: 'marked' }]);
+    } finally {
+      finish.resolve();
+      await writing;
+    }
     const [trusted] = await trustedOf(ruleAnswer(world, ['p.ts']));
     expect(trusted?.ids).toEqual(await idsOf(encoder.encode('new writer, longer')));
   });
@@ -754,8 +757,15 @@ describe('trust on (E1b-2)', () => {
     const writing = save(bindRealm(world, 'realm-unmarked'), 'proj/b.ts', 'b');
     inside.resolve();
     expect(await resetting).toBe(true);
+    const planted = await committedCanary(world.table);
+    expect(planted).toBeDefined();
     await writing;
 
+    /* The writer removed the canary the reset it waited for had just planted, from both staging directories. */
+    for (const directory of canaryDirectories) {
+      // oxlint-disable-next-line no-await-in-loop -- one directory, then the other.
+      expect(await world.storage.exists(`${directory}/${planted!}`)).toBe(false);
+    }
     expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
   });
 

@@ -341,21 +341,19 @@ describe('the trust rule', () => {
   it('lets go of a table read that does not answer when the caller aborts', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
-    const never = new Promise<TrustSnapshot>(() => {
-      /* A read that never answers. */
-    });
-    vi.spyOn(world.table, 'snapshot').mockReturnValue(never);
     const controller = new AbortController();
+    /* The snapshot never answers; the caller gives up while it is pending. */
+    vi.spyOn(world.table, 'snapshot').mockImplementation(async () => {
+      controller.abort(new Error('closed'));
+      return new Promise<TrustSnapshot>(() => {
+        /* A read that never answers. */
+      });
+    });
 
     const answering = trustAnswer({
       context: world.context,
       root: 'proj',
-      files: async () => {
-        setTimeout(() => {
-          controller.abort(new Error('closed'));
-        }, 10);
-        return statPass(world, ['a.ts'])();
-      },
+      files: statPass(world, ['a.ts']),
       signal: controller.signal,
     });
 
@@ -418,11 +416,15 @@ describe('the trust rule', () => {
       return read;
     });
 
-    const result = await trustAnswer({ context: world.context, root: 'proj', files: statPass(world, ['a.ts']) });
-    await release?.();
+    try {
+      const result = await trustAnswer({ context: world.context, root: 'proj', files: statPass(world, ['a.ts']) });
 
-    expect(result.trusted).toEqual([]);
-    expect(result.untrusted).toEqual([{ path: 'a.ts', reason: 'unmarked-writer' }]);
+      expect(release).toBeDefined();
+      expect(result.trusted).toEqual([]);
+      expect(result.untrusted).toEqual([{ path: 'a.ts', reason: 'unmarked-writer' }]);
+    } finally {
+      await release?.();
+    }
   });
 
   it('reads the epoch again before it answers: an unmarked rewrite and a reset after the snapshot void the answer', async () => {
@@ -465,6 +467,91 @@ describe('the trust rule', () => {
 });
 
 describe('a measure (the reader protocol)', () => {
+  it('reads and hashes a few files at a time, and answers them in order', async () => {
+    const world = await newWorld();
+    const paths = Array.from({ length: 13 }, (_, index) => `f${String(index)}.ts`);
+    for (const path of paths) {
+      // oxlint-disable-next-line no-await-in-loop -- one save at a time.
+      await save(world, `proj/${path}`, path);
+    }
+    let reading = 0;
+    let most = 0;
+    const read: Pick<MemoryProvider, 'stat' | 'readFile'> = {
+      stat: world.storage.stat.bind(world.storage),
+      readFile: (async (path: string) => {
+        reading += 1;
+        most = Math.max(most, reading);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 5);
+        });
+        reading -= 1;
+        return world.storage.readFile(path);
+      }) as MemoryProvider['readFile'],
+    };
+
+    const measured = await measureFiles({
+      context: world.context,
+      root: 'proj',
+      read,
+      files: paths.map((path) => ({ path, providerPath: `proj/${path}` })),
+    });
+
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
+    expect(measured.map(({ path }) => path)).toEqual(paths);
+    expect(measured.every(({ recorded }) => recorded)).toBe(true);
+  });
+
+  it('neither hashes nor records a file whose read the caller gave up during', async () => {
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    const controller = new AbortController();
+    const recordMeasured = vi.spyOn(world.table, 'recordMeasured');
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    const read: Pick<MemoryProvider, 'stat' | 'readFile'> = {
+      stat: world.storage.stat.bind(world.storage),
+      readFile: (async (path: string) => {
+        const bytes = await world.storage.readFile(path);
+        controller.abort(new Error('closed'));
+        return bytes;
+      }) as MemoryProvider['readFile'],
+    };
+
+    await expect(
+      measureFiles({
+        context: world.context,
+        root: 'proj',
+        read,
+        files: [{ path: 'a.ts', providerPath: 'proj/a.ts' }],
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow('closed');
+    expect(digest).not.toHaveBeenCalled();
+    expect(recordMeasured).not.toHaveBeenCalled();
+  });
+
+  it('hands the record the caller’s signal with the deadline’s, so an abort while it records commits no row', async () => {
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    const controller = new AbortController();
+    let given: AbortSignal | undefined;
+    vi.spyOn(world.table, 'recordMeasured').mockImplementationOnce(async ({ records, signal }) => {
+      controller.abort(new Error('closed'));
+      given = signal;
+      return records.map(() => false);
+    });
+
+    await measureFiles({
+      context: world.context,
+      root: 'proj',
+      read: world.storage,
+      files: [{ path: 'a.ts', providerPath: 'proj/a.ts' }],
+      signal: controller.signal,
+    });
+
+    expect(given?.aborted).toBe(true);
+  });
+
   it('reads both ids and records them, and passes the table’s refusal through, counted', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
@@ -672,5 +759,28 @@ describe('the rooted view with trust on', () => {
     } finally {
       service.dispose();
     }
+  });
+});
+
+describe('the recording table (test support)', () => {
+  it('answers what the table’s record answers: the root versions it committed', async () => {
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    const root = await rootId(world);
+    const [mark] = await world.table.mark({
+      realm: 'realm-live',
+      requests: [{ root, paths: ['proj/a.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    const stat = await world.storage.stat('proj/a.ts');
+
+    const committed = await world.table.record({
+      own: [mark!],
+      rows: [{ root, path: 'proj/a.ts', stat: { size: stat.size, mtimeMs: stat.mtimeMs } }],
+      prefixes: [],
+    });
+
+    const { version } = await world.table.snapshot(root);
+    expect(committed).toEqual(new Map([[root, version]]));
   });
 });

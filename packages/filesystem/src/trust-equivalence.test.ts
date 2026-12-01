@@ -78,14 +78,17 @@ const olderBuild = async (run: Run, path: string): Promise<void> => {
     await exit.promise;
   });
   await held.promise;
-  const sweeps = pick(run, canaryDirectories);
-  for (const entry of await storage.readdir(sweeps).catch((): string[] => [])) {
-    // oxlint-disable-next-line no-await-in-loop -- one entry at a time, as the old sweep does.
-    await storage.unlink(`${sweeps}/${entry}`).catch(async () => storage.rmdir(`${sweeps}/${entry}`));
+  try {
+    const sweeps = pick(run, canaryDirectories);
+    for (const entry of await storage.readdir(sweeps).catch((): string[] => [])) {
+      // oxlint-disable-next-line no-await-in-loop -- one entry at a time, as the old sweep does.
+      await storage.unlink(`${sweeps}/${entry}`).catch(async () => storage.rmdir(`${sweeps}/${entry}`));
+    }
+    await storage.writeFile(path, content(run));
+  } finally {
+    exit.resolve();
+    await done;
   }
-  await storage.writeFile(path, content(run));
-  exit.resolve();
-  await done;
 };
 
 const act = async (run: Run, step: Step, path: string): Promise<void> => {

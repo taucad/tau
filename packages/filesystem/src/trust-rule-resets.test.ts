@@ -55,29 +55,44 @@ describe('a reset that lands mid-rule', () => {
     return world;
   };
 
-  it('trustAnswer: a reset after the epoch re-read does not let the final rule-2 read alone trust the stale row', async () => {
-    const world = await staleRow();
+  /**
+   * An unmarked realm rewrites `a.ts` at the same size and mtime, ends, and lets go of the unmarked lock: the canary is
+   * gone, and the next reset can run.
+   */
+  const unmarkedRewrite = async (world: Awaited<ReturnType<typeof newTrustWorld>>): Promise<void> => {
+    await save(bindRealm(world, 'realm-unmarked'), 'proj/a.ts', 'bbbb');
+    releaseUnmarkedHolds();
+    await vi.waitFor(async () => {
+      expect(await unmarkedHeld()).toBe(false);
+    });
+  };
+
+  it('trustAnswer: a rewrite after the snapshot and a reset before the final rule-2 read do not trust the stale row', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
     const origin = world.table.origin.bind(world.table);
     const snapshot = world.table.snapshot.bind(world.table);
-    let originsAfter = -1;
-    /* The snapshot holds the epoch it read, so the reset lands at the first origin read after it: rule 2's own. */
+    let armed = false;
+    let reset: boolean | undefined;
+    /* After the snapshot read its rows and epoch: the unmarked rewrite. */
     vi.spyOn(world.table, 'snapshot').mockImplementationOnce(async (root) => {
       const read = await snapshot(root);
-      originsAfter = 1;
+      await unmarkedRewrite(world);
+      armed = true;
       return read;
     });
+    /* At rule 2's own read of the origin, before the final rule-2 read answers: a reset plants and commits. */
     vi.spyOn(world.table, 'origin').mockImplementation(async () => {
-      if (originsAfter >= 0) {
-        originsAfter += 1;
-        if (originsAfter === 2) {
-          /* Between the epoch re-read and the final rule-2 read: a reset plants and commits the next canary. */
-          await resetEpoch({ table: world.table, store: world.storage });
-        }
+      if (armed) {
+        armed = false;
+        reset = await resetEpoch({ table: world.table, store: world.storage });
       }
       return origin();
     });
 
     const answer = await ruleAnswer(world, ['a.ts']);
+
+    expect(reset).toBe(true);
     expect(await world.storage.readFile('proj/a.ts', 'utf8')).toBe('bbbb');
     expect(answer.trusted).toEqual([]);
   });
@@ -86,12 +101,13 @@ describe('a reset that lands mid-rule', () => {
     const world = await staleRow();
     const origin = world.table.origin.bind(world.table);
     let calls = 0;
+    let reset: boolean | undefined;
     vi.spyOn(world.table, 'origin').mockImplementation(async () => {
       calls += 1;
       const read = await origin();
       if (calls === 1) {
         /* The precondition read the epoch; a reset lands before it reads rule 2. */
-        await resetEpoch({ table: world.table, store: world.storage });
+        reset = await resetEpoch({ table: world.table, store: world.storage });
       }
       return read;
     });
@@ -100,6 +116,7 @@ describe('a reset that lands mid-rule', () => {
       const receipt = await service.createRootedFileSystem('/proj').apply!({
         entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
       });
+      expect(reset).toBe(true);
       expect(receipt.entries[0]).toMatchObject({ outcome: 'failed', error: { code: 'ECHANGED' } });
       await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
     } finally {
@@ -107,23 +124,26 @@ describe('a reset that lands mid-rule', () => {
     }
   });
 
-  it('precondition: a reset between its epoch re-read and the rule-2 read under the token does not answer from the stale row', async () => {
-    const world = await staleRow();
+  it('precondition: a rewrite after its marks read and a reset before the rule-2 read under the token do not answer from the stale row', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
     const origin = world.table.origin.bind(world.table);
     const marks = world.table.marks.bind(world.table);
     let originsAfterMarks = -1;
-    vi.spyOn(world.table, 'marks').mockImplementation(async (root) => {
-      if (originsAfterMarks < 0) {
-        originsAfterMarks = 0;
-      }
-      return marks(root);
+    let reset: boolean | undefined;
+    /* After the precondition read the marks, past its first rule-2 read: the unmarked rewrite. */
+    vi.spyOn(world.table, 'marks').mockImplementationOnce(async (root) => {
+      const read = await marks(root);
+      await unmarkedRewrite(world);
+      originsAfterMarks = 0;
+      return read;
     });
     vi.spyOn(world.table, 'origin').mockImplementation(async () => {
       if (originsAfterMarks >= 0) {
         originsAfterMarks += 1;
         if (originsAfterMarks === 2) {
-          /* After the precondition's epoch re-read, before rule 2 is read under the token. */
-          await resetEpoch({ table: world.table, store: world.storage });
+          /* After the precondition's epoch re-read, as rule 2 is read under the token: a reset commits. */
+          reset = await resetEpoch({ table: world.table, store: world.storage });
         }
       }
       return origin();
@@ -133,6 +153,7 @@ describe('a reset that lands mid-rule', () => {
       const receipt = await service.createRootedFileSystem('/proj').apply!({
         entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
       });
+      expect(reset).toBe(true);
       expect(receipt.entries[0]).toMatchObject({ outcome: 'failed', error: { code: 'ECHANGED' } });
       await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
     } finally {

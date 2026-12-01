@@ -156,25 +156,31 @@ describe('F2: the ids a changeset carries reach the rows', () => {
   });
 
   it('on the bare-provider route, keyed by provider paths, trimmed as the seam keys them', async () => {
-    const { storage, table } = await newWorld();
-    const one = await gitBlobOid(encoder.encode('one\n'));
-    const two = await gitBlobOid(encoder.encode('two\n'));
-    const changeset: Changeset = {
-      entries: [
-        { op: 'write', path: 'proj/main.ts', data: 'one\n' },
-        { op: 'write', path: 'proj/two.ts', data: 'two\n' },
-        { op: 'write', path: 'proj/three.ts', data: 'three\n' },
-      ],
-    };
-    Object.assign(changeset, { [entryIdsKey]: { '/proj/main.ts': { blobOid: one }, 'proj/two.ts': { blobOid: two } } });
+    const { storage, table, service } = await newWorld();
+    try {
+      const one = await gitBlobOid(encoder.encode('one\n'));
+      const two = await gitBlobOid(encoder.encode('two\n'));
+      const changeset: Changeset = {
+        entries: [
+          { op: 'write', path: 'proj/main.ts', data: 'one\n' },
+          { op: 'write', path: 'proj/two.ts', data: 'two\n' },
+          { op: 'write', path: 'proj/three.ts', data: 'three\n' },
+        ],
+      };
+      Object.assign(changeset, {
+        [entryIdsKey]: { '/proj/main.ts': { blobOid: one }, 'proj/two.ts': { blobOid: two } },
+      });
 
-    await applyChangesetToProvider(storage, changeset);
+      await applyChangesetToProvider(storage, changeset);
 
-    const root = await projRootId(storage);
-    await expect(table.row(root, 'proj/main.ts')).resolves.toMatchObject({ ids: { blobOid: one } });
-    await expect(table.row(root, 'proj/two.ts')).resolves.toMatchObject({ ids: { blobOid: two } });
-    const three = await table.row(root, 'proj/three.ts');
-    expect(three?.ids).toBeUndefined();
+      const root = await projRootId(storage);
+      await expect(table.row(root, 'proj/main.ts')).resolves.toMatchObject({ ids: { blobOid: one } });
+      await expect(table.row(root, 'proj/two.ts')).resolves.toMatchObject({ ids: { blobOid: two } });
+      const three = await table.row(root, 'proj/three.ts');
+      expect(three?.ids).toBeUndefined();
+    } finally {
+      service.dispose();
+    }
   });
 
   it('drops an entry’s ids when a removal or a move in the same changeset names its path, on both routes', async () => {

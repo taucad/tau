@@ -90,45 +90,55 @@ describe('F2 review: ids never outlive the bytes they name', () => {
   });
 
   it('bare route: a write with ids, then an append to the same path in the same changeset', async () => {
-    const { storage, table } = await newWorld();
-    const blobOid = await gitBlobOid(encoder.encode('aaaa'));
-    const changeset: Changeset = {
-      entries: [
-        { op: 'write', path: 'proj/a.ts', data: 'aaaa', phase: 0 },
-        { op: 'append', path: 'proj/a.ts', data: 'more', phase: 1 },
-      ],
-    };
-    Object.assign(changeset, { [entryIdsKey]: { 'proj/a.ts': { blobOid } } });
+    const { storage, table, service } = await newWorld();
+    try {
+      const blobOid = await gitBlobOid(encoder.encode('aaaa'));
+      const changeset: Changeset = {
+        entries: [
+          { op: 'write', path: 'proj/a.ts', data: 'aaaa', phase: 0 },
+          { op: 'append', path: 'proj/a.ts', data: 'more', phase: 1 },
+        ],
+      };
+      Object.assign(changeset, { [entryIdsKey]: { 'proj/a.ts': { blobOid } } });
 
-    await applyChangesetToProvider(storage, changeset);
+      await applyChangesetToProvider(storage, changeset);
 
-    const root = await projRootId(storage);
-    const row = await table.row(root, 'proj/a.ts');
-    expect(await storage.readFile('proj/a.ts', 'utf8')).toBe('aaaamore');
-    if (row?.ids?.blobOid !== undefined) {
-      expect(row.ids.blobOid).toBe(await diskOid(storage, 'proj/a.ts'));
+      const root = await projRootId(storage);
+      const row = await table.row(root, 'proj/a.ts');
+      expect(await storage.readFile('proj/a.ts', 'utf8')).toBe('aaaamore');
+      if (row?.ids?.blobOid !== undefined) {
+        expect(row.ids.blobOid).toBe(await diskOid(storage, 'proj/a.ts'));
+      }
+    } finally {
+      service.dispose();
     }
   });
 
   it('bare route: ids on a path whose only entry is an append are not recorded', async () => {
-    const { storage, table } = await newWorld();
-    await applyChangesetToProvider(storage, { entries: [{ op: 'write', path: 'proj/a.ts', data: 'aaaa' }] });
-    const changeset: Changeset = { entries: [{ op: 'append', path: 'proj/a.ts', data: 'more' }] };
-    Object.assign(changeset, { [entryIdsKey]: { 'proj/a.ts': { blobOid: await gitBlobOid(encoder.encode('more')) } } });
+    const { storage, table, service } = await newWorld();
+    try {
+      await applyChangesetToProvider(storage, { entries: [{ op: 'write', path: 'proj/a.ts', data: 'aaaa' }] });
+      const changeset: Changeset = { entries: [{ op: 'append', path: 'proj/a.ts', data: 'more' }] };
+      Object.assign(changeset, {
+        [entryIdsKey]: { 'proj/a.ts': { blobOid: await gitBlobOid(encoder.encode('more')) } },
+      });
 
-    await applyChangesetToProvider(storage, changeset);
+      await applyChangesetToProvider(storage, changeset);
 
-    const root = await projRootId(storage);
-    const row = await table.row(root, 'proj/a.ts');
-    if (row?.ids?.blobOid !== undefined) {
-      expect(row.ids.blobOid).toBe(await diskOid(storage, 'proj/a.ts'));
+      const root = await projRootId(storage);
+      const row = await table.row(root, 'proj/a.ts');
+      if (row?.ids?.blobOid !== undefined) {
+        expect(row.ids.blobOid).toBe(await diskOid(storage, 'proj/a.ts'));
+      }
+    } finally {
+      service.dispose();
     }
   });
 
   it("the rule then answers the bare-route row with ids that are not the disk's", async () => {
     const restore = seedTrustReader();
+    const { storage, service } = await newWorld();
     try {
-      const { storage } = await newWorld();
       const changeset: Changeset = {
         entries: [
           { op: 'write', path: 'proj/a.ts', data: 'aaaa', phase: 0 },
@@ -154,6 +164,7 @@ describe('F2 review: ids never outlive the bytes they name', () => {
       }
     } finally {
       restore();
+      service.dispose();
     }
   });
 });

@@ -195,6 +195,41 @@ describe('CrossTabCoordinator', () => {
     }
   });
 
+  it('should take a notice without a version, carry one that has it, and read a malformed one as unversioned (E1b)', async () => {
+    const received: unknown[] = [];
+    const diagnostic = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    coordinator.onRemoteChange((notice) => received.push(notice));
+    const sibling = new BroadcastChannel('tau-fs-changes');
+    const changes = [{ type: 'write', path: '/a.txt', authority }];
+    try {
+      sibling.postMessage({ tabId: 'sibling', seq: 1, changes });
+      sibling.postMessage({ tabId: 'sibling', seq: 2, changes, version: 7 });
+      for (const [index, version] of [-1, 1.5, '3', null].entries()) {
+        sibling.postMessage({ tabId: 'sibling', seq: 3 + index, changes, version });
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+
+      expect(received).toEqual([
+        { tabId: 'sibling', seq: 1, changes },
+        { tabId: 'sibling', seq: 2, changes, version: 7 },
+        { tabId: 'sibling', seq: 3, changes },
+        { tabId: 'sibling', seq: 4, changes },
+        { tabId: 'sibling', seq: 5, changes },
+        { tabId: 'sibling', seq: 6, changes },
+      ]);
+      expect(received[0]).not.toHaveProperty('version');
+      for (const notice of received.slice(2)) {
+        expect((notice as { version?: unknown }).version).toBeUndefined();
+      }
+      expect(diagnostic).not.toHaveBeenCalled();
+    } finally {
+      sibling.close();
+      diagnostic.mockRestore();
+    }
+  });
+
   it('should drop malformed change notifications with a diagnostic', async () => {
     const received: unknown[] = [];
     const diagnostic = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

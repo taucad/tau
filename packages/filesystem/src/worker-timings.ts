@@ -115,6 +115,10 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  * - `trust.unmarked`: writes the trust table did not mark (STO-25 E1a): it refused or did not answer in time. Each is
  *   written all the same.
  * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
+ * - `compare.trusted` / `compare.measured`: paths a checkout comparison took from trusted rows, and those it measured
+ *   (E1b; not counted yet).
+ * - `trust.measure-refused`: measures whose record the trust table refused: the epoch or the row's version moved, or a
+ *   mark named the path (E1b; not counted yet).
  *
  * The discovery index (fast-path blueprint FW2) moves the sweep, audit, cold and unretained counters.
  *
@@ -179,6 +183,10 @@ export const workerTimingCounters = [
    * path recovery could not decide, a token held, or an owner the trust table does not know. */
   'fs.staging.kept',
   'fs.staging.keptBytes',
+  /* Trust from rows (E1b): paths a comparison trusted and measured, and measures whose record was refused. */
+  'compare.trusted',
+  'compare.measured',
+  'trust.measure-refused',
 ] as const;
 
 /** One counter's name. @public */

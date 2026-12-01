@@ -80,6 +80,7 @@ import { archive } from '#content-ops/archive.js';
 import { asMarkedRow, readAsMarked } from '#pending-content.js';
 import type { PendingObjectSource } from '#pending-content.js';
 import { checkoutRoute, nodeModulesRoute, parseRoute, projectRoute } from '#project-routes.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 
 /** Milliseconds. */
 const kernelCoalescingWindow = 75;
@@ -291,7 +292,13 @@ export class WorkspaceFileService {
     pendingStallMilliseconds?: number;
     /** The discovery index, for a test that drives it; a fresh one by default. @internal */
     discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
+    /**
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Accepted and not yet read: the
+     * switch is E1b-2's. @internal
+     */
+    trust?: TrustMode;
   }) {
+    // TODO(E1b-2): store `options.trust` ('off' by default) when the trust switch reads it.
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;

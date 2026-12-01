@@ -23,6 +23,8 @@
  *
  * @module
  */
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 import { randomUuid } from '@taucad/utils/id';
 import { joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider } from '#types.js';
@@ -99,6 +101,15 @@ export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: num
  */
 export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; staged?: string }>;
 
+/**
+ * A file's raw ids (E1b, ruling 3): its git blob id, its SHA-256, or both, as a write or a measure knew them; never
+ * neither. Revisions derives the entry id from them; a row without ids, as every E1a row is, means "measure" (ruling
+ * 6).
+ *
+ * @public
+ */
+export type RowIds = Readonly<{ blobOid: string; sha256?: string } | { blobOid?: string; sha256: string }>;
+
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
   root: string;
@@ -109,6 +120,8 @@ export type TrustRow = Readonly<{
   epoch: number;
   origin: string;
   flag?: RowFlag;
+  /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
+  ids?: RowIds;
 }>;
 
 /**
@@ -133,6 +146,14 @@ export type MarkNote = Readonly<{
   epoch?: number;
 }>;
 
+/**
+ * What a mark's write does to one keyed path (E1b), written in the mark's transaction, so recovery can tell a dead
+ * realm's finished delete from an emptying write.
+ *
+ * @internal
+ */
+export type MarkOperation = 'write' | 'replace' | 'append' | 'delete' | 'remove-prefix' | 'mode';
+
 /** One open mark. @internal */
 export type TrustMark = Readonly<{
   root: string;
@@ -145,10 +166,24 @@ export type TrustMark = Readonly<{
   version: number;
   /** By keyed path, what the writer noted of each write before it made it. */
   notes?: Readonly<Record<string, MarkNote>>;
+  /**
+   * By keyed path, what the write does to it, written with the mark (E1b). A path with no entry, as on every E1a mark,
+   * means "unknown": recovery treats it conservatively.
+   */
+  operations?: Readonly<Record<string, MarkOperation>>;
 }>;
 
 /** What one root's mark names, in keyed paths. @internal */
-export type MarkRequest = Readonly<{ root: string; paths: readonly string[]; prefixes: readonly string[] }>;
+export type MarkRequest = Readonly<{
+  root: string;
+  paths: readonly string[];
+  prefixes: readonly string[];
+  /**
+   * By keyed path, what the write does to it, written in the mark's transaction (E1b). A path with no entry means
+   * "unknown": recovery treats it conservatively.
+   */
+  operations?: Readonly<Record<string, MarkOperation>>;
+}>;
 
 /** One path's record: its stat, or none when the path holds no file. @internal */
 export type RowChange = Readonly<{
@@ -156,6 +191,60 @@ export type RowChange = Readonly<{
   path: string;
   stat?: Readonly<{ size: number; mtimeMs: number }>;
   flag?: RowFlag;
+  /** The file's raw ids, when the writer knew them; missing means "measure" (E1b). */
+  ids?: RowIds;
+}>;
+
+/**
+ * What a reader noted before its first stat of a path (the reader protocol, E1b): the root, the keyed path, the
+ * table's epoch, and the path's row version, `undefined` when it had no row. A measure records only while all three
+ * still hold in the recording transaction.
+ *
+ * @internal
+ */
+export type MeasureToken = Readonly<{ root: string; path: string; epoch: number; version: number | undefined }>;
+
+/** What a measure found of one path: its token, the stat it read twice and equal, and the ids it hashed. @internal */
+export type MeasuredRecord = Readonly<{
+  token: MeasureToken;
+  stat: Readonly<{ size: number; mtimeMs: number }>;
+  ids: RowIds;
+}>;
+
+/**
+ * A checkout's last answered comparison (E1b), kept on its root's `roots` record by checkout id: the tree id it
+ * answered, at which epoch and root version, the head it compared against, the revision rules' fingerprint (ruling 3)
+ * and the ignore context. It holds on a reopen only while every one of them is still so.
+ *
+ * @public
+ */
+export type AnsweredRow = Readonly<{
+  checkoutId: CheckoutId;
+  treeId: TreeId;
+  epoch: number;
+  /**
+   * The root version the tree id was answered at. A measured record ({@link TrustTable.recordMeasured}) does not
+   * raise the root version: the rows it writes are stamped at the current one, and it only adds ids or a stat for
+   * content that has not changed, so a tree id computed at this version stays valid across measures.
+   */
+  version: number;
+  head: RevisionId | undefined;
+  rules: string;
+  ignores: string;
+}>;
+
+/**
+ * A root's `roots` record: its version counter, the open tree write's row, and each checkout's answered row by
+ * checkout id (E1b; no schema change, ruling 6). Every writer of the record spreads what it read, so a field an
+ * older or newer build wrote is kept.
+ *
+ * @internal
+ */
+export type RootRecord = Readonly<{
+  root: string;
+  version: number;
+  treeWrite?: TreeWriteRow;
+  answered?: Readonly<Partial<Record<CheckoutId, AnsweredRow>>>;
 }>;
 
 type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
@@ -256,6 +345,28 @@ export type TrustTable = Readonly<{
   rows: (root: string) => Promise<TrustRow[]>;
   /** Every open mark of a root. */
   marks: (root: string) => Promise<TrustMark[]>;
+  /**
+   * Record what measures found (E1b), in one transaction: each record commits only while the table's epoch is its
+   * token's, the path's row version is unchanged and no open mark names the path or an ancestor. Resolves, in order,
+   * whether each was recorded. A measured record does not raise the root version: the rows it writes are stamped at
+   * the root's current version, and it only adds ids or a stat for content that has not changed, so an answered row's
+   * tree id computed at that version stays valid. Optional until E1b-1 builds it; this build's table refuses every
+   * record.
+   */
+  recordMeasured?: (
+    input: Readonly<{ records: readonly MeasuredRecord[]; signal?: AbortSignal }>,
+  ) => Promise<boolean[]>;
+  /**
+   * A checkout's answered row on a root, or `undefined` when it has none (E1b). The stored row is untyped storage:
+   * E1b-1 parses its `checkoutId`, `treeId` and `head` with `checkoutIdSchema`, `treeIdSchema` and the revision id's
+   * check, and a row that fails to parse reads as no answered row. This build's table has none.
+   */
+  answered?: (root: string, checkoutId: CheckoutId) => Promise<AnsweredRow | undefined>;
+  /**
+   * Keep a checkout's answered row on a root, only while the root's version is still the row's (E1b). Resolves whether
+   * it was kept; this build's table keeps none.
+   */
+  keepAnswered?: (input: Readonly<{ root: string; row: AnsweredRow; signal?: AbortSignal }>) => Promise<boolean>;
 }>;
 
 const settle = async <Result>(request: IDBRequest<Result>): Promise<Result> =>
@@ -502,9 +613,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         const marks: TrustMark[] = [];
         for (const request of requests) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
-          const root = (await settle(transaction.objectStore('roots').get(request.root))) as
-            | { version: number; treeWrite?: TreeWriteRow }
-            | undefined;
+          const root = (await settle(transaction.objectStore('roots').get(request.root))) as RootRecord | undefined;
           if (
             treeWrite !== undefined &&
             (root?.treeWrite?.id !== treeWrite.treeWrite ||
@@ -673,6 +782,10 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       run(['marks'], { mode: 'readonly' }, async (transaction) =>
         settle(transaction.objectStore('marks').index('root').getAll(root)),
       ) as Promise<TrustMark[]>,
+    /* E1b contract stubs: nothing calls them yet, and each refuses until E1b-1 builds it. */
+    recordMeasured: async ({ records }) => records.map(() => false),
+    answered: async () => undefined,
+    keepAnswered: async () => false,
   };
 };
 

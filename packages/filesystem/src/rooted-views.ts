@@ -60,6 +60,9 @@ import type { BulkMoveEdit, BulkMoveResult, MutationPipeline, ResolvedChangesetE
 import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { AnsweredRow } from '#backend/trust-table.js';
+import type { FlaggedPath, MeasuredFile, TrustAnswer } from '#backend/trust-rule.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
@@ -292,6 +295,26 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
       since: number,
       options?: { admits?: IndexAdmits; signal?: AbortSignal; epoch?: string },
     ): Promise<IndexChanges>;
+    /*
+     * Trust from rows (E1b). Each is defined only while the trust switch is on for this root (ruling 1); until E1b-2
+     * builds the switch, every view leaves them undefined and revisions runs today's path.
+     */
+    /**
+     * The trust rule's answer for this root: after the D5 stat compare and rules 1 and 2, the paths whose rows are
+     * trusted, with their ids, and why each other path is not.
+     */
+    trustedEntries?(options?: Readonly<{ admits?: IndexAdmits; signal?: AbortSignal }>): Promise<TrustAnswer>;
+    /**
+     * Measure these files by the reader protocol: note the epoch and row version, stat, read and hash, stat again, and
+     * record the row only while the epoch, the version and the marks still allow it.
+     */
+    measure?(paths: readonly string[], options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly MeasuredFile[]>;
+    /** A checkout's answered row on this root, or `undefined` when it has none. */
+    answered?(checkoutId: CheckoutId): Promise<AnsweredRow | undefined>;
+    /** Keep a checkout's answered row, only while this root's version is still the row's; resolves whether it was. */
+    keepAnswered?(row: AnsweredRow, options?: Readonly<{ signal?: AbortSignal }>): Promise<boolean>;
+    /** The paths recovery flagged as possibly incomplete on this root (ruling 4): the fact only. */
+    flagged?(): Promise<readonly FlaggedPath[]>;
   };
 
 /**

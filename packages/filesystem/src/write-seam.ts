@@ -961,7 +961,21 @@ const recoverMark = async (
       return { settled: true, keep: false, staged: [] };
     }
     const rows: RowChange[] = [];
-    const settled: string[] = [...current.prefixes];
+    const settled: string[] = [];
+    /* A prefix's tombstone stands for its whole subtree's removal (E1b-1 review P1): written only when the subtree is
+     * gone from disk, or this realm saw the write itself resolve. A prefix whose removal or move may never have run
+     * stays undecided in the mark, as a path that is now a directory does, and its owner's staging is kept. */
+    const removed: string[] = [];
+    let keep = false;
+    for (const prefix of current.prefixes) {
+      // oxlint-disable-next-line no-await-in-loop -- one prefix at a time, under the tokens held.
+      if (reader.resolved?.has(markKey(current)) === true || (await entryAt(bound.provider, prefix)) === undefined) {
+        removed.push(prefix);
+      } else {
+        keep = true;
+      }
+    }
+    settled.push(...removed);
     const undecided = new Set<string>();
     const kept = new Set(reader.kept);
     /* The mark's owner's flags are read again under the tokens: another pass (this realm's, or another tab's sweep of
@@ -973,7 +987,6 @@ const recoverMark = async (
         kept.add(flag.staged);
       }
     }
-    let keep = false;
     for (const path of current.paths) {
       // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
       const outcome = await (current.notes?.[path]?.prior === undefined ? recoverPath : recoverAppend)(
@@ -1005,7 +1018,7 @@ const recoverMark = async (
       table.recover({
         mark: current,
         rows,
-        prefixes: current.prefixes,
+        prefixes: removed,
         settled,
         retain: staged.length < named.length,
         signal,
@@ -1266,8 +1279,11 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       if (id === undefined) {
         continue;
       }
+      /* Only a prefix whose entry applied is recorded removed: one that did not stays in the mark (E1b-1 review P1). */
       for (const prefix of named) {
-        prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
+        if (![...unsettled].some((path) => scopeCovers({ paths: [], prefixes: [prefix] }, path))) {
+          prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
+        }
       }
       // oxlint-disable-next-line no-await-in-loop -- one root's stats together, then the next.
       const stats = await Promise.all(paths.map(async (path) => entryAt(bound.provider, path)));

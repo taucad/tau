@@ -697,3 +697,22 @@ describe('E1b-1 review', () => {
     ).resolves.toEqual([true]);
   });
 });
+
+describe('E1b-1 review P1: a prefix this realm saw applied', () => {
+  it('clears a move’s debt whose record failed, though its target holds files: the move resolved', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a/x.ts', 'x');
+    const root = await rootIdOf(provider);
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await withWriteScope(provider, batchWriteScope([{ op: 'move', from: 'a', to: 'b' }]), async () =>
+      provider.rename('a', 'b'),
+    );
+    expect(await table.marks(root)).toEqual([expect.objectContaining({ prefixes: ['a', 'b'] })]);
+    await write(provider, 'other.ts', 'o');
+
+    expect(await table.marks(root)).toEqual([]);
+    expect(await table.row(root, 'b')).toMatchObject({ size: -1 });
+  });
+});

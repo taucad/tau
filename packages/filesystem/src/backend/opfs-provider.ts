@@ -353,10 +353,11 @@ export class OPFSProvider extends FileSystemAccessProvider {
     try {
       await staged.move(directory, name);
     } catch (error) {
-      if (hasDomName(error, 'NotFoundError')) {
-        return 'parent-gone';
+      if (!hasDomName(error, 'NotFoundError')) {
+        throw this._moveError(error, replace.path, replace.path);
       }
-      throw this._moveError(error, replace.path, replace.path);
+      /* Either end may be gone: with the parent still there, the sibling is what went. */
+      return (await this._directoryGone(segments.join('/'))) ? 'parent-gone' : 'absent';
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
     return 'completed';
@@ -1131,6 +1132,26 @@ export class OPFSProvider extends FileSystemAccessProvider {
       throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), { cause: error });
     }
     return true;
+  }
+
+  /**
+   * Whether a directory is gone, resolved again past any kept handle.
+   *
+   * @param path - The directory's path.
+   * @returns Whether it, or a directory above it, no longer exists.
+   */
+  private async _directoryGone(path: string): Promise<boolean> {
+    try {
+      await this.refresh([path]);
+      await this._resolveDirectoryHandle(path);
+      return false;
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return true;
+      }
+      throw error;
+    }
   }
 
   /**

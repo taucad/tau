@@ -786,6 +786,50 @@ describe('completing a replace from its staged sibling', () => {
 
     await expect(check(provider, grown)).resolves.toBe('absent');
   });
+
+  /** Make the sibling's `move()` run `before`, then refuse `NotFoundError`, as an engine does for a missing entry. */
+  const moveNotFound = (before: () => Promise<void>): void => {
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (this.name === 'dead-realm' && name === 'sibling') {
+        handle.move = async (): Promise<void> => {
+          await before();
+          throw new DOMException('not found', 'NotFoundError');
+        };
+      }
+      return handle;
+    });
+  };
+
+  it('answers absent, not parent-gone, when the sibling vanished just before its move (E1a-R3)', async () => {
+    const { root, provider, table } = await mountBound();
+    await write(await project(root), 'doc.bin', new Uint8Array(0));
+    await leaveSibling(root, grown);
+    await deadMark(table, provider, { note: await replaceNote(grown) });
+    moveNotFound(async () => {
+      await originalRemoveEntry.call(await ownerDirectory(root, 'dead-realm'), 'sibling');
+    });
+
+    await expect(check(provider, grown)).resolves.toBe('absent');
+  });
+
+  it('answers parent-gone when the target’s directory went just before the move (E1a-R3)', async () => {
+    const { root, provider, table } = await mountBound();
+    const directory = await project(root);
+    const sub = await directory.getDirectoryHandle('sub', { create: true });
+    await write(sub, 'doc.bin', new Uint8Array(0));
+    await leaveSibling(root, grown);
+    await deadMark(table, provider, { path: 'proj/sub/doc.bin', note: await replaceNote(grown) });
+    moveNotFound(async () => {
+      await originalRemoveEntry.call(await project(root), 'sub', { recursive: true });
+    });
+
+    await expect(check(provider, grown, 'proj/sub/doc.bin')).resolves.toBe('parent-gone');
+  });
 });
 
 describe('recovery of a replace killed at each step, by owner lock', () => {

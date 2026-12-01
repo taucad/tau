@@ -1349,6 +1349,43 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     });
   });
 
+  /* Project identity W2: discovery reports every copy of an id `valid`, so a copy of the project outside the chosen
+   * folder no longer marks both copies. The binding still refuses, as it did when the authority marked them
+   * `duplicate-id`: it binds only an id that one directory carries. */
+  it.each(['valid', 'duplicate-id'] as const)(
+    'should refuse to bind when another directory also carries the project id (%s from the authority)',
+    async (status) => {
+      const { result } = renderProvider('proj-copied');
+      const entryAt = (locator: Record<string, string>) => ({
+        status,
+        projectId: 'proj-copied',
+        manifest: { name: 'proj-copied' },
+        locator,
+      });
+      mockListProjectManifests.mockResolvedValue({
+        roots: [],
+        entries: [
+          entryAt({
+            backend: 'webaccess',
+            workspaceId: 'wsp_target',
+            storageRootKey: 'webaccess:wsp_target',
+            relativeDirectory: '/proj-copied',
+          }),
+          entryAt({ backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/proj-copied-elsewhere' }),
+        ],
+      });
+
+      await vi.waitFor(() => {
+        expect(result.current.contentService).toBeDefined();
+      });
+
+      await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+        /exactly one valid manifest for project proj-copied/u,
+      );
+      expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
+    },
+  );
+
   it('should reject when called without a project scope', async () => {
     const { result } = renderProvider(undefined);
 

@@ -107,6 +107,9 @@ const libraryRecoveryConcurrency = 16;
  * @param projectId - The row's project id.
  * @returns The route id and the project id, each as its kind.
  * @throws {z.ZodError} When the id is not a project id, which the bridge would refuse as well.
+ *
+ * W5/W7 obligation: callers pass the slot that holds a row's key and its project id at once, which is right only while
+ * every row's key is its project id's migrated key. Once keys are minted, a route's keys come from its row.
  */
 export const routeKeysOf = (projectId: string): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
   const parsed = projectIdSchema.parse(projectId);

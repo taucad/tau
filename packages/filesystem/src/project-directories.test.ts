@@ -5,7 +5,7 @@ import { ChangeEventBus } from '#change-event-bus.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
 import { MountTable } from '#mount-table.js';
-import type { CommitPendingProjectDirectoryResult, StorageRootConfig } from '#mount-table.js';
+import type { CommitPendingProjectDirectoryResult, ProjectLocator, StorageRootConfig } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { backgroundIoConcurrency } from '#io-scheduler.js';
 import { ResourceQueue } from '#resource-queue.js';
@@ -1021,6 +1021,57 @@ describe('WorkspaceFileService', () => {
     /* Project identity blueprint audit rows 2 to 4 (W2): a route is addressed by its route id and its directory is
      * verified against its project id, so two copies of one id mount side by side, each at its own route, and deleting
      * one revokes only the route that names it. */
+    /* Review of W2: two copies of one id under distinct route ids, each deleted as a copy at once. Each proves the
+     * other under `project:<projectId>`, which both hold, so they run one after the other and the second finds no copy
+     * left: one deletes, one is cancelled. Under its route's lock alone each would prove the other and both would go. */
+    it('serializes copy deletes of one id under distinct route ids, so one deletes and one is cancelled', async () => {
+      const keyOf = (seed: string) => workingCopyIdSchema.parse(`wc_${seed.padEnd(21, '0')}`);
+      const firstRoute = keyOf('first');
+      const secondRoute = keyOf('second');
+      await writeCopy('first-copy');
+      await writeCopy('second-copy');
+      await service.configureProjectRoots({
+        projects: [
+          { routeId: firstRoute, projectId, backend: 'indexeddb', providerBasePath: 'first-copy' },
+          { routeId: secondRoute, projectId, backend: 'indexeddb', providerBasePath: 'second-copy' },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      const storageRootKey = providerRegistry.resolveStorageRootKey(scope);
+      const at = (relativeDirectory: string): ProjectLocator => ({
+        backend: 'indexeddb',
+        storageRootKey,
+        relativeDirectory,
+      });
+
+      const outcomes = await Promise.all([
+        service.permanentlyDeleteProjectDirectory({
+          routeId: firstRoute,
+          projectId,
+          providerBasePath: 'first-copy',
+          scope,
+          copy: true,
+          locations: [at('second-copy')],
+        }),
+        service.permanentlyDeleteProjectDirectory({
+          routeId: secondRoute,
+          projectId,
+          providerBasePath: 'second-copy',
+          scope,
+          copy: true,
+          locations: [at('first-copy')],
+        }),
+      ]);
+
+      expect(outcomes.map(({ status }) => status).toSorted((left, right) => left.localeCompare(right))).toEqual([
+        'copy-unproven',
+        'deleted',
+      ]);
+      expect(
+        [await rootProvider.exists('first-copy'), await rootProvider.exists('second-copy')].filter(Boolean),
+      ).toHaveLength(1);
+    });
+
     it('mounts each copy of an id at its own route id and revokes only the deleted copy', async () => {
       const keyOf = (seed: string) => workingCopyIdSchema.parse(`wc_${seed.padEnd(21, '0')}`);
       const boundRoute = keyOf('bound');

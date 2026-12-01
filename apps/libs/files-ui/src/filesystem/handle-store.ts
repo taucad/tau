@@ -2451,6 +2451,18 @@ export function setCheckoutRootConfigs(routes: readonly CheckoutRootConfig[]): b
 }
 
 /**
+ * A stored route row whose project id does not parse, sent as it is stored (blueprint B3): the authority checks every
+ * row's keys and skips and reports this one, and the rows beside it still mount. The type cannot say that one row is
+ * unparsed without widening every reader of a configuration, so the authority's check holds the brand, not this cast.
+ *
+ * @param config - The stored row.
+ * @returns The row, its route id its stored project id.
+ */
+const unparsedRoute = (config: Readonly<{ projectId: string }> & Record<string, unknown>): ProjectRootConfig =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed row the authority skips and reports.
+  ({ ...config, routeId: config.projectId }) as unknown as ProjectRootConfig;
+
+/**
  * Resolve the complete cloneable project-route set for the filesystem worker.
  *
  * @param onRootSkipped - Telemetry sink for workspaces left out of the topology (R13).
@@ -2520,21 +2532,15 @@ export async function getProjectRootConfigs(
         config.path === homeNodePath ||
         nodeRoots.has(config.path),
     )
-    .flatMap((config) => {
+    .map((config): ProjectRootConfig => {
       /* Each route is addressed by its route id and verified against its project id (project identity blueprint W2).
        * A row is keyed by its project id, so its route id is that id's migrated key until the working-copies store
-       * mints its own (W7). The bridge parses both keys, so a row whose id does not parse is left out here: it could
-       * never be routed. */
+       * mints its own (W7). */
+      const located = config.backend === 'node' ? { ...config, path: config.path ?? nodeHomeRoot() } : config;
       const projectId = projectIdSchema.safeParse(config.projectId);
-      if (!projectId.success) {
-        return [];
-      }
-      const keys = { routeId: migratedWorkingCopyId(projectId.data), projectId: projectId.data };
-      return [
-        config.backend === 'node'
-          ? { ...config, ...keys, path: config.path ?? nodeHomeRoot() }
-          : { ...config, ...keys },
-      ];
+      return projectId.success
+        ? { ...located, routeId: migratedWorkingCopyId(projectId.data), projectId: projectId.data }
+        : unparsedRoute(located);
     });
   // Nothing stops the dialog from picking `userData/home` itself; both roots
   // would carry the same storage-root key, so Home wins and the duplicate goes.

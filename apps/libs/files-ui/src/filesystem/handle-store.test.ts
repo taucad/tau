@@ -854,9 +854,10 @@ describe('getProjectRootConfigs', () => {
     expect(configuration.projects.map((config) => config.providerBasePath)).toEqual(['flat-project']);
   });
 
-  /* Project identity blueprint W2: the bridge parses a route's two keys, so a row whose id is not a project id is left
-   * out of the topology rather than failing the whole configuration; the rows beside it still route. */
-  it('should route each row by its route id and leave out a row whose id does not parse', async () => {
+  /* Project identity blueprint W2 with B3: each row is routed by its route id, its project id's migrated key. A row
+   * whose id is not a project id is sent as it is stored, so the authority skips it and reports it, and the rows beside
+   * it still route. */
+  it('should route each row by its route id and send a row whose id does not parse as it is stored', async () => {
     const projectId = 'proj_000000000000000000001';
     const { getProjectRootConfigs } = await loadStore([
       { projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
@@ -865,7 +866,10 @@ describe('getProjectRootConfigs', () => {
 
     const { projects } = await getProjectRootConfigs();
 
-    expect(projects).toEqual([{ routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' }]);
+    expect(projects).toEqual([
+      { routeId: 'not-a-project-id', projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
+      { routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' },
+    ]);
   });
 
   it('re-admits the config once discovery re-points it at the flat directory', async () => {

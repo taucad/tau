@@ -2,7 +2,7 @@ import type { ProjectLocator } from '@taucad/filesystem';
 import type { Chat } from '@taucad/chat';
 import type { FileSystemBackend, ProjectManifest } from '@taucad/types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 
@@ -146,11 +146,16 @@ export type PendingProjectRecovery =
  *
  * @param operation - The journaled delete.
  * @returns Its route id and its project id, each as its kind.
- * @throws {z.ZodError} When the row's project id is not one, which no journaled row holds.
+ * @throws {z.ZodError} When the row's keys do not parse: a route id that is neither a minted key nor the row's own
+ *   project id, or a project id that is not one.
  */
 export const permanentDeleteRouteKeys = (
   operation: Pick<PendingPermanentDeleteProjectOperation, 'projectId' | 'routeId'>,
 ): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
-  const projectId = projectIdSchema.parse(operation.projectId);
-  return { routeId: operation.routeId ?? migratedWorkingCopyId(projectId), projectId };
+  /* The journal is stored data: its route id is read with its project id, never trusted for its brand. */
+  const { workingCopyId, projectId } = workingCopyKeysSchema.parse({
+    workingCopyId: operation.routeId ?? operation.projectId,
+    projectId: operation.projectId,
+  });
+  return { routeId: workingCopyId, projectId };
 };

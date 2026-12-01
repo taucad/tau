@@ -23,7 +23,7 @@ import { serveNodeFsProvider } from '#backend/node/host.js';
 import { NodeFsProvider } from '#backend/node/provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
-import { projectIdSchema } from '@taucad/types';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
@@ -311,7 +311,13 @@ describe('WorkspaceFileService root isolation', () => {
     expect(result.skipped).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'project', reason: 'invalid-project-id', projectId: 'not-a-project-id' }),
-        expect.objectContaining({ kind: 'project', reason: 'duplicate-route', projectId: homeProjectId }),
+        /* The report names the route the second entry asked for, beside its project (project identity W2). */
+        expect.objectContaining({
+          kind: 'project',
+          reason: 'duplicate-route',
+          routeId: migratedWorkingCopyId(homeProjectId),
+          projectId: homeProjectId,
+        }),
         expect.objectContaining({ kind: 'project', reason: 'non-canonical-path' }),
         expect.objectContaining({ kind: 'checkout', reason: 'checkout-rule' }),
       ]),

@@ -39,7 +39,7 @@ import type {
   ProjectIdentityResolver,
   ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
-import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import {
   parseProjectManifestBytes,
   projectIdSchema,
@@ -511,7 +511,13 @@ const discoveryEntryOf = (
  * and `project:<routeId>`, which every write through the copy's route holds (the mutation pipeline derives it from the
  * route). While every route id is its project id's migrated key the two are one lock.
  *
- * @param keys - The route's two keys.
+ * The project lock is what makes these operations safe: two copy deletes of one id under different routes each prove
+ * the other under it, so they run in turn (`project-directories.test.ts`, "serializes copy deletes"). The route lock
+ * adds no exclusion today: every caller also holds the directory's physical lock, which a write through the route
+ * claims shared on its parents (the mutation pipeline's rooted hierarchy), so a write and these operations already
+ * exclude each other there. It is kept so a route's operations stay serialized on its own name when W7 lets an
+ * operation reach a copy without its directory's lock.
+ *
  * @returns One or two lock names, without repeats.
  */
 const projectLocks = (keys: Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }>): string[] => [
@@ -995,9 +1001,8 @@ export class ProjectDirectories {
     if (!projectIdSchema.safeParse(projectId).success) {
       throw new TypeError(`Invalid project id: ${JSON.stringify(projectId)}`);
     }
-    if (!workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId }).success) {
-      throw new TypeError(`Invalid route id: ${JSON.stringify(routeId)}`);
-    }
+    /* The route id needs no check of its own: it only names the route revoked, and only while that route is mounted on
+     * this directory, whose identity record is verified against `projectId` below. The bridge parses the pair. */
     const path = assertRootedPath(input.providerBasePath);
     if (path !== input.providerBasePath) {
       throw new TypeError('Permanent delete target must already be canonical.');
@@ -1166,7 +1171,9 @@ export class ProjectDirectories {
     const { path, files, manifest, scope, storageRootKey, projectId, staging } =
       this._validatePendingProjectCommit(input);
     const provider = await this._registry.getProvider(scope);
-    const logicalRoot = projectRoute(projectId);
+    /* W7 obligation: the route the committed directory will mount at is its project id's migrated key while every
+     * route id is one. Once the working-copies store mints keys, the commit must be told the new row's route id. */
+    const logicalRoot = projectRoute(migratedWorkingCopyId(projectId));
     const physicalLock = `${storageRootKey}:${path}`;
     const locks = [`project:${projectId}`, physicalLock];
 
@@ -2371,7 +2378,9 @@ export class ProjectDirectories {
         : await locked();
     if (result.status === 'applied') {
       const relativePath = input.path.slice(input.directory.length + 1);
-      const logicalPath = `${projectRoute(input.projectId)}/${relativePath}`;
+      /* W4/W7 obligation: an identity write names the path of the route its project id's migrated key gives, which is
+       * the directory's route while every route id is one. A minted route must reach this write to name its own path. */
+      const logicalPath = `${projectRoute(migratedWorkingCopyId(input.projectId))}/${relativePath}`;
       this._projectIndexes.invalidate(logicalPath);
       if (input.alreadyLocked !== true) {
         this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });

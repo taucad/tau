@@ -11,7 +11,6 @@
 import { randomUuid } from '@taucad/utils/id';
 import { z } from 'zod';
 import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
-import { projectRoute } from '#project-routes.js';
 import { workerTimings } from '#worker-timings.js';
 import { foldedToken, pathTokenFold } from '#backend/trust-table.js';
 
@@ -346,11 +345,11 @@ export class CrossTabCoordinator {
   /**
    * Notify sibling tabs before a project route becomes unavailable.
    *
-   * @param projectId - Logical project identity being revoked.
+   * @param route - The route being revoked, `/projects/<routeId>`: one working copy's, not every copy of its project.
    * @param authority - Canonical physical provider and base-path identity.
    */
-  public notifyProjectUnavailable(projectId: string, authority: PhysicalAuthority): void {
-    this.notifyChanges([{ type: 'project-unavailable', path: projectRoute(projectId), authority }]);
+  public notifyProjectUnavailable(route: string, authority: PhysicalAuthority): void {
+    this.notifyChanges([{ type: 'project-unavailable', path: route, authority }]);
   }
 
   /**

@@ -168,7 +168,8 @@ const canonicalRoute = (prefix: string): string | undefined => {
 
 /** Raised when a logical project route is used before an exact locator is bound. @public */
 export class UnboundProjectRouteError extends Error {
-  public readonly projectId: string;
+  /** The route that is not bound, `/projects/<routeId>`. */
+  public readonly route: string;
 
   /**
    * Error code for unbound routes.
@@ -179,10 +180,10 @@ export class UnboundProjectRouteError extends Error {
     return 'UNBOUND_PROJECT_ROUTE';
   }
 
-  public constructor(projectId: string) {
-    super(`Project route is not bound: ${projectId}`);
+  public constructor(route: string) {
+    super(`Project route is not bound: ${route}`);
     this.name = 'UnboundProjectRouteError';
-    this.projectId = projectId;
+    this.route = route;
   }
 }
 
@@ -1874,11 +1875,17 @@ export class WorkspaceFileService {
     const stagedPrefixes = new Set<string>();
     const staged: StagedRouteMount[] = [];
     for (const config of projects) {
+      /* The report names the route the entry asked for beside its project, both as sent. */
       const skip = (reason: SkippedConfigurationEntry['reason']): void => {
-        skipped.push({ kind: 'project', reason, projectId: config.projectId });
+        skipped.push({
+          kind: 'project',
+          reason,
+          routeId: config.routeId,
+          projectId: config.projectId,
+        });
       };
       /* The two keys are checked together: a minted route id, or the project id's own migrated key (OQ3). The bridge
-       * parses them already; an in-process caller is held to the same rule here. */
+       * passes an entry whose keys do not parse as it was sent (B3), so this check is what skips and reports it. */
       if (!workingCopyKeysSchema.safeParse({ workingCopyId: config.routeId, projectId: config.projectId }).success) {
         skip('invalid-project-id');
         continue;
@@ -2224,14 +2231,11 @@ export class WorkspaceFileService {
     if (mount !== undefined) {
       this._pipeline.emitChangeEvent({ type: 'directoryDeleted', path, backend: mount.backend });
     }
-    if (notifyPeers) {
-      const projectId = parseRoute(path).id;
-      if (projectId && mount?.storageRootKey !== undefined) {
-        this._crossTabCoordinator.notifyProjectUnavailable(projectId, {
-          storageRootKey: mount.storageRootKey,
-          providerBasePath: mount.providerBasePath,
-        });
-      }
+    if (notifyPeers && parseRoute(path).id !== undefined && mount?.storageRootKey !== undefined) {
+      this._crossTabCoordinator.notifyProjectUnavailable(path, {
+        storageRootKey: mount.storageRootKey,
+        providerBasePath: mount.providerBasePath,
+      });
     }
   }
 
@@ -2370,12 +2374,9 @@ export class WorkspaceFileService {
   }
 
   private _assertBoundProjectRoute(path: string): void {
-    const route = parseRoute(resolveAuthorityPath(path));
-    if (route.kind !== 'project' || route.id === undefined) {
-      return;
-    }
-    if (this._mountTable.getExactMount(projectRoute(route.id))?.kind !== 'project') {
-      throw new UnboundProjectRouteError(route.id);
+    const { kind, head } = parseRoute(resolveAuthorityPath(path));
+    if (kind === 'project' && head !== undefined && this._mountTable.getExactMount(head)?.kind !== 'project') {
+      throw new UnboundProjectRouteError(head);
     }
   }
 

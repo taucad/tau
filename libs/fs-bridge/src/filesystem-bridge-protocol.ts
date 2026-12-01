@@ -916,9 +916,25 @@ const withRouteKeys = <Value extends Readonly<{ routeId?: string | undefined; pr
   }
   return { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
 };
-/* A configuration entry's directory is validated by the authority, which skips and reports an invalid entry instead of
- * failing the whole configuration (blueprint B3); its two keys are parsed here, and the page leaves out a persisted
- * route whose keys do not parse. */
+/*
+ * A configuration entry is validated by the authority, which skips and reports an invalid entry instead of failing the
+ * whole configuration (blueprint B3). Its two keys are parsed here; an entry whose keys do not parse crosses as the
+ * strings it was sent, its route id defaulting to its project id, so the authority's own check of the pair skips it and
+ * names it in `skipped` (`invalid-project-id`). The type cannot say that one entry is unparsed without widening every
+ * reader of a configuration, so the authority holds the brand to its check, not to this cast.
+ */
+const routeEntry = <Value extends Readonly<{ routeId?: string | undefined; projectId: string }>>(
+  value: Value,
+): Value & ProjectRouteKeys => {
+  const keys = workingCopyKeysSchema.safeParse({
+    workingCopyId: value.routeId ?? value.projectId,
+    projectId: value.projectId,
+  });
+  return keys.success
+    ? { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId }
+    : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
+      ({ ...value, routeId: value.routeId ?? value.projectId } as unknown as Value & ProjectRouteKeys);
+};
 const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z
   .discriminatedUnion('backend', [
     z.looseObject({
@@ -938,7 +954,7 @@ const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z
     }),
     z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
   ])
-  .transform((value, context) => withRouteKeys(value, context));
+  .transform((value) => routeEntry(value));
 const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('backend', [
   z.looseObject({
     backend: z.literal('webaccess'),
@@ -1346,7 +1362,11 @@ const projectRootConfigurationResultSchema: z.ZodType<ProjectRootConfigurationRe
         'root-unavailable',
         'provider-unavailable',
       ]),
+      /* The keys as the entry sent them: an `invalid-project-id` entry's are not ids, so a report holds strings. */
+      /* oxlint-disable tau-lint/branded-id-field -- a report of the keys an entry sent, which may not parse. */
+      routeId: z.string().optional(),
       projectId: z.string().optional(),
+      /* oxlint-enable tau-lint/branded-id-field */
       storageRootKey: z.string().optional(),
     }),
   ),

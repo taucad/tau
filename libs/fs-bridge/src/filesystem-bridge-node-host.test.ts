@@ -25,7 +25,7 @@ import type {
   FileSystemBridgeProxy,
   RootedBridgeConsumer,
 } from '@taucad/fs-bridge';
-import type { RootStatus } from '@taucad/filesystem';
+import type { ProjectRootConfig, RootStatus } from '@taucad/filesystem';
 import {
   createTransferredFileSystemBridgeProxy,
   exposeFileSystem,
@@ -510,6 +510,59 @@ describe('one rooted connection as the change transport (W12a)', () => {
       author.dispose();
       peer.dispose();
       surface.dispose();
+      host.dispose();
+    }
+  });
+});
+
+/*
+ * Blueprint B3 with project identity W2's route keys: the bridge parses a route's two keys, and a row whose keys do
+ * not parse crosses as the strings it was sent, so the authority skips and reports that one entry instead of the
+ * whole configuration failing at the wire.
+ */
+describe('route keys that do not parse, through the bridge (B3, project identity W2)', () => {
+  it('should mount the route whose keys parse and skip and report the one whose keys do not', async () => {
+    const workspace = await createWorkspace();
+    const host = hostOnNode(workspace);
+    const connection = host.connect();
+    const storageRootKey = `memory:node-host-b3-${Math.random().toString(36).slice(2)}`;
+    const valid = projectIdSchema.parse('proj_vvvvvvvvvvvvvvvvvvvvv');
+    try {
+      await connection.proxy.ready;
+      const result = await connection.proxy.configureProjectRoots({
+        projects: [
+          {
+            routeId: migratedWorkingCopyId(valid),
+            projectId: valid,
+            backend: 'memory',
+            storageRootKey,
+            providerBasePath: 'valid',
+          },
+          /* What a damaged persisted row sends: an id that is not one. */
+          {
+            routeId: 'not-a-project-id',
+            projectId: 'not-a-project-id',
+            backend: 'memory',
+            storageRootKey,
+            providerBasePath: 'broken',
+          } as unknown as ProjectRootConfig,
+        ],
+        roots: [],
+      });
+
+      expect(result.skipped).toEqual([
+        expect.objectContaining({ kind: 'project', reason: 'invalid-project-id', projectId: 'not-a-project-id' }),
+      ]);
+      await workspace.service.writeFile(`/projects/${valid}/main.ts`, 'export default 1;\n');
+      const rooted = host.connect(`/projects/${valid}`, 'working-copy');
+      try {
+        await rooted.proxy.ready;
+        expect(await rooted.proxy.readdir('')).toEqual(['main.ts']);
+      } finally {
+        rooted.dispose();
+      }
+    } finally {
+      connection.dispose();
       host.dispose();
     }
   });

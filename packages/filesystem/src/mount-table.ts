@@ -199,7 +199,12 @@ export type SkippedConfigurationEntry = {
     | 'duplicate-physical-route'
     | 'root-unavailable'
     | 'provider-unavailable';
+  /* The keys as the entry sent them, which an `invalid-project-id` entry's are not: a report, not a parsed route. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- the id the entry sent, which may not be a project id.
   readonly projectId?: string;
+  /** The route the entry asked for (project identity W2). */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- the route id the entry sent, which may not be one.
+  readonly routeId?: string;
   readonly storageRootKey?: string;
 };
 
@@ -402,7 +407,12 @@ export type MountEntry = {
    * of re-parsing the prefix (charter D10).
    */
   readonly kind: RouteKind;
-  /** Route identity carried by the prefix: project id, checkout id or preview instance. */
+  /**
+   * Route identity carried by the prefix: a project route's id, a checkout id or a preview instance. A project route's
+   * id is a working-copy key that only its pair with the route's project id parses (`workingCopyKeysSchema`), and
+   * checkout and preview ids have no kind yet, so the prefix's segment is kept as it reads.
+   */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- one of three route kinds, read from the prefix.
   readonly routeId?: string;
 };
 

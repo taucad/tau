@@ -91,8 +91,17 @@ describe('route keys and discovery statuses (project identity W2)', () => {
       success: true,
       data: [{ projects: [{ routeId: minted, projectId }] }],
     });
-    expect(configure([{ ...route, routeId: otherProjectId, projectId }]).success).toBe(false);
-    expect(configure([{ ...route, routeId: 'wc_short', projectId }]).success).toBe(false);
+    /* A row whose keys do not parse crosses as it was sent, so the authority skips and reports it alone (B3). */
+    for (const keys of [
+      { routeId: otherProjectId, projectId },
+      { routeId: 'wc_short', projectId },
+      { projectId: 'p1' },
+    ]) {
+      expect(configure([{ ...route, ...keys }])).toMatchObject({
+        success: true,
+        data: [{ projects: [{ routeId: keys.routeId ?? keys.projectId, projectId: keys.projectId }] }],
+      });
+    }
   });
 
   it('should carry both keys on a route verification and a permanent delete', () => {

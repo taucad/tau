@@ -939,7 +939,6 @@
     },
     "libs/fs-bridge": {
       "branded-id-field:operationId": 1,
-      "branded-id-field:projectId": 1,
       "branded-id-field:workspaceId": 4,
       "id-declaration:machineSettingsTypeIdSchema": 1
     },
@@ -1145,8 +1144,6 @@
       "branded-id-signature:id": 14,
       "branded-id-signature:operationId": 14,
       "branded-id-signature:originClientId": 2,
-      "branded-id-signature:projectId": 5,
-      "branded-id-signature:routeId": 1,
       "branded-id-signature:tabId": 4,
       "branded-id-signature:workspaceId": 8
     },

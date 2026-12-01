@@ -528,7 +528,9 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
         ],
         roots: [],
       });
-      expect(result.skipped).toEqual([{ kind: 'project', reason: 'non-canonical-path', projectId: alphaProjectId }]);
+      expect(result.skipped).toEqual([
+        { kind: 'project', reason: 'non-canonical-path', ...migratedRouteKeys(alphaProjectId) },
+      ]);
       expect(mountTable.getExactMount(`/projects/${alphaProjectId}`)).toBeUndefined();
       expect(getProvider).not.toHaveBeenCalled();
     },

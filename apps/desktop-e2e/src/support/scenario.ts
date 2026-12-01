@@ -117,26 +117,104 @@ export const expectSignedIn = async (page: Page): Promise<void> => {
   expect(session.body, 'the desktop shell is not authenticated').not.toBe('null');
 };
 
+/** Whether keyboard focus is in a composer's editor, where the + menu hands it back once its work is done. */
+const isComposerEditorFocused = async (page: Page): Promise<boolean> =>
+  page.evaluate((selector) => (document.activeElement?.closest(selector) ?? null) !== null, composerSelector);
+
+/** Wait for the + menu's hand-back of focus to the composer's editor, which runs a frame after the menu is done. */
+const expectComposerEditorFocused = async (page: Page, timeout = 30_000): Promise<void> => {
+  await expect
+    .poll(async () => isComposerEditorFocused(page), {
+      message: 'The + menu must hand focus back to the composer',
+      timeout,
+    })
+    .toBe(true);
+};
+
+/** The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. */
+const composerAddButton = (page: Page): Locator =>
+  page
+    .locator('[class*="group/chat-textarea"]')
+    .filter({ visible: true })
+    .first()
+    .getByRole('button', { name: 'Add', exact: true });
+
+const escapeRegExp = (text: string): string => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+
+/** A setting's row in the + menu, named by the setting and, when given, exactly what it is set to. */
+const addMenuSettingRow = (page: Page, name: 'Kernel' | 'Location', value?: string): Locator => {
+  const setTo = value === undefined ? '' : `\\s*${escapeRegExp(value)}$`;
+  return page.getByRole('option', { name: new RegExp(`^${name}${setTo}`, 'u') });
+};
+
+/** Close the + menu with Escape and wait until it has handed focus back to the editor. */
+const closeAddMenu = async (page: Page): Promise<void> => {
+  await page.keyboard.press('Escape');
+  await expectComposerEditorFocused(page);
+};
+
+/** Open one of the + menu's views, Kernel or Location, as a person does: +, then the setting's row. */
+const openAddMenuView = async (page: Page, name: 'Kernel' | 'Location', timeout = 30_000): Promise<void> => {
+  await composerAddButton(page).click();
+  const row = addMenuSettingRow(page, name);
+  await expectVisible(row, timeout);
+  await row.first().click();
+  await expectVisible(page.getByRole('option', { name: /^Back/u }));
+};
+
 /**
- * Point the composer's location toggle at the picked folder.
+ * Read what the + menu says a setting is set to, with the menu opened and closed again.
+ *
+ * @param page - The renderer page.
+ * @param name - The setting.
+ * @returns The setting's value as the menu shows it, e.g. `Auto`, `Auto · OpenSCAD` or `Home`.
+ */
+export const readComposerSetting = async (page: Page, name: 'Kernel' | 'Location'): Promise<string> => {
+  await composerAddButton(page).click();
+  const row = addMenuSettingRow(page, name).first();
+  await expectVisible(row);
+  const text = (await row.textContent()) ?? '';
+  await closeAddMenu(page);
+  return text.replace(new RegExp(`^${name}`, 'u'), '').trim();
+};
+
+/**
+ * Expect the + menu to say the composer creates in this location, then close it again.
+ *
+ * @param page - The renderer, on Home.
+ * @param label - The location's name, e.g. `Home` or a folder's name.
+ * @param timeout - How long the location may take to settle, in milliseconds.
+ */
+export const expectComposerLocation = async (page: Page, label: string, timeout = 30_000): Promise<void> => {
+  await composerAddButton(page).click();
+  await expectVisible(addMenuSettingRow(page, 'Location', label), timeout);
+  await closeAddMenu(page);
+};
+
+/**
+ * Connect a folder from the + menu's Location view. The native dialog is answered by `TAU_E2E_PICK_DIRECTORY`, so the
+ * folder is registered without a modal. The menu closes on the choice and the connect hands focus back to the editor
+ * when it finishes, so that hand-back is what this waits for: a + opened before it would be closed under the click.
+ *
+ * @param page - The renderer, on Home.
+ */
+export const connectFolderFromComposer = async (page: Page): Promise<void> => {
+  await parkPointer(page);
+  await openAddMenuView(page, 'Location');
+  await page.getByRole('option', { name: /^Connect a folder/u }).click();
+  await expectComposerEditorFocused(page, 60_000);
+};
+
+/**
+ * Point the composer's creation location at the picked folder.
  *
  * @param session - The launched app.
  * @returns Nothing.
  */
 export const connectPickedFolder = async (session: DesktopSession): Promise<void> => {
   const { page } = session;
-  await parkPointer(page);
-  const trigger = page.getByRole('button', { name: /^Create in /u }).first();
-  await trigger.click();
-  await page
-    .getByRole('button', { name: /Connect a folder/u })
-    .first()
-    .click();
-  /* The native dialog is answered by `TAU_E2E_PICK_DIRECTORY`, so the folder
-   * is registered without a modal, and the trigger renames itself. */
-  await expect
-    .poll(async () => trigger.getAttribute('aria-label'), { timeout: 60_000 })
-    .toBe(`Create in ${basename(session.pickedDirectory)}`);
+  await connectFolderFromComposer(page);
+  await expectComposerLocation(page, basename(session.pickedDirectory), 60_000);
 };
 
 /** The agents the sheet's Agent row opens. */
@@ -273,17 +351,16 @@ export const chooseNewProjectKernel = async (page: Page, kernelName: string): Pr
 };
 
 /**
- * Choose the CAD kernel from the composer's kernel picker. Home starts on Auto, and the picker is a searchable list
- * whose rows lead with the kernel's name (a badge may follow with no space), so the search narrows it to that kernel before the row is chosen.
+ * Choose the CAD kernel from the + menu's Kernel view (#2902). Home starts on Auto. The view lists every kernel this
+ * host offers, each row leading with the kernel's name (a badge and its one-line summary follow with no space), so the
+ * row is matched by that leading name.
  */
 export const selectKernel = async (page: Page, kernelName: string): Promise<void> => {
+  await openAddMenuView(page, 'Kernel');
   await page
-    .getByRole('button', { name: /^Kernel: /u })
+    .getByRole('option', { name: new RegExp(`^${escapeRegExp(kernelName)}`, 'u') })
     .first()
     .click();
-  await page.getByPlaceholder('Search kernels…').fill(kernelName);
-  const leading = new RegExp(`^${kernelName.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}`, 'u');
-  await page.getByRole('option', { name: leading }).first().click();
   await parkPointer(page);
 };
 

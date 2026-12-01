@@ -5259,6 +5259,9 @@ importers:
       '@taucad/preferences':
         specifier: workspace:*
         version: link:../libs/preferences
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/project-library':
         specifier: workspace:*
         version: link:../libs/project-library

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { act, render, renderHook } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +40,7 @@ const directories = {
 } as const;
 
 const project: Parameters<typeof useOpenProjectInFileManager>[0] = {
-  id: 'proj_one',
+  id: workingCopyIdSchema.parse('wc_one000000000000000000'),
   name: 'One',
   locator: {
     backend: 'node',
@@ -120,7 +121,7 @@ describe('useOpenProjectInFileManager', () => {
       isOpening: false,
     });
     await act(async () => result.current?.open());
-    expect(mockOpen).toHaveBeenCalledWith('/home/proj_one');
+    expect(mockOpen).toHaveBeenCalledWith(`/home/${project.id}`);
     mockOpen.mockRejectedValueOnce(new Error('Folder is unavailable'));
     await act(async () => result.current?.open());
     expect(toast.error).toHaveBeenCalledWith('Could not open One', {

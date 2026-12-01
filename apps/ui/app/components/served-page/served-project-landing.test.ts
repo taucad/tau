@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectLocator } from '@taucad/filesystem';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { servedProjectState } from '#components/served-page/served-project-landing.js';
 
-const workspace = { root: '/srv/parts', directory: 'lamp', projectId: 'proj_lamp' };
+const projectId = projectIdSchema.parse('proj_lamp00000000000000000');
+const workspace = { root: '/srv/parts', directory: 'lamp', projectId };
 const servedLocator: ProjectLocator = {
   backend: 'node',
   storageRootKey: 'node:/srv/parts',
@@ -22,7 +25,19 @@ describe('servedProjectState (served-folder TS-3)', () => {
     expect(
       servedProjectState({
         workspace,
-        projects: [{ id: 'proj_lamp', locator: servedLocator, slugs }],
+        projects: [createProjectListItemFixture({ projectId, name: 'Lamp', locator: servedLocator, slugs })],
+        conflicts: [],
+        error: undefined,
+      }),
+    ).toStrictEqual({ status: 'open', slugs });
+  });
+
+  it('should match the served project by its project id, never by the row key (W1)', () => {
+    const elsewhere: ProjectLocator = { backend: 'opfs', storageRootKey: 'opfs:tau', relativeDirectory: '/lamp' };
+    expect(
+      servedProjectState({
+        workspace,
+        projects: [createProjectListItemFixture({ projectId, name: 'Lamp', locator: elsewhere, slugs })],
         conflicts: [],
         error: undefined,
       }),

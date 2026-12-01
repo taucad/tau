@@ -167,3 +167,28 @@ jobs:
         env:
           TASK: ${{ matrix.row.task }}
         run: pnpm nx run "$TASK" --outputStyle=static -- --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000
+
+      # FQ-1 (CI flake quarantine blueprint) on Windows: the rows `@taucad/vitest-ci` wrote for this row, uploaded
+      # whether it passed or failed, so the flake ledger counts its failures and retried passes. A called run's
+      # artifacts are the calling `ci.yml` run's, which the ledger ingests by the `test-outcomes-` prefix; each row
+      # carries `variant.os` `win32` from the runner, so the ledger keeps a Windows history (`win32-x64`) apart from
+      # the Linux lanes' one (`linux-x64`) for the same test. The name is the row's label, cut to the characters an
+      # artifact name admits (`revisions 1/3` is `test-outcomes-windows-revisions-1-3`). `ci.yml`'s run budget for
+      # retried passes (RT-4) skips `test-outcomes-windows-*`: the Linux test lanes already count these projects,
+      # and each Windows task still holds its own cap of three.
+      - name: Name the test outcomes
+        id: outcomes
+        if: always()
+        shell: bash
+        env:
+          ROW: ${{ matrix.row.label }}
+        run: echo "name=test-outcomes-windows-$(tr -c 'A-Za-z0-9._-' '-' <<< "$ROW" | sed 's/-*$//')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.outcomes.outputs.name }}
+          path: out/test-results/*/*.outcomes.jsonl
+          if-no-files-found: ignore
+          retention-days: 30

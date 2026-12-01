@@ -1411,7 +1411,8 @@ jobs:
   # target of a project that declares them (the plan's `windows-unit-rows`). A pull request runs the
   # projects that own a file of its diff (`pr: touched`); the merge queue runs every affected one, so a change
   # that reaches a tagged project only through a dependency is caught before it lands. Hosted Windows runners
-  # only, never macOS. A push to `main` reuses the queue verdict. The required check waits for it.
+  # only, never macOS. A push to `main` reuses the queue verdict. The required check waits for it. Each row uploads
+  # its outcome rows as `test-outcomes-windows-<row>` for the flake ledger; the run budget below does not count them.
   windows-unit:
     name: Windows unit
     needs: [plan]
@@ -1924,7 +1925,10 @@ jobs:
       # the change touches; only this gate sees the whole run, so it counts the `flaky` rows of every lane's
       # `test-outcomes-*` artifact. Rows a cache replay restored carry the id of the run that executed them and
       # were counted there, so only this run's rows count. A shadow row's (`test-outcomes-shadow-*`) never count: it gates
-      # nothing, and its retried passes are the flake ledger's to count.
+      # nothing, and its retried passes are the flake ledger's to count. Nor do the Windows unit rows'
+      # (`test-outcomes-windows-*`, `windows-unit.yml`), for the reason the Node floor's are named outside the pattern:
+      # they rerun projects the test lanes already count, so one flaky test would count twice; each Windows task keeps
+      # its own cap of three and RT-3, and the ledger counts its retried passes under the `win32-x64` variant.
       - name: Download test outcomes
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -1937,7 +1941,7 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/test-outcomes"
           retried="$RUNNER_TEMP/retried-passes.json"
-          rm -rf "$dir"/test-outcomes-shadow-*
+          rm -rf "$dir"/test-outcomes-shadow-* "$dir"/test-outcomes-windows-*
           if [ -d "$dir" ]; then
             find "$dir" -name '*.outcomes.jsonl' -print0 | xargs -0 -r cat \
               | jq -s --argjson run "$GITHUB_RUN_ID" \

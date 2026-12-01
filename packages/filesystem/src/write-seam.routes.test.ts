@@ -13,7 +13,7 @@ import { applyChangesetToProvider } from '#changeset-provider.js';
 import type { StorageRootConfig } from '#mount-table.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { instrumentWrites } from '#testing/instrumented-provider.js';
-import type { InstrumentedWrites } from '#testing/instrumented-provider.js';
+import type { InstrumentedWrites } from '#testing/instrumented-writes.js';
 import { createWorkspaceFileService, encoder } from '#testing/workspace-service-harness.js';
 import type { WorkspaceHarness } from '#testing/workspace-service-harness.js';
 import type { CheckedFileWriteResult } from '@taucad/types';

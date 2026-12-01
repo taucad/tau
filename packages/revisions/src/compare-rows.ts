@@ -14,9 +14,18 @@
  * records it, decided from the ids alone (ruling 3): a small path's entry is the row's `blobOid`, a large path's the
  * blob of the LFS pointer built from its `sha256` and size. Where the ids cannot decide, it names the path instead of
  * guessing (ruling 20). A change to either rule moves both, and bumps `compareRulesRevision`.
+ *
+ * **What the wiring asserts (ruling 26).** The row path is taken only where the provider has no `getFileMode` (OPFS):
+ * rows carry no mode, so a provider that reports one would answer a mode change no row records. The answered row's
+ * `rules` fingerprint covers everything here that is not a row: the object format, the large-object policy
+ * (`describePort().largeObjects`), `ignoreCase`, `compareRulesRevision` and the registry policy, as `compareRules`
+ * digests them; a host's own opaque policy keeps no answered row. Its `entries` digest
+ * ({@link answeredEntriesDigest}) is taken over the trust answer the tree id was computed from, once every path in it
+ * is trusted (ruling 25).
  */
-import type { AnsweredRow, FileMode, MeasuredFile, RowIds, TrustAnswer } from '@taucad/filesystem';
+import type { AnsweredRow, FileMode, MeasuredFile, RowIds, TrustAnswer, TrustedEntry } from '@taucad/filesystem';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { assertRootedPath } from '@taucad/utils/path';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 
@@ -142,8 +151,17 @@ const sha1Pattern = /^[0-9a-f]{40}$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
 
 /* A view path of a file as a tree names it: relative, `/`-separated, with no empty, `.` or `..` segment. */
-const isTreePath = (path: string): boolean =>
-  path !== '' && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+/* A path the capture's tree can hold (`assertRootedPath`), naming a file, never the root. */
+const isTreePath = (path: string): boolean => {
+  try {
+    return path !== '' && assertRootedPath(path) === path;
+  } catch {
+    return false;
+  }
+};
+
+/** The capture's own bound on the bytes one tree holds (`captureRevisionTree`'s `maximumTotalBytes` default). */
+const maximumTotalBytes = 1024 * 1024 * 1024;
 
 /* The files a capture would hold, by path, and the untrusted paths it would hold that only a measure can tell. */
 const filesOf = (input: EntryTreeInput, rules: EntryTreeRules, needs: Needs): Map<string, EntryFile> => {
@@ -161,7 +179,10 @@ const filesOf = (input: EntryTreeInput, rules: EntryTreeRules, needs: Needs): Ma
   const files = new Map<string, EntryFile>();
   const add = (path: string, size: number, ids: Partial<RowIds> | undefined): void => {
     if (!isTreePath(path)) {
-      throw new TypeError(`A tree path was expected, not ${JSON.stringify(path)}.`);
+      /* A path no capture holds as named: only a measure, and then the capture, can say what is there. */
+      files.delete(path);
+      needs.measure.add(path);
+      return;
     }
     if (!excluded(path)) {
       files.set(path, { size, ids, held: input.held?.get(path) });
@@ -183,6 +204,29 @@ const filesOf = (input: EntryTreeInput, rules: EntryTreeRules, needs: Needs): Ma
       needs.measure.add(path);
       files.delete(path);
     }
+  }
+  /* A file and a directory of one name: no disk holds both, so the rows are stale there and the paths are measured. */
+  const directories = new Set<string>();
+  for (const path of files.keys()) {
+    for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1)) {
+      directories.add(path.slice(0, at));
+    }
+  }
+  const clashes = [...files.keys()].filter((path) => directories.has(path));
+  /* Deleting the key being visited is safe in a Map's iteration. */
+  for (const path of files.keys()) {
+    if (clashes.some((clash) => path === clash || path.startsWith(`${clash}/`))) {
+      needs.measure.add(path);
+      files.delete(path);
+    }
+  }
+  /* The capture refuses a tree over its bound: so does this, rather than answer a tree no capture reaches. */
+  let total = 0;
+  for (const { size } of files.values()) {
+    total += size;
+  }
+  if (total > maximumTotalBytes) {
+    throw new RangeError(`Revision tree capture exceeds maximumTotalBytes (${String(maximumTotalBytes)}).`);
   }
   return files;
 };
@@ -472,9 +516,41 @@ export type AnsweredNow = Readonly<{
   checkoutId: CheckoutId;
   head: RevisionId | undefined;
   rules: string;
-  ignores: string;
+  /** The ignore context; `undefined` where the port has none to compare, and then no answered row holds. */
+  ignores: string | undefined;
   answer: TrustAnswer;
 }>;
+
+/**
+ * An answered row with the digest of the entries its tree id was computed from (ruling 25). Until `AnsweredRow`
+ * declares `entries` (E1b-1), it is typed here; a row without it never holds.
+ *
+ * @internal
+ */
+export type AnsweredRowWithEntries = AnsweredRow & Readonly<{ entries: string }>;
+
+/**
+ * The digest of the trusted entries a tree id was computed from (ruling 25): SHA-256 over each entry's path, size,
+ * mtime and ids, sorted by path. A measure can record new content at the same root version (ruling 19 stands, its
+ * premise does not), so the version alone cannot say an answered row's entries are the current ones; this can.
+ *
+ * @param entries - The trusted entries, as the trust rule reports them.
+ * @returns Lowercase hexadecimal SHA-256.
+ * @internal
+ */
+export const answeredEntriesDigest = (entries: readonly TrustedEntry[]): string =>
+  digestHex(
+    'sha256',
+    textEncoder.encode(
+      JSON.stringify(
+        entries
+          .map(
+            ({ path, size, mtimeMs, ids }) => [path, size, mtimeMs, ids.blobOid ?? null, ids.sha256 ?? null] as const,
+          )
+          .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+      ),
+    ),
+  );
 
 /* A tree id a comparison answered: a git tree object id, never the empty sentinel a stopped comparison returns. */
 const answeredTreeId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
@@ -491,12 +567,17 @@ const answeredTreeId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
  * @returns Whether the row's tree id is the comparison's answer.
  * @internal
  */
-export const answeredHolds = (row: AnsweredRow | undefined, now: AnsweredNow): row is AnsweredRow => {
+export const answeredHolds = (
+  row: (AnsweredRow & Readonly<{ entries?: unknown }>) | undefined,
+  now: AnsweredNow,
+): row is AnsweredRowWithEntries => {
+  /* A row with no `entries` digest (one kept before ruling 25) never equals one. */
   if (row === undefined || !answeredTreeId.test(row.treeId)) {
     return false;
   }
   const { answer } = now;
   return (
+    now.ignores !== undefined &&
     row.checkoutId === now.checkoutId &&
     row.epoch === answer.epoch &&
     row.head === now.head &&
@@ -504,6 +585,7 @@ export const answeredHolds = (row: AnsweredRow | undefined, now: AnsweredNow): r
     row.ignores === now.ignores &&
     answer.version === row.version &&
     answer.trusted.every((entry) => entry.version <= row.version) &&
-    answer.untrusted.every(({ reason }) => reason === 'no-ids')
+    answer.untrusted.every(({ reason }) => reason === 'no-ids') &&
+    row.entries === answeredEntriesDigest(answer.trusted)
   );
 };

@@ -11,8 +11,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { captureRevisionTree } from '#algorithms/revision-capture.js';
 import type { ImmutableRevisionTree } from '#algorithms/revision-tree.js';
 import { revisionTreeFiles } from '#algorithms/revision-tree.js';
-import { answeredHolds, lfsPointerBytesOf, treeIdFromEntries } from '#compare-rows.js';
-import type { AnsweredNow } from '#compare-rows.js';
+import { answeredEntriesDigest, answeredHolds, lfsPointerBytesOf, treeIdFromEntries } from '#compare-rows.js';
+import type { AnsweredNow, AnsweredRowWithEntries } from '#compare-rows.js';
 import { cleanLargeObjects, largeObjectBasisOf, lfsPointerFor } from '#lfs.js';
 import { digestHex } from '#object-hash.js';
 import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
@@ -398,23 +398,29 @@ describe('treeIdFromEntries', () => {
     ).toEqual({ treeId: createTreeIdMemo().treeId(cleanLargeObjects(captured).tree, 'sha1') });
   });
 
-  it('should refuse a path a tree cannot hold', () => {
-    expect(() =>
+  it('should measure a path a tree cannot hold, never answer for it', () => {
+    expect(
       treeIdFromEntries(
         {
-          answer: answerOf([
-            {
-              path: 'a/../b',
-              size: 1,
-              mtimeMs: 0,
-              version: 1,
-              ids: { blobOid: 'a'.repeat(40) },
-            },
-          ]),
+          answer: answerOf([{ path: 'a/../b', size: 1, mtimeMs: 0, version: 1, ids: { blobOid: 'a'.repeat(40) } }]),
         },
         { format: 'sha1' },
       ),
-    ).toThrow(TypeError);
+    ).toEqual({ mustMeasure: ['a/../b'], mustRead: [] });
+  });
+
+  it('should refuse a tree over the capture’s byte bound, as the capture does', () => {
+    const half = 512 * 1024 * 1024;
+    const rows: TrustedEntry[] = ['a.bin', 'b.bin', 'c.bin'].map((path, index) => ({
+      path,
+      size: index === 2 ? 1 : half,
+      mtimeMs: 0,
+      version: 1,
+      ids: { blobOid: 'a'.repeat(40) },
+    }));
+
+    expect(treeIdFromEntries({ answer: answerOf(rows.slice(0, 2)) }, { format: 'sha1' }).treeId).toBeDefined();
+    expect(() => treeIdFromEntries({ answer: answerOf(rows) }, { format: 'sha1' })).toThrow(RangeError);
   });
 
   it('should build the pointer bytes lfsPointerFor writes', () => {
@@ -428,15 +434,6 @@ describe('treeIdFromEntries', () => {
 describe('answeredHolds', () => {
   const checkoutId = checkoutIdSchema.parse('live');
   const head = revisionId('a'.repeat(40));
-  const row: AnsweredRow = {
-    checkoutId,
-    treeId: treeIdSchema.parse('b'.repeat(40)),
-    epoch: 3,
-    version: 7,
-    head,
-    rules: 'rules-1',
-    ignores: 'ignores-1',
-  };
   const trusted: TrustedEntry = {
     path: 'a.ts',
     size: 1,
@@ -444,6 +441,17 @@ describe('answeredHolds', () => {
     version: 5,
     ids: { blobOid: 'c'.repeat(40) },
   };
+  const row: AnsweredRowWithEntries = {
+    checkoutId,
+    treeId: treeIdSchema.parse('b'.repeat(40)),
+    epoch: 3,
+    version: 7,
+    head,
+    rules: 'rules-1',
+    ignores: 'ignores-1',
+    entries: answeredEntriesDigest([trusted]),
+  };
+  const { entries: _entries, ...withoutEntries } = row;
   const now: AnsweredNow = {
     checkoutId,
     head,
@@ -468,6 +476,20 @@ describe('answeredHolds', () => {
     ['no head now', row, { ...now, head: undefined }],
     ['other rules', row, { ...now, rules: 'rules-2' }],
     ['another ignore context', row, { ...now, ignores: 'ignores-2' }],
+    ['no ignore context now', row, { ...now, ignores: undefined }],
+    ['a row with no entries digest (ruling 25)', withoutEntries, now],
+    [
+      'other trusted content at the same version (ruling 25)',
+      row,
+      { ...now, answer: { ...now.answer, trusted: [{ ...trusted, ids: { blobOid: 'd'.repeat(40) } }] } },
+    ],
+    ['another trusted size', row, { ...now, answer: { ...now.answer, trusted: [{ ...trusted, size: 2 }] } }],
+    ['another trusted mtime', row, { ...now, answer: { ...now.answer, trusted: [{ ...trusted, mtimeMs: 1 }] } }],
+    [
+      'a trusted path more',
+      row,
+      { ...now, answer: { ...now.answer, trusted: [trusted, { ...trusted, path: 'b.ts' }] } },
+    ],
     ['another checkout', row, { ...now, checkoutId: checkoutIdSchema.parse('0123456789abcdef') }],
     ['a newer root version', row, { ...now, answer: { ...now.answer, version: 8 } }],
     [

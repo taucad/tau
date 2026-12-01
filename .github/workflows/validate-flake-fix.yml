@@ -51,11 +51,18 @@ jobs:
         id: scope
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          STATE: ${{ github.event.pull_request.state }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
         # A merged or closed pull request is past judging: labelling one `flake` only links it to its owner issue as a
-        # fix that landed elsewhere (`readLinkedFixes`), and must not relabel it.
+        # fix that landed elsewhere (`readLinkedFixes`), and must not relabel it. The state and the labels are read live,
+        # not from the event: when `opened` and `labeled` arrive together, the concurrency group may cancel the
+        # `labeled` run and leave the `opened` one, whose payload has no labels yet.
         run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
+            pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER")
+            STATE=$(jq -r .state <<< "$pull")
+            LABELS=$(jq -c '[.labels[].name]' <<< "$pull")
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request_target ] && [ "$STATE" = open ] &&
             { [[ "$HEAD_REF" == flake/* ]] || jq -e 'index("flake") != null' <<< "$LABELS" > /dev/null; }; then
             echo 'applies=true' >> "$GITHUB_OUTPUT"
@@ -133,11 +140,17 @@ jobs:
         id: scope
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          STATE: ${{ github.event.pull_request.state }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
           CLASSIFICATION: ${{ needs.validate-flake-fix.outputs.classification }}
           FIX_RESULT: ${{ needs.validate-flake-fix.result }}
+        # The state and the labels are read live, as in the job above.
         run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
+            pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER")
+            STATE=$(jq -r .state <<< "$pull")
+            LABELS=$(jq -c '[.labels[].name]' <<< "$pull")
+          fi
           if [ "$GITHUB_EVENT_NAME" != pull_request_target ] || [ "$STATE" != open ] ||
             ! { [[ "$HEAD_REF" == flake/* || "$HEAD_REF" == flake-retraction/* ]] ||
               jq -e 'index("flake") != null' <<< "$LABELS" > /dev/null; }; then

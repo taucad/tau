@@ -361,6 +361,31 @@ describe('the append rule (P28)', () => {
     expect(await table.marks(id)).toEqual([]);
   });
 
+  it('clears 49 append debts newest first at its next record of another file, the file whole and unflagged (P6)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    const { record } = table;
+    const failing = vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    for (let index = 0; index < 49; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each append in order, each record failing.
+      await scopedAppend(provider, 'proj/doc.bin', appended);
+    }
+    expect(await table.marks(id)).toHaveLength(49);
+    /* The next successful record, of another file, clears the realm's debts as a reader would. */
+    failing.mockImplementation(record);
+    await scopedWrite(provider, 'proj/other.bin', appended);
+
+    const target = await read(root);
+    expect(target?.byteLength).toBe(before.byteLength + 49 * appended.byteLength);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row).toEqual(expect.objectContaining({ path: 'proj/doc.bin', size: target?.byteLength }));
+    expect(row?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
+  });
+
   it('writes the append as a whole-file replace when its mark cannot take the note', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

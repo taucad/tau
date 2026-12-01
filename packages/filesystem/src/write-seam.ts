@@ -784,7 +784,9 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
  * realm's own staged files are removed by the writes that made them, so none is unnamed.
  */
 const clearDebts = async (reader: Reader): Promise<void> => {
-  for (const mark of reader.bound.debts) {
+  /* Newest first, as recoverOwner settles a dead owner's: an older append's recovery then finds the later write's row,
+   * not its open mark, so a whole file is not flagged as overtaken by this realm's own later debts. */
+  for (const mark of [...reader.bound.debts].toSorted((left, right) => right.sequence - left.sequence)) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one debt at a time.
       const { settled } = await recoverMark(reader, mark);

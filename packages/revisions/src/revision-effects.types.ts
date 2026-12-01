@@ -137,14 +137,16 @@ export type RevisionActorsOptions = Readonly<{
    */
   workingCopyId?: WorkingCopyId;
   /**
-   * The device found this copy to be a byte copy of a sibling, and its first-open step is owed (OQ1, OQ12, OQ19).
+   * The device found this copy to be a byte copy of a sibling (OQ1, OQ12, OQ19): `devices` are the record devices the
+   * copy and the sibling shared when it was detected. W7's `workingCopies` row field carries it.
    *
-   * Before the copy's first write the step retires every current record device, records the hold in the copy's own
-   * `.git` with the cloud remote it removes, and removes that remote. It runs only while no hold record is on disk: a
-   * held copy is held whatever this says, and a copy whose hold was released (W9) is not held again by it. A host
-   * passes it until `onOpened` reports `held` for the copy, and never after.
+   * Before the copy's first write, while one of those devices is still current here (or both sets are empty, OQ20) and
+   * no hold record is on disk, the opening step records the hold in the copy's own `.git` with the cloud remote it
+   * removes, drops the copy's inherited linked-checkout records, retires every current record device and removes that
+   * remote. A flag that outlived a rotation or a release elsewhere holds nothing again. While it is set and the open has
+   * not concluded, nothing reaches the cloud.
    */
-  cloudHeld?: boolean;
+  cloudHeld?: Readonly<{ devices: readonly string[] }>;
   /**
    * Told once per open, after the copy's opening step: its own record devices, current and retired, and whether it is
    * held (OQ19, OQ20). The device stores both on the copy's row, so a sibling in a folder that is away can still be

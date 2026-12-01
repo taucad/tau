@@ -1869,40 +1869,59 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     return checkouts;
   };
 
-  /* This repository's own administrative directory, resolved once. */
-  let ownGitDirectory: Promise<string> | undefined;
-  const gitDirectoryOf = async (): Promise<string> => {
-    ownGitDirectory ??= (async () => {
-      try {
-        return await realpath(join(repositoryPath, '.git'));
-      } catch {
-        return join(repositoryPath, '.git');
-      }
-    })();
-    return ownGitDirectory;
-  };
+  const isMissingError = (error: unknown): boolean => (error as { code?: unknown } | undefined)?.code === 'ENOENT';
 
   /**
-   * Whether a linked worktree's tree is this repository's: it exists, and its `.git` file points back into this
-   * repository's own `.git/worktrees/` (git's own owner marker).
+   * Whose a linked worktree's tree is, by git's own owner marker: the tree's `.git` file names an administrative
+   * directory, whose `commondir` names the repository (resolved as `git rev-parse --git-common-dir` resolves it, so a
+   * relative `gitdir` written under `worktree.useRelativePaths` reads the same).
+   *
+   * - `own`: the administrative directory is this repository's.
+   * - `foreign`: it exists and belongs to another repository (a byte copy inherited its source's registry).
+   * - `missing`: the tree's root is gone.
+   * - `vacant`: the tree names an administrative directory that is gone (its owner was renamed or moved).
+   * - `unknown`: anything else, a read that failed included: the record is kept.
    *
    * @param root - The worktree's root.
-   * @returns `false` for a missing tree or another repository's.
+   * @returns The tree's standing.
    */
-  const ownsWorktree = async (root: string): Promise<boolean> => {
+  const worktreeStanding = async (root: string): Promise<'own' | 'foreign' | 'missing' | 'vacant' | 'unknown'> => {
+    try {
+      await stat(root);
+    } catch (error) {
+      return isMissingError(error) ? 'missing' : 'unknown';
+    }
     let pointer: string;
     try {
-      pointer = await readFile(join(root, '.git'), 'utf8');
+      pointer = await readFile(join(root, gitDirectoryName), 'utf8');
     } catch {
-      return false;
+      return 'unknown';
     }
     const named = /^gitdir:\s*(.+?)\s*$/mu.exec(pointer)?.[1];
     if (named === undefined) {
-      return false;
+      return 'unknown';
     }
-    const administrative = resolvePath(root, named);
-    const owner = await realpath(dirname(dirname(administrative))).catch(() => dirname(dirname(administrative)));
-    return owner === (await gitDirectoryOf());
+    const admin = resolvePath(root, named);
+    try {
+      await stat(admin);
+    } catch (error) {
+      return isMissingError(error) ? 'vacant' : 'unknown';
+    }
+    let common = admin;
+    try {
+      const commonFile = await readFile(join(admin, 'commondir'), 'utf8');
+      common = resolvePath(admin, commonFile.trim());
+    } catch (error) {
+      if (!isMissingError(error)) {
+        return 'unknown';
+      }
+    }
+    try {
+      const [actual, store] = await Promise.all([realpath(common), realpath(storePath)]);
+      return actual === store ? 'own' : 'foreign';
+    } catch {
+      return 'unknown';
+    }
   };
 
   /**
@@ -1912,12 +1931,25 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * @param root - The worktree's root, as Git listed it.
    */
   const dropWorktreeRecord = async (root: string): Promise<void> => {
-    const administrative = join(await gitDirectoryOf(), 'worktrees');
-    const names = await readdir(administrative).catch(() => [] as string[]);
+    const administrative = join(storePath, 'worktrees');
+    let names: string[];
+    try {
+      names = await readdir(administrative);
+    } catch {
+      return;
+    }
     for (const name of names) {
-      // oxlint-disable-next-line no-await-in-loop -- a handful of worktrees, in order.
-      const gitdir = await readFile(join(administrative, name, 'gitdir'), 'utf8').catch(() => undefined);
-      if (gitdir !== undefined && normalize(dirname(gitdir.trim())) === normalize(root)) {
+      let gitdir: string | undefined;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- a handful of worktrees, in order.
+        gitdir = await readFile(join(administrative, name, 'gitdir'), 'utf8');
+      } catch {
+        gitdir = undefined;
+      }
+      if (
+        gitdir !== undefined &&
+        normalize(dirname(resolvePath(administrative, name, gitdir.trim()))) === normalize(root)
+      ) {
         // oxlint-disable-next-line no-await-in-loop -- as above
         await rm(join(administrative, name), { recursive: true, force: true });
       }
@@ -1959,10 +1991,16 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       /* OQ6, I14: a worktree whose tree is missing, or whose tree names another repository (a byte copy inherited its
        * source's registry), is not this copy's: its record is dropped and its branch keeps its head. */
       // oxlint-disable-next-line no-await-in-loop -- as above
-      if (linked && !(await ownsWorktree(root))) {
+      const standing = linked ? await worktreeStanding(root) : 'own';
+      if (standing === 'missing' || standing === 'foreign') {
         // oxlint-disable-next-line no-await-in-loop -- as above
         await dropWorktreeRecord(root);
         continue;
+      }
+      if (standing === 'vacant') {
+        /* The owner moved: this repository's record names the tree, so git reconnects the tree to it. */
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await run(['worktree', 'repair', root]);
       }
       const branchName = branch?.startsWith(`${branchRefPrefix}/`)
         ? branch.slice(branchRefPrefix.length + 1)
@@ -3616,6 +3654,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         branch: input.branch,
         baseRevisionId: base,
       });
+    },
+
+    /* A held copy's first-open step (OQ6, I14): every worktree record goes, every tree stays where it is. */
+    forgetCheckouts: async (): Promise<void> => {
+      await rm(join(storePath, 'worktrees'), { recursive: true, force: true });
     },
 
     removeCheckout: async (id: string): Promise<void> => {

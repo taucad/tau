@@ -156,7 +156,15 @@ import type { RevisionStreamMove } from '#revision-stream.js';
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { createOpsLog, opsRefName, opsRefPrefix, undoCandidates } from '#ops-ref.js';
-import { readCloudHold, writeCloudHold } from '#cloud-hold.js';
+import {
+  guardCloudHold,
+  hasCloudHold,
+  readCloudHold,
+  refuseCloudWhileHeld,
+  sameRemoteUrl,
+  writeCloudHold,
+} from '#cloud-hold.js';
+import type { CloudHoldGuard } from '#cloud-hold.js';
 import { restoreMachine } from '#restore.machine.js';
 import { readRevisionLog } from '#revision-verbs.js';
 import type { RevisionRow } from '#revision-verbs.js';
@@ -1038,28 +1046,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const afterBoth = async (prior: Promise<void>, next: Promise<void>): Promise<void> => {
     await Promise.all([prior, next]);
   };
+  /* Every call to the cloud is refused while the copy is held, on every host (OQ19, I13). */
+  const guarded = guardCloudHold(options.port, {
+    held: async () => held(),
+    cloudUrl: () => cloudUrl(),
+  });
   const port: RevisionPort = Object.freeze({
     ...options.port,
     listRemoteRefs: async (
       remote: Parameters<RevisionPort['listRemoteRefs']>[0],
       input?: Parameters<RevisionPort['listRemoteRefs']>[1],
-    ) =>
-      /* A listing moves nothing and is the cold connect's early question (STO-25 SP6); a held copy's connect is refused
-       * where it would record the cloud remote, and its fetch and push before any request (OQ19, I13). */
-      transport(input?.signal, async (signal) => options.port.listRemoteRefs(remote, { ...input, signal })),
-    fetch: async (input: Parameters<RevisionPort['fetch']>[0]) => {
-      await refuseCloudWhileHeld(input.remote);
-      return transport(input.signal, async (signal) => options.port.fetch({ ...input, signal }));
-    },
+    ) => transport(input?.signal, async (signal) => guarded.listRemoteRefs(remote, { ...input, signal })),
+    fetch: async (input: Parameters<RevisionPort['fetch']>[0]) =>
+      transport(input.signal, async (signal) => guarded.fetch({ ...input, signal })),
     push: async (input: Parameters<RevisionPort['push']>[0]) => {
-      await refuseCloudWhileHeld(input.remote);
       await refuseAnotherProject();
-      return transport(input.signal, async (signal) => options.port.push({ ...input, signal }));
+      return transport(input.signal, async (signal) => guarded.push({ ...input, signal }));
     },
-    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => {
-      await refuseCloudWhileHeld(input);
-      return options.port.setRemote(input);
-    },
+    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => guarded.setRemote(input),
     /* A revision this host writes with two parents is a merge — a merge, a
      * sync's auto-merge, a conflict decision — which *Undo* never reaches past
      * (D15). A cut's own kind, recorded after this, replaces it. */
@@ -3789,63 +3793,54 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const opsLog = createOpsLog({ port: options.port, recordsFileSystem, now, identity: options.identity });
 
   /*
-   * Whether a remote a call names is this project's cloud remote: the reserved name, or the address the host gives for
-   * the project's cloud repository.
+   * The copy's live directory, read without waiting for the store's open: the hold and the identity record are read on
+   * every call to the cloud, and the open's own step reaches the remotes.
    */
-  const namesCloud = (remote: string | Readonly<{ name: string; url?: string }>): boolean => {
-    if (typeof remote === 'string') {
-      return remoteKindOf(remote) === 'tau';
-    }
-    if (remoteKindOf(remote.name) === 'tau') {
-      return true;
-    }
-    try {
-      return remote.url !== undefined && remote.url === options.remoteUrl?.(projectId);
-    } catch {
-      /* A host that cannot name the project's cloud address names no call to it either. */
-      return false;
-    }
-  };
+  const liveFiles = async (): Promise<RevisionFileSystem> => filesystem(liveCheckout(undefined));
+  /* The project's cloud address, as the host names it (never the working copy's key, I5). */
+  const cloudUrl = (): string | undefined => options.remoteUrl?.(projectId);
 
   /**
-   * A held copy exchanges nothing with the cloud (OQ1, OQ19, I13): every fetch from or push to the cloud remote, and
-   * every write that would record one, is refused before any request while the copy's own `.git` holds a hold record. Read per call, so a
-   * hold another client recorded, or the release that deletes it, is heard at the next call.
+   * Whether the copy is held from the cloud (OQ1, OQ19, I13): its own `.git` holds a hold record, or the device found
+   * it a byte copy and its first-open step has not concluded yet. Read per call, so a hold another client recorded,
+   * or the release that deletes it, is heard at the next call.
    *
-   * @param remote - The remote the call names.
-   * @throws RevisionPortError `CLOUD_HELD` while the copy is held.
+   * @returns `true` while nothing may be exchanged with the cloud.
    */
-  const refuseCloudWhileHeld = async (remote: string | Readonly<{ name: string; url?: string }>): Promise<void> => {
-    if (!namesCloud(remote)) {
-      return;
-    }
-    /* Read from the live directory itself, not behind the store's open, whose own step reaches the remotes. */
-    if ((await readCloudHold(controlPlaneFiles(await filesystem(liveCheckout(undefined))))) !== undefined) {
-      throw new RevisionPortError(
-        'CLOUD_HELD',
-        'This copy was made outside Tau. Choose to keep it in sync or make it a separate project first.',
-      );
-    }
-  };
+  const held = async (): Promise<boolean> =>
+    (options.cloudHeld !== undefined && !openConcluded) || hasCloudHold(await liveFiles());
+  let openConcluded = false;
+  const holdGuard: CloudHoldGuard = { held, cloudUrl };
 
   /**
    * A push names the project the directory holds now (R6): another client's **Make a separate project** on a shared
    * folder changes the identity record under this session, and a push started for the old project must never reach
-   * it. Only a record that reads and names another project refuses; a directory with no record says nothing new.
+   * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
+   * another project does.
    *
-   * @throws RevisionPortError `PROJECT_CHANGED` when the directory names another project.
+   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none.
    */
   const refuseAnotherProject = async (): Promise<void> => {
-    const records = await recordsFileSystem('background');
-    let named: unknown;
+    let text: string;
     try {
       /* `.tau/project.json`: the directory's identity record (`@taucad/project-core`'s `projectIdentityPath`). */
-      const record: unknown = JSON.parse(await records.readFile('.tau/project.json', 'utf8'));
+      const live = await liveFiles();
+      text = await live.readFile('.tau/project.json', 'utf8');
+    } catch (error) {
+      const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code === 'ENOENT' || name === 'NotFoundError') {
+        return;
+      }
+      throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s project could not be read. Open it again.');
+    }
+    let named: unknown;
+    try {
+      const record: unknown = JSON.parse(text);
       named = typeof record === 'object' && record !== null ? Reflect.get(record, 'projectId') : undefined;
     } catch {
-      return;
+      named = undefined;
     }
-    if (typeof named === 'string' && named !== projectId) {
+    if (named !== projectId) {
       throw new RevisionPortError(
         'PROJECT_CHANGED',
         'This folder now holds another project. Open it again to keep working on it.',
@@ -3856,10 +3851,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /**
    * The working copy's opening step, before its first write (OQ12, OQ19), and what it reports (OQ20).
    *
-   * A copy the device found to be a byte copy, with no hold record yet, retires every current record device, writes the
-   * hold record naming its cloud remote, and removes that remote, in that order (see `#cloud-hold.js`). A copy that is
-   * already held loses any cloud remote it carries again: an older client may have put it back. Runs under the copy's
-   * own lock, so two tabs of one copy take the step once.
+   * The step is owed when the device found the copy a byte copy and one of the record devices it saw at detection is
+   * still current here (or both sets are empty, OQ20): a stale flag, for a copy rotated or released since, holds
+   * nothing again. It records the hold first, marked `completing`, then drops the inherited linked-checkout records,
+   * retires every current record device, removes the cloud remote and marks the record complete (see `#cloud-hold.js`);
+   * a `completing` record left by a crash is finished at any open. A held copy loses any cloud remote put back by an
+   * older client. Runs under the copy's own lock, so two tabs of one copy take the step once; two profiles on one
+   * shared folder each hold their own lock, which W7 owns.
    */
   const openWorkingCopy = async (): Promise<void> => {
     /* The open runs inside the store's own open, so it reads its records beside the creation, through a log of its own:
@@ -3871,25 +3869,49 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       now,
       identity: options.identity,
     });
+    const isCloud = (remote: Readonly<{ kind: string; url: string }>): boolean => {
+      const url = cloudUrlOrNone();
+      return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
+    };
+    const owedHere = async (): Promise<boolean> => {
+      if (options.cloudHeld === undefined) {
+        return false;
+      }
+      const seen = options.cloudHeld.devices;
+      const current = await openingLog.currentDevices();
+      return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);
+    };
     const step = async (): Promise<void> => {
       const files = controlPlaneFiles(await openingRecords());
       let hold = await readCloudHold(files);
-      if (hold === undefined && options.cloudHeld === true) {
+      if (hold === undefined && (await owedHere())) {
+        const remotes = await options.port.listRemotes();
+        const cloud = remotes.find((remote) => isCloud(remote));
+        hold = {
+          version: 1,
+          ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }),
+          completing: true,
+        };
+        await writeCloudHold(files, hold);
+      }
+      if (hold?.completing === true) {
+        await options.port.forgetCheckouts?.();
         for (const device of await openingLog.currentDevices()) {
           // oxlint-disable-next-line no-await-in-loop -- one device file, rewritten per retirement under the log's own chain.
           await openingLog.retire(device);
         }
-        const remotes = await options.port.listRemotes();
-        const cloud = remotes.find((remote) => remote.kind === 'tau');
-        hold = { version: 1, ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }) };
-        await writeCloudHold(files, hold);
       }
       if (hold !== undefined) {
         for (const remote of await options.port.listRemotes()) {
-          if (remote.kind === 'tau') {
+          if (isCloud(remote)) {
             // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
             await options.port.removeRemote(remote.name);
           }
+        }
+        if (hold.completing === true) {
+          const { completing: _done, ...complete } = hold;
+          hold = complete;
+          await writeCloudHold(files, hold);
         }
       }
       if (options.onOpened !== undefined) {
@@ -3907,9 +3929,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       const locks = lockManager();
       await (locks === undefined ? step() : locks.request(`tau:revisions-open:${routeKey}`, step));
     };
-    if (options.cloudHeld === true) {
-      /* Owed: the copy must not write before its devices are its own (I9), so a failed step fails the open. */
+    if (options.cloudHeld !== undefined) {
+      /* Owed: the copy must not write before its devices are its own (I9), so a failed step fails the open, and the
+       * copy stays held. */
       await locked();
+      openConcluded = true;
       return;
     }
     try {
@@ -3917,6 +3941,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     } catch (error) {
       /* Not owed: a copy whose hold or devices cannot be read still opens; every cloud call reads the hold again. */
       console.warn('[revisions] the working copy could not be read at open', error);
+    }
+    openConcluded = true;
+  };
+  /* The cloud's address, or none where the host cannot name it. */
+  const cloudUrlOrNone = (): string | undefined => {
+    try {
+      return cloudUrl();
+    } catch {
+      return undefined;
     }
   };
 
@@ -6611,6 +6644,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       writeRemote: fromAuthorityPromise<RemoteWriteActorOutput, RemoteWriteActorInput>(async ({ input }) => {
+        /* A held copy records no cloud remote, and its current remote stays as it is (OQ19, I13). */
+        await refuseCloudWhileHeld(options.port, holdGuard, {
+          name: input.kind === 'tau' ? tauRemoteName : 'origin',
+          ...(input.url === undefined ? {} : { url: input.url }),
+        });
         listEarly(input);
         const asked = earlyListing;
         try {

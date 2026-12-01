@@ -3,7 +3,7 @@
  * worktree registry records where a tree is and the tree's `.git` file names its repository, so two working copies of
  * one project sharing one checkouts directory hold separate trees, and a byte copy's inherited worktrees are dropped.
  */
-import { cp, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -62,5 +62,32 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(featureOf(first)).resolves.toMatchObject({ root: created.root });
     await expect(featureOf(second)).resolves.toMatchObject({ root: own.root });
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should keep, and reconnect, a worktree whose owning repository was renamed (B1)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-rename-'));
+    roots.push(root);
+    await mkdir(join(root, 'first'));
+    const first = copyIn(root, 'first');
+    await first.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    const receipt = await first.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([['main.ts', 'base\n']]),
+      provenance: { source: 'user', ...recordedBy('ada'), createdAt: Date.UTC(2026, 11, 1) },
+      summary: { generated: 'Main' },
+      largeObjects: false,
+    });
+    const main = revisionId(receipt.commitId);
+    await first.updateRef({ name: 'main', expectedHead: undefined, head: main });
+    await first.setHead('main');
+    const created = await first.addCheckout!({ branch: 'feature', from: main });
+
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const renamed = copyIn(root, 'renamed');
+
+    await expect(featureOf(renamed)).resolves.toMatchObject({ root: created.root });
+    /* Reconnected: the next listing, and git itself, still know the worktree. */
+    await expect(featureOf(renamed)).resolves.toMatchObject({ root: created.root });
+    await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toHaveLength(1);
   }, 60_000);
 });

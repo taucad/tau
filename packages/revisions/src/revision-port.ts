@@ -889,6 +889,11 @@ export type RevisionPort = Readonly<{
   addCheckout?(input: AddCheckoutInput): Promise<Checkout>;
   /** Remove one linked checkout. Removing the live checkout is refused. */
   removeCheckout?(id: string): Promise<void>;
+  /**
+   * Drop every linked-checkout record this store holds, leaving every tree where it is and every branch at its head:
+   * a byte copy's registry names its source's trees (project identity OQ6, I14). Run by a held copy's first-open step.
+   */
+  forgetCheckouts?(): Promise<void>;
 }>;
 
 /**

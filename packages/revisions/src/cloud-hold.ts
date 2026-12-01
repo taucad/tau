@@ -8,17 +8,21 @@
  *
  * The hold lives in the copy's own `.git` (OQ19), so every client that opens the copy afterwards respects it: a second
  * client on the same folder, the command-line host, and a browser whose device store was cleared. The step that
- * creates it runs once, before the copy's first write, and does three things together:
+ * creates it runs once, before the copy's first write:
  *
- * 1. retires every current record device, so the copy and its source never push under one device (OQ12, I9);
- * 2. writes the hold record, naming the cloud remote it is about to remove; the rotation has just destroyed the
- *    evidence the hold was detected by, so the conclusion is written before the next step can be lost;
- * 3. removes the cloud remote.
+ * 1. writes the hold record, marked `completing`, naming the cloud remote it is about to remove: the conclusion is
+ *    on disk before the rotation destroys the evidence it was drawn from;
+ * 2. drops every linked-checkout record the copy inherited, leaving every tree where it is (OQ6, I14);
+ * 3. retires every current record device, so the copy and its source never push under one device (OQ12, I9);
+ * 4. removes the cloud remote, and rewrites the record without `completing`.
  *
- * A crash between 1 and 2 leaves a copy with new devices and its remote: the next open, still owed the step, retires
- * again (extra retired ids stay this copy's own) and holds. A crash between 2 and 3 leaves the record with the remote:
- * any open removes it. The record is unversioned control plane, beside `ops-devices.json`, and only the step that
- * releases the hold (W9) deletes it.
+ * A crash anywhere after 1 leaves a `completing` record, and the next open in any client finishes the step: a repeated
+ * retirement only adds ids this copy already owns. The record is unversioned control plane, beside `ops-devices.json`,
+ * and only the step that releases the hold (W9) deletes it.
+ *
+ * Two profiles on one shared folder can both take the step at once: each holds its own lock, and `ops-devices.json` is
+ * last-writer-wins, so one rotation can be lost and the copy rotates again at a later open. W7, which detects copies,
+ * owns that case.
  *
  * @module
  */
@@ -26,6 +30,9 @@
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import type { ControlPlaneFiles } from '#control-plane-records.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
+import { RevisionPortError } from '#revision-port.js';
+import type { RevisionPort } from '#revision-port.js';
+import { remoteKindOf } from '#remotes.js';
 
 /** Where a held copy's hold is recorded: control plane, never versioned, never pushed. @public */
 export const cloudHoldPath = '.git/tau-cloud-hold.json';
@@ -42,6 +49,8 @@ export const cloudHoldPath = '.git/tau-cloud-hold.json';
 export type CloudHoldRecord = Readonly<{
   version: 1;
   remote?: Readonly<{ name: string; url: string }>;
+  /** The first-open step that wrote it has not finished: the next open finishes it. */
+  completing?: true;
 }>;
 
 /**
@@ -72,12 +81,14 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
     return false;
   }
   const remote: unknown = Reflect.get(value, 'remote');
+  const completing: unknown = Reflect.get(value, 'completing');
   return (
-    remote === undefined ||
-    (typeof remote === 'object' &&
-      remote !== null &&
-      typeof Reflect.get(remote, 'name') === 'string' &&
-      typeof Reflect.get(remote, 'url') === 'string')
+    (completing === undefined || completing === true) &&
+    (remote === undefined ||
+      (typeof remote === 'object' &&
+        remote !== null &&
+        typeof Reflect.get(remote, 'name') === 'string' &&
+        typeof Reflect.get(remote, 'url') === 'string'))
   );
 };
 
@@ -124,3 +135,147 @@ export const writeCloudHold = async (files: ControlPlaneFiles, record: CloudHold
  */
 export const isCloudHeld = async (records: RevisionFileSystem): Promise<boolean> =>
   (await readCloudHold(controlPlaneFiles(records))) !== undefined;
+
+/**
+ * Whether a hold record is on disk, by one read of the file: the check every call to the cloud makes before its
+ * request. A record is only ever renamed into place whole, so a missing file is no hold.
+ *
+ * @param records - The copy's records filesystem (its live checkout).
+ * @returns `true` while the copy's `.git` holds a hold record.
+ * @public
+ */
+export const hasCloudHold = async (records: RevisionFileSystem): Promise<boolean> => {
+  try {
+    await controlPlaneFiles(records).readFile(cloudHoldPath, 'utf8');
+    return true;
+  } catch (error) {
+    const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+    if (code === 'ENOENT' || code === 'ENOTDIR' || name === 'NotFoundError') {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/* A remote address as Git compares two: scheme and host case-folded, no trailing slash, `.git` optional. */
+const comparableUrl = (url: string): string => {
+  const trimmed = url
+    .trim()
+    .replace(/\/+$/u, '')
+    .replace(/\.git$/u, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host.toLowerCase()}${parsed.pathname.replace(/\/+$/u, '')}`;
+  } catch {
+    return trimmed;
+  }
+};
+
+/**
+ * Whether two remote addresses name one repository.
+ *
+ * @param left - One address.
+ * @param right - The other.
+ * @returns `true` when they are the same repository's address.
+ * @public
+ */
+export const sameRemoteUrl = (left: string, right: string): boolean => comparableUrl(left) === comparableUrl(right);
+
+/** What {@link guardCloudHold} asks of its host. @public */
+export type CloudHoldGuard = Readonly<{
+  /** Whether the copy is held now: its hold record, or a first-open step still owed. */
+  held: () => Promise<boolean>;
+  /** The project's cloud repository address, where the host knows it. */
+  cloudUrl: () => string | undefined;
+}>;
+
+/* The one check: whether a remote is the cloud's, and the copy is held. */
+const cloudRefusal = (
+  port: RevisionPort,
+  guard: CloudHoldGuard,
+): ((remote: string | Readonly<{ name: string; url?: string }>) => Promise<void>) => {
+  const cloudAddress = (url: string | undefined): boolean => {
+    let cloud: string | undefined;
+    try {
+      cloud = guard.cloudUrl();
+    } catch {
+      /* A host that cannot name the project's cloud address names no call to it either. */
+      cloud = undefined;
+    }
+    return url !== undefined && cloud !== undefined && sameRemoteUrl(url, cloud);
+  };
+  const refusal = (): RevisionPortError =>
+    new RevisionPortError(
+      'CLOUD_HELD',
+      'This copy was made outside Tau. Choose to keep it in sync or make it a separate project first.',
+    );
+  const refuse = async (remote: string | Readonly<{ name: string; url?: string }>): Promise<void> => {
+    const name = typeof remote === 'string' ? remote : remote.name;
+    const url = typeof remote === 'string' ? undefined : remote.url;
+    if (remoteKindOf(name) === 'tau' || cloudAddress(url)) {
+      if (await guard.held()) {
+        throw refusal();
+      }
+      return;
+    }
+    /* Another name with no address: resolved through the store's own list, and only while the copy is held. */
+    if (url !== undefined || !(await guard.held())) {
+      return;
+    }
+    const remotes = await port.listRemotes();
+    const recorded = remotes.find((candidate) => candidate.name === name);
+    if (recorded !== undefined && (recorded.kind === 'tau' || cloudAddress(recorded.url))) {
+      throw refusal();
+    }
+  };
+  return refuse;
+};
+
+/**
+ * A port that refuses every call to the cloud while its copy is held (OQ1, OQ19, I13): a listing, a fetch, a push and
+ * a write that records the cloud remote are refused `CLOUD_HELD` before any request. A remote is the cloud's when it
+ * carries the reserved name, or its address is the project's cloud repository's, a named remote resolved through the
+ * store's own list.
+ *
+ * @param port - The copy's port.
+ * @param guard - Whether it is held, and where its cloud repository is.
+ * @returns The guarded port.
+ * @public
+ */
+export const guardCloudHold = (port: RevisionPort, guard: CloudHoldGuard): RevisionPort => {
+  const refuse = cloudRefusal(port, guard);
+  return Object.freeze({
+    ...port,
+    listRemoteRefs: async (...args: Parameters<RevisionPort['listRemoteRefs']>) => {
+      await refuse(args[0]);
+      return port.listRemoteRefs(...args);
+    },
+    fetch: async (input: Parameters<RevisionPort['fetch']>[0]) => {
+      await refuse(input.remote);
+      return port.fetch(input);
+    },
+    push: async (input: Parameters<RevisionPort['push']>[0]) => {
+      await refuse(input.remote);
+      return port.push(input);
+    },
+    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => {
+      await refuse(input);
+      return port.setRemote(input);
+    },
+  });
+};
+
+/**
+ * Refuse a remote the copy would record or reach while it is held, before anything else of the call happens.
+ *
+ * @param port - The guarded port's underlying store, for a named remote's address.
+ * @param guard - The copy's guard.
+ * @param remote - The remote.
+ * @throws RevisionPortError `CLOUD_HELD` when it is the cloud and the copy is held.
+ * @public
+ */
+export const refuseCloudWhileHeld = async (
+  port: RevisionPort,
+  guard: CloudHoldGuard,
+  remote: Readonly<{ name: string; url?: string }>,
+): Promise<void> => cloudRefusal(port, guard)(remote);

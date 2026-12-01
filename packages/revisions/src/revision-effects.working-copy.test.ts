@@ -25,6 +25,8 @@ const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
 const workingCopyId = workingCopyIdSchema.parse('wc_W4CopyAAAAAAAAAAAAAAA');
 const sourceDevice = '00000000-0000-4000-8000-0000000000aa';
 const cloudUrl = (id: string): string => `https://api.tau.new/v1/git/${id}.git`;
+/* What W7 detects a byte copy by: the record device it shares with its source (OQ20). */
+const detected = { devices: [sourceDevice] };
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -198,7 +200,7 @@ describe('a working copy beside its project', () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
     const opened: WorkingCopyOpened[] = [];
-    const { port, actors } = open(copy, { cloudHeld: true, onOpened: (facts) => opened.push(facts) });
+    const { port, actors } = open(copy, { cloudHeld: detected, onOpened: (facts) => opened.push(facts) });
 
     await run(actors.remote.readRemote, { projectId });
 
@@ -240,7 +242,7 @@ describe('a working copy beside its project', () => {
   it('should exchange nothing with the cloud from a held copy in any client that opens it later (I13)', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
-    const first = open(copy, { cloudHeld: true });
+    const first = open(copy, { cloudHeld: detected });
     await run(first.actors.remote.readRemote, { projectId });
     const { devices: rotatedDevices } = await devicesOf(copy);
     const rotated = rotatedDevices[testPerson.id];
@@ -280,7 +282,7 @@ describe('a working copy beside its project', () => {
     const source = await syncedProject();
     await createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(source) }).removeRemote('tau');
     const copy = await byteCopy(source);
-    const { actors } = open(copy, { cloudHeld: true });
+    const { actors } = open(copy, { cloudHeld: detected });
 
     await run(actors.remote.readRemote, { projectId });
 
@@ -293,7 +295,7 @@ describe('a working copy beside its project', () => {
   it('should leave a GitHub remote of a held copy alone: only the cloud is held', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
-    const { port, actors } = open(copy, { cloudHeld: true });
+    const { port, actors } = open(copy, { cloudHeld: detected });
     await port.setRemote({
       name: 'github-22',
       url: 'https://github.com/o/r.git',
@@ -330,5 +332,174 @@ describe('a working copy beside its project', () => {
       code: 'PROJECT_CHANGED',
     });
     expect(pushed).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a held copy’s connect before it replaces the remote it has (M3)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const first = open(copy, { cloudHeld: detected });
+    await run(first.actors.remote.readRemote, { projectId });
+    await first.port.setRemote({
+      name: 'github-22',
+      url: 'https://github.com/o/r.git',
+      provider: 'github',
+      repositoryId: '22',
+    });
+
+    const later = open(copy);
+    await expect(run(later.actors.remote.writeRemote, { projectId, kind: 'tau' })).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    await expect(later.port.listRemotes()).resolves.toStrictEqual([expect.objectContaining({ name: 'github-22' })]);
+  });
+
+  it('should ask the cloud nothing for a held copy: no listing, no registration, even before its open settles (M4, I13)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const listed = vi.fn();
+    const registered = vi.fn(async () => undefined);
+    const { actors } = open(copy, { cloudHeld: detected, registerRemoteProject: registered }, (inner) => ({
+      ...inner,
+      listRemoteRefs: async (...args) => {
+        listed(args[0]);
+        return inner.listRemoteRefs(...args);
+      },
+    }));
+
+    /* Asked before anything opened the store: the owed step has not run, and the copy is held already. */
+    await expect(
+      run(actors.remote.writeRemote, { projectId, kind: 'tau', url: cloudUrl(projectId) }),
+    ).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(run(actors.remote.probe, { projectId, kind: 'tau', url: undefined })).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    expect(listed).not.toHaveBeenCalled();
+    expect(registered).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a remote of another name whose address is the project’s cloud repository (I13)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const sourcePort = createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(copy) });
+    await sourcePort.removeRemote('tau');
+    /* A stock clone names the cloud `origin` (OQ11). */
+    await sourcePort.setRemote({ name: 'origin', url: `${cloudUrl(projectId)}/` });
+    const pushed = vi.fn();
+    const { port, actors } = open(copy, { cloudHeld: detected }, (inner) => ({
+      ...inner,
+      push: async (input) => {
+        pushed(input.remote);
+        return { refs: [] };
+      },
+    }));
+
+    await run(actors.remote.readRemote, { projectId });
+
+    /* The step removed it, and kept its address for the person's choice. */
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: { name: 'origin', url: `${cloudUrl(projectId)}/` },
+    });
+    await sourcePort.setRemote({ name: 'origin', url: cloudUrl(projectId) });
+    await expect(run(actors.sync.push, { remote: 'origin', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    expect(pushed).not.toHaveBeenCalled();
+  });
+
+  it('should not hold again a copy whose hold was released, and hold a fresh byte copy of it (M5, OQ20)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const first = open(copy, { cloudHeld: detected });
+    await run(first.actors.remote.readRemote, { projectId });
+    const { devices: rotated } = await devicesOf(copy);
+    /* Another profile released it: Keep in sync restored the remote and deleted the record (W9). */
+    await rm(join(copy, cloudHoldPath));
+    await first.port.setRemote({ name: 'tau', url: cloudUrl(projectId) });
+
+    /* This profile's row still says what it detected: the devices it saw are no longer current here. */
+    const stale = open(copy, { cloudHeld: detected });
+    await run(stale.actors.remote.readRemote, { projectId });
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(stale.port.listRemotes()).resolves.toHaveLength(1);
+
+    /* A byte copy of the released copy shares its current device, and is held. */
+    const again = await byteCopy(copy);
+    const fresh = open(again, { cloudHeld: { devices: [rotated[testPerson.id]!] } });
+    await run(fresh.actors.remote.readRemote, { projectId });
+    expect(await new NodeFsProvider(again).exists(cloudHoldPath)).toBe(true);
+    await expect(fresh.port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
+  it('should finish a first-open step a crash cut short, in a client with no flag', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    /* The step wrote its record, then the tab closed. */
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      JSON.stringify({ version: 1, remote: { name: 'tau', url: cloudUrl(projectId) }, completing: true }),
+    );
+    const { port, actors } = open(copy);
+
+    await run(actors.remote.readRemote, { projectId });
+
+    const { devices, retired } = await devicesOf(copy);
+    expect(devices[testPerson.id]).not.toBe(sourceDevice);
+    expect(retired).toContain(sourceDevice);
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: { name: 'tau', url: cloudUrl(projectId) },
+    });
+  });
+
+  it('should drop the linked-checkout records a held copy inherited at its first open (M1, I14)', async () => {
+    const source = await syncedProject();
+    const files = new NodeFsProvider(source);
+    await files.writeFile(
+      '.git/checkouts/inherited.json',
+      JSON.stringify({ version: 1, id: 'inherited', branch: 'main' }),
+    );
+    await files.writeFile(
+      '.git/tau-checkouts/placed.json',
+      JSON.stringify({ version: 1, id: 'placed', branch: 'main', tree: `.tau/checkouts/${projectId}/placed-1` }),
+    );
+    const copy = await byteCopy(source);
+    const copied = new NodeFsProvider(copy);
+    const { actors } = open(copy, { cloudHeld: detected }, () =>
+      createIsomorphicGitRevisionPort({
+        filesystem: copied,
+        checkouts: { projectId, root: () => copied },
+      }),
+    );
+
+    await run(actors.remote.readRemote, { projectId });
+
+    expect(await copied.exists('.git/checkouts/inherited.json')).toBe(false);
+    expect(await copied.exists('.git/tau-checkouts/placed.json')).toBe(false);
+    /* The source's own registry is its own. */
+    expect(await files.exists('.git/checkouts/inherited.json')).toBe(true);
+  });
+
+  it('should refuse a push when the directory’s identity cannot be read, and allow one with no identity (R6)', async () => {
+    const root = await syncedProject();
+    const pushed = vi.fn();
+    const { files, actors } = open(root, {}, (inner) => ({
+      ...inner,
+      push: async (input) => {
+        pushed(input.refs.map((ref) => ref.name));
+        return { refs: [] };
+      },
+    }));
+    await files.writeFile('.tau/project.json', '{ torn');
+    await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+    expect(pushed).not.toHaveBeenCalled();
+
+    await files.unlink('.tau/project.json');
+    await run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
+    expect(pushed).toHaveBeenCalled();
   });
 });

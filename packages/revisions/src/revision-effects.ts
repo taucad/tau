@@ -247,7 +247,12 @@ import type {
 } from '#turn.machine.js';
 import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
 
-import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
+import type {
+  ApplyingTreeOutcome,
+  RevisionActorsOptions,
+  RevisionFileSystem,
+  UseCheckoutFileSystem,
+} from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
 import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
@@ -1376,20 +1381,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       trustedEntries.call(rooted, { admits: versionedAdmits, signal }),
     ]);
     signal.throwIfAborted();
-    const now = {
-      checkoutId,
-      head: head === undefined ? undefined : revisionId(head),
-      rules: rules ?? '',
-      ignores,
-      answer,
-    };
-    const kept = rules === undefined ? undefined : await rooted.answered?.(checkoutId);
-    if (answeredHolds(kept, now)) {
-      workerTimings.count('compare.trusted', answer.trusted.length);
-      checkFill(place);
-      return kept.treeId;
-    }
-    /* A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row. */
+    /*
+     * A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row: not by the
+     * answered row either, which then cannot hold (rulings 22 and 27). Session-local until the table voids those ids
+     * itself (ruling 27, fact 1).
+     */
     const voided = voidedIds.get(place.id);
     const distrusted: TrustAnswer =
       voided === undefined || voided.size === 0
@@ -1404,7 +1400,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
                 .map(({ path }): TrustAnswer['untrusted'][number] => ({ path, reason: 'stat' })),
             ],
           };
+    const now = {
+      checkoutId,
+      head: head === undefined ? undefined : revisionId(head),
+      rules: rules ?? '',
+      ignores,
+      answer: distrusted,
+    };
+    const kept = rules === undefined ? undefined : await rooted.answered?.(checkoutId);
+    if (answeredHolds(kept, now)) {
+      workerTimings.count('compare.trusted', answer.trusted.length);
+      checkFill(place);
+      return kept.treeId;
+    }
     const listing = await listed;
+    /* Without the head's listing its modes are unknown here: today's capture takes them from its tree. */
+    if (head !== undefined && listing === undefined) {
+      return undefined;
+    }
     const ignored = await rowIgnoredListing(place, distrusted, listing);
     const treeRules: EntryTreeRules = {
       format,
@@ -1425,10 +1438,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     let { treeId } = first;
     let measured: readonly MeasuredFile[] = [];
     if (first.treeId === undefined) {
-      /* Without a listing the head's modes come from its tree, as a capture's would: today's path keeps that. */
-      if (head !== undefined && listing === undefined) {
-        return undefined;
-      }
       if (first.mustMeasure.length > 0) {
         if (rooted.measure === undefined) {
           return undefined;
@@ -2984,7 +2993,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   /* The checkouts a tree write began in and has not yet landed verified: those a failed write's unverified paths name. */
-  const applyingPlaces = new Map<string, Checkout>();
+  const applyingPlaces = new Map<string, { readonly place: Checkout; writes: number }>();
   /* Tree writes per checkout: a fill started for an older tree after a newer one began never speaks for the newer one. */
   const treeWrites = new Map<string, number>();
   const {
@@ -2999,7 +3008,21 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     onApplyingTree: (place, paths, bracket) => {
       /* Where captures stood as the write began: one that begins during it may hold an edit its feed then forgets. */
       writeStarts.set(place.id, captureSequence);
-      applyingPlaces.set(place.id, place);
+      /* Held from the write's start until its bracket is released, whatever its end: landed, failed or a no-op fill. */
+      const applying = applyingPlaces.get(place.id) ?? { place, writes: 0 };
+      applying.writes += 1;
+      applyingPlaces.set(place.id, applying);
+      let ended = false;
+      const ending = (): void => {
+        if (ended) {
+          return;
+        }
+        ended = true;
+        applying.writes -= 1;
+        if (applying.writes === 0 && applyingPlaces.get(place.id) === applying) {
+          applyingPlaces.delete(place.id);
+        }
+      };
       if (bracket?.purpose === 'tree') {
         treeWrites.set(place.id, (treeWrites.get(place.id) ?? 0) + 1);
         /* The write owns its generation's word (`fillSoon`): no check meanwhile starts a second fill. */
@@ -3008,7 +3031,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         cancelFillRetry(place.id);
         largeObjects.forget(place.id);
       }
-      return options.onApplyingTree?.(place, paths, bracket);
+      const release = options.onApplyingTree?.(place, paths, bracket);
+      return (outcome?: ApplyingTreeOutcome): void => {
+        ending();
+        if (typeof release === 'function') {
+          release(outcome);
+        }
+      };
     },
     policy,
     withCheckoutFence,
@@ -3035,7 +3064,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     },
     /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
     landed: (place, { written, removed }) => {
-      applyingPlaces.delete(place.id);
       const memos = memosOf(place.id);
       const startedAt = writeStarts.get(place.id);
       writeStarts.delete(place.id);

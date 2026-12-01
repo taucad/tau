@@ -19,7 +19,15 @@ import {
   ResourceQueue,
   WorkspaceFileService,
 } from '@taucad/filesystem';
-import type { Changeset, ChangesetReceipt, MeasuredFile, RootedFileSystem, TrustAnswer } from '@taucad/filesystem';
+import type {
+  AnsweredRow,
+  Changeset,
+  ChangesetReceipt,
+  MeasuredFile,
+  RootedFileSystem,
+  TrustAnswer,
+  TrustedEntry,
+} from '@taucad/filesystem';
 import { createMemoryProvider, MemoryProvider } from '@taucad/filesystem/backend';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -193,6 +201,151 @@ const measuring = (rooted: RootedFileSystem) => {
   return { view, measured: () => measure.mock.calls.flatMap(([paths]) => paths).toSorted() };
 };
 
+/*
+ * A project over a view whose trust rule is a stand-in, to drive a tree write's read-back failure simply: each path's
+ * row holds the ids its last write's changeset carried (as the seam records them), or else the ids of what it holds,
+ * and a measure records the ids of what it holds. One write lands other bytes at `main.ts` than its changeset says.
+ *
+ * `unverified` is session-local: a session that never heard of the failed write still trusts the ids it recorded,
+ * until the table voids them itself (ruling 27, fact 1). The real table, seam and rule do not leave the root
+ * unavailable after such a write: the write is `applied` and its row is recorded.
+ */
+const standIn = async () => {
+  const filesystem = await createMemoryProvider();
+  await filesystem.writeFile('main.ts', 'one\n');
+  const port = createIsomorphicGitRevisionPort({ filesystem });
+  await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  const idsOf = (content: Uint8Array<ArrayBuffer>): Required<{ blobOid: string; sha256: string }> => ({
+    blobOid: blobOid(content, 'sha1'),
+    sha256: digestHex('sha256', content),
+  });
+  /* What each path's row holds when a write carried ids for it. */
+  const rows = new Map<string, TrustedEntry['ids']>();
+  const kept = new Map<string, AnsweredRow>();
+  let tampering = false;
+  const measure = vi.fn(
+    async (paths: readonly string[]): Promise<MeasuredFile[]> =>
+      Promise.all(
+        paths.map(async (path): Promise<MeasuredFile> => {
+          const content = await filesystem.readFile(path);
+          const stat = await filesystem.stat(path);
+          rows.delete(path);
+          return { path, stat: { size: stat.size, mtimeMs: stat.mtimeMs }, ids: idsOf(content), recorded: true };
+        }),
+      ),
+  );
+  const keepAnswered = vi.fn(async (row: AnsweredRow) => {
+    kept.set(row.checkoutId, row);
+    return true;
+  });
+  const view = new Proxy(filesystem, {
+    get: (target, property) => {
+      if (property === 'trustedEntries') {
+        return async (): Promise<TrustAnswer> => {
+          const files = await captureRevisionTree(target, { exclude: (path) => path === '.git' || path === '.tau' });
+          const trusted = await Promise.all(
+            files.entries().map(async ({ path, content }) => {
+              const stat = await target.stat(path);
+              return { path, size: stat.size, mtimeMs: 0, version: 1, ids: rows.get(path) ?? idsOf(content) };
+            }),
+          );
+          return { epoch: 1, version: 1, trusted, untrusted: [] };
+        };
+      }
+      if (property === 'measure') {
+        return measure;
+      }
+      if (property === 'answered') {
+        return async (checkoutId: string) => kept.get(checkoutId);
+      }
+      if (property === 'keepAnswered') {
+        return keepAnswered;
+      }
+      if (property === 'apply') {
+        /* Only the write's own changeset is tampered: its rollback lands what it says. */
+        return async (changeset: Changeset): Promise<ChangesetReceipt> => {
+          const tampered =
+            tampering && changeset.entries.some((entry) => entry.op === 'write' && entry.path === 'main.ts');
+          tampering &&= !tampered;
+          const carried = (changeset as unknown as Record<symbol, Record<string, TrustedEntry['ids']> | undefined>)[
+            Symbol.for('tau.fs.entry.ids')
+          ];
+          for (const entry of changeset.entries) {
+            if (entry.op === 'write') {
+              /* The row takes the ids of the bytes the changeset says it writes (both, so no basis check needs a measure). */
+              if (carried?.[entry.path] === undefined || !(entry.data instanceof Uint8Array)) {
+                rows.delete(entry.path);
+              } else {
+                rows.set(entry.path, idsOf(entry.data));
+              }
+            }
+          }
+          return applyChangesetToProvider(
+            target,
+            tampered
+              ? {
+                  ...changeset,
+                  entries: changeset.entries.map((entry) =>
+                    entry.op === 'write' && entry.path === 'main.ts'
+                      ? { ...entry, data: textEncoder.encode('tampered\n') }
+                      : entry,
+                  ),
+                }
+              : changeset,
+          );
+        };
+      }
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+    },
+  }) as unknown as RevisionFileSystem;
+  const open = () => {
+    const actors = createRevisionActors({
+      identity: testIdentity,
+      port,
+      projectId: 'project-1',
+      filesystem: async () => view,
+      completeChanges: true,
+    });
+    settles.push(actors.settled);
+    return actors;
+  };
+  /* Two saves (`one`, then `two`), then a restore of the first whose write lands `tampered` at `main.ts` and fails. */
+  const failedRestore = async (session: ReturnType<typeof open>) => {
+    const save = async (parents: readonly string[]) => {
+      const cut = await run<{ treeId: string; cutId: string }>(session.checkout.cut, {
+        checkoutId: 'live',
+        trigger: 'save',
+      });
+      const written = await run<{ revisionId: string }>(session.checkout.writeRevision, {
+        checkoutId: 'live',
+        cutId: cut.cutId,
+        treeId: cut.treeId,
+        parents,
+        trigger: 'save',
+        leaseIds: [],
+      });
+      await port.updateRef({
+        name: 'main',
+        expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
+        head: revisionId(written.revisionId),
+      });
+      return { treeId: cut.treeId, revisionId: written.revisionId };
+    };
+    const first = await save([]);
+    await filesystem.writeFile('main.ts', 'two\n');
+    const second = await save([first.revisionId]);
+    tampering = true;
+    const plan = await run<{ planId: string }>(session.restore.computePlan, {
+      checkoutId: 'live',
+      target: first.revisionId,
+    });
+    await expect(run(session.restore.applyPlan, { checkoutId: 'live', planId: plan.planId })).rejects.toThrow();
+    return { first, second };
+  };
+  return { filesystem, measure, keepAnswered, open, failedRestore };
+};
+
 describe('a checkout comparison from rows, through the revision effects', () => {
   it('should answer a second reopen after a restore with no working-tree read, and the restored tree id', async () => {
     const project = await trustedProject();
@@ -271,7 +424,8 @@ describe('a checkout comparison from rows, through the revision effects', () => 
     const { rooted, open } = project;
     await savedTwice(project);
     await rooted.writeFile('.git/tau-compare-live.json', '{"stale":true}\n');
-    const reads = vi.spyOn(rooted, 'readFile');
+    /* The record is read through the private store (`controlPlaneFiles`): the trust-off case shows this spy sees it. */
+    const reads = vi.spyOn(rooted.privateStore as { readFile: (path: string) => Promise<unknown> }, 'readFile');
 
     await run(open().checkout.captureTree, { checkoutId: 'live' });
 
@@ -309,11 +463,14 @@ describe('a checkout comparison from rows, through the revision effects', () => 
     expect(rooted.trustedEntries).toBeUndefined();
 
     await rooted.writeFile('.git/tau-compare-live.json', '{"stale":true}\n');
+    const reads = vi.spyOn(rooted.privateStore as { readFile: (path: string) => Promise<unknown> }, 'readFile');
 
     const compared = await run<{ treeId: string }>(open().checkout.captureTree, { checkoutId: 'live' });
 
     expect(compared.treeId).toBe(second.treeId);
-    /* Today's path keeps the old record (ruling 1): only the row path's measured pass removes it. */
+    /* Today's path asks the old record first, through the private store: the spy the row-path case relies on works. */
+    expect(reads.mock.calls.filter(([path]) => String(path).includes('tau-compare-live')).length).toBeGreaterThan(0);
+    /* And keeps it (ruling 1): only the row path's measured pass removes it. */
     await expect(rooted.exists('.git/tau-compare-live.json')).resolves.toBe(true);
   }, 30_000);
 
@@ -429,6 +586,47 @@ describe('a checkout comparison from rows, through the revision effects', () => 
     expect(compared.treeId).toBe(kept.treeId);
   }, 30_000);
 
+  it('should take today’s capture, not a tree with default modes, where the port lists no head tree', async () => {
+    const project = await trustedProject();
+    const { rooted, port, open } = project;
+    const { second } = await savedTwice(project);
+    /* The head records `main.ts` executable; the files are unchanged. */
+    const record = (await port.readRevision(revisionId(second.revisionId)))!;
+    const tree = (await port.readTree(revisionId(second.revisionId)))!;
+    const executable = await port.writeRevision({
+      parents: [revisionId(second.revisionId)],
+      tree: new ImmutableRevisionTree(
+        tree.entries().map(({ path, content, mode }) => [path, content, path === 'main.ts' ? '100755' : mode]),
+      ),
+      provenance: record.provenance,
+      summary: record.summary,
+    } as Parameters<typeof port.writeRevision>[0]);
+    await port.updateRef({
+      name: 'main',
+      expectedHead: revisionId(second.revisionId),
+      head: revisionId(executable.commitId),
+    });
+    const head = await port.readRevision(revisionId(executable.commitId));
+    /* Every row trusted with its ids first, then a save and its undo, so no answered row holds. */
+    await run(open().checkout.captureTree, { checkoutId: 'live' });
+    await rooted.writeFile('touch.ts', 'x\n');
+    await rooted.unlink('touch.ts');
+    /* A port that lists no tree (`listTree` is optional): the row path has no head modes without reading the tree. */
+    const unlisted: typeof port = { ...port, listTree: undefined };
+    const actors = createRevisionActors({
+      identity: testIdentity,
+      port: unlisted,
+      projectId: 'project-1',
+      filesystem: async () => rooted,
+      completeChanges: true,
+    });
+    settles.push(actors.settled);
+
+    const compared = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+
+    expect(compared.treeId).toBe(head?.treeId);
+  }, 30_000);
+
   it('should give a file the head’s mode, as a capture over a provider with no modes does', async () => {
     const project = await trustedProject();
     const { rooted, port, open } = project;
@@ -460,137 +658,45 @@ describe('a checkout comparison from rows, through the revision effects', () => 
   }, 30_000);
 
   it('should measure a path a failed write could not verify before trusting its row again (rulings 22, 27)', async () => {
-    /*
-     * The trust table's seam leaves a root unavailable after a failed tree write until recovery, so this case runs over
-     * a view whose rule is a stand-in: every file trusted with the ids of what it holds. A write that lands other bytes
-     * than its changeset says fails its read-back and rolls back; its path is then measured before it is trusted.
-     */
-    const filesystem = await createMemoryProvider();
-    await filesystem.writeFile('main.ts', 'one\n');
-    const port = createIsomorphicGitRevisionPort({ filesystem });
-    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    let tampering = false;
-    const measure = vi.fn(
-      async (paths: readonly string[]): Promise<MeasuredFile[]> =>
-        Promise.all(
-          paths.map(async (path): Promise<MeasuredFile> => {
-            const content = await filesystem.readFile(path);
-            const stat = await filesystem.stat(path);
-            return {
-              path,
-              stat: { size: stat.size, mtimeMs: stat.mtimeMs },
-              ids: { blobOid: blobOid(content, 'sha1'), sha256: digestHex('sha256', content) },
-              recorded: true,
-            };
-          }),
-        ),
-    );
-    const keepAnswered = vi.fn(async () => true);
-    const view = new Proxy(filesystem, {
-      get: (target, property) => {
-        if (property === 'trustedEntries') {
-          return async (): Promise<TrustAnswer> => {
-            const files = await captureRevisionTree(target, {
-              exclude: (path) => path === '.git' || path === '.tau',
-            });
-            const trusted = await Promise.all(
-              files.entries().map(async ({ path, content }) => {
-                const stat = await target.stat(path);
-                return {
-                  path,
-                  size: stat.size,
-                  mtimeMs: stat.mtimeMs,
-                  version: 1,
-                  ids: { blobOid: blobOid(content, 'sha1'), sha256: digestHex('sha256', content) },
-                };
-              }),
-            );
-            return { epoch: 1, version: 1, trusted, untrusted: [] };
-          };
-        }
-        if (property === 'measure') {
-          return measure;
-        }
-        if (property === 'keepAnswered') {
-          return keepAnswered;
-        }
-        if (property === 'apply') {
-          /* Only the write's own changeset is tampered: its rollback lands what it says. */
-          return async (changeset: Changeset): Promise<ChangesetReceipt> => {
-            const tampered =
-              tampering && changeset.entries.some((entry) => entry.op === 'write' && entry.path === 'main.ts');
-            tampering &&= !tampered;
-            return applyChangesetToProvider(
-              target,
-              tampered
-                ? {
-                    ...changeset,
-                    entries: changeset.entries.map((entry) =>
-                      entry.op === 'write' && entry.path === 'main.ts'
-                        ? { ...entry, data: textEncoder.encode('tampered\n') }
-                        : entry,
-                    ),
-                  }
-                : changeset,
-            );
-          };
-        }
-        const value: unknown = Reflect.get(target, property, target);
-        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
-      },
-    }) as unknown as RevisionFileSystem;
-    const actors = createRevisionActors({
-      identity: testIdentity,
-      port,
-      projectId: 'project-1',
-      filesystem: async () => view,
-      completeChanges: true,
-    });
-    settles.push(actors.settled);
-    const save = async (parents: readonly string[]) => {
-      const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
-        trigger: 'save',
-      });
-      const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
-        cutId: cut.cutId,
-        treeId: cut.treeId,
-        parents,
-        trigger: 'save',
-        leaseIds: [],
-      });
-      await port.updateRef({
-        name: 'main',
-        expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
-        head: revisionId(written.revisionId),
-      });
-      return { treeId: cut.treeId, revisionId: written.revisionId };
-    };
-    const first = await save([]);
-    await filesystem.writeFile('main.ts', 'two\n');
-    const second = await save([first.revisionId]);
-    tampering = true;
-    const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-      checkoutId: 'live',
-      target: first.revisionId,
-    });
-    await expect(run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId })).rejects.toThrow();
-    /* The rollback leaves what it did not write itself: the other bytes stay for the person to see. */
-    await expect(filesystem.readFile('main.ts', 'utf8')).resolves.toBe('tampered\n');
+    const project = await standIn();
+    const { filesystem, measure, keepAnswered } = project;
+    const session = project.open();
+    const { second } = await project.failedRestore(session);
     measure.mockClear();
+    keepAnswered.mockClear();
 
-    const compared = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+    const compared = await run<{ treeId: string }>(session.checkout.captureTree, { checkoutId: 'live' });
 
     expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('main.ts');
-    /* No answered row is kept over a path its rule still vouched for while its ids were void. */
+    /* No answered row is kept over an answer that a voided path was taken out of. */
     expect(keepAnswered).not.toHaveBeenCalled();
-    const truth = await run<{ treeId: string }>(actors.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    const truth = await run<{ treeId: string }>(session.checkout.cut, { checkoutId: 'live', trigger: 'save' });
     expect(compared.treeId).toBe(truth.treeId);
     expect(compared.treeId).not.toBe(second.treeId);
+    await expect(filesystem.readFile('main.ts', 'utf8')).resolves.toBe('tampered\n');
     /* Once a measure recorded it, its row is trusted again. */
     measure.mockClear();
-    await run(actors.checkout.captureTree, { checkoutId: 'live' });
+    await run(session.checkout.captureTree, { checkoutId: 'live' });
     expect(measure.mock.calls.flatMap(([paths]) => paths)).not.toContain('main.ts');
+  }, 30_000);
+
+  it('should not take an answered row while a path of it is voided in this session (rulings 22, 27)', async () => {
+    const project = await standIn();
+    const { measure } = project;
+    const session = project.open();
+    await project.failedRestore(session);
+    /*
+     * Another session, which never heard of the failed write, trusts the ids it recorded and keeps an answered row over
+     * them: the gap ruling 27's fact 1 closes. This session still knows the path is void and must not take that row.
+     */
+    const elsewhere = await run<{ treeId: string }>(project.open().checkout.captureTree, { checkoutId: 'live' });
+    measure.mockClear();
+
+    const compared = await run<{ treeId: string }>(session.checkout.captureTree, { checkoutId: 'live' });
+
+    const truth = await run<{ treeId: string }>(session.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(elsewhere.treeId).not.toBe(truth.treeId);
+    expect(compared.treeId).toBe(truth.treeId);
+    expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('main.ts');
   }, 30_000);
 });

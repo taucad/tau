@@ -557,6 +557,14 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
       };
     });
     expect(row.metrics['trust']).toBe(trust === 'on' ? 1 : 0);
+    /*
+     * The placeholder check's reads are told apart from the comparison's by its frames (`scenario.worker.ts`): pinned
+     * here, so a rename that moved them into `reopenReads` (or out of sight) fails this rather than the gate. The
+     * fixture's pointer files are its placeholders, and the check reads each pointer-sized file.
+     */
+    const pointers = plan.entries.filter((entry) => entry.lfs).length;
+    expect(pointers).toBeGreaterThan(0);
+    expect(row.metrics['placeholderCheckReads']).toBeGreaterThan(0);
   });
 
   /*

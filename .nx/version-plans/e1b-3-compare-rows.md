@@ -13,7 +13,8 @@ A checkout's comparison is answered from the trust table's rows wherever trust i
 - **Measures and reads.** Paths whose rows lack the ids they need are measured once. An attributes file, or a pointer-sized tracked file, is read from the object store when its row's id is the head's, and from disk otherwise. If one round of measures and reads cannot answer, the comparison captures as today, and it never loops.
 - **Keeping the answer.** The answer is kept as the checkout's answered row once every path in it is trusted.
 - **Old record.** The first measured pass in each epoch removes the old `.git/tau-compare-<checkout>.json` record. The row path never reads it.
-- **Failed writes.** Paths a failed tree write could not verify are measured before their rows are trusted again.
+- **Failed writes.** Paths a failed tree write could not verify are measured before their rows are trusted again, and no answered row is taken or kept over them. This is session-local: another session or tab trusts the ids that write recorded until the table voids them itself (ruling 27, fact 1, still open).
+- **No head listing.** A port that lists no head tree keeps today's capture, which takes the head's modes from its tree.
 - **Counters.** `compare.trusted` and `compare.measured` are now counted.
 - **Ignore rules.** Only paths the head does not track are asked about by name, since a tracked path is never ignored.
 - **Tree-id memo.** The memo answers a tree id from each file's mode and blob id alone (`treeIdOfEntries`), through the same directory slots as a captured tree.

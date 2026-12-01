@@ -20,6 +20,7 @@ const root = resolve(import.meta.dirname, '../..');
 
 type Step = {
   readonly id?: string;
+  readonly name?: string;
   readonly if?: string;
   readonly run?: string;
   readonly env?: Record<string, string>;
@@ -159,6 +160,29 @@ describe('native-darwin row selection', () => {
     expect(candidate.calls).toContain('nx show projects --with-target benchmark-native --json');
     expect(planStep.env?.['CALLED_REF']).toBe(expression('inputs.ref'));
     expect(planStep.env?.['CALLED_PROJECTS']).toBe(expression('inputs.projects'));
+  });
+
+  it('should skip the checkout and Nx setup when called for the rows alone, which ask Nx nothing', () => {
+    const workflow = load(readFileSync(resolve(root, darwinPath), 'utf8')) as {
+      readonly jobs: Record<string, { readonly steps?: readonly Step[] }>;
+    };
+    const steps = workflow.jobs['plan']?.steps ?? [];
+    // Only the selection step calls Nx, and only without a caller's rows or with the benchmarks.
+    expect(steps.map((candidate) => candidate.name)).toEqual([
+      'Checkout',
+      'Setup Nx Environment',
+      'Select the projects with a test:native-darwin target',
+    ]);
+    for (const name of ['Checkout', 'Setup Nx Environment']) {
+      expect(steps.find((candidate) => candidate.name === name)?.if, name).toBe(
+        "inputs.ref == '' || inputs.benchmarks == true",
+      );
+    }
+    expect(planStep.if).toBeUndefined();
+    // A call for rows without the benchmarks runs no `pnpm` (the stub records every call).
+    const queue = select('merge_group', ['head', 'cli,picogk']);
+    expect(queue.calls).not.toContain('pnpm');
+    expect(queue.calls).not.toContain('nx ');
   });
 
   it('should run every row on a dispatch', () => {

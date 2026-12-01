@@ -841,9 +841,10 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           const replaced = existing[index];
           if (row.directory !== true) {
             putRow(rowStore, row, stamp(row.root));
-          } else if (replaced !== undefined && !isTombstone(replaced)) {
+          } else if (replaced !== undefined && !isTombstone(replaced) && replaced.flag === undefined) {
             /* Stamped at the replaced row's own version, not a raised one: it clears the stale file, and no mark the
-             * stale row did not already settle sees anything newer above it (E1b-1 review T1). */
+             * stale row did not already settle sees anything newer above it (E1b-1 review T1). Never over a flagged row:
+             * its flag may name a kept staged copy, the only whole one, which the flag's removal would free. */
             putRow(rowStore, { root: row.root, path: row.path }, { ...stamp(row.root), version: replaced.version });
           }
         }

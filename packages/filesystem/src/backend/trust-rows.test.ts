@@ -956,3 +956,45 @@ describe('E1b-1 review T1 and T2', () => {
     expect(unsettled).toBeUndefined();
   });
 });
+
+/** The re-review of round 7: a directory's removal never clears a flag. */
+describe('E1b-1 review: a flagged row at a path made a directory', () => {
+  it('keeps the flag, and the staged copy it names, when its path becomes a directory', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'd', 'file');
+    const root = await rootIdOf(provider);
+    /* A dead realm's replace of d was flagged with its copy kept. */
+    const [dead] = await deadMark(table, { root, paths: ['d'], prefixes: [] });
+    await table.recover({
+      mark: dead!,
+      rows: [
+        {
+          root,
+          path: 'd',
+          stat: { size: 4, mtimeMs: 1 },
+          flag: { reason: 'possibly-incomplete', owner: 'realm-dead', staged: 'copy' },
+        },
+      ],
+      prefixes: [],
+      settled: ['d'],
+      retain: true,
+    });
+    const flagged = await table.row(root, 'd');
+
+    await withWriteScope(
+      provider,
+      batchWriteScope([
+        { op: 'delete', path: 'd', kind: 'file' },
+        { op: 'mkdir', path: 'd' },
+      ]),
+      async () => {
+        await provider.unlink('d');
+        await provider.mkdir('d');
+      },
+    );
+
+    expect(await table.row(root, 'd')).toEqual(flagged);
+    const kept = await table.keptBy('realm-dead');
+    expect(kept.map(({ flag }) => flag?.staged)).toEqual(['copy']);
+  });
+});

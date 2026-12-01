@@ -1647,6 +1647,31 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     }
   });
 
+  it('flags, the sibling kept, a target written since recovery found it empty that only its row’s size and mtime match (E1a-R3)', async () => {
+    /* A backend that keeps no time: any bytes of the old length match the row on size and mtime alone. */
+    const { root, provider, table } = await mountBound({
+      root: createMockRootHandle({ nativeMove: true, timestampGranularity: Number.POSITIVE_INFINITY }),
+    });
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const project = await root.getDirectoryHandle('proj');
+    await write(project, 'doc.bin', new Uint8Array(0));
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    const id = await deadMark(table, provider, { note: await replaceNote(grown) });
+    const other = fill(before.byteLength, 9);
+    vi.spyOn(OPFSProvider.prototype, 'completeReplaceFromSibling').mockImplementation(async () => {
+      await write(project, 'doc.bin', other);
+      return 'target-written';
+    });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(project, 'doc.bin'), other)).toBe(true);
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', size: before.byteLength, flag: keptFlag }),
+    ]);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
   it('never cuts back or flags a live realm’s append, whatever its file holds (P6, the reader’s side)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

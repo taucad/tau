@@ -74,7 +74,10 @@ const pinSectionSchema = z.object({
  * @public
  */
 export const annotationCommentSchema = z.object({
-  /** Stable and unique in the message, gaps allowed: the comment's identity. */
+  /**
+   * The comment's place in the message, unique in it: comments run 1 to n and close up after a delete, like a numbered
+   * list. Messages sent before 2026-12 may have gaps.
+   */
   number: z.number().int().min(1).max(9999),
   /** The person's words; never empty in a sent message. */
   text: z.string().max(annotationLimits.commentCharacters),
@@ -177,7 +180,7 @@ export const messageAnnotationsSchema = z.object({
   version: z.literal(1),
   comments: z.array(annotationCommentSchema).max(annotationLimits.comments),
   images: z.array(annotatedImageSchema).max(annotationLimits.images),
-  /** Draft only: the next number to give, so a number is never given twice. */
+  /** Legacy, read and ignored: drafts once kept a never-reused counter here. Comments now number 1 to n. */
   nextNumber: z.number().int().min(1).optional(),
 });
 

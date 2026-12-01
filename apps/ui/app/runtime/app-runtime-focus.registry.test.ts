@@ -215,7 +215,7 @@ const startOpenAhead = (registry: ReturnType<typeof createRegistry>, host: Retur
   const openAhead = createSessionsOpenAhead({
     loadRevisions: async () => module,
     worker: () => ({ name: 'shared-worker' }) as unknown as Worker,
-    desktop: false,
+    hostServesRevisions: false,
     ...openAheadPorts(host.focus, registry),
   });
   return { openAhead, released };

@@ -1,5 +1,6 @@
 /**
- * The file-manager worker's node filesystem port (desktop only; blueprint B7, Specification "Services port backoff").
+ * The file-manager worker's node filesystem port (blueprint B7, Specification "Services port backoff"): the desktop
+ * shell's, or the daemon's `files` socket on a page `tau serve` served.
  *
  * Main brokers one port to the provider host in the services utility and the file manager posts it to the worker as
  * `nodeFsPort`. When that channel dies the provider registry asks for a new port, which makes main fork a new services
@@ -8,6 +9,9 @@
  *
  * Kept apart from the worker module so the policy is tested without the worker's side effects.
  */
+
+import type { NodeFsPort } from '@taucad/filesystem/backend/node';
+import { watchNodeHostGone } from '#filesystem/node-host-port.js';
 
 /** The code a port request ends with once the services utility keeps failing. @public */
 export const servicesUnavailableCode = 'SERVICES_UNAVAILABLE';
@@ -33,8 +37,11 @@ export type NodeFsPortBroker = Readonly<{
   deliver: (port: MessagePort) => void;
   /** The file manager could not broker a port (`nodeFsPortError`). */
   fail: (message: string) => void;
-  /** The provider registry's `createNodeFsPort`: the delivered port first, then a replacement for each dead one. */
-  createNodeFsPort: () => Promise<MessagePort>;
+  /**
+   * The provider registry's `createNodeFsPort`: the delivered port first, then a replacement for each dead one. Each
+   * is read through `watchNodeHostGone`, so a host that says it is gone closes the channel on a browser port too.
+   */
+  createNodeFsPort: () => Promise<NodeFsPort>;
 }>;
 
 const servicesUnavailable = (message: string): Error =>
@@ -111,6 +118,6 @@ export function createNodeFsPortBroker({ request }: NodeFsPortBrokerPorts): Node
       claimed = true;
       delivery.reject(new Error(message));
     },
-    createNodeFsPort: async () => (claimed ? requestReplacement() : awaitDelivery()),
+    createNodeFsPort: async () => watchNodeHostGone(await (claimed ? requestReplacement() : awaitDelivery())),
   };
 }

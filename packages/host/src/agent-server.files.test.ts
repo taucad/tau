@@ -27,7 +27,13 @@ import { NodeFsAuthorityHost, serveNodeFsProvider } from '@taucad/filesystem/bac
 import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 
-import { hostMarkerCookieName, hostSessionCookieName, hostWorkspacePath, startAgentServer } from '#agent-server.js';
+import {
+  agentUpgradeProjectParameters,
+  hostMarkerCookieName,
+  hostSessionCookieName,
+  hostWorkspacePath,
+  startAgentServer,
+} from '#agent-server.js';
 import type { AgentServerFiles, AgentServerHandle } from '#agent-server.js';
 import { nodeFsPortOfSocket } from '#files-socket.js';
 
@@ -403,6 +409,74 @@ describe('the daemon files route', () => {
     const served = await serve({ files: false });
 
     await expect(opened(dial(served.origin, pageHeaders(served.origin)))).rejects.toThrow(/404/u);
+  });
+});
+
+/** An `agent` upgrade from the page, naming a project as the served page's dial does (TS-4, N8). */
+const agentPath = (named: { readonly root?: string; readonly projectId?: string }): string => {
+  const parameters = new URLSearchParams();
+  if (named.root !== undefined) {
+    parameters.set(agentUpgradeProjectParameters.root, named.root);
+  }
+  if (named.projectId !== undefined) {
+    parameters.set(agentUpgradeProjectParameters.projectId, named.projectId);
+  }
+  const query = parameters.toString();
+  return query === '' ? '/agent' : `/agent?${query}`;
+};
+
+describe('the agent route, for a dial that names its project', () => {
+  it('should admit the served folder and its project id, spelled with or without a trailing separator', async () => {
+    const served = await serve();
+
+    for (const root of [served.folder, `${served.folder}/`]) {
+      const socket = dial(served.origin, pageHeaders(served.origin), agentPath({ root, projectId }));
+      // oxlint-disable-next-line no-await-in-loop -- one upgrade at a time keeps the answers attributable.
+      await expect(opened(socket)).resolves.toBeUndefined();
+      socket.terminate();
+    }
+  });
+
+  it('should admit a dial that names no project, as the relayed and loopback placements dial', async () => {
+    const served = await serve();
+    const socket = dial(served.origin, pageHeaders(served.origin), agentPath({}));
+
+    await expect(opened(socket)).resolves.toBeUndefined();
+    socket.terminate();
+  });
+
+  it('should refuse a root it does not serve before any frame: the parent, a sibling and another folder', async () => {
+    const served = await serve();
+
+    for (const root of [served.parent, join(served.parent, 'sibling'), tmpdir(), '']) {
+      // oxlint-disable-next-line no-await-in-loop -- one upgrade at a time keeps the refusals attributable.
+      await expect(
+        opened(dial(served.origin, pageHeaders(served.origin), agentPath({ root, projectId }))),
+      ).rejects.toThrow(/403/u);
+    }
+  });
+
+  it('should refuse the served root under another project id, and an id with no root', async () => {
+    const served = await serve();
+    const other = 'proj_ddddddddddddddddddddd';
+
+    await expect(
+      opened(dial(served.origin, pageHeaders(served.origin), agentPath({ root: served.folder, projectId: other }))),
+    ).rejects.toThrow(/403/u);
+    await expect(opened(dial(served.origin, pageHeaders(served.origin), agentPath({ projectId })))).rejects.toThrow(
+      /403/u,
+    );
+  });
+
+  it('should compare a named root with its workspace root when the daemon serves no files', async () => {
+    const served = await serve({ files: false });
+
+    const admitted = dial(served.origin, pageHeaders(served.origin), agentPath({ root: served.folder, projectId }));
+    await expect(opened(admitted)).resolves.toBeUndefined();
+    admitted.terminate();
+    await expect(
+      opened(dial(served.origin, pageHeaders(served.origin), agentPath({ root: served.parent }))),
+    ).rejects.toThrow(/403/u);
   });
 });
 

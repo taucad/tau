@@ -4,6 +4,7 @@ import { Trash2, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { usePreviewProject } from '#routes/w.$workspace.$project_.preview/preview-project-context.js';
 import { useProjects } from '#hooks/use-projects.js';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { toast } from '@taucad/ui/components/sonner';
 import {
   Dialog,
@@ -160,21 +161,28 @@ export function ProjectSettingsDialog({ controlled }: ProjectSettingsDialogProps
               />
             </div>
 
-            <Separator />
+            {/* The folder a `tau serve` daemon serves is never moved to Trash from its own page (served-folder TS-3). */}
+            {isServedPage() ? null : (
+              <>
+                <Separator />
 
-            {/* Danger Zone */}
-            <div className='flex flex-col gap-4 rounded-md border border-destructive/50 p-4'>
-              <div>
-                <Heading level={4} variant='label' className='text-destructive'>
-                  Danger Zone
-                </Heading>
-                <p className='text-xs text-muted-foreground'>Move this project to Trash so it can be restored later.</p>
-              </div>
-              <Button variant='destructive' className='w-fit' disabled={!project} onClick={handleDeleteClick}>
-                <Trash2 className='mr-2 size-4' />
-                Move to Trash
-              </Button>
-            </div>
+                {/* Danger Zone */}
+                <div className='flex flex-col gap-4 rounded-md border border-destructive/50 p-4'>
+                  <div>
+                    <Heading level={4} variant='label' className='text-destructive'>
+                      Danger Zone
+                    </Heading>
+                    <p className='text-xs text-muted-foreground'>
+                      Move this project to Trash so it can be restored later.
+                    </p>
+                  </div>
+                  <Button variant='destructive' className='w-fit' disabled={!project} onClick={handleDeleteClick}>
+                    <Trash2 className='mr-2 size-4' />
+                    Move to Trash
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
 
           <DialogFooter>

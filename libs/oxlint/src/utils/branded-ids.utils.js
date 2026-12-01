@@ -1,0 +1,388 @@
+/**
+ * Shared definitions for the branded-id rules: `branded-id-field`, `branded-id-signature` and `id-declaration`
+ * (TypeScript policy § 14, branded-ids blueprint § Lint rules). oxlint jsPlugins see syntax, not types, so the rules
+ * hold the guarantee through a closed loop of names: an id field or signature refers to a kind or kind schema, and a
+ * name that looks like a kind is declared only through `@taucad/ids`.
+ *
+ * @typedef {import('estree').Node} Node
+ * @typedef {{ notIds?: string[]; snakeCase?: boolean }} IdNameOptions
+ */
+
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+/**
+ * A camel-case id name: `id`, `ids`, `ID`, `IDs`, `_id`, or a name ending in `Id`, `Ids`, `ID` or `IDs` after a
+ * lowercase letter or digit.
+ */
+const CAMEL_ID_NAME = /^(?:id|ids|ID|IDs|_id)$|[\da-z](?:Id|Ids|ID|IDs)$/u;
+
+/** A snake-case id name (`tool_call_id`). Skipped unless `snakeCase` is set: these mirror third-party payloads. */
+const SNAKE_ID_NAME = /^[a-z][\da-z]*(?:_[\da-z]+)*_id$/u;
+
+/**
+ * Names that look like ids but are not. Each is chosen by an author or a catalog as content, not minted by one
+ * authority to name one entity (branded-ids census, "Names that are not ids"); add a name here only with that reason
+ * shown for it. They live here rather than in the rules' options
+ * in `.oxlintrc.json` because an oxlint override that sets only a severity drops a rule's options, and every
+ * not-yet-migrated project has such an override. The `notIds` option adds to this list for one configuration.
+ */
+export const NOT_IDS = new Set([
+  'componentId',
+  'optionId',
+  'materialId',
+  'frameId',
+  'pageId',
+  'settingId',
+  'promptId',
+  'animationId',
+  'slotId',
+  'unitId',
+  'canvasId',
+  'filamentId',
+  'queueId',
+  // An agent catalog key (`claude`, `codex`) a person picks from, not an id minted for one entity.
+  'agentId',
+]);
+
+/** A DOM element id (`labelElementId`): React's `useId` or the author picks it, and it never leaves the page. */
+const DOM_ELEMENT_ID = /ElementIds?$/u;
+
+/**
+ * The singular of a plural id name (`componentIds` → `componentId`), so a not-id's plural is not an id either.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+const singularOf = (name) => name.replace(/Ids$/u, 'Id').replace(/IDs$/u, 'ID');
+
+/** The JSON schema of the `notIds` and `snakeCase` options rules 1 and 2 share. */
+export const idNameOptionsSchema = {
+  type: 'object',
+  properties: {
+    notIds: { type: 'array', items: { type: 'string' } },
+    snakeCase: { type: 'boolean' },
+  },
+  additionalProperties: false,
+};
+
+/**
+ * Whether `name` names an id under the rule's options.
+ *
+ * @param {string} name - A property, parameter or field name.
+ * @param {IdNameOptions} options - The rule's options.
+ * @returns {boolean} `true` for an id name whose singular is not listed in {@link NOT_IDS} or the `notIds` option and
+ *   that names no DOM element.
+ */
+export const isIdName = (name, options) =>
+  !NOT_IDS.has(singularOf(name)) &&
+  !(options.notIds ?? []).includes(name) &&
+  !(options.notIds ?? []).includes(singularOf(name)) &&
+  !DOM_ELEMENT_ID.test(name) &&
+  (CAMEL_ID_NAME.test(name) || (options.snakeCase === true && SNAKE_ID_NAME.test(name)));
+
+/**
+ * The name of the kind an id name suggests: `projectId` → `ProjectId`, `chatIds` → `ChatId`; `id` and `ids` name
+ * no kind.
+ *
+ * @param {string} name - An id name.
+ * @returns {string | undefined} The suggested kind, or `undefined` for a generic name.
+ */
+export const suggestedKind = (name) => {
+  if (!/^[a-z][\da-z]*[A-Z]/u.test(name)) {
+    return undefined;
+  }
+  const singular = name.replace(/IDs?$/u, (suffix) => suffix.replace('ID', 'Id')).replace(/Ids$/u, 'Id');
+  return `${singular.charAt(0).toUpperCase()}${singular.slice(1)}`;
+};
+
+/** A schema whose name ends in `IdSchema`, `IdsSchema` or `DigestSchema`: a kind's schema by convention. */
+export const KIND_SCHEMA_NAME = /(?:Id|Ids|Digest)Schema$/u;
+
+/** Methods that wrap a schema without changing what it holds. */
+const WRAPPER_METHODS = new Set([
+  'optional',
+  'nullable',
+  'nullish',
+  'array',
+  'describe',
+  'default',
+  'readonly',
+  'meta',
+  'catch',
+]);
+
+/** `z.` functions that wrap the schema they take. */
+const WRAPPER_FUNCTIONS = new Set(['array', 'optional', 'nullable', 'nullish', 'readonly']);
+
+/** `z.` functions that make a closed set. */
+const CLOSED_SET_FUNCTIONS = new Set(['enum', 'literal', 'nativeEnum']);
+
+/** Modules whose exports are Zod's: `zod`, its subpaths and the workspace's `zod-latest` alias. */
+export const ZOD_MODULE = /^zod(?:-latest)?(?:\/|$)/u;
+
+/**
+ * The local names a module binds to Zod. `z` is always Zod's, whatever binds it, so neither a snippet with no import
+ * nor a `z` re-exported through another module escapes.
+ *
+ * @typedef {{ namespaces: Set<string>; functions: Map<string, string>; importsZod: boolean }} ZodBindings
+ * @returns {ZodBindings}
+ */
+export const createZodBindings = () => ({ namespaces: new Set(['z']), functions: new Map(), importsZod: false });
+
+/**
+ * Record a module's imports in `bindings`: `import { z } from 'zod'` (renamed or not), `import * as Z from 'zod'`,
+ * `import Z from 'zod'` and named functions such as `import { string } from 'zod'`.
+ *
+ * @param {ZodBindings} bindings
+ * @param {any} node - An `ImportDeclaration`.
+ */
+export const observeZodImport = (bindings, node) => {
+  const isZod = typeof node.source.value === 'string' && ZOD_MODULE.test(node.source.value);
+  for (const specifier of node.specifiers) {
+    const local = specifier.local.name;
+    if (!isZod) {
+      continue;
+    }
+    bindings.importsZod = true;
+    const imported =
+      specifier.type === 'ImportSpecifier' ? (specifier.imported.name ?? specifier.imported.value) : undefined;
+    if (imported === undefined || imported === 'z' || imported === 'default') {
+      bindings.namespaces.add(local);
+    } else {
+      bindings.functions.set(local, imported);
+    }
+  }
+};
+
+/**
+ * The Zod function a call makes: `z.string()` and `z.coerce.string()` through a Zod namespace, or `string()` through a
+ * named import.
+ *
+ * @param {any} node
+ * @param {ZodBindings} bindings
+ * @returns {string | undefined} Zod's name for the function.
+ */
+export const zodFunctionName = (node, bindings) => {
+  if (node.type !== 'CallExpression') {
+    return undefined;
+  }
+  const { callee } = node;
+  if (callee.type === 'Identifier') {
+    return bindings.functions.get(callee.name);
+  }
+  if (callee.type !== 'MemberExpression' || callee.computed === true || callee.property.type !== 'Identifier') {
+    return undefined;
+  }
+  let receiver = callee.object;
+  if (
+    receiver.type === 'MemberExpression' &&
+    !receiver.computed &&
+    receiver.property.type === 'Identifier' &&
+    receiver.property.name === 'coerce'
+  ) {
+    receiver = receiver.object;
+  }
+  return receiver.type === 'Identifier' && bindings.namespaces.has(receiver.name) ? callee.property.name : undefined;
+};
+
+/**
+ * Strip type-only expression wrappers: `x as T`, `x satisfies T`, `x!` and `<T>x`.
+ *
+ * @param {any} node
+ * @returns {any}
+ */
+export const stripTypeWrappers = (node) => {
+  let current = node;
+  while (
+    current.type === 'TSAsExpression' ||
+    current.type === 'TSSatisfiesExpression' ||
+    current.type === 'TSNonNullExpression' ||
+    current.type === 'TSTypeAssertion'
+  ) {
+    current = current.expression;
+  }
+  return current;
+};
+
+/**
+ * Strip the wrappers that leave a schema's contents alone: `.optional()`, `.array()`, `z.array(x)` and the rest.
+ *
+ * @param {any} node - A schema expression.
+ * @param {ZodBindings} bindings
+ * @returns {any} The innermost schema.
+ */
+export const unwrapSchema = (node, bindings) => {
+  let current = stripTypeWrappers(node);
+  for (;;) {
+    const zodName = zodFunctionName(current, bindings);
+    if (zodName !== undefined && WRAPPER_FUNCTIONS.has(zodName)) {
+      const [inner] = current.arguments;
+      if (inner === undefined || inner.type === 'SpreadElement') {
+        return current;
+      }
+      current = stripTypeWrappers(inner);
+      continue;
+    }
+    if (
+      current.type === 'CallExpression' &&
+      zodName === undefined &&
+      current.callee.type === 'MemberExpression' &&
+      !current.callee.computed &&
+      current.callee.property.type === 'Identifier' &&
+      WRAPPER_METHODS.has(current.callee.property.name)
+    ) {
+      current = current.callee.object;
+      continue;
+    }
+    return current;
+  }
+};
+
+/**
+ * Whether an expression is a Zod schema built in place: a method chain that starts at a Zod call.
+ *
+ * @param {any} node
+ * @param {ZodBindings} bindings
+ * @returns {boolean}
+ */
+export const isZodRooted = (node, bindings) => {
+  let current = stripTypeWrappers(node);
+  for (;;) {
+    if (current.type !== 'CallExpression') {
+      return false;
+    }
+    if (zodFunctionName(current, bindings) !== undefined) {
+      return true;
+    }
+    if (current.callee.type !== 'MemberExpression') {
+      return false;
+    }
+    current = current.callee.object;
+  }
+};
+
+/**
+ * The name an identifier or non-computed member reference ends in.
+ *
+ * @param {any} node
+ * @returns {string | undefined}
+ */
+export const referenceName = (node) => {
+  if (node.type === 'Identifier') {
+    return node.name;
+  }
+  return node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier'
+    ? node.property.name
+    : undefined;
+};
+
+/**
+ * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
+ * `…IdsSchema` or `…DigestSchema`.
+ *
+ * @param {any} node - A schema expression.
+ * @param {ZodBindings} bindings
+ * @returns {boolean}
+ */
+export const isKindSchemaReference = (node, bindings) => {
+  const name = referenceName(unwrapSchema(node, bindings));
+  return name !== undefined && KIND_SCHEMA_NAME.test(name);
+};
+
+/**
+ * Whether `node`, unwrapped, is a closed set: `z.enum`, `z.literal`, `z.nativeEnum` or a `z.union` of closed sets.
+ *
+ * @param {any} node - A schema expression.
+ * @param {ZodBindings} bindings
+ * @returns {boolean}
+ */
+export const isClosedSetSchema = (node, bindings) => {
+  const inner = unwrapSchema(node, bindings);
+  const name = zodFunctionName(inner, bindings);
+  if (name === undefined) {
+    return false;
+  }
+  if (CLOSED_SET_FUNCTIONS.has(name)) {
+    return true;
+  }
+  const [members] = inner.arguments;
+  return (
+    name === 'union' &&
+    members?.type === 'ArrayExpression' &&
+    members.elements.length > 0 &&
+    members.elements.every(
+      (/** @type {any} */ member) =>
+        member !== null && member.type !== 'SpreadElement' && isClosedSetSchema(member, bindings),
+    )
+  );
+};
+
+/** Files the rules leave alone except for `id-declaration`'s cast clause: tests, fixtures, scripts, e2e and generated code. */
+const NON_SOURCE =
+  /\.(?:test|spec|test-d|bench|stories)\.[cm]?[jt]sx?$|(?:^|\/)testing\/|(?:^|\/)scripts\/|(?:^|\/)[^/]+-e2e\/|(?:^|\/)generated\/|\.gen\.ts$/u;
+
+/** Generated code and declaration files are never linted for ids. */
+const GENERATED = /(?:^|\/)generated\/|\.gen\.ts$|\.d\.[cm]?ts$/u;
+
+/** Workspace roots found by walking up from a directory to its `nx.json`, cached per directory. */
+const rootCache = new Map();
+
+/**
+ * The workspace root that holds `directory`: the nearest ancestor with an `nx.json`.
+ *
+ * @param {string} directory - An absolute directory.
+ * @returns {string | undefined}
+ */
+const workspaceRootOf = (directory) => {
+  if (rootCache.has(directory)) {
+    return rootCache.get(directory);
+  }
+  const parent = path.dirname(directory);
+  const root = existsSync(path.join(directory, 'nx.json'))
+    ? directory
+    : parent === directory
+      ? undefined
+      : workspaceRootOf(parent);
+  rootCache.set(directory, root);
+  return root;
+};
+
+/**
+ * The workspace-relative path of a file under `apps/`, `libs/` or `packages/`. An absolute filename is made relative
+ * to the workspace root that holds it (its nearest `nx.json`), so a checkout under a directory named `apps` or a lint
+ * run from a project directory reads the same path; a relative filename is already workspace-relative.
+ *
+ * @param {string} filename - `context.filename`, absolute or workspace-relative.
+ * @returns {string | undefined} The path from `apps/`, `libs/` or `packages/`, or `undefined` outside them.
+ */
+export const workspacePath = (filename) => {
+  const normalized = filename.replaceAll('\\', '/');
+  let relative = normalized;
+  if (path.isAbsolute(filename)) {
+    const root = workspaceRootOf(path.dirname(filename));
+    if (root === undefined) {
+      return undefined;
+    }
+    relative = path.relative(root, filename).replaceAll('\\', '/');
+  }
+  return /^(?:apps|libs|packages)\//u.test(relative) ? relative : undefined;
+};
+
+/**
+ * How the branded-id rules treat a file.
+ *
+ * @param {string} filename - `context.filename`.
+ * @returns {'source' | 'test' | 'helper' | 'none'} `source` for a file every clause applies to, `test` for one only
+ *   the cast clause applies to, `helper` for `libs/ids/src`, and `none` outside `apps/`, `libs/` and `packages/`.
+ */
+export const idScope = (filename) => {
+  const relative = workspacePath(filename);
+  if (relative === undefined || GENERATED.test(relative)) {
+    return 'none';
+  }
+  if (relative.startsWith('libs/ids/src/')) {
+    return 'helper';
+  }
+  return NON_SOURCE.test(relative) ? 'test' : 'source';
+};

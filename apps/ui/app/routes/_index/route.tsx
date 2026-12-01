@@ -11,6 +11,8 @@ import { useSetupOffer } from '#components/onboarding/use-setup-offer.js';
 import type { Handle } from '#types/matches.types.js';
 import { metaConfig } from '#constants/meta.constants.js';
 import { setEntryPreference } from '@taucad/ui-core/lib/entry-preference';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
+import { ServedProjectLanding } from '#components/served-page/served-project-landing.js';
 
 export const meta: MetaFunction = () => [
   { title: metaConfig.name },
@@ -21,8 +23,15 @@ export const handle: Handle = {
   enablePageWrapper: true,
 };
 
-/** Session-neutral app home; the marketing site (`apps/www`) is served by the edge before this app. */
-export default function WebHome(): React.JSX.Element {
+/**
+ * Session-neutral app home; the marketing site (`apps/www`) is served by the edge before this app. A page a `tau serve`
+ * daemon served has no Home: it opens the served project (served-folder ruling Q1).
+ */
+export default function Home(): React.JSX.Element {
+  return isServedPage() ? <ServedProjectLanding /> : <WebHome />;
+}
+
+function WebHome(): React.JSX.Element {
   useAppEntryParameter();
   useSetupOffer({ isDesktopFirstRun: false });
   return (

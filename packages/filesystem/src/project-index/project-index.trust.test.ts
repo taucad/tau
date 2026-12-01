@@ -111,6 +111,17 @@ describe('ProjectIndex.recordFacts', () => {
     expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
   });
 
+  it('should replace, never merge, facts a write recorded before its mtime was known', () => {
+    /* A write records sha256(A) with no mtime yet; B lands at the same size before the index sees it; a blob id read
+     * of B must not sit beside A's SHA-256, which the clock would later offer. */
+    const index = observed();
+    index.recordFile('a.ts', { size: 3, facts: { contentKind: 'text', sha256 }, observedAt: 500 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+    expect(index.trusted('a.ts')).toBe(true);
+  });
+
   it('should merge facts read outside the racy window, as before', () => {
     const index = observed();
     index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });

@@ -975,15 +975,17 @@ export class ProjectIndex {
     if (node?.kind !== 'file') {
       return;
     }
-    /* What the facts held before were read from the bytes at this stat only when the path was not left unknown, the
-     * read was outside the racy window (a same-size rewrite at the same mtime is otherwise possible), and it is not
-     * newer than this one; otherwise they are replaced, never merged, so no facts mix two reads of different bytes. */
+    /* What the facts held before were read from the bytes at this stat only when the path was not left unknown, they
+     * were keyed on a known mtime (a write's own facts wait for the provider's, and a same-size rewrite may land
+     * first), the read was outside the racy window (a same-size rewrite at the same mtime is otherwise possible), and
+     * it is not newer than this one; otherwise they are replaced, never merged, so no facts mix reads of two bytes. */
     const previous = node.factsAt;
     const mergeable =
       previous !== undefined &&
       !this._isStale(path) &&
       at.observedAt >= previous.observedAt &&
-      (previous.mtimeMs === undefined || previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds);
+      previous.mtimeMs !== undefined &&
+      previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds;
     if (node.size !== at.size || node.mtimeMs !== at.mtimeMs || node.pendingMtime === true) {
       if (node.size !== at.size) {
         delete node.pending;

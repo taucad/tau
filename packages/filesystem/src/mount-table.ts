@@ -143,11 +143,14 @@ export type StorageRootConfig =
  * Persisted route for one linked checkout: git's worktree made addressable
  * (charter D4, blueprint S4).
  *
- * It rides the *project's* storage root at `.tau/checkouts/<projectId>/<id>`,
- * so `createRootedFileSystem('/checkouts/<id>')` needs no new capability and
- * Rule 15's boundary is untouched. It is installed explicitly and is never a
- * discovery candidate: `.tau` is dot-prefixed, so a scan skips it by the same
- * rule that keeps app state out of project discovery.
+ * It rides the *project's* storage root under `.tau/checkouts/<projectId>/`, at
+ * the place its working copy's registry records for it (project identity OQ6),
+ * so `createRootedFileSystem('/checkouts/<routeId>/<id>')` needs no new
+ * capability and Rule 15's boundary is untouched. It mounts under its working
+ * copy's key (`routeId`), so two copies of one project never share a checkout
+ * route. It is installed explicitly and is never a discovery candidate: `.tau`
+ * is dot-prefixed, so a scan skips it by the same rule that keeps app state out
+ * of project discovery.
  *
  * @public
  */
@@ -608,6 +611,27 @@ export class MountTable {
       const rest = m.prefix.slice(parentPrefix.length);
       return !rest.includes('/');
     });
+  }
+
+  /**
+   * The names a directory listing shows for the mounts below a path: the first segment of every mount prefix strictly
+   * under it, once each. A mount two levels down (`/checkouts/<routeId>/<id>`, project identity OQ6) names its
+   * intermediate directory, which no provider holds.
+   *
+   * @param path - Absolute directory path.
+   * @returns The child names, in mount order.
+   */
+  public getChildNamesUnder(path: string): string[] {
+    const normalized = this._normalizePrefix(path);
+    const parentPrefix = normalized === '/' ? '/' : `${normalized}/`;
+    const names = new Set<string>();
+    for (const { prefix } of this._mounts) {
+      const [name] = prefix.startsWith(parentPrefix) ? prefix.slice(parentPrefix.length).split('/') : [];
+      if (prefix !== normalized && name) {
+        names.add(name);
+      }
+    }
+    return [...names];
   }
 
   /** Clear all mount points. */

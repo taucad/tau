@@ -2,7 +2,7 @@
  * The product's virtual route grammar, and the only speller of it inside the
  * filesystem authority (charter D10).
  *
- * `/projects/<id>`, `/checkouts/<id>`, `/previews/<instance>` and
+ * `/projects/<id>`, `/checkouts/<id>/<checkoutId>`, `/previews/<instance>` and
  * `/node_modules` are product shape, not router mechanism: filesystem Core
  * Principle 11 calls virtual routes projections, so the generic router must not
  * know the product's URL grammar. Everything that needs to build or classify
@@ -32,7 +32,10 @@ export type RouteKind = 'root' | 'project' | 'checkout' | 'preview' | 'node_modu
  */
 export type ParsedRoute = {
   readonly kind: RouteKind;
-  /** Route identity: project id, checkout id or preview instance. Absent for every other kind. */
+  /**
+   * Route identity: a project route's working-copy key, a checkout's `<working-copy key>/<checkout id>`, or a preview
+   * instance. Absent for every other kind.
+   */
   readonly id?: string;
   /** Path below the route head, `''` when the path is the route itself. */
   readonly rest: string;
@@ -61,13 +64,17 @@ export const nodeModulesRoute = '/node_modules';
 export const projectRoute = (routeId: WorkingCopyId): string => `/projects/${routeId}`;
 
 /**
- * The logical route of one linked checkout.
+ * The logical route of one linked checkout of one working copy: `/checkouts/<routeId>/<checkoutId>` (project identity
+ * blueprint OQ6). A checkout id derives from its branch, so two working copies of one project with a branch of one name
+ * hold two checkouts of one id; the working copy's key keeps their routes apart.
  *
+ * @param routeId - The working copy's key, the one its project route is named by.
  * @param checkoutId - Logical checkout identity.
  * @returns Absolute virtual route prefix.
  * @public
  */
-export const checkoutRoute = (checkoutId: string): string => `/checkouts/${checkoutId}`;
+export const checkoutRoute = (routeId: WorkingCopyId, checkoutId: string): string =>
+  `/checkouts/${routeId}/${checkoutId}`;
 
 /**
  * Classify one canonical absolute virtual path.
@@ -87,6 +94,18 @@ export const parseRoute = (canonicalPath: string): ParsedRoute => {
   }
   if (head === 'node_modules') {
     return { kind: 'node_modules', rest: segments.slice(1).join('/') };
+  }
+  if (head === 'checkouts') {
+    /* A checkout's route is its working copy's key, then its id (OQ6): its identity is the two segments. */
+    const checkoutId = segments[2];
+    return id === undefined || checkoutId === undefined
+      ? { kind: 'other', rest: '' }
+      : {
+          kind: 'checkout',
+          id: `${id}/${checkoutId}`,
+          rest: segments.slice(3).join('/'),
+          head: `/checkouts/${id}/${checkoutId}`,
+        };
   }
   const kind = idRouteKinds[head];
   return kind === undefined || id === undefined

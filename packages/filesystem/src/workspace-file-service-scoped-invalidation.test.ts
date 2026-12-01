@@ -301,7 +301,7 @@ describe.each<Mode>(['scoped', 'global'])('a topology change with %s resets', (m
 
     expect(result.skipped).toEqual([]);
     await expectCurrent(mirrors);
-    expect(await entryOf(mirrors.checkouts, '/checkouts/chk_c1/main.ts')).toBe('file:c1');
+    expect(await entryOf(mirrors.checkouts, `/checkouts/${x}/chk_c1/main.ts`)).toBe('file:c1');
     if (scoped) {
       expect(resetPrefixes(mirrors.checkouts)).toEqual(['/checkouts']);
       expect(resetPrefixes(mirrors.root)).toEqual(['/checkouts']);
@@ -440,8 +440,8 @@ describe('a permanent delete', () => {
     const roots = [
       `/projects/${x}`,
       `/projects/${y}`,
-      '/checkouts/chk_x',
-      '/checkouts/chk_y',
+      `/checkouts/${x}/chk_x`,
+      `/checkouts/${y}/chk_y`,
       '/x',
       '/x/src',
       '/y',
@@ -471,7 +471,7 @@ describe('a permanent delete', () => {
     for (const root of [`/projects/${x}`, '/x', '/x/src']) {
       expect(indexes.get(root)).toBeUndefined();
     }
-    for (const root of [`/projects/${y}`, '/checkouts/chk_x', '/checkouts/chk_y', '/y', '/.tau']) {
+    for (const root of [`/projects/${y}`, `/checkouts/${x}/chk_x`, `/checkouts/${y}/chk_y`, '/y', '/.tau']) {
       expect(indexes.get(root)?.entry('main.ts') ?? indexes.get(root)?.entry('checkouts')).toBeDefined();
     }
     expect(indexes.get('/y/src')?.entry('part.ts')).toBeDefined();

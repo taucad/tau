@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wrapWebSocket } from '@taucad/rpc';
 import { msgpackAbsentUndefinedCodec } from '@taucad/rpc/codec/msgpack';
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
@@ -151,9 +151,11 @@ describe('pumpSocketToMessagePort', () => {
     const { socket, port } = pumped();
 
     port.postMessage({ v: 13, id: 7, root: '/srv', op: 'writeFile', content: new Uint8Array([9, 8]), mode: undefined });
-    await settle();
 
-    expect(socket.sent).toHaveLength(1);
+    /* A port message crosses a task boundary of its own, so the frame is awaited rather than one timer turn. */
+    await vi.waitFor(() => {
+      expect(socket.sent).toHaveLength(1);
+    });
     expect(msgpackAbsentUndefinedCodec.decode(socket.sent[0]!)).toStrictEqual({
       v: 13,
       id: 7,
@@ -188,7 +190,9 @@ describe('pumpSocketToMessagePort', () => {
     expect(socket.sent).toHaveLength(0);
 
     socket.bufferedAmount = 0;
-    await settle(20);
+    await vi.waitFor(() => {
+      expect(socket.sent).toHaveLength(3);
+    });
     expect(socket.sent.map((bytes) => msgpackAbsentUndefinedCodec.decode(bytes))).toEqual([
       { id: 1 },
       { id: 2 },
@@ -203,8 +207,22 @@ describe('pumpSocketToMessagePort', () => {
       port.close();
     });
 
+    /* The pump reads the socket's state once it holds a frame: count those reads to know the frame is queued. */
+    let stateReads = 0;
+    let state = socket.readyState;
+    Object.defineProperty(socket, 'readyState', {
+      get: () => {
+        stateReads += 1;
+        return state;
+      },
+      set: (next: number) => {
+        state = next;
+      },
+    });
     port.postMessage({ id: 1 });
-    await settle();
+    await vi.waitFor(() => {
+      expect(stateReads).toBeGreaterThan(0);
+    });
     expect(socket.sent).toHaveLength(0);
 
     socket.open();
@@ -224,9 +242,10 @@ describe('pumpSocketToMessagePort', () => {
     const { socket, port } = pumped();
 
     port.close();
-    await settle(10);
 
-    expect(socket.closes).toEqual([{ code: 1000, reason: 'port closed' }]);
+    await vi.waitFor(() => {
+      expect(socket.closes).toEqual([{ code: 1000, reason: 'port closed' }]);
+    });
   });
 
   it.each([
@@ -253,9 +272,10 @@ describe('pumpSocketToMessagePort', () => {
       port.start();
 
       socket.drop(type);
-      await settle(10);
 
-      expect(messages).toEqual([nodeHostGoneMessage]);
+      await vi.waitFor(() => {
+        expect(messages).toEqual([nodeHostGoneMessage]);
+      });
     },
   );
 

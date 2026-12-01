@@ -11,25 +11,12 @@ const treeItem = (owner: Locator, path: string): Locator =>
 
 const filesPane = (): Locator => selectors.getByRole('region', { name: /^Files for /u }).first();
 
-/*
- * Read once the surface has finished opening. The dialog and popover open with `zoom-in-95`, a scale transform that
- * `getBoundingClientRect` includes, so a read during its last frames saw the 4px inset at 3.992px (a 0.998 scale).
- * The layout itself is whole pixels; the read waits for the animation rather than rounding it away.
- */
 const readCommandInputVisualState = async (input: Locator) =>
-  target.evaluateLocator(input, async (element) => {
+  target.evaluateLocator(input, (element) => {
     const wrapper = element.closest<HTMLElement>('[data-slot="command-input-wrapper"]');
     if (!wrapper) {
       throw new Error('Command input wrapper was missing.');
     }
-    const surfaces: Element[] = [element];
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      surfaces.push(parent);
-    }
-    const opening = surfaces.flatMap((node) =>
-      node.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity),
-    );
-    await Promise.all(opening.map(async (animation) => animation.finished.catch(() => undefined)));
 
     const inputBounds = element.getBoundingClientRect();
     const wrapperBounds = wrapper.getBoundingClientRect();

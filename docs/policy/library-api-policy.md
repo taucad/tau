@@ -3,8 +3,10 @@ title: 'Library API Policy'
 description: 'Design rules for world-class JavaScript/TypeScript library APIs: factories, defineX, named operation inputs, max 3 params, naming, subpath exports, events, plugins, and lazy init.'
 status: active
 created: '2026-02-23'
-updated: '2026-10-12'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/api-evolution-policy.md
   - docs/policy/resource-cleanup-policy.md
   - docs/policy/runtime-api-policy.md
@@ -200,6 +202,10 @@ evaluate({ entryPath: file, parameters, options })
 ```
 
 **3. Inconsistent destructuring.** If you destructure the first param but pass others through as-is at the same conceptual level, the grouping is wrong. When params at the same level are split across positions, they should be merged.
+
+### Ids are kinds, not strings
+
+A published signature takes and returns id kinds, never `string`, for any id in scope of [TypeScript policy § 14](typescript-policy.md), which also names a kind's schema and mint. **Enforced by**: `tau-lint/branded-id-signature`.
 
 ### Consistency principle
 

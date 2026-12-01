@@ -900,6 +900,11 @@
     "reason": "lists the composite actions whose apt installs it checks; .github is not an Nx project"
   },
   {
+    "file": "scripts/src/branded-id-baseline.test.ts",
+    "target": ".oxlintrc.json",
+    "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
+  },
+  {
     "file": "scripts/src/canvas-vite.config.ts",
     "target": ".",
     "reason": "reads workspace-root configuration or inventory"
@@ -1128,6 +1133,11 @@
     "file": "scripts/src/validate-cross-root-reads{,.test}.ts",
     "target": "nx.json",
     "reason": "reads nx.json's named inputs to resolve the filesets each target declares"
+  },
+  {
+    "file": "scripts/src/validate-flake-fix.ts",
+    "target": "tools/vitest-ci/src/quarantine.ts",
+    "reason": "imports the never-quarantine areas by relative path: validate-flake-fix.yml runs it from a sparse checkout without node_modules"
   },
   {
     "file": "scripts/src/validate-quickstart-budget.ts",

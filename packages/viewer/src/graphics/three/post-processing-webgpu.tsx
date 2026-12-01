@@ -5,12 +5,21 @@ import { encodeFrameOutput } from '#graphics/three/frame-output.js';
 import { scheduleCameraPreparation } from '#graphics/three/camera-preparation.js';
 import type { ReactNode } from 'react';
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { NodeMaterial, QuadMesh, RenderTarget, RendererUtils, UnsignedByteType, NodeUpdateType } from 'three/webgpu';
-import type { Node, WebGPURenderer } from 'three/webgpu';
+import {
+  BlendMode,
+  NodeMaterial,
+  QuadMesh,
+  RenderTarget,
+  RendererUtils,
+  UnsignedByteType,
+  NodeUpdateType,
+} from 'three/webgpu';
+import type { Node, NodeBuilder, WebGPURenderer } from 'three/webgpu';
 import {
   colorToDirection,
   directionToColor,
   float,
+  Fn,
   mix,
   mrt,
   normalView,
@@ -36,6 +45,9 @@ import { createAoDenoise } from '#graphics/three/ao-denoise.js';
 import {
   Mesh,
   AlwaysDepth,
+  MaterialBlending,
+  NoBlending,
+  NormalBlending,
   WebGLCoordinateSystem,
   HalfFloatType,
   RedFormat,
@@ -51,7 +63,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import type { Camera, ToneMapping, WebGLRenderTarget, Scene } from 'three';
+import type { Camera, Material, ToneMapping, WebGLRenderTarget, Scene } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { CameraDriverSnapshot } from '@taucad/camera/machine';
 import type { ThreeCamera } from '@taucad/three/camera';
@@ -242,6 +254,28 @@ const updatePerComposition = (quad: QuadMesh, nodes: ReadonlyArray<ReturnType<ty
   };
 };
 
+/**
+ * Whether a draw blends over a surface whose depth it leaves in place: Three blends it (WebGPUPipelineUtils' own test)
+ * and it writes no depth. Glazing and isolation-dimmed parts draw this way.
+ * @param material - The material being drawn.
+ * @returns Whether the texel's depth stays with the surface behind the draw.
+ */
+const blendsOverDepth = (material: Material): boolean =>
+  !material.depthWrite &&
+  material.blending !== NoBlending &&
+  (material.blending !== NormalBlending || material.transparent);
+
+/*
+ * AO pairs each texel's depth with its normal, so the normal must stay with the surface that owns the depth. A draw that
+ * blends over depth it does not write contributes zero colour and zero alpha to the normal attachment, which every
+ * standard blend (normal, premultiplied, additive, subtractive) resolves to the destination: the opaque normal stays.
+ * The ownership is a per-material constant folded at shader build, and the attachment follows material blending, so
+ * opaque draws still write it without blending. AO then sees opaque surfaces only, as NanoRaster's AO depth pass does.
+ */
+// oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
+const normalOwnership = Fn((builder: NodeBuilder) => float(blendsOverDepth(builder.material) ? 0 : 1));
+const normalBlending = new BlendMode(MaterialBlending);
+
 const createPipelineResources = ({
   camera,
   gpuRenderer,
@@ -354,14 +388,17 @@ const createPipelineResources = ({
       const orthographic = 'isOrthographicCamera' in next && next.isOrthographicCamera;
       let outputs = projectionOutputs.get(orthographic);
       if (!outputs) {
-        outputs = mrt(
-          withNormal
-            ? {
-                output,
-                normal: compactNormals ? encodeAoNormal(normalView) : directionToColor(normalView),
-              }
-            : { output },
-        );
+        if (withNormal) {
+          const owner = normalOwnership();
+          outputs = mrt({
+            output,
+            normal: compactNormals
+              ? vec4(encodeAoNormal(normalView).mul(owner), 0, owner)
+              : vec4(directionToColor(normalView).mul(owner), owner),
+          }).setBlendMode('normal', normalBlending);
+        } else {
+          outputs = mrt({ output });
+        }
         projectionOutputs.set(orthographic, outputs);
       }
       scenePass.camera = next;

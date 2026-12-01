@@ -199,6 +199,9 @@ describe('flake regression invocation', () => {
       '/repos/taucad/tau/issues/77/comments',
     ]);
     expect(sends[0]?.body).toMatchObject({ title: `Flaky regression: ${regressedId}`, labels: [...issueLabels] });
+    // A regression goes to the flake agent first (D13): the issue opens without the operator's label.
+    expect(sends[0]?.body).toEqual(expect.objectContaining({ labels: ['flake', 'flake:regression'] }));
+    expect(bodyOf(sends[0])).toContain('only after two failed attempts');
     expect(bodyOf(sends[0])).toContain(identityMarker(regressedId));
     expect(bodyOf(sends[1])).toContain(bisectMarker(323, 'started', '2026-11-20T00:00:00.000Z'));
     const named = bodyOf(sends[2]);

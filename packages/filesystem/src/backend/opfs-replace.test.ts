@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { OPFSProvider, opfsLargeWriteBytes, SiblingRefusedError } from '#backend/opfs-provider.js';
 import { realmOwnerId, realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
+import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 import { exactPathKey, openTrustTable, readRootId } from '#backend/trust-table.js';
 import type { MarkNote, TrustTable } from '#backend/trust-table.js';
 import { tauPathPolicy } from '#path-registry.js';
@@ -65,7 +66,12 @@ let databaseSequence = 0;
  * realm's do. With `locks`, the start's sweep runs.
  */
 const mountBound = async (
-  options: Readonly<{ root?: Root; table?: TrustTable; locks?: LockManager }> = {},
+  options: Readonly<{
+    root?: Root;
+    table?: TrustTable;
+    locks?: Pick<LockManager, 'request' | 'query'>;
+    uncommitted?: UncommittedChangesetStore;
+  }> = {},
 ): Promise<{ root: Root; provider: OPFSProvider; table: TrustTable }> => {
   const root = options.root ?? createMockRootHandle({ nativeMove: true });
   vi.stubGlobal('navigator', {
@@ -77,7 +83,7 @@ const mountBound = async (
     table = openTrustTable(`tau-fs-trust-replace-${databaseSequence++}`)!;
     await table.chooseKey(exactPathKey);
   }
-  const provider = new OPFSProvider({ uncommitted: false });
+  const provider = new OPFSProvider({ uncommitted: options.uncommitted ?? false });
   bindTrust(provider, {
     table,
     realm: realmOwnerId,
@@ -891,6 +897,57 @@ describe('the next start’s sweep of a dead realm', () => {
     expect(counter('fs.staging.keptBytes') - keptBytes).toBe(grown.byteLength);
   });
 
+  it('undoes a dead realm’s crashed create, then recovers its mark, so the row records the removal', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/seed.bin', before);
+    const id = await rootIdOf(provider);
+    await table.mark({
+      realm: 'dead-realm',
+      requests: [{ root: id, paths: ['proj/new.bin'], prefixes: [] }],
+      origin: 'edit',
+    });
+    /* The dead realm's batch created the file and died before its bytes: an empty file, and its record. */
+    await write(await root.getDirectoryHandle('proj'), 'new.bin', new Uint8Array(0));
+    const records = new Map<string, UncommittedRecord>([
+      [
+        'changeset-1',
+        {
+          root: 'opfs:origin',
+          owner: 'dead-realm',
+          changesetId: 'changeset-1',
+          recordedAt: Date.now(),
+          entries: [{ path: 'proj/new.bin', size: 6 }],
+        },
+      ],
+    ]);
+    const uncommitted: UncommittedChangesetStore = {
+      put: async (record) => {
+        records.set(record.changesetId, record);
+      },
+      delete: async ({ changesetId }) => {
+        records.delete(changesetId);
+      },
+      list: async (key) => [...records.values()].filter((record) => record.root === key),
+    };
+
+    await mountBound({
+      root,
+      table,
+      uncommitted,
+      locks: {
+        request: (async (name: string, options: LockOptions, callback: LockGrantedCallback<unknown>) =>
+          callback({ name, mode: options.mode ?? 'exclusive' })) as unknown as LockManager['request'],
+        query: async () => ({ held: [], pending: [] }),
+      },
+    });
+
+    expect(await read(await root.getDirectoryHandle('proj'), 'new.bin')).toBeUndefined();
+    expect(records.size).toBe(0);
+    const rows = await table.rows(id);
+    expect(rows.find(({ path }) => path === 'proj/new.bin')).toMatchObject({ size: -1 });
+    expect(await table.marks(id)).toEqual([]);
+  });
+
   it('removes a dead realm’s empty staging directory', async () => {
     const root = createMockRootHandle({ nativeMove: true });
     await ownerDirectory(root, 'dead-realm', true);
@@ -934,6 +991,25 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     expect(await table.rows(id)).toEqual([expect.objectContaining({ path: 'proj/doc.bin', size: stat.size })]);
     expect(await table.marks(id)).toEqual([]);
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+
+  it('B2: never completes a replace from its sibling once the epoch moved since its note, flagging the path', async () => {
+    const { root, table, id } = await killedInMove(grown);
+    /* A writer the table could not see removed the path after the kill; a reset since raised the epoch. */
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await table.raiseEpoch(await table.epoch(), 'nonce-after-unmarked');
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await read(await root.getDirectoryHandle('proj'), 'doc.bin')).toBeUndefined();
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({
+        path: 'proj/doc.bin',
+        flag: { reason: 'possibly-incomplete', owner: 'dead-realm', staged: 'sibling' },
+      }),
+    ]);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
   });
 
   it('flags the path and keeps a sibling that fails its check, until a later write records the path (b)', async () => {

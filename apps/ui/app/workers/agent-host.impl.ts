@@ -715,13 +715,18 @@ const createRuntimeRpcClients = (options: {
   });
 };
 
-/** The project's own OPFS directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). */
-const opfsProjectDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
+/**
+ * The project's OPFS `.tau/chats` directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). The agent
+ * host is handed this directory, not the project's, so it writes only chat records outside the write seam (STO-25 E1a).
+ */
+const opfsChatsDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
   try {
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
+    const project = await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
       create: false,
     });
+    const state = await project.getDirectoryHandle('.tau', { create: true });
+    return await state.getDirectoryHandle('chats', { create: true });
   } catch (error) {
     throw Object.assign(new Error('Project event storage is not writable.'), {
       code: 'STORAGE_NOT_WRITABLE',
@@ -1126,7 +1131,7 @@ const composeProjectHost = async (
   let cachedSkills: Awaited<ReturnType<SkillResolver['getPromptSkillListing']>> = [];
   const opfs =
     storageBackend === 'opfs' && durability === 'exclusive-append'
-      ? await opfsProjectDirectory(provide.projectStorage.providerBasePath)
+      ? await opfsChatsDirectory(provide.projectStorage.providerBasePath)
       : undefined;
   const gatewayOptions = {
     baseUrl: provide.gatewayBaseUrl,
@@ -1196,7 +1201,7 @@ const composeProjectHost = async (
               },
               durability,
             }
-          : { kind: 'opfs', directory: opfs },
+          : { kind: 'opfs', chats: opfs },
       /* A peer's append storm on this log arrives once per committed changeset (D6, D23). */
       observeLog: createRootedLogObserver(projectRoot),
       visibility: worker.visibility,

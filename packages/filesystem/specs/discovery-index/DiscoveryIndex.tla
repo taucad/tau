@@ -136,6 +136,9 @@
 \* provider the path policy (its `trustPolicy`) that binds it to that table. A bound provider's first versioned write in
 \* a directory reads, or makes, `<dir>/.tau/index/root-id` through the same tap: inside `.tau/index`, not evidence the
 \* index takes. Every action and verdict is unchanged.
+\* Writer table (2026-12-01, STO-25 E1a sub-lane 6): a staged import's placement opens one write scope over its paths,
+\* and its folder and move batches and its file modes run under it instead of each opening its own. The same provider
+\* calls in the same order, through the same tap: every action and verdict is unchanged.
 \* Lost node host (2026-11-30, served-folder TS-2): when the node filesystem channel closes, `provider-registry.ts`
 \* names the node roots whose providers it disposed, and `external-change-ingest.ts` releases each one's observation
 \* and publishes it `unreachable` (Home is left as it is). A re-check admits it again through the existing path,

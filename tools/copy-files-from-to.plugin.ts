@@ -3,6 +3,7 @@
  *
  * Used to automatically infer copy-files-from-to targets for all projects.
  */
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJsonFile } from '@nx/devkit';
 import type { CreateNodesResult, CreateNodesV2 } from '@nx/devkit';
@@ -36,6 +37,11 @@ const createCopyTarget = (configFilePath: string): CreateNodesResult | undefined
   const outputs = readCopyFilesConfig(configFilePath).map(({ to }) => join('{projectRoot}', to).replaceAll('\\', '/'));
 
   const copyAssetsDependsOn = { dependsOn: ['copy-assets', '^copy-assets'] };
+  // This target replaces the tsdown plugin's `build` dependsOn, so it keeps the bundled-library builds that plugin
+  // infers (`build-libraries`, in tools/tsdown.plugin.ts; the name is repeated because Nx loads each plugin alone).
+  const buildDependsOn = existsSync(join(projectRoot, 'tsdown.config.ts'))
+    ? { dependsOn: [...copyAssetsDependsOn.dependsOn, 'build-libraries'] }
+    : copyAssetsDependsOn;
 
   return {
     projects: {
@@ -50,7 +56,7 @@ const createCopyTarget = (configFilePath: string): CreateNodesResult | undefined
               cwd: projectRoot,
             },
           },
-          build: copyAssetsDependsOn,
+          build: buildDependsOn,
           dev: copyAssetsDependsOn,
           test: copyAssetsDependsOn,
         },

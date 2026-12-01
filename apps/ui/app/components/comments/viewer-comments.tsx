@@ -5,6 +5,7 @@ import type { Rendering } from '@taucad/runtime';
 import { modelSupportsInput } from '@taucad/chat';
 import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
+  AnnotatedImage,
   AnnotationCamera,
   AnnotationComment,
   AnnotationPinSection,
@@ -199,7 +200,7 @@ export const withoutFailedRetake = (
  */
 export const withoutFailedPicture = (
   current: MessageAnnotations | undefined,
-  imageId: string,
+  imageId: AnnotatedImage['id'],
 ): MessageAnnotations | undefined => {
   const failed = current?.images.find((image) => image.id === imageId);
   if (current === undefined || failed === undefined || failed.attachment !== undefined) {

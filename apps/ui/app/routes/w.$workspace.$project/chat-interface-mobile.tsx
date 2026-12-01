@@ -6,6 +6,7 @@ import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
 import { cn } from '@taucad/ui/utils/cn';
+import { useAdmissionCommitRef } from '#hooks/use-admission.js';
 import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import { mobileWorkbenchNavigationHeight } from '#components/mobile-workbench-navigation.js';
 import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
@@ -299,6 +300,10 @@ function snapPointLength(point: number | string | null): string {
   return typeof point === 'string' ? point : `${Number(point)} * 100dvh`;
 }
 
+/* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
+const layoutUnits = ['workbench', 'other'] as const;
+const noUnits = [] as const;
+
 /**
  * A sheet that starts where it rests. Vaul paints a sheet with snap points first at `--initial-transform` (100%, below
  * the screen), then moves it to its detent, `--snap-point-height`, with a transition once its effects run: on load that
@@ -534,6 +539,12 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     activeSnapPoint,
     handleSnapChange,
   } = useChatInterfaceState();
+  /* E2c (`admissionOrder` flag): the layout ends the units it has no pane for. The urgent outputs are reported by the
+   * transcript lane (`ChatHistoryGate`) while the sheet shows it, and otherwise by the shown workspace's own commit,
+   * below the reveal and the session gate. Without the flag no ref exists. */
+  const layoutCommitRef = useAdmissionCommitRef(layoutUnits, 'mobile.layout');
+  const isTranscriptMounted = drawerOpen && activeTab === 'chat';
+  const shellCommitRef = useAdmissionCommitRef(noUnits, 'mobile.shell', !isTranscriptMounted);
   const chatCue = useChatCue();
   const [viewerApi, setViewerApi] = useState<DockviewApi>();
   const [viewerFileActions, setViewerFileActions] = useState<ViewerFileActions>();
@@ -661,6 +672,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
           dock), it would re-suspend that boundary after the session was acquired, and the hide would release and
           dispose it (Progressive Loading Policy rule 9). */}
       <DockviewStyles />
+      {layoutCommitRef === undefined ? null : <span hidden ref={layoutCommitRef} />}
       <OpenWaitReveal isRevealed={isLayoutRestored}>
         {/* The chat's composer adopts the frame's native input (PL6) in the commit that shows the workspace: before it the
           workspace is drawn but not shown, and the frame's input is the one to type in. */}
@@ -686,6 +698,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                 // No entrance on load (U9, LI5): the workspace paints in its final state over the phone frame's boxes.
               )}
             >
+              {isTranscriptMounted || shellCommitRef === undefined ? null : <span hidden ref={shellCommitRef} />}
               {/* W2 (D2, EQ2 = H1): the project's top bar — sidebar, title with status line, Share. */}
               <MobileProjectTopBar />
               {/* Main viewer - always visible. Its box changes size in one step: an animated size

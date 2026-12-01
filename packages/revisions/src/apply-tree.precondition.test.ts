@@ -1,0 +1,271 @@
+/**
+ * STO-25 E1a sub-lane 4: a tree write's precondition in place of the move-aside on a checkout only Tau writes, and the
+ * verified move-aside kept on one other programs write (Tau Brain `research/filesystem-speed-unified-design.md`,
+ * writer protocol step 3; properties P1 and P2; fix round 1 of the failure-path review).
+ */
+import fs, { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { maximumChangesetEntries } from '@taucad/filesystem';
+import type { BatchEntry, BatchOptions, BatchReceipt } from '@taucad/filesystem';
+import { NodeFsProvider } from '@taucad/filesystem/backend/node';
+import { captureRevisionTree, ImmutableRevisionTree } from '#algorithms/index.js';
+import { createApplyTreeEffects } from '#apply-tree.js';
+import { revisionTreeId } from '#git-tree-id.js';
+import type { Checkout } from '#revision-port.js';
+import type { RevisionFileSystem } from '#revision-effects.js';
+import { tauRevisionPolicy } from '#workspace-config.js';
+import { diskKeepsExecutableBit } from '#test/native-git-harness.js';
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
+});
+
+const liveCheckout: Checkout = {
+  id: 'live',
+  projectId: 'project-1',
+  root: '',
+  kind: 'live',
+  branch: 'main',
+  baseRevisionId: undefined,
+};
+
+/** A Node tree holding `files`. */
+const treeOf = async (files: Readonly<Record<string, string>>): Promise<NodeFsProvider> => {
+  const root = await mkdtemp(join(tmpdir(), 'tau-apply-precondition-'));
+  roots.push(root);
+  const tree = new NodeFsProvider(root);
+  await Promise.all(Object.entries(files).map(async ([path, content]) => tree.writeFile(path, content)));
+  return tree;
+};
+
+type Calls = { writeFile: number; rename: number };
+
+/**
+ * A checkout over `tree` that only Tau writes, as OPFS and IndexedDB are: not `externallyEdited` unless `outsideWriters`
+ * says so (a picked folder), and, when `modes` is false, keeping no mode. Every write runs through the counted primitives.
+ */
+const browserLike = (
+  tree: NodeFsProvider,
+  options: Readonly<{ modes?: boolean; outsideWriters?: boolean }> = {},
+): Readonly<{ checkout: RevisionFileSystem; calls: Calls }> => {
+  const calls: Calls = { writeFile: 0, rename: 0 };
+  const checkout = new Proxy(tree, {
+    get: (target, property) => {
+      if (property === 'capabilities') {
+        return { ...target.capabilities, externallyEdited: options.outsideWriters === true };
+      }
+      if (property === 'getFileMode' && options.modes === false) {
+        return undefined;
+      }
+      if (property === 'applyBatch') {
+        return undefined;
+      }
+      if (property === 'writeFile' || property === 'rename') {
+        const call = Reflect.get(target, property, target) as (...values: unknown[]) => Promise<void>;
+        return async (...values: unknown[]) => {
+          calls[property] += 1;
+          await call.apply(target, values);
+        };
+      }
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+    },
+  }) as unknown as RevisionFileSystem;
+  return { checkout, calls };
+};
+
+const materializer = (checkout: RevisionFileSystem) => {
+  let temporary = 0;
+  return createApplyTreeEffects({
+    useFileSystem: async (_place, operation) => operation(checkout),
+    onApplyingTree: undefined,
+    /* As the host's capture does: a mode the checkout cannot report is the basis's. */
+    capture: async (_place, modeBasis) =>
+      captureRevisionTree(checkout, {
+        exclude: (path) => !tauRevisionPolicy.policy.classify(path).versioned,
+        ...(modeBasis === undefined ? {} : { inheritedMode: (path: string) => modeBasis.mode(path) }),
+      }),
+    policy: tauRevisionPolicy.policy,
+    withCheckoutFence: async (_checkoutId, operation) => operation(),
+    checkoutTreeId: async (_checkoutId, tree) => revisionTreeId(tree, 'sha1'),
+    temporarySibling: (path, role) => {
+      temporary += 1;
+      const separator = path.lastIndexOf('/');
+      const directory = separator === -1 ? '' : path.slice(0, separator + 1);
+      const name = path.slice(separator + 1);
+      return `${directory}.${name}.tau-${role}.00000000-0000-4000-8000-${String(temporary).padStart(12, '0')}.tmp`;
+    },
+    unlinkIfPresent: async (live, path) => {
+      await live.unlink(path).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
+      });
+    },
+  }).materializeTree;
+};
+
+describe('a save that lands between a tree write’s capture and its changeset, on a checkout only Tau writes', () => {
+  it('should stop a replacement with a checkout conflict and change no path of its changeset (P1)', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n', 'other.ts': 'old other\n' });
+    const { checkout, calls } = browserLike(tree);
+    const before = new ImmutableRevisionTree([
+      ['main.ts', 'old\n'],
+      ['other.ts', 'old other\n'],
+    ]);
+    /* The save lands after the capture `before` records. */
+    await tree.writeFile('main.ts', 'saved\n');
+    const target = new ImmutableRevisionTree([
+      ['main.ts', 'new\n'],
+      ['other.ts', 'new other\n'],
+    ]);
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message: 'main.ts changed while these files were being updated.',
+    });
+
+    await expect(tree.readFile('main.ts', 'utf8')).resolves.toBe('saved\n');
+    await expect(tree.readFile('other.ts', 'utf8')).resolves.toBe('old other\n');
+    expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+
+  it('should stop a removal with a checkout conflict and remove no path of its changeset (P2)', async () => {
+    const tree = await treeOf({ 'gone.ts': 'old\n', 'also-gone.ts': 'old too\n', 'kept.ts': 'kept\n' });
+    const { checkout } = browserLike(tree);
+    const before = new ImmutableRevisionTree([
+      ['also-gone.ts', 'old too\n'],
+      ['gone.ts', 'old\n'],
+      ['kept.ts', 'kept\n'],
+    ]);
+    await tree.writeFile('gone.ts', 'saved\n');
+
+    await expect(
+      materializer(checkout)(liveCheckout, new ImmutableRevisionTree([['kept.ts', 'kept\n']]), { before }),
+    ).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message: 'gone.ts changed while these files were being updated.',
+    });
+
+    await expect(tree.readFile('gone.ts', 'utf8')).resolves.toBe('saved\n');
+    await expect(tree.readFile('also-gone.ts', 'utf8')).resolves.toBe('old too\n');
+  });
+
+  it('should replace and remove with no rename and no sibling', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n', 'gone.ts': 'gone\n' });
+    const { checkout, calls } = browserLike(tree);
+    const before = new ImmutableRevisionTree([
+      ['gone.ts', 'gone\n'],
+      ['main.ts', 'old\n'],
+    ]);
+
+    const result = await materializer(checkout)(liveCheckout, new ImmutableRevisionTree([['main.ts', 'new\n']]), {
+      before,
+    });
+
+    expect(result.paths).toEqual(['gone.ts', 'main.ts']);
+    expect(calls).toEqual({ writeFile: 1, rename: 0 });
+    await expect(tree.readFile('main.ts', 'utf8')).resolves.toBe('new\n');
+    await expect(tree.exists('gone.ts')).resolves.toBe(false);
+  });
+
+  it('should stop at the changeset that conflicts and write none after it (fix 8)', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: maximumChangesetEntries + 20 }, (_, index) => [
+        `src/file-${String(index).padStart(4, '0')}.ts`,
+        'old\n',
+      ]),
+    );
+    const tree = await treeOf(files);
+    const { checkout, calls } = browserLike(tree);
+    const before = new ImmutableRevisionTree(Object.entries(files));
+    /* The first changeset's first file was saved since the capture. */
+    await tree.writeFile('src/file-0000.ts', 'saved\n');
+    const target = new ImmutableRevisionTree(Object.keys(files).map((path) => [path, 'new\n']));
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
+
+    expect(calls.writeFile).toBe(0);
+    const last = `src/file-${String(maximumChangesetEntries + 19).padStart(4, '0')}.ts`;
+    await expect(tree.readFile(last, 'utf8')).resolves.toBe('old\n');
+  });
+});
+
+/* Fix round 1, fix 1: OPFS and IndexedDB keep no mode, so the capture reads an executable file's mode as the tree's. */
+describe.runIf(diskKeepsExecutableBit)('an executable file on a checkout that keeps no mode', () => {
+  /* Only Tau writes OPFS and IndexedDB; other programs also write a picked folder, which keeps no mode either. */
+  it.each([
+    ['only Tau writes', false],
+    ['other programs also write', true],
+  ])('should replace and remove it where %s, never reading the missing mode as a change', async (_, outsideWriters) => {
+    const tree = await treeOf({ 'run.sh': 'echo 1\n', 'tool.sh': 'tool\n', 'kept.ts': 'kept\n' });
+    const { checkout } = browserLike(tree, { modes: false, outsideWriters });
+    const before = new ImmutableRevisionTree([
+      ['kept.ts', 'kept\n'],
+      ['run.sh', 'echo 1\n', '100755'],
+      ['tool.sh', 'tool\n', '100755'],
+    ]);
+    const target = new ImmutableRevisionTree([
+      ['kept.ts', 'kept\n'],
+      ['run.sh', 'echo 2\n', '100755'],
+    ]);
+
+    await materializer(checkout)(liveCheckout, target, { before });
+
+    await expect(tree.readFile('run.sh', 'utf8')).resolves.toBe('echo 2\n');
+    await expect(tree.exists('tool.sh')).resolves.toBe(false);
+  });
+});
+
+/* Fix round 1, fix 2: no lock of ours holds a file other programs write, so a read before the write proves nothing. */
+describe('a save by another program on a checkout on disk, during a tree write', () => {
+  /** The Node tree itself (`externallyEdited`), another program writing `path` just before its first batch. */
+  const racing = (tree: NodeFsProvider, path: string): RevisionFileSystem => {
+    let written = false;
+    const applyBatch = tree.applyBatch.bind(tree);
+    return Object.assign(Object.create(tree) as RevisionFileSystem, {
+      applyBatch: async (entries: readonly BatchEntry[], options?: BatchOptions): Promise<BatchReceipt[]> => {
+        if (!written) {
+          written = true;
+          await fs.writeFile(join(tree.root, path), 'another program’s save\n');
+        }
+        return applyBatch(entries, options);
+      },
+    });
+  };
+
+  it('should keep the save over a file the write replaces, and stop with a checkout conflict', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n' });
+    const before = new ImmutableRevisionTree([['main.ts', 'old\n']]);
+
+    await expect(
+      materializer(racing(tree, 'main.ts'))(liveCheckout, new ImmutableRevisionTree([['main.ts', 'new\n']]), {
+        before,
+      }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+
+    await expect(tree.readFile('main.ts', 'utf8')).resolves.toBe('another program’s save\n');
+  });
+
+  it('should keep the save over a file the write removes, and stop with a checkout conflict', async () => {
+    const tree = await treeOf({ 'gone.ts': 'old\n', 'kept.ts': 'kept\n' });
+    const before = new ImmutableRevisionTree([
+      ['gone.ts', 'old\n'],
+      ['kept.ts', 'kept\n'],
+    ]);
+
+    await expect(
+      materializer(racing(tree, 'gone.ts'))(liveCheckout, new ImmutableRevisionTree([['kept.ts', 'kept\n']]), {
+        before,
+      }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+
+    await expect(tree.readFile('gone.ts', 'utf8')).resolves.toBe('another program’s save\n');
+  });
+});

@@ -76,6 +76,7 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  *
  * - `events.change`: change events the worker's bus delivered.
  * - `revisions.changed`: `changed` events sent to a checkout machine.
+ * - `revisions.capture`: checkout captures begun, a comparison's or a cut's; a cut that takes a comparison's adds none.
  * - `index.load`: Project Index roots opened from a persisted snapshot (D5).
  * - `index.scan`: Project Index roots opened with no trustworthy snapshot.
  * - `index.compare`: head-metadata observations of an index root or subtree (0 bytes read, I3).
@@ -111,6 +112,9 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  *
  * - `io.background.stalled`: background provider calls still in flight after the stall deadline, whose slots the I/O
  *   lanes released (FW4): a hung mount shows here.
+ * - `trust.unmarked`: writes the trust table did not mark (STO-25 E1a): it refused or did not answer in time. Each is
+ *   written all the same.
+ * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
  *
  * The discovery index (fast-path blueprint FW2) moves the sweep, audit, cold and unretained counters.
  *
@@ -119,6 +123,7 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
 export const workerTimingCounters = [
   'events.change',
   'revisions.changed',
+  'revisions.capture',
   'index.load',
   'index.scan',
   'index.compare',
@@ -130,6 +135,7 @@ export const workerTimingCounters = [
   'changesets',
   'uncommitted.verified',
   'uncommitted.removed',
+  'uncommitted.held',
   'uncommitted.puts',
   'uncommitted.deleteFailed',
   'watch.pathEvents',
@@ -154,6 +160,25 @@ export const workerTimingCounters = [
   'discovery.rootCold.notice',
   'discovery.rootCold.bound',
   'io.background.stalled',
+  'trust.unmarked',
+  'trust.debt',
+  /* Open marks recovered (a dead writer's, or this realm's debt), and paths recovery flagged as possibly incomplete. */
+  'trust.recovered',
+  'trust.flagged',
+  /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
+  'fs.replace.downgraded',
+  /* The same, by what refused: no primitive at all, or the refusal's DOMException name. */
+  'fs.replace.downgraded.unsupported',
+  'fs.replace.downgraded.NoModificationAllowedError',
+  'fs.replace.downgraded.InvalidStateError',
+  'fs.replace.downgraded.TypeMismatchError',
+  'fs.replace.downgraded.NotFoundError',
+  'fs.replace.downgraded.SecurityError',
+  'fs.replace.downgraded.other',
+  /* Dead owner staging directories the sweep kept after recovery, and their files' bytes: a sibling a flag keeps, a
+   * path recovery could not decide, a token held, or an owner the trust table does not know. */
+  'fs.staging.kept',
+  'fs.staging.keptBytes',
 ] as const;
 
 /** One counter's name. @public */

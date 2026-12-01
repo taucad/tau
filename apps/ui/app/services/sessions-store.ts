@@ -25,6 +25,7 @@ import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, EventObject } from 'xstate';
 import { FileManagerNotReadyError } from '@taucad/ui-core/filesystem/workspace-errors';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { liveProjectBudgetFor, sessionsMachine } from '#machines/sessions.machine.js';
 import { isMemoryConstrainedDevice } from '@taucad/ui-core/lib/device-memory-class';
 import type {
@@ -78,8 +79,6 @@ export type SessionRuntimeFacts = Readonly<{
   loaded: boolean;
   /** Why this project has no kernel, from the machine that owns its units (R4). */
   kernelRefusal: string | undefined;
-  /** The editor has left `ensuringFocusedChat`: a chat is focused, the focus failed, or the chats are still arriving. */
-  chatReady: boolean;
   /** The editor deferred its focused chat until the chats arrive (`ready.operation.focusedChatDeferred`, row S1). */
   chatDeferred: boolean;
   /** The chat the editor focused, and the chat it was asked for, once its operation settled. */
@@ -173,8 +172,8 @@ const failureMessage = (failure: unknown): string =>
  * The `project` child: it builds the project runtime once the session has a file manager, owns it for the session's
  * life and stops it when the session stops the child (I5, I23). It reports the runtime region from the runtime's facts
  * rather than from a mount: a refused kernel fails it with the refusal, a loaded project readies it, each time either
- * moves (R4). It tells the session the runtime's ref (`runtimeChanged`), that the chat session is ready (`chatReady`,
- * M2), and each chat the editor focused (`chatFocused`).
+ * moves (R4). It tells the session the runtime's ref (`runtimeChanged`) and each chat the editor focused
+ * (`chatFocused`).
  *
  * The session forwards it each file manager its `fileManager` child reports and each `chatRequested`. A new file manager
  * (a rebuilt shared worker) builds a new runtime; none closes the runtime, which reads the closed one.
@@ -197,7 +196,6 @@ const runtimeRegionOn = (opener: SessionRuntimeOpener) =>
       let chat: SessionRuntimeChat = { chatId: input.request?.chatId, createdChatId: input.request?.createdChatId };
       let current: Readonly<{ runtime: SessionRuntime; unsubscribe: () => void }> | undefined;
       let reported: RegionReport = { loaded: false, kernelRefusal: undefined };
-      let chatReady = false;
       let focused: SessionRuntimeFacts['focusedChat'];
       /* S1: the chats have arrived, and the last pair the retry was decided on. */
       let chatsReady = false;
@@ -251,10 +249,6 @@ const runtimeRegionOn = (opener: SessionRuntimeOpener) =>
           } else if (facts.loaded) {
             sendBack({ type: 'childReady', region: 'runtime' });
           }
-        }
-        if (facts.chatReady && !chatReady) {
-          chatReady = true;
-          sendBack({ type: 'chatReady' });
         }
         retryDeferredChat(runtime);
         const next = facts.focusedChat;
@@ -496,7 +490,6 @@ const runtimeCommandAnswers: ReadonlyMap<string, string> = new Map<SessionRuntim
 
 const withoutRuntime = createCallbackLogic<EventObject, { projectId: string }>(({ sendBack, receive }) => {
   sendBack({ type: 'childReady', region: 'runtime' });
-  sendBack({ type: 'chatReady' });
   /* A7c: no runtime owes anything, so every flush and close is answered at once. */
   receive((event) => {
     const answer = runtimeCommandAnswers.get(event.type);
@@ -959,10 +952,10 @@ export type SessionsOpenAhead = (gesture: SessionsOpenAheadGesture) => () => voi
  * none, after a budget decline, or held on an answer that opens nothing, after a start failure); when the registry's
  * session for it fails, closes or goes; when who is signed in changes; or when the gesture itself releases it. A
  * release never closes a client a session holds (`openRevisionsAheadOfSession`), so once a session's `revisions` child
- * took the client these are no-ops. The desktop's revisions are its host's, so nothing starts there; nor before the
- * shared worker exists.
+ * took the client these are no-ops. The desktop's revisions are its host's, as a served page's are its daemon's, so
+ * nothing starts there; nor before the shared worker exists.
  *
- * @param input - The `revisions` module loader, the shared worker, focus, the registry and whether this is the desktop.
+ * @param input - The `revisions` module loader, the shared worker, focus, the registry and whether a host serves revisions.
  * @returns The gesture's entry point.
  * @public
  */
@@ -972,15 +965,18 @@ export const createSessionsOpenAhead = (
     worker: () => Worker | undefined;
     focus: SessionsObservable<SessionsAheadFocusView>;
     registry: SessionsObservable<SessionsAheadRegistryView>;
-    /** The desktop build; read from the bridge unless a row says. */
-    desktop?: boolean;
+    /**
+     * A native host serves this page's revision roots: Tau Desktop's launcher, or the daemon that served a `tau serve`
+     * page. Read from the bridge and the served page's marker unless a row says.
+     */
+    hostServesRevisions?: boolean;
   }>,
 ): SessionsOpenAhead => {
   const load = loadOnce(input.loadRevisions);
   let current: Readonly<{ projectId: string; release: () => void }> | undefined;
   return (gesture) => {
     const worker = input.worker();
-    if ((input.desktop ?? isDesktopTarget) || worker === undefined) {
+    if ((input.hostServesRevisions ?? (isDesktopTarget || isServedPage())) || worker === undefined) {
       return () => undefined;
     }
     if (current?.projectId === gesture.projectId) {

@@ -85,6 +85,7 @@ export default defineConfig({
       '@taucad/image > utif2',
       '@taucad/brep > occt-import-js',
       '@taucad/picovoxel > picovoxel',
+      '@taucad/picovoxel > picovoxel/interrupt',
       '@taucad/picovoxel > picovoxel/latticelibrary',
       '@taucad/picovoxel > picovoxel/multi',
       '@taucad/picovoxel > picovoxel/numerics',
@@ -118,6 +119,7 @@ export default defineConfig({
     ],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       // `--enable-unsafe-webgpu` is what `apps/ui-e2e` launches with; the

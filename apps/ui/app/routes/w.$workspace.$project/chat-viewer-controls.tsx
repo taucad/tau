@@ -1,9 +1,8 @@
 import { useCallback } from 'react';
-import { useSelector } from '@xstate/react';
 import type { Rendering } from '@taucad/runtime';
 import { ViewerControls } from '@taucad/viewer/cad/viewer-controls';
 import type { ViewerViewFields } from '@taucad/viewer/cad/viewer-view-fields';
-import { useProject } from '#hooks/use-project.js';
+import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { CaptureViewControl } from '#components/geometry/cad/capture-view-control.js';
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { selectCadOperationTimeout } from '#machines/cad.machine.js';
@@ -70,7 +69,6 @@ function AvailableCaptureViewControl({
 }: {
   readonly captureRendering?: () => Promise<Rendering>;
 }): React.JSX.Element | undefined {
-  const { editorRef } = useProject();
-  const chatId = useSelector(editorRef, (snapshot) => snapshot.context.focusedChatId);
-  return chatId === undefined ? undefined : <CaptureViewControl captureRendering={captureRendering} />;
+  /* The control reads the chat's session: gated on the session in scope, not on the chat id (STO-25 E2b). */
+  return useChatSessionInScope() ? <CaptureViewControl captureRendering={captureRendering} /> : undefined;
 }

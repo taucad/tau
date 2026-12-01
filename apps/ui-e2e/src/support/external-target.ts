@@ -224,6 +224,8 @@ declare module 'vitest' {
     crossOriginIsolation: boolean;
     /** DP18: the exact STL and GLB of `picovoxel.sphere-minus-beams` every host exports (tau-examples `exact-pins.json`). */
     picovoxelExactPins: Readonly<Record<'stl' | 'glb', { readonly sha256: string; readonly bytes: number }>>;
+    /** BP-0: per PicoVoxel model and reuse-off edit step, the `lane:main+kernel` calls of each delivered build (runtime-e2e pins). */
+    picovoxelReuseOffCalls: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
     /**
      * T15: the prepared PicoGK browser bundle the UI build embedded, and a sample of its files as
      * its own manifest records them; undefined when no bundle was staged for this run.
@@ -333,6 +335,7 @@ export type UiBrowserCommands = {
   uiMouseUp(options?: { readonly button?: 'left' | 'middle' | 'right' }, surface?: TargetSurface): Promise<void>;
   uiNavigateTarget(path: string, surface?: TargetSurface): Promise<Readonly<Record<string, string>>>;
   uiOpenSecondaryTarget(path: string): Promise<void>;
+  uiOpenIsolatedSecondaryTarget(url: string): Promise<void>;
   uiOpenTarget(options?: {
     readonly deviceScaleFactor?: number;
     /** A phone's touch input: `(pointer: coarse)` matches and taps work. */
@@ -557,6 +560,8 @@ export const sampleCameraDuringClick = <Camera>(selector: TargetSelector, frameC
   server.commands.uiSampleCameraDuringClick(selectorFor(selector), frameCount) as Promise<Camera[]>;
 export const openSecondary = (path: string): Promise<void> => server.commands.uiOpenSecondaryTarget(path);
 export const closeSecondary = (): Promise<void> => server.commands.uiCloseSecondaryTarget();
+/** Open `url` on a secondary page in a cold browser context of its own; close it with {@link closeSecondary}. */
+export const openIsolatedSecondary = (url: string): Promise<void> => server.commands.uiOpenIsolatedSecondaryTarget(url);
 /** Install or read bounded catch-up flow evidence from page-visible resident agent-host workers. */
 export const workerCatchUpFlow = (
   install: boolean,

@@ -90,6 +90,11 @@ import {
 } from '#changeset-provider.js';
 import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
+import { batchWriteScope, withWriteScope, withWriteScopes } from '#write-seam.js';
+import type { WriteScope } from '#write-seam.js';
+import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import type { WriteOrigin } from '#backend/trust-table.js';
+import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
 const maximumCheckedWritePreconditions = 32;
 const maximumCheckedWriteBytes = 8 * 1024 * 1024;
@@ -129,6 +134,36 @@ type PreparedEntry = Readonly<{
   /** The bytes a write or append carries, when they are in hand. */
   bytes?: Uint8Array<ArrayBuffer>;
 }>;
+
+/**
+ * What one changeset's lock set writes on each provider: a move between two providers names its subtree on both, since
+ * it copies to one and removes from the other.
+ *
+ * @param prepared - Every admitted entry.
+ * @param origin - A tree write's origin, read from its changeset; absent for an edit.
+ * @returns Each provider's scope.
+ */
+const changesetWriteScopes = (
+  prepared: readonly PreparedEntry[],
+  origin: WriteOrigin | undefined,
+): Map<FileSystemProvider, WriteScope> => {
+  const scopes = new Map<FileSystemProvider, { paths: string[]; prefixes: string[]; origin?: WriteOrigin }>();
+  const add = (provider: FileSystemProvider, scope: WriteScope): void => {
+    const into = scopes.get(provider) ?? { paths: [], prefixes: [], ...(origin === undefined ? {} : { origin }) };
+    into.paths.push(...scope.paths);
+    into.prefixes.push(...(scope.prefixes ?? []));
+    scopes.set(provider, into);
+  };
+  for (const { batch, resolution, targetResolution } of prepared) {
+    if (batch.op === 'move' && targetResolution !== undefined && targetResolution.provider !== resolution.provider) {
+      add(resolution.provider, { paths: [], prefixes: [resolution.path] });
+      add(targetResolution.provider, { paths: [], prefixes: [targetResolution.path] });
+    } else {
+      add(resolution.provider, batchWriteScope([batch]));
+    }
+  }
+  return scopes;
+};
 
 /** One change event and the resolved paths that attribute it. @public */
 export type AttributedChangeEvent = Readonly<{
@@ -484,7 +519,8 @@ export class MutationPipeline {
       ]),
       { lifecycle: changeset.lifecycle === true },
     );
-    return this._withClaims(claims, async () => this._applyLocked(prepared, signal, context));
+    const origin = treeWriteOrigin(changeset);
+    return this._withClaims(claims, async () => this._applyLocked(prepared, signal, context, origin));
   }
 
   /**
@@ -555,9 +591,15 @@ export class MutationPipeline {
    *
    * @param provider - The provider.
    * @param entries - Entries in provider paths, in order; each chunk is one batch.
+   * @param options - `scoped` when the caller already holds one write scope over every path the entries name (an
+   *   import's placement): no chunk opens a scope of its own.
    * @returns One receipt per entry.
    */
-  public async applyUnlocked(provider: FileSystemProvider, entries: readonly BatchEntry[]): Promise<BatchReceipt[]> {
+  public async applyUnlocked(
+    provider: FileSystemProvider,
+    entries: readonly BatchEntry[],
+    options?: Readonly<{ scoped?: boolean }>,
+  ): Promise<BatchReceipt[]> {
     const receipts: BatchReceipt[] = [];
     let start = 0;
     while (start < entries.length) {
@@ -572,8 +614,13 @@ export class MutationPipeline {
         end += 1;
       }
       const chunk = entries.slice(start, end);
+      const apply = async (): Promise<BatchReceipt[]> =>
+        provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk);
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
-      const chunkReceipts = await (provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk));
+      const chunkReceipts = await (options?.scoped === true
+        ? apply()
+        : /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
+          withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: true }, apply));
       receipts.push(...chunkReceipts);
       start = end;
       if (chunkReceipts.some(({ outcome }) => outcome !== 'applied')) {
@@ -1067,104 +1114,106 @@ export class MutationPipeline {
       return sha256 === undefined ? { status, content } : { status, content, sha256 };
     };
     const run = async (): Promise<CheckedFileWriteResult> =>
-      this._resourceQueue.queueForClaims(toQueueClaims(locks), async () => {
-        await this._refreshScoped(operations.map(({ resolution }) => resolution));
-        throwIfAborted();
-        /* Each digest is checked here, under the locks, from one read of the file it names:
-         * the bytes it resolves to are what a provider's own check then compares (D17). */
-        // oxlint-disable-next-line typescript/no-restricted-types -- `null` is the public checked-write absence sentinel.
-        const resolved = new Map<string, Uint8Array<ArrayBuffer> | null>();
-        const digestConflicts: CheckedWriteConflict[] = [];
-        for (const [physicalPath, precondition] of physical) {
-          if (precondition.sha256 === undefined) {
-            resolved.set(physicalPath, precondition.expected ?? null);
-            continue;
-          }
-          // oxlint-disable-next-line no-await-in-loop -- at most 32 preconditions, each one read under the locks.
-          const actual = await readFileOrAbsent(precondition.resolution.provider, physicalPath);
-          // oxlint-disable-next-line no-await-in-loop -- the digest of the read just taken.
-          const actualSha256 = actual === null ? undefined : await sha256Bytes(actual);
-          if (actualSha256 === precondition.sha256) {
-            resolved.set(physicalPath, actual);
-          } else {
-            digestConflicts.push({
-              path: precondition.path,
-              actual,
-              ...(actualSha256 === undefined ? {} : { sha256: actualSha256 }),
-            });
-          }
-        }
-        if (digestConflicts.length > 0) {
-          return { status: 'conflict', conflicts: digestConflicts };
-        }
-        const resolvedBytes = [...resolved.values()].reduce((total, bytes) => total + (bytes?.byteLength ?? 0), 0);
-        if (
-          resolution.provider.writeFileChecked !== undefined &&
-          resolvedBytes + ownedData.byteLength <= maximumCheckedWriteBytes
-        ) {
-          let result: CheckedFileWriteResult;
-          try {
-            result = await resolution.provider.writeFileChecked({
-              path: resolution.path,
-              data: ownedData,
-              preconditions: [...resolved].map(([preconditionPath, expected]) => ({
-                path: preconditionPath,
-                expected,
-              })),
-            });
-          } catch (error) {
-            if ((error as { applicationState?: unknown }).applicationState !== undefined) {
-              throw error;
+      this._resourceQueue.queueForClaims(toQueueClaims(locks), async () =>
+        withWriteScope(resolution.provider, { paths: [resolution.path] }, async () => {
+          await this._refreshScoped(operations.map(({ resolution }) => resolution));
+          throwIfAborted();
+          /* Each digest is checked here, under the locks, from one read of the file it names:
+           * the bytes it resolves to are what a provider's own check then compares (D17). */
+          // oxlint-disable-next-line typescript/no-restricted-types -- `null` is the public checked-write absence sentinel.
+          const resolved = new Map<string, Uint8Array<ArrayBuffer> | null>();
+          const digestConflicts: CheckedWriteConflict[] = [];
+          for (const [physicalPath, precondition] of physical) {
+            if (precondition.sha256 === undefined) {
+              resolved.set(physicalPath, precondition.expected ?? null);
+              continue;
             }
+            // oxlint-disable-next-line no-await-in-loop -- at most 32 preconditions, each one read under the locks.
+            const actual = await readFileOrAbsent(precondition.resolution.provider, physicalPath);
+            // oxlint-disable-next-line no-await-in-loop -- the digest of the read just taken.
+            const actualSha256 = actual === null ? undefined : await sha256Bytes(actual);
+            if (actualSha256 === precondition.sha256) {
+              resolved.set(physicalPath, actual);
+            } else {
+              digestConflicts.push({
+                path: precondition.path,
+                actual,
+                ...(actualSha256 === undefined ? {} : { sha256: actualSha256 }),
+              });
+            }
+          }
+          if (digestConflicts.length > 0) {
+            return { status: 'conflict', conflicts: digestConflicts };
+          }
+          const resolvedBytes = [...resolved.values()].reduce((total, bytes) => total + (bytes?.byteLength ?? 0), 0);
+          if (
+            resolution.provider.writeFileChecked !== undefined &&
+            resolvedBytes + ownedData.byteLength <= maximumCheckedWriteBytes
+          ) {
+            let result: CheckedFileWriteResult;
+            try {
+              result = await resolution.provider.writeFileChecked({
+                path: resolution.path,
+                data: ownedData,
+                preconditions: [...resolved].map(([preconditionPath, expected]) => ({
+                  path: preconditionPath,
+                  expected,
+                })),
+              });
+            } catch (error) {
+              if ((error as { applicationState?: unknown }).applicationState !== undefined) {
+                throw error;
+              }
+              throw checkedWriteFailure('potentially-applied', error);
+            }
+            if (result.status === 'applied') {
+              this._recordCompletedWrite({ path, resolution, bytes: result.content, context });
+            }
+            if (result.status === 'conflict') {
+              return {
+                status: 'conflict',
+                conflicts: result.conflicts.map((conflict) => ({
+                  ...conflict,
+                  path: physical.get(conflict.path)?.path ?? conflict.path,
+                })),
+              };
+            }
+            return withDigest(result.status, result.content);
+          }
+          /* No provider check, or one past the provider's own byte bound: compare here, under
+           * the same locks. A digest was compared above from a read taken under them. */
+          const compared = await Promise.all(
+            [...physical].map(async ([physicalPath, precondition]) => {
+              if (precondition.sha256 !== undefined) {
+                return undefined;
+              }
+              const actual = await readFileOrAbsent(precondition.resolution.provider, physicalPath);
+              const matches =
+                actual === null
+                  ? precondition.expected === null
+                  : precondition.expected !== null && bytesEqual(actual, precondition.expected!);
+              return matches ? undefined : { path: precondition.path, actual };
+            }),
+          );
+          const conflicts = compared.filter((conflict) => conflict !== undefined);
+          if (conflicts.length > 0) {
+            return { status: 'conflict', conflicts };
+          }
+          // The destination is always a precondition and every precondition matched, so it holds the expected bytes.
+          const current = resolved.get(resolution.path) ?? null;
+          if (current !== null && bytesEqual(current, ownedData)) {
+            return withDigest('unchanged', current);
+          }
+          throwIfAborted();
+          try {
+            await resolution.provider.writeFile(resolution.path, ownedData);
+            this._recordCompletedWrite({ path, resolution, bytes: ownedData, context });
+          } catch (error) {
             throw checkedWriteFailure('potentially-applied', error);
           }
-          if (result.status === 'applied') {
-            this._recordCompletedWrite({ path, resolution, bytes: result.content, context });
-          }
-          if (result.status === 'conflict') {
-            return {
-              status: 'conflict',
-              conflicts: result.conflicts.map((conflict) => ({
-                ...conflict,
-                path: physical.get(conflict.path)?.path ?? conflict.path,
-              })),
-            };
-          }
-          return withDigest(result.status, result.content);
-        }
-        /* No provider check, or one past the provider's own byte bound: compare here, under
-         * the same locks. A digest was compared above from a read taken under them. */
-        const compared = await Promise.all(
-          [...physical].map(async ([physicalPath, precondition]) => {
-            if (precondition.sha256 !== undefined) {
-              return undefined;
-            }
-            const actual = await readFileOrAbsent(precondition.resolution.provider, physicalPath);
-            const matches =
-              actual === null
-                ? precondition.expected === null
-                : precondition.expected !== null && bytesEqual(actual, precondition.expected!);
-            return matches ? undefined : { path: precondition.path, actual };
-          }),
-        );
-        const conflicts = compared.filter((conflict) => conflict !== undefined);
-        if (conflicts.length > 0) {
-          return { status: 'conflict', conflicts };
-        }
-        // The destination is always a precondition and every precondition matched, so it holds the expected bytes.
-        const current = resolved.get(resolution.path) ?? null;
-        if (current !== null && bytesEqual(current, ownedData)) {
-          return withDigest('unchanged', current);
-        }
-        throwIfAborted();
-        try {
-          await resolution.provider.writeFile(resolution.path, ownedData);
-          this._recordCompletedWrite({ path, resolution, bytes: ownedData, context });
-        } catch (error) {
-          throw checkedWriteFailure('potentially-applied', error);
-        }
-        return withDigest('applied', ownedData);
-      });
+          return withDigest('applied', ownedData);
+        }),
+      );
     const result = await (resolution.provider.writeFileChecked === undefined
       ? this._crossTabCoordinator.withRequiredLocks(locks, run)
       : this._crossTabCoordinator.withLocks(locks, run));
@@ -1254,53 +1303,9 @@ export class MutationPipeline {
     ];
     const locks = this.lockClaims(operations);
     const run = async (): Promise<CheckedFileWriteResult> =>
-      this._resourceQueue.queueForClaims(toQueueClaims(locks), async () => {
-        await this._refreshScoped(operations.map(({ resolution }) => resolution));
-        if (signal?.aborted) {
-          throw checkedWriteFailure(
-            'known-not-applied',
-            signal.reason instanceof Error
-              ? signal.reason
-              : new DOMException('The operation was aborted.', 'AbortError'),
-          );
-        }
-        let result: CheckedFileWriteResult;
-        const nativeDelete = resolution.provider.deleteFileChecked;
-        if (nativeDelete) {
-          try {
-            result = await nativeDelete.call(resolution.provider, {
-              path: resolution.path,
-              preconditions: [...physical].map(([preconditionPath, expected]) => ({
-                path: preconditionPath,
-                expected,
-              })),
-            });
-          } catch (error) {
-            if ((error as { applicationState?: unknown }).applicationState !== undefined) {
-              throw error;
-            }
-            throw checkedWriteFailure('potentially-applied', error);
-          }
-        } else {
-          const compared = await Promise.all(
-            ownedPreconditions.map(async (precondition) => {
-              const actual = await readFileOrAbsent(precondition.resolution.provider, precondition.resolution.path);
-              return actual === null
-                ? precondition.expected === null
-                  ? undefined
-                  : { path: precondition.path, actual }
-                : precondition.expected !== null && bytesEqual(actual, precondition.expected)
-                  ? undefined
-                  : { path: precondition.path, actual };
-            }),
-          );
-          const conflicts = compared.filter((conflict) => conflict !== undefined);
-          if (conflicts.length > 0) {
-            return { status: 'conflict', conflicts };
-          }
-          if (physical.get(resolution.path) === null) {
-            return { status: 'unchanged', content: new Uint8Array() };
-          }
+      this._resourceQueue.queueForClaims(toQueueClaims(locks), async () =>
+        withWriteScope(resolution.provider, { paths: [resolution.path] }, async () => {
+          await this._refreshScoped(operations.map(({ resolution }) => resolution));
           if (signal?.aborted) {
             throw checkedWriteFailure(
               'known-not-applied',
@@ -1309,29 +1314,75 @@ export class MutationPipeline {
                 : new DOMException('The operation was aborted.', 'AbortError'),
             );
           }
-          try {
-            await resolution.provider.unlink(resolution.path);
-          } catch (error) {
-            throw checkedWriteFailure('potentially-applied', error);
-          }
-          result = { status: 'applied', content: new Uint8Array() };
-        }
-        if (result.status === 'applied') {
-          if (this.isCurrentResolution(path, resolution)) {
-            this._projectIndexes.removeFile(path);
-          }
-          this.emitChangeEvent({ type: 'fileDeleted', path, backend: resolution.backend }, context, { operations });
-        }
-        return result.status === 'conflict'
-          ? {
-              status: 'conflict',
-              conflicts: result.conflicts.map((conflict) => ({
-                ...conflict,
-                path: logicalByPhysical.get(conflict.path) ?? conflict.path,
-              })),
+          let result: CheckedFileWriteResult;
+          const nativeDelete = resolution.provider.deleteFileChecked;
+          if (nativeDelete) {
+            try {
+              result = await nativeDelete.call(resolution.provider, {
+                path: resolution.path,
+                preconditions: [...physical].map(([preconditionPath, expected]) => ({
+                  path: preconditionPath,
+                  expected,
+                })),
+              });
+            } catch (error) {
+              if ((error as { applicationState?: unknown }).applicationState !== undefined) {
+                throw error;
+              }
+              throw checkedWriteFailure('potentially-applied', error);
             }
-          : result;
-      });
+          } else {
+            const compared = await Promise.all(
+              ownedPreconditions.map(async (precondition) => {
+                const actual = await readFileOrAbsent(precondition.resolution.provider, precondition.resolution.path);
+                return actual === null
+                  ? precondition.expected === null
+                    ? undefined
+                    : { path: precondition.path, actual }
+                  : precondition.expected !== null && bytesEqual(actual, precondition.expected)
+                    ? undefined
+                    : { path: precondition.path, actual };
+              }),
+            );
+            const conflicts = compared.filter((conflict) => conflict !== undefined);
+            if (conflicts.length > 0) {
+              return { status: 'conflict', conflicts };
+            }
+            if (physical.get(resolution.path) === null) {
+              return { status: 'unchanged', content: new Uint8Array() };
+            }
+            if (signal?.aborted) {
+              throw checkedWriteFailure(
+                'known-not-applied',
+                signal.reason instanceof Error
+                  ? signal.reason
+                  : new DOMException('The operation was aborted.', 'AbortError'),
+              );
+            }
+            try {
+              await resolution.provider.unlink(resolution.path);
+            } catch (error) {
+              throw checkedWriteFailure('potentially-applied', error);
+            }
+            result = { status: 'applied', content: new Uint8Array() };
+          }
+          if (result.status === 'applied') {
+            if (this.isCurrentResolution(path, resolution)) {
+              this._projectIndexes.removeFile(path);
+            }
+            this.emitChangeEvent({ type: 'fileDeleted', path, backend: resolution.backend }, context, { operations });
+          }
+          return result.status === 'conflict'
+            ? {
+                status: 'conflict',
+                conflicts: result.conflicts.map((conflict) => ({
+                  ...conflict,
+                  path: logicalByPhysical.get(conflict.path) ?? conflict.path,
+                })),
+              }
+            : result;
+        }),
+      );
     const result = await (resolution.provider.deleteFileChecked === undefined
       ? this._crossTabCoordinator.withRequiredLocks(locks, run)
       : this._crossTabCoordinator.withLocks(locks, run));
@@ -1602,6 +1653,21 @@ export class MutationPipeline {
   }
 
   /**
+   * Hold the lock set a write to these paths takes while `operation` runs, for a write made off the pipeline (a rooted
+   * view's file mode), so it holds each path's token as every writer does.
+   *
+   * @param operations - Every resolved path the write touches.
+   * @param operation - The write.
+   * @returns Its result.
+   */
+  public async withPathLocks<T>(
+    operations: ReadonlyArray<{ path: string; resolution: MountResolution }>,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    return this._withClaims(this.lockClaims(operations), operation);
+  }
+
+  /**
    * Hold `claims` across tabs and in this realm's queue while `operation` runs.
    *
    * @param claims - Normalized lock claims.
@@ -1783,12 +1849,15 @@ export class MutationPipeline {
    * @param prepared - Admitted entries.
    * @param signal - Abort stops later phases.
    * @param context - Optional mutation source metadata.
+   * @param origin - A tree write's origin, read from its changeset; absent for an edit.
    * @returns Every entry's outcome.
    */
+  // oxlint-disable-next-line max-params -- the origin rides beside the changeset's own fields.
   private async _applyLocked(
     prepared: readonly PreparedEntry[],
     signal: AbortSignal | undefined,
     context: WorkspaceMutationContext | undefined,
+    origin?: WriteOrigin,
   ): Promise<ChangesetReceipt> {
     workerTimings.count('changesets');
     const receipts = Array.from<ChangesetEntryReceipt>({ length: prepared.length });
@@ -1803,22 +1872,79 @@ export class MutationPipeline {
     } catch (error) {
       refreshFailure = error;
     }
-    let halted = refreshFailure !== undefined;
-    for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
-      const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
-      if (halted || signal?.aborted === true) {
-        const error = refreshFailure ?? (signal?.aborted === true ? abortError(signal) : undefined);
-        for (const index of indexes) {
-          receipts[index] = { index, outcome: 'skipped', ...(error === undefined ? {} : { error }) };
+    const halted = refreshFailure !== undefined;
+    /* The tree write's precondition, under the lock set and before anything is marked or written: each path it
+     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). */
+    if (!halted) {
+      const expected = prepared.flatMap(({ entry, resolution }, index) => {
+        const file = treeWriteExpected(entry);
+        return file === undefined
+          ? []
+          : [{ index, provider: resolution.provider, path: resolution.path, expected: file }];
+      });
+      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
+      if (changed !== -1) {
+        const { index } = expected[changed]!;
+        for (const position of prepared.keys()) {
+          receipts[position] =
+            position === index
+              ? { index, outcome: 'failed', error: changedFileError(prepared[index]!.path) }
+              : { index: position, outcome: 'skipped' };
         }
-        continue;
+        return changesetReceipt(receipts);
       }
-      // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one is durable.
-      await this._runPhase(prepared, indexes, signal, receipts, batches);
-      halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
+    }
+    /* One scope per provider for the whole lock set, every phase inside it (the write seam, E1a). */
+    try {
+      await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
+    } catch (error) {
+      if (!(error instanceof TreeWriteRefusedError)) {
+        throw error;
+      }
+      /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
+      return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
     }
     this._recordChangeset(prepared, receipts, batches, context);
     return changesetReceipt(receipts);
+  }
+
+  /**
+   * Every phase of one changeset, inside one write scope per provider.
+   *
+   * @param prepared - Admitted entries.
+   * @param state - The tree write's origin, the abort signal, a refresh failure, and whether the changeset halted.
+   * @param receipts - Filled with each entry's receipt.
+   * @param batches - Filled with each entry's provider receipt.
+   */
+  // oxlint-disable-next-line max-params -- the phase runner fills the caller's two receipt arrays in place.
+  private async _runPhasesScoped(
+    prepared: readonly PreparedEntry[],
+    state: Readonly<{
+      origin: WriteOrigin | undefined;
+      signal: AbortSignal | undefined;
+      refreshFailure: unknown;
+      halted: boolean;
+    }>,
+    receipts: ChangesetEntryReceipt[],
+    batches: Array<BatchReceipt | undefined>,
+  ): Promise<void> {
+    const { origin, signal, refreshFailure } = state;
+    let { halted } = state;
+    await withWriteScopes(changesetWriteScopes(prepared, origin), async () => {
+      for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
+        const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
+        if (halted || signal?.aborted === true) {
+          const error = refreshFailure ?? (signal?.aborted === true ? abortError(signal) : undefined);
+          for (const index of indexes) {
+            receipts[index] = { index, outcome: 'skipped', ...(error === undefined ? {} : { error }) };
+          }
+          continue;
+        }
+        // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one is durable.
+        await this._runPhase(prepared, indexes, signal, receipts, batches);
+        halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
+      }
+    });
   }
 
   /**

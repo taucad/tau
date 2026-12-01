@@ -142,6 +142,58 @@ export const selectProjectRouteState = (
 };
 
 /**
+ * Whether two route states say the same (U2), so the gate publishes one value while focus moves under an unchanged
+ * state: the same kind and fields, the project by identity, slugs by value and an error by its message (each
+ * derivation makes a new one).
+ *
+ * @param left - The state published.
+ * @param right - The state derived now.
+ * @returns `true` when they say the same.
+ * @public
+ */
+export const sameProjectRouteState = (
+  left: ProjectRouteState | undefined,
+  right: ProjectRouteState | undefined,
+): boolean => {
+  if (left === right) {
+    return true;
+  }
+  if (left === undefined || right === undefined) {
+    return false;
+  }
+  const rightFields = new Map<string, unknown>(Object.entries(right));
+  const leftFields = Object.entries(left);
+  return (
+    leftFields.length === rightFields.size &&
+    leftFields.every(([key, value]) => {
+      const other = rightFields.get(key);
+      if (value instanceof Error && other instanceof Error) {
+        return value.message === other.message;
+      }
+      if (key === 'slugs' && left.kind === 'missing' && right.kind === 'missing') {
+        return (
+          left.slugs?.workspaceSlug === right.slugs?.workspaceSlug &&
+          left.slugs?.projectSlug === right.slugs?.projectSlug
+        );
+      }
+      return value === other;
+    })
+  );
+};
+
+type FocusTarget = ReturnType<typeof selectFocusTarget>;
+/* Every field of a reading, so a field added to it cannot be left out of the comparison. */
+const focusTargetFields = { target: true, retained: true, moving: true } as const satisfies Record<
+  keyof FocusTarget,
+  true
+>;
+const focusTargetKeys = Object.keys(focusTargetFields) as ReadonlyArray<keyof FocusTarget>;
+
+/** Whether two readings of {@link selectFocusTarget} are the same. @public */
+export const sameFocusTarget = (left: FocusTarget, right: FocusTarget): boolean =>
+  focusTargetKeys.every((key) => left[key] === right[key]);
+
+/**
  * The project whose session is the focused one, whether it is kept behind the route's state, and whether the route is
  * on its way somewhere else.
  *

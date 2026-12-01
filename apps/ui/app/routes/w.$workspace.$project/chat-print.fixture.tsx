@@ -223,28 +223,29 @@ export const projectMock = {
 type ProjectFilesSeam = (typeof projectFiles)['fileManager'];
 
 /** What the pane reads from `useFileManager`: the shared project its slices and print intent live in. */
-export const fileManagerMock = {
-  useFileManager: (): {
-    writeFiles: typeof mockWriteFiles;
-    exists: ProjectFilesSeam['parameterFiles']['exists'];
-    readFile: ProjectFilesSeam['parameterFiles']['readFile'];
-    readRawBytes: (path: string, options?: { sizeLimit?: number }) => Promise<Uint8Array<ArrayBuffer>>;
-  } & ProjectFilesSeam => ({
-    writeFiles: mockWriteFiles,
-    exists: projectFiles.fileManager.parameterFiles.exists,
-    readFile: projectFiles.fileManager.parameterFiles.readFile,
-    /* Raw bytes past the editor cache (D17), refused past `sizeLimit` as the content service refuses them. */
-    async readRawBytes(path, options) {
-      const data = await projectFiles.fileManager.parameterFiles.readFile(path);
-      const limit = options?.sizeLimit;
-      if (limit !== undefined && data.byteLength > limit) {
-        throw new FileTooLargeError(`${path} is past ${limit} bytes`, { path, size: data.byteLength, limit });
-      }
-      return data;
-    },
-    ...projectFiles.fileManager,
-  }),
-};
+const useFileManagerMock = (): {
+  writeFiles: typeof mockWriteFiles;
+  exists: ProjectFilesSeam['parameterFiles']['exists'];
+  readFile: ProjectFilesSeam['parameterFiles']['readFile'];
+  readRawBytes: (path: string, options?: { sizeLimit?: number }) => Promise<Uint8Array<ArrayBuffer>>;
+} & ProjectFilesSeam => ({
+  writeFiles: mockWriteFiles,
+  exists: projectFiles.fileManager.parameterFiles.exists,
+  readFile: projectFiles.fileManager.parameterFiles.readFile,
+  /* Raw bytes past the editor cache (D17), refused past `sizeLimit` as the content service refuses them. */
+  async readRawBytes(path, options) {
+    const data = await projectFiles.fileManager.parameterFiles.readFile(path);
+    const limit = options?.sizeLimit;
+    if (limit !== undefined && data.byteLength > limit) {
+      throw new FileTooLargeError(`${path} is past ${limit} bytes`, { path, size: data.byteLength, limit });
+    }
+    return data;
+  },
+  ...projectFiles.fileManager,
+});
+
+/* The chat provider's module graph reads the optional hook too; the pane mounts inside the same project. */
+export const fileManagerMock = { useFileManager: useFileManagerMock, useOptionalFileManager: useFileManagerMock };
 
 /**
  * The converter the pane reads. Bambu Studio and machine submission settings compile for real so the

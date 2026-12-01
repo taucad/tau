@@ -68,7 +68,8 @@ export function ViewerSurfacesProvider({ children }: { readonly children: React.
 /**
  * The chat's viewers, for mark up to ask which one shows a picture's scene.
  *
- * @returns `undefined` outside a chat.
+ * @returns The project's viewers under the session gate, from before its chat is known, so a viewer listed then stays
+ * listed when the chat arrives (STO-25 E2b); `undefined` outside the session gate.
  */
 export function useViewerSurfaces(): ViewerSurfaces | undefined {
   return useContext(ViewerSurfacesContext);

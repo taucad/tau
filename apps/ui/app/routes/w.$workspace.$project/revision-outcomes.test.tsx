@@ -230,6 +230,22 @@ describe('RevisionOutcomes', () => {
       expect(getByTestId('latest')).toHaveTextContent('none');
     });
 
+    it('should stay silent once the log shows Send now handed the turn over', async () => {
+      withChatLog();
+      chatLog.set('run-stopped', { lifecycle: 'running' });
+      renderTurnOutcomes();
+
+      publish(released);
+      act(() => {
+        chatLog.set('run-stopped', { lifecycle: 'cancelled', failure: { code: 'TURN_SUPERSEDED' } });
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(errors).toHaveLength(0);
+    });
+
     it('should say so once the bound passes with no end in the log', async () => {
       vi.useFakeTimers();
       withChatLog();

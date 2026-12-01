@@ -297,7 +297,8 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       // opacity, no hover bg. All visual presence lives on the inner badge.
       expect(chevron.className).not.toMatch(/\bbg-/);
       expect(chevron.className).not.toMatch(/\bborder/);
-      expect(chevron.className).not.toMatch(/\bopacity-\d/);
+      // ButtonBase's shared `disabled:opacity-50` is the only opacity it may carry.
+      expect(chevron.className).not.toMatch(/(?<!disabled:)\bopacity-\d/u);
       expect(chevron.className).not.toMatch(/\bhover:bg-/);
 
       // Inner badge is a small filled circle that wraps the chevron, fading

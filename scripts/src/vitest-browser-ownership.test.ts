@@ -131,6 +131,7 @@ describe('Vitest Browser test-runner ownership', () => {
       'apps/desktop-e2e/src/desktop-build123d.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-acp.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-in-project.spec.ts',
+      'apps/desktop-e2e/src/desktop-chat-reattach.spec.ts',
       'apps/desktop-e2e/src/desktop-community-preview.spec.ts',
       'apps/desktop-e2e/src/desktop-converter.spec.ts',
       'apps/desktop-e2e/src/desktop-ephemeral-isolation.spec.ts',
@@ -300,14 +301,23 @@ describe('Vitest Browser test-runner ownership', () => {
     }
   });
 
+  it('keeps substring locator matching in every Playwright provider config', () => {
+    // Vitest 5 made Browser Mode locators exact by default. Every provider config opts out until each project adopts
+    // strict matching on its own; configs that merge a provider config inherit the setting.
+    const configs = vitestPlaywrightConfigs();
+    expect(configs.length).toBeGreaterThan(0);
+    const missing = configs.filter(([, source]) => !/\n\s*locators: \{ exact: false \},\n/u.test(source));
+    expect(missing.map(([path]) => path)).toEqual([]);
+  });
+
   it('locks the Vitest family to one patched release', () => {
     const catalog = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
     const lockfile = readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8');
     const catalogEntries = [
-      "  '@vitest/browser-playwright': 4.1.11",
-      "  '@vitest/coverage-v8': 4.1.11",
-      "  '@vitest/ui': 4.1.11",
-      '  vitest: 4.1.11',
+      "  '@vitest/browser-playwright': 5.1.2",
+      "  '@vitest/coverage-v8': 5.1.2",
+      "  '@vitest/ui': 5.1.2",
+      '  vitest: 5.1.2',
     ];
     const lockedVersions = [
       ...lockfile.matchAll(/^\s{2}'?(?:@vitest\/(?:browser-playwright|coverage-v8|ui)|vitest)@([^':(]+)'?:$/gmu),
@@ -316,7 +326,7 @@ describe('Vitest Browser test-runner ownership', () => {
     for (const entry of catalogEntries) {
       expect(catalog).toContain(entry);
     }
-    expect(new Set(lockedVersions)).toEqual(new Set(['4.1.11']));
+    expect(new Set(lockedVersions)).toEqual(new Set(['5.1.2']));
   });
 
   it('launches every Vitest Playwright Chromium instance through managed full Chromium', () => {

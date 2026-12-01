@@ -7,6 +7,7 @@ import { ArrowLeftRight, FlipHorizontal, PieChart, Plus, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -312,14 +313,10 @@ const SectionChip = memo(function SectionChip({ cutId }: CutProps): React.ReactN
         hover(undefined);
       }}
     >
-      <button
-        type='button'
+      <ButtonBase
         aria-expanded={isSelected}
         aria-label={name}
-        className={cn(
-          'flex items-center gap-1 rounded-md pr-1 pl-2 outline-none focus-visible:focus-outline',
-          isTouch ? 'min-h-11' : 'h-full',
-        )}
+        className={cn('flex items-center gap-1 rounded-md pr-1 pl-2', isTouch ? 'min-h-11' : 'h-full')}
         onClick={handleToggle}
         // Keyboard focus previews the cut as hover does; a click's focus does not keep it lit.
         onFocus={(event) => {
@@ -340,7 +337,7 @@ const SectionChip = memo(function SectionChip({ cutId }: CutProps): React.ReactN
         >
           {label}
         </span>
-      </button>
+      </ButtonBase>
       <Button
         variant='ghost'
         size={isTouch ? 'icon-touch' : 'icon-xs'}

@@ -157,7 +157,9 @@ describe('QuestionCard · open single choice', () => {
     const { onAnswer } = renderCard();
 
     await user.click(radio(/^Twisted ribbon/u));
-    await user.keyboard('{ArrowDown}');
+    /* Radix moves focus a task after the keydown and checks the radio it lands on while the arrow is still down. */
+    await user.keyboard('{ArrowDown>}{/ArrowDown}');
+    expect(radio(/^Faceted gem/u)).toHaveFocus();
     expect(radio(/^Faceted gem/u)).toBeChecked();
     expect(screen.getByRole('button', { name: 'Submit' })).toHaveAttribute('aria-keyshortcuts');
     fireEvent.keyDown(radio(/^Faceted gem/u), sendKey);
@@ -500,7 +502,7 @@ describe('QuestionCard · settled', () => {
 
     const definitions = screen.getAllByRole('definition');
     expect(definitions).toHaveLength(2);
-    expect(definitions[0]).toHaveTextContent(/interference.*holes/u);
+    expect(definitions[0]).toMatchTextContent(/interference.*holes/u);
     expect(definitions[1]).toHaveTextContent('120 mm');
   });
 

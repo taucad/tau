@@ -10,7 +10,7 @@ import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
 
-const mocks = vi.hoisted(() => ({ isMobile: false, viewerControls: false }));
+const mocks = vi.hoisted(() => ({ isMobile: false, viewerControls: false, isSessionInScope: true }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: () => false,
   useFeatureState: (flag: string) => (flag === 'viewerControls' && mocks.viewerControls ? 'on' : 'off'),
@@ -19,6 +19,7 @@ vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => mocks.isMobil
 const editorSnapshot = { context: { focusedChatId: 'chat-test' as string | undefined } };
 const editorRef = { getSnapshot: () => editorSnapshot, subscribe: () => ({ unsubscribe: () => undefined }) };
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ editorRef }) }));
+vi.mock('#hooks/active-chat-provider.js', () => ({ useChatSessionInScope: () => mocks.isSessionInScope }));
 
 vi.mock('#components/geometry/cad/capture-view-control.js', () => ({
   CaptureViewControl: () => <button type='button' aria-label='Capture view to chat' />,
@@ -39,6 +40,7 @@ afterEach(() => {
   mocks.isMobile = false;
   mocks.viewerControls = false;
   editorSnapshot.context.focusedChatId = 'chat-test';
+  mocks.isSessionInScope = true;
 });
 
 const startGraphics = (): GraphicsActor => {
@@ -114,8 +116,16 @@ describe('ChatViewerControls', () => {
   });
 
   describe('at rest', () => {
+    /* For one pass after the chat id arrives, no session is in scope: capture reads it, so it waits (STO-25 E2b). */
+    it('should not mount chat capture while the chat id is known and no session is in scope', () => {
+      mocks.isSessionInScope = false;
+      renderBar(startGraphics());
+      expect(screen.getByRole('button', { name: 'Fit view' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Capture view to chat' })).not.toBeInTheDocument();
+    });
     it('should keep model tools available without mounting chat capture before chat discovery', () => {
       editorSnapshot.context.focusedChatId = undefined;
+      mocks.isSessionInScope = false;
       renderBar(startGraphics());
       expect(screen.getByRole('button', { name: 'Fit view' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Capture view to chat' })).not.toBeInTheDocument();
@@ -333,7 +343,7 @@ describe('ChatViewerControls', () => {
 
       // Caps are never refused, so the row has nothing to say about the model.
       expect(within(sectionRow()).queryByRole('status')).not.toBeInTheDocument();
-      expect(sectionRow()).not.toHaveTextContent(/unavailable/i);
+      expect(sectionRow()).not.toMatchTextContent(/unavailable/i);
     });
   });
 

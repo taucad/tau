@@ -1015,21 +1015,22 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         failedTreeWrites.delete(status.checkoutId);
       }
     }
+    const treeWriteFailed =
+      (status.checkoutId !== undefined && failedTreeWrites.has(status.checkoutId)) ||
+      (status.checkoutRoot !== undefined && failing.has(status.checkoutRoot));
     readiness = settleReadiness(
       readiness,
       readinessOf(
         {
           ...merged,
           entryClosureLanded: entryClosureLanded(status.checkoutRoot),
-          treeWriteFailed:
-            (status.checkoutId !== undefined && failedTreeWrites.has(status.checkoutId)) ||
-            (status.checkoutRoot !== undefined && failing.has(status.checkoutRoot)),
+          treeWriteFailed,
         },
         status.checkoutId !== undefined && largeObjectsTold.has(status.checkoutId),
         status.checkoutId === undefined ? 0 : (treeWrites.get(status.checkoutId) ?? 0),
       ),
     );
-    return { ...merged, readiness: readiness.state };
+    return { ...merged, readiness: readiness.state, ...(treeWriteFailed ? { treeWriteFailed } : {}) };
   };
   let published: RevisionStatusProjection = statusOf(actor.getSnapshot());
   const republish = (): void => {

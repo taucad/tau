@@ -55,7 +55,7 @@ describe('runGeoSpecTests', () => {
     expect(output.passes[0]).toMatchObject({ requirement: 'cube > is watertight', targetFile: 'cube.geospec.ts' });
   });
 
-  it('names the source revision of every model the run loaded (R4)', async () => {
+  it('names each source revision the run loaded once (R4)', async () => {
     // The digest is branded by `@taucad/cache-core`; a fixture asserts the shape, not the brand.
     const revision = {
       entry: 'cube.ts',
@@ -93,7 +93,8 @@ describe('runGeoSpecTests', () => {
       args: {},
     });
 
-    expect(output.sourceRevisions).toEqual([revision, secondRevision]);
+    // Two loads of one source closure name it once; each load keeps its own parameters in the lineage.
+    expect(output.sourceRevisions).toEqual([revision]);
     expect(output.lineage?.[0]?.lineage.loads.map(({ evidence }) => evidence?.parameters)).toEqual([
       { width: 1 },
       { width: 2 },

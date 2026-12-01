@@ -160,7 +160,7 @@ const prepare = async (fault?: Fault) => {
   add('/repo/scripts/src/prepare-geospec-test-consumer.ts', source);
   add(
     '/repo/pnpm-workspace.yaml',
-    `catalog:\n  vitest: 4.1.11\n  ${engine}: ${enginePin}\n  ${geospec}: ${geospecPin}\n`,
+    `catalog:\n  vitest: 5.1.2\n  ${engine}: ${enginePin}\n  ${geospec}: ${geospecPin}\n`,
   );
   add(
     '/repo/pnpm-lock.yaml',
@@ -296,7 +296,11 @@ const prepare = async (fault?: Fault) => {
           ];
           for (const { name, version, integrity, payload, prefix } of registry) {
             const root = path.join(options.cwd, 'node_modules', name);
-            add(path.join(root, 'package.json'), { name, version });
+            // The geospec release names the exact Vitest it was tested against, which the consumer then installs.
+            add(
+              path.join(root, 'package.json'),
+              name === geospec ? { name, version, devDependencies: { vitest: '4.1.11' } } : { name, version },
+            );
             for (const entry of payload) {
               const missing =
                 (fault === 'missing-wasm' && entry === enginePayload[3]) ||

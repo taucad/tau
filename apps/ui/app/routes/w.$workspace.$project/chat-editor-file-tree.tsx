@@ -45,6 +45,7 @@ import type { FileEntry, FileProvenance } from '@taucad/types';
 import { cn } from '@taucad/ui/utils/cn';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { Badge } from '@taucad/ui/components/badge';
+import { Input } from '@taucad/ui/components/input';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import { toast } from '@taucad/ui/components/sonner';
@@ -2340,9 +2341,9 @@ function TreeItem({
           ) : (
             <FileExtensionIcon filename={item.getItemName()} className='size-3.5 shrink-0 text-muted-foreground' />
           )}
-          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
-          <input
-            className='h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-sm outline-hidden pointer-coarse:text-base'
+          <Input
+            variant='inline'
+            className='flex-1 focus-visible:outline-none'
             autoCorrect='off'
             {...renameInputProps}
             onFocus={(event) => {
@@ -2729,11 +2730,11 @@ function PendingFolderInput({
       >
         <div className='flex min-w-0 flex-1 items-center gap-2'>
           <Folder className='size-3.5 shrink-0 text-muted-foreground' />
-          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
-          <input
+          <Input
             autoFocus
+            variant='inline'
             value={value}
-            className='h-full min-w-0 flex-1 border-none bg-transparent px-0 text-sm shadow-none outline-none focus:border-transparent focus-visible:outline-none pointer-coarse:text-base'
+            className='flex-1 focus-visible:outline-none'
             placeholder='Folder name'
             onChange={(event) => {
               setValue(event.target.value);
@@ -2861,11 +2862,11 @@ function PendingFileInput({
             filename={`file.${currentExtension}`}
             className='size-3.5 shrink-0 text-muted-foreground'
           />
-          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an inline rename inside a tree row that draws its own focus outline; it keeps the 16px touch size. */}
-          <input
+          <Input
             ref={inputRef}
+            variant='inline'
             value={value}
-            className='h-full min-w-0 flex-1 border-none bg-transparent px-0 text-sm shadow-none outline-none focus:border-transparent focus-visible:outline-none pointer-coarse:text-base'
+            className='flex-1 focus-visible:outline-none'
             placeholder='New File'
             onChange={(event) => {
               setValue(event.target.value);

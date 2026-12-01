@@ -42,6 +42,15 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
 
 const { MachinesSettings } = await import('./machines-settings.js');
 
+/* The Model picker is a Radix Select: inside the bind form it keeps a hidden native select that holds the chosen value. */
+function chosenModel(): HTMLSelectElement {
+  const select = screen.getByRole('combobox', { name: 'Model' }).parentElement?.querySelector('select');
+  if (!select) {
+    throw new Error('The Model picker has no form value.');
+  }
+  return select;
+}
+
 const candidate: MachineCandidate = {
   id: 'bambu:simulated-x1c',
   name: 'simulated-x1c',
@@ -171,7 +180,7 @@ describe('MachinesSettings', () => {
     expect(screen.queryByRole('button', { name: 'Simulated A1 mini' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bench X1C' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Enter details' }));
-    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('bambu-simulator-bench');
+    expect(chosenModel()).toHaveValue('bambu-simulator-bench');
   });
 
   it("should offer the simulator's demo speed from its binding declaration and bind with the chosen speed", async () => {
@@ -358,7 +367,7 @@ describe('MachinesSettings', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Find machines' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Mini A1 mini · 192.0.2.145' }));
-    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('bambu-a1-mini');
+    expect(chosenModel()).toHaveValue('bambu-a1-mini');
     await screen.findByRole('textbox', { name: 'Name' });
     expect(document.querySelector('form form')).toBeNull();
     fireEvent.change(nameField(), { target: { value: 'My Mini' } });
@@ -410,12 +419,8 @@ describe('MachinesSettings', () => {
     });
     expect(facet.discover.mock.calls.map(([input]) => input.providerId)).toEqual(['bambu']);
     fireEvent.click(screen.getByRole('button', { name: 'Enter details' }));
-    const model = await screen.findByRole('combobox', { name: 'Model' });
-    expect(
-      within(model)
-        .getAllByRole('option')
-        .map((option) => option.getAttribute('value')),
-    ).toEqual(['bambu']);
+    await screen.findByRole('combobox', { name: 'Model' });
+    expect([...chosenModel().options].map((option) => option.value)).toEqual(['bambu']);
   });
 
   it("should say a provider's own refusal as an alert, without the shell's wrapping", async () => {
@@ -436,7 +441,7 @@ describe('MachinesSettings', () => {
 
     fireEvent.submit(screen.getByRole('form', { name: 'Connect a Bambu Lab printer' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^The printer refused the code\.$/u);
+    expect(await screen.findByRole('alert')).toMatchTextContent(/^The printer refused the code\.$/u);
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 

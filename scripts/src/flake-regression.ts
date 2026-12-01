@@ -241,7 +241,7 @@ export type ReproIdentity = {
   readonly target: string;
   /** Workspace-relative. */
   readonly file: string;
-  /** Vitest's JSON-reporter full name: the suite titles and the test title joined by spaces. */
+  /** The test's name: the suite titles and the test title joined by ` > `, as the ledger id carries them. */
   readonly test: string;
 };
 
@@ -249,8 +249,8 @@ const separator = ' > ';
 
 /**
  * The repro inputs of a ledger identity (`<project> › <file> > <suite> > <title>`, the file relative to the project
- * root). Undefined when the id does not have that shape. A title that itself holds ` > ` maps to a name Vitest does
- * not report, and the first probe then finds nothing to run (not reproduced, never a culprit).
+ * root). Undefined when the id does not have that shape. The name after the file is already the form `flake-repro`
+ * takes, so it passes through unchanged.
  */
 export const reproIdentity = (
   id: string,
@@ -268,7 +268,7 @@ export const reproIdentity = (
     project: identity.project,
     target: identity.targetKey,
     file: root === '' || root === '.' ? file : `${root}/${file}`,
-    test: name.split(separator).join(' '),
+    test: name,
   };
 };
 
@@ -602,7 +602,8 @@ export const renderIssueBody = (candidate: RegressionCandidate, repository: stri
     `After ${candidate.stableBefore} executions on ${code(candidate.variant)} without a flake event, this test has ` +
       `${candidate.events.length} events there from ${onset.at.slice(0, 16)}Z on, which meets the quarantine entry rule ` +
       '(2 in 80 or 3 in 230). A stable test that starts flaking after one landing is a regression with a culprit, not an ' +
-      `ordinary flake, so it goes to the operator. ${quarantineNote} The bisect under stress names the culprit in a comment.`,
+      'ordinary flake, so the flake agent fixes it forward at the culprit or reverts it, through the reviewer, and hands it ' +
+      `to the operator only after two failed attempts. ${quarantineNote} The bisect under stress names the culprit in a comment.`,
     '',
     `- Project and target: ${code(`${identity.project}:${identity.targetKey}`)}${identity.file ? `, file ${code(identity.file)}` : ''}`,
     `- Executions tracked: ${identity.executions}, failures ${identity.failures}, retried passes ${identity.retriedPasses}`,

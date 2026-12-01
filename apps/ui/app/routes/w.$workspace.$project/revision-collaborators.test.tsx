@@ -213,7 +213,7 @@ describe('RevisionCollaborators', () => {
     expect(screen.getByRole('button', { name: /Copy link/u })).toBeDefined();
     /* F5: the link is the whole product of the gesture, so it is announced and
        it takes focus — a keyboard person must not have to hunt for it. */
-    expect(screen.getByRole('status', { name: 'Invite link created' })).toHaveTextContent(
+    expect(screen.getByRole('status', { name: 'Invite link created' })).toMatchTextContent(
       /It works until (October 2, 2026|2 October 2026)\./u,
     );
     await waitFor(() => {
@@ -305,8 +305,8 @@ describe('RevisionCollaborators', () => {
 
     const block = screen.getByRole('status', { name: 'Invite link created' });
     expect(block).toHaveTextContent('Invited teammate@example.test. We emailed them.');
-    expect(block).toHaveTextContent(/We emailed them this link\. It’s only shown once here\./u);
-    expect(block).not.toHaveTextContent(/couldn’t email/iu);
+    expect(block).toMatchTextContent(/We emailed them this link\. It’s only shown once here\./u);
+    expect(block).not.toMatchTextContent(/couldn’t email/iu);
     expect(link.value).toBe(`${globalThis.location.origin}/invitations/tok_abcdef`);
   });
 
@@ -330,7 +330,7 @@ describe('RevisionCollaborators', () => {
       expect(block).toHaveTextContent(
         'We couldn’t email teammate@example.test. Copy the invite link and send it yourself.',
       );
-      expect(block).not.toHaveTextContent(/We emailed them|disabled|undeliverable|bounce|fail/iu);
+      expect(block).not.toMatchTextContent(/We emailed them|disabled|undeliverable|bounce|fail/iu);
       expect(within(block).getByRole('button', { name: /Copy link/u })).toBeDefined();
     },
   );

@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import type {
   GitRemoteCredential,
@@ -46,6 +47,16 @@ import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } fr
 import { revisionClients } from '#services/revision-client-registry.js';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
+
+/**
+ * A status frame shared against the one stored (U2): a frame is a structured clone, so every facet is a new object
+ * whether it changed or not; this keeps each unchanged facet, and the whole projection when nothing changed, so a
+ * reader that selects a facet re-renders only when that facet does.
+ */
+const shareStatus = (
+  stored: RevisionStatusProjection | undefined,
+  incoming: RevisionStatusProjection,
+): RevisionStatusProjection => replaceEqualDeep(stored, incoming);
 
 /**
  * A client's connection half: everything but the identity commands, which
@@ -303,7 +314,10 @@ export type RevisionCommands = Readonly<{
  * @public
  */
 export type RevisionStatusServices = Readonly<{
-  /** Whether a native host, not the file-manager worker, serves this build's revision roots (the desktop build). */
+  /**
+   * Whether a native host, not the file-manager worker, serves this page's revision roots: Tau Desktop's launcher, or
+   * the daemon that served a `tau serve` page.
+   */
   hostServesRevisions: () => boolean;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
   apiBaseUrl: () => string;
@@ -321,8 +335,8 @@ export type RevisionStatusServices = Readonly<{
     /** The sentence the Sync region shows for a failed mint. */
     errorMessage: (error: unknown) => string;
   }>;
-  /** Open the desktop agent host's channel for one project's on-disk root. */
-  openDesktopChannel: (projectId: string) => Promise<AgentChannelClient>;
+  /** Open the native host's channel for one project's on-disk root ({@link RevisionStatusServices.hostServesRevisions}). */
+  openHostChannel: (projectId: string) => Promise<AgentChannelClient>;
   /** Every client's toasts reach this, whichever page surface shows them (SB4). */
   reportToast: (toast: RevisionToast) => void;
   /** The page's telemetry consent (PR-7), or `undefined` with no page composition (SSR). */
@@ -415,11 +429,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = value as unknown as RevisionStatusProjection;
+      status = shareStatus(status, value as unknown as RevisionStatusProjection);
       listeners.emit();
     };
     const connect =
-      input.connect ?? (async (): Promise<AgentChannelClient> => services.openDesktopChannel(input.projectId));
+      input.connect ?? (async (): Promise<AgentChannelClient> => services.openHostChannel(input.projectId));
     const opened = async (): Promise<AgentChannelClient> => {
       if (opening !== undefined) {
         return opening;
@@ -1336,7 +1350,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        status = data.status;
+        status = shareStatus(status, data.status);
         listeners.emit();
         return;
       }
@@ -1883,22 +1897,41 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
 };
 
 /**
- * The one projection the page reads about revisions.
+ * One facet of a client's revision projection (U2): the reader re-renders only when what `select` returns changes
+ * identity, not on every frame. Frames share every unchanged facet with the one before, so `select` may return a facet
+ * of the projection (`status?.remote`) or a value derived to a primitive; never a new object or array.
  *
- * `Rev N` is not here: it is derived from the graph at read time (I3). The
- * remote facet is (W11b); sync *progress* arrives with `sync.machine` (W13).
- *
- * @returns The projection, or `undefined` before the root has answered.
+ * @param client - The client, or `undefined` before the worker is connected.
+ * @param select - Reads the facet from the projection, or from `undefined` before the root has answered.
+ * @returns The facet.
  * @public
  */
-export const useRevisionClientStatus = (client: RevisionClient | undefined): RevisionStatusProjection | undefined => {
+export const useRevisionClientFacet = <Facet>(
+  client: RevisionClient | undefined,
+  select: (status: RevisionStatusProjection | undefined) => Facet,
+): Facet => {
   const subscribe = useCallback(
     (listener: () => void) => client?.subscribe(listener) ?? ((): void => undefined),
     [client],
   );
   return useSyncExternalStore(
     subscribe,
-    () => client?.status(),
-    () => undefined,
+    () => select(client?.status()),
+    () => select(undefined),
   );
 };
+
+const wholeProjection = (status: RevisionStatusProjection | undefined): RevisionStatusProjection | undefined => status;
+
+/**
+ * The one projection the page reads about revisions.
+ *
+ * `Rev N` is not here: it is derived from the graph at read time (I3). The
+ * remote facet is (W11b); sync *progress* arrives with `sync.machine` (W13).
+ *
+ * @param client - The client, or `undefined` before the worker is connected.
+ * @returns The projection, or `undefined` before the root has answered.
+ * @public
+ */
+export const useRevisionClientStatus = (client: RevisionClient | undefined): RevisionStatusProjection | undefined =>
+  useRevisionClientFacet(client, wholeProjection);

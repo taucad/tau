@@ -1656,16 +1656,43 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
   });
 
   it('should run the Windows unit rows of every affected project in the queue and of touched ones on a pull request', () => {
+    const host = '{"task":"host:test","label":"host"}';
     const queue = plan('merge_group', { affected: everything, files: ['packages/core/src/index.ts'] });
     expect(queue.status, queue.stderr).toBe(0);
     expect(queue.outputs['windows-unit']).toBe('true');
-    expect(queue.outputs['windows-unit-projects']).toBe('["host"]');
+    expect(queue.outputs['windows-unit-rows']).toBe(`[${host}]`);
     const through = plan('pull_request', { affected: everything, files: ['packages/core/src/index.ts'] });
     expect(through.outputs['windows-unit']).toBe('false');
-    expect(through.outputs['windows-unit-projects']).toBe('[]');
+    expect(through.outputs['windows-unit-rows']).toBe('[]');
     const touched = plan('pull_request', { affected: everything, files: ['packages/host/src/index.ts'] });
     expect(touched.outputs['windows-unit']).toBe('true');
-    expect(touched.outputs['windows-unit-projects']).toBe('["host"]');
+    expect(touched.outputs['windows-unit-rows']).toBe(`[${host}]`);
+  });
+
+  it('should run a Windows unit project with test:shard-<n> targets as one row per shard, in shard order', () => {
+    // CI decomposition P-E C: `revisions` as one Windows row was the longest gating job (23.8 min p50).
+    const graphNodes: Record<string, Node> = {
+      ...nodes,
+      revisions: {
+        root: 'packages/revisions',
+        type: 'lib',
+        tags: ['ci:windows-unit'],
+        targets: ['test', 'test:shard-3', 'test:shard-1', 'test:shard-2', 'test:shard-x', 'test:shard-0'],
+      },
+    };
+    const { status, stderr, outputs } = plan('merge_group', {
+      affected: [...everything, 'revisions'],
+      files: ['packages/revisions/src/index.ts'],
+      graphNodes,
+    });
+    expect(status, stderr).toBe(0);
+    expect(outputs['windows-unit']).toBe('true');
+    expect(JSON.parse(outputs['windows-unit-rows'] ?? 'null')).toEqual([
+      { task: 'host:test', label: 'host' },
+      { task: 'revisions:test:shard-1', label: 'revisions 1/3' },
+      { task: 'revisions:test:shard-2', label: 'revisions 2/3' },
+      { task: 'revisions:test:shard-3', label: 'revisions 3/3' },
+    ]);
   });
 
   it('should run the affected shell projects in the merge queue and none on a pull request', () => {
@@ -2062,6 +2089,119 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     );
   });
 
+  it('should run a promoted desktop row, once it gates, on the same entries as its shadow row (DC-27)', () => {
+    // The shape a promotion leaves: one row moved to test:e2e:queue, which carries the shadow target's lane.
+    const desktopNodes = (lane: unknown): Record<string, Node> => ({
+      ...nodes,
+      'desktop-e2e': {
+        root: 'apps/desktop-e2e',
+        targets: ['test:e2e', 'test:e2e:chat', 'test:e2e:project', 'test:e2e:queue', 'test:e2e:shadow'],
+        config: {
+          'test:e2e:chat': { metadata: { browsers: ['chromium'] } },
+          'test:e2e:project': { metadata: { browsers: ['chromium'] } },
+          'test:e2e:queue': {
+            executor: 'nx:noop',
+            dependsOn: ['test:e2e:project'],
+            ...(lane === undefined ? {} : { metadata: { lane } }),
+          },
+          'test:e2e:shadow': { executor: 'nx:noop', dependsOn: ['test:e2e:chat'], metadata: { lane: 'desktop' } },
+        },
+      },
+    });
+    const graphNodes = desktopNodes('desktop');
+    const gating = [
+      {
+        project: 'desktop-e2e',
+        target: 'test:e2e:project',
+        label: 'desktop-e2e test:e2e:project',
+        slug: 'desktop-e2e-test-e2e-project',
+      },
+    ];
+    const desktopRows = (run: ReturnType<typeof plan>, output: string): unknown[] =>
+      (JSON.parse(run.outputs[output] ?? '[]') as Array<{ readonly project: string }>).filter(
+        ({ project }) => project === 'desktop-e2e',
+      );
+    // A tag:ci:desktop project (`ui` in this fixture) is affected: the desktop lane selects both rows.
+    const desktopLane = plan('merge_group', {
+      affected: ['desktop-e2e', 'ui'],
+      files: ['apps/ui/app/root.tsx'],
+      graphNodes,
+    });
+    expect(desktopLane.status, desktopLane.stderr).toBe(0);
+    expect(desktopRows(desktopLane, 'e2e-queue-suites')).toEqual(gating);
+    expect(desktopRows(desktopLane, 'e2e-shadow-suites')).toHaveLength(1);
+    // The entry changes a file desktop-e2e owns.
+    const own = plan('merge_group', {
+      affected: ['desktop-e2e'],
+      files: ['apps/desktop-e2e/src/a.spec.ts'],
+      graphNodes,
+    });
+    expect(desktopRows(own, 'e2e-queue-suites')).toEqual(gating);
+    // Affected only through another dependency: the gating row does not run, as its shadow row did not.
+    const through = plan('merge_group', {
+      affected: ['desktop-e2e', 'api'],
+      files: ['apps/api/app/main.ts'],
+      graphNodes,
+    });
+    expect(through.status, through.stderr).toBe(0);
+    expect(through.outputs['e2e-queue']).toBe('false');
+    expect(through.outputs['e2e-queue-suites']).toBe('[]');
+    // A pull request that touches desktop-e2e runs it, as every ratcheted suite of a touched project.
+    const pullRequest = plan('pull_request', {
+      affected: ['desktop-e2e'],
+      files: ['apps/desktop-e2e/src/a.spec.ts'],
+      graphNodes,
+    });
+    expect(desktopRows(pullRequest, 'e2e-queue-suites')).toEqual(gating);
+    // A queue that names no lane gates whenever its project is affected (ui-e2e's), and an unknown lane fails the plan.
+    const unlaned = plan('merge_group', {
+      affected: ['desktop-e2e', 'api'],
+      files: ['apps/api/app/main.ts'],
+      graphNodes: desktopNodes(undefined),
+    });
+    expect(desktopRows(unlaned, 'e2e-queue-suites')).toEqual(gating);
+    const unknown = plan('merge_group', { affected: ['desktop-e2e'], files: [], graphNodes: desktopNodes('electron') });
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toContain(
+      'desktop-e2e:test:e2e:queue names lane "electron", which is not a lane of this plan',
+    );
+    // Every desktop row promoted leaves an empty test:e2e:shadow: no shadow row, so no shadow job with an empty matrix.
+    const promoted = desktopNodes('desktop');
+    const desktop = promoted['desktop-e2e'];
+    const allPromoted = plan('merge_group', {
+      affected: ['desktop-e2e', 'ui'],
+      files: ['apps/ui/app/root.tsx'],
+      graphNodes: {
+        ...promoted,
+        'desktop-e2e': {
+          root: 'apps/desktop-e2e',
+          targets: desktop?.targets ?? [],
+          config: {
+            ...desktop?.config,
+            'test:e2e:queue': {
+              executor: 'nx:noop',
+              dependsOn: ['test:e2e:chat', 'test:e2e:project'],
+              metadata: { lane: 'desktop' },
+            },
+            'test:e2e:shadow': { executor: 'nx:noop', dependsOn: [], metadata: { lane: 'desktop' } },
+          },
+        },
+      },
+    });
+    expect(allPromoted.status, allPromoted.stderr).toBe(0);
+    expect(allPromoted.outputs['e2e-shadow']).toBe('false');
+    expect(allPromoted.outputs['e2e-shadow-suites']).toBe('[]');
+    expect(desktopRows(allPromoted, 'e2e-queue-suites')).toHaveLength(2);
+    // A lane that is not a name is refused, not read as no lane.
+    const booleanLane = plan('merge_group', {
+      affected: ['desktop-e2e'],
+      files: [],
+      graphNodes: desktopNodes(false),
+    });
+    expect(booleanLane.status).not.toBe(0);
+    expect(booleanLane.stderr).toContain('desktop-e2e:test:e2e:queue names lane false');
+  });
+
   it.each([
     [['test:e2e:missing'], 'ui-e2e:test:e2e:shadow depends on "test:e2e:missing", which is not a target of ui-e2e'],
     [['test:e2e'], 'ui-e2e:test:e2e declares shards; the e2e-shadow lane runs a suite as one job'],
@@ -2099,34 +2239,104 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
   it('should plan the lane from tag:ci:windows-unit, for touched projects on a pull request', () => {
     expect(laneSelectors['windows-unit']).toEqual({ tags: ['ci:windows-unit'], pr: 'touched' });
     expect(planScript).toContain('windows_unit=$(flag windows-unit)');
-    expect(planScript).toContain(`windows_unit_projects=$(jq -c '."windows-unit"' <<< "$lanes")`);
-    expect(planScript).toContain('echo "windows-unit-projects=$windows_unit_projects"');
-    expect(ci.jobs['plan']?.outputs?.['windows-unit-projects']).toBe(
-      expression('steps.plan.outputs.windows-unit-projects'),
-    );
+    expect(planScript).toContain(`--argjson projects "$(jq -c '."windows-unit"' <<< "$lanes")"`);
+    expect(planScript).toContain('echo "windows-unit-rows=$windows_unit_rows"');
+    expect(ci.jobs['plan']?.outputs?.['windows-unit-rows']).toBe(expression('steps.plan.outputs.windows-unit-rows'));
     expect(lane?.if).toBe("needs.plan.outputs.windows-unit == 'true'");
   });
 
-  it('should call the Windows rows with the planned projects on the run commit', () => {
+  it('should call the Windows rows with the planned rows on the run commit', () => {
     expect(lane?.uses).toBe('./.github/workflows/windows-unit.yml');
     expect(lane?.needs).toEqual(['plan']);
     expect(lane?.with).toEqual({
       ref: expression('github.sha'),
-      projects: expression('needs.plan.outputs.windows-unit-projects'),
+      rows: expression('needs.plan.outputs.windows-unit-rows'),
     });
   });
 
-  it('should take ref and projects as workflow_call inputs, run each row on windows-2025, and never cancel a call', () => {
+  it('should take ref and rows as workflow_call inputs, run each row on windows-2025, and never cancel a call', () => {
     const inputs = windows.on.workflow_call?.inputs ?? {};
-    expect(Object.keys(inputs).toSorted()).toEqual(['projects', 'ref']);
+    expect(Object.keys(inputs).toSorted()).toEqual(['ref', 'rows']);
     expect(inputs['ref']).toMatchObject({ type: 'string', required: true });
-    expect(inputs['projects']).toMatchObject({ type: 'string', required: true });
+    expect(inputs['rows']).toMatchObject({ type: 'string', required: true });
     expect(windows.jobs['unit']?.['runs-on']).toBe('windows-2025');
     expect(windows.concurrency?.group).toContain("inputs.ref != '' && github.run_id");
   });
 
+  it('should run one job per row, its task with the lane timeouts, named by its label', () => {
+    const { unit } = windows.jobs;
+    expect(unit?.name).toBe(`Windows unit (${expression('matrix.row.label')})`);
+    expect(unit?.strategy?.matrix?.['row']).toBe(expression('fromJSON(needs.plan.outputs.rows)'));
+    const test = unit?.steps?.find((step) => step.env?.['TASK'] !== undefined);
+    expect(test?.env?.['TASK']).toBe(expression('matrix.row.task'));
+    expect(test?.run).toBe(
+      'pnpm nx run "$TASK" --outputStyle=static -- --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000',
+    );
+  });
+
+  it('should deal a dispatched or labelled run into rows with the filter the ci.yml plan uses', () => {
+    // The jq filter of `windows_unit_rows`, to its closing `]'`, in each workflow.
+    const filter = (script: string): string => {
+      const start = script.indexOf('windows_unit_rows=$(jq -c --argjson projects');
+      expect(start).toBeGreaterThan(-1);
+      const body = script.indexOf('.graph.nodes as $nodes', start);
+      return script.slice(body, script.indexOf("end]'", body));
+    };
+    const select = windows.jobs['plan']?.steps?.find((step) => step.id === 'select')?.run ?? '';
+    expect(filter(select)).toBe(filter(planScript));
+    expect(select).toContain('pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null');
+    expect(select).toContain('echo "rows=$windows_unit_rows" >> "$GITHUB_OUTPUT"');
+  });
+
   it('should plan a called run without the label, since a call from a pull request sees the pull_request event', () => {
     expect(windows.jobs['plan']?.if?.trimStart().startsWith("inputs.ref != '' ||")).toBe(true);
+  });
+
+  // CI flake quarantine blueprint FQ-1 on Windows: without these rows the ledger never saw a Windows failure or
+  // retried pass (host `src/revisions.release.test.ts`, merge-group runs 46548171623 and 46552652605).
+  it('should upload each row’s outcome rows after its tests, pass or fail, as the Linux test lanes do', () => {
+    const steps = windows.jobs['unit']?.steps ?? [];
+    const names = steps.map((candidate) => candidate.name);
+    const linux = ci.jobs['affected-lane']?.steps?.find((candidate) => candidate.name === 'Upload test outcomes');
+    const naming = steps.find((candidate) => candidate.name === 'Name the test outcomes');
+    const upload = steps.find((candidate) => candidate.name === 'Upload test outcomes');
+    expect(names.indexOf('Upload test outcomes')).toBeGreaterThan(
+      names.indexOf(`Test ${expression('matrix.row.label')} on Windows`),
+    );
+    expect(naming?.if).toBe('always()');
+    expect(Object.entries(naming?.env ?? {})).toEqual([['ROW', expression('matrix.row.label')]]);
+    expect(upload?.if).toBe('always()');
+    expect(upload?.uses).toBe(linux?.uses);
+    expect(upload?.with).toEqual({
+      ...linux?.with,
+      name: expression(`steps.${naming?.id ?? 'outcomes'}.outputs.name`),
+    });
+  });
+
+  it.each([
+    ['host', 'test-outcomes-windows-host'],
+    ['native-process-core', 'test-outcomes-windows-native-process-core'],
+    // A shard row's label (`ci.yml` deals `revisions` into `test:shard-<n>` rows) holds a space and a slash.
+    ['revisions 1/3', 'test-outcomes-windows-revisions-1-3'],
+  ])('should name row %j’s artifact %j, under the prefix the ledger reads', (row, name) => {
+    const naming = windows.jobs['unit']?.steps?.find((candidate) => candidate.name === 'Name the test outcomes');
+    const directory = mkdtempSync(join(tmpdir(), 'windows-outcomes-'));
+    try {
+      const output = join(directory, 'output');
+      writeFileSync(output, '');
+      const result = spawnSync('bash', ['-c', naming?.run ?? 'exit 2'], {
+        encoding: 'utf8',
+        env: Object.fromEntries([
+          ['PATH', process.env['PATH']],
+          ['ROW', row],
+          ['GITHUB_OUTPUT', output],
+        ]),
+      });
+      expect(result.status).toBe(0);
+      expect(readFileSync(output, 'utf8')).toBe(`name=${name}\n`);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

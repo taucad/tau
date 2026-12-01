@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNodeFsPortBroker } from '#machines/file-manager-worker-node-port.js';
+import { nodeHostGoneMessage } from '#filesystem/node-host-port.js';
 
 describe('node filesystem port broker', () => {
   beforeEach(() => {
@@ -20,8 +21,30 @@ describe('node filesystem port broker', () => {
 
     broker.deliver(port1);
 
-    await expect(broker.createNodeFsPort()).resolves.toBe(port1);
+    const posted = vi.spyOn(port1, 'postMessage');
+    const port = await broker.createNodeFsPort();
+    port.postMessage('ping');
+    expect(posted).toHaveBeenCalledWith('ping');
     expect(request).not.toHaveBeenCalled();
+    port1.close();
+  });
+
+  it('should close the handed-out port when its host says it is gone, as a browser port never fires close (served-folder TS-2)', async () => {
+    vi.useRealTimers();
+    const broker = createNodeFsPortBroker({ request: vi.fn() });
+    const { port1, port2 } = new MessageChannel();
+    broker.deliver(port2);
+    const port = await broker.createNodeFsPort();
+    const closed = Promise.withResolvers<void>();
+    port.addEventListener('close', () => {
+      closed.resolve();
+    });
+    port.start?.();
+
+    port1.postMessage({ ...nodeHostGoneMessage });
+
+    await expect(closed.promise).resolves.toBeUndefined();
+    port1.close();
   });
 
   it('should wait 1 s, 2 s and 4 s between replacement requests and reject with SERVICES_UNAVAILABLE on the third failure within 60 s', async () => {
@@ -71,7 +94,10 @@ describe('node filesystem port broker', () => {
     const { port1 } = new MessageChannel();
     broker.deliver(port1);
 
-    await expect(replacement).resolves.toBe(port1);
+    const posted = vi.spyOn(port1, 'postMessage');
+    const port = await replacement;
+    port.postMessage('ping');
+    expect(posted).toHaveBeenCalledWith('ping');
     expect(request).toHaveBeenCalledTimes(2);
   });
 });

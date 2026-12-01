@@ -490,7 +490,6 @@ function DateInput({ name, field, isPending }: AdditionalFieldProps) {
             onInvalid suppresses the native browser balloon and routes the message
             through the styled <FieldError> below — matching the pattern used by
             the Name / Email / Password fields in the sign-up form. */}
-        {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- an invisible, unfocusable field that only carries required validation. */}
         <input
           type='text'
           name={name}

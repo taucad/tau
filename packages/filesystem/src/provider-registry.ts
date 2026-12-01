@@ -1,4 +1,4 @@
-import type { FileReadStreamOptions, FileSystemProvider } from '#types.js';
+import type { FileReadStreamOptions, FileSystemProvider, PathPolicy } from '#types.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
 import { OPFSProvider } from '#backend/opfs-provider.js';
@@ -154,6 +154,13 @@ export type ProviderRegistryOptions = {
 export class ProviderRegistry {
   /** The lanes' admission rule: interactive calls are counted, background and sweep calls admitted (FW4). */
   public readonly ioScheduler: IoScheduler;
+  /**
+   * The path policy that says which OPFS writes the trust table marks (STO-25 E1a). The service that composes this
+   * registry with its policy sets it; an OPFS provider made without one is not bound to the table.
+   *
+   * @internal
+   */
+  public trustPolicy: PathPolicy | undefined;
   private readonly _providers = new Map<string, Promise<FileSystemProvider>>();
   private readonly _databasePrefix: string;
   private readonly _createNodeFsPort: (() => Promise<NodeFsPort>) | undefined;
@@ -163,6 +170,8 @@ export class ProviderRegistry {
   private _liveNodeFsChannel: NodeFsChannel | undefined;
   /** Told the provider paths a root's recovery removed (I1). */
   private _recoveryListener: ((storageRootKey: string, providerPaths: readonly string[]) => void) | undefined;
+  /** Told the node roots a dead host took with it. */
+  private _rootsLostListener: ((storageRootKeys: readonly string[]) => void) | undefined;
   /** Told of every mutating provider call (FW2). */
   private _writeTap: ProviderWriteTap | undefined;
   /** Each provider's gated views for calls of no operation, made once per provider and lane. */
@@ -342,6 +351,17 @@ export class ProviderRegistry {
     for (const { storageRootKey, providerPaths } of this._pendingRecoveries.splice(0)) {
       listener(storageRootKey, providerPaths);
     }
+  }
+
+  /**
+   * Set who is told the node roots a dead host took with it: when the node filesystem channel closes (the desktop
+   * services utility crashed, the daemon that served the page stopped), every node root's provider is disposed, and
+   * whoever mounted one must stop using it and admit the root again from a new host.
+   *
+   * @param listener - Called once per dead channel with the storage-root keys whose providers it disposed.
+   */
+  public setRootsLostListener(listener: (storageRootKeys: readonly string[]) => void): void {
+    this._rootsLostListener = listener;
   }
 
   /**
@@ -630,6 +650,9 @@ export class ProviderRegistry {
       for (const storageRootKey of nodeRootKeys) {
         this.disposeRoot(storageRootKey);
       }
+      if (nodeRootKeys.length > 0) {
+        this._rootsLostListener?.(nodeRootKeys);
+      }
     });
     return channel;
   }
@@ -645,6 +668,7 @@ export class ProviderRegistry {
         const storageRootKey = this.resolveStorageRootKey(scope);
         const provider = new OPFSProvider({
           root: storageRootKey,
+          ...(this.trustPolicy === undefined ? {} : { trustPolicy: this.trustPolicy }),
           onRecovered: (paths) => {
             this._recovered(storageRootKey, paths);
           },

@@ -26,7 +26,8 @@ import type {
   Workspace,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { workspaceMarkerPath } from '@taucad/types';
-import { desktopBridge, nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import {
   isWorkspaceIdentityConflictError,
   isWorkspaceRecoveryPendingError,
@@ -96,7 +97,7 @@ async function releasePick(pick: RelinkTarget): Promise<void> {
     return;
   }
   try {
-    await desktopBridge()?.directories?.disconnect(pick.path);
+    await nodeHost()?.directories?.disconnect?.(pick.path);
   } catch (error) {
     console.warn('Could not release the folder Locate was given', error);
   }
@@ -150,11 +151,13 @@ export function WorkspaceConnections({
   const reloadRows = useCallback(async (): Promise<void> => {
     try {
       const savedWorkspaces = await listWorkspaces();
-      const grants = isDesktopTarget() ? await desktopBridge()?.directories?.list() : undefined;
+      /* The node host's folders: the shell's grants on desktop, the served root on a page a daemon served. */
+      const host = nodeHost();
+      const grants = await host?.directories?.list();
       if (isDesktopTarget() && grants === undefined) {
         throw new Error('Workspace management is unavailable. Restart Tau and try again.');
       }
-      const homeRoot = isDesktopTarget() ? nodeHomeRoot() : undefined;
+      const homeRoot = host?.nodeFs.homeRoot;
       const workspaces = savedWorkspaces.filter((workspace) => homeRoot === undefined || workspace.path !== homeRoot);
       const built = await Promise.all(
         workspaces.map(async (workspace): Promise<WorkspaceRow> => {
@@ -324,11 +327,11 @@ export function WorkspaceConnections({
       }
       try {
         if (target.path !== undefined) {
-          const directories = desktopBridge()?.directories;
-          if (!directories) {
+          const disconnect = nodeHost()?.directories?.disconnect;
+          if (!disconnect) {
             throw new Error('Workspace management is unavailable.');
           }
-          await directories.disconnect(target.path);
+          await disconnect(target.path);
         }
         await removeWorkspace(target.workspaceId);
       } catch (error) {
@@ -446,14 +449,14 @@ export function WorkspaceConnections({
   );
 
   const relinkPorts = useMemo((): RelinkPorts => {
-    const directories = isDesktopTarget() ? desktopBridge()?.directories : undefined;
+    const disconnect = nodeHost()?.directories?.disconnect;
     return {
       readEvidence: projectManager.readFolderEvidence,
-      ...(directories === undefined
+      ...(disconnect === undefined
         ? {}
         : {
             revokeGrant: async (path: string): Promise<void> => {
-              await directories.disconnect(path);
+              await disconnect(path);
             },
           }),
     };
@@ -609,11 +612,11 @@ export function WorkspaceConnections({
           if (!(await guardMutation(target))) {
             return;
           }
-          const directories = desktopBridge()?.directories;
-          if (!directories) {
+          const disconnect = nodeHost()?.directories?.disconnect;
+          if (!disconnect) {
             throw new Error('Workspace management is unavailable. Restart Tau and try again.');
           }
-          await directories.disconnect(target.path);
+          await disconnect(target.path);
           setRows((current) =>
             current.map((row) => (row.workspace.path === target.path ? { ...row, status: 'disconnected' } : row)),
           );

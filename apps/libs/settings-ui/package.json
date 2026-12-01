@@ -48,6 +48,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "^14.6.1",

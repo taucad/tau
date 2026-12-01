@@ -175,7 +175,7 @@ export const ChatTextarea = memo(function ({
   className,
   enableContextActions = true,
   enableKernelSelector = true,
-  creationLocationControl,
+  creationLocation,
   isSubmitDisabled = false,
   mode = 'main',
   enableMobileCollapse = false,
@@ -266,7 +266,14 @@ export const ChatTextarea = memo(function ({
   const handleHandOffAdopted = useCallback(
     (snapshot: HandOffSnapshot): void => {
       if (snapshot.edited) {
-        draftActorRef.send({ type: 'setDraftText', text: snapshot.text, adoptedEdit: true });
+        draftActorRef.send({
+          type: 'setDraftText',
+          text: snapshot.text,
+          adoptedEdit: true,
+          /* STO-25 E2d (`admissionOrder` flag): text the input lane owned is unbound, and keeps a different stored
+           * draft of the chat it binds to instead of overwriting it. */
+          ...(snapshot.unbound === true ? { keepStored: true } : {}),
+        });
         return;
       }
       if (snapshot.prefilled === true && snapshot.submitQueued) {
@@ -610,7 +617,7 @@ export const ChatTextarea = memo(function ({
         enableAutoFocus={enableAutoFocus}
         enableContextActions={enableContextActions}
         enableKernelSelector={enableKernelSelector}
-        creationLocationControl={creationLocationControl}
+        {...(creationLocation === undefined ? {} : { creationLocation })}
         isSubmitDisabled={logic.isSubmitDisabled}
         mode={mode}
         enableMobileCollapse={enableMobileCollapse}
@@ -620,6 +627,7 @@ export const ChatTextarea = memo(function ({
         isSubmitting={logic.isSubmitting}
         canResume={logic.canResume}
         isAttaching={logic.isAttaching}
+        hasCommentWords={logic.hasCommentWords}
         pendingImages={logic.pendingImages}
         inputText={logic.inputText}
         attachments={logic.attachments}

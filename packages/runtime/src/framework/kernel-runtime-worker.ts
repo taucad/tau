@@ -213,6 +213,14 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     return this.lookupKernelForOwner(owner)?.definition.sourceIdentity ?? 'files';
   }
 
+  protected override kernelIdentityOptionsForOwner(
+    owner: OperationOwner,
+    options: Record<string, unknown>,
+    build: Readonly<Record<string, unknown>> | undefined,
+  ): Readonly<Record<string, unknown>> | undefined {
+    return this.lookupKernelForOwner(owner)?.definition.identityOptions?.(options, build);
+  }
+
   /**
    * An entry's bundle binds the globals of its selected kernel's modules and of modules no kernel
    * claimed at initialize, never another kernel's.
@@ -461,6 +469,11 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
       slot.offers = offers;
       slot.nativeBuildInput = input;
       slot.kernelBuild = admitKernelBuildReport(output.build);
+      const { nativeHandleBytes } = output;
+      slot.nativeHandleBytes =
+        nativeHandleBytes !== undefined && Number.isSafeInteger(nativeHandleBytes) && nativeHandleBytes >= 0
+          ? nativeHandleBytes
+          : undefined;
       const defaultViewId = viewIds[0];
       const defaultView = defaultViewId ? kernel.definition.views[defaultViewId] : undefined;
       if (defaultView) {

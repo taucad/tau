@@ -15,11 +15,14 @@ import {
   judgeRuns,
   maxAge,
   scheduledWorkflows,
+  judgeInbox,
 } from '#nightly-watchdog.js';
 import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow } from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
+import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
+import { identityMarker } from '#flake-regression.js';
 
 const now = new Date('2026-11-08T18:30:00Z');
 const daily: ScheduledWorkflow = { file: 'e2e-nightly.yml', name: 'E2E nightly', crons: ['23 13 * * *'] };
@@ -458,7 +461,7 @@ describe('nightly watchdog', () => {
           'gone › src/auth/x.test.ts > a': identity('gone', 'src/auth/x.test.ts', [event('2026-11-08T10:00:00Z')]),
         }),
         projects,
-        now,
+        { now },
       );
       expect(verdicts).toEqual([
         {
@@ -470,11 +473,168 @@ describe('nightly watchdog', () => {
       ]);
     });
 
+    describe('paging only when escalated or unclaimed after two hours (W9)', () => {
+      const id = 'api › src/billing/charge.test.ts > charge > should charge once';
+      const flaky = state({ [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T10:00:00Z')]) });
+      const issue = (labels: string[], createdAt: string, comments: InboxIssue['comments'] = []): InboxIssue => ({
+        number: 3113,
+        state: 'open',
+        createdAt,
+        labels: ['flake', ...labels],
+        body: `${identityMarker(id)}\nowner issue`,
+        comments,
+      });
+      const claim = (at: string): InboxIssue['comments'][number] => ({
+        body: `<!-- flake-claim: session=https://claude.ai/code/session_a at=${at} attempt=1 -->`,
+        author: 'rifont',
+        at,
+      });
+      const verdictOf = (issues: InboxIssue[]): { state: string; detail: string } => {
+        const [verdict] = judgeNeverQuarantine(flaky, projects, { now, issues });
+        return { state: verdict?.state ?? '', detail: verdict?.detail ?? '' };
+      };
+
+      it('should not page while a new issue waits less than two hours for its claim', () => {
+        expect(verdictOf([issue([], '2026-11-08T17:00:00Z')])).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining("waiting for the fixer's next run (#3113, unclaimed 1.5 h)") as unknown,
+        });
+      });
+
+      it('should page an issue unclaimed for more than two hours', () => {
+        expect(verdictOf([issue([], '2026-11-08T16:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('unclaimed for 2.5 h (#3113)') as unknown,
+        });
+      });
+
+      it('should not page an issue the agent holds, and page one whose claim lapsed two hours ago', () => {
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T10:00:00Z', [claim('2026-11-08T15:00:00Z')])]),
+        ).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining('claimed by the flake agent (#3113') as unknown,
+        });
+        expect(verdictOf([issue(['flake:awaiting-review'], '2026-11-08T10:00:00Z')]).state).toBe('ok');
+        // Claimed at 10:00, expired at 16:00, unclaimed since: 2.5 h.
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T09:00:00Z', [claim('2026-11-08T10:00:00Z')])]),
+        ).toMatchObject({ state: 'failed', detail: expect.stringContaining('unclaimed for 2.5 h') as unknown });
+      });
+
+      it('should page an escalated issue at once', () => {
+        expect(verdictOf([issue(['flake:needs-operator'], '2026-11-08T18:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('escalated to the operator (#3113, `flake:needs-operator`)') as unknown,
+        });
+      });
+
+      it('should page a flake with no open owner issue two hours after its event, and not before', () => {
+        expect(verdictOf([{ ...issue([], '2026-11-08T17:00:00Z'), state: 'closed' }])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('no open owner issue 8.5 h after the event') as unknown,
+        });
+        const fresh = state({
+          [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T17:30:00Z')]),
+        });
+        expect(judgeNeverQuarantine(fresh, projects, { now, issues: [] })[0]?.state).toBe('ok');
+      });
+    });
+
     it('should report a healthy row with no such event or no ledger state', () => {
-      expect(judgeNeverQuarantine(state({}), projects, now)).toMatchObject([{ state: 'ok' }]);
-      expect(judgeNeverQuarantine(undefined, projects, now)).toMatchObject([
+      expect(judgeNeverQuarantine(state({}), projects, { now })).toMatchObject([{ state: 'ok' }]);
+      expect(judgeNeverQuarantine(undefined, projects, { now })).toMatchObject([
         { state: 'ok', detail: 'no ledger state yet' },
       ]);
     });
+  });
+});
+
+describe('the flake inbox rows (W10)', () => {
+  const inboxNow = new Date('2026-11-30T12:00:00Z');
+  const issue = (number: number, overrides: Partial<InboxIssue> = {}): InboxIssue => ({
+    number,
+    url: `https://github.com/taucad/tau/issues/${number}`,
+    state: 'open',
+    createdAt: '2026-11-30T09:00:00Z',
+    labels: ['flake'],
+    body: '',
+    comments: [],
+    ...overrides,
+  });
+  const claim = (at: string): InboxIssue['comments'][number] => ({
+    body: `<!-- flake-claim: session=https://claude.ai/code/session_x at=${at} attempt=1 -->`,
+    author: 'rifont',
+    at,
+  });
+  const failed = (issues: InboxIssue[]): Array<[string, string]> =>
+    judgeInbox(issues, inboxNow)
+      .filter((verdict) => verdict.state === 'failed')
+      .map((verdict) => [verdict.workflow.name, verdict.detail]);
+
+  it('should report one healthy row per kind when nothing is stuck', () => {
+    expect(judgeInbox([issue(1)], inboxNow).map((verdict) => [verdict.workflow.name, verdict.state])).toEqual([
+      ['Flake issue unclaimed', 'ok'],
+      ['Flake fix awaiting review', 'ok'],
+      ['Flake claim expired', 'ok'],
+    ]);
+  });
+
+  it('should flag a claimable issue unclaimed for more than 6 hours, and not one that waited less', () => {
+    expect(
+      failed([issue(1, { createdAt: '2026-11-30T05:00:00Z' }), issue(2, { createdAt: '2026-11-30T07:00:00Z' })]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#1 has waited 7.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // Attempt 2 waits from the fixer's report after its first claim.
+    expect(
+      failed([
+        issue(3, {
+          createdAt: '2026-11-28T00:00:00Z',
+          labels: ['flake', 'flake:attempt-2'],
+          comments: [
+            claim('2026-11-30T01:00:00Z'),
+            { body: 'Attempt 1 failed.', author: 'rifont', at: '2026-11-30T03:00:00Z' },
+          ],
+        }),
+      ]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#3 has waited 9.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // An issue in review, verifying or with the operator is not claimable.
+    expect(failed([issue(4, { createdAt: '2026-11-01T00:00:00Z', labels: ['flake', 'flake:verifying'] })])).toEqual([]);
+  });
+
+  it('should flag a fix awaiting review for more than 6 hours since the label was added', () => {
+    const awaiting = (stateSince: string): InboxIssue =>
+      issue(5, { createdAt: '2026-11-20T00:00:00Z', labels: ['flake', 'flake:awaiting-review'], stateSince });
+    expect(failed([awaiting('2026-11-30T05:00:00Z')])).toEqual([
+      [
+        'Flake fix awaiting review',
+        '#5 has waited 7.0 h for the reviewer: the reviewer task is not running or not reviewing',
+      ],
+    ]);
+    expect(failed([awaiting('2026-11-30T07:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag an in-progress claim that expired more than 12 hours ago, and not a live one', () => {
+    const held = (at: string): InboxIssue =>
+      issue(6, { createdAt: '2026-11-28T00:00:00Z', labels: ['flake', 'flake:in-progress'], comments: [claim(at)] });
+    // Claimed 19 h ago: expired 13 h ago. The issue is also claimable, so it has waited 13 h for a claim.
+    expect(failed([held('2026-11-29T17:00:00Z')])).toEqual([
+      ['Flake issue unclaimed', '#6 has waited 13.0 h for a claim: the fixer task is not running or not claiming'],
+      [
+        'Flake claim expired',
+        "#6's claim by https://claude.ai/code/session_x expired 13.0 h ago and nobody took it over",
+      ],
+    ]);
+    // Expired 11 h ago: not yet.
+    expect(failed([held('2026-11-29T19:00:00Z')]).map(([name]) => name)).toEqual(['Flake issue unclaimed']);
+    // Live.
+    expect(failed([held('2026-11-30T10:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag every kind when the inbox cannot be read', () => {
+    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed', 'failed']);
   });
 });

@@ -160,7 +160,12 @@ describe('metalMorphSpinnerService', () => {
     await settle();
 
     expect(hoisted.controllers).toHaveLength(1);
-    expect(service.getDiagnostics()).toMatchObject({ subscriberCount: 20, activeCount: 20, rendererCount: 1 });
+    expect(service.getDiagnostics()).toMatchObject({
+      subscriberCount: 20,
+      activeCount: 20,
+      rendererCount: 1,
+      isFlat: false,
+    });
   });
 
   it('should keep the flat stand-ins and open no renderer when the page has no WebGPU adapter', async () => {
@@ -176,7 +181,7 @@ describe('metalMorphSpinnerService', () => {
     expect(hoisted.createOptions).toHaveLength(0);
     expect(target.context.drawImage).not.toHaveBeenCalled();
     expect(target.firstFrames).toBe(0);
-    expect(service.getDiagnostics()).toMatchObject({ rendererCount: 0, isLooping: false });
+    expect(service.getDiagnostics()).toMatchObject({ rendererCount: 0, isFlat: true, isLooping: false });
   });
 
   it('should still run the WebGL renderer when the page asks for WebGL', async () => {
@@ -187,6 +192,7 @@ describe('metalMorphSpinnerService', () => {
 
       expect(hoisted.createOptions).toHaveLength(1);
       expect(hoisted.createOptions[0]).toMatchObject({ backend: 'webgl' });
+      expect(service.getDiagnostics().isFlat).toBe(false);
     } finally {
       vi.mocked(readGraphicsBackendQueryOverride).mockReturnValue(undefined);
     }
@@ -200,7 +206,7 @@ describe('metalMorphSpinnerService', () => {
     expect(hoisted.createOptions).toHaveLength(1);
     expect(hoisted.createOptions[0]).toMatchObject({ backend: 'webgpu' });
     expect(hoisted.controllers[0]?.dispose).toHaveBeenCalledOnce();
-    expect(service.getDiagnostics().rendererCount).toBe(0);
+    expect(service.getDiagnostics()).toMatchObject({ rendererCount: 0, isFlat: true });
 
     const target = createTarget();
     service.subscribe(target);

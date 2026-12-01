@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
 import { Box, ChevronDown, CircleAlert, CircleHelp } from 'lucide-react';
@@ -122,9 +123,9 @@ export function PartPropertiesPanel({
             {preview.status === 'pending' ? 'Preview loading' : 'Preview unavailable'}
           </span>
           {preview.status === 'failed' && onRetryPreview ? (
-            <button type='button' className='rounded-sm underline focus-visible:focus-outline' onClick={onRetryPreview}>
+            <Button type='button' variant='link' size='inline' onClick={onRetryPreview}>
               Retry preview
-            </button>
+            </Button>
           ) : undefined}
         </div>
       ) : undefined}

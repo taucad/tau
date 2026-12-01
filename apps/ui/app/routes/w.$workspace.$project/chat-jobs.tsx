@@ -439,16 +439,18 @@ const ArtifactManifestEntry = ({
     <div className='rounded-lg border border-border/70 bg-background/60 p-2 text-xs'>
       <div className='flex min-w-0 items-center gap-2'>
         {pathState === 'available' ? (
-          <button
+          <Button
             type='button'
-            className='min-w-0 flex-1 truncate text-left font-mono text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:focus-outline'
+            variant='link'
+            size='inline'
+            className='min-w-0 flex-1 justify-start font-mono text-primary'
             aria-label={`Open artifact ${artifact.logicalPath}`}
             onClick={() => {
               editorRef.send({ type: 'openFile', path: projectPath, source: 'user' });
             }}
           >
-            {artifact.logicalPath}
-          </button>
+            <span className='truncate'>{artifact.logicalPath}</span>
+          </Button>
         ) : (
           <span className='min-w-0 flex-1 truncate font-mono text-foreground'>{artifact.logicalPath}</span>
         )}

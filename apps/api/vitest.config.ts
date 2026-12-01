@@ -23,7 +23,7 @@ export default defineConfig({
      * Live-LLM integration tests live under `app/testing/**` and run only via
      * the `test:models` Nx target with `vitest.integration.config.ts` (which
      * forwards real provider keys from `.env` into the worker). They must NOT
-     * run under the default `nx test api` target, because Vitest 4's per-mode
+     * run under the default `nx test api` target, because Vitest's per-mode
      * env loading auto-injects `.env.test` (mock keys) into workers and the
      * integration tests then hit 401s against the test fixtures.
      */

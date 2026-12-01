@@ -14,7 +14,7 @@ paths.
 
 ## Qualification matrix (audit R5)
 
-The qualification harness measures every Replicad reuse change against reuse off, through the public runtime
+The qualification harness measures every Replicad and PicoVoxel reuse change against reuse off, through the public runtime
 client only: no source patching, so kernel or runtime changes cannot silently break it. Program invariant I1
 (byte parity with reuse off, whatever the cache history) is its main gate.
 
@@ -27,7 +27,7 @@ client only: no source patching, so kernel or runtime changes cannot silently br
 | `harness/qualify-summarize.mts`                              | Byte parity against off, the history gate, counts, stop latency and timings as median [min–max] (n); `--pins` reports drift, `--writePins` writes a pins file                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `harness/agent-edit.mts`, `harness/agent-edit-summarize.mts` | The agent-lifecycle one-part edit (P8: at or below the editor's latency plus 0.1 s). One process per model, three arms on separate runtime clients: `editor` stages the edit on the live document, `agent` runs `edit_file` through the host's RPC handler and then `evaluate_model` through `createRuntimeAgentClients` (fresh lifecycle, no model provider), `watch` runs the same `edit_file` with the editor's document open watched. Each pair uses a new literal value so no timed edit is a revisit; arm order rotates per pair. The summary prints median, p90, the difference from the editor and phase medians |
 | `qualification-baselines.json`                               | Pinned reuse-off GLB hashes per model and step (the I1 reference), each step's shape (topology and geometry, `harness/glb-shape.mts`) and per-arm counts. Hashes are compared on `referencePlatform` (linux-x64) only, because transcendental `Math` differs in the last bits across CPU architectures. Every host compares the shape: topology exactly, geometry within `shapeTolerance`                                                                                                                                                                                                                                |
-| `compute-qualification.test.ts`                              | The CI subset: gridfinity-box, six-axis-arm and retained-operand in full, and spur-gearbox's matrix parity (the text-BRep operation adapter broke I1, audit F12; the live tier replaced it)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `compute-qualification.test.ts`                              | The CI subset: gridfinity-box, six-axis-arm and retained-operand in full, spur-gearbox's matrix parity (the text-BRep operation adapter broke I1, audit F12; the live tier replaced it), and the PicoVoxel edit scripts and matrix of sphere-minus-beams, lead-screw-stage and picovoxel-layered                                                                                                                                                                                                                                                                                                                         |
 
 **What is asserted and what is data.** Counts are deterministic and asserted: `modelRuns` (`replicad.run-main`
 spans), `tessellations` (`replicad.render-output` spans) and `storeWrites` (compute publications that settled
@@ -39,6 +39,22 @@ reference. `memory` is the library default: the live tier follows the runtime's 
 node:sqlite store; a Replicad build made with the live tier refuses its native snapshot, so that store keeps only
 what the middleware publishes (one write per rebuilt step; before the live tier, the native snapshot was a second). `--wasm multi` runs the multi-thread WASM build (Node loads it); its
 parity leg compares it with the single-thread pins.
+
+**PicoVoxel corpus (blueprint BP-0).** `picovoxelQualifyModels` in `harness/qualify-corpus.mts` holds
+sphere-minus-beams, lead-screw-stage and `picovoxel-layered` (`harness/fixtures/picovoxel-layered`: booleans,
+offset, shell, fillet, an implicit gyroid, a lattice and an assembly of all seven, a light fixture that keeps CI
+time down) in CI, and rover-wheel for campaigns only. Each carries an `edits` script, run by `--scenario edits`:
+open, (d) GLB then STL, (a) a leaf parameter's preview, exact GLB and revert, (b) an unrelated edit (a comment, a
+dead-code literal or an unrelated parameter), (c) an agent's one-literal edit on a fresh document, a warm (d) on a
+fresh document and, where set, (p) a pilot literal edit. Counts come from the kernel's own spans:
+`picovoxel.run-main` (one per build, by `lane`, with `main.calls`, `kernel.calls` and per-method
+`main.<Facade.method>.calls`, ending `delivered`, `superseded` or `failed`) and `picovoxel.render-output`
+(`partsMeshed`, `partsReused`). `modelRuns` counts delivered builds and `tessellations` meshed parts. The pins
+(`qualification-baselines.json` `picovoxelModels`) hold the off arm's file hashes per step and every arm's counts
+and work per step, from the serial artifact; `compute-qualification.test.ts` asserts them exactly and asserts that
+`--wasm auto` (the multi-thread fast lane) does the same work and writes the same bytes. PicoVoxel has no reuse
+option yet, so its off arm is compute mode `off`. `apps/ui-e2e/src/picovoxel-edits.spec.ts` runs (d), (a) and (b)
+in the browser and asserts that the off arm's calls equal these pins.
 
 **Plugging in an arm** (fork seam, live tier, mesh memo): add an `--arm` value in `qualify-arm.mts` (and in
 `qualify-runtime.mts` when it changes the kernel options), then run the driver with `--arms off,<arm>`. The
@@ -64,6 +80,10 @@ node --import @oxc-node/core/register apps/runtime-e2e/src/compute-baseline/harn
   --arms off --scenarios matrix --wasm multi --out out/reports/compute-qualify/multi
 node --import @oxc-node/core/register apps/runtime-e2e/src/compute-baseline/harness/qualify-summarize.mts \
   out/reports/compute-qualify/multi --pins apps/runtime-e2e/src/compute-baseline/qualification-baselines.json
+# PicoVoxel: the edit scripts on every arm and both fast-lane artifacts, rover-wheel included (campaign only):
+node --import @oxc-node/core/register apps/runtime-e2e/src/compute-baseline/harness/qualify-driver.mts \
+  --models sphere-minus-beams,lead-screw-stage,picovoxel-layered,rover-wheel --arms off,memory,durable \
+  --scenarios edits,matrix --wasm serial,auto --out out/reports/compute-qualify/picovoxel
 ```
 
 Measure timings in alternating pairs on a machine whose load you record (the summary prints it); compare arms of

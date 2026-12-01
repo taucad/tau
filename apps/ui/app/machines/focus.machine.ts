@@ -19,9 +19,10 @@
  *   session is in flight, and a return to the project being left keeps it. A failed one blocks in `flushFailed` until
  *   `retry` or a request for another project; a library change does not retry it (programme control's ruling, a
  *   named behaviour change). Focus never closes a session.
- * - **`opening` joins four facts** (I20): a ready answer for the current epoch, the session module, the session live
- *   in answer to focus's open, and the session's chat and first file check settled or `openPatienceMilliseconds`
- *   passed since the session reported live.
+ * - **`opening` joins three facts** (I20, as STO-25 E2c amends it): a ready answer for the current epoch, the session
+ *   module, and the session live in answer to focus's open. The session's chat and its first file check are lanes of
+ *   the admission fold (`admission.logic.ts`) and of the viewer stage, which shows `filesChecking` while mounted
+ *   (A15e): focus waits for neither, and no timer decides when a project shows (T9).
  * - **The registry's single `pendingOpen` slot.** Focus is the only sender of `open` (from A5b), so it knows which of
  *   its opens waits there. It withdraws its own waiting open (`cancelPendingOpen`) when it moves, takes a held answer
  *   or re-asks after a library change, and re-sends it when another open displaces it, when the registry drops it,
@@ -52,14 +53,6 @@ import type { Project } from '@taucad/types';
 import type { EventSchemaMap } from '@taucad/ui-core/lib/xstate.lib';
 import type { AccessAnswer } from '@taucad/project-library/machines/library-access.machine';
 import { faultMessage, reportAppRuntimeFault } from '#runtime/app-runtime-faults.js';
-
-/**
- * How long `opening` waits for the session's chat and first file check after the session reports live, before it
- * focuses with whatever is unsettled (I20; programme control accepted 1,000 ms on 2026-11-13).
- *
- * @public
- */
-export const openPatienceMilliseconds = 1000;
 
 /** How a project URL addressed its project. @public */
 export type FocusSlugs = Readonly<{ workspaceSlug: string; projectSlug: string }>;
@@ -126,9 +119,6 @@ export type FocusSessionStatus = 'absent' | 'starting' | 'live' | 'closing' | 'f
  */
 export type FocusOpenResult = 'live' | 'waiting' | 'start-failed' | 'on-failed' | 'dropped' | 'refused' | 'declined';
 
-/** Session availability: the first file check settled, or not yet. @public */
-export type FocusAvailability = 'pending' | 'settled';
-
 /** Commands focus sends the library's route access (A3a's access machine). @public */
 export type FocusLibraryCommand =
   | Readonly<{ type: 'accessAsked'; requestId: string; projectId: string }>
@@ -189,13 +179,7 @@ export type FocusEvent =
   | Readonly<{ type: 'leaveFlushSettled'; requestId: string; ok: boolean }>
   | Readonly<{ type: 'moduleLoaded' }>
   | Readonly<{ type: 'openSettled'; requestId: string; result: FocusOpenResult }>
-  | Readonly<{
-      type: 'sessionFacts';
-      projectId: string;
-      status: FocusSessionStatus;
-      chatReady: boolean;
-      availability: FocusAvailability;
-    }>
+  | Readonly<{ type: 'sessionFacts'; projectId: string; status: FocusSessionStatus }>
   /** The editor resolved its focused chat for `requestedChatId`, the route's chat it was asked for (none when none). */
   | Readonly<{ type: 'focusedChatResolved'; projectId: string; requestedChatId?: string; chatId: string }>
   | Readonly<{ type: 'openRequested'; projectId: string }>
@@ -234,8 +218,6 @@ export type FocusAction =
   | 'LeaveFlushSettled'
   | 'ModuleLoaded'
   | 'TOpenAsked'
-  | 'ChatReady'
-  | 'OpenBoundPassed'
   | 'PersonOpenAsked'
   | 'TRetry'
   | 'Unmodelled';
@@ -275,8 +257,6 @@ export type FocusOpen = Readonly<{
   openId?: string;
   /** The registry answered `live` (or `on-failed`). */
   live: boolean;
-  /** The open bound passed since the session reported live. */
-  patience: boolean;
   /** A person's reopen of the project focus was on. */
   person: boolean;
   /**
@@ -298,11 +278,7 @@ export type FocusOpen = Readonly<{
 export type FocusPending = Readonly<{ openId: string; projectId: string; epoch: number; person: boolean }>;
 
 /** A session's facts, as the registry reports them. @public */
-export type FocusSessionFacts = Readonly<{
-  status: FocusSessionStatus;
-  chatReady: boolean;
-  availability: FocusAvailability;
-}>;
+export type FocusSessionFacts = Readonly<{ status: FocusSessionStatus }>;
 
 /** Focus's context. @public */
 export type FocusContext = Readonly<{
@@ -414,8 +390,6 @@ const focusEventSchemas = {
   sessionFacts: z.object({
     projectId: z.string(),
     status: z.enum(['absent', 'starting', 'live', 'closing', 'failed']),
-    chatReady: z.boolean(),
-    availability: z.enum(['pending', 'settled']),
   }),
   focusedChatResolved: z.object({ projectId: z.string(), requestedChatId: z.string().optional(), chatId: z.string() }),
   openRequested: z.object({ projectId: z.string() }),
@@ -469,7 +443,7 @@ type Context = FocusContext;
 type Step = Readonly<{ context: Context; state: State; effects: Effects }>;
 type Patch = { -readonly [K in keyof Context]: Context[K] };
 
-const noOpen: FocusOpen = { live: false, patience: false, person: false, seenLive: false };
+const noOpen: FocusOpen = { live: false, person: false, seenLive: false };
 
 /** The state a snapshot value names, without `opening`'s substate. */
 const stateOf = (value: StateValue): State => (typeof value === 'string' ? value : Object.keys(value)[0]) as State;
@@ -722,7 +696,6 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
         context.open = {
           openId,
           live: false,
-          patience: false,
           person: false,
           seenLive: false,
           epoch: context.lastSent?.epoch,
@@ -741,8 +714,7 @@ const advance = (context: Patch, start: State, effects: Effects): State => {
           facts.status === 'live' &&
           context.open.seenLive &&
           isFresh(context) &&
-          context.module === 'loaded' &&
-          ((facts.chatReady && facts.availability === 'settled') || context.open.patience)
+          context.module === 'loaded'
         ) {
           forwardChat(context, effects, target);
           state = settleOn(context, target);
@@ -767,10 +739,7 @@ const valueOf = (context: Context, state: State): string => {
     : 'opening.pending';
 };
 
-/**
- * A transition's result: `state` is entered only when it differs from the current value, so `opening.live`'s open
- * bound keeps counting across the events it takes.
- */
+/** A transition's result: `state` is entered only when it differs from the current value. */
 const result = (value: StateValue, context: Context, state: State): { target?: string; context: Context } => {
   const next = valueOf(context, state);
   return matchesState(next, value) ? { context } : { target: `#focus.${next}`, context };
@@ -959,16 +928,15 @@ export const createFocusMachine = (policy: FocusPolicy) => {
       return state;
     }
     if (state === 'focused') {
-      context.open = { openId, live: false, patience: false, person: true, seenLive: false, epoch: request.epoch };
+      context.open = { openId, live: false, person: true, seenLive: false, epoch: request.epoch };
       return 'opening';
     }
     if (opening) {
-      // A new session: its own facts, and its own open bound from when it reports live.
+      // A new session: its own facts.
       context.open = {
         ...context.open,
         openId,
         live: false,
-        patience: false,
         seenLive: false,
         epoch: request.epoch,
         displaced: false,
@@ -1029,7 +997,6 @@ export const createFocusMachine = (policy: FocusPolicy) => {
       transitionMeta: types<{ tla: FocusAction }>(),
       tags: types<FocusTag>(),
     },
-    delays: { openPatience: openPatienceMilliseconds },
   }).createMachine({
     id: 'focus',
     version: '1',
@@ -1358,7 +1325,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
         },
       ),
       sessionFacts: refines(
-        'ChatReady',
+        'TOpenAsked',
         (
           { context, event, value }: TransitionArgs & { event: Extract<FocusEvent, { type: 'sessionFacts' }> },
           enq: Enq,
@@ -1368,7 +1335,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             ...context,
             facts: {
               ...context.facts,
-              [event.projectId]: { status: event.status, chatReady: event.chatReady, availability: event.availability },
+              [event.projectId]: { status: event.status },
             },
           };
           const state = stateOf(value);
@@ -1385,14 +1352,8 @@ export const createFocusMachine = (policy: FocusPolicy) => {
             return result(value, patch, advance(patch, 'opening', effects));
           }
           if (context.open.openId !== undefined && context.open.live && context.answer?.projectId === event.projectId) {
-            /* Facts after the open's live answer: the session it reached (the model's `live`). The open bound runs only
-             * while the session reports live: a session that stops, or is replaced by a resume that no snapshot showed
-             * absent, starts the bound again when it next reports live (I20, `OpenBoundPassed` is per session). */
-            patch.open = {
-              ...context.open,
-              seenLive: true,
-              patience: event.status === 'live' ? context.open.patience : false,
-            };
+            /* Facts after the open's live answer: the session it reached (the model's `live`). */
+            patch.open = { ...context.open, seenLive: true };
             if (event.status === 'live') {
               // A chat the route switched to while the open was out reaches the session now it is live (rule 2).
               forwardChat(patch, effects, event.projectId);
@@ -1506,14 +1467,7 @@ export const createFocusMachine = (policy: FocusPolicy) => {
         initial: 'pending',
         states: {
           pending: {},
-          live: {
-            after: {
-              openPatience: refines('OpenBoundPassed', ({ context, value }: TransitionArgs, enq: Enq) => {
-                const patch: Patch = { ...context, open: { ...context.open, patience: true } };
-                return result(value, patch, advance(patch, 'opening', effectsOf(enq)));
-              }),
-            },
-          },
+          live: {},
         },
       },
       focused: { tags: ['on-project', 'focused'] },

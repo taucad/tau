@@ -15,6 +15,8 @@ const editorRef = vi.hoisted(() => ({
   subscribe: () => ({ unsubscribe: () => undefined }),
 }));
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ editorRef }) }));
+/* The session gate's provider has the chat's session in scope (STO-25 E2b). */
+vi.mock('#hooks/active-chat-provider.js', () => ({ useChatSessionInScope: () => true }));
 // The shared Capture button as the app renders it, without the chat draft and headless renderer behind it.
 vi.mock('#components/geometry/cad/capture-view-control.js', async () => {
   const { CaptureViewControl } = await import('@taucad/workbench-panes/shell/capture-view-control');

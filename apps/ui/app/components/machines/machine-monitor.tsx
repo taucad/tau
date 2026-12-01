@@ -17,6 +17,15 @@ import type {
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
 import { Progress } from '@taucad/ui/components/progress';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@taucad/ui/components/table';
 import { cn } from '@taucad/ui/utils/cn';
 import { ExternalLink } from '@taucad/editor-ui/components/external-link';
 import { describeOutcome, formatQuantity, materialSystemOf, toolheadOf } from '#components/print/machine-facts.js';
@@ -365,6 +374,10 @@ const trustWords = { homed: 'Homed', kept: 'Kept since homing', lost: 'Lost', un
 /** Position trust from least to most trusted. */
 const trustOrder = ['lost', 'unknown', 'kept', 'homed'] as const;
 
+/* The read-out tables draw no rules, no hover and no cell padding: the compact table's type, laid out as before. */
+const readoutRowClass = 'border-0 transition-none hover:bg-transparent';
+const readoutCellClass = 'h-auto p-0 whitespace-normal';
+
 /**
  * The position readout: work and machine coordinates per axis, with how far the position can be trusted.
  *
@@ -405,43 +418,43 @@ function Position({
           </Badge>
         </span>
       </div>
-      <table className='w-full table-fixed text-xs tabular-nums'>
-        <caption className='sr-only'>Position; millimetres, degrees for a rotary axis</caption>
-        <thead>
-          <tr className='text-muted-foreground'>
-            <th scope='col' className='w-20 text-left font-normal'>
+      <Table density='compact' className='table-fixed tabular-nums'>
+        <TableCaption className='sr-only'>Position; millimetres, degrees for a rotary axis</TableCaption>
+        <TableHeader className='[&_tr]:border-0'>
+          <TableRow className={readoutRowClass}>
+            <TableHead scope='col' className={cn(readoutCellClass, 'w-20 font-normal')}>
               <span className='sr-only'>Frame</span>
-            </th>
+            </TableHead>
             {declared.map((axis) => (
-              <th key={axis.id} scope='col' className='text-right font-medium'>
+              <TableHead key={axis.id} scope='col' className={cn(readoutCellClass, 'text-right')}>
                 {axis.label}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope='row' className='text-left font-normal text-muted-foreground'>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow className={readoutRowClass}>
+            <TableHead scope='row' className={cn(readoutCellClass, 'font-normal')}>
               Work {motion?.workOffset.id ?? ''}
-            </th>
+            </TableHead>
             {declared.map((axis) => (
-              <td key={axis.id} className='text-right font-mono text-sm'>
+              <TableCell key={axis.id} className={cn(readoutCellClass, 'text-right font-mono text-sm')}>
                 {shown(motion?.position.work[axis.id])}
-              </td>
+              </TableCell>
             ))}
-          </tr>
-          <tr className='text-muted-foreground'>
-            <th scope='row' className='text-left font-normal'>
+          </TableRow>
+          <TableRow className={cn(readoutRowClass, 'text-muted-foreground')}>
+            <TableHead scope='row' className={cn(readoutCellClass, 'font-normal')}>
               Machine
-            </th>
+            </TableHead>
             {declared.map((axis) => (
-              <td key={axis.id} className='text-right font-mono'>
+              <TableCell key={axis.id} className={cn(readoutCellClass, 'text-right font-mono')}>
                 {shown(motion?.position.machine[axis.id])}
-              </td>
+              </TableCell>
             ))}
-          </tr>
-        </tbody>
-      </table>
+          </TableRow>
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -1195,28 +1208,28 @@ export function InspectStage({
         title='Declared actions'
         summary={String(capabilities.actions.length + capabilities.holds.length)}
       >
-        <table className='w-full text-xs'>
-          <caption className='sr-only'>Declared actions, who may use them and how each is confirmed</caption>
-          <thead>
-            <tr className='text-left text-muted-foreground'>
-              <th scope='col' className='font-normal'>
+        <Table density='compact'>
+          <TableCaption className='sr-only'>Declared actions, who may use them and how each is confirmed</TableCaption>
+          <TableHeader className='[&_tr]:border-0'>
+            <TableRow className={readoutRowClass}>
+              <TableHead scope='col' className={cn(readoutCellClass, 'font-normal')}>
                 Action
-              </th>
-              <th scope='col' className='font-normal'>
+              </TableHead>
+              <TableHead scope='col' className={cn(readoutCellClass, 'font-normal')}>
                 Who
-              </th>
-              <th scope='col' className='font-normal'>
+              </TableHead>
+              <TableHead scope='col' className={cn(readoutCellClass, 'font-normal')}>
                 Confirmed by
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {[...capabilities.actions, ...capabilities.holds].map((action) => (
-              <tr
+              <TableRow
                 key={`${action.componentId}:${action.id}:${'scope' in action ? 'action' : 'hold'}`}
-                className='align-top'
+                className={cn(readoutRowClass, 'align-top')}
               >
-                <td className='py-0.5 pr-2'>
+                <TableCell className={cn(readoutCellClass, 'py-0.5 pr-2 align-top')}>
                   {action.label}
                   <span className='block font-mono text-muted-foreground'>
                     {action.componentId} · {action.id}
@@ -1228,17 +1241,19 @@ export function InspectStage({
                         ? `Designed: ${action.qualification.reason}`
                         : `Unsupported: ${action.qualification.reason}`}
                   </span>
-                </td>
-                <td className='py-0.5 pr-2'>
+                </TableCell>
+                <TableCell className={cn(readoutCellClass, 'py-0.5 pr-2 align-top')}>
                   {authorityWords[action.safety.authority]}
                   {action.safety.attended ? ', at the machine' : ''}
                   {action.safety.interlocks.length > 0 ? `, ${action.safety.interlocks.join(' and ')} safe` : ''}
-                </td>
-                <td className='py-0.5'>{confirmsWords[action.confirms]}</td>
-              </tr>
+                </TableCell>
+                <TableCell className={cn(readoutCellClass, 'py-0.5 align-top')}>
+                  {confirmsWords[action.confirms]}
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </PrintDisclosure>
     </PrintStage>
   );

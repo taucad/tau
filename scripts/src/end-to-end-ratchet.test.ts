@@ -85,7 +85,10 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
 
   it('should plan the lane from test:e2e:queue, in the merge queue and for a pull request that touches the project', () => {
     expect(laneSelectors['e2e-queue']).toEqual({ targets: ['test:e2e:queue'], pr: 'touched' });
-    expect(planScript).toContain('e2e_queue=$(flag e2e-queue)');
+    // The lane runs when a row is planned, not merely when a project with the target is selected (an empty matrix fails).
+    expect(planScript).toContain(
+      `e2e_queue=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_suites")`,
+    );
     expect(planScript).toContain('echo "e2e-queue-suites=$e2e_queue_suites"');
     expect(ci.jobs['plan']?.outputs?.['e2e-queue-suites']).toBe(expression('steps.plan.outputs.e2e-queue-suites'));
     expect(lane?.needs).toEqual(['plan', 'queue-builds']);
@@ -183,6 +186,40 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       }
     }
     expect(ratcheted).toEqual(expect.arrayContaining([...firstBatch, ...laterAdmissions]));
+  });
+
+  it('should name the same suites that open no chat in every workflow that validates chat logs, each a target of a project', () => {
+    const gate = load(read('.github/workflows/release-gate.yml')) as Workflow;
+    const without = nightly.env?.['SUITES_WITHOUT_CHAT'] ?? '';
+    expect(gate.jobs['e2e']?.env?.['SUITES_WITHOUT_CHAT']).toBe(without);
+    expect(lane?.env?.['SUITES_WITHOUT_CHAT']).toBe(without);
+    // The list is matched by target name alone, so a name no project has would hide a typo in an entry.
+    const targets = new Set(
+      globSync('{apps,packages,libs}/**/project.json', {
+        cwd: root,
+        exclude: (name) => name === 'node_modules' || name === '.nx' || name === 'out',
+      }).flatMap((path) =>
+        Object.keys((JSON.parse(read(path)) as { targets?: Record<string, unknown> }).targets ?? {}),
+      ),
+    );
+    for (const suite of JSON.parse(without) as string[]) {
+      expect(targets.has(suite), suite).toBe(true);
+    }
+    // The shadow rows that captured no chat log in any e2e-shadow run, verified before their promotion (§ 16.6).
+    expect(JSON.parse(without)).toEqual(
+      expect.arrayContaining([
+        'test:e2e:journey-project-5',
+        'test:e2e:journey-project-6',
+        'test:e2e:journey-viewer-6',
+        'test:e2e:journey-viewer-7',
+        'test:e2e:journey-viewer-8',
+        'test:e2e:onboarding',
+        'test:e2e:project-quit',
+        'test:e2e:sync-refusals',
+      ]),
+    );
+    // The print row sends prompts, so its chat logs are validated.
+    expect(JSON.parse(without)).not.toContain('test:e2e:print');
   });
 
   it('should run the adaptive web tier only in the merge queue, as a suite that opens no chat (ruling 11)', () => {
@@ -342,9 +379,20 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     for (const row of [
       'desktop-e2e test:e2e:onboarding',
       'desktop-e2e test:e2e:chat',
-      'desktop-e2e test:e2e:project',
+      'desktop-e2e test:e2e:project-recovery',
+      'desktop-e2e test:e2e:project-quit',
+      'desktop-e2e test:e2e:project-workbench',
       'desktop-e2e test:e2e:print',
+      'desktop-e2e test:e2e:sync-refusals',
+      'desktop-e2e test:e2e:reattach',
+      'desktop-e2e test:e2e:two-client-live',
+      'desktop-e2e test:e2e:two-client-continue',
+      'desktop-e2e test:e2e:two-client-browser',
       'ui-e2e test:e2e:browser-host-chat',
+      'ui-e2e test:e2e:browser-host-isolated-workspace',
+      'ui-e2e test:e2e:browser-agent-host-1',
+      'ui-e2e test:e2e:browser-agent-host-2',
+      'ui-e2e test:e2e:browser-agent-host-3',
     ]) {
       expect(labels, row).not.toContain(row);
     }

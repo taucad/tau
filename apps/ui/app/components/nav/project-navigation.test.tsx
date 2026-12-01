@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { mock } from 'vitest-mock-extended';
@@ -12,8 +12,28 @@ import type * as SidebarStatusModule from '#hooks/use-sidebar-status.js';
 const projectStatusName =
   /^(Needs your decision|Offline|Sign in to continue|Project unavailable|Couldn’t back up|Downloading files…|Preparing files…|Couldn’t load chats|Loading chats…|Opening project…|Checking for changes…|Backing up changes…)$/u;
 const mockUseProjects = vi.fn();
-const mockCloudIntent = vi.fn();
-vi.mock('#hooks/use-cloud-projects.js', () => ({ useTauCloudIntent: () => mockCloudIntent() as string | undefined }));
+/* The Tau Cloud intent as a store the row subscribes to, as the real hook is: a mounted row hears it change. */
+const cloudIntent = vi.hoisted(() => {
+  let value: string | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    get: (): string | undefined => value,
+    set: (next: string | undefined): void => {
+      value = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+});
+vi.mock('#hooks/use-cloud-projects.js', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return { useTauCloudIntent: () => useSyncExternalStore(cloudIntent.subscribe, cloudIntent.get) };
+});
 const mockCreateChat = vi.fn();
 const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
 const mockIsProjectExpanded = vi.fn();
@@ -37,7 +57,9 @@ vi.mock('#hooks/use-app-ui-preferences.js', () => ({
     setProjectDisclosure: mockSetProjectDisclosure,
   }),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }) }));
+/* One client, as the root provider's is. */
+const queryClient = { invalidateQueries: mockInvalidateQueries };
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => queryClient }));
 vi.mock('react-router', () => ({
   Link: ({
     children,
@@ -185,9 +207,9 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
     useSidebarCommands: () => ({ closeProject: mockCloseProject, closeChat: vi.fn(), openProject: vi.fn() }),
   };
 });
-vi.mock('#hooks/chat-session-store-provider.js', () => ({
-  useChatSessionStore: () => ({ getProjectClosePlan: mockGetProjectClosePlan, noteCreatedEmpty: mockNoteCreatedEmpty }),
-}));
+/* One store, as the provider's is. */
+const chatSessionStore = { getProjectClosePlan: mockGetProjectClosePlan, noteCreatedEmpty: mockNoteCreatedEmpty };
+vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => chatSessionStore }));
 
 const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => ({
   projectId,
@@ -246,7 +268,7 @@ describe('ProjectNavigation', () => {
     search = '';
     pendingLocation = undefined;
     mockUseProjects.mockReturnValue(projectsResult);
-    mockCloudIntent.mockReturnValue(undefined);
+    cloudIntent.set(undefined);
     mockIsProjectExpanded.mockImplementation((_projectId: string, active: boolean) => active);
     mockSetProjectDisclosure.mockResolvedValue(undefined);
     mockNavigate.mockResolvedValue(undefined);
@@ -263,7 +285,7 @@ describe('ProjectNavigation', () => {
   });
 
   it('blocks both new-chat paths until the first remote checkout is ready', async () => {
-    mockCloudIntent.mockReturnValue('open');
+    cloudIntent.set('open');
     const { rerender } = render(<ProjectNavigation />);
     const newChat = screen.getByRole('button', { name: 'New chat in One' });
     expect(newChat).toHaveAttribute('aria-disabled', 'true');
@@ -272,6 +294,19 @@ describe('ProjectNavigation', () => {
     expect(
       screen.getAllByRole('button', { name: /^New chat$/u }).every((button) => button.hasAttribute('disabled')),
     ).toBe(true);
+    /* The intent is a subscription, as the real hook is: the mounted row updates in place, with no new key (U2). */
+    act(() => {
+      cloudIntent.set(undefined);
+    });
+    rerender(<ProjectNavigation />);
+    expect(screen.getByRole('button', { name: 'New chat in One' })).toBe(newChat);
+    expect(newChat).toHaveAttribute('aria-disabled', 'false');
+
+    /* A synced remote alone does not unblock a pending open. The row stand-in is not a subscription, and a row renders
+     * only when its props or subscriptions change, so the list is mounted again to read it. */
+    act(() => {
+      cloudIntent.set('open');
+    });
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
       sync: {
@@ -285,12 +320,24 @@ describe('ProjectNavigation', () => {
         reason: undefined,
       } satisfies SyncFacet,
     }));
-    rerender(<ProjectNavigation />);
-    expect(newChat).toHaveAttribute('aria-disabled', 'true');
-    mockCloudIntent.mockReturnValue(undefined);
-    rerender(<ProjectNavigation />);
-    expect(newChat).toHaveAttribute('aria-disabled', 'false');
+    rerender(<ProjectNavigation key='synced' />);
+    const syncedNewChat = screen.getByRole('button', { name: 'New chat in One' });
+    expect(syncedNewChat).toHaveAttribute('aria-disabled', 'true');
+    act(() => {
+      cloudIntent.set(undefined);
+    });
+    expect(syncedNewChat).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
+  });
+
+  it('should not render its rows again when it renders again over the same projects (U2)', () => {
+    const { rerender } = render(<ProjectNavigation />);
+    expect(mockRow).toHaveBeenCalled();
+    mockRow.mockClear();
+
+    rerender(<ProjectNavigation />);
+
+    expect(mockRow).not.toHaveBeenCalled();
   });
 
   it('renders one Projects group with every project in deterministic activity order', () => {
@@ -563,7 +610,7 @@ describe('ProjectNavigation', () => {
     const expandedToggle = screen.getByRole('button', { name: 'Collapse One' });
     expect(expandedToggle.querySelector('[data-glyph]')).toBeNull();
     const expandedLink = screen.getByRole('link', { name: 'One' });
-    expect(descriptionOf(expandedLink)).toHaveTextContent(/^Live, busy$/u);
+    expect(descriptionOf(expandedLink)).toMatchTextContent(/^Live, busy$/u);
   });
 
   /* D13, D15: the name dissolves at the row's edge rather than clipping, and the actions sit over its tail. */
@@ -723,7 +770,7 @@ describe('ProjectNavigation', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'One' });
     expect(descriptionOf(link)).toHaveTextContent('Closed to save memory · 30 min idle');
-    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toHaveTextContent(/^Closed$/u);
+    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toMatchTextContent(/^Closed$/u);
   });
 
   it('folds what is no longer live under Earlier', () => {

@@ -22,6 +22,12 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
 }));
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+/* Whether `tau serve` served this page, as its marker cookie says. */
+const page = vi.hoisted(() => ({ served: false }));
+vi.mock('@taucad/files-ui/filesystem/node-host', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isServedPage: () => page.served,
+}));
 /* The build target as the stubbed env names it, read at each call, so the placement helpers follow `stubEnv`. */
 vi.mock('@taucad/files-ui/filesystem/desktop-bridge', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -343,6 +349,29 @@ describe('ChatExecutionSelector', () => {
       expect(setActiveExecution).toHaveBeenCalledWith({ kind: 'tau', model: 'gpt-test' });
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  /* Served-folder TS-4 (N2): a page `tau serve` served is a window on the daemon's folder, so its local row is the
+   * daemon and the browser worker is never offered, as on the desktop build (D18). */
+  it('offers no browser row on a page tau serve served, and shows an unplaced chat on the daemon', async () => {
+    page.served = true;
+    try {
+      hostPlacements = [
+        { hostId: 'origin', rung: 1, label: 'studio-mini', workspaceRoot: '/Users/x/parts/lamp', online: true },
+      ];
+      const user = userEvent.setup();
+      render(
+        <ChatExecutionSelector>
+          {({ label }) => <button type='button'>Select agent: {label}</button>}
+        </ChatExecutionSelector>,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Select agent: Tau Host · studio-mini' }));
+      const options = await screen.findAllByRole('option');
+      expect(options.map((option) => option.textContent)).toStrictEqual([expect.stringContaining('studio-mini')]);
+    } finally {
+      page.served = false;
     }
   });
 

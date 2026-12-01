@@ -84,12 +84,13 @@ forwardWorkerTimings((message) => {
 });
 
 /**
- * Handshake for the node filesystem backend (desktop only).
+ * Handshake for the node filesystem backend.
  *
- * The shell brokers one `MessageChannelMain` to the provider host in the
- * services utility; main relays this end through the preload and the FM
- * machine, which posts it as `{ type: 'nodeFsPort' }` right after constructing
- * this worker. The listener is installed here — before the `/` root mount's
+ * The page's node host hands over one port: on desktop the shell brokers a
+ * `MessageChannelMain` to the provider host in the services utility and main
+ * relays this end through the preload; on a page a `tau serve` daemon served
+ * it is a port pumped to the daemon's `files` socket. The FM machine posts it
+ * as `{ type: 'nodeFsPort' }` right after constructing this worker. The listener is installed here — before the `/` root mount's
  * top-level await — because a node-backed Home cannot mount without it.
  */
 const nodeFsPorts = createNodeFsPortBroker({
@@ -102,8 +103,11 @@ self.addEventListener(
   'message',
   (event: MessageEvent<{ type?: string; port?: unknown; homeRoot?: unknown; message?: unknown }>) => {
     const { data } = event;
-    if (data.type === 'nodeFsPort' && data.port instanceof MessagePort && typeof data.homeRoot === 'string') {
-      nodeFsHomeRoot.resolve(data.homeRoot);
+    if (data.type === 'nodeFsPort' && data.port instanceof MessagePort) {
+      /* Home's root travels only where Home is on the node host; the daemon that served a page sends none. */
+      if (typeof data.homeRoot === 'string') {
+        nodeFsHomeRoot.resolve(data.homeRoot);
+      }
       nodeFsPorts.deliver(data.port);
     } else if (data.type === 'nodeFsPortError' && typeof data.message === 'string') {
       nodeFsPorts.fail(data.message);

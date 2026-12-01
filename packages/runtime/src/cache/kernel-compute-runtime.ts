@@ -80,6 +80,75 @@ const constrainedMemoryEngineBytes = 32 * 1024 * 1024;
  * holds its computed value until it runs, so the bound is on held results, not on bytes.
  */
 const maxDeferredPublications = 4;
+/**
+ * Edits whose deferred results are kept (D9 option (d) on (b)). An edit is a content key the worker
+ * derives from a build's inputs with lane, view options and format removed, so the preview build,
+ * its mesh, the exact replay and every export of one source and parameter set are one edit, across
+ * documents.
+ */
+const maxDeferredEdits = 2;
+/** Deferred results one edit may hold: both lanes' builds, one view's mesh and two exports. */
+const maxDeferredPerEdit = 5;
+/** Aggregate estimated bytes of held deferred values: today's scope-hold bound. */
+const maxDeferredBytes = maxPendingBytes;
+/** Objects a held-byte estimate visits before it stops counting. */
+const maxEstimateNodes = 50_000;
+
+/** What a deferred publication's value is, for drop order: exports go first, then meshes, builds last. */
+export type DeferredPublicationKind = 'build' | 'mesh' | 'export';
+/** The edit and kind a compute facet publishes under (D9), and what its value holds beyond the estimate. */
+export type DeferredPublicationFacet = {
+  readonly edit: string;
+  readonly kind: DeferredPublicationKind;
+  /**
+   * Bytes the computed value keeps alive that are not reachable from it, such as a build's native
+   * handle, read once the compute returns. Absent, they are charged 0.
+   */
+  readonly charge?: () => number;
+};
+const kindRank: Record<DeferredPublicationKind, number> = { export: 0, mesh: 1, build: 2 };
+
+/**
+ * Estimate the bytes a computed value keeps alive: the binary views and buffers reachable from it.
+ * @param value - The computed value a deferred publication holds until it runs.
+ * @returns Reachable binary bytes, each view counted once.
+ */
+const estimateHeldBytes = (value: unknown): number => {
+  const seen = new Set<unknown>();
+  const stack: unknown[] = [value];
+  let bytes = 0;
+  while (stack.length > 0 && seen.size < maxEstimateNodes) {
+    const next = stack.pop();
+    if (next === null || typeof next !== 'object' || seen.has(next)) {
+      continue;
+    }
+    seen.add(next);
+    if (ArrayBuffer.isView(next)) {
+      bytes += next.byteLength;
+      continue;
+    }
+    if (next instanceof ArrayBuffer) {
+      bytes += next.byteLength;
+      continue;
+    }
+    if (next instanceof Map) {
+      for (const [key, entry] of next) {
+        stack.push(key, entry);
+      }
+      continue;
+    }
+    if (next instanceof Set) {
+      for (const entry of next) {
+        stack.push(entry);
+      }
+      continue;
+    }
+    for (const entry of Object.values(next)) {
+      stack.push(entry);
+    }
+  }
+  return bytes;
+};
 
 /** What `evaluate` knows about a publication that its action record does not carry. */
 type PublicationSource = {
@@ -642,7 +711,11 @@ export type ComputeCapabilityHost = {
   readonly capability: (
     signal: AbortSignal,
     operationId?: string,
-    options?: { readonly hold?: string },
+    options?: {
+      readonly hold?: string;
+      /** The content-derived edit and the kind of result this facet publishes (D9). */
+      readonly publication?: DeferredPublicationFacet;
+    },
   ) => KernelComputeCapability;
   /**
    * Permit the publication tail of every closed scope.
@@ -726,6 +799,11 @@ export const createComputeCapabilityHost = (input: {
     readonly reason?: string;
     /** Milliseconds from its first run to settlement; 0 when dropped before running. */
     readonly duration: number;
+    /** The edit and kind it was queued under, when the facet named them. */
+    readonly edit?: string;
+    readonly kind?: DeferredPublicationKind;
+    /** Estimated bytes its value held while queued. */
+    readonly heldBytes?: number;
   }) => void;
 }): ComputeCapabilityHost => {
   if (input.binding.mode === 'off') {
@@ -779,9 +857,18 @@ export const createComputeCapabilityHost = (input: {
   const operations = new WeakMap<AbortSignal, string>();
   /** Which transient frame each capability signal computes for, if any (R4). */
   const holds = new WeakMap<AbortSignal, string>();
+  /** Which edit and result kind each capability signal publishes, if its facet named them (D9). */
+  const edits = new WeakMap<AbortSignal, DeferredPublicationFacet>();
+  /** Estimated held bytes of each computed value, from its compute until it is queued. */
+  const estimates = new Map<ActionDigest, number>();
+  let sequence = 0;
   type DeferredPublication = {
     readonly task: ComputePublicationTask;
     readonly operationId: string;
+    readonly edit: string | undefined;
+    readonly kind: DeferredPublicationKind | undefined;
+    readonly heldBytes: number;
+    readonly sequence: number;
     permitted: boolean;
     /** A transient frame's result: never permitted while held. */
     hold: string | undefined;
@@ -812,7 +899,138 @@ export const createComputeCapabilityHost = (input: {
       status,
       ...(reason === undefined ? {} : { reason }),
       duration: entry.startedAt === undefined ? 0 : Date.now() - entry.startedAt,
+      ...(entry.edit === undefined ? {} : { edit: entry.edit }),
+      ...(entry.kind === undefined ? {} : { kind: entry.kind }),
+      heldBytes: entry.heldBytes,
     });
+  };
+
+  /**
+   * The task to drop first among candidates: a held transient frame, then an unkeyed task, then by
+   * kind (exports, meshes, builds), then the older edit, then the older task.
+   * @param candidates - Queued tasks that may be dropped.
+   * @param editAge - Each edit's recency, lower is older.
+   * @returns The task to drop, or undefined.
+   */
+  const firstToDrop = (
+    candidates: readonly DeferredPublication[],
+    editAge: ReadonlyMap<string, number>,
+  ): DeferredPublication | undefined => {
+    const score = (entry: DeferredPublication): readonly number[] => [
+      entry.hold === undefined ? 1 : 0,
+      entry.edit === undefined ? 0 : 1,
+      entry.kind === undefined ? 0 : kindRank[entry.kind],
+      entry.edit === undefined ? 0 : (editAge.get(entry.edit) ?? 0),
+      entry.sequence,
+    ];
+    const precedes = (a: readonly number[], b: readonly number[]): boolean =>
+      (a.map((value, index) => value - (b[index] ?? 0)).find((delta) => delta !== 0) ?? 0) < 0;
+    let best: DeferredPublication | undefined;
+    let bestScore: readonly number[] = [];
+    for (const entry of candidates) {
+      const entryScore = score(entry);
+      if (best === undefined || precedes(entryScore, bestScore)) {
+        best = entry;
+        bestScore = entryScore;
+      }
+    }
+    return best;
+  };
+
+  /**
+   * Hold every bound on the deferred queue (D9). Unkeyed tasks keep today's count of four. Keyed
+   * tasks keep the newest two edits (an edit whose every task is a held frame goes first), at most
+   * five tasks per edit, dropping exports, then meshes, and never a build within its edit's cap.
+   * Every held value together stays under the aggregate byte guard.
+   */
+  const enforceBounds = (): void => {
+    const active = running?.entry;
+    const droppable = (entry: DeferredPublication): boolean => entry !== active;
+    for (;;) {
+      const unkeyed = deferred.filter((queued) => queued.edit === undefined);
+      if (unkeyed.length <= maxDeferredPublications) {
+        break;
+      }
+      // A full queue drops the oldest disposable work, held transient results first; it never backpressures a render.
+      const oldest =
+        unkeyed.find((queued) => droppable(queued) && queued.hold !== undefined) ??
+        unkeyed.find((queued) => droppable(queued));
+      if (!oldest) {
+        break;
+      }
+      settleDeferred(oldest, 'dropped', 'queue-full');
+    }
+    const byEdit = (): Map<string, DeferredPublication[]> => {
+      const grouped = new Map<string, DeferredPublication[]>();
+      for (const queued of deferred) {
+        if (queued.edit !== undefined) {
+          const group = grouped.get(queued.edit);
+          if (group) {
+            group.push(queued);
+          } else {
+            grouped.set(queued.edit, [queued]);
+          }
+        }
+      }
+      return grouped;
+    };
+    for (;;) {
+      const grouped = byEdit();
+      if (grouped.size <= maxDeferredEdits) {
+        break;
+      }
+      const ordered = [...grouped.entries()]
+        .map(([edit, tasks]) => ({
+          edit,
+          tasks,
+          newest: Math.max(...tasks.map((task) => task.sequence)),
+          held: tasks.every((task) => task.hold !== undefined),
+        }))
+        .filter((group) => group.tasks.some((task) => droppable(task)))
+        .toSorted((a, b) => a.newest - b.newest);
+      const victim = ordered.find((group) => group.held) ?? ordered[0];
+      if (!victim) {
+        break;
+      }
+      for (const task of victim.tasks.filter((queued) => droppable(queued))) {
+        settleDeferred(task, 'dropped', 'queue-full');
+      }
+    }
+    const editAge = new Map<string, number>();
+    for (const [edit, tasks] of byEdit()) {
+      editAge.set(edit, Math.max(...tasks.map((task) => task.sequence)));
+    }
+    for (const [, tasks] of byEdit()) {
+      let remaining = tasks;
+      while (remaining.length > maxDeferredPerEdit) {
+        const victim = firstToDrop(
+          remaining.filter((task) => droppable(task) && task.kind !== 'build'),
+          editAge,
+        );
+        if (!victim) {
+          break;
+        }
+        settleDeferred(victim, 'dropped', 'queue-full');
+        remaining = remaining.filter((task) => task !== victim);
+      }
+    }
+    for (;;) {
+      let total = 0;
+      for (const queued of deferred) {
+        total += queued.heldBytes;
+      }
+      if (total <= maxDeferredBytes) {
+        break;
+      }
+      const victim = firstToDrop(
+        deferred.filter((queued) => droppable(queued)),
+        editAge,
+      );
+      if (!victim) {
+        break;
+      }
+      settleDeferred(victim, 'dropped', 'held-bytes');
+    }
   };
 
   const schedulePublication = (task: ComputePublicationTask): void => {
@@ -822,9 +1040,17 @@ export const createComputeCapabilityHost = (input: {
       return;
     }
     source.callers += 1;
+    const publication = task.signal && edits.get(task.signal);
+    const heldBytes = estimates.get(task.actionDigest) ?? 0;
+    estimates.delete(task.actionDigest);
+    sequence += 1;
     const entry: DeferredPublication = {
       task,
       operationId: (task.signal && operations.get(task.signal)) ?? 'unobserved',
+      edit: publication ? publication.edit : undefined,
+      kind: publication ? publication.kind : undefined,
+      heldBytes,
+      sequence,
       permitted: false,
       hold: task.signal && holds.get(task.signal),
       released: false,
@@ -833,17 +1059,7 @@ export const createComputeCapabilityHost = (input: {
     // Results of one action stay queued side by side: a repeated evaluation may reuse the first
     // one's native handle and dispose its own, so either may be the one that can still encode.
     deferred.push(entry);
-    const active = running?.entry;
-    while (deferred.length > maxDeferredPublications) {
-      // A full queue drops the oldest disposable work, held transient results first; it never backpressures a render.
-      const oldest =
-        deferred.find((queued) => queued !== active && queued.hold !== undefined) ??
-        deferred.find((queued) => queued !== active);
-      if (!oldest) {
-        break;
-      }
-      settleDeferred(oldest, 'dropped', 'queue-full');
-    }
+    enforceBounds();
   };
 
   /**
@@ -1357,6 +1573,7 @@ export const createComputeCapabilityHost = (input: {
     capability: (signal, observedOperationId, options) => {
       const operationId = observedOperationId ?? 'unobserved';
       const hold = options?.hold;
+      const publication = options?.publication;
       return {
         status: 'on',
         mode,
@@ -1384,8 +1601,31 @@ export const createComputeCapabilityHost = (input: {
             } else {
               holds.set(evaluationSignal, hold);
             }
+            if (publication === undefined) {
+              edits.delete(evaluationSignal);
+            } else {
+              edits.set(evaluationSignal, publication);
+            }
             return await service.evaluate({
               ...evaluation,
+              compute: async (computeInput) => {
+                const value = await evaluation.compute(computeInput);
+                /* A nested evaluation on the same signal (an export's exact build runs inside the export's
+                 * compute) rebound the signal's entries; rebind them to this facet before it is queued. */
+                operations.set(evaluationSignal, operationId);
+                if (hold === undefined) {
+                  holds.delete(evaluationSignal);
+                } else {
+                  holds.set(evaluationSignal, hold);
+                }
+                if (publication === undefined) {
+                  edits.delete(evaluationSignal);
+                } else {
+                  edits.set(evaluationSignal, publication);
+                }
+                estimates.set(digest, estimateHeldBytes(value) + (publication?.charge?.() ?? 0));
+                return value;
+              },
               codec: {
                 ...evaluation.codec,
                 decode: async (input) => {
@@ -1402,6 +1642,7 @@ export const createComputeCapabilityHost = (input: {
               signal: evaluationSignal,
             });
           } finally {
+            estimates.delete(digest);
             releasePublication(digest);
           }
         },

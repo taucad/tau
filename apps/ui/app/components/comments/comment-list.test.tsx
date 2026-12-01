@@ -40,10 +40,12 @@ describe('MessageCommentList', () => {
       </ShownCommentsProvider>,
     );
 
-    expect(screen.getByText('Hub:')).toBeInTheDocument();
+    expect(screen.getByText('Hub')).toBeInTheDocument();
+    expect(screen.getByText('Taller')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show in viewer' }));
     expect(screen.getByRole('status')).toHaveTextContent('msg-1');
 
+    expect(screen.getByRole('button', { name: 'Hide from viewer' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Hide from viewer' }));
     expect(screen.getByRole('status')).toHaveTextContent('none');
   });

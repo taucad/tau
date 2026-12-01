@@ -529,7 +529,7 @@ describe('TopupModal', () => {
     expect(dialog).toHaveAccessibleDescription(
       'Credits pay for AI and cloud kernel usage. They’re added right away and never expire.',
     );
-    expect(dialog).not.toHaveTextContent(/refunded within 14 days|top up|US\$/iu);
+    expect(dialog).not.toMatchTextContent(/refunded within 14 days|top up|US\$/iu);
     const footer = dialog.querySelector('[data-slot=legal-line]');
     expect(footer).toHaveTextContent('By continuing, you agree to Tau’s Terms and Refund policy.');
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
@@ -659,7 +659,7 @@ describe('TopupModal', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: title });
     expect(dialog).toHaveAccessibleDescription(description);
-    expect(dialog).not.toHaveTextContent(/payment status:/iu);
+    expect(dialog).not.toMatchTextContent(/payment status:/iu);
     // No payment is being asked for here, so the legal line is not shown.
     expect(dialog.querySelector('[data-slot=legal-line]')).toBeNull();
     const [, closeButton] = screen.getAllByRole('button', { name: 'Close' });

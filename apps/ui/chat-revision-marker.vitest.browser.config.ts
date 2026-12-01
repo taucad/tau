@@ -19,6 +19,7 @@ export default defineConfig({
     include: ['app/routes/w.$workspace.$project/chat-revision-marker.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),

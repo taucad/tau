@@ -11,15 +11,15 @@
   "variants": {
     "adaptive": {
       "project": {
-        "brotliBytes": 2025510,
-        "requests": 325,
-        "largestChunkBrotliBytes": 167618,
+        "brotliBytes": 2036975,
+        "requests": 320,
+        "largestChunkBrotliBytes": 167524,
         "knownHeavy": {}
       },
       "home": {
-        "brotliBytes": 1311224,
-        "requests": 242,
-        "largestChunkBrotliBytes": 128396,
+        "brotliBytes": 1320317,
+        "requests": 245,
+        "largestChunkBrotliBytes": 131824,
         "knownHeavy": {}
       }
     }

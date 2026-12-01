@@ -237,11 +237,9 @@ const fakeCase = (options: {
   retryCount?: number;
   flaky?: boolean;
   noDiagnostic?: boolean;
-  fails?: boolean;
 }): FakeCase => ({
   fullName: options.fullName,
   module: { moduleId: options.moduleId },
-  options: { fails: options.fails },
   result: () => ({ state: options.state ?? 'passed' }),
   diagnostic: () =>
     options.noDiagnostic ? undefined : { retryCount: options.retryCount ?? 0, flaky: options.flaky ?? false },
@@ -335,19 +333,17 @@ describe('RetryPolicyReporter', () => {
     );
   });
 
-  it('treats an expected failure that Vitest reports as a retried pass as no flake event, and still records an ordinary retried pass', () => {
+  it('counts no expected failure as a retried pass unless its body passed once and then failed', () => {
     const file = join(workspace, 'src', 'a.test.ts');
     const { reporter, lines, fail } = reporterWith(
       { GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: workspace, NX_BASE: 'base' },
       { kind: 'known', files: new Set([file]) },
     );
-    // `it.fails` whose body failed both attempts: Vitest flips it to a pass with one retry after the retry loop.
+    // `it.fails` whose body failed: Vitest flips the attempt to a pass, so it is not retried.
+    reporter.onTestCaseResult(fakeCase({ moduleId: file, fullName: 'fails as expected' }));
+    // `it.fails` whose body passed: each attempt is flipped to a failure and retried.
     reporter.onTestCaseResult(
-      fakeCase({ moduleId: file, fullName: 'fails as expected', retryCount: 1, flaky: true, fails: true }),
-    );
-    // `it.fails` whose body passed: flipped to a failure on its first attempt.
-    reporter.onTestCaseResult(
-      fakeCase({ moduleId: file, fullName: 'passes unexpectedly', state: 'failed', fails: true }),
+      fakeCase({ moduleId: file, fullName: 'passes unexpectedly', state: 'failed', retryCount: 1 }),
     );
     reporter.onTestRunEnd();
 
@@ -355,11 +351,13 @@ describe('RetryPolicyReporter', () => {
     expect(fail).not.toHaveBeenCalled();
     expect(reporter.verdict).toEqual({ passes: [], taskCount: 0, overRetried: [], failures: [] });
 
+    // `it.fails` whose body passed once and then failed: a retried pass, a flake event, like an ordinary one.
     reporter.onTestCaseResult(
-      fakeCase({ moduleId: file, fullName: 'retried', retryCount: 1, flaky: true, fails: false }),
+      fakeCase({ moduleId: file, fullName: 'expected failure that flakes', retryCount: 1, flaky: true }),
     );
+    reporter.onTestCaseResult(fakeCase({ moduleId: file, fullName: 'retried', retryCount: 1, flaky: true }));
     reporter.onTestRunEnd();
-    expect(reporter.verdict?.passes.map((pass) => pass.name)).toEqual(['retried']);
+    expect(reporter.verdict?.passes.map((pass) => pass.name)).toEqual(['expected failure that flakes', 'retried']);
     expect(fail).toHaveBeenCalledOnce();
   });
 
@@ -619,7 +617,7 @@ describe('the recorded retry in a real Vitest run (FQ-4 acceptance)', () => {
     expect(task.output).toContain('::error title=Retry policy::Task failed: 1 retried pass earns no retry credit');
   }, 60_000);
 
-  it('an expected failure that fails every attempt, in a file the change touches, is no retried pass and exits 0', () => {
+  it('an expected failure in a file the change touches runs once, is no retried pass and exits 0', () => {
     const base = commitAll(directory, 'base');
     place('expected-failure.fixture.ts');
     const head = commitAll(directory, 'add the test');
@@ -627,11 +625,9 @@ describe('the recorded retry in a real Vitest run (FQ-4 acceptance)', () => {
     const task = runTask('expected-failure', base, head);
     expect(task.status, task.output).toBe(0);
     expect(task.output).not.toContain('Retried pass');
-    // Vitest's own `github-actions` job summary still lists it under "Flaky Tests" (its display, which the ledger does
-    // not read); the recorded retry adds no row for it.
     expect(task.summary).not.toContain('Retried passes');
     const rows = readFileSync(join(directory, 'out', 'test-results', 'fixture', 'test.outcomes.jsonl'), 'utf8');
-    expect(rows).toContain('"state":"passed","retryCount":1,"flaky":false');
+    expect(rows).toContain('"state":"passed","retryCount":0,"flaky":false');
   }, 60_000);
 
   it('four retried passes in a task exit 1', () => {

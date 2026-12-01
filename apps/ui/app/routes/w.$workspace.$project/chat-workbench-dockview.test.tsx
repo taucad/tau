@@ -1723,6 +1723,8 @@ type TestPanel = {
     readonly isVisible: boolean;
     readonly onDidVisibilityChange: ReturnType<typeof vi.fn>;
   };
+  /** The group a placeholder sits in, which a record landing keeps it in (WP7). */
+  group?: { readonly id: string; activePanel?: unknown };
 };
 
 type TestAddPanelOptions = {
@@ -1744,6 +1746,7 @@ const createTestDockview = (initialPanels: TestPanel[] = []) => {
     const panel: TestPanel = {
       id: options.id,
       params: options.params ?? {},
+      group,
       api: {
         setActive: vi.fn(),
         updateParameters: vi.fn(),
@@ -1781,6 +1784,7 @@ const createTestDockview = (initialPanels: TestPanel[] = []) => {
 const panel = (id: string, params: Record<string, unknown> = {}): TestPanel => ({
   id,
   params,
+  group: { id: 'group-1' },
   api: {
     setActive: vi.fn(),
     updateParameters: vi.fn(),
@@ -2061,8 +2065,8 @@ describe('workbench adapter record apply (A0.3)', () => {
 
   /* A Dockview whose record apply a row drives: it shows what `fromJSON` hands it, and the adapter's apply and its
    * connected file activation are captured. */
-  const mountRecordApply = () => {
-    const dockview = createTestDockview([panel('utility')]);
+  const mountRecordApply = (initialPanels: TestPanel[] = [panel('utility')]) => {
+    const dockview = createTestDockview(initialPanels);
     const subscribe = () => ({ dispose: vi.fn() });
     let shown: SerializedDockview | undefined;
     Object.assign(dockview.api, {
@@ -2110,8 +2114,72 @@ describe('workbench adapter record apply (A0.3)', () => {
       get shown() {
         return shown === undefined ? undefined : fromDockview('workbench', shown);
       },
+      /** What `fromJSON` was handed, window-local panels included. */
+      get json() {
+        return shown;
+      },
     };
   };
+
+  /** Window-local placeholders in the dock's one group, as a landed record names it; `active` is its active tab. */
+  const placeholders = (active: number, ...entries: Array<[id: string, params: Record<string, unknown>]>) => {
+    const group: NonNullable<TestPanel['group']> = { id: 'workbench-group-root' };
+    const panels = entries.map(([id, params]) => ({ ...panel(id, params), group }));
+    group.activePanel = panels[active];
+    return panels;
+  };
+
+  // WP7: a recorded layout replaces the dock. Files the person opened before the focused chat's record landed is a
+  // window-local panel no record carries, and it must survive the landing in place, still the active tab.
+  it('should keep Files the person opened when a recorded layout without it lands', () => {
+    const host = mountRecordApply(placeholders(0, ['pane_files', { mode: 'open-file', filesOpen: true }]));
+    const recorded: WorkbenchLaneNode = { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] };
+    const applied = vi.fn();
+
+    act(() => {
+      host.apply(recorded, applied);
+    });
+
+    const kept = host.json?.panels['pane_files'];
+    expect(kept).toMatchObject({ contentComponent: 'newTab', params: { mode: 'open-file', filesOpen: true } });
+    expect(host.json?.grid.root).toMatchObject({ data: [{ data: { activeView: 'pane_files' } }] });
+    expect(host.shown).toEqual({ kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] });
+    expect(applied).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  // WP7: every window-local placeholder survives, not one of them.
+  it.each([
+    {
+      name: 'a New tab launcher beside Files the person opened',
+      entries: [
+        ['pane_launcher', { mode: 'launcher' }],
+        ['pane_files', { mode: 'open-file', filesOpen: true }],
+      ] as Array<[string, Record<string, unknown>]>,
+    },
+    {
+      name: 'two Files tabs the person opened',
+      entries: [
+        ['pane_files_a', { mode: 'open-file', filesOpen: true }],
+        ['pane_files', { mode: 'open-file', filesOpen: false }],
+      ] as Array<[string, Record<string, unknown>]>,
+    },
+  ])('should keep every placeholder when a recorded layout lands: $name', ({ entries }) => {
+    const opened = placeholders(1, ...entries);
+    const host = mountRecordApply(opened);
+    // Opened after the mount, whose restore keeps no launcher beside other tabs.
+    host.dockview.panels.splice(0, host.dockview.panels.length, ...opened);
+
+    act(() => {
+      host.apply({ kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] }, vi.fn());
+    });
+
+    for (const [id, params] of entries) {
+      expect(host.json?.panels[id]).toMatchObject({ contentComponent: 'newTab', params });
+    }
+    expect(host.json?.grid.root).toMatchObject({
+      data: [{ data: { views: ['workbench:parameters', ...entries.map(([id]) => id)], activeView: 'pane_files' } }],
+    });
+  });
 
   // A8b's carried risk (A8c): a chat switch (`setRequestedChatId`, `focusKnownChat`, `retryEnsureFocusedChat`) leaves
   // the editor's materialisation of a held apply's file with neither `fileOpened` nor `fileOpenFailed`, and the layout

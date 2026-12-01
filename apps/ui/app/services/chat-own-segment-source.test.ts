@@ -374,6 +374,29 @@ describe('own segment source: the stale-run settler span (HA-I5)', () => {
     chat.stop();
   });
 
+  it('should shrink the XD3 bound and the span by an automated run’s timing factor', async () => {
+    vi.stubEnv('TAU_E2E_RUN_TIMING_SCALE', '0.05');
+    try {
+      const disk = createDisk({ [log]: line(admitted()) + line(running()), [marker]: '4242\n/x\n' });
+      disk.mtimes.set(marker, start);
+      const chat = follow(disk, clock);
+      await pass(clock);
+      const stale = foreignRunStaleMilliseconds * 0.05;
+      const bound = stale + twoBeats * 0.05 + unsettledReadPollMilliseconds;
+      for (let elapsed = 0; elapsed < bound && chat.onStaleRun.mock.calls.length === 0; ) {
+        // oxlint-disable-next-line no-await-in-loop -- each poll waits for the one before it.
+        await pass(clock, unsettledReadPollMilliseconds);
+        elapsed += unsettledReadPollMilliseconds;
+      }
+      expect(chat.onStaleRun).toHaveBeenCalled();
+      expect(clock.wall - start).toBeGreaterThan(stale);
+      expect(clock.wall - start).toBeLessThanOrEqual(bound);
+      chat.stop();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('should back the re-sent attach off to the cap, and start over when the span restarts', async () => {
     const old = start - foreignRunStaleMilliseconds * 2;
     const disk = createDisk({ [log]: line(admitted(old)) + line(running(old)), [marker]: '4242\n/x\n' });

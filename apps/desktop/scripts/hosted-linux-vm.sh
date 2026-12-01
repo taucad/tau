@@ -4,7 +4,8 @@
 # Required env: TAU_VM_DISTRO (ubuntu, ubuntu2604 or debian), RUNNER_TEMP (disposable CI directory).
 # Optional env: TAU_VM_MODE (proof default, tooling, qualification with protected staging or production inputs, clean-host for
 #   consumer acceptance from desktop-route-vm-acceptance.yml on a gcp host, or gpu-smoke for e2e-gpu-smoke.yml's
-#   real-GPU viewer rows on a gcp host);
+#   real-GPU viewer rows on a gcp host, or page-paste to run the download page's APT paste for TAU_PAGE_PASTE_CHANNEL
+#   (staging or production) on a stock qemu guest);
 #   TAU_VM_HOST (qemu default: a nested guest on this runner; gcp: a disposable spot T4 host in Google Cloud
 #   project TAU_GCP_PROJECT, tried in TAU_GCP_ZONES order, reached over an IAP tunnel; tau-cloud stacks/gcp). Usage: TAU_VM_DISTRO=ubuntu pnpm nx run desktop:hosted-linux-vm-proof
 # Exit codes: 0 proof passed; 1 failed assertion/external operation; 3 missing host prerequisite.
@@ -17,6 +18,11 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 mode="${TAU_VM_MODE:-proof}"
 case "$mode" in
   proof|tooling) ;;
+  page-paste)
+    # The download page's APT paste on a stock guest against the channel's public origin: no token, no secrets.
+    [[ "${TAU_PAGE_PASTE_CHANNEL:-}" == staging || "${TAU_PAGE_PASTE_CHANNEL:-}" == production ]] ||
+      { printf 'Page paste requires TAU_PAGE_PASTE_CHANNEL staging or production\n' >&2; exit 1; }
+    ;;
   qualification)
     [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
        "${GITHUB_REPOSITORY:-}" == taucad/tau && "${TAU_DESKTOP_QUALIFICATION_SCOPE:-}" == linux &&
@@ -273,6 +279,34 @@ wait_for_guest
 # Debian's Google Cloud image has no cloud-init; its guest agent made the tau user from the ssh-keys metadata.
 ssh "${ssh_options[@]}" tau@127.0.0.1 'if command -v cloud-init >/dev/null; then sudo cloud-init status --wait; else echo no cloud-init; fi' \
   > "$output/cloud-init-status.txt"
+if [[ "$mode" == page-paste ]]; then
+  [[ "$host" == qemu ]] || { printf 'Page paste runs on the stock qemu guest\n' >&2; exit 1; }
+  # The paste and its names come from the page's own source (apps/www/src/downloads.ts), never a copy.
+  (cd "$REPO_ROOT/apps/www" && node --import @oxc-node/core/register --input-type=module -e \
+    "const m = await import('./src/downloads.ts'); const c = process.argv[1];
+     process.stdout.write(JSON.stringify({ ...m.channels[c], paste: m.aptCommands(c) }));" \
+    "$TAU_PAGE_PASTE_CHANNEL") > "$work/page-paste.json"
+  read -r paste_package paste_sources paste_origin < <(python3 - "$work/page-paste.json" "$work/page-paste.sh" <<'PYPASTE'
+import json, re, sys
+page = json.load(open(sys.argv[1]))
+assert re.fullmatch(r'[a-z-]+', page['package']) and re.fullmatch(r'[a-z-]+\.sources', page['sources'])
+assert re.fullmatch(r'https://[a-z.]+', page['origin'])
+with open(sys.argv[2], 'x') as output:
+    output.write(page['paste'] + '\n')
+print(page['package'], page['sources'], page['origin'])
+PYPASTE
+)
+  [[ -n "${paste_origin:-}" ]] || { printf 'Could not read the page paste\n' >&2; exit 1; }
+  cp "$work/page-paste.sh" "$output/page-paste.sh"
+  ssh "${ssh_options[@]}" tau@127.0.0.1 'cat > ~/page-paste.sh' < "$work/page-paste.sh"
+  status=0
+  # Names are the page's literals (package, file name, https origin), intentionally expanded on the host.
+  # shellcheck disable=SC2029
+  ssh "${ssh_options[@]}" tau@127.0.0.1 "bash -s -- $paste_package $paste_sources $paste_origin" \
+    < "$REPO_ROOT/apps/desktop/scripts/hosted-linux-page-paste-guest.sh" | tee "$output/page-paste.txt" || status=$?
+  printf '%s\n' "$status" > "$output/harness-exit-code.txt"
+  exit "$status"
+fi
 if [[ "$host" == gcp ]]; then
   ssh "${ssh_options[@]}" tau@127.0.0.1 'bash -s' \
     < "$REPO_ROOT/apps/desktop/scripts/hosted-linux-gpu-driver-guest.sh" | tee "$output/gpu-driver.txt"

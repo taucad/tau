@@ -110,6 +110,11 @@
     "reason": "reads another project's build output"
   },
   {
+    "file": "apps/desktop-e2e/src/desktop-chat-reattach.spec.ts",
+    "target": "apps/ui-e2e/src/support/tau-serve-fixture.ts",
+    "reason": "desktop e2e reuses a ui-e2e support module by relative path"
+  },
+  {
     "file": "apps/desktop-e2e/src/desktop-flag-state.spec.ts",
     "target": "apps/ui-e2e/src/support/flag-state.ts",
     "reason": "desktop e2e reuses a ui-e2e support module by relative path"
@@ -536,6 +541,11 @@
   },
   {
     "file": "apps/ui-e2e/vitest.config.ts",
+    "target": "apps/runtime-e2e/src/compute-baseline/qualification-baselines.json",
+    "reason": "ui-e2e asserts the PicoVoxel reuse-off pins runtime-e2e owns, so the browser and Node legs share one source"
+  },
+  {
+    "file": "apps/ui-e2e/vitest.config.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
   },
@@ -834,6 +844,11 @@
     "reason": "reads workspace-root configuration or inventory"
   },
   {
+    "file": "packages/plugins/picovoxel/src/picovoxel.identity.test.ts",
+    "target": "libs/tau-examples/**",
+    "reason": "reads a Tau example from tau-examples as a fixture or source"
+  },
+  {
     "file": "packages/plugins/tscircuit/src/tscircuit.kernel.test.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
@@ -893,6 +908,11 @@
     "file": "scripts/src/apt-resilience.test.ts",
     "target": ".github/actions",
     "reason": "lists the composite actions whose apt installs it checks; .github is not an Nx project"
+  },
+  {
+    "file": "scripts/src/branded-id-baseline.test.ts",
+    "target": ".oxlintrc.json",
+    "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
   },
   {
     "file": "scripts/src/canvas-vite.config.ts",
@@ -993,6 +1013,11 @@
     "file": "scripts/src/formal-toolchain-cache-workflow.test.ts",
     "target": ".github/actions/setup-formal/action.yml",
     "reason": "reads the composite action whose cache steps it checks; .github is not an Nx project"
+  },
+  {
+    "file": "scripts/src/generate-ui-components.ts",
+    "target": "docs/architecture/ui-components.md",
+    "reason": "reads the committed shared component catalogue to check it against its generated form; docs/ is not an Nx project"
   },
   {
     "file": "scripts/src/pinned-download.test.ts",
@@ -1118,6 +1143,11 @@
     "file": "scripts/src/validate-cross-root-reads{,.test}.ts",
     "target": "nx.json",
     "reason": "reads nx.json's named inputs to resolve the filesets each target declares"
+  },
+  {
+    "file": "scripts/src/validate-flake-fix.ts",
+    "target": "tools/vitest-ci/src/quarantine.ts",
+    "reason": "imports the never-quarantine areas by relative path: validate-flake-fix.yml runs it from a sparse checkout without node_modules"
   },
   {
     "file": "scripts/src/validate-quickstart-budget.ts",

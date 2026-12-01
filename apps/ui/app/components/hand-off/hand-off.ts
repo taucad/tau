@@ -41,6 +41,11 @@ export type HandOffState = {
   prefill?: string;
   /** The chat the painted draft belongs to, or `''`; set with {@link HandOffState.prefill}. */
   prefillChat?: string;
+  /**
+   * STO-25 E2d: the input lane (the `admissionOrder` flag) owns this input's Send, so its text is unbound: it keeps a
+   * different stored draft of the chat it binds to. Set by the lane, never by the recorder.
+   */
+  unbound?: true;
 };
 
 /** A native input that carries its own record. */
@@ -71,6 +76,8 @@ export type HandOffSnapshot = {
   readonly prefilled?: boolean;
   /** The chat a painted draft belongs to, where the hint names one. */
   readonly prefilledChatId?: string;
+  /** E2d: the text is unbound ({@link HandOffState.unbound}). */
+  readonly unbound?: true;
 };
 
 /** The User Timing mark the recorder leaves at the first frame a native input could take text; the harness reads it. */
@@ -308,6 +315,7 @@ export const captureHandOff = (element: HandOffElement, focusedHint?: boolean): 
     direction: element.selectionDirection,
     scrollTop: element.scrollTop,
     submitQueued: element.tauHandOff?.submitQueued === true && element.value.trim() !== '',
+    ...(element.tauHandOff?.unbound === true ? { unbound: true } : {}),
     ...(isPrefilled
       ? {
           prefilled: true,

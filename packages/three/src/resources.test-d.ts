@@ -1,4 +1,6 @@
-import { expectTypeOf } from 'vitest';
+import { expectTypeOf, test } from 'vitest';
 import { createThreeResourceDisposer } from '#resources.js';
 
-expectTypeOf(createThreeResourceDisposer).returns.toEqualTypeOf<() => void>();
+test('resources types', () => {
+  expectTypeOf(createThreeResourceDisposer).returns.toEqualTypeOf<() => void>();
+});

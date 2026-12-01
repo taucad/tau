@@ -1,6 +1,7 @@
 import { ImageIcon } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentProps } from 'react';
+import { Button } from '@taucad/ui/components/button';
 
 /**
  * The host an image source would load from, or `undefined` when it loads from this page's own origin (a relative or
@@ -49,9 +50,10 @@ export function MarkdownImage({
     return <img {...properties} src={source} alt={alt} referrerPolicy='no-referrer' loading='lazy' />;
   }
   return (
-    <button
-      type='button'
-      className='inline-flex max-w-full items-center gap-1.5 rounded-md border border-border px-2 py-1 align-middle text-xs text-muted-foreground hover:bg-muted'
+    <Button
+      variant='outline'
+      size='xs'
+      className='max-w-full align-middle text-muted-foreground'
       title={source}
       onClick={(event) => {
         /* A linked image (a badge) sits inside its link: loading it must not also follow the link. */
@@ -64,6 +66,6 @@ export function MarkdownImage({
       <span className='truncate'>
         {alt === undefined || alt === '' ? 'Image' : alt} from {host}: load
       </span>
-    </button>
+    </Button>
   );
 }

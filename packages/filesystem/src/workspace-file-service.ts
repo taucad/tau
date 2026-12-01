@@ -302,6 +302,7 @@ export class WorkspaceFileService {
     this._crossTabCoordinator = options.crossTabCoordinator ?? new CrossTabCoordinator();
     this._mountTable = options.mountTable;
     this._policy = options.policy;
+    this._registry.trustPolicy ??= options.policy;
     const coordinator = this._crossTabCoordinator;
     this._projectIndexes = new ProjectIndexes({
       mountPrefixes: () => this._mountTable.prefixes,
@@ -410,6 +411,22 @@ export class WorkspaceFileService {
     this._registry.setRecoveryListener((storageRootKey, providerPaths) => {
       const backend: FileSystemBackend = storageRootKey.startsWith('webaccess:') ? 'webaccess' : 'opfs';
       this._pipeline.publishRecoveredRemovals(storageRootKey, backend, providerPaths);
+    });
+    /* A dead node host disposed its roots' providers: their routes stop serving the dead ones and the roots are
+     * published `unreachable`, so a re-check admits them again from the next host instead of every read failing on
+     * a closed channel until reload. */
+    this._registry.setRootsLostListener((storageRootKeys) => {
+      for (const storageRootKey of storageRootKeys) {
+        this._externalChanges.loseRoot(storageRootKey);
+      }
+      // async-iife: bootstrap -- a host dies on its channel's close, not a caller's.
+      void this._enqueueTopologyFollowUp(async () => {
+        try {
+          await this._reconcileRouteMounts();
+        } finally {
+          this._publishRootStatusesIfChanged();
+        }
+      });
     });
   }
 

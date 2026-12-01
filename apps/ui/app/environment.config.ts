@@ -134,6 +134,12 @@ const environmentSchema = z.preprocess(
         return trimmed === '' || trimmed === 'open' ? 'open' : 'locked';
       })
       .describe('Managed acquisition profile: open (default) or locked (no CDN type acquisition).'),
+    /**
+     * A test-only factor in (0, 1] on a run's liveness bounds (`TAU_E2E_RUN_TIMING_SCALE`, agent-host
+     * `log/run-timing.ts`): the page's own-segment settler shrinks its staleness reads by it. Kept raw, because Tau
+     * Desktop's preload hands `window.ENV` unparsed; the reader parses it.
+     */
+    TAU_E2E_RUN_TIMING_SCALE: z.string().optional(),
     NODE_ENV: z.enum(['development', 'production', 'test']),
 
     // PostHog Analytics
@@ -186,6 +192,7 @@ const baseClientEnvironmentKeys = [
   'TAU_MACHINES_ENABLED',
   'TAU_GIT_REMOTE_ALLOW_PRIVATE',
   'TAU_ACQUISITION',
+  'TAU_E2E_RUN_TIMING_SCALE',
   'NODE_ENV',
   'POSTHOG_API_HOST',
   'POSTHOG_UI_HOST',

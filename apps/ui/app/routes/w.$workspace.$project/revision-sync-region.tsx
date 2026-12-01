@@ -328,9 +328,9 @@ function PlanWaitNote({ wait, onRetry }: { readonly wait: PlanWait; readonly onR
   return (
     <span className='text-xs text-muted-foreground'>
       Tau backup isn’t available right now: Tau can’t check your plan with this server.{' '}
-      <button type='button' className='underline-offset-2 hover:underline pointer-coarse:min-h-6' onClick={onRetry}>
+      <Button type='button' variant='link' size='inline' onClick={onRetry}>
         Retry
-      </button>{' '}
+      </Button>{' '}
       <Link to='?settings=billing' className='underline-offset-2 hover:underline'>
         Settings
       </Link>
@@ -343,13 +343,11 @@ function PlanGate({ onUpgrade }: { readonly onUpgrade: (() => void) | undefined 
     return undefined;
   }
   return (
-    <button
-      type='button'
-      className='inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline pointer-coarse:min-h-6'
-      onClick={onUpgrade}
-    >
-      Available on Pro · <CommercialUpgradeLabel />
-    </button>
+    <span className='text-xs text-muted-foreground'>
+      <Button type='button' variant='link' size='inline' onClick={onUpgrade}>
+        Available on Pro · <CommercialUpgradeLabel />
+      </Button>
+    </span>
   );
 }
 

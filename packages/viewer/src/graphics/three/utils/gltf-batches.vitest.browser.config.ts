@@ -34,6 +34,7 @@ export default defineConfig({
       'src/graphics/three/utils/gltf-edge-batches.browser.test.ts',
       'src/graphics/three/materials/section-clip.browser.test.ts',
       'src/graphics/three/materials/gltf-edge-end-bleed.browser.test.ts',
+      'src/graphics/three/react/comment-pin-meshes.browser.test.ts',
       'src/graphics/three/utils/measurement-features-worker-client.browser.test.ts',
       'src/graphics/three/utils/bvh-worker-client.browser.test.ts',
       'src/graphics/three/utils/model-gpu-pick.browser.test.ts',
@@ -46,6 +47,7 @@ export default defineConfig({
     retry: testRetry(),
     testTimeout: 120_000,
     browser: {
+      locators: { exact: false },
       enabled: true,
       // Foreground picking measurements opt in with Vitest's --browser.headless=false.
       headless: true,

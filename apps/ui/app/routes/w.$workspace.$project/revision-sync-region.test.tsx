@@ -920,7 +920,7 @@ describe('RevisionSyncRegion', () => {
     expect(alert).toHaveTextContent(
       'This Git host asked for a sign-in Tau doesn’t have, or there’s no repository at this address.',
     );
-    expect(alert).not.toHaveTextContent(/saved sign-in/u);
+    expect(alert).not.toMatchTextContent(/saved sign-in/u);
     expect(screen.queryByRole('button', { name: 'Reconnect GitHub' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -1417,7 +1417,7 @@ describe('RevisionSyncRegion refusals and plan gates', () => {
       }),
     );
 
-    expect(await openManage(user)).not.toHaveTextContent(/kept for recovery/u);
+    expect(await openManage(user)).not.toMatchTextContent(/kept for recovery/u);
   });
 
   /*
@@ -1516,7 +1516,7 @@ describe('RevisionSyncRegion refusals and plan gates', () => {
     expect(within(manage).getAllByRole('switch')).toHaveLength(1);
     const chats = within(manage).getByRole('switch', { name: 'Include chats' });
     expect(chats).toBeChecked();
-    expect(manage).not.toHaveTextContent(/Sync exports|GeoSpec/u);
+    expect(manage).not.toMatchTextContent(/Sync exports|GeoSpec/u);
     await user.click(chats);
     expect(region.setSyncChats).toHaveBeenCalledWith(false);
   });
@@ -1527,7 +1527,7 @@ describe('RevisionSyncRegion refusals and plan gates', () => {
 
     const manage = await openManage(user);
     expect(within(manage).queryByRole('switch')).not.toBeInTheDocument();
-    expect(manage).not.toHaveTextContent(/Sync exports|GeoSpec/u);
+    expect(manage).not.toMatchTextContent(/Sync exports|GeoSpec/u);
     expect(within(manage).getByRole('button', { name: 'Change…' })).toBeInTheDocument();
   });
 });

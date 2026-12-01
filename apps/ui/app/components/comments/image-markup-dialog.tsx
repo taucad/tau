@@ -12,7 +12,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { annotationLimits } from '@taucad/chat/annotations';
+import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
   AnnotationComment,
@@ -23,6 +23,7 @@ import type {
 import { useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source';
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@taucad/ui/components/dialog';
 import { Separator } from '@taucad/ui/components/separator';
 import { toast } from '@taucad/ui/components/sonner';
@@ -393,17 +394,22 @@ function MarkupSurface({
     [annotations, commit, comments, image, openNumber, pinnedAt, relocating],
   );
 
+  /** Removes a comment; the later ones close up. Returns the numbers removed, for a number held elsewhere to follow. */
   const removeComment = useCallback(
-    (number: number): void => {
+    (number: number): readonly number[] => {
       if (!annotations) {
-        return;
+        return [];
       }
       const removed = removeComments(annotations, (comment) => comment.number === number);
       commit(removed.annotations);
       for (const orphan of removed.orphanedAttachments) {
         orphans.current.add(orphan);
       }
-      setOpenNumber((current) => (current === number ? undefined : current));
+      const follow = (current: number | undefined): number | undefined =>
+        current === undefined ? undefined : numberAfterRemoval(current, removed.removed);
+      setOpenNumber(follow);
+      setRelocating(follow);
+      return removed.removed;
     },
     [annotations, commit],
   );
@@ -412,10 +418,10 @@ function MarkupSurface({
   const showCard = useCallback(
     (next: number | undefined): void => {
       const comment = comments.find(({ number }) => number === openNumber);
-      if (comment && comment.number !== next && comment.text.trim() === '') {
-        removeComment(comment.number);
-      }
-      setOpenNumber(next);
+      const removed =
+        comment && comment.number !== next && comment.text.trim() === '' ? removeComment(comment.number) : [];
+      // The card to open closes up with the others when the empty one before it goes.
+      setOpenNumber(next === undefined ? undefined : numberAfterRemoval(next, removed));
     },
     [comments, openNumber, removeComment],
   );
@@ -732,7 +738,6 @@ function MarkupSurface({
     <CommentCard
       comment={comment}
       isOutdated={false}
-      hasDoneButton={isPhone}
       onText={(text) => {
         if (annotations) {
           setRecord(setCommentText(annotations, comment.number, text));
@@ -815,15 +820,16 @@ function MarkupSurface({
                 />
               </div>
               {tool === 'comment' ? (
-                <button
-                  type='button'
-                  className='absolute top-1/2 left-1/2 -translate-1/2 rounded-full bg-background px-3 py-1 text-xs shadow-md not-focus-visible:sr-only focus-visible:focus-outline'
+                <Button
+                  variant='outline'
+                  size='xs'
+                  className='absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-md not-focus-visible:sr-only'
                   onClick={() => {
                     placePin([0.5, 0.5]);
                   }}
                 >
                   Comment at the centre
-                </button>
+                </Button>
               ) : null}
               {pins.map((pin) => {
                 const comment = comments.find((candidate) => candidate.number === pin.number);
@@ -839,11 +845,10 @@ function MarkupSurface({
                     className='absolute -translate-x-1/2 -translate-y-1/2'
                     style={{ left: `${pin.head[0] * 100}%`, top: `${pin.head[1] * 100}%`, zIndex: isOpen ? 20 : 10 }}
                   >
-                    <button
-                      type='button'
+                    <ButtonBase
                       aria-label={`Comment ${pin.number}${comment.text ? `: ${comment.text}` : ''}`}
                       aria-expanded={isOpen}
-                      className='relative flex size-6 touch-none items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white shadow-sm outline-none focus-visible:focus-outline pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5'
+                      className='relative flex size-6 touch-none items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white tabular-nums shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5'
                       onPointerDown={(event) => {
                         event.stopPropagation();
                         if (!isMovable || event.button !== 0 || !annotations || gestureRef.current) {
@@ -885,8 +890,8 @@ function MarkupSurface({
                         }
                       }}
                     >
-                      {pin.number}
-                    </button>
+                      <span>{pin.number}</span>
+                    </ButtonBase>
                     {isOpen && !isPhone ? (
                       <div
                         className={cn(

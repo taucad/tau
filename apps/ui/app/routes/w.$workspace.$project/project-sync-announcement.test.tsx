@@ -54,11 +54,19 @@ vi.mock('@taucad/ui-core/lib/project-open-performance', () => ({
     return () => undefined;
   },
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionClient: () => currentClient,
-  useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
-  useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
-}));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const mocked = {
+    useRevisionClient: () => currentClient,
+    useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
+    useRevisionStatus: () => ({ ...mocks.status, remote: mocks.remote, sync: mocks.sync, largeObjects: mocks.facet }),
+  };
+  return {
+    ...mocked,
+    /* A facet reads the projection the stand-in returns. */
+    useRevisionStatusFacet: <Facet,>(select: (status: ReturnType<typeof mocked.useRevisionStatus>) => Facet): Facet =>
+      select(mocked.useRevisionStatus()),
+  };
+});
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError: mocks.report }));
 const client = { send: vi.fn(), firstViewShown: mocks.firstViewShown, modelRendered: mocks.modelRendered };
 /* The client the revision host has; `undefined` while it has none. */
@@ -256,7 +264,7 @@ describe('model wait reporting', () => {
     mocks.project = 'preparing';
     mocks.firstView = 'ready';
     const view = render(<ProjectSyncAnnouncement />);
-    expect(view.container).toHaveTextContent(/^$/u);
+    expect(view.container).toMatchTextContent(/^$/u);
     expect(mocks.surfaces).toContain('chats');
   });
 
@@ -264,7 +272,7 @@ describe('model wait reporting', () => {
     mocks.project = 'preparing';
     mocks.firstView = 'preparing';
     const view = render(<ProjectSyncAnnouncement />);
-    expect(view.container).toHaveTextContent(/^Opening project…$/u);
+    expect(view.container).toMatchTextContent(/^Opening project…$/u);
   });
 
   /* Progressive Loading Policy rules 18, 19 and 22: one label for the whole open, said once; no step, device sentence,
@@ -275,15 +283,15 @@ describe('model wait reporting', () => {
     mocks.project = 'connecting';
     const view = render(<ProjectSyncAnnouncement />);
     const node = region().firstChild;
-    expect(region()).toHaveTextContent(/^Opening project…$/u);
+    expect(region()).toMatchTextContent(/^Opening project…$/u);
 
     for (const step of ['downloading', 'preparing'] as const) {
       mocks.project = step;
       view.rerender(<ProjectSyncAnnouncement />);
-      expect(region(), step).toHaveTextContent(/^Opening project…$/u);
+      expect(region(), step).toMatchTextContent(/^Opening project…$/u);
       expect(region().firstChild, step).toBe(node);
     }
-    expect(region()).not.toHaveTextContent(/%|device|files|Downloading|Preparing/u);
+    expect(region()).not.toMatchTextContent(/%|device|files|Downloading|Preparing/u);
   });
 
   it('is the one live region of the open, and says a failure in it', () => {

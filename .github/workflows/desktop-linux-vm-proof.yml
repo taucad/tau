@@ -1,6 +1,12 @@
 name: Desktop hosted Linux VM proof
 on:
   workflow_dispatch:
+    inputs:
+      paste_channel:
+        description: Also run the download page's APT paste on stock guests against this channel's public origin
+        type: choice
+        options: [none, staging, production]
+        default: none
   pull_request:
     paths:
       - '.github/workflows/desktop-linux-vm-proof.yml'
@@ -66,6 +72,37 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-vm-proof-${{ matrix.distro }}
+          path: out/test-results/hosted-linux-vm/${{ matrix.distro }}/
+          retention-days: 7
+          if-no-files-found: error
+  # The page's three-line APT paste (apps/www/src/downloads.ts aptCommands), unmodified, on each stock guest as its
+  # ordinary sudo user. Dispatch only: it reads the published channel, so it proves publication, not this commit.
+  page-paste:
+    if: github.event_name == 'workflow_dispatch' && inputs.paste_channel != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu, ubuntu2604, debian]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+      - name: Run the page paste on a stock guest
+        env:
+          TAU_VM_MODE: page-paste
+          TAU_VM_DISTRO: ${{ matrix.distro }}
+          TAU_PAGE_PASTE_CHANNEL: ${{ inputs.paste_channel }}
+        run: bash apps/desktop/scripts/hosted-linux-vm.sh
+      - name: Retain page paste evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-page-paste-${{ inputs.paste_channel }}-${{ matrix.distro }}
           path: out/test-results/hosted-linux-vm/${{ matrix.distro }}/
           retention-days: 7
           if-no-files-found: error

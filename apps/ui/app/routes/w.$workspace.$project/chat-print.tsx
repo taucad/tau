@@ -8,7 +8,6 @@ import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
 import { stringParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 
-import { useSelector } from '@xstate/react';
 import { Printer } from 'lucide-react';
 import { fffProcessOf } from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryEntry, MachineJob } from '@taucad/runtime/machine';
@@ -22,6 +21,7 @@ import type { MachineApprovalBridge } from '#hooks/use-machines-approvals.js';
 import { isOpenJob, useMachinesJobs } from '#hooks/use-machines-jobs.js';
 import { useMachinesSelection } from '#hooks/use-machines-selection.js';
 import { useProject } from '#hooks/use-project.js';
+import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { isRunOwned } from '#components/machines/machine-controls.js';
 import {
   MachineWorkbench,
@@ -356,14 +356,17 @@ function ChatPrintPanel({
   return <PrintPanel machines={machines} bridge={bridge} isShown={isShown} />;
 }
 
+/* The approval bridge reads the chat's session, so it is gated on the session in scope, not on the chat id. The
+ * bridge's interrupts are render data from the chat's messages, so the panel moves under `ChatPrintPanel` when the
+ * session arrives and remounts once: feeding it from outside a session would need the chat hooks to take no chat
+ * (STO-25 E2b, a known remount). */
 function AvailablePrintPanel({ isShown }: { readonly isShown: boolean }): React.JSX.Element {
-  const { editorRef } = useProject();
-  const chatId = useSelector(editorRef, (snapshot) => snapshot.context.focusedChatId);
+  const isSessionInScope = useChatSessionInScope();
   const machines = useMachinesFacet();
-  return chatId === undefined ? (
-    <PrintPanel machines={machines} bridge={noChatApprovalBridge} isShown={isShown} />
-  ) : (
+  return isSessionInScope ? (
     <ChatPrintPanel isShown={isShown} machines={machines} />
+  ) : (
+    <PrintPanel machines={machines} bridge={noChatApprovalBridge} isShown={isShown} />
   );
 }
 

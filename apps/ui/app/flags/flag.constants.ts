@@ -146,6 +146,13 @@ export const flagRegistry = {
     label: 'Comment pins',
     description: 'Pin numbered comments on the model and mark up images for the chat',
   },
+  admissionOrder: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    label: 'Admission order',
+    description:
+      'Mount the viewer, workbench and other panes one at a time behind the chat lane (STO-25 E2c). Off until the operator reads gate G8 on staging',
+  },
   tauDebug: {
     showInExperimental: true,
     schema: z.boolean().default(tauDebugDefault),

@@ -220,9 +220,11 @@ describe('ChatAgentSheet', () => {
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
     renderSheet();
 
-    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High' });
+    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High, recommended' });
     expect(within(trigger).getByTestId('svg-icon')).toHaveAttribute('data-icon', 'claude');
     expect(trigger).toHaveTextContent('High');
+    /* The model's default level carries the Recommended badge on the trigger too. */
+    expect(within(trigger).getByText('Recommended')).toHaveAttribute('data-slot', 'trigger-recommended');
   });
 
   it('holds a fixed-width placeholder, never the raw id or an empty label, until the catalog names the model', () => {
@@ -242,9 +244,9 @@ describe('ChatAgentSheet', () => {
     await openSheet();
 
     expect(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Effort for Fable 5.1: High. Change' })).toHaveTextContent(
-      /^EffortHigh$/u,
-    );
+    const effortRow = screen.getByRole('button', { name: 'Effort for Fable 5.1: High, recommended. Change' });
+    expect(effortRow).toMatchTextContent(/^EffortRecommendedHigh$/u);
+    expect(within(effortRow).getByText('Recommended')).toHaveAttribute('data-slot', 'sheet-effort-recommended');
   });
 
   it('chooses a level on the effort page, Recommended on the model’s default and the lede after the last level', async () => {
@@ -260,7 +262,7 @@ describe('ChatAgentSheet', () => {
       'Extra high',
     ]);
     expect(screen.getByRole('option', { name: 'High, recommended' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByText('Recommended')).toHaveLength(1);
+    expect(within(screen.getByRole('listbox')).getAllByText('Recommended')).toHaveLength(1);
     const lede = screen.getByText(/^Higher effort means more thorough responses/u);
     expect(lede).toHaveTextContent('uses your credits faster.');
     expect(levels.at(-1)?.compareDocumentPosition(lede)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -329,7 +331,7 @@ describe('ChatAgentSheet', () => {
       'Codex · studio, unavailable',
     ]);
     /* The host is the heading, so each row keeps the agent's own name. */
-    expect(within(screen.getByRole('group', { name: 'On this computer' })).getByRole('option')).toHaveTextContent(
+    expect(within(screen.getByRole('group', { name: 'On this computer' })).getByRole('option')).toMatchTextContent(
       /^Codex$/u,
     );
     expect(within(screen.getByRole('group', { name: 'On studio' })).getByRole('option')).toHaveTextContent(
@@ -374,7 +376,7 @@ describe('ChatAgentSheet', () => {
     /* Browsing an agent changes nothing, and the way back is to the agents. */
     expect(setActiveExecution).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText('Search Codex models…')).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Back to agents' })).toHaveTextContent(/^Back$/u);
+    expect(screen.getByRole('button', { name: 'Back to agents' })).toMatchTextContent(/^Back$/u);
     await userEvent.click(screen.getByRole('option', { name: 'GPT-5.6-Sol' }));
 
     expect(setActiveExecution).toHaveBeenCalledWith({
@@ -538,6 +540,111 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('button', { name: 'Agent and model: Codex, GPT-5.6-Sol, Fast mode' })).toBeInTheDocument();
   });
 
+  it('keeps a sole level choosable while the agent’s “Default” names none', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    const select = vi.fn();
+    renderSheet(vi.fn(), {
+      options: [
+        {
+          type: 'select',
+          id: 'thought_level',
+          name: 'Thinking',
+          category: 'thought_level',
+          currentValue: 'default',
+          options: [
+            { value: 'default', name: 'Default' },
+            { value: 'high', name: 'High' },
+          ],
+        },
+      ],
+      valueOf: (option) => option.currentValue,
+      select,
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Agent and model: Codex/u }));
+    await userEvent.click(screen.getByRole('button', { name: /^Effort for Codex.*not set/u }));
+    await userEvent.click(screen.getByRole('option', { name: 'High' }));
+    expect(select).toHaveBeenCalledWith('thought_level', 'high');
+  });
+
+  it('hands focus to the model row once the sole level is taken and its row goes', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    let current = 'default';
+    const config = (): AgentConfig => ({
+      options: [
+        {
+          type: 'select',
+          id: 'thought_level',
+          name: 'Thinking',
+          category: 'thought_level',
+          currentValue: current,
+          options: [
+            { value: 'default', name: 'Default' },
+            { value: 'high', name: 'High' },
+          ],
+        },
+      ],
+      valueOf: (option) => option.currentValue,
+      select: vi.fn(),
+    });
+    const { rerender } = renderSheet(vi.fn(), config());
+    await userEvent.click(screen.getByRole('button', { name: /^Agent and model: Codex/u }));
+    await userEvent.click(screen.getByRole('button', { name: /^Effort for Codex.*not set/u }));
+    await userEvent.click(screen.getByRole('option', { name: 'High' }));
+    /* The agent answers the choice after the sheet is back on its settings. */
+    current = 'high';
+    rerender(
+      <TooltipProvider>
+        <ChatAgentSheet agentConfig={config()} placements={state.placements} focusEditor={vi.fn()} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /^Effort for Codex/u })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Model: .*\. Change$/u })).toHaveFocus();
+  });
+
+  it('leaves focus where the person moved it when the sole level is taken later', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    let current = 'default';
+    const config = (): AgentConfig => ({
+      options: [
+        {
+          type: 'select',
+          id: 'thought_level',
+          name: 'Thinking',
+          category: 'thought_level',
+          currentValue: current,
+          options: [
+            { value: 'default', name: 'Default' },
+            { value: 'high', name: 'High' },
+          ],
+        },
+      ],
+      valueOf: (option) => option.currentValue,
+      select: vi.fn(),
+    });
+    const { rerender } = renderSheet(vi.fn(), config());
+    await userEvent.click(screen.getByRole('button', { name: /^Agent and model: Codex/u }));
+    await userEvent.click(screen.getByRole('button', { name: /^Effort for Codex.*not set/u }));
+    await userEvent.click(screen.getByRole('option', { name: 'High' }));
+    /* The person moves on from the effort row with Shift+Tab, past the model row to the agent row, before the agent
+     * answers: the model row is where the fallback would send focus, so it must not be where the person stopped. */
+    expect(screen.getByRole('button', { name: /^Effort for Codex/u })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab({ shift: true });
+    const moved = screen.getByRole('button', { name: /^Agent: Codex\. Change$/u });
+    expect(moved).toHaveFocus();
+    current = 'high';
+    rerender(
+      <TooltipProvider>
+        <ChatAgentSheet agentConfig={config()} placements={state.placements} focusEditor={vi.fn()} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /^Effort for Codex/u })).toBeNull();
+    expect(moved).toHaveFocus();
+  });
+
   it('shows and changes a discovered ACP reasoning option before the first session', async () => {
     state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     state.placements = [codex()];
@@ -607,13 +714,16 @@ describe('ChatAgentSheet', () => {
     expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-label'))).toEqual([
       'Low',
       'Medium',
-      'High, Thorough reasoning and quality. Recommended.',
+      'High, recommended, Thorough reasoning and quality.',
       'Extra High',
     ]);
     expect(screen.getByRole('option', { name: /^High/u })).toHaveAttribute('aria-selected', 'true');
-    /* The agent's own words are the description; Tau badges no default for an external agent. */
-    expect(screen.getByText('Thorough reasoning and quality. Recommended.')).toBeInTheDocument();
-    expect(screen.queryByText('Recommended')).toBeNull();
+    /* The agent's "Recommended." leaves its words and becomes the badge. */
+    expect(screen.getByText('Thorough reasoning and quality.')).toBeInTheDocument();
+    expect(within(screen.getByRole('listbox')).getByText('Recommended')).toHaveAttribute(
+      'data-slot',
+      'effort-recommended',
+    );
     await userEvent.click(screen.getByRole('option', { name: 'Extra High' }));
     expect(select).toHaveBeenCalledWith('reasoning_effort', 'xhigh');
   });
@@ -640,7 +750,7 @@ describe('ChatAgentSheet', () => {
             defaultModel: 'gpt-5.6-sol',
             models: [
               { id: 'gpt-5.6-sol', name: 'GPT-5.6-Sol' },
-              { id: 'gpt-5.5', name: 'GPT-5.5' },
+              { id: 'gpt-5.5-sol', name: 'GPT-5.5-Sol' },
             ],
           },
         ],
@@ -662,14 +772,75 @@ describe('ChatAgentSheet', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
     await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
-    await userEvent.click(screen.getByRole('option', { name: 'GPT-5.5' }));
+    /* GPT-5.5-Sol is an older Sol: it sits behind More models. */
+    expect(screen.queryByRole('option', { name: 'GPT-5.5-Sol' })).toBeNull();
+    await userEvent.click(screen.getByRole('option', { name: 'More models' }));
+    await userEvent.click(screen.getByRole('option', { name: 'GPT-5.5-Sol' }));
 
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'acp',
       hostId: 'desktop',
       agentId: 'codex',
-      model: 'gpt-5.5',
+      model: 'gpt-5.5-sol',
     });
+  });
+
+  it('lines up Claude Code as its own picker does: the default resolved, older models under More, Medium recommended', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'claude' };
+    const effort: NonNullable<ExternalAgentDescriptor['thoughtLevel']> = {
+      type: 'select',
+      id: 'effort',
+      name: 'Effort',
+      category: 'thought_level',
+      currentValue: 'default',
+      options: [
+        { value: 'default', name: 'Default' },
+        { value: 'low', name: 'Low' },
+        { value: 'medium', name: 'Medium' },
+        { value: 'high', name: 'High' },
+      ],
+    };
+    state.placements = [
+      {
+        ...codex(),
+        externalAgents: [
+          {
+            id: 'claude',
+            displayName: 'Claude Code',
+            defaultModel: 'default',
+            thoughtLevel: effort,
+            models: [
+              { id: 'default', name: 'Default (recommended)', description: 'Opus 5.5' },
+              { id: 'opus', name: 'Opus 5.5' },
+              { id: 'sonnet', name: 'Sonnet 5.5' },
+              { id: 'claude-opus-5', name: 'Opus 5' },
+            ],
+          },
+        ],
+      },
+    ];
+    renderSheet(vi.fn(), { options: [effort], valueOf: (option) => option.currentValue, select: vi.fn() });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium, recommended' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Opus 5.5Medium',
+      'Sonnet 5.5',
+      'More models',
+    ]);
+    await userEvent.click(screen.getByRole('option', { name: 'More models' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Opus 5']);
+    await userEvent.click(screen.getByRole('button', { name: 'Back to models' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Back to settings' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Effort for Claude Code/u }));
+    expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-label'))).toEqual([
+      'Low',
+      'Medium, recommended',
+      'High',
+    ]);
+    expect(screen.getByRole('option', { name: 'Medium, recommended' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('steps back one view on Escape, and closes only from the settings', async () => {
@@ -708,7 +879,7 @@ describe('ChatAgentSheet', () => {
     expect(screen.queryByRole('switch', { name: 'Fast mode' })).toBeNull();
 
     await userEvent.click(settings);
-    expect(screen.getByRole('button', { name: 'Back to settings' })).toHaveTextContent(/^Back$/u);
+    expect(screen.getByRole('button', { name: 'Back to settings' })).toMatchTextContent(/^Back$/u);
     /* Focus lands on the first control: the chosen Collaboration mode. */
     expect(
       within(screen.getByRole('tablist', { name: 'Collaboration mode' })).getByRole('tab', { name: 'Plan' }),
@@ -794,7 +965,7 @@ describe('ChatAgentSheet', () => {
     await openSheet();
 
     const row = screen.getByRole('button', { name: 'Model: Fable 5.1. Change' });
-    expect(row).toHaveTextContent(/^ModelFable 5\.1$/u);
+    expect(row).toMatchTextContent(/^ModelFable 5\.1$/u);
   });
 
   it('sizes the model list to its rows and opens it on the model in use', async () => {
@@ -826,10 +997,10 @@ describe('ChatAgentSheet', () => {
       await openSheet();
       await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
 
-      expect(within(screen.getByRole('group', { name: 'Pinned' })).getByRole('option')).toHaveTextContent(
+      expect(within(screen.getByRole('group', { name: 'Pinned' })).getByRole('option')).toMatchTextContent(
         /^Fable 5\.1/u,
       );
-      expect(within(screen.getByRole('group', { name: 'Anthropic' })).getByRole('option')).toHaveTextContent(
+      expect(within(screen.getByRole('group', { name: 'Anthropic' })).getByRole('option')).toMatchTextContent(
         /^Haiku 5\.5/u,
       );
       expect(screen.getByRole('button', { name: 'Pin Fable 5.1' })).toHaveAttribute('aria-pressed', 'true');

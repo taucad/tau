@@ -23,9 +23,10 @@ import { useExportToDisk } from '@taucad/files-ui/components/files/use-export-to
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ExportFormatComboboxLabel, getExportFormatValue } from '@taucad/files-ui/components/files/export-selector';
 import { groupExportFormatsByFidelity } from '@taucad/workbench-panes/export/export-source';
-import { buttonVariants } from '@taucad/ui/components/button';
+import { Button, buttonVariants } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
-import { menuItemVariants } from '@taucad/ui/components/menu.variants';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useProject } from '#hooks/use-project.js';
@@ -197,10 +198,10 @@ function ExportGeometryDownloadSplitButton({
     <div className={splitButtonClassName}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <ButtonBase
             aria-label={`Download ${formatLabel}`}
             className={cn(
-              'inline-flex h-full min-w-0 items-center justify-center gap-1 rounded-l-md px-2 hover:bg-accent disabled:opacity-50',
+              'inline-flex h-full min-w-0 items-center justify-center gap-1 rounded-l-md px-2 hover:bg-accent',
               exportActionLabelClassName,
             )}
             disabled={isDownloadBusy}
@@ -212,7 +213,7 @@ function ExportGeometryDownloadSplitButton({
             <Download className='size-3.5 shrink-0' />
             <span data-slot='label'>Download </span>
             <span className='uppercase'>{selectedFormat ?? 'files'}</span>
-          </button>
+          </ButtonBase>
         </TooltipTrigger>
         <TooltipContent side='top'>{downloadTooltip}</TooltipContent>
       </Tooltip>
@@ -226,16 +227,14 @@ function ExportGeometryDownloadSplitButton({
             <>
               <div className='border-t' />
               <div className='p-1'>
-                <button
-                  type='button'
-                  className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full')}
+                <MenuItemButton
                   onClick={() => {
                     setExportMenuOpen(false);
                     onOpenExporter();
                   }}
                 >
                   Open Export
-                </button>
+                </MenuItemButton>
               </div>
             </>
           }
@@ -252,15 +251,17 @@ function ExportGeometryDownloadSplitButton({
           value={selectedFormatEntry}
         >
           <TooltipTrigger asChild>
-            <button
+            <Button
               aria-expanded={exportMenuOpen}
               aria-haspopup='listbox'
               aria-label='More export options'
-              className='inline-flex h-full items-center justify-center rounded-r-md px-1.5 hover:bg-accent'
+              variant='ghost'
+              size='icon-xs'
+              className='h-full rounded-l-none hover:bg-accent dark:hover:bg-accent'
               type='button'
             >
               <ChevronDown className='size-3.5 text-muted-foreground' />
-            </button>
+            </Button>
           </TooltipTrigger>
         </ComboBoxResponsive>
         <TooltipContent side='top'>Choose export format</TooltipContent>

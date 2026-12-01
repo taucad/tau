@@ -172,7 +172,6 @@ export function ChatEarlyInput({
           dangerouslySetInnerHTML={{ __html: '' }}
         />
         <div className={cn(chatComposerEditorAreaClassName, chatComposerMainEditorAreaClassName)}>
-          {/* oxlint-disable-next-line tau-lint/no-raw-text-field -- served before any bundle loads, so no component can render it (R11); it carries the composer text classes. */}
           <textarea
             ref={inputRef}
             aria-label='Chat message'

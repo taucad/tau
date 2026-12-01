@@ -2,6 +2,15 @@ import { expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 
+/*
+ * The Pause button's wait while a clip plays (taucad/tau#3117). Under CI's software renderer one read of the target
+ * during playback takes 20 to 31 s, so the helper's 10 s default fails even with the button already shown.
+ *
+ * Timeout-budget: p99 31.2 s over 20 waits (p50 22.2 s at the first, 29.7 s at the second; the p99 is the max),
+ * journey-viewer-2 on CI's software profile, flake-repro run 46503112513. 60 s is about 1.9x the max.
+ */
+const playbackReadBudget = 60_000;
+
 type Vector = readonly [number, number, number];
 type ScreenPoint = Readonly<{ x: number; y: number }>;
 type CameraPose = Readonly<{ position: Vector; quaternion: readonly [number, number, number, number] }>;
@@ -312,7 +321,7 @@ test.describe('Kinematics pane', () => {
     await expect
       .poll(async () => Math.abs(rotationAbout(await readMatrix(planetary.sun), modelZ)), { timeout: 10_000 })
       .toBeGreaterThan(1);
-    await target.expectVisible(selectors.getByTestId('kinematics-pause'));
+    await target.expectVisible(selectors.getByTestId('kinematics-pause'), playbackReadBudget);
 
     await target.click(selectors.getByTestId('kinematics-pause'));
     await expect.poll(async () => readStateField('playback'), { timeout: 10_000 }).toMatchObject({ status: 'paused' });
@@ -340,7 +349,7 @@ test.describe('Kinematics pane', () => {
     await target.click(selectors.getByRole('button', { name: 'Animation: Four sun turns' }));
     await target.click(selectors.getByTestId('kinematics-animation-four-sun-turns'));
     await expect.poll(async () => readStateField('playback'), { timeout: 10_000 }).toMatchObject({ status: 'playing' });
-    await target.expectVisible(selectors.getByTestId('kinematics-pause'));
+    await target.expectVisible(selectors.getByTestId('kinematics-pause'), playbackReadBudget);
   });
 
   test('should drive only the sun and keep the coupling ratios when a planet gear is dragged', async () => {

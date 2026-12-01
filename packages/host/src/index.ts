@@ -33,6 +33,7 @@ export type { HostCredential } from '#credential-store.js';
 export { defaultConfigDirectory, defaultDependencyStore } from '#credential-store.js';
 export { computeStoreWorkspace } from '#compute-workspace.js';
 export {
+  agentUpgradeProjectParameters,
   handOffMintPath,
   handOffSessionPath,
   hostDescriptorPath,

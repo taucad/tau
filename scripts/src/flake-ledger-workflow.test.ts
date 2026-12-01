@@ -103,6 +103,7 @@ describe('flake ledger workflow', () => {
       'scripts/src/ci-flake-quarantine-entry-cli.ts',
       'scripts/src/ci-flake-quarantine-release-cli.ts',
       'scripts/src/ci-flake-metrics-cli.ts',
+      'scripts/src/ci-flake-escalation-cli.ts',
     ]);
     // A Set's iteration visits what is added during it, so this walks the whole import graph.
     for (const file of imported) {
@@ -192,7 +193,11 @@ describe('flake ledger workflow', () => {
     >;
     const tokenOf = (cli: string): string | undefined =>
       steps.find((step) => step.run?.startsWith(`node scripts/src/${cli}`))?.env?.['GITHUB_TOKEN'];
-    for (const cli of ['ci-flake-quarantine-entry-cli.ts', 'ci-flake-quarantine-release-cli.ts']) {
+    for (const cli of [
+      'ci-flake-quarantine-entry-cli.ts',
+      'ci-flake-quarantine-release-cli.ts',
+      'ci-flake-escalation-cli.ts',
+    ]) {
       expect(tokenOf(cli), cli).toBe(`\${{ steps.flake-bot.outputs.token || github.token }}`);
     }
     // The state branch is the workflow token's alone (the `flake-ledger-writer` ruleset), and the metrics only read.
@@ -209,11 +214,24 @@ describe('flake ledger workflow', () => {
     for (const cli of [
       'ci-flake-quarantine-entry-cli.ts',
       'ci-flake-quarantine-release-cli.ts',
+      'ci-flake-escalation-cli.ts',
       'ci-shadow-rows-promote-cli.ts',
     ]) {
       const source = readFileSync(resolve(import.meta.dirname, cli), 'utf8');
       expect(source, cli).not.toMatch(/\/reviews|APPROVE|addPullRequestReview/u);
     }
+  });
+
+  it('should route escalations as the bot after the release step, whatever the steps before it did (W9, D12)', () => {
+    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps) as Array<
+      Step & { if?: string; env?: Record<string, string> }
+    >;
+    const at = (cli: string): number => steps.findIndex((step) => step.run?.startsWith(`node scripts/src/${cli}`));
+    const escalation = steps[at('ci-flake-escalation-cli.ts')];
+    expect(escalation?.run).toBe('node scripts/src/ci-flake-escalation-cli.ts');
+    expect(escalation?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
+    expect(at('ci-flake-escalation-cli.ts')).toBeGreaterThan(at('ci-flake-quarantine-release-cli.ts'));
+    expect(at('ci-flake-escalation-cli.ts')).toBeLessThan(at('ci-flake-metrics-cli.ts'));
   });
 
   it('should write the D9 metrics table to its summary last, on every run that ingested (FQ-11)', () => {

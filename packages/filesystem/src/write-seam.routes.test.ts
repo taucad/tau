@@ -18,7 +18,7 @@ import { createWorkspaceFileService, encoder } from '#testing/workspace-service-
 import type { WorkspaceHarness } from '#testing/workspace-service-harness.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { FileSystemProvider } from '#types.js';
-import { exactPathKey, openTrustTable } from '#backend/trust-table.js';
+import { exactPathKey, isTombstone, openTrustTable } from '#backend/trust-table.js';
 import type { TrustTable } from '#backend/trust-table.js';
 import { bindTrust, isVersionedPath, isVersionedRootPath } from '#write-seam.js';
 
@@ -83,11 +83,11 @@ describe('writer routes through the write seam', () => {
     await service.rmdir('/empty', { recursive: true });
 
     expect(writes.unmarked()).toEqual([]);
-    /* Every mark was recorded: none is left open, and the one file left has its row. */
+    /* Every mark was recorded: none is left open, and the one file left has its row; each removal left a tombstone. */
     const root = await context.provider.readFile('.tau/index/root-id', 'utf8');
     const rows = await table.rows(root.trim());
     expect(await table.marks(root.trim())).toEqual([]);
-    expect(rows.map(({ path }) => path)).toEqual(['log.txt']);
+    expect(rows.filter((row) => !isTombstone(row)).map(({ path }) => path)).toEqual(['log.txt']);
   });
 
   it('should scope a checked write and delete, with and without the provider check', async () => {
@@ -275,7 +275,7 @@ describe('writer routes through the write seam', () => {
       expect(rootWrites.unmarked()).toEqual([]);
     });
 
-    it('should scope the file modes a staged import places', async () => {
+    it('should place a staged import, its folders, moves and file modes, under one scope', async () => {
       rootWrites.restore();
       Object.assign(provider, { setFileMode: async (): Promise<void> => undefined });
       const zip = new JSZip();
@@ -308,6 +308,8 @@ describe('writer routes through the write seam', () => {
 
       expect(setFileMode).toHaveBeenCalledWith('imported/run.sh', '100755');
       expect(rootWrites.unmarked()).toEqual([]);
+      /* Only the manifest, written off the changesets by design, is unscoped (the writer table). */
+      expect(rootWrites.unscoped()).toEqual(['imported/tau.json']);
     });
   });
 });

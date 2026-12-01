@@ -394,181 +394,206 @@ const reasoningTrigger = selectors.getByRole('button', {
 const reasoningBody = selectors.getByRole('region', {
   name: /^(?:Thinking…|Thought (?:briefly|for \d+ seconds?)) details$/u,
 });
+/* A streaming thought names itself `Thinking…` and rests closed until the reader opens it (#2816: only the reader
+ * opens a transcript disclosure), so its live text is read through this line. */
+const liveReasoningTrigger = selectors.getByRole('button', { name: 'Thinking…', exact: true });
 
-streamingFadeTest('presents sequential reasoning and semantic activity through completion and reload', async () => {
-  await prepareBrowserHost('indexeddb', activityUxScript);
-  await target.type(composer, 'Inspect the current model.');
-  await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
-
-  const firstReasoning = selectors.getByText('Confirming test completion and readiness', { exact: true });
-  await target.expectVisible(firstReasoning, 120_000);
-  expect(
-    await target.evaluateLocator(firstReasoning, (element) => {
-      const style = getComputedStyle(element);
-      return { fontStyle: style.fontStyle, fontWeight: style.fontWeight };
-    }),
-  ).toEqual({ fontStyle: 'italic', fontWeight: '400' });
-  /* Both reasoning blocks share one disclosure: one trigger `Button` named by
-   * the thought, one `region` body named `<label> details`. The retired
-   * `role='group'` named `Collapse thought` went with the second toggle
-   * (`df777801e`); `chat-message-reasoning.tsx:78-101` is the whole surface. */
-  await target.expectCount(reasoningBody, 1);
-
-  await target.releaseAgentHostGatewayFixture();
-  await target.expectVisible(
-    selectors.getByText('The source is intact, so I will verify the current model before reporting the result.', {
-      exact: true,
-    }),
-    30_000,
-  );
-  await target.expectCount(reasoningBody, 1);
-
-  await target.click(reasoningTrigger);
+/** Wait for the streaming thought's closed line, then open it as a reader does. */
+const openLiveReasoning = async (): Promise<void> => {
+  await target.expectVisible(liveReasoningTrigger, 120_000);
   await target.expectCount(reasoningBody, 0);
-  await target.expectFocused(reasoningTrigger, 30_000);
+  await target.click(liveReasoningTrigger);
+  await target.expectAttribute(liveReasoningTrigger, 'aria-expanded', 'true');
+};
 
-  await target.releaseAgentHostGatewayFixture();
-  await target.expectVisible(selectors.getByText('The model is ready.', { exact: true }), 120_000);
-  const activityTrigger = selectors.getByRole('button', { name: 'Read files' });
-  await target.expectVisible(activityTrigger, 60_000);
-  /* A thought beside a tool call is a row of that call's activity group
-   * (`groupAssistantParts`, `f09daf114`), and a settled group collapses and
-   * unmounts its rows: the thought is reachable only through `Read files`. */
-  await target.expectCount(reasoningBody, 0);
-  await target.click(activityTrigger);
-  await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
-  /* A settled thought behind a message that has content stays collapsed. */
-  await target.expectCount(reasoningBody, 0);
+/* Its own top-level block, so a shadow row can select it with Vitest's `-t` (testing policy § 16.6). */
+describe('live reasoning and activity', () => {
+  streamingFadeTest('presents sequential reasoning and semantic activity through completion and reload', async () => {
+    await prepareBrowserHost('indexeddb', activityUxScript);
+    await target.type(composer, 'Inspect the current model.');
+    await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
 
-  const thoughtTrigger = selectors.getByRole('button', { name: /^Thought (?:briefly|for \d+ seconds?)$/u });
-  await target.expectVisible(thoughtTrigger, 30_000);
-  await target.click(thoughtTrigger);
-  await target.expectVisible(reasoningBody, 30_000);
-  await target.press(thoughtTrigger, 'Enter');
-  await target.expectCount(reasoningBody, 0);
-  await target.press(thoughtTrigger, 'Space');
-  await target.expectVisible(reasoningBody, 30_000);
+    /* Opening a line while the turn runs keeps the turn unfolded until the next request (#2860), so the settled
+     * group below stays in view until the reload. */
+    await openLiveReasoning();
+    const firstReasoning = selectors.getByText('Confirming test completion and readiness', { exact: true });
+    await target.expectVisible(firstReasoning, 30_000);
+    expect(
+      await target.evaluateLocator(firstReasoning, (element) => {
+        const style = getComputedStyle(element);
+        return { fontStyle: style.fontStyle, fontWeight: style.fontWeight };
+      }),
+    ).toEqual({ fontStyle: 'italic', fontWeight: '400' });
+    /* Both reasoning blocks share one disclosure: one trigger `Button` named by
+     * the thought, one `region` body named `<label> details`. The retired
+     * `role='group'` named `Collapse thought` went with the second toggle
+     * (`df777801e`); `chat-message-reasoning.tsx:78-101` is the whole surface. */
+    await target.expectCount(reasoningBody, 1);
 
-  await target.setViewport({ width: 430, height: 820 });
-  /* A phone opens a project on the model (`mobileActiveTab: 'viewer'`, 4ea155f0b), and opening the desktop chat lane
-   * does not choose the phone's surface, so the narrow tree reaches the transcript through its Chat destination. */
-  await target.click(
-    selectors.getByRole('navigation', { name: 'Workbench' }).getByRole('button', { name: 'Chat', exact: true }),
-  );
-  const alignment = await target.evaluateLocator(activityTrigger, (element) => {
-    const icon = element.querySelector('svg');
-    const label = element.querySelector('span');
-    if (!icon || !label) {
-      return undefined;
-    }
-    const iconBounds = icon.getBoundingClientRect();
-    const labelBounds = label.getBoundingClientRect();
-    return {
-      centerDelta: Math.abs(iconBounds.y + iconBounds.height / 2 - (labelBounds.y + labelBounds.height / 2)),
-      usesExactToken: icon.classList.contains('size-3'),
-    };
-  });
-  expect(alignment?.usesExactToken).toBe(true);
-  expect(alignment?.centerDelta).toBeLessThanOrEqual(1);
+    await target.releaseAgentHostGatewayFixture();
+    await target.expectVisible(
+      selectors.getByText('The source is intact, so I will verify the current model before reporting the result.', {
+        exact: true,
+      }),
+      30_000,
+    );
+    await target.expectCount(reasoningBody, 1);
 
-  /* The narrow viewport mounts the mobile chat tree (`chat-interface.tsx`), so both disclosures start over. */
-  await target.click(activityTrigger);
-  await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
-  await target.click(thoughtTrigger);
-  await target.expectVisible(reasoningBody, 30_000);
-  await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-light-narrow.png');
-  await target.emulateColorScheme('dark');
-  await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-dark-narrow.png');
+    await target.click(reasoningTrigger);
+    await target.expectCount(reasoningBody, 0);
+    await target.expectFocused(reasoningTrigger, 30_000);
 
-  await target.reload();
-  await ensureChatOpen();
-  await target.expectVisible(selectors.getByText('The model is ready.', { exact: true }), 60_000);
-  /* The reloaded transcript is the durable log's: its thought is still there, inside its group. */
-  await target.expectVisible(activityTrigger, 60_000);
-  await target.click(activityTrigger);
-  await target.expectVisible(thoughtTrigger, 60_000);
-});
+    await target.releaseAgentHostGatewayFixture();
+    await target.expectVisible(selectors.getByText('The model is ready.', { exact: true }), 120_000);
+    /* Exact: once the turn folds, its `Worked for … · read files` line also holds these words. */
+    const activityTrigger = selectors.getByRole('button', { name: 'Read files', exact: true });
+    await target.expectVisible(activityTrigger, 60_000);
+    /* A thought beside a tool call is a row of that call's activity group
+     * (`groupAssistantParts`, `f09daf114`), and a settled group collapses and
+     * unmounts its rows: the thought is reachable only through `Read files`. */
+    await target.expectCount(reasoningBody, 0);
+    await target.click(activityTrigger);
+    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    /* A settled thought behind a message that has content stays collapsed. */
+    await target.expectCount(reasoningBody, 0);
 
-streamingFadeTest('fades live reasoning and prose chunks without retaining wrappers', async () => {
-  await prepareBrowserHost('indexeddb', streamingFadeScript);
-  await target.type(composer, 'Show the streaming fade.');
-  await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
+    const thoughtTrigger = selectors.getByRole('button', { name: /^Thought (?:briefly|for \d+ seconds?)$/u });
+    await target.expectVisible(thoughtTrigger, 30_000);
+    await target.click(thoughtTrigger);
+    await target.expectVisible(reasoningBody, 30_000);
+    await target.press(thoughtTrigger, 'Enter');
+    await target.expectCount(reasoningBody, 0);
+    await target.press(thoughtTrigger, 'Space');
+    await target.expectVisible(reasoningBody, 30_000);
 
-  await target.expectVisible(selectors.getByText('Inspecting', { exact: true }), 120_000);
-  expect(await readFadeStyle('Inspecting')).toBeUndefined();
-
-  await target.releaseAgentHostGatewayFixture();
-  await expect
-    .poll(async () => readFadeStyle(' the model.'), { timeout: 30_000 })
-    .toMatchObject({
-      animationDelay: '0s',
-      animationDuration: '0.15s',
-      animationName: 'chat-streaming-fade',
-      display: 'inline',
-      transform: 'none',
+    await target.setViewport({ width: 430, height: 820 });
+    /* A phone opens a project on the model (`mobileActiveTab: 'viewer'`, 4ea155f0b), and opening the desktop chat lane
+     * does not choose the phone's surface, so the narrow tree reaches the transcript through its Chat destination. */
+    await target.click(
+      selectors.getByRole('navigation', { name: 'Workbench' }).getByRole('button', { name: 'Chat', exact: true }),
+    );
+    const alignment = await target.evaluateLocator(activityTrigger, (element) => {
+      const icon = element.querySelector('svg');
+      const label = element.querySelector('span');
+      if (!icon || !label) {
+        return undefined;
+      }
+      const iconBounds = icon.getBoundingClientRect();
+      const labelBounds = label.getBoundingClientRect();
+      return {
+        centerDelta: Math.abs(iconBounds.y + iconBounds.height / 2 - (labelBounds.y + labelBounds.height / 2)),
+        usesExactToken: icon.classList.contains('size-3'),
+      };
     });
-  const fadeSample = await sampleFade(' the model.');
-  expect(fadeSample?.start.opacity).toBe(0);
-  expect(fadeSample?.middle.opacity).toBeGreaterThan(0);
-  expect(fadeSample?.middle.opacity).toBeLessThan(1);
-  expect(fadeSample?.end.opacity).toBe(1);
-  expect(fadeSample?.start).toMatchObject({
-    height: fadeSample?.middle.height,
-    width: fadeSample?.middle.width,
-    x: fadeSample?.middle.x,
-    y: fadeSample?.middle.y,
+    expect(alignment?.usesExactToken).toBe(true);
+    expect(alignment?.centerDelta).toBeLessThanOrEqual(1);
+
+    /* The narrow viewport mounts the mobile chat tree (`chat-interface.tsx`), so both disclosures start over. */
+    await target.click(activityTrigger);
+    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    await target.click(thoughtTrigger);
+    await target.expectVisible(reasoningBody, 30_000);
+    await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-light-narrow.png');
+    await target.emulateColorScheme('dark');
+    await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-dark-narrow.png');
+
+    await target.reload();
+    await ensureChatOpen();
+    await target.expectVisible(selectors.getByText('The model is ready.', { exact: true }), 60_000);
+    /* The reloaded transcript is the durable log's: its thought is still there, inside its group. A reload rests the
+     * finished turn folded behind its `Worked …` line (#2860), with the group in its working narrative. */
+    const workedFold = selectors.getByRole('button', { name: /^Worked\b/u });
+    await target.expectVisible(workedFold, 60_000);
+    await target.click(workedFold);
+    await target.expectAttribute(workedFold, 'aria-expanded', 'true');
+    await target.expectVisible(activityTrigger, 60_000);
+    await target.click(activityTrigger);
+    await target.expectVisible(thoughtTrigger, 60_000);
   });
-  expect(fadeSample?.end).toMatchObject({
-    height: fadeSample?.middle.height,
-    width: fadeSample?.middle.width,
-    x: fadeSample?.middle.x,
-    y: fadeSample?.middle.y,
+
+  streamingFadeTest('fades live reasoning and prose chunks without retaining wrappers', async () => {
+    await prepareBrowserHost('indexeddb', streamingFadeScript);
+    await target.type(composer, 'Show the streaming fade.');
+    await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
+
+    /* The open body mounts on the chunk already there, so that chunk is not an arrival and carries no fade. */
+    await openLiveReasoning();
+    await target.expectVisible(selectors.getByText('Inspecting', { exact: true }), 30_000);
+    expect(await readFadeStyle('Inspecting')).toBeUndefined();
+
+    await target.releaseAgentHostGatewayFixture();
+    await expect
+      .poll(async () => readFadeStyle(' the model.'), { timeout: 30_000 })
+      .toMatchObject({
+        animationDelay: '0s',
+        animationDuration: '0.15s',
+        animationName: 'chat-streaming-fade',
+        display: 'inline',
+        transform: 'none',
+      });
+    const fadeSample = await sampleFade(' the model.');
+    expect(fadeSample?.start.opacity).toBe(0);
+    expect(fadeSample?.middle.opacity).toBeGreaterThan(0);
+    expect(fadeSample?.middle.opacity).toBeLessThan(1);
+    expect(fadeSample?.end.opacity).toBe(1);
+    expect(fadeSample?.start).toMatchObject({
+      height: fadeSample?.middle.height,
+      width: fadeSample?.middle.width,
+      x: fadeSample?.middle.x,
+      y: fadeSample?.middle.y,
+    });
+    expect(fadeSample?.end).toMatchObject({
+      height: fadeSample?.middle.height,
+      width: fadeSample?.middle.width,
+      x: fadeSample?.middle.x,
+      y: fadeSample?.middle.y,
+    });
+    expect(fadeSample?.wrapperCount).toBe(1);
+    await target.screenshot(selectors.getByCss('body'), 'chat-streaming-fade-reasoning-midpoint.png');
+
+    await target.releaseAgentHostGatewayFixture();
+    await target.expectVisible(selectors.getByText('The response', { exact: true }), 30_000);
+    expect(await readFadeStyle('The response')).toBeUndefined();
+
+    await target.releaseAgentHostGatewayFixture();
+    await expect
+      .poll(async () => readFadeStyle(' is smooth'), { timeout: 30_000 })
+      .toMatchObject({
+        animationDelay: '0s',
+        animationDuration: '0.15s',
+        animationName: 'chat-streaming-fade',
+        display: 'inline',
+        transform: 'none',
+      });
+    const proseFadeSample = await sampleFade(' is smooth');
+    expect(proseFadeSample?.start.opacity).toBe(0);
+    expect(proseFadeSample?.middle.opacity).toBeGreaterThan(0);
+    expect(proseFadeSample?.middle.opacity).toBeLessThan(1);
+    expect(proseFadeSample?.end.opacity).toBe(1);
+    expect(proseFadeSample?.wrapperCount).toBe(1);
+    await target.screenshot(selectors.getByCss('body'), 'chat-streaming-fade-prose-midpoint.png');
+
+    await target.emulateReducedMotion('reduce');
+    await target.releaseAgentHostGatewayFixture();
+    await expect
+      .poll(async () => readFadeStyle(' and ready.'), { timeout: 30_000 })
+      .toMatchObject({
+        animationDelay: '0s',
+        animationName: 'chat-streaming-fade',
+        display: 'inline',
+        transform: 'none',
+      });
+    const reducedMotionStyle = await readFadeStyle(' and ready.');
+    expect(Number.parseFloat(reducedMotionStyle?.animationDuration ?? '1')).toBeLessThanOrEqual(0.00001);
+
+    await target.releaseAgentHostGatewayFixture();
+    await target.expectVisible(selectors.getByText('The response is smooth and ready.', { exact: true }), 30_000);
+    await expect
+      .poll(async () => target.evaluate(() => document.querySelectorAll('[data-chat-streaming-fade]').length), {
+        timeout: 30_000,
+      })
+      .toBe(0);
   });
-  expect(fadeSample?.wrapperCount).toBe(1);
-  await target.screenshot(selectors.getByCss('body'), 'chat-streaming-fade-reasoning-midpoint.png');
-
-  await target.releaseAgentHostGatewayFixture();
-  await target.expectVisible(selectors.getByText('The response', { exact: true }), 30_000);
-  expect(await readFadeStyle('The response')).toBeUndefined();
-
-  await target.releaseAgentHostGatewayFixture();
-  await expect
-    .poll(async () => readFadeStyle(' is smooth'), { timeout: 30_000 })
-    .toMatchObject({
-      animationDelay: '0s',
-      animationDuration: '0.15s',
-      animationName: 'chat-streaming-fade',
-      display: 'inline',
-      transform: 'none',
-    });
-  const proseFadeSample = await sampleFade(' is smooth');
-  expect(proseFadeSample?.start.opacity).toBe(0);
-  expect(proseFadeSample?.middle.opacity).toBeGreaterThan(0);
-  expect(proseFadeSample?.middle.opacity).toBeLessThan(1);
-  expect(proseFadeSample?.end.opacity).toBe(1);
-  expect(proseFadeSample?.wrapperCount).toBe(1);
-  await target.screenshot(selectors.getByCss('body'), 'chat-streaming-fade-prose-midpoint.png');
-
-  await target.emulateReducedMotion('reduce');
-  await target.releaseAgentHostGatewayFixture();
-  await expect
-    .poll(async () => readFadeStyle(' and ready.'), { timeout: 30_000 })
-    .toMatchObject({
-      animationDelay: '0s',
-      animationName: 'chat-streaming-fade',
-      display: 'inline',
-      transform: 'none',
-    });
-  const reducedMotionStyle = await readFadeStyle(' and ready.');
-  expect(Number.parseFloat(reducedMotionStyle?.animationDuration ?? '1')).toBeLessThanOrEqual(0.00001);
-
-  await target.releaseAgentHostGatewayFixture();
-  await target.expectVisible(selectors.getByText('The response is smooth and ready.', { exact: true }), 30_000);
-  await expect
-    .poll(async () => target.evaluate(() => document.querySelectorAll('[data-chat-streaming-fade]').length), {
-      timeout: 30_000,
-    })
-    .toBe(0);
 });
 
 describe.each([

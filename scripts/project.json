@@ -330,9 +330,22 @@
         {
           "target": "validate-shell-parity",
           "projects": ["workbench-panes"]
+        },
+        {
+          "target": "check-id-kinds"
         }
       ],
       "cache": false
+    },
+    "check-id-kinds": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Refuses an id brand declared twice and two kinds sharing a prefix of Tau's table (TypeScript policy § 14; third-party prefixes are not considered). Uncached: it scans every tracked source under apps, libs and packages. scripts:validate runs it in Validate workspace on every landing."
+      },
+      "options": {
+        "command": "node scripts/src/check-id-kinds.ts"
+      }
     },
     "check-registry-dependencies": {
       "executor": "nx:run-commands",

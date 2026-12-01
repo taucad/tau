@@ -707,7 +707,7 @@ describe('fix round 1', () => {
 
     await withWriteScope(provider, { paths: [], prefixes: ['proj'], origin: 'remove-root' }, async () => {
       /* As `_clearProjectDirectoryContents` does through `applyUnlocked`: an edit-origin batch inside the removal. */
-      await withWriteScope(provider, { paths: [], prefixes: ['proj/src'], unscoped: true }, async () =>
+      await withWriteScope(provider, { paths: [], prefixes: ['proj/src'] }, async () =>
         provider.applyBatch([{ op: 'delete', path: 'proj/src', kind: 'dir', recursive: true }]),
       );
       madeMidRemoval = await provider.exists('proj/.tau/index/root-id');

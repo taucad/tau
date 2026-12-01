@@ -221,10 +221,25 @@ describe('writer routes through the write seam', () => {
     );
     let provider: FileSystemProvider;
     let rootWrites: InstrumentedWrites;
+    let rootTable: TrustTable;
+
+    /**
+     * What the table holds for one project directory once its writes settled: its open marks, and the origin of each
+     * live row by provider path (the writer table: the manifest and identity are edits).
+     */
+    const recorded = async (directory: string): Promise<{ marks: unknown[]; origins: Record<string, string> }> => {
+      const rootId = await provider.readFile(`${directory}/.tau/index/root-id`, 'utf8');
+      const root = rootId.trim();
+      const rows = await rootTable.rows(root);
+      return {
+        marks: await rootTable.marks(root),
+        origins: Object.fromEntries(rows.filter((row) => !isTombstone(row)).map(({ path, origin }) => [path, origin])),
+      };
+    };
 
     beforeEach(async () => {
       provider = await context.providerRegistry.getProvider(scope);
-      bound(provider, 'project-directories');
+      rootTable = bound(provider, 'project-directories');
       rootWrites = instrumentWrites(provider, versionedInRoot);
     });
 
@@ -242,16 +257,63 @@ describe('writer routes through the write seam', () => {
           manifest,
         }),
       ).resolves.toEqual({ status: 'committed' });
+      await expect(recorded('pending')).resolves.toMatchObject({
+        marks: [],
+        origins: { 'pending/main.ts': 'edit', 'pending/tau.json': 'edit' },
+      });
       await expect(
         context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'pending', scope }),
       ).resolves.toMatchObject({ status: 'deleted' });
 
       expect(rootWrites.unmarked()).toEqual([]);
-      /* The commit's batches run under its fence, not a changeset's lock set: unscoped. */
-      expect(rootWrites.unscoped()).toContain('pending/main.ts');
+      /* The commit's payload and manifest are written under the scope of its own lock set (the writer table). */
+      expect(rootWrites.unscoped()).toEqual([]);
     });
 
-    it('should scope an adoption, its manifest write counted as unscoped', async () => {
+    it("should scope a pending commit that clears an earlier attempt's residue", async () => {
+      await provider.writeFile(`residue/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
+      await provider.writeFile('residue/stale.ts', 'export {};');
+      await provider.writeFile('residue/old/deep.ts', 'export {};');
+      rootWrites.reset();
+
+      await expect(
+        context.service.commitPendingProjectDirectory({
+          projectId,
+          providerBasePath: 'residue',
+          scope,
+          files: { 'main.ts': { content: encoder.encode('export {};') } },
+          manifest,
+        }),
+      ).resolves.toEqual({ status: 'committed' });
+
+      expect(await provider.exists('residue/stale.ts')).toBe(false);
+      expect(rootWrites.unmarked()).toEqual([]);
+      expect(rootWrites.unscoped()).toEqual([]);
+    });
+
+    it('should scope the identity record and the manifest a legacy conversion writes', async () => {
+      const legacy = {
+        name: 'Legacy',
+        description: '',
+        tags: [],
+        assets: { main: { entryPath: 'main.ts' } },
+        id: projectId,
+        $schema: 'https://tau.new/schemas/tau-schema-v1.json',
+      };
+      await provider.writeFile('legacy/tau.json', encoder.encode(JSON.stringify(legacy)));
+      rootWrites.reset();
+      await context.service.configureProjectRoots({ projects: [], roots: [scope] });
+
+      await expect(context.service.listProjectManifests()).resolves.toMatchObject({
+        entries: [{ status: 'valid', projectId }],
+      });
+      expect(new TextDecoder().decode(await provider.readFile('legacy/tau.json'))).not.toContain('"id"');
+      expect(rootWrites.unmarked()).toEqual([]);
+      expect(rootWrites.unscoped()).toEqual([]);
+      await expect(recorded('legacy')).resolves.toMatchObject({ marks: [], origins: { 'legacy/tau.json': 'edit' } });
+    });
+
+    it('should scope an adoption and its manifest write', async () => {
       await provider.writeFile(`lost/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
       await provider.writeFile('lost/main.ts', 'export {};');
       rootWrites.reset();
@@ -260,7 +322,8 @@ describe('writer routes through the write seam', () => {
       await context.service.adoptProjectDirectory(discovery.entries[0]!.locator);
 
       expect(rootWrites.unmarked()).toEqual([]);
-      expect(rootWrites.unscoped()).toEqual(['lost/tau.json']);
+      expect(rootWrites.unscoped()).toEqual([]);
+      await expect(recorded('lost')).resolves.toMatchObject({ marks: [], origins: { 'lost/tau.json': 'edit' } });
     });
 
     it('should scope the removal of a husk a permanent delete finds', async () => {
@@ -308,8 +371,7 @@ describe('writer routes through the write seam', () => {
 
       expect(setFileMode).toHaveBeenCalledWith('imported/run.sh', '100755');
       expect(rootWrites.unmarked()).toEqual([]);
-      /* Only the manifest, written off the changesets by design, is unscoped (the writer table). */
-      expect(rootWrites.unscoped()).toEqual(['imported/tau.json']);
+      expect(rootWrites.unscoped()).toEqual([]);
     });
   });
 });

@@ -941,8 +941,8 @@ export class ProjectDirectories {
           throw new Error(`Project identity could not be established: ${JSON.stringify(identity)}`);
         }
         const manifest = projectToManifest(reading.manifest);
-        /* The manifest is written off the changesets (writer table: unscoped until it moves onto them). */
-        await withWriteScope(provider, { paths: [`${path}/tau.json`], unscoped: true }, async () =>
+        /* The manifest, under the scope of the lock set held here (the writer table). */
+        await withWriteScope(provider, { paths: [`${path}/tau.json`] }, async () =>
           provider.writeFile(`${path}/tau.json`, serializeProjectManifest(manifest)),
         );
         this._crossTabCoordinator.notifyChanges([
@@ -1231,7 +1231,8 @@ export class ProjectDirectories {
           }
 
           /* The payload lands in bounded batches, then the manifest — the commit
-           * marker — alone, after every payload byte applied (D2 phases). */
+           * marker — alone, after every payload byte applied (D2 phases). Each batch is one scope under the commit's
+           * lock set, as a changeset is (the writer table). */
           const commitPhase = async (entries: readonly BatchEntry[]): Promise<void> => {
             const receipts = await this._pipeline.applyUnlocked(provider, entries);
             const failure = receipts.find(({ outcome }) => outcome !== 'applied');
@@ -1351,7 +1352,8 @@ export class ProjectDirectories {
     const { copyFromImportGrant } = provider as Partial<Pick<HostImportCopier, 'copyFromImportGrant'>>;
     return {
       provider,
-      apply: async (entries) => this._pipeline.applyUnlocked(provider, entries),
+      /* An import's staging takes no lock (it is private to its operation), so its batches stay counted unscoped. */
+      apply: async (entries) => this._pipeline.applyUnlocked(provider, entries, { unscoped: true }),
       ...(typeof copyFromImportGrant === 'function'
         ? { copyHost: async (grant, entries) => copyFromImportGrant.call(provider, grant, entries) }
         : {}),
@@ -2299,9 +2301,9 @@ export class ProjectDirectories {
       if (!input.provider.capabilities.writable) {
         throw new Error('Project identity persistence is unavailable on this read-only storage.');
       }
-      /* Off the changesets, so scoped as unscoped. The identity record is outside the versioned tree by the path
-       * rule; a converted manifest's `tau.json` is not. */
-      const scope = { paths: [input.path], unscoped: true };
+      /* The scope of the physical lock held here (the writer table). The identity record is outside the versioned tree
+       * by the path rule; a converted manifest's `tau.json` is not. */
+      const scope = { paths: [input.path] };
       const { writeFileChecked } = input.provider;
       if (writeFileChecked !== undefined) {
         return withWriteScope(input.provider, scope, async () =>

@@ -29,6 +29,7 @@ import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
 import {
+  hasId,
   isTombstone,
   keyedPath,
   readRootId,
@@ -520,16 +521,20 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
       const entry = named.get(root)!;
       withIds.set(root, { ...entry, ...(id === undefined ? {} : { id }) });
       if (id !== undefined) {
-        /* What each path's write does, written with the mark (E1b), so recovery can tell a finished delete. */
-        const operations = entry.paths.flatMap((path) => {
+        /* What each path's write does, written with the mark (E1b), so recovery can tell a finished delete. Merged by
+         * keyed path: spellings a folded key makes one path keep an operation only while they all name the same. */
+        const operations = new Map<string, MarkOperation | undefined>();
+        for (const path of entry.paths) {
+          const keyed = keyedPath(bound.key, path);
           const operation = open.scope.operations?.[path];
-          return operation === undefined ? [] : [[keyedPath(bound.key, path), operation] as const];
-        });
+          operations.set(keyed, operations.has(keyed) && operations.get(keyed) !== operation ? undefined : operation);
+        }
+        const known = [...operations].filter((pair): pair is [string, MarkOperation] => pair[1] !== undefined);
         requests.push({
           root: id,
           paths: entry.paths.map((path) => keyedPath(bound.key, path)),
           prefixes: entry.prefixes.map((prefix) => keyedPath(bound.key, prefix)),
-          ...(operations.length === 0 ? {} : { operations: Object.fromEntries(operations) }),
+          ...(known.length === 0 ? {} : { operations: Object.fromEntries(known) }),
         });
       }
     }
@@ -616,6 +621,26 @@ const fileStat = async (
 };
 
 /**
+ * Whether a path holds a directory now: a mark that names it as a file is then not recovered (E1b-1 review F4), since
+ * recording it as no file would read as its subtree's removal.
+ *
+ * @param provider - The bound provider.
+ * @param path - A provider path.
+ * @returns Whether it is a directory.
+ */
+const directoryAt = async (provider: BoundProvider, path: string): Promise<boolean> => {
+  try {
+    const stat = await provider.stat(path);
+    return stat.type === 'dir';
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/**
  * A path's lock set on a storage root, as the mutation pipeline claims it: the path exclusive, each ancestor shared.
  *
  * @param storageRootKey - The storage root.
@@ -651,8 +676,8 @@ type Reader = Readonly<{
 }>;
 
 /**
- * A path's row, and whether a later write or removal overtook a mark: its row, or a tombstone a directory removal left
- * on one of its ancestors, is newer than the mark.
+ * A path's row, and whether a later write or removal overtook a mark: its row, or a row on one of its ancestors that
+ * is not one path's tombstone (a directory removal's), is newer than the mark.
  *
  * @param table - The table.
  * @param mark - The mark's root and version.
@@ -672,8 +697,15 @@ const rowSince = async (
   const rows = await withinTrustDeadline(async () =>
     Promise.all(paths.map(async (named) => table.row(mark.root, named))),
   );
-  const [row] = rows;
-  return { ...(row === undefined ? {} : { row }), newer: rows.some((named) => (named?.version ?? 0) > mark.version) };
+  const [row, ...ancestors] = rows;
+  /* An ancestor's newer row stands for a removal of the subtree, unless it records one path's removal only: a delete of
+   * that path as a file, or a directory a record or a recovery found there, never removed what is under it. */
+  return {
+    ...(row === undefined ? {} : { row }),
+    newer:
+      (row?.version ?? 0) > mark.version ||
+      ancestors.some((named) => named !== undefined && named.version > mark.version && named.removed !== 'path'),
+  };
 };
 
 /** One path of a recovered mark: its row change, whether it is decided, and whether a staged sibling is kept for it. */
@@ -718,6 +750,9 @@ const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: st
   const since = await rowSince(table, mark, path);
   if (since.newer) {
     return { decided: true, keep: false };
+  }
+  if (await directoryAt(bound.provider, path)) {
+    return { decided: false, keep: true };
   }
   /* Another realm's open mark, or a later one of this realm, may name a write made after this append, acknowledged and
    * not recorded, and so may a writer the table could not see once the epoch has moved since the note: what the file
@@ -795,6 +830,10 @@ const recoverPath = async (
   const since = await rowSince(table, mark, path);
   if (since.newer) {
     return { decided: true, keep: false };
+  }
+  /* A path a mark names as a file that is now a directory stays undecided: never recorded as no file. */
+  if (await directoryAt(bound.provider, path)) {
+    return { decided: false, keep: true };
   }
   /* A tombstone records a removal: no file, as no row does. */
   const row = since.row !== undefined && isTombstone(since.row) ? undefined : since.row;
@@ -1176,7 +1215,7 @@ export const intendedReplace = async (
  */
 const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds }> => {
   const ids = open.written?.[path] ?? open.scope[entryIdsKey]?.[path];
-  return (ids?.blobOid ?? ids?.sha256) === undefined ? {} : { ids: ids! };
+  return hasId(ids) ? { ids } : {};
 };
 
 /**
@@ -1240,14 +1279,16 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
     }
     /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
      * as out of any other mark, and what is left stays as unresolved debt. */
+    let committed: ReadonlyMap<string, number> | undefined;
     if (
       await recordWithinDeadline(async (signal) => {
-        const committed = await table.record({ own: whole ? marked.marks : [], rows, prefixes, signal });
-        if (committed !== undefined) {
-          open.committed = committed;
-        }
+        committed = await table.record({ own: whole ? marked.marks : [], rows, prefixes, signal });
       }, owed)
     ) {
+      /* Only a record that committed within its deadline tells its version: one that lands later is not waited for. */
+      if (committed !== undefined) {
+        open.committed = committed;
+      }
       if (!whole) {
         owed();
       }

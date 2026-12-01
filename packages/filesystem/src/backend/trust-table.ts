@@ -124,6 +124,11 @@ export type TrustRow = Readonly<{
   flag?: RowFlag;
   /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
   ids?: RowIds;
+  /**
+   * On a tombstone (E1b): whether it records one path's removal or a directory operation's whole subtree. Only a
+   * subtree's, or one an older build wrote, tells a recovery that the paths under it were removed.
+   */
+  removed?: 'path' | 'prefix';
 }>;
 
 /**
@@ -204,7 +209,17 @@ export type RowChange = Readonly<{
  *
  * @internal
  */
-export type MeasureToken = Readonly<{ root: string; path: string; epoch: number; version: number | undefined }>;
+export type MeasureToken = Readonly<{
+  root: string;
+  path: string;
+  epoch: number;
+  version: number | undefined;
+  /**
+   * The root's version the reader noted, when it did: a path it found with no row then records only while no record
+   * has raised the root since, so a file made and removed again meanwhile is never recorded as there.
+   */
+  rootVersion?: number;
+}>;
 
 /** What a measure found of one path: its token, the stat it read twice and equal, and the ids it hashed. @internal */
 export type MeasuredRecord = Readonly<{
@@ -233,6 +248,12 @@ export type AnsweredRow = Readonly<{
   head: RevisionId | undefined;
   rules: string;
   ignores: string;
+  /**
+   * A digest of the trusted entries the tree id was computed from (E1b ruling 25): a measured record stores changed
+   * content without raising the root version, so the version alone cannot show that an answer went stale. E1b-3
+   * computes and compares it; a stored row without it reads as no answered row.
+   */
+  entries: string;
 }>;
 
 /**
@@ -247,6 +268,8 @@ export type RootRecord = Readonly<{
   version: number;
   treeWrite?: TreeWriteRow;
   answered?: Readonly<Partial<Record<CheckoutId, AnsweredRow>>>;
+  /** The paths whose rows may be tombstones, so compaction reads those rows only (E1b). */
+  tombstones?: readonly string[];
 }>;
 
 type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
@@ -432,7 +455,13 @@ type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
  * version that removed it, so a dead writer's older mark is never recovered over a later removal; or, with a flag, the
  * flag, so it lasts. A change without ids drops the old row's: they described the old content (E1b).
  */
-const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChange, stamp: RowStamp): void => {
+// oxlint-disable-next-line max-params -- the removal's kind rides beside the row and its stamp.
+const putRow = (
+  store: IDBObjectStore,
+  { root, path, stat, flag, ids }: RowChange,
+  stamp: RowStamp,
+  removed: 'path' | 'prefix' = 'path',
+): void => {
   store.put({
     root,
     path,
@@ -440,9 +469,31 @@ const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChang
     mtimeMs: stat?.mtimeMs ?? -1,
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
-    ...(ids === undefined || stat === undefined ? {} : { ids }),
+    ...(stat === undefined ? (flag === undefined ? { removed } : {}) : hasId(ids) ? { ids } : {}),
   } satisfies TrustRow);
 };
+
+/**
+ * Whether ids name some id (ruling 20): a non-empty blob id or SHA-256.
+ *
+ * @internal
+ * @param ids - Ids, as a writer or storage hands them.
+ * @returns Whether they name one.
+ */
+export const hasId = (ids: RowIds | undefined): ids is RowIds =>
+  (ids?.blobOid ?? '') !== '' || (ids?.sha256 ?? '') !== '';
+
+/** The keyed paths a change list leaves as tombstones in `root`: each removed prefix, and each path with no file. */
+const tombstonesIn = (
+  root: string,
+  rows: readonly RowChange[],
+  prefixes: ReadonlyArray<Readonly<{ root: string; prefix: string }>>,
+): string[] => [
+  ...prefixes.filter((named) => named.root === root).map(({ prefix }) => prefix),
+  ...rows
+    .filter((row) => row.root === root && row.stat === undefined && row.flag === undefined)
+    .map(({ path }) => path),
+];
 
 /**
  * Whether a row is a tombstone: the record of a removal, holding no file and no flag.
@@ -464,15 +515,23 @@ export const isTombstone = (row: TrustRow): boolean => row.size === -1 && row.fl
 export const liveRows = (rows: readonly TrustRow[]): TrustRow[] => rows.filter((row) => !isTombstone(row));
 
 /**
- * Whether a mark names a keyed path or an ancestor of it, by a path or a prefix (`''` names the whole root).
+ * Whether open marks name a keyed path or an ancestor of it, by a path or a prefix (`''` names the whole root).
  *
  * @internal
- * @param mark - An open mark.
- * @param path - A keyed path of its root.
- * @returns Whether a write under the mark may change the path.
+ * @param named - Every path and prefix the root's open marks name.
+ * @param path - A keyed path of the root.
+ * @returns Whether a write under one of them may change the path.
  */
-export const marksPath = (mark: TrustMark, path: string): boolean =>
-  [...mark.paths, ...mark.prefixes].some((named) => named === '' || path === named || path.startsWith(`${named}/`));
+export const marksPath = (named: ReadonlySet<string>, path: string): boolean => {
+  for (let current = path; ; current = current.slice(0, current.lastIndexOf('/'))) {
+    if (named.has(current)) {
+      return true;
+    }
+    if (!current.includes('/')) {
+      return named.has('');
+    }
+  }
+};
 
 /**
  * An answered row as storage holds it, parsed (ruling 18).
@@ -483,14 +542,16 @@ export const marksPath = (mark: TrustMark, path: string): boolean =>
  */
 const parseAnswered = (stored: unknown, checkoutId: string): AnsweredRow | undefined => {
   const row = (stored ?? {}) as Readonly<Record<keyof AnsweredRow, unknown>>;
-  const { epoch, version, head, rules, ignores } = row;
+  const { epoch, version, head, rules, ignores, entries } = row;
   try {
     return row.checkoutId === checkoutId &&
       Number.isInteger(epoch) &&
       Number.isInteger(version) &&
       (head === undefined || typeof head === 'string') &&
       typeof rules === 'string' &&
-      typeof ignores === 'string'
+      typeof ignores === 'string' &&
+      typeof entries === 'string' &&
+      entries !== ''
       ? {
           checkoutId: checkoutIdSchema.parse(checkoutId),
           treeId: treeIdSchema.parse(row.treeId),
@@ -499,6 +560,7 @@ const parseAnswered = (stored: unknown, checkoutId: string): AnsweredRow | undef
           head: head === undefined ? undefined : revisionId(head),
           rules,
           ignores,
+          entries,
         }
       : undefined;
   } catch {
@@ -508,18 +570,35 @@ const parseAnswered = (stored: unknown, checkoutId: string): AnsweredRow | undef
 
 /**
  * Compact a root's tombstones (E1b): one at or below `floor`, the oldest open mark's version, can no longer stop a
- * recovery, so it reads as no row does.
+ * recovery, so it reads as no row does. Only the rows its `roots` record lists are read, so the work is bounded by the
+ * tombstones, not the root's rows.
  *
  * @param store - The `rows` store, in a write transaction.
- * @param under - The root's rows.
+ * @param root - The root.
+ * @param listed - The paths whose rows may be tombstones.
  * @param floor - The highest version that goes.
+ * @returns The paths still holding a tombstone.
  */
-const compact = async (store: IDBObjectStore, under: IDBKeyRange, floor: number): Promise<void> => {
-  for (const row of (await settle(store.getAll(under))) as TrustRow[]) {
-    if (isTombstone(row) && row.version <= floor) {
-      store.delete([row.root, row.path]);
+// oxlint-disable-next-line max-params -- one root's list and its floor.
+const compact = async (
+  store: IDBObjectStore,
+  root: string,
+  listed: ReadonlySet<string>,
+  floor: number,
+): Promise<string[]> => {
+  const left: string[] = [];
+  for (const path of listed) {
+    // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+    const row = (await settle(store.get([root, path]))) as TrustRow | undefined;
+    if (row !== undefined && isTombstone(row)) {
+      if (row.version <= floor) {
+        store.delete([root, path]);
+      } else {
+        left.push(path);
+      }
     }
   }
+  return left;
 };
 
 /**
@@ -533,7 +612,7 @@ const removeUnder = (
   stamp: RowStamp,
 ): void => {
   store.delete(under);
-  putRow(store, { root, path: prefix }, stamp);
+  putRow(store, { root, path: prefix }, stamp, 'prefix');
 };
 
 /**
@@ -730,14 +809,16 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         const markStore = transaction.objectStore('marks');
         const touched = new Set([...own.map(({ root }) => root), ...rows.map(({ root }) => root)]);
         const versions = new Map<string, number>();
+        const records = new Map<string, RootRecord | undefined>();
         /* A record of nothing written (marks removed for a write that never ran) leaves every version as it is. */
         for (const root of rows.length === 0 && prefixes.length === 0 ? [] : touched) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
-          const current = (await settle(roots.get(root))) as { version: number } | undefined;
+          const current = (await settle(roots.get(root))) as RootRecord | undefined;
           const version = (current?.version ?? 0) + 1;
           /* The root's `treeWrite` row rides on the same record and is kept. */
           roots.put({ ...current, root, version });
           versions.set(root, version);
+          records.set(root, current);
         }
         const origins = new Map(own.map((mark) => [mark.root, mark.origin]));
         const stamp = (root: string): RowStamp => ({
@@ -760,17 +841,23 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const open = (await settle(markStore.index('root').getAll(root))) as TrustMark[];
           const others = open.filter((mark) => !mine.has(markId(mark).join('\0')));
-          /* Only a record that removes pays the scan; the tombstones it writes now are kept. */
-          if (
-            prefixes.some((prefix) => prefix.root === root) ||
-            rows.some((row) => row.root === root && row.stat === undefined)
-          ) {
-            // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
-            await compact(
-              rowStore,
-              rowsUnder(root),
-              Math.min(versions.get(root)! - 1, ...others.map(({ version }) => version)),
+          /* Only a record that removes compacts, reading the tombstones its root lists; the ones it writes now are kept.
+           * A mark that names nothing (kept only for the staged copies its notes name) guards no path. */
+          const written = tombstonesIn(root, rows, prefixes);
+          if (written.length > 0) {
+            const floor = Math.min(
+              versions.get(root)! - 1,
+              ...others.filter((mark) => mark.paths.length + mark.prefixes.length > 0).map(({ version }) => version),
             );
+            const current = records.get(root);
+            // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+            const tombstones = await compact(
+              rowStore,
+              root,
+              new Set([...(current?.tombstones ?? []), ...written]),
+              floor,
+            );
+            roots.put({ ...current, root, version: versions.get(root)!, tombstones } satisfies RootRecord);
           }
           for (const mark of others) {
             const paths = mark.paths.filter((path) => !recorded.has(path));
@@ -828,9 +915,20 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
         if (fresh.length > 0 || prefixes.length > 0) {
           const roots = transaction.objectStore('roots');
-          const root = (await settle(roots.get(current.root))) as { version: number } | undefined;
+          const root = (await settle(roots.get(current.root))) as RootRecord | undefined;
           const version = (root?.version ?? 0) + 1;
-          roots.put({ ...root, root: current.root, version });
+          /* The tombstones recovery writes are listed for compaction, as a record's are. */
+          const written = tombstonesIn(
+            current.root,
+            fresh,
+            prefixes.map((prefix) => ({ root: current.root, prefix })),
+          );
+          roots.put({
+            ...root,
+            root: current.root,
+            version,
+            ...(written.length === 0 ? {} : { tombstones: [...new Set([...(root?.tombstones ?? []), ...written])] }),
+          } satisfies RootRecord);
           const stamp: RowStamp = { version, epoch: stored.epoch, origin: current.origin };
           for (const prefix of prefixes) {
             removeUnder(rowStore, { root: current.root, prefix, under: rowsUnder(current.root, prefix) }, stamp);
@@ -898,27 +996,39 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
         const rowStore = transaction.objectStore('rows');
+        /* Each root's version and the paths and prefixes its open marks name, read once: a measure changes neither. */
+        const rootsRead = new Map<string, Readonly<{ version: number; named: ReadonlySet<string> }>>();
         const recorded: boolean[] = [];
         for (const { token, stat, ids } of records) {
           const { root, path } = token;
           /* oxlint-disable no-await-in-loop -- one transaction, read in order. */
+          let read = rootsRead.get(root);
+          if (read === undefined) {
+            const marks = (await settle(transaction.objectStore('marks').index('root').getAll(root))) as TrustMark[];
+            const current = (await settle(transaction.objectStore('roots').get(root))) as RootRecord | undefined;
+            read = {
+              version: current?.version ?? 0,
+              named: new Set(marks.flatMap((mark) => [...mark.paths, ...mark.prefixes])),
+            };
+            rootsRead.set(root, read);
+          }
           const existing = (await settle(rowStore.get([root, path]))) as TrustRow | undefined;
-          const marks = (await settle(transaction.objectStore('marks').index('root').getAll(root))) as TrustMark[];
-          const current = (await settle(transaction.objectStore('roots').get(root))) as RootRecord | undefined;
           /* oxlint-enable no-await-in-loop */
-          /* The reader protocol: the epoch and the row as the reader noted them, no mark over the path, never over a
-           * flag, and some id (ruling 20). Stamped at the root's version, which a measure does not raise (ruling 19). */
+          /* The reader protocol: the epoch and the row as the reader noted them (and, for a path it found with no row,
+           * the root's version when it noted one), no mark over the path, never over a flag, and some id (ruling 20).
+           * Stamped at the root's version, which a measure does not raise (ruling 19). */
           const fresh =
             stored?.epoch === token.epoch &&
             existing?.version === token.version &&
+            (token.version !== undefined || token.rootVersion === undefined || token.rootVersion === read.version) &&
             existing?.flag === undefined &&
-            (ids.blobOid ?? ids.sha256) !== undefined &&
-            !marks.some((mark) => marksPath(mark, path));
+            hasId(ids) &&
+            !marksPath(read.named, path);
           if (fresh) {
             putRow(
               rowStore,
               { root, path, stat, ids },
-              { version: current?.version ?? 0, epoch: token.epoch, origin: existing?.origin ?? 'measure' },
+              { version: read.version, epoch: token.epoch, origin: existing?.origin ?? 'measure' },
             );
           }
           recorded.push(fresh);
@@ -935,14 +1045,16 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         const store = transaction.objectStore('roots');
         const current = (await settle(store.get(root))) as RootRecord | undefined;
         /* Only while no record raised the version since the row was answered. */
-        if ((current?.version ?? 0) !== row.version || parseAnswered(row, row.checkoutId) === undefined) {
+        const parsed = parseAnswered(row, row.checkoutId);
+        if ((current?.version ?? 0) !== row.version || parsed === undefined) {
           return false;
         }
+        /* The parsed row, so nothing beyond its fields is stored. */
         store.put({
           ...current,
           root,
           version: row.version,
-          answered: { ...current?.answered, [row.checkoutId]: row },
+          answered: { ...current?.answered, [row.checkoutId]: parsed },
         } satisfies RootRecord);
         return true;
       }),

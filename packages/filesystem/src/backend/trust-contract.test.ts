@@ -94,6 +94,7 @@ const answeredRow: AnsweredRow = {
   head: undefined,
   rules: 'rules-fingerprint',
   ignores: 'ignore-context',
+  entries: 'entries-digest',
 };
 
 /** A measure of `path`'s file whose noted epoch and row version are given. */
@@ -314,12 +315,27 @@ describe('answered rows (E1b-1)', () => {
     await expect(table.answered!('root-b', answeredRow.checkoutId)).resolves.toBeUndefined();
   });
 
+  it('keeps an answered row as parsed, with nothing beyond its fields (review F7)', async () => {
+    const { table, name } = await newTable();
+    const extended = { ...answeredRow, version: 0, extra: 'not a field' };
+
+    await expect(table.keepAnswered!({ root: 'root-a', row: extended })).resolves.toBe(true);
+
+    await expect(getRaw(name, 'roots', 'root-a')).resolves.toEqual({
+      root: 'root-a',
+      version: 0,
+      answered: { [answeredRow.checkoutId]: { ...answeredRow, version: 0 } },
+    });
+  });
+
   it.each([
     ['a tree id that fails its schema', { treeId: 'not/a tree' }],
     ['a head that fails the revision id check', { head: '../HEAD' }],
     ['another checkout’s id', { checkoutId: 'other' }],
     ['no rules fingerprint', { rules: undefined }],
     ['a version that is not a count', { version: '1' }],
+    ['no trusted-entries digest (ruling 25)', { entries: undefined }],
+    ['an empty trusted-entries digest (ruling 25)', { entries: '' }],
   ])('reads a stored row with %s as no answered row (ruling 18)', async (_case, damage) => {
     const { table, name } = await newTable();
     await putRaw(name, 'roots', [
@@ -463,6 +479,7 @@ describe('E1a rows and records under the E1b contract', () => {
     await expect(getRaw(name, 'roots', 'root-a')).resolves.toEqual({
       ...stored,
       version: 6,
+      tombstones: ['other.ts'],
     });
   });
 

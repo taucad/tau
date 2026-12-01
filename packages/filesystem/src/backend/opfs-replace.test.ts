@@ -16,6 +16,18 @@ import { workerTimings } from '#worker-timings.js';
 /** Node's Web Locks, kept before any test stubs `navigator`. */
 const realLocks = navigator.locks;
 
+/** A path's write token held as another writer would hold it, released by the returned function. */
+const holdToken = async (path: string): Promise<() => void> => {
+  const granted = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  void realLocks.request(`tau-fs-write:opfs:origin:${path}`, async () => {
+    granted.resolve();
+    await held.promise;
+  });
+  await granted.promise;
+  return held.resolve;
+};
+
 /*
  * STO-25 E1a, the replace primitive: a whole-file replace stages through a sync handle and moves over the target on
  * every engine, falls back in place only for an edit that does not grow the file at a full disk, and a Firefox replace
@@ -907,11 +919,13 @@ describe('a replace whose move throws after emptying its target, its writer aliv
   const failing = engines.filter(({ killInMove }) => killInMove !== 'atomic');
 
   describe.each(failing)('$name', (engine) => {
-    it('keeps the staged sibling, the only whole copy, and the next record completes the replace from it', async () => {
-      const { root, provider, table } = await mountBound();
+    it('keeps the staged sibling, the only whole copy, and completes the replace from it once the token is free', async () => {
+      const { root, provider, table } = await mountBound({ locks: realLocks });
       await scopedWrite(provider, 'proj/doc.bin', before);
       const id = await rootIdOf(provider);
       injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine });
+      /* The writer's lock set, as the mutation pipeline holds it around the write. */
+      const release = await holdToken('proj/doc.bin');
 
       await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toThrow();
       vi.restoreAllMocks();
@@ -927,10 +941,14 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       /* Its mark stays open, unresolved debt, never recorded. */
       expect(await table.marks(id)).toEqual([expect.objectContaining({ paths: ['proj/doc.bin'] })]);
 
-      /* The realm's next record clears its debt as a reader would: the replace is completed from the sibling. */
-      await scopedWrite(provider, 'proj/other.bin', shrunk);
-
-      expect(equal(await read(project, 'doc.bin'), grown)).toBe(true);
+      /* Once the writer releases its lock set, the debt is recovered as a reader would: completed from the sibling. */
+      release();
+      await vi.waitFor(async () => {
+        expect(equal(await read(project, 'doc.bin'), grown)).toBe(true);
+      });
+      await vi.waitFor(async () => {
+        expect(await table.marks(id)).toEqual([]);
+      });
       const stat = await provider.stat('proj/doc.bin');
       const row = await table.row(id, 'proj/doc.bin');
       expect(row).toEqual(
@@ -990,38 +1008,71 @@ describe('a replace whose move throws after emptying its target, its writer aliv
     });
   });
 
+  describe('a staged copy kept after a failed move, completed at once (E1a-R3 round 1)', () => {
+    const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+
+    it('completes the replace as the write settles, with no other record, and reports the path changed', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      const facts: unknown[] = [];
+      provider.observeRecovery((delivered) => facts.push(...delivered));
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+        kill: false,
+        engine: emptied,
+      });
+
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), grown)).toBe(true);
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row).toEqual(expect.objectContaining({ size: grown.byteLength }));
+      expect(row?.flag).toBeUndefined();
+      expect(await table.marks(id)).toEqual([]);
+      expect(await stagedCount(root)).toBe(0);
+      expect(facts).toEqual([{ kind: 'modified', path: 'proj/doc.bin', entry: 'file' }]);
+    });
+  });
+
   describe('a staged copy kept after a failed move, once its debt settles (E1a-R3 round 1)', () => {
     const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
 
     it('is removed when a retry overtakes its debt, the retry’s bytes on disk', async () => {
-      const { root, provider, table } = await mountBound();
+      const { root, provider, table } = await mountBound({ locks: realLocks });
       await scopedWrite(provider, 'proj/doc.bin', before);
       const id = await rootIdOf(provider);
       injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
         kill: false,
         engine: emptied,
       });
+      /* The writer's lock set stays held through the retry, so the debt cannot settle before the retry overtakes it. */
+      const release = await holdToken('proj/doc.bin');
       await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
       vi.restoreAllMocks();
 
       /* The person saves again, then anything else is recorded. */
       await scopedWrite(provider, 'proj/doc.bin', shrunk);
+      release();
       await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
 
       expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), shrunk)).toBe(true);
-      expect(await stagedCount(root)).toBe(0);
+      await vi.waitFor(async () => {
+        expect(await stagedCount(root)).toBe(0);
+      });
       expect(await table.marks(id)).toEqual([]);
       await expect(recoverOwner(provider, realmOwnerId, new Set())).resolves.toEqual({ removable: [], open: false });
     });
 
     it('is kept, named by the flag, when its debt finds it fails its check', async () => {
-      const { root, provider, table } = await mountBound();
+      const { root, provider, table } = await mountBound({ locks: realLocks });
       await scopedWrite(provider, 'proj/doc.bin', before);
       const id = await rootIdOf(provider);
       injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
         kill: false,
         engine: emptied,
       });
+      const release = await holdToken('proj/doc.bin');
       await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
       vi.restoreAllMocks();
       /* The kept copy is found short when its debt settles. */
@@ -1030,11 +1081,12 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       const [name] = stagedFiles.keys();
       await write(owner, name!, fill(100, 2));
 
-      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
-
-      expect(await table.row(id, 'proj/doc.bin')).toEqual(
-        expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: name } }),
-      );
+      release();
+      await vi.waitFor(async () => {
+        expect(await table.row(id, 'proj/doc.bin')).toEqual(
+          expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: name } }),
+        );
+      });
       expect(await read(owner, name!)).toEqual(fill(100, 2));
     });
 

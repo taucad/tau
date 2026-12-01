@@ -876,9 +876,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
   const alphaRoute = `/projects/${alphaProjectId}`;
   const betaRoute = `/projects/${betaProjectId}`;
 
-  const createCapabilityService = async (): Promise<{
+  const createCapabilityService = async (
+    armed = true,
+  ): Promise<{
     service: WorkspaceFileService;
     deliver: (facts: readonly ExternalChangeFact[]) => void;
+    recover: (facts: readonly ExternalChangeFact[]) => void;
   }> => {
     const fixtures = new ProviderRegistry();
     const observing = await fixtures.getProvider({ backend: 'memory', storageRootKey: 'memory:pin-observing' });
@@ -888,11 +891,22 @@ describe('WorkspaceFileService observation by declared capability', () => {
     await silent.writeFile(`${betaPhysicalRoot}/main.ts`, 'beta');
 
     let listener: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
+    let recovery: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
     Object.assign(observing, {
       observe: async (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
         listener = facts;
         return () => {
           listener = undefined;
+        };
+      },
+    });
+    /* Reports its recovery's changes; unarmed, it cannot observe itself (OPFS without FileSystemObserver). */
+    Object.assign(observing, {
+      ...(armed ? {} : { observe: async () => undefined }),
+      observeRecovery: (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
+        recovery = facts;
+        return () => {
+          recovery = undefined;
         };
       },
     });
@@ -929,6 +943,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
         }
         listener(facts);
       },
+      recover: (facts) => {
+        if (recovery === undefined) {
+          throw new Error('The provider declared observeRecovery() but the authority never subscribed.');
+        }
+        recovery(facts);
+      },
     };
   };
 
@@ -941,6 +961,17 @@ describe('WorkspaceFileService observation by declared capability', () => {
     deliver([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
 
     await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
+    });
+  });
+
+  it('ingests a replace the provider’s recovery completed, though the provider cannot observe itself (E1a-R3)', async () => {
+    const { service, recover } = await createCapabilityService(false);
+    const events: WatchEvent[] = [];
+    service.createRootedFileSystem(alphaRoute).watch({ paths: ['main.ts'] }, (event) => events.push(event));
+
+    await vi.waitFor(() => {
+      recover([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
       expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
     });
   });

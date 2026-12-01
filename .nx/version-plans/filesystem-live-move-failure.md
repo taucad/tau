@@ -11,3 +11,5 @@ Recovery records a target that was written after it found the target empty only 
 A replace whose new content is empty, and which left an empty target and no staged sibling, is recorded as whole rather than flagged.
 
 A staged copy a failed move kept is removed once the realm's recovery settles its mark (a retry or another write overtook it, or it was found whole or unchanged), under the path's tokens; one a flag keeps stays. Before, it was named nowhere once its mark went, and every later sweep kept it.
+
+After a move fails that way, the write's debt is settled at once: the replace is completed from the staged copy under the path's tokens, as soon as they are free (the writer's own lock set is released first), so the path does not read emptied until the realm's next record. A provider may now declare `observeRecovery()`; OPFS reports each replace its recovery completes as a `modified` fact, and the authority ingests it like an observed change, so open editors and the Project Index see the new bytes even on an engine without FileSystemObserver.

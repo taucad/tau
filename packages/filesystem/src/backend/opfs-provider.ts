@@ -5,7 +5,7 @@
  * provider only supplies initialization, identity, and initialization guards.
  */
 
-import type { PathPolicy, ProviderCapabilities } from '#types.js';
+import type { ExternalChangeFact, PathPolicy, ProviderCapabilities } from '#types.js';
 import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { RootedFileSystemError } from '#workspace-errors.js';
 import { holdRealmOwner, liveRealmOwners, realmOwnerId } from '#backend/uncommitted-changesets.js';
@@ -216,6 +216,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
   private _stagesReplace = false;
   private readonly _storageRoot: string;
   private readonly _trustPolicy: PathPolicy | undefined;
+  /** Told of each replace recovery completes ({@link OPFSProvider.observeRecovery}). */
+  private readonly _recoveryListeners = new Set<(facts: readonly ExternalChangeFact[]) => void>();
 
   /**
    * Create an uninitialized provider. Call {@link initialize} before use.
@@ -373,7 +375,23 @@ export class OPFSProvider extends FileSystemAccessProvider {
       return this._whichEndWent(error, replace, segments.join('/'));
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
+    for (const listener of this._recoveryListeners) {
+      listener([{ kind: 'modified', path: replace.path, entry: 'file' }]);
+    }
     return 'completed';
+  }
+
+  /**
+   * Report each replace this provider's recovery completes from a staged copy: a change no write call made.
+   *
+   * @param listener - Receives each completion as a `modified` fact.
+   * @returns A disposer.
+   */
+  public observeRecovery(listener: (facts: readonly ExternalChangeFact[]) => void): () => void {
+    this._recoveryListeners.add(listener);
+    return () => {
+      this._recoveryListeners.delete(listener);
+    };
   }
 
   /**
@@ -1161,7 +1179,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
         await staging.removeEntry(stagedName).catch(() => undefined);
         throw this._moveError(error, path, path);
       }
-      throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), { cause: error });
+      throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), {
+        cause: error,
+        stagedKept: true,
+      });
     }
     return true;
   }

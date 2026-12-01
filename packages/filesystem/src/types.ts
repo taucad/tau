@@ -291,6 +291,13 @@ export type FileSystemProvider = {
    * rejection means the root has no fallback and its derivatives are stale.
    */
   observe?(listener: (facts: readonly ExternalChangeFact[]) => void): Promise<(() => void) | undefined>;
+  /**
+   * Report changes the provider made itself, outside any write call: a replace its recovery completed from a staged
+   * copy (OPFS, STO-25 E1a). Delivered whether or not `observe()` could arm.
+   *
+   * @returns A disposer.
+   */
+  observeRecovery?(listener: (facts: readonly ExternalChangeFact[]) => void): () => void;
 };
 
 /**

@@ -43,3 +43,7 @@ export type { OcExceptionInstance } from '#oc-exceptions.js';
 // Tracing and exception wrapping
 export { wrapOcForExceptions, wrapOcWithTracing } from '#oc-tracing.js';
 export type { OcTracingConfig, OcTracingResult, OcTracingSummary } from '#oc-tracing.js';
+
+// Geometry verdicts
+export { countOpenSolids, openSolidIssues } from '#oc-open-solids.js';
+export type { OcctKernelName, OcOpenSolidBindings, OpenSolidCount, OpenSolidPart } from '#oc-open-solids.js';

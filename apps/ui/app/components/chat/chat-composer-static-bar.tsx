@@ -13,7 +13,8 @@ import { ChatTextareaSubmitButton } from '#components/chat/chat-textarea-submit-
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import type { ResolvedModel } from '#hooks/use-models.js';
-import { offeredReasoningLevels } from '#utils/model-reasoning.js';
+import { Badge } from '@taucad/ui/components/badge';
+import { modelReasoning, offeredReasoningLevels } from '#utils/model-reasoning.js';
 
 /** How a level reads on the model trigger; the same words as the agent sheet's. */
 export const staticReasoningLevelNames = {
@@ -23,6 +24,19 @@ export const staticReasoningLevelNames = {
   xhigh: 'Extra high',
   max: 'Max',
 } as const;
+
+/** The trigger's Recommended badge on the model's default level; it leaves with the level when the bar is tight. */
+export function TriggerRecommendedBadge(): React.JSX.Element {
+  return (
+    <Badge
+      variant='secondary'
+      data-slot='trigger-recommended'
+      className='shrink-0 px-1.5 py-0 text-[0.625rem] font-normal group-data-[hide-level]/bar:hidden'
+    >
+      Recommended
+    </Badge>
+  );
+}
 
 /**
  * Whether the model's name is still unknown (no catalog row yet), so the trigger holds its width
@@ -64,6 +78,7 @@ function StaticModelTrigger(): React.JSX.Element {
               {staticReasoningLevelNames[level]}
             </span>
           )}
+          {level !== undefined && level === modelReasoning(model.model)?.effort ? <TriggerRecommendedBadge /> : null}
         </>
       )}
       <ChevronDown aria-hidden='true' className='size-3 shrink-0 text-muted-foreground' />

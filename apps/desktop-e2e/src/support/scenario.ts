@@ -46,11 +46,17 @@ export const composerOf = (page: Page): Locator => page.locator(composerSelector
  * presses *Toggle Chat lane*, which makes chat the auxiliary. The home page
  * has no lanes and its composer is already visible.
  *
+ * A hidden lane is a 0-width Allotment view (`width: 0px`), not `display: none`, and the composer and agent trigger
+ * overflowing it keep a non-empty box, so Playwright still calls them visible while other panes cover them. The lane
+ * counts as shown only when the project workspace does not report `data-chat-lane="hidden"`. Pages with no lanes have
+ * no such attribute.
+ *
  * @param page - The renderer page.
  * @returns The visible composer.
  */
 export const revealComposer = async (page: Page): Promise<Locator> => {
   const composer = composerOf(page);
+  const hiddenLane = page.locator('[data-chat-lane="hidden"]');
   const toggle = page
     .getByRole('button', { name: 'Toggle Chat lane', exact: true, pressed: false })
     .filter({ visible: true })
@@ -58,7 +64,7 @@ export const revealComposer = async (page: Page): Promise<Locator> => {
   await expect
     .poll(
       async () => {
-        if (await composer.isVisible()) {
+        if ((await composer.isVisible()) && (await hiddenLane.count()) === 0) {
           return true;
         }
         if (await toggle.isVisible()) {

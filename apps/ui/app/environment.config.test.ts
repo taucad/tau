@@ -390,6 +390,9 @@ describe('window.ENV host contract', () => {
 
   it('should leave a desktop SPA unbootstrapped without reading server environment', () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
+    /* The live environment, which carries the stub: `isDesktopTarget` reads `import.meta.env` through it. A copy taken
+     * at file load holds the stub only when an earlier test made that copy `process.env`, so shuffled runs failed. */
+    const stubbedEnvironment = process.env;
     const processEnvironmentRead = vi.fn();
     Object.defineProperty(process, 'env', {
       configurable: true,
@@ -399,7 +402,7 @@ describe('window.ENV host contract', () => {
         if (!new Error('trace process.env access').stack?.includes('app/lib/build-target.ts')) {
           processEnvironmentRead();
         }
-        return originalEnvironment;
+        return stubbedEnvironment;
       },
     });
 

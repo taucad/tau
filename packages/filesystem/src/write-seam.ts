@@ -100,6 +100,8 @@ export type ScopeMarks = Readonly<{
  */
 export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }> & {
   marked?: ScopeMarks;
+  /** Paths whose batch entry did not apply: the write resolved, but these are neither recorded nor resolved. */
+  unsettled?: Set<string>;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
 };
@@ -234,6 +236,26 @@ const rootOf = (layout: TrustLayout, path: string): string | undefined => {
   }
   const head = relative.split('/', 1)[0]!;
   return head === '' || head === '.tau' || head === '.tau-staging' || derivedDirectories.has(head) ? undefined : head;
+};
+
+/**
+ * Note that a write the open scopes on `provider` cover did not apply (a batch entry whose receipt is `failed` or
+ * `uncertain`): its batch never rejects, so the scope's write still resolves, but these paths are not recorded. Their
+ * marks stay open as unresolved debt, which recovery measures, cuts back or flags.
+ *
+ * @internal
+ * @param provider - Where the entry was applied: the provider or a registry view of it.
+ * @param paths - The entry's provider paths.
+ */
+export const unsettledWrite = (provider: WriteTarget, paths: readonly string[]): void => {
+  for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
+    for (const path of paths.map((candidate) => trimmed(candidate))) {
+      if (scopeCovers(open.scope, path)) {
+        open.unsettled ??= new Set();
+        open.unsettled.add(path);
+      }
+    }
+  }
 };
 
 /**
@@ -993,11 +1015,20 @@ export const intendedReplace = async (
  */
 const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound): Promise<void> => {
   const marked = open.marked!;
-  /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole. */
+  /* A batch entry that did not apply (failed or uncertain) left its paths unknown: they are not recorded, and the
+   * scope's marks stay open as unresolved debt, after the record of the paths that did apply removes those from them. */
+  const unsettled = open.unsettled ?? new Set<string>();
+  const whole = unsettled.size === 0;
+  /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole, unless an
+   * entry of the scope did not apply. */
   const owed = (): void => {
-    owe(bound, marked.marks, true);
+    owe(bound, marked.marks, whole);
   };
   try {
+    if (!whole && open.scope.origin === 'remove-root') {
+      owed();
+      return;
+    }
     if (open.scope.origin === 'remove-root') {
       for (const { id } of marked.named.values()) {
         if (id !== undefined) {
@@ -1020,12 +1051,22 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       const stats = await Promise.all(paths.map(async (path) => fileStat(bound.provider, path)));
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
-        rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+        if (!unsettled.has(trimmed(path))) {
+          rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+        }
       }
     }
+    /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
+     * as out of any other mark, and what is left stays as unresolved debt. */
     if (
-      await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }), owed)
+      await recordWithinDeadline(
+        async (signal) => table.record({ own: whole ? marked.marks : [], rows, prefixes, signal }),
+        owed,
+      )
     ) {
+      if (!whole) {
+        owed();
+      }
       tableAnswered(bound.realm, bound.provider, table);
       await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved });
     }

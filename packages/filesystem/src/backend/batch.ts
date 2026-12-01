@@ -17,6 +17,7 @@ import { isLargeObjectSource, isRefusal } from '#changeset.js';
 
 import type { FileMode, FileSystemProvider } from '#types.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
+import { unsettledWrite } from '#write-seam.js';
 
 /** What a batch write may carry. */
 type BatchWriteData = Uint8Array<ArrayBuffer> | Blob | LargeObjectWriteSource;
@@ -233,6 +234,16 @@ const kindAt = async (provider: BatchPrimitives, path: string): Promise<'file' |
  * @returns Its receipt; never rejects.
  */
 export const applyEntryWithPrimitives = async (provider: BatchPrimitives, entry: BatchEntry): Promise<BatchReceipt> => {
+  const receipt = await applyEntry(provider, entry);
+  if (receipt.outcome !== 'applied') {
+    /* The batch never rejects, so the scope's write resolves: the seam must not record what this entry left. */
+    unsettledWrite(provider, entry.op === 'move' ? [entry.from, entry.to] : [entry.path]);
+  }
+  return receipt;
+};
+
+/** {@link applyEntryWithPrimitives}, before the seam is told of an entry that did not apply. */
+const applyEntry = async (provider: BatchPrimitives, entry: BatchEntry): Promise<BatchReceipt> => {
   let began = false;
   try {
     switch (entry.op) {

@@ -1,6 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
@@ -692,6 +692,35 @@ describe('a tree write’s origin, its failure paths', () => {
 
     expect(receipt.state).toBe('applied');
     expect(marks).toHaveBeenCalledTimes(1);
+  });
+
+  it('should leave the paths of a tree write whose batch threw out of its record, as debt', async () => {
+    const { table, name } = await newTable();
+    const provider = bound(table, 'realm-a');
+    await withWriteScope(provider, { paths: ['seed.ts'] }, async () => provider.writeFile('seed.ts', 'seed'));
+    const root = await rootIdOf(provider);
+    await openRow(name, root, { id: 'pull-1', owner: 'realm-a', generation: 1 });
+    /* The batch writes its file, then throws before it answers: what it left is unknown. */
+    vi.spyOn(provider, 'applyBatch').mockImplementation(async () => {
+      await provider.writeFile('main.ts', 'half');
+      throw new Error('The batch was cut off.');
+    });
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+
+    const receipt = await applyChangesetToProvider(
+      provider,
+      ofTreeWrite([{ op: 'write', path: 'main.ts', data: 'tree' }], 'pull-1', 1),
+    );
+
+    expect(receipt.entries[0]).toMatchObject({ outcome: 'uncertain' });
+    const rows = await table.rows(root);
+    expect(rows.map(({ path }) => path)).not.toContain('main.ts');
+    const debts = await table.marks(root);
+    expect(debts.flatMap(({ paths }) => paths)).toEqual(['main.ts']);
   });
 
   it('should remove the mark of a tree write refused at its deadline once the mark lands (fix 5)', async () => {

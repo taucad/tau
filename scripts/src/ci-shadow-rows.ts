@@ -291,7 +291,9 @@ const minutesBetween = (from: string, to: string): number =>
 
 /**
  * Each registered row's job in one run's jobs (the run's latest attempt), as {@link ShadowTiming}s by row key. The
- * run starts when its first job was created; a job that did not complete green is no sample.
+ * run starts when its first job was created; a job that did not complete green is no sample. A green job is not yet a
+ * passing suite (the job and its suite step both continue on error): {@link recordShadowTimings} keeps only the runs
+ * the row's count passed.
  */
 export const shadowTimingsOf = (
   run: IngestRun,
@@ -324,8 +326,27 @@ export const shadowTimingsOf = (
 };
 
 /**
+ * Whether the row's count passed the run a timing measured, as the streak decided it ({@link countShadowRun}: no
+ * failed row, a test that passed on its recorded retry passing): its record of the run at the timing's attempt, else
+ * its newest record of the run (a re-run that left the row's job at an earlier attempt). `undefined` when the row has
+ * no record of the run.
+ */
+export const shadowRunPassed = (
+  row: Pick<ShadowRowState, 'history' | 'lastFailure'>,
+  timing: Pick<ShadowTiming, 'run' | 'attempt'>,
+): boolean | undefined => {
+  const records = [...row.history, ...(row.lastFailure ? [row.lastFailure] : [])]
+    .filter((record) => record.run === timing.run)
+    .sort((a, b) => a.attempt - b.attempt);
+  const record = records.find((entry) => entry.attempt === timing.attempt) ?? records.at(-1);
+  return record?.passed;
+};
+
+/**
  * Record one run's timings into the rows' state (in place), once per run, the newest {@link maximumTimings} kept, and
- * the run as measured. A row with no state yet (never counted) records nothing; its first count starts it.
+ * the run as measured. A row with no state yet (never counted) records nothing; its first count starts it. A row whose
+ * suite did not pass in the run, by its count ({@link shadowRunPassed}), records nothing either: its job concluded
+ * green anyway, and a failing test that runs to its timeout on each attempt would inflate the p90s.
  */
 export const recordShadowTimings = (
   state: LedgerState,
@@ -334,7 +355,11 @@ export const recordShadowTimings = (
   let recorded = 0;
   for (const [key, timing] of input.timings) {
     const row = state.shadowRows?.[key];
-    if (!row || (row.timings ?? []).some((entry) => entry.run === timing.run)) {
+    if (
+      !row ||
+      shadowRunPassed(row, timing) !== true ||
+      (row.timings ?? []).some((entry) => entry.run === timing.run)
+    ) {
       continue;
     }
     row.timings = [...(row.timings ?? []), timing]
@@ -346,6 +371,24 @@ export const recordShadowTimings = (
     .sort((a, b) => a - b)
     .slice(-maximumTimedRuns);
   return recorded;
+};
+
+/**
+ * Drop the timings of runs whose suite the row's count failed (in place), and return how many: the cleanup of the
+ * timings recorded before {@link recordShadowTimings} asked the count, which took every green job. A timing whose run
+ * the row has no record of is kept, since nothing says it failed. Idempotent.
+ */
+export const dropFailedShadowTimings = (state: LedgerState): number => {
+  let dropped = 0;
+  for (const row of Object.values(state.shadowRows ?? {})) {
+    if (!row.timings) {
+      continue;
+    }
+    const kept = row.timings.filter((timing) => shadowRunPassed(row, timing) !== false);
+    dropped += row.timings.length - kept.length;
+    row.timings = kept;
+  }
+  return dropped;
 };
 
 /** The p90 by linear interpolation between order statistics. */

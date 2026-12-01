@@ -2291,6 +2291,49 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
   it('should plan a called run without the label, since a call from a pull request sees the pull_request event', () => {
     expect(windows.jobs['plan']?.if?.trimStart().startsWith("inputs.ref != '' ||")).toBe(true);
   });
+
+  // CI flake quarantine blueprint FQ-1 on Windows: without these rows the ledger never saw a Windows failure or
+  // retried pass (host `src/revisions.release.test.ts`, merge-group runs 46548171623 and 46552652605).
+  it('should upload each row’s outcome rows after its tests, pass or fail, as the Linux test lanes do', () => {
+    const steps = windows.jobs['unit']?.steps ?? [];
+    const names = steps.map((candidate) => candidate.name);
+    const linux = ci.jobs['affected-lane']?.steps?.find((candidate) => candidate.name === 'Upload test outcomes');
+    const naming = steps.find((candidate) => candidate.name === 'Name the test outcomes');
+    const upload = steps.find((candidate) => candidate.name === 'Upload test outcomes');
+    expect(names.indexOf('Upload test outcomes')).toBeGreaterThan(
+      names.indexOf(`Test ${expression('matrix.row.label')} on Windows`),
+    );
+    expect(naming?.if).toBe('always()');
+    expect(naming?.env).toEqual({ ROW: expression('matrix.row.label') });
+    expect(upload?.if).toBe('always()');
+    expect(upload?.uses).toBe(linux?.uses);
+    expect(upload?.with).toEqual({
+      ...linux?.with,
+      name: expression(`steps.${naming?.id ?? 'outcomes'}.outputs.name`),
+    });
+  });
+
+  it.each([
+    ['host', 'test-outcomes-windows-host'],
+    ['native-process-core', 'test-outcomes-windows-native-process-core'],
+    // A shard row's label (`ci.yml` deals `revisions` into `test:shard-<n>` rows) holds a space and a slash.
+    ['revisions 1/3', 'test-outcomes-windows-revisions-1-3'],
+  ])('should name row %j’s artifact %j, under the prefix the ledger reads', (row, name) => {
+    const naming = windows.jobs['unit']?.steps?.find((candidate) => candidate.name === 'Name the test outcomes');
+    const directory = mkdtempSync(join(tmpdir(), 'windows-outcomes-'));
+    try {
+      const output = join(directory, 'output');
+      writeFileSync(output, '');
+      const result = spawnSync('bash', ['-c', naming?.run ?? 'exit 2'], {
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'], ROW: row, GITHUB_OUTPUT: output },
+      });
+      expect(result.status).toBe(0);
+      expect(readFileSync(output, 'utf8')).toBe(`name=${name}\n`);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('ci.yml formal nightly lane (CI throughput review Q-4 step 2)', () => {

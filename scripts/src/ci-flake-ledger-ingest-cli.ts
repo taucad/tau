@@ -80,7 +80,10 @@ import {
 } from '#ci-shadow-rows.js';
 import type { ShadowRow } from '#ci-shadow-rows.js';
 
-/** The outcome artifacts FQ-1's test lanes upload: `test-outcomes-<lane>`. */
+/**
+ * The outcome artifacts FQ-1's test lanes upload: `test-outcomes-<lane>`, and `test-outcomes-windows-<row>` from the
+ * Windows unit rows, whose rows carry their own `win32-x64` variant.
+ */
 export const artifactPrefix = 'test-outcomes-';
 /** The outcome artifacts of the non-gating shadow rows (DC-25): `test-outcomes-shadow-<suite>`. */
 export const shadowArtifactPrefix = `${artifactPrefix}shadow-`;

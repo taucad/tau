@@ -191,35 +191,6 @@ describe('a tree write’s precondition at a path it creates', () => {
     expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
     await expect(rooted.exists('added.ts')).resolves.toBe(false);
   });
-
-  it('should pass the file its create writes, and refuse any other, on a bare provider', async () => {
-    const provider = new MemoryProvider();
-    await provider.writeFile('landed.ts', 'landed');
-    await provider.writeFile('other.ts', 'someone else');
-    const check = (path: string, creating?: string): ExpectedFileCheck => ({
-      provider,
-      path,
-      expected: {
-        absent: true,
-        ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
-      },
-    });
-
-    await expect(firstChangedFile([check('absent.ts'), check('landed.ts', 'landed')])).resolves.toBe(-1);
-    await expect(firstChangedFile([check('absent.ts'), check('landed.ts')])).resolves.toBe(1);
-    await expect(firstChangedFile([check('other.ts', 'landed')])).resolves.toBe(0);
-
-    const stopped = await applyChangesetToProvider(provider, {
-      entries: [
-        expectingAbsent({ op: 'write', path: 'absent.ts', data: 'new', create: true }, 'new'),
-        expectingAbsent({ op: 'write', path: 'other.ts', data: 'landed', create: true }, 'landed'),
-      ],
-    });
-
-    expect(stopped.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
-    await expect(provider.exists('absent.ts')).resolves.toBe(false);
-    await expect(provider.readFile('other.ts', 'utf8')).resolves.toBe('someone else');
-  });
 });
 
 /* Fix round 1, fix 2: IndexedDB and Memory answer a path under a file as absent, not ENOTDIR. */
@@ -331,6 +302,35 @@ describe('a tree write’s create under a file another origin made', () => {
 });
 
 describe('a tree write’s precondition on a bare provider', () => {
+  it('should pass the file its create writes, and refuse any other, on a bare provider', async () => {
+    const provider = new MemoryProvider();
+    await provider.writeFile('landed.ts', 'landed');
+    await provider.writeFile('other.ts', 'someone else');
+    const check = (path: string, creating?: string): ExpectedFileCheck => ({
+      provider,
+      path,
+      expected: {
+        absent: true,
+        ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
+      },
+    });
+
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts', 'landed')])).resolves.toBe(-1);
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts')])).resolves.toBe(1);
+    await expect(firstChangedFile([check('other.ts', 'landed')])).resolves.toBe(0);
+
+    const stopped = await applyChangesetToProvider(provider, {
+      entries: [
+        expectingAbsent({ op: 'write', path: 'absent.ts', data: 'new', create: true }, 'new'),
+        expectingAbsent({ op: 'write', path: 'other.ts', data: 'landed', create: true }, 'landed'),
+      ],
+    });
+
+    expect(stopped.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    await expect(provider.exists('absent.ts')).resolves.toBe(false);
+    await expect(provider.readFile('other.ts', 'utf8')).resolves.toBe('someone else');
+  });
+
   it('should write nothing of a changeset whose file changed, and land one whose files did not', async () => {
     const provider = new MemoryProvider();
     await provider.writeFile('main.ts', 'saved');

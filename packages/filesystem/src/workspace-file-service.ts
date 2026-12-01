@@ -321,6 +321,7 @@ export class WorkspaceFileService {
       resolve: (root) => this._indexRoot(root),
       policy: options.policy,
       tab: () => ({ tabId: coordinator.tabId, seq: coordinator.seq }),
+      trust: this._trust,
     });
     this._pipeline = new MutationPipeline({
       mountTable: this._mountTable,

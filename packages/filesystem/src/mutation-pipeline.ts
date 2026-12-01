@@ -2028,8 +2028,9 @@ export class MutationPipeline {
           if (result.outcome !== 'applied') {
             /* Inside the changeset's scopes, one on each provider: neither end is recorded from a stat. */
             const { resolution, targetResolution } = prepared[index]!;
-            unsettledWrite(resolution.provider, [resolution.path]);
-            unsettledWrite(targetResolution!.provider, [targetResolution!.path]);
+            const refused = result.outcome === 'failed';
+            unsettledWrite(resolution.provider, [resolution.path], refused);
+            unsettledWrite(targetResolution!.provider, [targetResolution!.path], refused);
           }
           settle(index, result);
         }),

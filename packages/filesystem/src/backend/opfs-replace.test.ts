@@ -1085,6 +1085,60 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       );
     });
 
+    it('never flags an own failed write that left no file where no row was (E1a-R3 round 3)', async () => {
+      const { provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      await expect(
+        withWriteScope(provider, { paths: ['proj/new.bin'] }, async () => {
+          throw new Error('failed before it wrote');
+        }),
+      ).rejects.toThrow('failed before it wrote');
+
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      const row = await table.row(id, 'proj/new.bin');
+      expect(row?.flag).toBeUndefined();
+    });
+
+    it.each([
+      ['uncertain', true],
+      ['failed', false],
+    ] as const)(
+      'flags an own batch entry answered %s that left its path emptied only when it may have applied (E1a-R3 round 3)',
+      async (outcome, flagged) => {
+        const { root, provider, table } = await mountBound();
+        await scopedWrite(provider, 'proj/doc.bin', before);
+        const id = await rootIdOf(provider);
+        const entries = [{ op: 'write', path: 'proj/doc.bin', data: shrunk }] as const;
+        await withWriteScope(provider, batchWriteScope([...entries]), async () => {
+          await write(await root.getDirectoryHandle('proj'), 'doc.bin', new Uint8Array(0));
+          noteUnsettledEntries(provider, [...entries], [{ outcome, error: new Error(outcome) }]);
+        });
+
+        await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+        const row = await table.row(id, 'proj/doc.bin');
+        expect(row).toEqual(expect.objectContaining({ size: 0 }));
+        expect(row?.flag).toEqual(flagged ? { reason: 'possibly-incomplete' } : undefined);
+      },
+    );
+
+    it.each(['uncertain', 'failed'] as const)(
+      'tells the seam both ends of a move answered %s, with that outcome (E1a-R3 round 3)',
+      async (outcome) => {
+        const { provider } = await mountBound();
+        const entries = [{ op: 'move', from: 'proj/a.bin', to: 'proj/b.bin' }] as const;
+        const seen = await withWriteScope(provider, batchWriteScope([...entries]), async (open) => {
+          noteUnsettledEntries(provider, [...entries], [{ outcome, error: new Error(outcome) }]);
+          return { unsettled: [...(open.unsettled ?? [])], refused: [...(open.refused ?? [])] };
+        });
+
+        expect(seen.unsettled).toEqual(['proj/a.bin', 'proj/b.bin']);
+        expect(seen.refused).toEqual(outcome === 'failed' ? ['proj/a.bin', 'proj/b.bin'] : []);
+      },
+    );
+
     it('records unflagged an own write that emptied its path and resolved, whose record alone failed', async () => {
       const { provider, table } = await mountBound();
       await scopedWrite(provider, 'proj/doc.bin', before);
@@ -1602,6 +1656,22 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
 
     expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'batch-sibling'), large)).toBe(true);
     expect(await table.marks(id)).toHaveLength(1);
+  });
+
+  it('flags a dead realm’s unnoted replace that a kill left empty, with nothing staged (E1a-R3 round 3)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    /* A batch file under 8 MiB is written with createWritable: a Firefox kill inside it leaves the target empty, with
+     * no note and no sibling. */
+    const id = await deadMark(table, provider, {});
+    await write(await root.getDirectoryHandle('proj'), 'doc.bin', new Uint8Array(0));
+    await ownerDirectory(root, 'dead-realm', true);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', size: 0, flag: { reason: 'possibly-incomplete' } }),
+    ]);
   });
 
   it('B3: leaves undecided a noteless replace whose target is absent while an unnamed sibling is staged', async () => {

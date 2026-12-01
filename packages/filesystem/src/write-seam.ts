@@ -102,6 +102,8 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
   marked?: ScopeMarks;
   /** Paths whose batch entry did not apply: the write resolved, but these are neither recorded nor resolved. */
   unsettled?: Set<string>;
+  /** Of those, the paths whose entry was refused (`failed`): known not applied, unlike an `uncertain` one. */
+  refused?: Set<string>;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
 };
@@ -153,6 +155,8 @@ type Bound = TrustBinding & {
   debts: Set<TrustMark>;
   /** The debts whose write resolved, by {@link markKey}: only their record failed, so what they wrote is whole. */
   resolved: Set<string>;
+  /** By {@link markKey}, a debt's keyed paths whose batch entry was refused: known not applied. */
+  refused: Map<string, ReadonlySet<string>>;
 };
 
 /** One mark's identity across reads of the table. */
@@ -247,13 +251,19 @@ const rootOf = (layout: TrustLayout, path: string): string | undefined => {
  * @internal
  * @param provider - Where the entry was applied: the provider or a registry view of it.
  * @param paths - The entry's provider paths.
+ * @param refused - Whether the entry was refused (`failed`): known not applied, so recovery measures what it left
+ *   rather than flagging it.
  */
-export const unsettledWrite = (provider: WriteTarget, paths: readonly string[]): void => {
+export const unsettledWrite = (provider: WriteTarget, paths: readonly string[], refused = false): void => {
   for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
     for (const path of paths.map((candidate) => trimmed(candidate))) {
       if (scopeCovers(open.scope, path)) {
         open.unsettled ??= new Set();
         open.unsettled.add(path);
+        if (refused) {
+          open.refused ??= new Set();
+          open.refused.add(path);
+        }
       }
     }
   }
@@ -283,7 +293,13 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
 export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set(), resolved: new Set() };
+  (provider as ScopeSlot)[trustSlot] = {
+    ...binding,
+    provider,
+    debts: new Set(),
+    resolved: new Set(),
+    refused: new Map(),
+  };
 };
 
 /**
@@ -698,7 +714,7 @@ const completeFromSibling = async (
  * no note while the owner's staging holds a file no note names (the note naming its sibling was never written).
  */
 const recoverPath = async (
-  { bound, table, unnamed, resolved, own }: Reader,
+  { bound, table, unnamed, resolved }: Reader,
   mark: TrustMark,
   path: string,
 ): Promise<PathRecovery> => {
@@ -767,9 +783,15 @@ const recoverPath = async (
     if (unnamed) {
       return { decided: false, keep: true };
     }
-    /* This realm's own write that failed with nothing noted may have kept a copy no note names: an emptied path is
-     * flagged, never recorded, unless this realm saw the write itself resolve. */
-    if (own === true && resolved?.has(markKey(mark)) !== true) {
+    /* A write with nothing noted that left its path emptied may have lost the old version (a Firefox kill inside
+     * createWritable empties its target) or kept a copy no note names: flagged, never recorded as whole. Not where
+     * there was never a file, nor for this realm's own write it saw resolve or its batch entry refused, unapplied. */
+    const key = markKey(mark);
+    if (
+      (row !== undefined || stat !== undefined) &&
+      resolved?.has(key) !== true &&
+      bound.refused.get(key)?.has(path) !== true
+    ) {
       workerTimings.count('trust.flagged');
       return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
     }
@@ -881,6 +903,7 @@ const clearDebts = async (reader: Reader): Promise<void> => {
       if (settled) {
         reader.bound.debts.delete(mark);
         reader.bound.resolved.delete(markKey(mark));
+        reader.bound.refused.delete(markKey(mark));
       }
     } catch (error) {
       console.warn('[filesystem] A debt of this realm could not be cleared; it stays open.', error);
@@ -1065,6 +1088,10 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
    * entry of the scope did not apply. */
   const owed = (): void => {
     owe(bound, marked.marks, whole);
+    const refused = [...(open.refused ?? [])].map((path) => keyedPath(bound.key, path));
+    for (const mark of refused.length > 0 ? marked.marks : []) {
+      bound.refused.set(markKey(mark), new Set(refused));
+    }
   };
   try {
     if (!whole && open.scope.origin === 'remove-root') {
@@ -1155,6 +1182,7 @@ const settleKeptCopy = async (bound: Bound, table: TrustTable, marks: readonly T
         if (settled) {
           bound.debts.delete(mark);
           bound.resolved.delete(markKey(mark));
+          bound.refused.delete(markKey(mark));
         }
         all &&= settled;
       } catch (error) {

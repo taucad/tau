@@ -361,7 +361,11 @@ export const noteUnsettledEntries = (
 ): BatchReceipt[] => {
   for (const [index, entry] of entries.entries()) {
     if (receipts[index]?.outcome !== 'applied') {
-      unsettledWrite(provider, entry.op === 'move' ? [entry.from, entry.to] : [entry.path]);
+      unsettledWrite(
+        provider,
+        entry.op === 'move' ? [entry.from, entry.to] : [entry.path],
+        receipts[index]?.outcome === 'failed',
+      );
     }
   }
   return [...receipts];

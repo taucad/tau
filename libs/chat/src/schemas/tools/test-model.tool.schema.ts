@@ -529,7 +529,7 @@ export const testModelOutputSchema = z.object({
   sourceRevisions: z
     .array(sourceRevisionSchema)
     .optional()
-    .describe('One entry per model the run loaded, naming the source it was evaluated from (R4).'),
+    .describe('One entry per distinct source closure the run loaded, naming the source it was evaluated from (R4).'),
   projectRoot: z
     .string()
     .min(1)

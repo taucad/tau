@@ -46,9 +46,6 @@ const wrappedRoutes = [
   '/import',
   '/invitations/e2e-invitation-token',
   '/welcome',
-  // Debug pages: routes only in a debug-routes build, which test:e2e makes (`TAU_DEBUG_ROUTES=1`).
-  '/loader',
-  '/loader/glass',
   '/github/complete',
   '/no-such-page',
 ] as const;

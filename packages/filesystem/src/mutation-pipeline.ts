@@ -91,8 +91,10 @@ import {
 import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
 import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
-import type { WriteScope } from '#write-seam.js';
+import type { OpenWriteScope, WriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import { rowAnswers } from '#backend/trust-rule.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
 import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
@@ -163,6 +165,34 @@ const changesetWriteScopes = (
     }
   }
   return scopes;
+};
+
+/**
+ * What E1b-1's record leaves on an open scope once it commits: by root id, the version it committed. Read as an
+ * optional field until the seam sets it.
+ */
+type CommittedScope = OpenWriteScope & Readonly<{ committed?: ReadonlyMap<string, number> }>;
+
+/**
+ * The root version a changeset's record committed, only when it touched exactly one root (rulings 16 and 17): every
+ * scope must say what it committed, and together they name one root. A changeset that spans roots, or a scope that
+ * says nothing (no table, no record), leaves its notice unversioned, and the receiver measures.
+ *
+ * @internal
+ * @param scopes - The changeset's open scopes, once they settled.
+ * @returns The version, or `undefined`.
+ */
+export const committedVersion = (scopes: readonly OpenWriteScope[]): number | undefined => {
+  const versions = new Map<string, number>();
+  for (const scope of scopes as readonly CommittedScope[]) {
+    if (scope.committed === undefined) {
+      return undefined;
+    }
+    for (const [root, version] of scope.committed) {
+      versions.set(root, version);
+    }
+  }
+  return versions.size === 1 ? [...versions.values()][0] : undefined;
 };
 
 /** One change event and the resolved paths that attribute it. @public */
@@ -450,6 +480,8 @@ export class MutationPipeline {
   private readonly _eventBus: ChangeEventBus;
   private readonly _crossTabCoordinator: CrossTabCoordinator;
   private readonly _projectIndexes: ProjectIndexes;
+  /** The `trust` option (E1b): whether a tree write's precondition may be answered from trusted rows. */
+  private readonly _trust: TrustMode;
   /** Convenience entries this task is coalescing into one changeset, per origin (D22). */
   private readonly _pending = new Map<string, PendingChangeset>();
   /**
@@ -478,7 +510,10 @@ export class MutationPipeline {
     eventBus: ChangeEventBus;
     crossTabCoordinator: CrossTabCoordinator;
     projectIndexes: ProjectIndexes;
+    /** Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. @internal */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
     this._mountTable = options.mountTable;
     this._resourceQueue = options.resourceQueue;
     this._eventBus = options.eventBus;
@@ -1885,7 +1920,8 @@ export class MutationPipeline {
     }
     const halted = refreshFailure !== undefined;
     /* The tree write's precondition, under the lock set and before anything is marked or written: each path it
-     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). */
+     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). A
+     * trusted row answers without a read, and rule 2 is read again before the write (E1b). */
     if (!halted) {
       const expected = prepared.flatMap(({ entry, resolution }, index) => {
         const file = treeWriteExpected(entry);
@@ -1893,7 +1929,7 @@ export class MutationPipeline {
           ? []
           : [{ index, provider: resolution.provider, path: resolution.path, expected: file }];
       });
-      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
+      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected, rowAnswers(this._trust));
       if (changed !== -1) {
         const { index } = expected[changed]!;
         for (const position of prepared.keys()) {
@@ -1906,8 +1942,9 @@ export class MutationPipeline {
       }
     }
     /* One scope per provider for the whole lock set, every phase inside it (the write seam, E1a). */
+    let version: number | undefined;
     try {
-      await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
+      version = await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
     } catch (error) {
       if (!(error instanceof TreeWriteRefusedError)) {
         throw error;
@@ -1915,7 +1952,7 @@ export class MutationPipeline {
       /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
       return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
     }
-    this._recordChangeset(prepared, receipts, batches, context);
+    this._recordChangeset(prepared, receipts, batches, context, version);
     return changesetReceipt(receipts);
   }
 
@@ -1926,6 +1963,7 @@ export class MutationPipeline {
    * @param state - The tree write's origin, the abort signal, a refresh failure, and whether the changeset halted.
    * @param receipts - Filled with each entry's receipt.
    * @param batches - Filled with each entry's provider receipt.
+   * @returns The root version the changeset's record committed, when it touched exactly one root (rulings 16, 17).
    */
   // oxlint-disable-next-line max-params -- the phase runner fills the caller's two receipt arrays in place.
   private async _runPhasesScoped(
@@ -1938,10 +1976,12 @@ export class MutationPipeline {
     }>,
     receipts: ChangesetEntryReceipt[],
     batches: Array<BatchReceipt | undefined>,
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     const { origin, signal, refreshFailure } = state;
     let { halted } = state;
-    await withWriteScopes(changesetWriteScopes(prepared, origin), async () => {
+    let scopes: readonly OpenWriteScope[] = [];
+    await withWriteScopes(changesetWriteScopes(prepared, origin), async (opened) => {
+      scopes = opened;
       for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
         const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
         if (halted || signal?.aborted === true) {
@@ -1962,6 +2002,7 @@ export class MutationPipeline {
         halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
       }
     });
+    return committedVersion(scopes);
   }
 
   /**
@@ -2245,6 +2286,7 @@ export class MutationPipeline {
     receipts: readonly ChangesetEntryReceipt[],
     batches: ReadonlyArray<BatchReceipt | undefined>,
     context: WorkspaceMutationContext | undefined,
+    version?: number,
   ): void {
     const events: AttributedChangeEvent[] = [];
     const notices: ChangeNotification[] = [];
@@ -2375,7 +2417,7 @@ export class MutationPipeline {
       }
     }
     this.emitChangeEvents(events, context);
-    this._crossTabCoordinator.notifyChanges(notices);
+    this._crossTabCoordinator.notifyChanges(notices, version === undefined ? undefined : { version });
   }
 
   /**

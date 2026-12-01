@@ -84,6 +84,21 @@ forwardWorkerTimings((message) => {
 });
 
 /**
+ * The `trust` option (STO-25 E1b), the page's first message (`fileManagerTrustMessage` in `file-manager-worker.ts`,
+ * read from the `trustFromRows` flag): the file service is made with it, so a change applies at the next session.
+ * Installed before any top-level await, so the message is never missed; anything but `on` keeps trust off.
+ */
+const trustOption = new Promise<'off' | 'on'>((resolve) => {
+  const first = (event: MessageEvent<{ type?: unknown; trust?: unknown }>): void => {
+    if (event.data.type === 'fileManagerTrust') {
+      self.removeEventListener('message', first);
+      resolve(event.data.trust === 'on' ? 'on' : 'off');
+    }
+  };
+  self.addEventListener('message', first);
+});
+
+/**
  * Handshake for the node filesystem backend.
  *
  * The page's node host hands over one port: on desktop the shell brokers a
@@ -267,6 +282,7 @@ const fileService = new WorkspaceFileService({
   eventBus,
   mountTable,
   policy: tauPathPolicy,
+  trust: await trustOption,
 });
 
 const t0 = performance.now();

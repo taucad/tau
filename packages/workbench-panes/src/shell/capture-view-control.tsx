@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Camera, Check } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { Loader } from '@taucad/ui/components/loader';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useTickAnimation } from '@taucad/ui/hooks/use-tick-animation';
 import { useGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
@@ -21,7 +22,8 @@ export type CaptureViewControlProps = Readonly<{
 
 /**
  * The viewer bar's Capture button, shared by the Tau app and the agent plugin viewer: it mirrors Fit view, is
- * available once a model is drawn, and ticks when the host says the capture landed. Where the capture goes (the chat
+ * available once a model is drawn, spins while the capture is in flight (the first one can take seconds while the
+ * headless renderer loads), and ticks when the host says the capture landed. Where the capture goes (the chat
  * draft, the project's `exports/`) is the host's `onCapture`. Pass it as `ViewerControls`' `capture`.
  *
  * @param props - What a click does and what the button says.
@@ -31,11 +33,35 @@ export type CaptureViewControlProps = Readonly<{
 export function CaptureViewControl({ onCapture, label, doneLabel }: CaptureViewControlProps): React.JSX.Element {
   const { ticked, trigger } = useTickAnimation();
   const canCapture = useGraphicsSelector((state) => state.context.artifact !== undefined);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const inFlight = useRef(false);
   const capture = useCallback(async () => {
-    if (await onCapture()) {
-      trigger();
+    if (inFlight.current) {
+      return;
+    }
+    inFlight.current = true;
+    setIsCapturing(true);
+    try {
+      if (await onCapture()) {
+        trigger();
+      }
+    } finally {
+      inFlight.current = false;
+      setIsCapturing(false);
     }
   }, [onCapture, trigger]);
+
+  let icon = <Camera className='size-4' />;
+  let tooltip = label;
+  if (!canCapture) {
+    tooltip = 'Available when a model is displayed';
+  } else if (isCapturing) {
+    icon = <Loader className='size-4' />;
+    tooltip = 'Capturing view…';
+  } else if (ticked) {
+    icon = <Check className='size-4 text-success' />;
+    tooltip = doneLabel;
+  }
 
   return (
     <Tooltip>
@@ -44,15 +70,14 @@ export function CaptureViewControl({ onCapture, label, doneLabel }: CaptureViewC
           variant='ghost'
           size='icon-sm'
           aria-label={label}
-          aria-disabled={!canCapture}
+          aria-disabled={!canCapture || isCapturing}
+          aria-busy={isCapturing}
           onClick={canCapture ? capture : undefined}
         >
-          {ticked ? <Check className='size-4 text-success' /> : <Camera className='size-4' />}
+          {icon}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>
-        {canCapture ? (ticked ? doneLabel : label) : 'Available when a model is displayed'}
-      </TooltipContent>
+      <TooltipContent>{tooltip}</TooltipContent>
     </Tooltip>
   );
 }

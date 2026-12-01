@@ -10,7 +10,8 @@ import type { MarkNote, TrustTable } from '#backend/trust-table.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
-import { bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
+import { noteUnsettledEntries } from '#backend/batch.js';
+import { batchWriteScope, bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
 import { workerTimings } from '#worker-timings.js';
 
 /** Node's Web Locks, kept before any test stubs `navigator`. */
@@ -1032,6 +1033,72 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       expect(await table.marks(id)).toEqual([]);
       expect(await stagedCount(root)).toBe(0);
       expect(facts).toEqual([{ kind: 'modified', path: 'proj/doc.bin', entry: 'file' }]);
+    });
+  });
+
+  describe('a large batch write whose move fails part way (E1a-R3 round 2)', () => {
+    const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+    const larger = fill(opfsLargeWriteBytes + 1, 1);
+    const entries = [{ op: 'write', path: 'proj/big.bin', data: large }] as const;
+
+    it('notes its staged copy, so recovery completes it and nothing is left staged', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/big.bin', larger);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+        kill: false,
+        engine: emptied,
+      });
+
+      /* Applied as the mutation pipeline applies a batch: its receipts told to the seam. */
+      const [receipt] = await withWriteScope(provider, batchWriteScope([...entries]), async () =>
+        noteUnsettledEntries(provider, [...entries], await provider.applyBatch([...entries])),
+      );
+      vi.restoreAllMocks();
+      expect(receipt).toMatchObject({ outcome: 'uncertain', error: { code: 'EIO' } });
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'big.bin'), large)).toBe(true);
+      const row = await table.row(id, 'proj/big.bin');
+      expect(row).toEqual(expect.objectContaining({ size: large.byteLength }));
+      expect(row?.flag).toBeUndefined();
+      expect(await stagedCount(root)).toBe(0);
+    });
+
+    it('flags, never records, an own debt that left its path emptied with no note', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      const project = await root.getDirectoryHandle('proj');
+      /* A write that emptied its target and failed with nothing noted: any copy it kept is named nowhere. */
+      await expect(
+        withWriteScope(provider, { paths: ['proj/doc.bin'] }, async () => {
+          await write(project, 'doc.bin', new Uint8Array(0));
+          throw new Error('failed part way');
+        }),
+      ).rejects.toThrow('failed part way');
+
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(await table.row(id, 'proj/doc.bin')).toEqual(
+        expect.objectContaining({ size: 0, flag: { reason: 'possibly-incomplete' } }),
+      );
+    });
+
+    it('records unflagged an own write that emptied its path and resolved, whose record alone failed', async () => {
+      const { provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await withWriteScope(provider, { paths: ['proj/doc.bin'] }, async () => provider.unlink('proj/doc.bin'));
+      expect(await table.marks(id)).toHaveLength(1);
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row).toEqual(expect.objectContaining({ size: -1 }));
+      expect(row?.flag).toBeUndefined();
     });
   });
 

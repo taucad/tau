@@ -698,7 +698,7 @@ const completeFromSibling = async (
  * no note while the owner's staging holds a file no note names (the note naming its sibling was never written).
  */
 const recoverPath = async (
-  { bound, table, unnamed, resolved }: Reader,
+  { bound, table, unnamed, resolved, own }: Reader,
   mark: TrustMark,
   path: string,
 ): Promise<PathRecovery> => {
@@ -763,8 +763,16 @@ const recoverPath = async (
     workerTimings.count('trust.flagged');
     return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
   }
-  if (note === undefined && emptied && unnamed && (row === undefined || row.size > 0)) {
-    return { decided: false, keep: true };
+  if (note === undefined && emptied && (row === undefined || row.size > 0)) {
+    if (unnamed) {
+      return { decided: false, keep: true };
+    }
+    /* This realm's own write that failed with nothing noted may have kept a copy no note names: an emptied path is
+     * flagged, never recorded, unless this realm saw the write itself resolve. */
+    if (own === true && resolved?.has(markKey(mark)) !== true) {
+      workerTimings.count('trust.flagged');
+      return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
+    }
   }
   return { row: measured(), decided: true, keep: false };
 };

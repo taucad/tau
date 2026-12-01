@@ -494,10 +494,18 @@ export class OPFSProvider extends FileSystemAccessProvider {
     destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
   ): Promise<void> {
     const size = data instanceof Blob ? data.size : data.byteLength;
+    const { path } = destination;
     if (
       this._stagesReplace &&
       size >= opfsLargeWriteBytes &&
-      (await this._stageAndMove(data, destination, destination.path))
+      (await this._stageAndMove(
+        data,
+        destination,
+        path,
+        /* A replace of an existing file is noted as an edit's is, so a move that fails part way is completed from its
+         * kept copy rather than the emptied target recorded. A new file has no old version to lose. */
+        path === undefined || (await targetState(destination)) === 'absent' ? undefined : this._noteStaged(path, data),
+      ))
     ) {
       return;
     }
@@ -553,17 +561,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       /* The mark names the sibling, its length and digest before the move, so a Firefox kill inside the move, which
        * can leave the sibling the only whole copy, is completed from it. A note the table refuses leaves the path
        * undecided for recovery, which then keeps the sibling. */
-      staged = await this._stageAndMove(bytes, { directory, name }, path, async (stagedName) => {
-        try {
-          await noteWrite(this, path, async () => ({
-            size: bytes.byteLength,
-            staged: stagedName,
-            sha256: await sha256Bytes(bytes),
-          }));
-        } catch (error) {
-          console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
-        }
-      });
+      staged = await this._stageAndMove(bytes, { directory, name }, path, this._noteStaged(path, bytes));
     } catch (error) {
       if (
         (error as { code?: unknown }).code !== 'ENOSPC' ||
@@ -1185,6 +1183,30 @@ export class OPFSProvider extends FileSystemAccessProvider {
       });
     }
     return true;
+  }
+
+  /**
+   * What a staged replace notes on its mark before its move: the staged file's name, the new length and SHA-256, so
+   * recovery completes the replace from it after a kill or a move that fails part way (QE0 amendment (b)). A note the
+   * table refuses leaves the path undecided for recovery, which then keeps the staged file.
+   *
+   * @param path - The target's path.
+   * @param data - The new contents.
+   * @returns The `beforeMove` of {@link OPFSProvider._stageAndMove}.
+   */
+  private _noteStaged(path: string, data: Uint8Array<ArrayBuffer> | Blob): (stagedName: string) => Promise<void> {
+    return async (stagedName) => {
+      try {
+        await noteWrite(this, path, async () => ({
+          size: data instanceof Blob ? data.size : data.byteLength,
+          staged: stagedName,
+          // ponytail: hashes a large file in one buffer, as completing from its copy does.
+          sha256: await sha256Bytes(data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data),
+        }));
+      } catch (error) {
+        console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
+      }
+    };
   }
 
   /**

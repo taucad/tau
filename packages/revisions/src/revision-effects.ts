@@ -2742,6 +2742,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     temporarySibling,
     unlinkIfPresent,
     attributesReading,
+    objectFormat: formatOf,
     prepareTarget: async (place, target, signal) => {
       const expected = target.get('tau.json');
       if (expected === undefined) {

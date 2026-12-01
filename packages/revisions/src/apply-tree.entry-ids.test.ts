@@ -171,6 +171,56 @@ const run = async <Output>(actor: unknown, input: unknown): Promise<Output> =>
     running.start();
   });
 
+/**
+ * A project saved twice through the real effects (`main.ts` "one", then "two"), and the restore of the first save
+ * planned: what `applyPlan` writes is a tree the store holds whole, through `createApplyTreeEffects` as the host wires it.
+ */
+const plannedRestore = async (hooks: Hooks) => {
+  const tree = await treeOf({ 'main.ts': 'one\n', 'other.ts': 'other\n' });
+  const port = createIsomorphicGitRevisionPort({
+    filesystem: tree,
+    checkouts: { projectId: 'project-1', root: async () => tree },
+  });
+  await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  const surface = surfaceOver(tree, hooks);
+  const actors = createRevisionActors({
+    identity: testIdentity,
+    port,
+    projectId: 'project-1',
+    filesystem: async () => surface.checkout,
+  });
+  settles.push(actors.settled);
+  const save = async (parents: readonly string[]): Promise<string> => {
+    const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
+      checkoutId: 'live',
+      trigger: 'save',
+    });
+    const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
+      checkoutId: 'live',
+      cutId: cut.cutId,
+      treeId: cut.treeId,
+      parents,
+      trigger: 'save',
+      leaseIds: [],
+    });
+    await port.updateRef({
+      name: 'main',
+      expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
+      head: revisionId(written.revisionId),
+    });
+    return written.revisionId;
+  };
+  const first = await save([]);
+  await tree.writeFile('main.ts', 'two\n');
+  await save([first]);
+  const plan = await run<{ planId: string }>(actors.restore.computePlan, { checkoutId: 'live', target: first });
+  return {
+    tree,
+    changesets: surface.changesets,
+    restore: async () => run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId }),
+  };
+};
+
 describe('an edit to another path during a tree write', () => {
   /*
    * The host's capture refuses a checkout holding two paths that differ only by letter case (ENGINE_FAILED). Before
@@ -178,15 +228,9 @@ describe('an edit to another path during a tree write', () => {
    * rollback, which captures too, left the checkout torn.
    */
   it('should complete a restore when another origin creates an unrelated path mid-write', async () => {
-    const tree = await treeOf({ 'main.ts': 'one\n', 'other.ts': 'other\n' });
-    const port = createIsomorphicGitRevisionPort({
-      filesystem: tree,
-      checkouts: { projectId: 'project-1', root: async () => tree },
-    });
-    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     let armed = false;
-    const { checkout } = surfaceOver(tree, {
-      outsideWriters: tree.capabilities.externallyEdited === true,
+    const planned = await plannedRestore({
+      outsideWriters: true,
       afterChangeset: async (_changeset, target) => {
         if (armed) {
           armed = false;
@@ -194,44 +238,13 @@ describe('an edit to another path during a tree write', () => {
         }
       },
     });
-    const actors = createRevisionActors({
-      identity: testIdentity,
-      port,
-      projectId: 'project-1',
-      filesystem: async () => checkout,
-    });
-    settles.push(actors.settled);
-    const save = async (parents: readonly string[]): Promise<string> => {
-      const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
-        trigger: 'save',
-      });
-      const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
-        cutId: cut.cutId,
-        treeId: cut.treeId,
-        parents,
-        trigger: 'save',
-        leaseIds: [],
-      });
-      await port.updateRef({
-        name: 'main',
-        expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
-        head: revisionId(written.revisionId),
-      });
-      return written.revisionId;
-    };
-    const first = await save([]);
-    await tree.writeFile('main.ts', 'two\n');
-    await save([first]);
-    const plan = await run<{ planId: string }>(actors.restore.computePlan, { checkoutId: 'live', target: first });
     armed = true;
 
-    await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+    await planned.restore();
 
-    await expect(tree.readFile('main.ts', 'utf8')).resolves.toBe('one\n');
-    await expect(tree.readFile('Other.ts', 'utf8')).resolves.toBe('an unrelated edit\n');
-    await expect(tree.readFile('other.ts', 'utf8')).resolves.toBe('other\n');
+    await expect(planned.tree.readFile('main.ts', 'utf8')).resolves.toBe('one\n');
+    await expect(planned.tree.readFile('Other.ts', 'utf8')).resolves.toBe('an unrelated edit\n');
+    await expect(planned.tree.readFile('other.ts', 'utf8')).resolves.toBe('other\n');
   }, 30_000);
 
   it('should verify by the paths it wrote and removed, without capturing the checkout', async () => {
@@ -393,6 +406,19 @@ describe('the ids a tree write’s changesets carry', () => {
     expect(await tree.readFile('models/a.step')).toStrictEqual(part);
     expect(idsOf(changesets)).toEqual({ 'models/a.step': { sha256: pointer.oid } });
   });
+
+  /* The host names its store's format (`objectFormat: formatOf`), so a restore of a tree the store holds whole carries ids. */
+  it('should carry the restored file’s blob id when the real effects restore a held tree', async () => {
+    const planned = await plannedRestore({});
+    const before = planned.changesets.length;
+
+    await planned.restore();
+
+    await expect(planned.tree.readFile('main.ts', 'utf8')).resolves.toBe('one\n');
+    expect(idsOf(planned.changesets.slice(before))).toEqual({
+      'main.ts': { blobOid: blobOid(encode('one\n'), 'sha1') },
+    });
+  }, 30_000);
 
   it('should carry no ids where nothing says the store’s format, so the rows measure', async () => {
     const tree = await treeOf({ 'main.ts': 'old\n' });

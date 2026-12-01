@@ -1,5 +1,5 @@
 {
-  "description": "Count gates red at HEAD (W0 baseline). A gate leaves this list in the change that turns it green and never re-enters it (I8: count gates never loosen). atHead holds the value recorded at HEAD per engine and fixture profile (key engine-profile); a known-red gate fails if it moves further from its limit than that. Record mode (TAU_FS_SCENARIO_RECORD=true) rewrites atHead for the engine and profile it ran, keeping the better of the recorded and observed value (an equals gate only moving toward its limit); TAU_FS_SCENARIO_RECORD=force records the observed value as it is. Model-bound gates are not listed: the harness reports them without asserting. A writer gate (.unmarked-writes, .unscoped-writes) is listed only with an owner, the lane whose writers turn it green.",
+  "description": "Count gates red at HEAD (W0 baseline). A gate leaves this list in the change that turns it green and never re-enters it (I8: count gates never loosen). atHead holds the value recorded at HEAD per engine and fixture profile (key engine-profile); a known-red gate fails if it moves further from its limit than that. Record mode (TAU_FS_SCENARIO_RECORD=true) rewrites atHead for the engine and profile it ran, keeping the better of the recorded and observed value (an equals gate only moving toward its limit); TAU_FS_SCENARIO_RECORD=force records the observed value as it is. Model-bound gates are not listed: the harness reports them without asserting. A writer gate (.unmarked-writes, .unscoped-writes) is never listed: every writer is scoped and marked (STO-25 E1a).",
   "gates": [
     {
       "id": "S6.hash-passes",
@@ -15,14 +15,6 @@
       "atHead": {
         "chromium-full": 1501,
         "chromium-small": 77
-      }
-    },
-    {
-      "id": "S6.unscoped-writes",
-      "owner": "E1a-C: the pending commit's batches, the manifest and identity writes still reach the provider through applyUnlocked, scoped by the seam for want of a caller scope",
-      "limit": 0,
-      "atHead": {
-        "chromium-small": 101
       }
     }
   ]

@@ -93,11 +93,10 @@ describe('scenarioTable', () => {
     expect([...writingScenarios].every((id) => runnable.has(id))).toBe(true);
   });
 
-  it('should list a writer gate as known red only with the owning lane, never an unmarked write', () => {
-    for (const gate of knownRed.gates.filter(({ id }) => /\.(?:unmarked|unscoped)-writes$/u.test(id))) {
-      expect(gate.id, 'an unmarked write is never known red').toMatch(/\.unscoped-writes$/u);
-      expect('owner' in gate ? gate.owner : undefined, gate.id).toMatch(/^E1a-C: /u);
-    }
+  it('should never list a writer gate as known red: every writer is scoped and marked since E1a-C', () => {
+    expect(
+      knownRed.gates.map(({ id }) => id).filter((id) => /\.(?:second-tab-)?(?:unmarked|unscoped)-writes$/u.test(id)),
+    ).toEqual([]);
   });
 
   it("should report a writer gate's worst run, not its p75", () => {

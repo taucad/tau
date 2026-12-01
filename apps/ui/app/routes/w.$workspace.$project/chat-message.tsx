@@ -102,7 +102,7 @@ const MessageCommentList = lazyCode(async () => {
   return { default: module.MessageCommentList };
 });
 
-/** A sent message's comments, under its pictures. */
+/** A sent message's comments, on their own surface under its words or, with none, under its pictures. */
 function SentComments({
   messageId,
   annotations,
@@ -990,6 +990,12 @@ export const ChatMessage = memo(function ({
   const isDeparting = useChatSelector((state) => state.departingMessageId === messageId);
   const isEditable = isUser && !isDeparting;
   const isCollapsedUserMessage = isUser && !isEditing;
+  const sentAnnotations = useMemo(
+    () => (isUser ? annotationsOf(displayMessage?.metadata) : undefined),
+    [displayMessage?.metadata, isUser],
+  );
+  // Pictures and comments follow a request's words, so its words are never clipped to a preview that would hide them.
+  const showsWholeRequest = fileParts.length > 0 || (sentAnnotations?.comments.length ?? 0) > 0;
 
   const collapsedUserRows = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -997,8 +1003,8 @@ export const ChatMessage = memo(function ({
     }
 
     const rows: string[] = [];
-    const rowLimit = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
-    let remaining = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
+    const rowLimit = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
+    let remaining = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
     for (const part of displayMessage.parts) {
       if (part.type !== 'text' || remaining === 0 || rows.length > rowLimit) {
         continue;
@@ -1015,8 +1021,13 @@ export const ChatMessage = memo(function ({
       }
     }
 
+    // Pictures or comments alone (a comment-only request) have no words, so no empty row under them.
+    if (showsWholeRequest && rows.every((row) => row === '')) {
+      return [];
+    }
+
     return rows.length > 0 ? rows.slice(0, rowLimit + 1) : [''];
-  }, [displayMessage, fileParts.length, isCollapsedUserMessage]);
+  }, [displayMessage, isCollapsedUserMessage, showsWholeRequest]);
 
   const collapsedUserCharacterCount = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -1037,7 +1048,7 @@ export const ChatMessage = memo(function ({
     isCollapsedUserMessage &&
     (collapsedUserRows.length > userMessageCollapseRowThreshold ||
       collapsedUserCharacterCount > userMessageCollapseCharacterThreshold);
-  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && fileParts.length === 0;
+  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && !showsWholeRequest;
 
   const inlineParts = displayMessage?.parts ?? [];
 
@@ -1169,17 +1180,17 @@ export const ChatMessage = memo(function ({
               {fileParts.length > 0 ? (
                 <ChatMessageFileAttachments parts={fileParts} directory={attachmentDirectories?.transcript} />
               ) : null}
+              {/* A request reads pictures, words, then the comments on them, as the composer drafted it. */}
               {isUser ? (
-                <SentComments messageId={messageId} annotations={annotationsOf(displayMessage.metadata)} />
-              ) : null}
-              {isUser ? (
-                <div className={chatInputTextClassName}>
-                  {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
-                    <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
-                      <TextWithAtReferences text={row} />
-                    </p>
-                  ))}
-                </div>
+                collapsedUserRowsWithStableKeys.length > 0 ? (
+                  <div className={chatInputTextClassName}>
+                    {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
+                      <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
+                        <TextWithAtReferences text={row} />
+                      </p>
+                    ))}
+                  </div>
+                ) : null
               ) : (
                 <AssistantParts
                   parts={inlineParts}
@@ -1189,6 +1200,7 @@ export const ChatMessage = memo(function ({
                   endedAt={displayMessage.metadata?.endedAt ?? undefined}
                 />
               )}
+              {isUser ? <SentComments messageId={messageId} annotations={sentAnnotations} /> : null}
             </ChatMessageSurface>
           </When>
           {footer}

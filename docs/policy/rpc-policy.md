@@ -3,8 +3,10 @@ title: 'RPC & Filesystem Bridge Policy'
 description: 'MessagePort bridge architecture for connecting filesystem implementations to kernel workers across thread boundaries. Covers RuntimeFileSystemBase, the opaque RuntimeFileSystem, from* constructors, and Bridge RPC primitives.'
 status: active
 created: '2026-03-03'
-updated: '2026-08-28'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/runtime-api-policy.md
   - docs/research/comlink-rpc-practices.md
   - docs/research/fs-bridge-port-migration.md
@@ -246,6 +248,12 @@ The runtime package must be completely decoupled from ZenFS. The package provide
 **Exception:** Test utilities (`kernel-testing.utils.ts`) may import ZenFS directly as a concrete implementation for testing. This is acceptable because test utilities are not consumer-facing API.
 
 **Rationale:** A developer using a browser filesystem such as BrowserFS, memfs, or lightning-fs can pass it to `fromFsLike()` without library-specific naming.
+
+## Wire Schemas
+
+A wire schema's id fields use the owner's id schema ([TypeScript policy § 14](typescript-policy.md)). Inputs stay `string` (`z.input`); a validated handler receives the kind. Correlation ids (request, command, run, operation) have their own kinds even when their formats coincide, and a receiver never checks a correlation id's prefix.
+
+**Enforced by**: `tau-lint/branded-id-field`.
 
 ## Architectural Invariants
 

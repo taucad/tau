@@ -24,6 +24,13 @@
  * - **MTTR, released without a human, returns**: the owner issues' automation markers (FQ-9) over the last
  *   30 days: each landed release, each expiry, and each return note.
  * - **Stress and agent runner-minutes**: the jobs of `flake-repro.yml` and `flake-regression.yml` runs in the window.
+ *
+ * The autonomous flake pipeline's rows (blueprint W10, "Kill switches, budgets and observability") come from the flake
+ * inbox (`ci-flake-metrics-inbox.ts`): the open owner issues by state label and the oldest in each; time from an issue
+ * opening to its first claim marker; claims taken over after expiry; the reviewer's verdict markers and the refused
+ * `flake-review.yml` runs; the escalations the ledger wrote, by reason; and the `flake-repro.yml` runs whose report
+ * was `invalid` with the runner minutes they spent. "Share released without a human" stays the program's headline and
+ * is printed above the table.
  */
 import { dayNumber, parseQuarantine, quarantineBounds } from '@taucad/vitest-ci/quarantine';
 
@@ -32,6 +39,15 @@ import type { FlakeEvent, LedgerState } from '#ci-flake-ledger-state.js';
 import { markersIn, operatorLabel, returnMarker, returnWindowDays } from '#ci-flake-quarantine-release.js';
 import type { ReleaseRecord } from '#ci-flake-quarantine-release.js';
 import { classifyRuns, failedSuites, firstAttempt, firstFailedJob, quantile } from '#ci-queue-health.js';
+import {
+  escalationReasonOf,
+  escalationReasons,
+  hoursSince,
+  inboxState,
+  parseClaims,
+  takeovers,
+} from '#ci-flake-metrics-inbox.js';
+import type { EscalationReason, InboxIssue, InboxState, ReviewMarker } from '#ci-flake-metrics-inbox.js';
 import type { RunEvidence, WorkflowRun } from '#ci-queue-health.js';
 
 /** A report window, ISO timestamps. */
@@ -346,6 +362,115 @@ export const releaseStats = (issues: readonly OwnerIssue[], today: string): Rele
 export type UsageStats = {
   readonly runs: number;
   readonly runnerMinutes: number;
+  /** `flake-repro.yml` runs whose report's verdict was `invalid` (W1), and their runner minutes; unread when absent. */
+  readonly invalid?: { readonly runs: number; readonly runnerMinutes: number } | undefined;
+};
+
+/** What the inbox rows are built from. */
+export type InboxInputs = {
+  /** The open owner issues, and those updated in the window. */
+  readonly issues: readonly InboxIssue[];
+  /** The reviewer's verdict markers on the flake pull requests. */
+  readonly reviews: readonly ReviewMarker[];
+  /** `flake-review.yml` runs in the window that refused a verdict; unread when absent. */
+  readonly refused?: number | undefined;
+  /** The accounts whose escalation comments count (the ledger's). */
+  readonly automation: ReadonlySet<string>;
+};
+
+/** The order the inbox row lists the states in: the way an issue moves through the pipeline. */
+const stateOrder: readonly InboxState[] = [
+  'new',
+  'inProgress',
+  'attemptTwo',
+  'awaitingReview',
+  'verifying',
+  'releasing',
+  'needsOperator',
+];
+
+/** Each state's count among the open issues, and its oldest: the issue that has been in it longest, with the hours. */
+export const inboxByState = (
+  issues: readonly InboxIssue[],
+  now: Date,
+): Map<InboxState, { readonly count: number; readonly oldest: { readonly issue: number; readonly hours: number } }> => {
+  const states = new Map<InboxState, { count: number; oldest: { issue: number; hours: number } }>();
+  for (const issue of issues.filter((entry) => entry.state === 'open')) {
+    const state = inboxState(issue);
+    const hours = hoursSince(issue.stateSince ?? issue.createdAt, now);
+    const known = states.get(state);
+    states.set(state, {
+      count: (known?.count ?? 0) + 1,
+      oldest: known && known.oldest.hours >= hours ? known.oldest : { issue: issue.number, hours },
+    });
+  }
+  return new Map(
+    stateOrder.flatMap((state) => {
+      const known = states.get(state);
+      return known ? [[state, known] as const] : [];
+    }),
+  );
+};
+
+/** Hours from opening to first claim, for each issue whose first claim falls in the window. */
+export const hoursToFirstClaim = (issues: readonly InboxIssue[], window: Window): number[] =>
+  issues.flatMap((issue) => {
+    const [first] = parseClaims(issue.comments);
+    return first && inWindow(first.at, window)
+      ? [Math.max(0, (Date.parse(first.at) - Date.parse(issue.createdAt)) / 3_600_000)]
+      : [];
+  });
+
+/** Claims made in the window that took over an expired claim of another session. */
+export const takeoversIn = (issues: readonly InboxIssue[], window: Window): number =>
+  issues.reduce(
+    (sum, issue) => sum + takeovers(parseClaims(issue.comments)).filter((claim) => inWindow(claim.at, window)).length,
+    0,
+  );
+
+/** The escalations the automation wrote in the window, by reason. */
+export const escalationsIn = (
+  issues: readonly InboxIssue[],
+  window: Window,
+  automation: ReadonlySet<string>,
+): Map<EscalationReason, number> => {
+  const counts = new Map<EscalationReason, number>();
+  for (const comment of issues.flatMap((issue) => issue.comments)) {
+    const reason = escalationReasonOf(comment.body);
+    if (reason && comment.author !== undefined && automation.has(comment.author) && inWindow(comment.at, window)) {
+      counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+  }
+  return new Map(
+    escalationReasons.flatMap((reason) => {
+      const count = counts.get(reason);
+      return count === undefined ? [] : [[reason, count] as const];
+    }),
+  );
+};
+
+/** The state names the inbox row prints. */
+const stateNames: Record<InboxState, string> = {
+  new: 'new',
+  inProgress: 'in progress',
+  attemptTwo: 'attempt 2',
+  awaitingReview: 'awaiting review',
+  verifying: 'verifying',
+  releasing: 'releasing',
+  needsOperator: 'needs operator',
+};
+
+/** The inbox by state as one line: `new 2 (oldest #3113, 30.2 h); …`, or `empty`. */
+export const renderInboxStates = (issues: readonly InboxIssue[], now: Date): string => {
+  const states = [...inboxByState(issues, now)];
+  return states.length === 0
+    ? 'empty'
+    : states
+        .map(
+          ([state, { count, oldest }]) =>
+            `${stateNames[state]} ${count} (oldest #${oldest.issue}, ${fixed(oldest.hours)} h)`,
+        )
+        .join('; ');
 };
 
 /** Everything the table is built from; an absent input leaves its rows unmeasured, with the reason. */
@@ -368,6 +493,7 @@ export type MetricInputs = {
   readonly quarantines?: readonly QuarantineText[] | undefined;
   readonly issues?: readonly OwnerIssue[] | undefined;
   readonly usage?: UsageStats | undefined;
+  readonly inbox?: InboxInputs | undefined;
   /** Why an absent input is absent, shown in its rows; the default names the weekly report. */
   readonly absent?: string | undefined;
 };
@@ -397,6 +523,9 @@ const releaseOf = (inputs: MetricInputs): ReleaseStats | undefined =>
   inputs.issues ? releaseStats(inputs.issues, inputs.today) : undefined;
 
 const noRelease = `no release in the last ${returnWindowDays} days`;
+
+/** The metric that is the autonomous flake program's headline measure. */
+export const headlineMetric = 'Share released without a human';
 
 const rowSpecs: readonly RowSpec[] = [
   {
@@ -532,7 +661,7 @@ const rowSpecs: readonly RowSpec[] = [
     },
   },
   {
-    metric: 'Share released without a human',
+    metric: headlineMetric,
     phase2: '—',
     phase3: '≥ 50 %',
     source: 'Issues',
@@ -578,6 +707,80 @@ const rowSpecs: readonly RowSpec[] = [
       return `${fixed(perWeek, 0)} (${usage.runs} run${usage.runs === 1 ? '' : 's'})`;
     },
   },
+  {
+    metric: 'Flake inbox by state; oldest in each',
+    phase2: '—',
+    phase3: '—',
+    source: 'Issues',
+    input: 'flake inbox',
+    value: ({ inbox, window }) => (inbox ? renderInboxStates(inbox.issues, new Date(window.to)) : undefined),
+  },
+  {
+    metric: 'Issue opened → first claim, p50 / longest',
+    phase2: '—',
+    phase3: '≤ 1 hour',
+    source: 'Claim markers',
+    input: 'flake inbox',
+    value: ({ inbox, window }) => {
+      if (!inbox) {
+        return undefined;
+      }
+      const hours = hoursToFirstClaim(inbox.issues, window);
+      return hours.length === 0
+        ? 'no first claim in the window'
+        : `${fixed(quantile(hours, 0.5))} / ${fixed(Math.max(...hours))} h (${hours.length} issues)`;
+    },
+  },
+  {
+    metric: 'Claims taken over after expiry',
+    phase2: '—',
+    phase3: '0',
+    source: 'Claim markers',
+    input: 'flake inbox',
+    value: ({ inbox, window }) => (inbox ? String(takeoversIn(inbox.issues, window)) : undefined),
+  },
+  {
+    metric: 'Reviewer verdicts: approved / rejected / refused',
+    phase2: '—',
+    phase3: '—',
+    source: '`flake-review` markers',
+    input: 'flake inbox',
+    value: ({ inbox, window }) => {
+      if (!inbox) {
+        return undefined;
+      }
+      const recent = inbox.reviews.filter((review) => inWindow(review.at, window));
+      const count = (verdict: ReviewMarker['verdict']): number =>
+        recent.filter((review) => review.verdict === verdict).length;
+      return `${count('approve')} / ${count('reject')} / ${inbox.refused ?? 'unread'}`;
+    },
+  },
+  {
+    metric: 'Escalations to the operator, by reason',
+    phase2: '—',
+    phase3: '—',
+    source: 'Escalation markers',
+    input: 'flake inbox',
+    value: ({ inbox, window }) => {
+      if (!inbox) {
+        return undefined;
+      }
+      const reasons = [...escalationsIn(inbox.issues, window, inbox.automation)];
+      const total = reasons.reduce((sum, [, count]) => sum + count, 0);
+      return total === 0
+        ? 'none in the window'
+        : `${total}: ${reasons.map(([reason, count]) => `${reason} ${count}`).join(', ')}`;
+    },
+  },
+  {
+    metric: 'Invalid repro runs; runner-minutes spent on them',
+    phase2: '—',
+    phase3: '0',
+    source: 'Workflow usage',
+    input: 'workflow usage',
+    value: ({ usage }) =>
+      usage?.invalid ? `${usage.invalid.runs}; ${fixed(usage.invalid.runnerMinutes, 0)} min` : undefined,
+  },
 ];
 
 /** The D9 table: every row, with its value from live data or the reason it has none. */
@@ -589,13 +792,16 @@ export const metricRows = (inputs: MetricInputs): MetricRow[] =>
 
 const cell = (text: string): string => text.replaceAll('|', String.raw`\|`).replaceAll(/\s+/gu, ' ');
 
-/** The D9 table as a Markdown section. */
+/** The D9 table as a Markdown section, with the headline measure above it. */
 export const renderMetricsMarkdown = (rows: readonly MetricRow[], window: Window): string =>
   [
     '## Flake quarantine metrics (D9)',
     '',
     `${window.from.slice(0, 16)}Z to ${window.to.slice(0, 16)}Z. Releases, expiries and returns are the last ${returnWindowDays} days'; runner minutes are scaled to a week.`,
     '',
+    ...rows.flatMap((row) =>
+      row.metric === headlineMetric ? [`**Headline: ${headlineMetric.toLowerCase()}:** ${cell(row.value)}`, ''] : [],
+    ),
     '| Metric | This window | Target after phase 2 | After phase 3 | Source |',
     '| --- | --- | --- | --- | --- |',
     ...rows.map(

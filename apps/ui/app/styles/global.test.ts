@@ -337,6 +337,48 @@ describe('running viewer tool glyph token', () => {
   });
 });
 
+describe('comment number badge tokens', () => {
+  it.each([
+    ['light', lightTokens],
+    ['dark', darkTokens],
+    ['black', blackTokens],
+    ['high contrast', highContrastTokens],
+    ['preferred light', contrastLightTokens],
+    ['preferred dark', contrastDarkTokens],
+    ['preferred black', contrastBlackTokens],
+  ])(
+    'should keep the numeral at 4.5:1 on the badge and on the surfaces a badge sits on in %s mode',
+    (_mode, tokens) => {
+      for (const surface of ['--markup-badge', '--background', '--muted', '--popover'] as const) {
+        expect(
+          wcagContrast(parseToken('--markup-badge-foreground', tokens), parseToken(surface, tokens)),
+          surface,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it('should take both tones from the lightness scale, so no theme authors its own', () => {
+    expect(lightTokens['--markup-badge']).toBe('oklch(var(--l-surface) 0.04 345deg)');
+    expect(lightTokens['--markup-badge-foreground']).toBe('oklch(var(--l-emphasized) 0.2 345deg)');
+    for (const override of [
+      darkOverride,
+      blackOverride,
+      highContrastOverride,
+      contrastLightOverride,
+      contrastDarkOverride,
+    ]) {
+      expect(override['--markup-badge']).toBeUndefined();
+      expect(override['--markup-badge-foreground']).toBeUndefined();
+    }
+  });
+
+  it('should map the badge tokens into Tailwind', () => {
+    expect(appStyles).toContain('--color-markup-badge: var(--markup-badge);');
+    expect(appStyles).toContain('--color-markup-badge-foreground: var(--markup-badge-foreground);');
+  });
+});
+
 describe('action cursor contract', () => {
   it('defaults actions to the platform cursor and exposes one opt-in utility', () => {
     expect(lightTokens).toMatchObject({ '--cursor-action': 'default' });

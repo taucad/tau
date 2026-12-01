@@ -129,6 +129,38 @@ export function withoutAnnotatedImage(
 }
 
 /**
+ * A record whose comments run 1 to n in their order, like a numbered list: after a delete the later comments close up.
+ * Every other field of a comment is kept as it is.
+ *
+ * @param annotations - The record.
+ * @returns The renumbered record, or the same record when its comments already run 1 to n.
+ * @public
+ */
+export function renumberComments(annotations: MessageAnnotations): MessageAnnotations {
+  const ordered = annotations.comments.toSorted((a, b) => a.number - b.number);
+  if (ordered.every((comment, index) => comment === annotations.comments[index] && comment.number === index + 1)) {
+    return annotations;
+  }
+  return {
+    ...annotations,
+    comments: ordered.map((comment, index) =>
+      comment.number === index + 1 ? comment : { ...comment, number: index + 1 },
+    ),
+  };
+}
+
+/**
+ * The number a comment has after some comments were removed and the rest closed up ({@link renumberComments}).
+ *
+ * @param number - The comment's number before the removal.
+ * @param removed - The numbers removed.
+ * @returns Its number now, or `undefined` when it was removed.
+ * @public
+ */
+export const numberAfterRemoval = (number: number, removed: readonly number[]): number | undefined =>
+  removed.includes(number) ? undefined : number - removed.filter((gone) => gone < number).length;
+
+/**
  * A record whose image `id` names its stored attachment.
  *
  * @param annotations - The record.

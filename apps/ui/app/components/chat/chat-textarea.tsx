@@ -627,6 +627,7 @@ export const ChatTextarea = memo(function ({
         isSubmitting={logic.isSubmitting}
         canResume={logic.canResume}
         isAttaching={logic.isAttaching}
+        hasCommentWords={logic.hasCommentWords}
         pendingImages={logic.pendingImages}
         inputText={logic.inputText}
         attachments={logic.attachments}

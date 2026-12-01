@@ -15,8 +15,9 @@ import type { ViewerCommentsValue } from '#components/comments/viewer-comments.j
 
 const pinId = String;
 
+/** A draft's head is solid ink, cased in white. A sent pin's is the chat's number badge inside the ink's ring. */
 const headClass =
-  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-background data-[sent=true]:text-markup-ink data-[outdated=true]:border-dashed data-[moving=true]:animate-pulse';
+  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white tabular-nums shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-markup-badge data-[sent=true]:text-markup-badge-foreground data-[outdated=true]:border-dashed data-[moving=true]:animate-pulse';
 
 /** How far a press on a head travels, in CSS pixels, before it is a drag and not a click (charter D23). */
 const dragSlop = 4;
@@ -170,7 +171,6 @@ export function CommentHeads({
         comment={comment}
         isOutdated={outdated.has(comment.number)}
         onShowSection={sectionActionOf(comment.number)}
-        hasDoneButton={isPhone}
         onText={(text) => {
           setText(comment.number, text);
         }}

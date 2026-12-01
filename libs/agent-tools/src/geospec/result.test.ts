@@ -149,6 +149,52 @@ describe('model-facing diagnostics', () => {
   });
 });
 
+describe('source revisions', () => {
+  it('should name each source revision a run loaded once, however many loads and files read it', () => {
+    const revision = { entry: 'main.ts', files: { 'main.ts': 'sha256:' + 'c'.repeat(64) } };
+    const other = { entry: 'lid.ts', files: { 'lid.ts': 'sha256:' + 'd'.repeat(64) } };
+    type Revision = { readonly entry: string; readonly files: Record<string, string> };
+    const load = (loadId: string, sourceRevision: Revision) => ({
+      loadId,
+      status: 'complete',
+      subject: { subjectHash: 'a'.repeat(64) },
+      evidence: {
+        loadId,
+        status: 'complete',
+        format: 'gltf',
+        parameters: {},
+        ingestOptions: {},
+        artifacts: [],
+        sourceRevision,
+      },
+    });
+    const file = (name: string, loads: Array<ReturnType<typeof load>>) => ({
+      file: name,
+      result: {
+        success: true,
+        passed: true,
+        lineage: { status: 'complete', modules: [], loads },
+        bundle: { success: true, code: '', issues: [], dependencies: [], unresolvedPaths: [] },
+        tests: [{ suite: [], name: 'control', status: 'passed', assertions: [], diagnostics: [] }],
+      },
+    });
+    const result = {
+      success: true,
+      passed: 2,
+      failed: 0,
+      selectedTests: 2,
+      files: [
+        file('a.geospec.ts', [load('l1', revision), load('l2', revision), load('l3', other)]),
+        file('b.geospec.ts', [load('l4', { files: { ...revision.files }, entry: revision.entry })]),
+      ],
+    } as unknown as GeoSpecRunnerResult;
+
+    const output = runnerResultToTestModelOutput(result, ['a.geospec.ts', 'b.geospec.ts']);
+
+    expect(output.sourceRevisions).toStrictEqual([revision, other]);
+  });
+});
+
 describe('canonical reports', () => {
   it('should not certify a selection containing only intentional skips', () => {
     const output = runnerResultToTestModelOutput(

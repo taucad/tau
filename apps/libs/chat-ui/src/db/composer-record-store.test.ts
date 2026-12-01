@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
 import {
   composerRecordInputErrorCode,
   composerRecordPaths,
@@ -7,6 +8,7 @@ import {
   isComposerRecordInputError,
 } from '#db/composer-record-store.js';
 import type { ComposerRecord, ComposerRecordPatch } from '#db/composer-record-store.js';
+import { buildDraftMessage } from '#hooks/draft.machine.js';
 
 const imageHash = 'a'.repeat(64);
 const documentHash = 'b'.repeat(64);
@@ -439,6 +441,31 @@ describe('composer record store', () => {
         status: 'valid',
         record: { version: 1, mode: 'plan' },
       });
+    });
+
+    it('should keep a draft that holds only comments, with no text or picture, across a reload', async () => {
+      const client = memoryClient();
+      const store = createComposerRecordStore(client, chatPath);
+      const annotations: MessageAnnotations = {
+        version: 1,
+        comments: [{ number: 1, text: 'Too thin here', model: { point: [0, 0, 0] } }],
+        images: [],
+      };
+
+      await store.patch({ draft: buildDraftMessage('', [], annotations) });
+
+      const read = await store.read();
+      expect(read.status).toBe('valid');
+      expect(read.status === 'valid' ? read.record.draft?.metadata?.annotations : undefined).toEqual(annotations);
+    });
+
+    it('should still clear a draft whose comments are gone', async () => {
+      const client = memoryClient();
+      const store = createComposerRecordStore(client, chatPath);
+
+      await store.patch({ draft: buildDraftMessage('', [], { version: 1, comments: [], images: [] }) });
+
+      await expect(store.read()).resolves.toEqual({ status: 'valid', record: { version: 1 } });
     });
 
     it('should read a previously persisted empty draft and edit as absent', async () => {

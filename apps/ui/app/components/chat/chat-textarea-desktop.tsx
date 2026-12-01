@@ -107,6 +107,8 @@ type ChatTextareaDesktopProperties = {
   readonly isSubmitting: boolean;
   readonly canResume?: boolean;
   readonly isAttaching: boolean;
+  /** A draft comment has words, which Send sends on their own. */
+  readonly hasCommentWords?: boolean;
   /** Images still converting or storing; the rail holds their thumbnail slots. */
   readonly pendingImages?: readonly PendingDraftImage[];
   readonly inputText: string;
@@ -322,6 +324,7 @@ export const ChatTextareaDesktop = memo(function ({
   isSubmitting,
   canResume = false,
   isAttaching,
+  hasCommentWords = false,
   pendingImages = noPendingImages,
   inputText,
   attachments,
@@ -935,7 +938,12 @@ export const ChatTextareaDesktop = memo(function ({
         isSubmitting,
         isAttaching,
         isSubmitDisabled,
-        isEmpty: !dictationActive && !canResume && inputText.trim().length === 0 && attachments.length === 0,
+        isEmpty:
+          !dictationActive &&
+          !canResume &&
+          inputText.trim().length === 0 &&
+          attachments.length === 0 &&
+          !hasCommentWords,
       });
   const dictationControl = useMemo(
     () =>

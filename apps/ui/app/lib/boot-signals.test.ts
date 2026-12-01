@@ -24,6 +24,12 @@ const rootFilesMachine = setup({ schemas: { events: eventSchemas<{ type: 'ready'
   states: { connecting: { on: { ready: { target: 'ready' } } }, ready: {} },
 });
 
+/** A route at its project id's migrated key, as every route is until working copies are minted (project identity W2). */
+const keysOf = (id: string) => {
+  const projectId = projectIdSchema.parse(id);
+  return { routeId: migratedWorkingCopyId(projectId), projectId };
+};
+
 describe('boot signals', () => {
   const reports: BootStage[] = [];
 
@@ -92,11 +98,6 @@ describe('boot signals', () => {
 
   it('should narrow a configuration to Home, its projects and no checkouts', () => {
     const handle = Object.create(null) as FileSystemDirectoryHandle;
-    /* Each route at its project id's migrated key, as every route is until working copies are minted (W2). */
-    const keysOf = (id: string) => {
-      const projectId = projectIdSchema.parse(id);
-      return { routeId: migratedWorkingCopyId(projectId), projectId };
-    };
     const home = { ...keysOf('proj_p10000000000000000000'), backend: 'opfs', providerBasePath: 'one' } as const;
     expect(
       homeOnlyConfiguration({
@@ -111,8 +112,13 @@ describe('boot signals', () => {
   });
 
   it('should keep the served folder’s root beside Home on a page `tau serve` served, and its project', () => {
-    const home = { projectId: 'p1', backend: 'opfs', providerBasePath: 'one' } as const;
-    const served = { projectId: 'p2', backend: 'node', path: '/srv/parts', providerBasePath: 'lamp' } as const;
+    const home = { ...keysOf('proj_p10000000000000000000'), backend: 'opfs', providerBasePath: 'one' } as const;
+    const served = {
+      ...keysOf('proj_p20000000000000000000'),
+      backend: 'node',
+      path: '/srv/parts',
+      providerBasePath: 'lamp',
+    } as const;
     const configuration = {
       roots: [{ backend: 'opfs' }, { backend: 'node', path: '/srv/parts' }],
       projects: [home, served],

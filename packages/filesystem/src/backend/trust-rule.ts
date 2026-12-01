@@ -361,22 +361,22 @@ export const rootIdOf = async (context: TrustContext, root: string): Promise<str
   );
 
 /**
- * Rules 1 and 2, read now, at the epoch the rows are judged at: the root's id is still `id`, no unmarked writer can
+ * Rules 1 and 2, read now, at the epoch the rows are judged at: the root's id is still `keyedAs`, no unmarked writer can
  * have written, and the epoch is still `epoch`. Without the last, a reset that lands after the epoch was read plants a
  * new canary, rule 2 holds again, and a row recorded before an unmarked write would be judged at its old epoch.
  *
  * @internal
  * @param context - The provider's trust context.
- * @param at - The root's provider path, the root id the rows were read under, and the epoch noted.
+ * @param at - The root's provider path, the root id the rows were read under (`keyedAs`), and the epoch noted.
  * @returns Whether all three hold.
  */
 export const rulesHold = async (
   context: TrustContext,
-  { root, id, epoch, signal }: Readonly<{ root: string; id: string; epoch: number; signal?: AbortSignal }>,
+  { root, keyedAs, epoch, signal }: Readonly<{ root: string; keyedAs: string; epoch: number; signal?: AbortSignal }>,
 ): Promise<boolean> => {
   try {
     return (
-      (await rootIdOf(context, root)) === id &&
+      (await rootIdOf(context, root)) === keyedAs &&
       (await noUnmarkedWriter({ table: context.table, store: context.store })) &&
       (await epochOf(context.table, signal)) === epoch
     );
@@ -437,7 +437,7 @@ export const trustAnswer = async ({
   if (id === undefined) {
     return allUntrusted(listed, 'other-root', { epoch: epoch ?? 0, version: 0 });
   }
-  const at = { root, id, epoch: epoch ?? -1, ...(signal === undefined ? {} : { signal }) };
+  const at = { root, keyedAs: id, epoch: epoch ?? -1, ...(signal === undefined ? {} : { signal }) };
   if (epoch === undefined || !(await rulesHold(context, at))) {
     return allUntrusted(listed, 'unmarked-writer', { epoch: epoch ?? 0, version: 0 });
   }
@@ -692,7 +692,7 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
     const { table } = context;
     const id = await rootIdOf(context, root);
     const epoch = id === undefined ? undefined : await epochOf(table);
-    if (id === undefined || epoch === undefined || !(await rulesHold(context, { root, id, epoch }))) {
+    if (id === undefined || epoch === undefined || !(await rulesHold(context, { root, keyedAs: id, epoch }))) {
       return [];
     }
     const keyed = group.map(({ check }) => keyedPath(context.key, trimmed(check.path)));
@@ -782,7 +782,7 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
     holds: async () => {
       for (const { context, root, id, epoch } of asked) {
         // oxlint-disable-next-line no-await-in-loop -- each root's rules in turn.
-        if (!(await rulesHold(context, { root, id, epoch }))) {
+        if (!(await rulesHold(context, { root, keyedAs: id, epoch }))) {
           return false;
         }
       }

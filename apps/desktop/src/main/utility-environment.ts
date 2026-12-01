@@ -193,6 +193,9 @@ export const utilityEnvironmentNames = [
    * default), `file` or `memory`. Automated runs set `file` so they never touch
    * a person's keychain. */
   'TAU_SECRET_VAULT',
+  /* Test-only: the run liveness factor the utility's agent host reads (agent-host `log/run-timing.ts`); a locked
+   * packaged build strips it before this copy. */
+  'TAU_E2E_RUN_TIMING_SCALE',
 ] as const;
 
 const allowlistedNames: ReadonlySet<string> = new Set(utilityEnvironmentNames);

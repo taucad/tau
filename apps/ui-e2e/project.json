@@ -85,12 +85,13 @@
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["ui"], "target": "build:serve" }],
       "metadata": {
-        "description": "external-agent.spec.ts starts a real `tau serve` daemon (startTauServeFixture), which serves apps/ui/serve/build, so this target depends on ui:build:serve as test:e2e:daemon-host does; that variant needs none of the fixture below. Every ui:build consumer here builds it as its first command, under the env fixture below, instead of through dependsOn: a dependency task inherits only the caller's environment, so it could not carry the fixture. The fixture is the non-secret local URLs ci.yml sets workflow-wide plus the self-host TAU_CLOUD_ENABLED, so a clean checkout builds with no untracked apps/ui/.env; the tier's own server sets its runtime origins. ui:build declares each of these as an env input, so the self-host and the cloud (desktop-e2e, test:e2e:live) variants never share a cache entry, and building immediately before the specs means the variant in apps/ui/build is always this target's own (desktop-e2e:test:e2e, which writes the cloud variant there, runs with parallelism false). Arguments reach only the vitest command, so `--shard=<index>/<count>` selects a slice of the suite; `shards` is how many slices e2e-nightly.yml runs as separate jobs, since the whole suite outlasts one job (run 43217741985 reached 23 of its 117 files in 120 min; at 8 slices, run 43436952348 still left slice 6 at the 120 min job timeout while slice 1 took 22 min). FL4: each configuration runs the suite with every target opened in one named flag state (TAU_E2E_FLAG_STATE, src/support/flag-state.ts); it repeats the whole env fixture because a configuration's env replaces the options' env, and the flag state is not a ui:build input because the page seeds it at runtime, so all four share one build.",
+        "description": "external-agent.spec.ts starts a real `tau serve` daemon (startTauServeFixture), which serves apps/ui/serve/build, so this target depends on ui:build:serve as test:e2e:daemon-host does; that variant needs none of the fixture below. Every ui:build consumer here builds it as its first command, under the env fixture below, instead of through dependsOn: a dependency task inherits only the caller's environment, so it could not carry the fixture. The fixture is the non-secret local URLs ci.yml sets workflow-wide plus the self-host TAU_CLOUD_ENABLED, so a clean checkout builds with no untracked apps/ui/.env, plus TAU_DEBUG_ROUTES=1, which builds the debug pages (/loader, /loader/glass; apps/ui/app/lib/debug-routes-gate.ts) that page-scroll-sweep.spec.ts visits and production builds leave out. Of the tiers that run a production build only this one, test:e2e:webgpu and test:e2e:timing-budgets set it, as only their files visit a debug page: every other tier, the journey families included, keeps the queue-build hash ci.yml builds without it; the tier's own server sets its runtime origins. ui:build declares each of these as an env input, so the self-host and the cloud (desktop-e2e, test:e2e:live) variants never share a cache entry, and building immediately before the specs means the variant in apps/ui/build is always this target's own (desktop-e2e:test:e2e, which writes the cloud variant there, runs with parallelism false). Arguments reach only the vitest command, so `--shard=<index>/<count>` selects a slice of the suite; `shards` is how many slices e2e-nightly.yml runs as separate jobs, since the whole suite outlasts one job (run 43217741985 reached 23 of its 117 files in 120 min; at 8 slices, run 43436952348 still left slice 6 at the 120 min job timeout while slice 1 took 22 min). FL4: each configuration runs the suite with every target opened in one named flag state (TAU_E2E_FLAG_STATE, src/support/flag-state.ts); it repeats the whole env fixture because a configuration's env replaces the options' env, and the flag state is not a ui:build input because the page seeds it at runtime, so all four share one build.",
         "shards": 12
       },
       "configurations": {
         "all-off": {
           "env": {
+            "TAU_DEBUG_ROUTES": "1",
             "TAU_CLOUD_ENABLED": "false",
             "TAU_API_URL": "http://localhost:4000",
             "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -100,6 +101,7 @@
         },
         "viewer-controls": {
           "env": {
+            "TAU_DEBUG_ROUTES": "1",
             "TAU_CLOUD_ENABLED": "false",
             "TAU_API_URL": "http://localhost:4000",
             "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -109,6 +111,7 @@
         },
         "all-on": {
           "env": {
+            "TAU_DEBUG_ROUTES": "1",
             "TAU_CLOUD_ENABLED": "false",
             "TAU_API_URL": "http://localhost:4000",
             "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -118,6 +121,7 @@
         },
         "viewer-controls-onboarding": {
           "env": {
+            "TAU_DEBUG_ROUTES": "1",
             "TAU_CLOUD_ENABLED": "false",
             "TAU_API_URL": "http://localhost:4000",
             "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -134,6 +138,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts"
         ],
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -653,6 +658,7 @@
         "cwd": "{workspaceRoot}",
         "parallel": false,
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -669,7 +675,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there.",
+        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there, TAU_DEBUG_ROUTES=1 included: metal-morph-loader.spec.ts and glass-prism-loader.spec.ts visit /loader and /loader/glass, which only a debug-routes build serves.",
         "shards": 9,
         "owners": {
           "src/glass-prism-loader.spec.ts": 2287,
@@ -691,6 +697,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts --project chromium --reporter=default --reporter=github-actions --reporter=json --outputFile.json=../../out/test-results/timing-budgets/report.json src/glass-prism-loader.spec.ts src/headless-chat-image-capture.performance.spec.ts src/home-load-gate.spec.ts src/metal-morph-loader.spec.ts src/mobile-stability.spec.ts src/parameters-pane.performance.spec.ts src/project-load-frames.spec.ts src/revision-latency.spec.ts src/user-project-thumbnail-generation.spec.ts"
         ],
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",

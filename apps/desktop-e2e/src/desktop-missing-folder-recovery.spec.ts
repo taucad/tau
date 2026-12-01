@@ -14,9 +14,10 @@ import type { DesktopSession } from '#support/desktop-app.js';
 import { gatewayFixtureModelName, installGatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
+  connectFolderFromComposer,
+  expectComposerLocation,
   expectSignedIn,
   expectVisible,
-  parkPointer,
   selectChatModel,
   selectKernel,
   submitPrompt,
@@ -176,43 +177,18 @@ const expectChatHistoryKept = async (
   }
 };
 
-const createInTrigger = (page: Page): ReturnType<Page['getByRole']> =>
-  page.getByRole('button', { name: /^Create in /u }).first();
-
 /**
- * Connect the folder the dialog stub answers next, through the composer's location picker, and wait for its grant.
- * Every rehearsal folder is named `tau-desktop-workspace`, as in the incident, so the trigger's label cannot tell one
- * connect from the next; the grant file can.
+ * Connect the folder the dialog stub answers next, through the composer's + menu, and wait for its grant. Every
+ * rehearsal folder is named `tau-desktop-workspace`, as in the incident, so the menu's Location row cannot tell one
+ * connect from the next; the grant file can. The connect is finished when it has handed focus back to the editor
+ * (`connectFolderFromComposer`): a + opened before that hand-back was closed under the click, leaving no
+ * "Connect a folder…" to press.
  */
 const connectNextFolder = async (session: DesktopSession, directory: string): Promise<void> => {
   const { page } = session;
-  await parkPointer(page);
-  await createInTrigger(page).click();
-  await page
-    .getByRole('button', { name: /Connect a folder/u })
-    .first()
-    .click();
+  await connectFolderFromComposer(page);
   await expect.poll(async () => isGranted(session.profileRoot, directory), { timeout: 60_000 }).toBe(true);
-  await expect
-    .poll(async () => createInTrigger(page).getAttribute('aria-label'), { timeout: 60_000 })
-    .toBe('Create in tau-desktop-workspace');
-  /* The connect is finished when the picker closes and its request to focus the composer, queued for the next frame,
-   * has run. The grant lands before both and the label cannot tell one connect from the next, so without this the
-   * next connect opened the picker and the finishing one moved focus out of it, which closed it under the click and
-   * left no "Connect a folder…" to press. */
-  await expect
-    .poll(async () => page.getByRole('button', { name: /Connect a folder/u }).count(), { timeout: 60_000 })
-    .toBe(0);
-  await page.evaluate(
-    async () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            resolve();
-          });
-        });
-      }),
-  );
+  await expectComposerLocation(page, 'tau-desktop-workspace', 60_000);
 };
 
 /** Create a project in Home through the new-project page while Home is the creation location. */
@@ -376,9 +352,7 @@ const rehearse = async (label: string, producerDesktopRoot: string | undefined):
   const { page } = candidate;
   await expectHomeReady(candidate);
   await expectNoStartFailure(page);
-  await expect
-    .poll(async () => createInTrigger(page).getAttribute('aria-label'), { timeout: homeReadyTimeout })
-    .toBe('Create in Home');
+  await expectComposerLocation(page, 'Home', homeReadyTimeout);
   await expectVisible(unavailableNotice(page).first(), homeReadyTimeout);
   expect(await logSince(candidate.logPath, logOffset)).not.toContain('[FileManager] state → error');
   const grantsAfter = await readFile(grantsPath(profile));

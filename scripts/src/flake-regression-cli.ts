@@ -4,8 +4,9 @@
  * runs it after each flake ledger ingestion.
  *
  * Reads the ledger state from the `flake-ledger` branch (read only), finds the flaky-regression candidates, and makes
- * sure each candidate without a bisect has an open issue flagged for the operator (`flake`, `flake:regression`,
- * `flake:needs-operator`; at most five issues changed a run), found by its identity marker or opened. Then it bisects
+ * sure each candidate without a bisect has an open issue in the flake inbox (`flake`, `flake:regression`; at most five
+ * issues changed a run), found by its identity marker or opened. A regression goes to the flake agent first and to the
+ * operator only after two failed attempts (autonomous flake blueprint D13). Then it bisects
  * one candidate per invocation, the oldest whose onset has no bisect yet: the first flaky commit is the commit of the
  * onset's failing run, the last stable commit the last push to `main` the CI ran before it, and each probe is a
  * `flake-repro.yml` dispatch at one commit (that workflow's gate holds it to three runs at once and 3,000
@@ -64,8 +65,11 @@ import type {
   ReproIdentity,
 } from '#flake-regression.js';
 
-/** Labels of a flaky-regression issue: the flake family, the class, and the operator's queue. */
-export const issueLabels = ['flake', 'flake:regression', 'flake:needs-operator'] as const;
+/**
+ * Labels of a flaky-regression issue: the flake inbox and the class. Not `flake:needs-operator`: a regression goes to
+ * the flake agent first (autonomous flake blueprint D13), which escalates it only after two failed attempts.
+ */
+export const issueLabels = ['flake', 'flake:regression'] as const;
 /** Issues opened or flagged per invocation; the rest wait for the next. */
 const maximumIssues = 5;
 /** Waits for a `flake-repro.yml` slot when its gate refuses a probe (three runs at once). */
@@ -176,7 +180,7 @@ export const findIssue = async (github: Client, id: string): Promise<number | un
   return undefined;
 };
 
-/** The identity's issue, flagged for the operator: an existing one gains the labels, else one is opened. */
+/** The identity's issue in the flake inbox: an existing one gains the labels, else one is opened. */
 export const flagIssue = async (
   github: Client,
   candidate: RegressionCandidate,
@@ -626,7 +630,7 @@ export const runInvocation = async (options: InvocationOptions, deps: Invocation
     '## Flaky regressions',
     '',
     `${detected.length} flaky-regression candidates in the ledger (a test with ${'≥'}300 stable executions on one variant ` +
-      'that then meets the entry rule there). Each is flagged for the operator and bisected under stress. ' +
+      'that then meets the entry rule there). Each goes to the flake agent and is bisected under stress. ' +
       quarantineNote,
     '',
     ...detected.map(

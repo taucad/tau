@@ -3,13 +3,23 @@ import { describe, expect, it } from 'vitest';
 
 import type { QuarantineEntry } from '@taucad/vitest-ci/quarantine';
 
-import { emptyState, ingestRun, serializeState, parseState } from '#ci-flake-ledger-state.js';
+import {
+  applyRetractions,
+  emptyState,
+  ingestRun,
+  pruneState,
+  serializeState,
+  parseState,
+} from '#ci-flake-ledger-state.js';
 import type { IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
 import { identityHashOf } from '#ci-flake-quarantine-entry.js';
 import type { Workspace } from '#ci-flake-quarantine-entry-cli.js';
 import {
   applyRemovals,
+  closeOwnerIssues,
   closeReleased,
+  entriesOf,
+  ownerIssuesOf,
   ensureOwnerNotes,
   readLinkedFixes,
   readRemovalBranches,
@@ -20,7 +30,10 @@ import {
 } from '#ci-flake-quarantine-release-cli.js';
 import type { LandedRemoval } from '#ci-flake-quarantine-release-cli.js';
 import {
+  countIdentityTracks,
   countQuarantineRun,
+  issueCloseMarker,
+  planIssueCloses,
   isRecentRelease,
   openQuarantineTracks,
   lastLanded,
@@ -37,7 +50,9 @@ import {
   retainQuarantineTracks,
 } from '#ci-flake-quarantine-release.js';
 import type {
+  IssueClose,
   LinkedFix,
+  OwnerIssue,
   PendingRemoval,
   PlannedRemoval,
   QuarantinedTest,
@@ -1359,5 +1374,219 @@ describe('the release job', () => {
     expect(removalFiles(workspaceOf([]).quarantines, [release])).toEqual([
       { path, text: `${JSON.stringify({ entries: [] }, undefined, 2)}\n` },
     ]);
+  });
+});
+
+describe('owner issues without a quarantine entry (W4)', () => {
+  const flakyRow = (runId: number): OutcomeRow[] => [rowOf(runId, { flaky: true, retryCount: 1 })];
+  /** A test that flaked on a retry twice on the 20th, when its owner issue opened, then ran `passes` gating runs. */
+  const flakedThenPassed = (passes: number): LedgerState => {
+    const state = emptyState(new Date('2026-11-20T00:00:00Z'));
+    history(state, [], { count: 2, from: '2026-11-20T00:00:00Z', firstRun: 100, rows: flakyRow });
+    history(state, [], { count: passes, from: '2026-11-21T01:00:00Z' });
+    return state;
+  };
+  const issueOf = (overrides: Partial<OwnerIssue> = {}): OwnerIssue => ({
+    number: 40,
+    identity: identityHashOf(id),
+    opened: '2026-11-20',
+    labels: ['flake', 'flake:verifying'],
+    ...overrides,
+  });
+  const closesOf = (state: LedgerState, withFix?: LinkedFix) =>
+    planIssueCloses({
+      state,
+      issues: [issueOf()],
+      entries: { issues: new Set<number>(), ids: new Set<string>() },
+      fixes: new Map([[40, withFix]]),
+    });
+  /** A fake issue route: the issue itself, or its comments. */
+  const issueRoute =
+    (issue: unknown, comments: unknown[] = []) =>
+    (requested: string): unknown =>
+      requested.includes('/comments') ? comments : issue;
+
+  it('should count a flaked identity from its first gating run after an event, over every variant', () => {
+    const state = flakedThenPassed(0);
+    // The first retry recorded the event; the second, the first run after it, opened the count with a failure.
+    expect(state.identityTracks?.[id]).toMatchObject({ since: '2026-11-20T00:30:00.000Z', failures: 1, streak: 0 });
+
+    history(state, [], {
+      count: 3,
+      from: '2026-11-21T01:00:00Z',
+      rows: (runId) => [rowOf(runId), rowOf(runId, { variant: { os: 'darwin', arch: 'arm64' } })],
+    });
+
+    expect(state.identityTracks?.[id]).toMatchObject({ executions: 7, streak: 6 });
+  });
+
+  it('should leave an identity with only shadow events uncounted', () => {
+    const state = emptyState(new Date('2026-11-20T00:00:00Z'));
+    history(state, [], {
+      count: 2,
+      from: '2026-11-20T00:00:00Z',
+      firstRun: 100,
+      rows: (runId) => [rowOf(runId, { flaky: true, retryCount: 1, shadow: true })],
+    });
+    history(state, [], { count: 3, from: '2026-11-21T01:00:00Z' });
+
+    expect(state.identityTracks).toBeUndefined();
+  });
+
+  it('should close the issue as released at 300 straight gating passes over two days, and keep the count short', () => {
+    const state = flakedThenPassed(400);
+
+    expect(closesOf(state).closes).toMatchObject([{ issue: 40, kind: 'released', verdict: { met: true } }]);
+    expect(state.identityTracks?.[id]?.streakRuns.length).toBeLessThan(400);
+    expect(state.identityTracks?.[id]?.streak).toBeGreaterThanOrEqual(300);
+  });
+
+  it('should close the issue as released at 100 passes over two days after a linked fix', () => {
+    const state = flakedThenPassed(100);
+
+    expect(closesOf(state).closes).toEqual([]);
+    expect(closesOf(state).waiting[0]?.verdict).toMatchObject({ kind: 'no-fix', passes: 100, bar: 300 });
+    expect(closesOf(state, fix).closes).toMatchObject([{ kind: 'released', verdict: { kind: 'fix', passes: 100 } }]);
+  });
+
+  it('should not close the issue short of the bar, or once a failure resets the count', () => {
+    const state = flakedThenPassed(99);
+    expect(closesOf(state, fix).waiting[0]?.verdict).toMatchObject({ met: false, kind: 'fix', passes: 99 });
+
+    history(state, [], { count: 300, from: '2026-11-23T02:00:00Z', firstRun: 2000 });
+    history(state, [], {
+      count: 1,
+      from: '2026-11-30T00:00:00Z',
+      firstRun: 3000,
+      rows: (runId) => [rowOf(runId, { state: 'failed', errors: ['boom'] })],
+    });
+
+    expect(closesOf(state, fix)).toMatchObject({ closes: [], waiting: [{ verdict: { met: false, passes: 0 } }] });
+  });
+
+  it('should close the issue as retracted when retractions leave no counted event', () => {
+    const state = flakedThenPassed(3);
+    expect(closesOf(state).closes).toEqual([]);
+
+    applyRetractions(
+      state,
+      [{ identity: id, kinds: ['retry'], before: '2026-11-21T00:00:00Z', reason: 'Recorded in error.' }],
+      { now: new Date('2026-11-22T00:00:00Z') },
+    );
+
+    expect(closesOf(state).closes).toEqual([{ issue: 40, id, kind: 'retracted' }]);
+  });
+
+  it('should leave an issue with an entry, with the operator, or of an unknown identity alone', () => {
+    const plan = planIssueCloses({
+      state: flakedThenPassed(400),
+      issues: [
+        issueOf(),
+        issueOf({ number: 41 }),
+        issueOf({ number: 42, labels: ['flake', 'flake:needs-operator'] }),
+        issueOf({ number: 43, identity: 'feedbeef' }),
+      ],
+      entries: { issues: new Set([40]), ids: new Set() },
+      fixes: new Map(),
+    });
+
+    expect(plan.closes.map((close) => close.issue)).toEqual([41]);
+    expect(plan.skipped.map((entry) => entry.issue)).toEqual([40, 42, 43]);
+  });
+
+  it('should hold the issues and tests of entries on main and on pending entry branches', () => {
+    const pending = [{ path, text: JSON.stringify({ entries: [entryOf({ test: 'other', issue: 51 })] }) }];
+
+    expect(entriesOf(testsOf([entryOf({ issue: 50 })]), pending, workspaceOf([]).projects)).toEqual({
+      issues: new Set([50, 51]),
+      ids: new Set([id, 'host › other']),
+    });
+  });
+
+  it('should keep the count in the state and drop it with its identity', () => {
+    expect(parseState(serializeState(flakedThenPassed(3))).identityTracks?.[id]?.streak).toBe(3);
+
+    const state = flakedThenPassed(3);
+    pruneState(state, new Date('2027-06-01T00:00:00Z'));
+    expect(state.identityTracks).toEqual({});
+  });
+
+  it('should end the counts at a run whose outcome files held unreadable lines', () => {
+    const state = flakedThenPassed(5);
+    countIdentityTracks(state, { run: runOf(5000, '2026-11-25T00:00:00Z'), rows: [], unreadable: true });
+
+    expect(state.identityTracks?.[id]?.streak).toBe(0);
+  });
+
+  it('should read only open owner issues the automation opened', () => {
+    const listed = {
+      number: 40,
+      state: 'open',
+      body: `<!-- flake-identity: ${identityHashOf(id)} -->\nBody`,
+      created_at: '2026-11-20T03:00:00Z',
+      labels: [{ name: 'flake' }],
+      user: { login: 'github-actions[bot]' },
+    };
+
+    expect(
+      ownerIssuesOf(
+        [
+          listed,
+          { ...listed, number: 41, user: { login: 'rifont' } },
+          { ...listed, number: 42, pull_request: {} },
+          { ...listed, number: 43, body: 'no marker' },
+        ],
+        markerAuthors('tau-flake-bot[bot]'),
+      ),
+    ).toEqual([{ number: 40, identity: identityHashOf(id), opened: '2026-11-20', labels: ['flake'] }]);
+  });
+
+  it('should close the issue with one record comment, its label, and no processing label', async () => {
+    const labels = ['flake', 'flake:verifying', 'flake:in-progress', 'flake:test-only'];
+    const { github, requests } = fakeGitHub({ '/issues/40': issueRoute({ number: 40, state: 'open', labels }) });
+
+    expect(await closeOwnerIssues(github, [{ issue: 40, id, kind: 'retracted' }])).toEqual(['Closed #40: retracted.']);
+
+    const writes = requests.filter((request) => request.method !== 'GET');
+    expect(writes.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /repos/taucad/tau/issues/40/comments',
+      'POST /repos/taucad/tau/issues/40/labels',
+      'DELETE /repos/taucad/tau/issues/40/labels/flake%3Ain-progress',
+      'DELETE /repos/taucad/tau/issues/40/labels/flake%3Averifying',
+      'PATCH /repos/taucad/tau/issues/40',
+    ]);
+    expect((writes[0]?.body as { body: string } | undefined)?.body).toContain(
+      issueCloseMarker({ id, kind: 'retracted' }),
+    );
+    expect(writes[1]?.body).toEqual({ labels: ['flake:retracted'] });
+    expect(writes[4]?.body).toEqual({ state: 'closed', state_reason: 'not_planned' });
+  });
+
+  it('should not comment twice, and leave an issue the operator took or someone closed', async () => {
+    const marker = issueCloseMarker({ id, kind: 'released' });
+    const { github, requests } = fakeGitHub({
+      '/issues/40': issueRoute({ number: 40, state: 'open', labels: ['flake'] }, [
+        { body: marker, user: { login: 'github-actions[bot]' } },
+      ]),
+      '/issues/41': issueRoute({ number: 41, state: 'open', labels: ['flake:needs-operator'] }),
+      '/issues/42': issueRoute({ number: 42, state: 'closed', labels: [] }),
+    });
+
+    const outcome = await closeOwnerIssues(
+      github,
+      [40, 41, 42].map((issue): IssueClose => ({ issue, id, kind: 'released' })),
+    );
+
+    expect(outcome).toEqual([
+      'Closed #40: released.',
+      '#41 went to the operator since it was read; left open.',
+      '#42 is already closed; left as it is.',
+    ]);
+    const writes = requests.filter((request) => request.method !== 'GET');
+    expect(writes.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /repos/taucad/tau/issues/40/labels',
+      'PATCH /repos/taucad/tau/issues/40',
+    ]);
+    expect(writes[1]?.body).toEqual({ state: 'closed', state_reason: 'completed' });
   });
 });

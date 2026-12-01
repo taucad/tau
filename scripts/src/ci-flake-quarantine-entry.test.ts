@@ -934,7 +934,7 @@ describe('the 30-day return (FQ-9)', () => {
     });
   });
 
-  it('should reopen the owner issue of a return for the operator, whether it re-enters or not', async () => {
+  it('should reopen the owner issue of a return for the agent, without the operator label (D13)', async () => {
     const returns = new Map([[returnKey(record.identity, undefined), record]]);
     const checked = validatePlan(plan(replayWeek(), { returns }), {
       workspace,
@@ -954,9 +954,10 @@ describe('the 30-day return (FQ-9)', () => {
     expect(requests.find((request) => request.method === 'PATCH' && request.path.endsWith('/issues/77'))?.body).toEqual(
       { state: 'open', state_reason: 'reopened' },
     );
-    expect(requests.find((request) => request.path.endsWith('/issues/77/labels'))?.body).toEqual({
-      labels: ['flake:needs-operator'],
-    });
+    // A return goes back to the agent as a new first attempt: nothing labels it for the operator.
+    expect(requests.some((request) => request.path.endsWith('/issues/77/labels'))).toBe(false);
+    const note = requests.find((request) => request.method === 'POST' && request.path.endsWith('/issues/77/comments'));
+    expect(JSON.stringify(note?.body)).toContain('goes back to the flake agent as a new first attempt');
     const tree = requests.find((request) => request.path.endsWith('/git/trees'))?.body as {
       tree: Array<{ path: string; content: string }>;
     };
@@ -976,11 +977,11 @@ describe('the 30-day return (FQ-9)', () => {
       },
       { base: 'main', baseSha: sha(1), quarantines: [], problems: [], today: '2026-11-22' },
     );
-    expect(refusedOnly.outcome).toEqual(['Reopened #77 for the operator: a return that is not quarantined again.']);
+    expect(refusedOnly.outcome).toEqual(['Reopened #77 for the flake agent: a return that is not quarantined again.']);
   });
 
-  it('should not reopen or comment again on a return an earlier run handed to the operator', async () => {
-    const open = { ...record, expires: '2026-11-21', handoff: { labelled: true, noted: true, open: true } };
+  it('should not reopen or comment again on a return an earlier run handed back to the agent', async () => {
+    const open = { ...record, expires: '2026-11-21', handoff: { labelled: false, noted: true, open: true } };
     const refused = plan(replayWeek(), {
       returns: new Map([[returnKey(record.identity, undefined), open]]),
     }).refused.filter((refusal) => refusal.kind === 'returned');
@@ -992,7 +993,9 @@ describe('the 30-day return (FQ-9)', () => {
       { base: 'main', baseSha: sha(1), quarantines: [], problems: [], today: '2026-11-22' },
     );
 
-    expect(result.outcome).toEqual(['#77 is already open for the operator: a return that is not quarantined again.']);
+    expect(result.outcome).toEqual([
+      '#77 is already open for the flake agent: a return that is not quarantined again.',
+    ]);
     expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
   });
 

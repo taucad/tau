@@ -208,10 +208,13 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     // The shadow rows that captured no chat log in any e2e-shadow run, verified before their promotion (§ 16.6).
     expect(JSON.parse(without)).toEqual(
       expect.arrayContaining([
-        'test:e2e:journey-project-1',
-        'test:e2e:journey-viewer-4',
+        'test:e2e:journey-project-5',
+        'test:e2e:journey-project-6',
         'test:e2e:journey-viewer-6',
+        'test:e2e:journey-viewer-7',
+        'test:e2e:journey-viewer-8',
         'test:e2e:onboarding',
+        'test:e2e:project-quit',
         'test:e2e:sync-refusals',
       ]),
     );
@@ -376,7 +379,9 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     for (const row of [
       'desktop-e2e test:e2e:onboarding',
       'desktop-e2e test:e2e:chat',
-      'desktop-e2e test:e2e:project',
+      'desktop-e2e test:e2e:project-recovery',
+      'desktop-e2e test:e2e:project-quit',
+      'desktop-e2e test:e2e:project-workbench',
       'desktop-e2e test:e2e:print',
       'desktop-e2e test:e2e:sync-refusals',
       'desktop-e2e test:e2e:two-client-live',
@@ -384,6 +389,9 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       'desktop-e2e test:e2e:two-client-browser',
       'ui-e2e test:e2e:browser-host-chat',
       'ui-e2e test:e2e:browser-host-isolated-workspace',
+      'ui-e2e test:e2e:browser-agent-host-1',
+      'ui-e2e test:e2e:browser-agent-host-2',
+      'ui-e2e test:e2e:browser-agent-host-3',
     ]) {
       expect(labels, row).not.toContain(row);
     }

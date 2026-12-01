@@ -311,6 +311,21 @@ export type KernelDefinitionV2<
   readonly sourceIdentity?: 'files' | 'bundle';
   readonly implementationAssets?: readonly RuntimeImplementationAsset[];
   readonly optionsSchema?: OptionsSchema;
+  /**
+   * The initialization options one build's cache identity reads, given that build's construction options
+   * (`undefined` for a kernel without `evaluateOptionsSchema`). An option left out enters no build, mesh or export
+   * key, so leave out only an option that changes no output byte of that build: a memory policy, or an artifact a
+   * lane never runs. Absent, every validated option is keyed, as before.
+   *
+   * @example <caption>An exact build always runs the serial artifact; no byte reads the heap policy</caption>
+   * ```typescript
+   * identityOptions: ({ wasm }, build) => (build?.lane === 'exact' ? {} : { wasm }),
+   * ```
+   */
+  readonly identityOptions?: (
+    options: NoInfer<ParsedOptions<OptionsSchema>>,
+    build: NoInfer<ParsedOptions<EvaluateSchema>> | undefined,
+  ) => Readonly<Partial<NoInfer<ParsedOptions<OptionsSchema>>>>;
   readonly evaluateOptionsSchema?: EvaluateSchema;
   readonly cancellation?: 'cooperative';
   readonly views: CheckedDeclarations<Views, ViewDeclaration>;

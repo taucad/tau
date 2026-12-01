@@ -418,7 +418,7 @@ function ViewerControlsBody({
             <>
               <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
               <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
-              {hasCommentTool ? <CommentControl /> : null}
+              {hasCommentTool ? <CommentControl shortcut={keys.comment} /> : null}
               <Hairline />
             </>
           )}

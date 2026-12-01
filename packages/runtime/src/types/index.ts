@@ -130,6 +130,7 @@ export type {
   MiddlewareDependency,
   MiddlewareDependencyServices,
   MiddlewareResolveHook,
+  ResolveParametersHook,
   KernelMiddlewareServices,
   EvaluateRequest,
   RenderRequest,

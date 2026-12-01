@@ -5626,7 +5626,12 @@ describe('ChatSessionStore', () => {
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(1);
         });
-        expect(hostCommand.mock.calls[0]![0]).toMatchObject({ type: 'cancel', payload: { runId: 'old' } });
+        /* Send now hands the turn over, so the host never records the old run as the person's Stop. */
+        expect(hostCommand.mock.calls[0]![0]).toMatchObject({
+          type: 'cancel',
+          payload: { runId: 'old', supersede: true },
+        });
+        expect(hostCommand.mock.calls[0]![0].payload).not.toHaveProperty('withdraw');
         await settle();
         expect(hostCommand).toHaveBeenCalledTimes(1);
         publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
@@ -5634,6 +5639,36 @@ describe('ChatSessionStore', () => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
         expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+      } finally {
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should send Send now again without `supersede` to a host that cannot read it', async () => {
+      const chatId = 'queue_steer_older_host';
+      const projectId = 'queue_steer_project';
+      const { store, hostCommand, unpublish } = await open(chatId, projectId);
+      const unadmit = queueAdmission(chatId);
+      hostCommand.mockImplementationOnce(async (command) => ({
+        commandId: command.commandId,
+        generation: 1,
+        status: 'refused',
+        effect: 'not-applied',
+        code: 'COMMAND_UNREADABLE',
+        message: 'Unrecognized key: "supersede"',
+      }));
+      try {
+        publishLogRows(store, chatId, runningRows('old'));
+        await store.requestTurn(chatId, queuedGesture('urgent'));
+        await store.steerQueuedMessage(chatId, 'urgent');
+        await vi.waitFor(() => {
+          expect(hostCommand).toHaveBeenCalledTimes(2);
+        });
+        const [first, second] = hostCommand.mock.calls.map(([command]) => command);
+        expect(first).toMatchObject({ type: 'cancel', payload: { chatId, runId: 'old', supersede: true } });
+        expect(second).toEqual({ ...first, payload: { chatId, runId: 'old' } });
       } finally {
         unadmit();
         unpublish();

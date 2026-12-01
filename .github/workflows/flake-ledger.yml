@@ -32,7 +32,12 @@
 # issue closes once the removal lands; one at or past its `expires` day (14, or 28 after the one operator renewal) is
 # removed on a `flake-expiry/*` branch, the test gates again and its issue goes to the operator, whom the nightly
 # watchdog pages through its existing alert route. The automation never renews an entry. A test that meets the entry
-# rule within 30 days of its release re-enters as the same entry and goes to the operator.
+# rule within 30 days of its release re-enters as the same entry and goes back to the flake agent as a new first
+# attempt (autonomous flake blueprint D13).
+#
+# Then it routes escalations (W9, D12): `flake:needs-operator` on an open owner issue is the only escalation, and this
+# job, as the bot, assigns the issue's owner and @-mentions them in one comment per labelling
+# (`ci-flake-escalation-cli.ts`).
 #
 # The workflow token (`actions: read` lists runs and downloads artifacts, `contents: write` writes the state branch,
 # which the `flake-ledger-writer` ruleset keeps to `github-actions[bot]`) does the ingestion and the metrics. The entry
@@ -128,6 +133,8 @@ jobs:
             scripts/src/ci-flake-quarantine-release-cli.ts
             scripts/src/ci-flake-metrics.ts
             scripts/src/ci-flake-metrics-cli.ts
+            scripts/src/ci-flake-metrics-inbox.ts
+            scripts/src/ci-flake-escalation-cli.ts
             scripts/src/validate-quarantine.ts
             scripts/src/flake-regression.ts
             scripts/src/flake-repro.ts
@@ -192,6 +199,15 @@ jobs:
           GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
           INGEST_COMPLETE: ${{ steps.ingest.outcome == 'success' && steps.ingest.outputs.complete == 'true' }}
         run: node scripts/src/ci-flake-quarantine-release-cli.ts --releases "$INGEST_COMPLETE"
+
+      # Escalation routing (W9, D12): each open owner issue labelled `flake:needs-operator` gets its owner assigned and
+      # one comment that @-mentions them, as the bot, once per labelling. The agents act as the operator's account and
+      # cannot notify it; this step can. It reads only labels and comments, so it runs whatever the steps before did.
+      - name: Route escalations to the owner
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+        run: node scripts/src/ci-flake-escalation-cli.ts
 
       # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands.
       - name: Report the flake quarantine metrics

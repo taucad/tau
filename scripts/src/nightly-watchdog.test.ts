@@ -20,6 +20,8 @@ import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow }
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
+import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
+import { identityMarker } from '#flake-regression.js';
 
 const now = new Date('2026-11-08T18:30:00Z');
 const daily: ScheduledWorkflow = { file: 'e2e-nightly.yml', name: 'E2E nightly', crons: ['23 13 * * *'] };
@@ -458,7 +460,7 @@ describe('nightly watchdog', () => {
           'gone › src/auth/x.test.ts > a': identity('gone', 'src/auth/x.test.ts', [event('2026-11-08T10:00:00Z')]),
         }),
         projects,
-        now,
+        { now },
       );
       expect(verdicts).toEqual([
         {
@@ -470,9 +472,77 @@ describe('nightly watchdog', () => {
       ]);
     });
 
+    describe('paging only when escalated or unclaimed after two hours (W9)', () => {
+      const id = 'api › src/billing/charge.test.ts > charge > should charge once';
+      const flaky = state({ [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T10:00:00Z')]) });
+      const issue = (labels: string[], createdAt: string, comments: InboxIssue['comments'] = []): InboxIssue => ({
+        number: 3113,
+        state: 'open',
+        createdAt,
+        labels: ['flake', ...labels],
+        body: `${identityMarker(id)}\nowner issue`,
+        comments,
+      });
+      const claim = (at: string): InboxIssue['comments'][number] => ({
+        body: `<!-- flake-claim: session=https://claude.ai/code/session_a at=${at} attempt=1 -->`,
+        author: 'rifont',
+        at,
+      });
+      const verdictOf = (issues: InboxIssue[]): { state: string; detail: string } => {
+        const [verdict] = judgeNeverQuarantine(flaky, projects, { now, issues });
+        return { state: verdict?.state ?? '', detail: verdict?.detail ?? '' };
+      };
+
+      it('should not page while a new issue waits less than two hours for its claim', () => {
+        expect(verdictOf([issue([], '2026-11-08T17:00:00Z')])).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining("waiting for the fixer's next run (#3113, unclaimed 1.5 h)") as unknown,
+        });
+      });
+
+      it('should page an issue unclaimed for more than two hours', () => {
+        expect(verdictOf([issue([], '2026-11-08T16:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('unclaimed for 2.5 h (#3113)') as unknown,
+        });
+      });
+
+      it('should not page an issue the agent holds, and page one whose claim lapsed two hours ago', () => {
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T10:00:00Z', [claim('2026-11-08T15:00:00Z')])]),
+        ).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining('claimed by the flake agent (#3113') as unknown,
+        });
+        expect(verdictOf([issue(['flake:awaiting-review'], '2026-11-08T10:00:00Z')]).state).toBe('ok');
+        // Claimed at 10:00, expired at 16:00, unclaimed since: 2.5 h.
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T09:00:00Z', [claim('2026-11-08T10:00:00Z')])]),
+        ).toMatchObject({ state: 'failed', detail: expect.stringContaining('unclaimed for 2.5 h') as unknown });
+      });
+
+      it('should page an escalated issue at once', () => {
+        expect(verdictOf([issue(['flake:needs-operator'], '2026-11-08T18:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('escalated to the operator (#3113, `flake:needs-operator`)') as unknown,
+        });
+      });
+
+      it('should page a flake with no open owner issue two hours after its event, and not before', () => {
+        expect(verdictOf([{ ...issue([], '2026-11-08T17:00:00Z'), state: 'closed' }])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('no open owner issue 8.5 h after the event') as unknown,
+        });
+        const fresh = state({
+          [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T17:30:00Z')]),
+        });
+        expect(judgeNeverQuarantine(fresh, projects, { now, issues: [] })[0]?.state).toBe('ok');
+      });
+    });
+
     it('should report a healthy row with no such event or no ledger state', () => {
-      expect(judgeNeverQuarantine(state({}), projects, now)).toMatchObject([{ state: 'ok' }]);
-      expect(judgeNeverQuarantine(undefined, projects, now)).toMatchObject([
+      expect(judgeNeverQuarantine(state({}), projects, { now })).toMatchObject([{ state: 'ok' }]);
+      expect(judgeNeverQuarantine(undefined, projects, { now })).toMatchObject([
         { state: 'ok', detail: 'no ledger state yet' },
       ]);
     });

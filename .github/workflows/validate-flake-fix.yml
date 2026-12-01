@@ -1,4 +1,4 @@
-# Validates a flake fix (Brain research/ci-flake-quarantine-blueprint.md, D7 and FQ-14): on a pull request from a
+# Validates a flake fix (Brain research/ci-flake-quarantine-blueprint.md, D7 and FQ-14): on an open pull request from a
 # `flake/*` branch, or one labelled `flake`, `scripts/src/validate-flake-fix.ts` reads the diff and rejects the
 # transformations that make a flaky test pass without fixing it (a skip, `only`, `todo`, `fails`, `skipIf`,
 # `runIf`; a deleted test or assertion; a raised retry; a raised timeout without a `Timeout-budget:` p99 line; a
@@ -44,13 +44,16 @@ jobs:
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          STATE: ${{ github.event.pull_request.state }}
+        # A merged or closed pull request is past judging: labelling one `flake` only links it to its owner issue as a
+        # fix that landed elsewhere (`readLinkedFixes`), and must not relabel it.
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request_target ] &&
+          if [ "$GITHUB_EVENT_NAME" = pull_request_target ] && [ "$STATE" = open ] &&
             { [[ "$HEAD_REF" == flake/* ]] || jq -e 'index("flake") != null' <<< "$LABELS" > /dev/null; }; then
             echo 'applies=true' >> "$GITHUB_OUTPUT"
           else
             echo 'applies=false' >> "$GITHUB_OUTPUT"
-            echo 'Not a flake fix (no `flake/*` branch, no `flake` label): nothing to validate.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Not an open flake fix (`flake/*` branch or `flake` label): nothing to validate.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # The validator from `main`, and the history as commits only; trees and blobs are fetched on demand.

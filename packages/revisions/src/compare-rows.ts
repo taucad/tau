@@ -1,0 +1,509 @@
+/**
+ * A checkout's comparison from the trust table's rows (STO-25 E1b-3, the pure part): the tree id its files would
+ * record, from the ids their rows hold and without reading a byte, and whether a checkout's answered row still
+ * answers, with no tree built at all.
+ *
+ * Both are pure. The comparison in `revision-effects.ts` wires them (a later step): it takes the row path only where
+ * the view has `trustedEntries`, measures what {@link treeIdFromEntries} names, and keeps what it answers with
+ * `keepAnswered`. Neither is reached by any entry point until then.
+ *
+ * **One rule with the capture.** The tree id equals what a capture and the clean step reach over the same files
+ * (`captureOpened`, then `recordedTree` and the checkout's tree-id memo): the same files left out (a temporary
+ * sibling, a path the registry does not version, an ignored path, at any depth), each file's mode as the capture
+ * gives it where the provider has none (the head's, else `100644`), and each large object as `cleanLargeObjects`
+ * records it, decided from the ids alone (ruling 3): a small path's entry is the row's `blobOid`, a large path's the
+ * blob of the LFS pointer built from its `sha256` and size. Where the ids cannot decide, it names the path instead of
+ * guessing (ruling 20). A change to either rule moves both, and bumps `compareRulesRevision`.
+ */
+import type { AnsweredRow, FileMode, MeasuredFile, RowIds, TrustAnswer } from '@taucad/filesystem';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+
+import type { LargeObjectBasis } from '#lfs.js';
+import { mayBeLfsPointerSize, readLfsPointer } from '#lfs.js';
+import { digestHex } from '#object-hash.js';
+import type { ObjectFormat } from '#object-hash.js';
+import { parseTemporarySibling } from '#revision-temporary-sibling.js';
+import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
+import type { TreeEntryId, TreeIdMemo } from '#tree-id-memo.js';
+import {
+  generatedGitattributesContent,
+  generatedGitattributesPath,
+  hasGeneratedAttributesBlock,
+  isAttributesPath,
+  isLargeObjectPath,
+  largeObjectThresholdBytes,
+  largeObjectVerdict,
+  legacyBlockMatcher,
+  repositoryLargeObjectMatcher,
+} from '#workspace-config.js';
+
+const textEncoder = new TextEncoder();
+/* The attributes file is text a person may have hand-written; never fatal, as the clean step reads it. */
+const textDecoder = new TextDecoder();
+
+/**
+ * What decides a checkout's tree beyond its files' ids: the store's object format, what a capture leaves out, the
+ * modes it inherits, and, for a store that pointerises large objects, the clean step's inputs.
+ *
+ * @internal
+ */
+export type EntryTreeRules = Readonly<{
+  /** The store's recorded object hash. A row's `blobOid` is a SHA-1 blob id, so it answers only a `sha1` store. */
+  format: ObjectFormat;
+  /**
+   * Whether a capture leaves this path out: unversioned or ignored, as its walk asks of each directory and file. It
+   * is asked of every ancestor directory too, as a walk that never descends into one does; a temporary sibling is
+   * always left out.
+   */
+  exclude?: (path: string) => boolean;
+  /** The mode a capture gives a path when the provider reports none: the head's; `100644` when this is `undefined`. */
+  inheritedMode?: (path: string) => FileMode | undefined;
+  /** Present exactly when the store pointerises large objects (`describePort().largeObjects`). */
+  largeObjects?: Readonly<{
+    /** The head's representation of each path (rule 13), as `largeObjectBasisFor` lists it; none for a first cut. */
+    basis?: LargeObjectBasis | undefined;
+    /** `core.ignoreCase`, as the store's attributes reading asks. */
+    ignoreCase?: boolean | undefined;
+  }>;
+}>;
+
+/**
+ * The files to derive a tree id from: the trust rule's answer, what a measure found since, and the bytes the caller
+ * already holds for some paths (an attributes file, or a large path that may hold a pointer).
+ *
+ * @internal
+ */
+export type EntryTreeInput = Readonly<{
+  answer: TrustAnswer;
+  /** Measures of paths the answer did not trust; one with no `stat` holds no file. They override the answer. */
+  measured?: readonly MeasuredFile[];
+  /** Bytes the caller holds for some files, as they are now: never written. */
+  held?: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+}>;
+
+/**
+ * The tree id, or what stands between the caller and it: paths whose ids must be measured (a measure returns both,
+ * ruling 20) and paths whose bytes must be read and passed as `held` (an attributes file in a pointerising store, a
+ * large path the size of a pointer, any file of a store whose format no row id is in).
+ *
+ * @internal
+ */
+export type EntryTreeId =
+  | Readonly<{ treeId: TreeId; mustMeasure?: undefined; mustRead?: undefined }>
+  | Readonly<{
+      treeId?: undefined;
+      mustMeasure: readonly string[];
+      mustRead: readonly string[];
+    }>;
+
+/* One file as the derivation sees it. */
+type EntryFile = Readonly<{
+  size: number;
+  ids: Partial<RowIds> | undefined;
+  held: Uint8Array<ArrayBuffer> | undefined;
+}>;
+
+/* `undefined` is "the ids cannot tell": the path is named for a measure or a read instead. */
+type Unknown = undefined;
+
+/*
+ * What an id or a verdict needs that the caller has not given: a measure (both ids, ruling 20) or the bytes. A need
+ * asked speculatively is noted on a scratch and kept only where it decides the tree.
+ */
+type Needs = Readonly<{ measure: Set<string>; read: Set<string> }>;
+const scratch = (): Needs => ({ measure: new Set(), read: new Set() });
+const commit = (from: Needs, to: Needs): void => {
+  for (const path of from.measure) {
+    to.measure.add(path);
+  }
+  for (const path of from.read) {
+    to.read.add(path);
+  }
+};
+const unanswered = (needs: Needs): EntryTreeId => ({
+  mustMeasure: [...needs.measure].toSorted(),
+  mustRead: [...needs.read].toSorted(),
+});
+
+/**
+ * The pointer bytes `lfsPointerFor` writes for content with this SHA-256 and size, built without the content.
+ *
+ * @param sha256 - Lowercase hexadecimal SHA-256 of the content.
+ * @param size - Content length in bytes.
+ * @returns The pointer's bytes.
+ * @internal
+ */
+export const lfsPointerBytesOf = (sha256: string, size: number): Uint8Array<ArrayBuffer> =>
+  textEncoder.encode(`version https://git-lfs.github.com/spec/v1\noid sha256:${sha256}\nsize ${String(size)}\n`);
+
+const sha1Pattern = /^[0-9a-f]{40}$/u;
+const sha256Pattern = /^[0-9a-f]{64}$/u;
+
+/* A view path of a file as a tree names it: relative, `/`-separated, with no empty, `.` or `..` segment. */
+const isTreePath = (path: string): boolean =>
+  path !== '' && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+
+/* The files a capture would hold, by path, and the untrusted paths it would hold that only a measure can tell. */
+const filesOf = (input: EntryTreeInput, rules: EntryTreeRules, needs: Needs): Map<string, EntryFile> => {
+  const leftOut = (path: string): boolean =>
+    parseTemporarySibling(path) !== undefined || rules.exclude?.(path) === true;
+  /* As a walk that never descends into a directory it leaves out. */
+  const excluded = (path: string): boolean => {
+    for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1)) {
+      if (leftOut(path.slice(0, at))) {
+        return true;
+      }
+    }
+    return leftOut(path);
+  };
+  const files = new Map<string, EntryFile>();
+  const add = (path: string, size: number, ids: Partial<RowIds> | undefined): void => {
+    if (!isTreePath(path)) {
+      throw new TypeError(`A tree path was expected, not ${JSON.stringify(path)}.`);
+    }
+    if (!excluded(path)) {
+      files.set(path, { size, ids, held: input.held?.get(path) });
+    }
+  };
+  for (const entry of input.answer.trusted) {
+    add(entry.path, entry.size, entry.ids);
+  }
+  const measured = new Set<string>();
+  for (const file of input.measured ?? []) {
+    measured.add(file.path);
+    files.delete(file.path);
+    if (file.stat !== undefined) {
+      add(file.path, file.stat.size, file.ids);
+    }
+  }
+  for (const { path } of input.answer.untrusted) {
+    if (!measured.has(path) && !excluded(path)) {
+      needs.measure.add(path);
+      files.delete(path);
+    }
+  }
+  return files;
+};
+
+/* The ids one file's entry can be built from, in the store's format, each `undefined` with its need noted. */
+const idsOf = (format: ObjectFormat) => {
+  /* The blob id of the file's own content: the row's, else the held bytes'. A row's blobOid is SHA-1, so a store in
+   * another format takes the bytes. */
+  const content = (path: string, file: EntryFile, need: Needs): string | Unknown => {
+    if (format === 'sha1' && file.ids?.blobOid !== undefined && sha1Pattern.test(file.ids.blobOid)) {
+      return file.ids.blobOid;
+    }
+    if (file.held !== undefined) {
+      return blobOid(file.held, format);
+    }
+    (format === 'sha1' ? need.measure : need.read).add(path);
+    return undefined;
+  };
+  /* The blob id of the file's LFS pointer, from its SHA-256 and size. */
+  const pointer = (path: string, file: EntryFile, need: Needs): string | Unknown => {
+    const rowSha256 = file.ids?.sha256;
+    const sha256 =
+      rowSha256 !== undefined && sha256Pattern.test(rowSha256)
+        ? rowSha256
+        : file.held === undefined
+          ? undefined
+          : digestHex('sha256', file.held);
+    if (sha256 === undefined) {
+      need.measure.add(path);
+      return undefined;
+    }
+    return blobOid(lfsPointerBytesOf(sha256, file.size), format);
+  };
+  /* Whether the file's bytes are an LFS pointer, stored as themselves: only a pointer-sized file can be. */
+  const isPointer = (path: string, file: EntryFile, need: Needs): boolean | Unknown => {
+    if (!mayBeLfsPointerSize(file.size)) {
+      return false;
+    }
+    if (file.held !== undefined) {
+      return readLfsPointer(file.held) !== undefined;
+    }
+    need.read.add(path);
+    return undefined;
+  };
+  return { content, pointer, isPointer };
+};
+
+type LargeObjectRules = NonNullable<EntryTreeRules['largeObjects']>;
+
+/*
+ * `cleanLargeObjects`'s rule over ids, three-valued: what each file is recorded as, and the root attributes text the
+ * cut records. `undefined` wherever the ids cannot tell, with what would tell noted.
+ */
+const largeObjectRule = (
+  files: ReadonlyMap<string, EntryFile>,
+  options: Readonly<{
+    format: ObjectFormat;
+    largeObjects: LargeObjectRules;
+    needs: Needs;
+  }>,
+) => {
+  const { largeObjects, needs } = options;
+  const ids = idsOf(options.format);
+  /* What the parent held at a path, when this content is that very thing (the first held id either way of storing it
+   * matches): `none` when neither. */
+  const kept = (path: string, file: EntryFile, need: Needs): 'pointer' | 'blob' | 'none' | Unknown => {
+    const held = largeObjects.basis?.blobs.get(path);
+    if (held === undefined) {
+      return 'none';
+    }
+    const local = scratch();
+    const asBlob = ids.content(path, file, local);
+    const asPointer = ids.pointer(path, file, local);
+    for (const oid of held) {
+      if (asBlob !== undefined && oid === asBlob) {
+        return 'blob';
+      }
+      if (asPointer !== undefined && oid === asPointer) {
+        return 'pointer';
+      }
+      if (asBlob === undefined || asPointer === undefined) {
+        commit(local, need);
+        /* Whether it is a pointer may decide next: a measure reads a file this small whole anyway. */
+        ids.isPointer(path, file, need);
+        return undefined;
+      }
+    }
+    return 'none';
+  };
+  /* Whether the file is new or changed content a block may owe a line: not a pointer, and not what the parent held. */
+  const newContent = (path: string, file: EntryFile): boolean | Unknown => {
+    const local = scratch();
+    const pointer = ids.isPointer(path, file, local);
+    if (pointer === true) {
+      return false;
+    }
+    const representation = kept(path, file, local);
+    if (representation === 'blob' || representation === 'pointer') {
+      return false;
+    }
+    if (representation === undefined || pointer === undefined) {
+      commit(local, needs);
+      return undefined;
+    }
+    return true;
+  };
+  /* The new or changed files the attributes owe a line, by this verdict, and those the ids cannot yet tell. */
+  const owed = (verdict: (path: string) => boolean | undefined): Readonly<{ paths: string[]; unknown: string[] }> => {
+    const paths: string[] = [];
+    const unknown: string[] = [];
+    for (const [path, file] of files) {
+      if (
+        !isAttributesPath(path) &&
+        (isLargeObjectPath(path) || file.size >= largeObjectThresholdBytes) &&
+        verdict(path) === undefined
+      ) {
+        const changed = newContent(path, file);
+        if (changed !== false) {
+          (changed === true ? paths : unknown).push(path);
+        }
+      }
+    }
+    return { paths, unknown };
+  };
+  /* Whether new or changed content sits under an older build's unescaped per-path line. */
+  const legacyOwed = (existing: string | undefined): boolean | Unknown => {
+    const legacy = legacyBlockMatcher(existing);
+    let answer: boolean | Unknown = false;
+    for (const [path, file] of legacy === undefined ? [] : files) {
+      if (isAttributesPath(path) || legacy?.(path) !== true) {
+        continue;
+      }
+      const changed = newContent(path, file);
+      if (changed === true) {
+        return true;
+      }
+      answer = changed === undefined ? undefined : answer;
+    }
+    return answer;
+  };
+  /*
+   * The root attributes text the cut records: the block regenerated where a line is owed. Not `settled` while the ids
+   * cannot tell what is owed; the text then lines what is owed so far, so the ids each such file needs under it are
+   * named in the same answer (a file the ids cannot tell about is named already).
+   */
+  const attributesOf = (
+    texts: ReadonlyMap<string, string>,
+  ): Readonly<{ text: string | undefined; settled: boolean }> => {
+    const existing = texts.get(generatedGitattributesPath);
+    if (!hasGeneratedAttributesBlock(existing)) {
+      return { text: existing, settled: true };
+    }
+    const legacy = legacyOwed(existing);
+    const owedNow = legacy === true ? { paths: [], unknown: [] } : owed(largeObjectVerdict(texts));
+    const settled = legacy !== undefined && owedNow.unknown.length === 0;
+    if (legacy === false && owedNow.paths.length + owedNow.unknown.length === 0) {
+      return { text: existing, settled };
+    }
+    const current = generatedGitattributesContent(existing);
+    const untracked = owed(largeObjectVerdict(new Map([...texts, [generatedGitattributesPath, current]])));
+    return {
+      text: untracked.paths.length === 0 ? current : generatedGitattributesContent(current, untracked.paths),
+      settled: settled && untracked.unknown.length === 0,
+    };
+  };
+  return { kept, attributesOf, ids };
+};
+
+/* The attributes files' texts, from the bytes held: every verdict reads them, so each one not held is to be read. */
+const attributeTexts = (files: ReadonlyMap<string, EntryFile>, needs: Needs): Map<string, string> => {
+  const texts = new Map<string, string>();
+  for (const [path, file] of files) {
+    if (isAttributesPath(path)) {
+      if (file.held === undefined) {
+        needs.read.add(path);
+      } else {
+        texts.set(path, textDecoder.decode(file.held));
+      }
+    }
+  }
+  return texts;
+};
+
+/* Every file's tree entry in a store that pointerises, or `undefined` once anything is unknown. */
+const largeObjectEntries = (
+  files: ReadonlyMap<string, EntryFile>,
+  options: Readonly<{ rules: EntryTreeRules; largeObjects: LargeObjectRules; needs: Needs }>,
+): Map<string, TreeEntryId> | Unknown => {
+  const { rules, largeObjects, needs } = options;
+  const { format } = rules;
+  const texts = attributeTexts(files, needs);
+  const rule = largeObjectRule(files, { format, largeObjects, needs });
+  const existing = texts.get(generatedGitattributesPath);
+  /* Every verdict reads every attributes file. Until they are held, or while the block is undecided, the walk below
+   * still runs under the attributes as they stand, to name in this one answer what each file's id needs. */
+  const recorded = needs.read.size > 0 ? undefined : rule.attributesOf(texts);
+  const attributes = recorded === undefined ? existing : recorded.text;
+  const settled = recorded?.settled === true;
+  if (attributes !== undefined) {
+    texts.set(generatedGitattributesPath, attributes);
+  }
+  const matches = repositoryLargeObjectMatcher(texts, { ignoreCase: largeObjects.ignoreCase === true });
+  /* One file's entry id: an attributes file as it is, or as the cut regenerates it; any other as it is wanted. */
+  const entryOid = (path: string, file: EntryFile): string | Unknown => {
+    if (path === generatedGitattributesPath && attributes !== existing) {
+      return blobOid(textEncoder.encode(attributes ?? ''), format);
+    }
+    if (isAttributesPath(path)) {
+      /* One not held is named to be read already, and its bytes give its id. */
+      return file.held === undefined ? undefined : rule.ids.content(path, file, needs);
+    }
+    const representation = rule.kept(path, file, needs);
+    const wanted = representation === 'none' ? (matches(path) ? 'pointer' : 'blob') : representation;
+    if (wanted === undefined) {
+      return undefined;
+    }
+    /* Content that is a pointer is stored as itself, its own blob: only a pointer wanted needs to know. */
+    const pointer = wanted === 'pointer' ? rule.ids.isPointer(path, file, needs) : false;
+    if (pointer === undefined) {
+      return undefined;
+    }
+    return wanted === 'blob' || pointer ? rule.ids.content(path, file, needs) : rule.ids.pointer(path, file, needs);
+  };
+  const entries = new Map<string, TreeEntryId>();
+  for (const [path, file] of files) {
+    const oid = entryOid(path, file);
+    if (oid !== undefined) {
+      entries.set(path, { mode: rules.inheritedMode?.(path) ?? '100644', oid });
+    }
+  }
+  return settled ? entries : undefined;
+};
+
+/**
+ * The tree id a checkout's files would record, from their rows' ids, reading no bytes the caller does not hold
+ * (STO-25 E1b-3). Every answered path must be a file now: the trust rule's trusted entries, plus each measure. Asked
+ * again once what it names is measured and read, it answers or names more; it never guesses.
+ *
+ * @param input - The trust rule's answer, measures since, and bytes already held.
+ * @param rules - The store's format, what a capture leaves out, inherited modes and the clean step's inputs.
+ * @param memo - The checkout's tree-id memo, so an unchanged directory is not digested again.
+ * @returns The tree id, or the paths to measure and to read before it can be answered.
+ * @internal
+ */
+export const treeIdFromEntries = (
+  input: EntryTreeInput,
+  rules: EntryTreeRules,
+  memo: TreeIdMemo = createTreeIdMemo(),
+): EntryTreeId => {
+  const needs: Needs = scratch();
+  const files = filesOf(input, rules, needs);
+  let entries: Map<string, TreeEntryId> | Unknown;
+  if (rules.largeObjects === undefined) {
+    const ids = idsOf(rules.format);
+    entries = new Map();
+    for (const [path, file] of files) {
+      const oid = ids.content(path, file, needs);
+      if (oid !== undefined) {
+        entries.set(path, {
+          mode: rules.inheritedMode?.(path) ?? '100644',
+          oid,
+        });
+      }
+    }
+  } else {
+    entries = largeObjectEntries(files, {
+      rules,
+      largeObjects: rules.largeObjects,
+      needs,
+    });
+  }
+  if (entries === undefined || needs.measure.size > 0 || needs.read.size > 0) {
+    return unanswered(needs);
+  }
+  return {
+    treeId: treeIdSchema.parse(memo.treeIdOfEntries(entries, rules.format)),
+  };
+};
+
+/**
+ * What a checkout is now, for an answered row to be held against: its id, head, the revision rules' fingerprint
+ * (ruling 3), its ignore context, and the trust rule's answer for its root.
+ *
+ * @internal
+ */
+export type AnsweredNow = Readonly<{
+  checkoutId: CheckoutId;
+  head: RevisionId | undefined;
+  rules: string;
+  ignores: string;
+  answer: TrustAnswer;
+}>;
+
+/* A tree id a comparison answered: a git tree object id, never the empty sentinel a stopped comparison returns. */
+const answeredTreeId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+/**
+ * Whether a checkout's answered row still answers its comparison, so the comparison reads nothing and builds no tree
+ * (STO-25 E1b-3): the same checkout, epoch, head, rules fingerprint and ignore context; the root's version still the
+ * row's, so no row is newer (a measure does not raise it, ruling 19); and the stat compare clean, every path trusted
+ * but for a current row that only lacks ids. A row from another epoch, a moved head, other rules, a newer row or any
+ * path the rule distrusts does not hold.
+ *
+ * @param row - The checkout's answered row, as the table parsed it, or `undefined` when it has none.
+ * @param now - The checkout as it is now.
+ * @returns Whether the row's tree id is the comparison's answer.
+ * @internal
+ */
+export const answeredHolds = (row: AnsweredRow | undefined, now: AnsweredNow): row is AnsweredRow => {
+  if (row === undefined || !answeredTreeId.test(row.treeId)) {
+    return false;
+  }
+  const { answer } = now;
+  return (
+    row.checkoutId === now.checkoutId &&
+    row.epoch === answer.epoch &&
+    row.head === now.head &&
+    row.rules === now.rules &&
+    row.ignores === now.ignores &&
+    answer.version === row.version &&
+    answer.trusted.every((entry) => entry.version <= row.version) &&
+    answer.untrusted.every(({ reason }) => reason === 'no-ids')
+  );
+};

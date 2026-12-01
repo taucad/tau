@@ -314,7 +314,7 @@ describe('the shadow-row registry', () => {
     expect(workspace.problems).toEqual([]);
     // Membership is the project files': a promotion moves a suite to test:e2e:queue and this follows it.
     type Targets = Record<string, { readonly dependsOn?: readonly unknown[] } | undefined>;
-    const files = ['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json'];
+    const files = ['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json', 'packages/viewer/project.json'];
     const listed = files.map((file) => {
       const config = JSON.parse(readFileSync(resolve(root, file), 'utf8')) as { name: string; targets: Targets };
       const names = (target: string): string[] =>
@@ -329,7 +329,8 @@ describe('the shadow-row registry', () => {
     expect(new Set(workspace.rows.map((row) => row.projectFile))).toEqual(
       new Set(listed.filter(({ shadow }) => shadow.length > 0).map(({ file }) => file)),
     );
-    // The DC-25 and DC-27 suites are each a shadow row or a gating one, never neither.
+    // The DC-25 and DC-27 suites are each a shadow row or a gating one, never neither (DC-26's viewer rows: the shadow
+    // lane test).
     const [desktop, ui] = listed;
     const placed = (entry: typeof ui, target: string): number =>
       Number(entry?.shadow.includes(target)) + Number(entry?.queue.includes(target));

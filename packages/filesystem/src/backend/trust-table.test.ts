@@ -18,6 +18,7 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { workerTimings } from '#worker-timings.js';
+import { noteUnsettledEntries } from '#backend/batch.js';
 import { bindTrust, isVersionedRootPath, marksCover, recoverOwner, withWriteScope } from '#write-seam.js';
 
 const folded: PathKey = { case: 'folded', normalization: 'folded' };
@@ -1207,5 +1208,55 @@ describe('sub-lane 5: recovery and debt', () => {
     const { provider } = boundProject();
 
     await expect(recoverOwner(provider, 'realm-unknown', new Set())).resolves.toBeUndefined();
+  });
+});
+
+/** Round 4: what a batch entry that did not apply leaves the record of a scope (lows N5 and N6). */
+describe('a scope with an entry that did not apply', () => {
+  it('keeps a removal of the whole root whose delete did not apply as debt, never dropping the root (N5)', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    bindTrust(provider, {
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project-directories',
+      policy: tauPathPolicy,
+      storageRootKey: 'memory:root',
+    });
+    await write(provider, 'proj/main.ts', 'a');
+    const root = await rootIdOf(provider, 'proj');
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const entries = [{ op: 'delete', path: 'proj', kind: 'dir', recursive: true }] as const;
+    await withWriteScope(provider, { paths: [], prefixes: ['proj'], origin: 'remove-root' }, async () =>
+      noteUnsettledEntries(provider, entries, [{ outcome: 'uncertain', error: new Error('part removed') }]),
+    );
+
+    const kept = await table.rows(root);
+    expect(kept.map(({ path }) => path)).toEqual(['proj/main.ts']);
+    const debts = await table.marks(root);
+    expect(debts.map(({ prefixes }) => prefixes)).toEqual([['proj']]);
+  });
+
+  it('records neither leg of a move that did not apply (N6)', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.ts', 'a');
+    await write(provider, 'b.ts', 'b');
+    const root = await rootIdOf(provider);
+    const before = await table.rows(root);
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const entries = [{ op: 'move', from: 'a.ts', to: 'b.ts', replace: true }] as const;
+    await withWriteScope(provider, { paths: ['a.ts', 'b.ts'] }, async () => {
+      await provider.writeFile('b.ts', 'half');
+      return noteUnsettledEntries(provider, entries, [{ outcome: 'uncertain', error: new Error('moved part way') }]);
+    });
+
+    expect(await table.rows(root)).toEqual(before);
+    const debts = await table.marks(root);
+    expect(debts.map(({ paths }) => [...paths].sort())).toEqual([['a.ts', 'b.ts']]);
   });
 });

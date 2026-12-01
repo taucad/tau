@@ -223,6 +223,37 @@ describe('writer routes through the write seam', () => {
     otherWrites.restore();
   });
 
+  it('should leave both ends of a move between two providers that did not apply out of each record', async () => {
+    const { service, mountTable, provider } = context;
+    const other = new MemoryProvider();
+    const otherTable = bound(other, 'project');
+    mountTable.mount('/other', other, { class: 'authored', backend: 'memory', storageRootKey: 'memory:other' });
+    await service.writeFile('/single.ts', 's');
+    /* The copy lands; the source's removal fails, so the move is uncertain on both providers. */
+    vi.spyOn(provider, 'unlink').mockRejectedValue(new Error('The removal was cut off.'));
+    for (const each of [table, otherTable]) {
+      vi.spyOn(each, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+
+    await service.move('/single.ts', '/other/single.ts').catch(() => undefined);
+
+    await expect(other.exists('single.ts')).resolves.toBe(true);
+    for (const [each, holder] of [
+      [table, provider],
+      [otherTable, other],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one provider's table, then the other's.
+      const root = await holder.readFile('.tau/index/root-id', 'utf8');
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const debts = await each.marks(root.trim());
+      expect(debts.flatMap(({ prefixes }) => prefixes)).toEqual(['single.ts']);
+    }
+  });
+
   it('should scope a changeset applied straight to a bare provider', async () => {
     const bare = new MemoryProvider();
     bound(bare, 'project');

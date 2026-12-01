@@ -90,7 +90,7 @@ import {
 } from '#changeset-provider.js';
 import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
-import { batchWriteScope, withWriteScope, withWriteScopes } from '#write-seam.js';
+import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
 import type { WriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
@@ -2024,7 +2024,14 @@ export class MutationPipeline {
       ...indexes
         .filter((index) => isCrossProvider(index))
         .map(async (index) => {
-          settle(index, await this._moveAcrossProviders(prepared[index]!));
+          const result = await this._moveAcrossProviders(prepared[index]!);
+          if (result.outcome !== 'applied') {
+            /* Inside the changeset's scopes, one on each provider: neither end is recorded from a stat. */
+            const { resolution, targetResolution } = prepared[index]!;
+            unsettledWrite(resolution.provider, [resolution.path]);
+            unsettledWrite(targetResolution!.provider, [targetResolution!.path]);
+          }
+          settle(index, result);
         }),
     ]);
     for (const index of indexes) {

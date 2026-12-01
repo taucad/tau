@@ -13,8 +13,10 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, RowFlag, RowIds, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { entryIdsKey } from '#entry-ids.js';
+import { applyChangesetToProvider } from '#changeset-provider.js';
+import { treeWriteOriginKey } from '#tree-write.js';
 import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.js';
-import type { BatchEntry } from '#changeset.js';
+import type { BatchEntry, Changeset } from '#changeset.js';
 import { batchWriteScope, bindTrust, recoverOwner, rootOf, trustBindingOf, withWriteScope } from '#write-seam.js';
 import type { OpenWriteScope } from '#write-seam.js';
 
@@ -814,5 +816,91 @@ describe('E1b-1 review R1 and R3', () => {
     await recoverOwner(provider, 'realm-dead', new Set());
     expect(await flagOf(table, root, 'b/z.ts')).toBeUndefined();
     expect(await table.marks(root)).toEqual([]);
+  });
+});
+
+/** CodeRabbit's review of #3249, checked in code: a skipped entry, and a file replaced by a directory in one scope. */
+describe('E1b-1 review: skipped entries and a file made a directory', () => {
+  it('records no removal of a tree write’s later-phase prefix that its halted changeset skipped (bare route)', async () => {
+    const name = `tau-fs-trust-rows-${databaseSequence++}`;
+    const table = openTrustTable(name)!;
+    await table.chooseKey(exactPathKey);
+    const provider = new MemoryProvider();
+    bindTrust(provider, {
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project',
+      policy: tauPathPolicy,
+      storageRootKey: 'memory:rows',
+    });
+    await write(provider, 'taken.ts', 'mine');
+    await write(provider, 'd/x.ts', 'x');
+    const root = await rootIdOf(provider);
+    /* The tree write's row, as E4c opens it: this realm owns `pull-1` at generation 1. */
+    const request = indexedDB.open(name, 1);
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      request.addEventListener('success', () => {
+        resolve(request.result);
+      });
+    });
+    const current = await table.snapshot(root);
+    const transaction = database.transaction(['roots'], 'readwrite');
+    transaction
+      .objectStore('roots')
+      .put({ root, version: current.version, treeWrite: { id: 'pull-1', owner: 'realm-a', generation: 1 } });
+    await new Promise((resolve) => {
+      transaction.addEventListener('complete', resolve);
+    });
+    database.close();
+
+    const receipt = await applyChangesetToProvider(provider, {
+      entries: [
+        { op: 'write', path: 'taken.ts', data: 'theirs', create: true },
+        { op: 'delete', path: 'd', recursive: true, phase: 1 },
+      ],
+      [treeWriteOriginKey]: { treeWrite: 'pull-1', generation: 1 },
+    } as Changeset);
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['failed', 'skipped']);
+    expect(await table.row(root, 'd')).toBeUndefined();
+    expect(await table.row(root, 'd/x.ts')).toMatchObject({ size: 1 });
+  });
+
+  it('removes a file’s row when one scope deletes the file and makes a directory of its name', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'd', 'file');
+    const root = await rootIdOf(provider);
+    const entries: BatchEntry[] = [
+      { op: 'delete', path: 'd', kind: 'file' },
+      { op: 'mkdir', path: 'd' },
+    ];
+
+    await withWriteScope(provider, batchWriteScope(entries), async () => {
+      await provider.unlink('d');
+      await provider.mkdir('d');
+    });
+
+    const row = await table.row(root, 'd');
+    expect(row).toMatchObject({ size: -1, version: 2 });
+    expect(isTombstone(row!)).toBe(true);
+  });
+
+  it('writes nothing at a directory whose row is a tombstone already, so a prefix removal’s tombstone stays', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'd/x.ts', 'x');
+    const root = await rootIdOf(provider);
+    /* An older dead mark under `d`: the prefix tombstone is what settles it, so compaction keeps it. */
+    await deadMark(table, { root, paths: ['d/y.ts'], prefixes: [] });
+    await withWriteScope(provider, { paths: [], prefixes: ['d'] }, async () => {
+      await provider.unlink('d/x.ts');
+      await provider.rmdir('d');
+    });
+    const removed = await table.row(root, 'd');
+
+    await withWriteScope(provider, batchWriteScope([{ op: 'mkdir', path: 'd' }]), async () => provider.mkdir('d'));
+
+    expect(removed).toMatchObject({ size: -1 });
+    expect(await table.row(root, 'd')).toEqual(removed);
   });
 });

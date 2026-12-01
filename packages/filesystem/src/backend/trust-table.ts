@@ -195,6 +195,11 @@ export type RowChange = Readonly<{
   flag?: RowFlag;
   /** The file's raw ids, when the writer knew them; missing means "measure" (E1b). */
   ids?: RowIds;
+  /**
+   * The path holds a directory now (E1b): the record writes its removal only over a live file row there (the file it
+   * replaced had nothing under it), and otherwise writes nothing, since a row at a directory reads as its subtree's.
+   */
+  directory?: true;
 }>;
 
 /**
@@ -236,8 +241,9 @@ export type AnsweredRow = Readonly<{
   epoch: number;
   /**
    * The root version the tree id was answered at. A measured record ({@link TrustTable.recordMeasured}) does not
-   * raise the root version: the rows it writes are stamped at the current one, and it only adds ids or a stat for
-   * content that has not changed, so a tree id computed at this version stays valid across measures.
+   * raise the root version (ruling 19), yet it can store content that changed since the answer (a write no record
+   * saw, measured later), so an equal version alone does not show the tree id is current: `entries` must be equal
+   * too (ruling 25).
    */
   version: number;
   head: RevisionId | undefined;
@@ -383,10 +389,10 @@ export type TrustTable = Readonly<{
   /**
    * Record what measures found (E1b), in one transaction: each record commits only while the table's epoch is its
    * token's, the path's row version is unchanged and no open mark names the path or an ancestor. Resolves, in order,
-   * whether each was recorded. A measured record does not raise the root version: the rows it writes are stamped at
-   * the root's current version, and it only adds ids or a stat for content that has not changed, so an answered row's
-   * tree id computed at that version stays valid. A flagged row is never measured over: only a write or the person
-   * clears a flag.
+   * whether each was recorded. A measured record does not raise the root version (ruling 19): the rows it writes are
+   * stamped at the root's current version. Its content may differ from what an answered row's tree id was computed
+   * from, so that row holds only while its `entries` digest is equal too (ruling 25). A flagged row is never measured
+   * over: only a write or the person clears a flag.
    */
   recordMeasured?: (
     input: Readonly<{ records: readonly MeasuredRecord[]; signal?: AbortSignal }>,
@@ -823,15 +829,32 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         for (const { root, prefix } of prefixes) {
           removeUnder(rowStore, { root, prefix, under: rowsUnder(root, prefix) }, stamp(root));
         }
-        for (const row of rows) {
-          putRow(rowStore, row, stamp(row.root));
+        /* A directory's path: its removal only over the live file row it replaced (E1b-1 review). */
+        const existing = await Promise.all(
+          rows.map(async (row) =>
+            row.directory === true
+              ? ((await settle(rowStore.get([row.root, row.path]))) as TrustRow | undefined)
+              : undefined,
+          ),
+        );
+        for (const [index, row] of rows.entries()) {
+          const replaced = existing[index];
+          if (row.directory !== true || (replaced !== undefined && !isTombstone(replaced))) {
+            putRow(
+              rowStore,
+              { root: row.root, path: row.path, ...(row.directory === true ? {} : row) },
+              stamp(row.root),
+            );
+          }
         }
         const mine = new Set(own.map((mark) => markId(mark).join('\0')));
         for (const mark of own) {
           markStore.delete(markId(mark));
         }
         for (const root of touched) {
-          const recorded = new Set(rows.filter((row) => row.root === root).map(({ path }) => path));
+          const recorded = new Set(
+            rows.filter((row) => row.root === root && row.directory !== true).map(({ path }) => path),
+          );
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const open = (await settle(markStore.index('root').getAll(root))) as TrustMark[];
           const others = open.filter((mark) => !mine.has(markId(mark).join('\0')));

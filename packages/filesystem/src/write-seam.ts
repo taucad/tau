@@ -297,7 +297,8 @@ export const unsettledWrite = (
   paths: readonly string[],
   receipt?: Readonly<{ outcome: string; error?: unknown }>,
 ): void => {
-  const refused = receipt?.outcome === 'failed';
+  /* `failed` is refused before it changed anything; `skipped` never ran (an earlier phase halted): neither applied. */
+  const refused = receipt?.outcome === 'failed' || receipt?.outcome === 'skipped';
   const kept = keptStagedCopy(receipt?.error);
   for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
     for (const path of paths.map((candidate) => trimmed(candidate))) {
@@ -1303,12 +1304,12 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
         /* No row at a directory (a mkdir's, or a path a write left one at): a row there would read as its subtree's
-         * removal, or, as no file, hide that removal (E1b-1 review N1). */
-        if (stat !== 'dir' && !unsettled.has(trimmed(path))) {
+         * removal, or, as no file, hide that removal (E1b-1 review N1). Only a file row it replaced is removed. */
+        if (!unsettled.has(trimmed(path))) {
           rows.push({
             root: id,
             path: keyedPath(bound.key, path),
-            ...(stat === undefined ? {} : { stat, ...handedIds(open, path) }),
+            ...(stat === 'dir' ? { directory: true } : stat === undefined ? {} : { stat, ...handedIds(open, path) }),
           });
         }
       }

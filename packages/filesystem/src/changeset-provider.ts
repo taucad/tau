@@ -31,7 +31,7 @@ import type { Occupancy } from '#changeset-admission.js';
 import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.js';
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
-import { batchWriteScope, withWriteScope } from '#write-seam.js';
+import { batchWriteScope, unsettledWrite, withWriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 
 const encoder = new TextEncoder();
@@ -242,6 +242,10 @@ export const applyChangesetToProvider = async (
             outcome: 'skipped',
             ...(signal?.aborted === true ? { error: signal.reason } : {}),
           };
+        }
+        /* Never run, so known not applied: a tree write's one scope records none of their paths (E1b-1 review). */
+        for (const batch of indexes.map((index) => batches[index]!)) {
+          unsettledWrite(provider, batch.op === 'move' ? [batch.from, batch.to] : [batch.path], { outcome: 'skipped' });
         }
         continue;
       }

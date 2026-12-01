@@ -174,13 +174,34 @@ describe('writer routes through the write seam', () => {
     });
     expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids.blobOid');
 
-    await service.writeFileChecked({
+    const unverified = await service.writeFileChecked({
       path: '/part.ts',
       data: encoder.encode('three'),
       preconditions: [{ path: '/part.ts', expected: encoder.encode('two') }],
     });
 
+    expect(unverified).toMatchObject({ status: 'applied' });
     expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids');
+  });
+
+  it('should record no removal of a later phase’s prefix that a halted changeset skipped (E1b-1 review)', async () => {
+    const { service, provider } = context;
+    const rooted = service.createRootedFileSystem('/');
+    await rooted.writeFile('taken.txt', 'mine');
+    await rooted.writeFile('d/x.ts', 'x');
+    const root = await provider.readFile('.tau/index/root-id', 'utf8').then((id) => id.trim());
+
+    const receipt = await rooted.apply!({
+      entries: [
+        { op: 'write', path: 'taken.txt', data: 'theirs', create: true },
+        { op: 'delete', path: 'd', recursive: true, phase: 1 },
+      ],
+    });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['failed', 'skipped']);
+    expect(await table.row(root, 'd')).toBeUndefined();
+    expect(await table.row(root, 'd/x.ts')).toMatchObject({ size: 1 });
+    expect(await table.marks(root)).toEqual([]);
   });
 
   it('should scope a rooted view: apply, conveniences, copy and file mode', async () => {

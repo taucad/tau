@@ -95,7 +95,7 @@ const handOffDaemon = async (root: string): Promise<{ readonly label: string; re
 /**
  * Open the agent sheet's *Runs on* row and pick one placement by its tab name.
  *
- * The trigger sits in the chat lane, which a narrow window (CI's 1280 px) hides behind a new project's Parameters
+ * The trigger sits in the chat lane, which a narrow window (CI's 1279x996) hides behind a new project's Parameters
  * until *Toggle Chat lane* is pressed, so the composer is revealed first.
  */
 const pickRunsOn = async (page: Page, tab: string | RegExp): Promise<void> => {

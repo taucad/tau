@@ -77,7 +77,7 @@ describe('scenarioTable', () => {
   });
 
   it("should gate S16's second tab like its first", () => {
-    const gates = scenarioTable.find((row) => row.id === 'S16')!.gates;
+    const { gates } = scenarioTable.find((row) => row.id === 'S16')!;
 
     expect(gates).toEqual(
       expect.arrayContaining([

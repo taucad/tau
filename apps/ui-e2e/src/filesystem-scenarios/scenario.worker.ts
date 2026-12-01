@@ -187,7 +187,8 @@ const productionCounterTotals = (): Readonly<Record<string, number>> =>
 const measure = async (body: () => Promise<Readonly<Record<string, number>> | void>): Promise<WorkerMeasurement> => {
   await settle(50);
   counters.reset();
-  (await attachedSeam()).reset();
+  const seam = await attachedSeam();
+  seam.reset();
   busEvents = 0;
   const spanStart = workerTimings.now();
   const countersBefore = productionCounterTotals();
@@ -1218,7 +1219,8 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
     }
     case 'probe-start': {
       /* The second tab's writer gates count from here, as the first tab's count from a measurement's start. */
-      (await attachedSeam()).reset();
+      const seam = await attachedSeam();
+      seam.reset();
       startProbe(command.projectId, command.readInterval);
       return true;
     }

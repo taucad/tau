@@ -335,6 +335,7 @@ export type UiBrowserCommands = {
   uiMouseUp(options?: { readonly button?: 'left' | 'middle' | 'right' }, surface?: TargetSurface): Promise<void>;
   uiNavigateTarget(path: string, surface?: TargetSurface): Promise<Readonly<Record<string, string>>>;
   uiOpenSecondaryTarget(path: string): Promise<void>;
+  uiOpenIsolatedSecondaryTarget(url: string): Promise<void>;
   uiOpenTarget(options?: {
     readonly deviceScaleFactor?: number;
     /** A phone's touch input: `(pointer: coarse)` matches and taps work. */
@@ -559,6 +560,8 @@ export const sampleCameraDuringClick = <Camera>(selector: TargetSelector, frameC
   server.commands.uiSampleCameraDuringClick(selectorFor(selector), frameCount) as Promise<Camera[]>;
 export const openSecondary = (path: string): Promise<void> => server.commands.uiOpenSecondaryTarget(path);
 export const closeSecondary = (): Promise<void> => server.commands.uiCloseSecondaryTarget();
+/** Open `url` on a secondary page in a cold browser context of its own; close it with {@link closeSecondary}. */
+export const openIsolatedSecondary = (url: string): Promise<void> => server.commands.uiOpenIsolatedSecondaryTarget(url);
 /** Install or read bounded catch-up flow evidence from page-visible resident agent-host workers. */
 export const workerCatchUpFlow = (
   install: boolean,

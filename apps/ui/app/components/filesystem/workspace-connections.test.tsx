@@ -58,7 +58,19 @@ const workspace = {
 };
 const directories = { list: async () => [...state.paths], disconnect: state.disconnect };
 vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
-  desktopBridge: () => ({ directories, dialog: { selectDirectory: state.selectDirectory } }),
+  /* The shell exists in the desktop build only: a case that stubs the web target has no bridge and no node host. */
+  desktopBridge: () =>
+    process.env['TAU_TARGET'] === 'web'
+      ? undefined
+      : {
+          directories,
+          dialog: { selectDirectory: state.selectDirectory },
+          nodeFs: {
+            get homeRoot() {
+              return state.homeRoot();
+            },
+          },
+        },
   nodeHomeRoot: state.homeRoot,
 }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({

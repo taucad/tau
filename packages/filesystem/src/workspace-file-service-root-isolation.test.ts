@@ -82,6 +82,48 @@ const createNodeService = (allowed: readonly string[]) => {
   return { service, providerRegistry };
 };
 
+/**
+ * A node-backed authority whose host can die: each port the registry asks for reaches a fresh host, and `kill`
+ * closes the live one's end, as a services utility that crashes or a daemon that stops does.
+ */
+const createRestartableNodeService = (allowed: readonly string[]) => {
+  const hosts: Array<{ readonly port: MessagePort; readonly stop: () => Promise<void> }> = [];
+  const providerRegistry = new ProviderRegistry({
+    createNodeFsPort: async () => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = serveNodeFsProvider(port2, {
+        policy: tauPathPolicy,
+        allowRoot: (candidate) => allowed.includes(candidate),
+      }).close;
+      hosts.push({ port: port2, stop });
+      return port1;
+    },
+  });
+  const service = new WorkspaceFileService({
+    providerRegistry,
+    resourceQueue: new ResourceQueue(),
+    eventBus: new ChangeEventBus(),
+    mountTable: new MountTable(),
+  });
+  cleanups.push(async () => {
+    await service.close();
+    for (const host of hosts) {
+      // oxlint-disable-next-line no-await-in-loop -- Each host closes its own port.
+      await host.stop();
+      host.port.close();
+    }
+  });
+  return {
+    service,
+    hostsStarted: (): number => hosts.length,
+    kill: async (): Promise<void> => {
+      const host = hosts.at(-1)!;
+      await host.stop();
+      host.port.close();
+    },
+  };
+};
+
 const nodeKey = (path: string): string => `node:${path}`;
 
 /**
@@ -278,6 +320,36 @@ describe('WorkspaceFileService root isolation', () => {
     expect(statuses.map(({ state }) => state)).toEqual(['available', 'available']);
     await expect(service.getRootStatuses()).resolves.toEqual(statuses);
     expect(events).toEqual([statuses]);
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
+  });
+
+  it('should take a dead node host’s roots other than Home out of service, then re-admit them on recheckRoots from a new host (served-folder TS-2)', async () => {
+    const home = createRoot('home', homeProjectId);
+    const served = createRoot('lost', lostProjectId);
+    const { service, hostsStarted, kill } = createRestartableNodeService([home, served]);
+    await service.configureProjectRoots({
+      projects: [nodeProject(home, homeProjectId, 'home'), nodeProject(served, lostProjectId, 'lost')],
+      roots: [
+        { backend: 'node', path: home },
+        { backend: 'node', path: served },
+      ],
+    });
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
+    const events: Array<readonly RootStatus[]> = [];
+    service.onRootStatusChange((roots) => events.push(roots));
+
+    await kill();
+    await untilResolved(async () => {
+      const statuses = await service.getRootStatuses();
+      return statuses.map(({ state }) => state).join(',') === 'available,unreachable';
+    });
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).rejects.toThrow();
+    expect(events.length).toBeGreaterThan(0);
+
+    const statuses = await service.recheckRoots();
+
+    expect(statuses.map(({ state }) => state)).toEqual(['available', 'available']);
+    expect(hostsStarted()).toBe(2);
     await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
   });
 

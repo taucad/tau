@@ -75,7 +75,7 @@ import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
 import { metricRows, renderMetricsMarkdown } from '#ci-flake-metrics.js';
 import type { MetricRow } from '#ci-flake-metrics.js';
-import { readLandings, readOwnerIssues, readUsage } from '#ci-flake-metrics-cli.js';
+import { readInboxInputs, readLandings, readOwnerIssues, readUsage } from '#ci-flake-metrics-cli.js';
 import { readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 
 const concurrency = 4;
@@ -379,11 +379,12 @@ const metricsSection = async (options: {
 }): Promise<MetricRow[]> => {
   const { github, window, branch, queue, queueRuns, ledger } = options;
   const today = window.to.slice(0, 10);
-  const [landings, issues, usage, workspace] = await Promise.all([
+  const [landings, issues, usage, workspace, inbox] = await Promise.all([
     readLandings(github, window, branch),
     readOwnerIssues(github, today),
     readUsage(github, window),
     readWorkspace(process.cwd()),
+    readInboxInputs(github, window),
   ]);
   return metricRows({
     window,
@@ -394,6 +395,7 @@ const metricsSection = async (options: {
     quarantines: workspace.quarantines,
     issues,
     usage,
+    inbox,
     absent: 'the report ran with an `--event` other than `merge_group`, or without `--ledger-branch`',
   });
 };

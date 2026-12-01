@@ -88,6 +88,9 @@
           "env": "TAU_DEBUG"
         },
         {
+          "env": "TAU_DEBUG_ROUTES"
+        },
+        {
           "env": "SENTRY_ENVIRONMENT"
         },
         {
@@ -145,6 +148,9 @@
         "{workspaceRoot}/apps/desktop/package.json",
         {
           "env": "TAU_TELEMETRY_HOST"
+        },
+        {
+          "env": "TAU_DEBUG_ROUTES"
         },
         {
           "env": "GEOSPEC_MT_STAGED_PACKAGE_ROOT"
@@ -361,6 +367,9 @@
       "inputs": [
         "production",
         "^production",
+        {
+          "env": "TAU_DEBUG_ROUTES"
+        },
         {
           "env": "GEOSPEC_MT_STAGED_PACKAGE_ROOT"
         },

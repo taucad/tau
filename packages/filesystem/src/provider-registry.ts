@@ -170,6 +170,8 @@ export class ProviderRegistry {
   private _liveNodeFsChannel: NodeFsChannel | undefined;
   /** Told the provider paths a root's recovery removed (I1). */
   private _recoveryListener: ((storageRootKey: string, providerPaths: readonly string[]) => void) | undefined;
+  /** Told the node roots a dead host took with it. */
+  private _rootsLostListener: ((storageRootKeys: readonly string[]) => void) | undefined;
   /** Told of every mutating provider call (FW2). */
   private _writeTap: ProviderWriteTap | undefined;
   /** Each provider's gated views for calls of no operation, made once per provider and lane. */
@@ -349,6 +351,17 @@ export class ProviderRegistry {
     for (const { storageRootKey, providerPaths } of this._pendingRecoveries.splice(0)) {
       listener(storageRootKey, providerPaths);
     }
+  }
+
+  /**
+   * Set who is told the node roots a dead host took with it: when the node filesystem channel closes (the desktop
+   * services utility crashed, the daemon that served the page stopped), every node root's provider is disposed, and
+   * whoever mounted one must stop using it and admit the root again from a new host.
+   *
+   * @param listener - Called once per dead channel with the storage-root keys whose providers it disposed.
+   */
+  public setRootsLostListener(listener: (storageRootKeys: readonly string[]) => void): void {
+    this._rootsLostListener = listener;
   }
 
   /**
@@ -636,6 +649,9 @@ export class ProviderRegistry {
       const nodeRootKeys = [...this._providers.keys()].filter((key) => key.startsWith('node:'));
       for (const storageRootKey of nodeRootKeys) {
         this.disposeRoot(storageRootKey);
+      }
+      if (nodeRootKeys.length > 0) {
+        this._rootsLostListener?.(nodeRootKeys);
       }
     });
     return channel;

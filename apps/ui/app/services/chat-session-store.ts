@@ -1981,12 +1981,6 @@ export class ChatSessionStore {
     this.#latchIfForeignScanLost(chatId);
     // The root bound before the session was registered; its first read of the chat's waits is now.
     session.offerChatWaits();
-    /* The person can focus a chat before its view mounts (a suspended chat pane): `markViewed` then had no session to
-     * read it through, and its hook does not ask again unless the unread answer moves. The chat is in front of the
-     * person now, so it is read now (#2988). */
-    if (this.#focusedChatId === chatId && isDocumentActive() && (this.isUnread(chatId) || this.hasUnreadMark(chatId))) {
-      this.markViewed(chatId);
-    }
     this.#refreshSnapshot();
     this.#notifyMembership();
     return session;

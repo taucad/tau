@@ -384,6 +384,7 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       'desktop-e2e test:e2e:project-workbench',
       'desktop-e2e test:e2e:print',
       'desktop-e2e test:e2e:sync-refusals',
+      'desktop-e2e test:e2e:reattach',
       'desktop-e2e test:e2e:two-client-live',
       'desktop-e2e test:e2e:two-client-continue',
       'desktop-e2e test:e2e:two-client-browser',

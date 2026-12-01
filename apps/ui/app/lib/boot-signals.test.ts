@@ -109,4 +109,20 @@ describe('boot signals', () => {
       }),
     ).toEqual({ roots: [{ backend: 'opfs' }], projects: [home] });
   });
+
+  it('should keep the served folder’s root beside Home on a page `tau serve` served, and its project', () => {
+    const home = { projectId: 'p1', backend: 'opfs', providerBasePath: 'one' } as const;
+    const served = { projectId: 'p2', backend: 'node', path: '/srv/parts', providerBasePath: 'lamp' } as const;
+    const configuration = {
+      roots: [{ backend: 'opfs' }, { backend: 'node', path: '/srv/parts' }],
+      projects: [home, served],
+      checkouts: [{ ...served, checkoutId: 'c1' }],
+    } as const;
+
+    expect(homeOnlyConfiguration(configuration, true)).toEqual({
+      roots: [{ backend: 'opfs' }, { backend: 'node', path: '/srv/parts' }],
+      projects: [home, served],
+    });
+    expect(homeOnlyConfiguration(configuration, false)).toEqual({ roots: [{ backend: 'opfs' }], projects: [home] });
+  });
 });

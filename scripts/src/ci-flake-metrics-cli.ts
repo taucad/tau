@@ -5,12 +5,21 @@
  * `flake-ledger.yml` runs it after every ingestion, so the ledger job writes the D9 table to its summary on every
  * run. It reads the ledger state from the `flake-ledger` branch, the `quarantine.json` files of the checkout and the
  * owner issues the release automation marks (`flake:released`, `flake:needs-operator`) with their automation
- * comments. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
+ * comments, and the flake inbox (W10): the open owner issues with every comment and when each took its state label,
+ * the issues updated in the window, the reviewer's markers on the flake pull requests and the `flake-review.yml` runs
+ * that refused. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
  * workflows' jobs (thousands of requests) are left to the weekly report, which shows every row.
  *
+ * `--dashboard` also rewrites the body of the one open "Flake inbox" issue (W12; operator decision E3 B: no digest),
+ * found by its label `flake:dashboard` and its marker in a body the automation wrote, and opens it when none exists. It
+ * never comments, mentions or assigns, and writes only when the body changed beyond its time. An edit notifies nobody;
+ * the opening does once, the repository's watchers. A dashboard someone closed is left closed (the switch to stop it).
+ * The REST API cannot pin an issue: pin it once by hand (or with the GraphQL `pinIssue` mutation).
+ *
  * Usage: node scripts/src/ci-flake-metrics-cli.ts [--days 7] [--state-branch flake-ledger] [--root .]
- *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300]
- * Env: GITHUB_TOKEN (`contents: read`, `issues: read`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300] [--dashboard]
+ * Env: GITHUB_TOKEN (`contents: read`, `issues: read`, `actions: read`; `issues: write` with `--dashboard`), FLAKE_BOT_LOGIN (default
+ * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
  * Exit codes: 0 written; 1 API failure; 2 usage.
  */
 import { appendFile } from 'node:fs/promises';
@@ -21,11 +30,28 @@ import { parseArgs } from 'node:util';
 
 import { utcDay } from '@taucad/vitest-ci/quarantine';
 
-import { client, listRuns } from '#ci-github-client.js';
+import { client, GitHubError, isMarkerAuthor, listRuns, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
-import { metricRows, renderMetricsMarkdown, stressWorkflows } from '#ci-flake-metrics.js';
-import type { Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
+import {
+  dashboardLabel,
+  dashboardMarker,
+  dashboardTitle,
+  metricRows,
+  renderDashboard,
+  renderMetricsMarkdown,
+  stressWorkflows,
+} from '#ci-flake-metrics.js';
+import type { InboxInputs, Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
+import {
+  inboxLabel,
+  parseReviewMarkers,
+  readComments,
+  readInbox,
+  stateLabels,
+  modifierLabels,
+} from '#ci-flake-metrics-inbox.js';
+import type { InboxIssue, ReviewMarker } from '#ci-flake-metrics-inbox.js';
 import { automationComments, readPages, readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import { operatorLabel, releasedLabel, returnWindowDays } from '#ci-flake-quarantine-release.js';
 import { reportWindow, runnerMinutesOf } from '#ci-queue-health.js';
@@ -156,6 +182,123 @@ export const readUsage = async (github: Client, window: Window): Promise<UsageSt
   return { runs, runnerMinutes: Math.round(runnerMinutes * 10) / 10 };
 };
 
+/** The flake pull requests the reviewer judges: those that carry either review label. */
+const reviewedPullLabels = [stateLabels.awaitingReview, modifierLabels.reviewed] as const;
+
+type ListedPull = { readonly number: number; readonly pull_request?: unknown };
+
+/** The `flake-review.yml` runs of the window that failed: refusals. `undefined` before the workflow exists. */
+export const readRefusals = async (github: Client, window: Window): Promise<number | undefined> => {
+  try {
+    const runs = await listRuns(github, { workflow: 'flake-review.yml', ...window, status: 'completed' });
+    return runs.filter((run) => run.conclusion === 'failure').length;
+  } catch (error) {
+    if (error instanceof GitHubError && error.status === 404) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * The flake inbox for the metrics (W10): every open owner issue, with when it took its state label, and every one
+ * updated in the window; the reviewer's markers on the flake pull requests updated in the window; and the refusals.
+ */
+export const readInboxInputs = async (github: Client, window: Window): Promise<InboxInputs> => {
+  const open = await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
+  const recent = await readInbox(github, { state: 'all', label: inboxLabel, since: window.from });
+  const issues = new Map<number, InboxIssue>(recent.map((issue) => [issue.number, issue]));
+  for (const issue of open) {
+    issues.set(issue.number, issue);
+  }
+  const pulls = new Set<number>();
+  for (const label of reviewedPullLabels) {
+    // oxlint-disable-next-line no-await-in-loop -- two labels, read in order
+    const listed = await readPages<ListedPull>(
+      github,
+      `/repos/${github.repository}/issues?state=all&labels=${encodeURIComponent(label)}&since=${window.from}`,
+    );
+    for (const pull of listed.filter((entry) => entry.pull_request !== undefined)) {
+      pulls.add(pull.number);
+    }
+  }
+  const reviews: ReviewMarker[] = [];
+  for (const pull of [...pulls].sort((a, b) => a - b)) {
+    // oxlint-disable-next-line no-await-in-loop -- one pull request's comments at a time
+    reviews.push(...parseReviewMarkers(await readComments(github, pull)));
+  }
+  return {
+    issues: [...issues.values()].sort((a, b) => a.number - b.number),
+    reviews,
+    refused: await readRefusals(github, window),
+    automation: markerAuthors(),
+  };
+};
+
+type DashboardIssue = {
+  readonly number: number;
+  readonly state?: string;
+  readonly body?: string | undefined;
+  readonly user?: { readonly login?: string } | undefined;
+  readonly pull_request?: unknown;
+};
+
+/** A body without its "Last rewritten" time, so a run that changes nothing else writes nothing. */
+const timeless = (body: string): string => body.replace(/ Last rewritten \S+Z\./u, '');
+
+/**
+ * Find or open the dashboard issue and rewrite its body silently (W12). Only an issue the automation opened, with the
+ * marker, counts. An open one is rewritten when its body changed beyond its time; with none open, a closed one means
+ * someone stopped the dashboard and nothing is written; with none at all, one is opened.
+ */
+export const writeDashboard = async (
+  github: Client,
+  body: string,
+  authors: ReadonlySet<string> = markerAuthors(),
+): Promise<string> => {
+  const repo = `/repos/${github.repository}`;
+  const listed = await readPages<DashboardIssue>(
+    github,
+    `${repo}/issues?state=all&labels=${encodeURIComponent(dashboardLabel)}&sort=created&direction=asc`,
+  );
+  const ours = listed.filter(
+    (issue) =>
+      issue.pull_request === undefined &&
+      isMarkerAuthor(issue.user, authors) &&
+      (issue.body ?? '').includes(dashboardMarker),
+  );
+  const open = ours.find((issue) => issue.state === 'open');
+  if (open) {
+    if (timeless(open.body ?? '') === timeless(body)) {
+      return `Dashboard #${open.number} is current.`;
+    }
+    await github.send('PATCH', `${repo}/issues/${open.number}`, { body });
+    return `Rewrote dashboard #${open.number}.`;
+  }
+  const [closed] = ours;
+  if (closed) {
+    return `Dashboard #${closed.number} is closed: not rewritten. Reopen it to resume.`;
+  }
+  try {
+    await github.get(`${repo}/labels/${encodeURIComponent(dashboardLabel)}`);
+  } catch (error) {
+    if (!(error instanceof GitHubError) || error.status !== 404) {
+      throw error;
+    }
+    await github.send('POST', `${repo}/labels`, {
+      name: dashboardLabel,
+      color: 'c5def5',
+      description: 'The flake inbox dashboard the flake ledger rewrites (no digest, no notifications)',
+    });
+  }
+  const created = await github.send<{ number: number }>('POST', `${repo}/issues`, {
+    title: dashboardTitle,
+    body,
+    labels: [dashboardLabel],
+  });
+  return `Opened dashboard #${created.number}. The REST API cannot pin it: pin it once by hand.`;
+};
+
 const main = async (args: readonly string[]): Promise<number> => {
   let values;
   try {
@@ -171,6 +314,7 @@ const main = async (args: readonly string[]): Promise<number> => {
           default: process.env['GITHUB_STEP_SUMMARY'] ?? '',
         },
         'max-requests': { type: 'string', default: '300' },
+        dashboard: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
@@ -193,10 +337,11 @@ const main = async (args: readonly string[]): Promise<number> => {
     maxRequests,
   });
   const window = reportWindow(now, days);
-  const [ledger, workspace, issues] = await Promise.all([
+  const [ledger, workspace, issues, inbox] = await Promise.all([
     branchStore(github, values['state-branch']).read(),
     readWorkspace(resolve(values.root)),
     readOwnerIssues(github, today),
+    readInboxInputs(github, window),
   ]);
   const rows = metricRows({
     window,
@@ -204,8 +349,12 @@ const main = async (args: readonly string[]): Promise<number> => {
     ledger,
     quarantines: workspace.quarantines,
     issues,
+    inbox,
   });
-  const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}`;
+  const dashboard = values.dashboard
+    ? `\n${await writeDashboard(github, renderDashboard({ rows, inbox, window, repository: github.repository }))}\n`
+    : '';
+  const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}${dashboard}`;
   console.log(markdown);
   if (values.summary) {
     await appendFile(values.summary, `${markdown}\n`);

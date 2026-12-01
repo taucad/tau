@@ -55,6 +55,7 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type {
   PendingProjectOperation,
@@ -248,9 +249,12 @@ export type PersistentStorageRoot =
 /**
  * Durable node-root discriminator: a picked folder names its absolute path, and
  * Home names nothing — its `userData/home` path is ambient, so a Home row stays
- * free of a machine-specific path (L2 deviation 1).
+ * free of a machine-specific path (L2 deviation 1). A node host whose Home is
+ * browser storage (the daemon that served the page) has no node Home, so every
+ * node root it admits names its path.
  */
-const nodeRootPath = (path: string): { readonly path?: string } => (path === nodeHomeRoot() ? {} : { path });
+const nodeRootPath = (path: string): { readonly path?: string } =>
+  path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
 export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
   resolveStorageRootKey(

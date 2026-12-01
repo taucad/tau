@@ -4084,6 +4084,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
+      '@taucad/rpc':
+        specifier: workspace:*
+        version: link:../../../packages/rpc
       '@taucad/slicer':
         specifier: workspace:*
         version: link:../../../packages/plugins/slicer
@@ -5259,6 +5262,9 @@ importers:
       '@taucad/preferences':
         specifier: workspace:*
         version: link:../libs/preferences
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/project-library':
         specifier: workspace:*
         version: link:../libs/project-library
@@ -5963,6 +5969,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../packages/filesystem
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../packages/parameters

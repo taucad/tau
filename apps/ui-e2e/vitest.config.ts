@@ -17,6 +17,18 @@ import { flagStateVariable, resolveFlagState } from './src/support/flag-state.ts
 const requiredWebGpuProfile = resolveRequiredWebGpuProfile(process.env['TAU_E2E_WEBGPU_PROFILE']);
 const chromiumArguments = webGpuLaunchArguments(requiredWebGpuProfile);
 const chromiumDisabledArguments = webGpuLaunchArguments('disabled');
+/*
+ * The default `expect.poll` budget of a software-profile run (taucad/tau#3117). Vitest 5 fails a poll at its deadline
+ * even while a read of the target is in flight, and under CI's software renderer (SwiftShader) the target answers a
+ * read slowly while the viewer works, so Vitest's 1 s default cuts short polls that are on their way to passing. Every
+ * poll that names no timeout takes this one; the `expect*` helpers keep their own 10 s default, and a wait that needs
+ * longer than either names its own measured budget. A hardware-profile run keeps Vitest's 1 s default.
+ *
+ * Timeout-budget: p99 2.05 s over 1,070 polls that name no timeout (p50 0.09 s, max 2.70 s), four journey rows on CI's
+ * software profile, flake-repro runs 46503368734, 46503112513, 46517416618 and 46517596619. 5 s is about 1.85x the max
+ * and 2.4x the p99: room for a busier merge-queue runner, and still half the helpers' 10 s.
+ */
+const softwarePollTimeout = 5000;
 /** The opt-in specs that spend real provider credit; excluded from every default run. */
 const liveProviderSpecs = ['src/gemini-browser-agent-host.live.spec.ts', 'src/provider-switch.live.spec.ts'];
 const liveProvidersEnabled = process.env['TAU_E2E_LIVE_GEMINI'] === 'true';
@@ -162,6 +174,7 @@ export default defineConfig({
     setupFiles: [resolve(import.meta.dirname, 'src/support/test-lifecycle.ts')],
     testTimeout: 300_000,
     hookTimeout: 300_000,
+    expect: requiredWebGpuProfile === 'software' ? { poll: { timeout: softwarePollTimeout } } : {},
     retry: testRetry(),
     fileParallelism: false,
     provide: {

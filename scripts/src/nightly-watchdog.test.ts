@@ -15,6 +15,7 @@ import {
   judgeRuns,
   maxAge,
   scheduledWorkflows,
+  judgeInbox,
 } from '#nightly-watchdog.js';
 import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow } from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
@@ -546,5 +547,94 @@ describe('nightly watchdog', () => {
         { state: 'ok', detail: 'no ledger state yet' },
       ]);
     });
+  });
+});
+
+describe('the flake inbox rows (W10)', () => {
+  const inboxNow = new Date('2026-11-30T12:00:00Z');
+  const issue = (number: number, overrides: Partial<InboxIssue> = {}): InboxIssue => ({
+    number,
+    url: `https://github.com/taucad/tau/issues/${number}`,
+    state: 'open',
+    createdAt: '2026-11-30T09:00:00Z',
+    labels: ['flake'],
+    body: '',
+    comments: [],
+    ...overrides,
+  });
+  const claim = (at: string): InboxIssue['comments'][number] => ({
+    body: `<!-- flake-claim: session=https://claude.ai/code/session_x at=${at} attempt=1 -->`,
+    author: 'rifont',
+    at,
+  });
+  const failed = (issues: InboxIssue[]): Array<[string, string]> =>
+    judgeInbox(issues, inboxNow)
+      .filter((verdict) => verdict.state === 'failed')
+      .map((verdict) => [verdict.workflow.name, verdict.detail]);
+
+  it('should report one healthy row per kind when nothing is stuck', () => {
+    expect(judgeInbox([issue(1)], inboxNow).map((verdict) => [verdict.workflow.name, verdict.state])).toEqual([
+      ['Flake issue unclaimed', 'ok'],
+      ['Flake fix awaiting review', 'ok'],
+      ['Flake claim expired', 'ok'],
+    ]);
+  });
+
+  it('should flag a claimable issue unclaimed for more than 6 hours, and not one that waited less', () => {
+    expect(
+      failed([issue(1, { createdAt: '2026-11-30T05:00:00Z' }), issue(2, { createdAt: '2026-11-30T07:00:00Z' })]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#1 has waited 7.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // Attempt 2 waits from the fixer's report after its first claim.
+    expect(
+      failed([
+        issue(3, {
+          createdAt: '2026-11-28T00:00:00Z',
+          labels: ['flake', 'flake:attempt-2'],
+          comments: [
+            claim('2026-11-30T01:00:00Z'),
+            { body: 'Attempt 1 failed.', author: 'rifont', at: '2026-11-30T03:00:00Z' },
+          ],
+        }),
+      ]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#3 has waited 9.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // An issue in review, verifying or with the operator is not claimable.
+    expect(failed([issue(4, { createdAt: '2026-11-01T00:00:00Z', labels: ['flake', 'flake:verifying'] })])).toEqual([]);
+  });
+
+  it('should flag a fix awaiting review for more than 6 hours since the label was added', () => {
+    const awaiting = (stateSince: string): InboxIssue =>
+      issue(5, { createdAt: '2026-11-20T00:00:00Z', labels: ['flake', 'flake:awaiting-review'], stateSince });
+    expect(failed([awaiting('2026-11-30T05:00:00Z')])).toEqual([
+      [
+        'Flake fix awaiting review',
+        '#5 has waited 7.0 h for the reviewer: the reviewer task is not running or not reviewing',
+      ],
+    ]);
+    expect(failed([awaiting('2026-11-30T07:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag an in-progress claim that expired more than 12 hours ago, and not a live one', () => {
+    const held = (at: string): InboxIssue =>
+      issue(6, { createdAt: '2026-11-28T00:00:00Z', labels: ['flake', 'flake:in-progress'], comments: [claim(at)] });
+    // Claimed 19 h ago: expired 13 h ago. The issue is also claimable, so it has waited 13 h for a claim.
+    expect(failed([held('2026-11-29T17:00:00Z')])).toEqual([
+      ['Flake issue unclaimed', '#6 has waited 13.0 h for a claim: the fixer task is not running or not claiming'],
+      [
+        'Flake claim expired',
+        "#6's claim by https://claude.ai/code/session_x expired 13.0 h ago and nobody took it over",
+      ],
+    ]);
+    // Expired 11 h ago: not yet.
+    expect(failed([held('2026-11-29T19:00:00Z')]).map(([name]) => name)).toEqual(['Flake issue unclaimed']);
+    // Live.
+    expect(failed([held('2026-11-30T10:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag every kind when the inbox cannot be read', () => {
+    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed', 'failed']);
   });
 });

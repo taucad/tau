@@ -20,6 +20,18 @@ export const expectFilesPane = async (): Promise<void> => {
   await target.expectVisible(filesPane(), 15_000);
 };
 
+/** Open the Files pane from the command palette, as a person does, when the project opened without it. */
+export const openFilesPane = async (): Promise<void> => {
+  if (!(await target.isVisible(filesPane()))) {
+    // The sidebar's Search, not a transcript row such as "Searched **/*.geospec.ts".
+    await target.click(selectors.getByRole('button', { name: 'Search', exact: true }));
+    const search = selectors.getByPlaceholder('Search projects, chats, and actions…');
+    await target.fill(search, 'Open files');
+    await target.click(selectors.getByText('Open files', { exact: true }));
+  }
+  await expectFilesPane();
+};
+
 /**
  * Open every directory along `path`, clicking only the rows that are still
  * closed — a row's children exist in the DOM only once its parent is open.

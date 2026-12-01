@@ -47,6 +47,7 @@
   "dependencies": {
     "@taucad/events": "workspace:*",
     "@taucad/filesystem": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/parameters": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/rpc": "workspace:*",

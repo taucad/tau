@@ -20,6 +20,7 @@ import type {
   RunGeoSpecTestsRpcResult,
 } from '@taucad/chat';
 import { rpcClientErrorCode, rpcClientErrorCodeSchema } from '@taucad/chat';
+import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import { mutatingRpcNames } from '@taucad/chat/constants';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { guardLargeObjectFiles, guardLargeObjectKernel } from '@taucad/agent-host-ui/lib/large-object-guard';
@@ -518,9 +519,10 @@ function viewerVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, targetFile:
   const ready =
     evaluation?.success === true &&
     (evaluation.views.length === 0 || cadSnapshot.context.latestRenderingOutcome === 'success');
+  const kernelIssues = cadSnapshot.context.kernelIssues.get(targetFile) ?? [];
   return {
-    status: ready ? 'ready' : 'error',
-    kernelIssues: cadSnapshot.context.kernelIssues.get(targetFile) ?? [],
+    status: evaluateModelStatus({ rendered: ready, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
   };
 }
@@ -530,9 +532,10 @@ function optionedVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, optioned:
   const { evaluation } = cadSnapshot.context;
   const sourceRevision = optioned.sourceRevision ?? evaluation?.sourceRevision;
   const tessellation = optioned.success ? optioned.artifact.tessellation : undefined;
+  const kernelIssues = [...(evaluation?.issues ?? []), ...optioned.issues];
   return {
-    status: evaluation?.success === true && optioned.success ? 'ready' : 'error',
-    kernelIssues: [...(evaluation?.issues ?? []), ...optioned.issues],
+    status: evaluateModelStatus({ rendered: evaluation?.success === true && optioned.success, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
     ...(tessellation === undefined ? {} : { tessellation }),
   };

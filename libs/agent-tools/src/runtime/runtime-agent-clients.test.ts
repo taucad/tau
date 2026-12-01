@@ -231,6 +231,23 @@ describe('createRuntimeAgentClients', () => {
     });
   });
 
+  it('should report an open solid as an error though its default view rendered', async () => {
+    const openSolid = {
+      code: 'GEOMETRY_INVALID',
+      severity: 'error',
+      type: 'kernel',
+      message: "Part 'Cube' is not a closed solid.",
+    } as const;
+    const clients = clientsFor(runtimeFixture({ evaluate: () => ({ ...evaluation(), issues: [openSolid] }) }));
+
+    await expect(clients.kernelClient.evaluateModel({ targetFile: 'main.ts' })).resolves.toMatchObject({
+      success: true,
+      status: 'error',
+      kernelIssues: [openSolid],
+      views: ['model'],
+    });
+  });
+
   it('should report the effective tessellation resolution the kernel delivered (I7)', async () => {
     const tessellation: TessellationReport = {
       triangles: 1_999_872,

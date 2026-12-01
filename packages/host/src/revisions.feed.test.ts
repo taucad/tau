@@ -6,7 +6,7 @@
  * waits for the watcher first. A watcher that loses track makes the next save
  * read everything.
  */
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import type * as nodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,7 +123,7 @@ const open = async () => {
     const bytes = tree?.get(path);
     return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
   };
-  return { workspaceRoot, reads, save, contentAt };
+  return { workspaceRoot, reads, save, contentAt, revisions };
 };
 
 describe('the disk host’s change feed (E1)', () => {
@@ -189,5 +189,23 @@ describe('the disk host’s change feed (E1)', () => {
     await host.save();
 
     expect(host.reads.length).toBeGreaterThanOrEqual(fileCount);
+  }, 60_000);
+
+  /* #2285: Node's own recursive `fs.watch` on Linux before 24.22 (Electron 43's 24.21 among them) kept a watch per
+   * file, and a file replaced by rename kept the old inode's, so the next in-place write to it never made the checkout
+   * dirty. `watchTree` watches directories, which report a write to any entry by its name. */
+  it('should call an in-place write dirty after the file was replaced by rename', async () => {
+    const host = await open();
+    await host.save();
+
+    const temporary = join(host.workspaceRoot, '.f7.txt.1.00000000-0000-4000-8000-000000000000.tmp');
+    await writeFile(temporary, 'replaced\n');
+    await rename(temporary, join(host.workspaceRoot, 'f7.txt'));
+    await host.save();
+    expect(host.revisions.status().dirty).toBe(false);
+
+    await writeFile(join(host.workspaceRoot, 'f7.txt'), 'edited in place\n');
+
+    await expect.poll(() => host.revisions.status().dirty, { timeout: 1000 }).toBe(true);
   }, 60_000);
 });

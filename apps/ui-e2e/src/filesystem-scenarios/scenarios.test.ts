@@ -14,6 +14,7 @@ import {
   scenarioTable,
   ratchetAtHead,
   withinBaseline,
+  writingScenarios,
 } from './scenarios.ts';
 /* oxlint-enable no-restricted-imports */
 // oxlint-disable-next-line no-restricted-imports -- The Node-only unit target intentionally runs without browser aliases.
@@ -56,7 +57,7 @@ describe('scenarioTable', () => {
   it('should give every scenario both writer gates, each a zero count of distinct paths', () => {
     for (const row of scenarioTable) {
       expect(
-        row.gates.filter((gate) => gate.id.endsWith('-writes') && gate.metric.endsWith('Writes')),
+        row.gates.filter((gate) => [`${row.id}.unmarked-writes`, `${row.id}.unscoped-writes`].includes(gate.id)),
         row.id,
       ).toStrictEqual([
         expect.objectContaining({
@@ -73,6 +74,23 @@ describe('scenarioTable', () => {
         }),
       ]);
     }
+  });
+
+  it("should gate S16's second tab like its first", () => {
+    const gates = scenarioTable.find((row) => row.id === 'S16')!.gates;
+
+    expect(gates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metric: 'secondTabUnmarkedWrites', comparison: 'equals', limit: 0 }),
+        expect.objectContaining({ metric: 'secondTabUnscopedWrites', comparison: 'equals', limit: 0 }),
+      ]),
+    );
+  });
+
+  it('should name only runnable scenarios as the ones that must be seen writing', () => {
+    const runnable = new Set(scenarioTable.filter((row) => row.pending === undefined).map((row) => row.id));
+
+    expect([...writingScenarios].every((id) => runnable.has(id))).toBe(true);
   });
 
   it('should list a writer gate as known red only with the owning lane, never an unmarked write', () => {

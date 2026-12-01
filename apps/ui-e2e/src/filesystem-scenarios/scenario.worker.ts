@@ -125,16 +125,34 @@ const configure = async (): Promise<void> => {
  * context, so the provider's own calls are looked at too; each window counts distinct paths, never calls.
  */
 let seamWrites: InstrumentedWrites | undefined;
+let seamProvider: unknown;
 const instrumentSeam = async (): Promise<void> => {
-  seamWrites ??= instrumentWrites(
-    await providerRegistry.getProvider({ backend: 'opfs' }),
-    versionedInRoot(tauPathPolicy),
-  );
+  if (seamWrites === undefined) {
+    seamProvider = await providerRegistry.getProvider({ backend: 'opfs' });
+    seamWrites = instrumentWrites(
+      seamProvider as Parameters<typeof instrumentWrites>[0],
+      versionedInRoot(tauPathPolicy),
+    );
+  }
 };
-const seamCounts = (): WorkerMeasurement['seam'] => ({
-  unmarkedWrites: new Set(seamWrites?.unmarked()).size,
-  unscopedWrites: new Set(seamWrites?.unscoped()).size,
-});
+/** The instrument, refused unless it is attached to the provider the registry hands out now: a zero read from nothing is no gate. */
+const attachedSeam = async (): Promise<InstrumentedWrites> => {
+  if (seamWrites === undefined) {
+    throw new Error('The write instrument is not attached: the writer gates would read 0 from nothing.');
+  }
+  if ((await providerRegistry.getProvider({ backend: 'opfs' })) !== seamProvider) {
+    throw new Error('The registry hands out another OPFS provider than the instrumented one.');
+  }
+  return seamWrites;
+};
+const seamCounts = async (): Promise<WorkerMeasurement['seam']> => {
+  const writes = await attachedSeam();
+  return {
+    unmarkedWrites: new Set(writes.unmarked()).size,
+    unscopedWrites: new Set(writes.unscoped()).size,
+    observedWrites: new Set(writes.observed()).size,
+  };
+};
 
 const rootedFor = (projectId: string): RootedFileSystem => service.createRootedFileSystem(`/projects/${projectId}`);
 
@@ -169,7 +187,7 @@ const productionCounterTotals = (): Readonly<Record<string, number>> =>
 const measure = async (body: () => Promise<Readonly<Record<string, number>> | void>): Promise<WorkerMeasurement> => {
   await settle(50);
   counters.reset();
-  seamWrites?.reset();
+  (await attachedSeam()).reset();
   busEvents = 0;
   const spanStart = workerTimings.now();
   const countersBefore = productionCounterTotals();
@@ -188,7 +206,7 @@ const measure = async (body: () => Promise<Readonly<Record<string, number>> | vo
     spans: workerTimings.summarize(spanStart),
     productionCounters,
     extra,
-    seam: seamCounts(),
+    seam: await seamCounts(),
   };
 };
 
@@ -687,6 +705,7 @@ const stopProbe = async (): Promise<ProbeReport> => {
     latencies: running.latencies,
     invalidationsReceived: invalidationsReceived - running.invalidations,
     busEvents: busEvents - running.events,
+    seam: await seamCounts(),
   };
 };
 
@@ -1198,6 +1217,8 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
       return run(command.runner, command.projectId, command.parameters ?? {});
     }
     case 'probe-start': {
+      /* The second tab's writer gates count from here, as the first tab's count from a measurement's start. */
+      (await attachedSeam()).reset();
       startProbe(command.projectId, command.readInterval);
       return true;
     }

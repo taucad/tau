@@ -556,17 +556,46 @@ const writerGates = (id: ScenarioId): readonly CountGate[] => [
   },
 ];
 
+/** S16's second tab, an authority of its own on the same origin, is gated like the first. */
+const secondTabWriterGates: readonly CountGate[] = [
+  {
+    id: 'S16.second-tab-unmarked-writes',
+    metric: 'secondTabUnmarkedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: "0 of the second tab's writes to a versioned path that no open mark names (instrumented provider)",
+  },
+  {
+    id: 'S16.second-tab-unscoped-writes',
+    metric: 'secondTabUnscopedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: "0 of the second tab's unscoped writes (instrumented provider)",
+  },
+];
+
 /** Every scenario, in charter order, with its writer gates. */
 export const scenarioTable: readonly ScenarioDefinition[] = scenarioRows.map((row) => ({
   ...row,
-  gates: [...row.gates, ...writerGates(row.id)],
+  gates: [...row.gates, ...writerGates(row.id), ...(row.id === 'S16' ? secondTabWriterGates : [])],
 }));
+
+/**
+ * The runnable scenarios that write versioned paths: each of their runs must show the instrument a write, or their
+ * writer gates would read 0 from nothing.
+ */
+export const writingScenarios: ReadonlySet<ScenarioId> = new Set(['S3', 'S6', 'S7', 'S8', 'S16', 'S17', 'S19']);
 
 /**
  * Metrics a row reports as their worst sample, not their p75: a zero gate on a count must see every run, so one run in
  * four that writes a path unmarked is never hidden.
  */
-const worstCaseMetrics: ReadonlySet<string> = new Set(['unmarkedWrites', 'unscopedWrites']);
+const worstCaseMetrics: ReadonlySet<string> = new Set([
+  'unmarkedWrites',
+  'unscopedWrites',
+  'secondTabUnmarkedWrites',
+  'secondTabUnscopedWrites',
+]);
 
 /** The profile a row was measured under (I8). */
 export type RowProfile = Readonly<{

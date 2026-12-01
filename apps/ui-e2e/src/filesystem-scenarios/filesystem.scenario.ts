@@ -33,6 +33,7 @@ import {
   renderMarkdown,
   scenarioTable,
   withinBaseline,
+  writingScenarios,
 } from '#filesystem-scenarios/scenarios.js';
 import type { RowProfile, ScenarioDefinition, ScenarioId, ScenarioRow } from '#filesystem-scenarios/scenarios.js';
 
@@ -233,6 +234,7 @@ const flatten = (measurement: WorkerMeasurement): Record<string, number> => {
     /* STO-25 E1a's writer gates, from the instrumented OPFS provider. */
     unmarkedWrites: measurement.seam.unmarkedWrites,
     unscopedWrites: measurement.seam.unscopedWrites,
+    observedWrites: measurement.seam.observedWrites,
     ...Object.fromEntries(Object.entries(network).map(([kind, value]) => [`network.${kind}`, value])),
     ...measurement.extra,
     /* D2 bounds a changeset at 256 entries, so N files need at least ⌈N/256⌉ and an apply should take no more. */
@@ -287,6 +289,12 @@ const browserVersion = (): string => {
 };
 
 const record = (id: ScenarioId, samples: ReadonlyArray<Record<string, number>>, spans?: unknown): ScenarioRow => {
+  /* A writer gate of zero is no gate when the instrument saw no write: every run of a writing row must see one. */
+  if (writingScenarios.has(id)) {
+    for (const sample of samples) {
+      expect(sample['observedWrites'], `${id} wrote no versioned path the instrument saw`).toBeGreaterThan(0);
+    }
+  }
   const row = measuredRow(definition(id), { profile: rowProfile, samples, spans }, knownRed);
   rows.set(id, row);
   return row;
@@ -671,6 +679,8 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
             readP95: percentile95(probe.latencies),
             invalidationsReceived: probe.invalidationsReceived,
             secondTabBusEvents: probe.busEvents,
+            secondTabUnmarkedWrites: probe.seam.unmarkedWrites,
+            secondTabUnscopedWrites: probe.seam.unscopedWrites,
           },
           spans: measured.spans,
         };

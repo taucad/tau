@@ -29,6 +29,11 @@ export type WorkerMeasurement = Readonly<{
   productionCounters: Readonly<Record<string, number>>;
   /** Runner-specific figures (other clocks, per-phase counts). */
   extra: Readonly<Record<string, number>>;
+  /**
+   * The writer gates of STO-25 E1a, from the instrumented OPFS provider: distinct versioned paths written with no open
+   * mark naming them, and those written only under a scope the seam opened for an unscoped write.
+   */
+  seam: Readonly<{ unmarkedWrites: number; unscopedWrites: number }>;
 }>;
 
 /** A command the page sends. */

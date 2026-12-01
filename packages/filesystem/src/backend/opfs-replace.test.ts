@@ -1065,6 +1065,35 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       expect(await stagedCount(root)).toBe(0);
     });
 
+    it.each(engines.filter(({ killInMove }) => killInMove !== 'atomic'))(
+      'fails a large create whose move fails, leaving no file, no staged copy and no note: $name (E1a-R3 round 3)',
+      async (engine) => {
+        const { root, provider, table } = await mountBound();
+        await scopedWrite(provider, 'proj/doc.bin', before);
+        const id = await rootIdOf(provider);
+        const create = [{ op: 'write', path: 'proj/new.bin', data: large }] as const;
+        const note = vi.spyOn(table, 'note');
+        /* Each stamp a new millisecond, so whatever the failed move did to the created target shows in its time. */
+        let clock = Date.now();
+        vi.spyOn(Date, 'now').mockImplementation(() => ++clock);
+        injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine });
+
+        const [receipt] = await withWriteScope(provider, batchWriteScope([...create]), async () =>
+          noteUnsettledEntries(provider, [...create], await provider.applyBatch([...create])),
+        );
+        vi.restoreAllMocks();
+        await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+        expect(receipt).toMatchObject({ outcome: 'failed' });
+        expect(note).not.toHaveBeenCalled();
+        expect(await read(await root.getDirectoryHandle('proj'), 'new.bin')).toBeUndefined();
+        expect(await stagedCount(root)).toBe(0);
+        const row = await table.row(id, 'proj/new.bin');
+        expect(row?.flag).toBeUndefined();
+        expect(await table.marks(id)).toEqual([]);
+      },
+    );
+
     it('flags, never records, an own debt that left its path emptied with no note', async () => {
       const { root, provider, table } = await mountBound();
       await scopedWrite(provider, 'proj/doc.bin', before);

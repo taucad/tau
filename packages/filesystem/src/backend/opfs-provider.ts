@@ -477,7 +477,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
   /**
    * Stage a large batch write through a sync access handle and move it over the target natively, as an edit is
    * ({@link OPFSProvider._stageReplace}): the target holds its old bytes or its new ones, or on Firefox an empty or
-   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. Smaller
+   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. A replace
+   * of an existing file is noted on its mark, so recovery completes it from that sibling; a file this batch created is
+   * not, and a move that fails removes its staged copy, so the entry is `failed` and nothing lands later. Smaller
    * writes take the writable stream's swap, as today.
    *
    * ponytail: staging every batch file, which would need no engine check, cost about twice the writable stream on
@@ -486,15 +488,16 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *
    * @param fileHandle - Handle for the target, created empty if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name, and its path where the batch knows it.
+   * @param destination - The target's directory and name, its path where the batch knows it, and whether this batch
+   *   created it.
    */
   protected override async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string; created?: boolean }>,
   ): Promise<void> {
     const size = data instanceof Blob ? data.size : data.byteLength;
-    const { path } = destination;
+    const { path, created } = destination;
     if (
       this._stagesReplace &&
       size >= opfsLargeWriteBytes &&
@@ -503,8 +506,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
         destination,
         path,
         /* A replace of an existing file is noted as an edit's is, so a move that fails part way is completed from its
-         * kept copy rather than the emptied target recorded. A new file has no old version to lose. */
-        path === undefined || (await targetState(destination)) === 'absent' ? undefined : this._noteStaged(path, data),
+         * kept copy rather than the emptied target recorded. A file this batch created has no old version to lose: it
+         * is not noted, and a failed move removes its staged copy and leaves the entry failed. */
+        path === undefined || created === true ? undefined : this._noteStaged(path, data),
       ))
     ) {
       return;
@@ -1069,7 +1073,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * over the destination natively.
    *
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory and name, and whether the caller created it empty: a created target
+   *   has no old version, so a failed move always removes the staged file.
    * @param path - The target's path, for an `ENOSPC` refusal; its name when unknown.
    * @param beforeMove - Told the staged file's name once it holds every byte, flushed, before it is moved.
    * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles. A move
@@ -1078,7 +1083,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
   // oxlint-disable-next-line max-params -- the replace's note rides beside the staged write's own arguments.
   private async _stageAndMove(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path = destination.name,
     beforeMove?: (stagedName: string) => Promise<void>,
   ): Promise<boolean> {
@@ -1095,7 +1100,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
   // oxlint-disable-next-line max-params -- as `_stageAndMove`.
   private async _stageAndMoveUnmapped(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path: string,
     beforeMove: ((stagedName: string) => Promise<void>) | undefined,
   ): Promise<boolean> {
@@ -1173,7 +1178,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
        * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
        * only when the target is provably as the move found it. */
-      if (found !== undefined && found === (await targetState(destination))) {
+      if (destination.created === true || (found !== undefined && found === (await targetState(destination)))) {
         await staging.removeEntry(stagedName).catch(() => undefined);
         throw this._moveError(error, path, path);
       }

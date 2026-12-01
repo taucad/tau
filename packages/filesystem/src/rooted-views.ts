@@ -61,13 +61,17 @@ import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
-import type { AnsweredRow } from '#backend/trust-table.js';
+import type { AnsweredRow, RowIds } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
 import type { FlaggedPath, MeasuredFile, TrustAnswer } from '#backend/trust-rule.js';
+import { flaggedPaths, measureFiles, rootIdOf, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
-import { withWriteScope } from '#write-seam.js';
+import { rootOf, withWriteScope } from '#write-seam.js';
 import { treeWriteOrigin, treeWriteOriginKey } from '#tree-write.js';
 import {
   PendingContentError,
@@ -296,8 +300,8 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
       options?: { admits?: IndexAdmits; signal?: AbortSignal; epoch?: string },
     ): Promise<IndexChanges>;
     /*
-     * Trust from rows (E1b). Each is defined only while the trust switch is on for this root (ruling 1); until E1b-2
-     * builds the switch, every view leaves them undefined and revisions runs today's path.
+     * Trust from rows (E1b). Each is defined only while the trust switch is on for this root's realm (ruling 1);
+     * otherwise every view leaves them undefined and revisions runs today's path.
      */
     /**
      * The trust rule's answer for this root: after the D5 stat compare and rules 1 and 2, the paths whose rows are
@@ -314,7 +318,7 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
     /** Keep a checkout's answered row, only while this root's version is still the row's; resolves whether it was. */
     keepAnswered?(row: AnsweredRow, options?: Readonly<{ signal?: AbortSignal }>): Promise<boolean>;
     /** The paths recovery flagged as possibly incomplete on this root (ruling 4): the fact only. */
-    flagged?(): Promise<readonly FlaggedPath[]>;
+    flagged?(options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]>;
   };
 
 /**
@@ -332,6 +336,8 @@ export class RootedViews {
   private readonly _pendingSource: () => PendingObjectSource | undefined;
   private readonly _pendingStallMilliseconds: number | undefined;
   private readonly _inBackground: (provider: FileSystemProvider, signal: AbortSignal | undefined) => FileSystemProvider;
+  /** The `trust` option (E1b): a view offers its trust methods only while it is on and the switch allows it. */
+  private readonly _trust: TrustMode;
 
   /**
    * Create the rooted-view factory over the authority's own collaborators.
@@ -350,7 +356,10 @@ export class RootedViews {
      * provider itself when absent.
      */
     inBackground?: (provider: FileSystemProvider, signal: AbortSignal | undefined) => FileSystemProvider;
+    /** Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. @internal */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
     this._mountTable = options.mountTable;
     this._pipeline = options.pipeline;
     this._watchRegistry = options.watchRegistry;
@@ -953,6 +962,23 @@ export class RootedViews {
       }
       return { moved: result.moved, failed: edits.flatMap((edit) => failures.get(edit) ?? []) };
     };
+    /* The ids a changeset's entries write (`entryIdsKey`), rekeyed from this root's paths to authority paths. A key
+     * that names no path of this root is dropped: an id lost means a measure, never an id on the wrong file. */
+    const authorityIds = (changeset: Changeset): EntryIdsCarrier => {
+      const ids = (changeset as EntryIdsCarrier)[entryIdsKey];
+      if (ids === undefined) {
+        return {};
+      }
+      const rekeyed: Record<string, RowIds> = {};
+      for (const [path, value] of Object.entries(ids)) {
+        try {
+          rekeyed[resolveLocal(path).authorityPath] = value;
+        } catch {
+          /* Not a path of this root. */
+        }
+      }
+      return { [entryIdsKey]: rekeyed };
+    };
     const apply = async (changeset: Changeset): Promise<ChangesetReceipt> =>
       this._pipeline.apply(
         {
@@ -976,6 +1002,8 @@ export class RootedViews {
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
           /* A tree write's origin passes through as it came (`tree-write.ts`). */
           ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
+          /* Its entries' ids too, keyed by authority path as the entries are (E1b-1 review, F2). */
+          ...authorityIds(changeset),
         },
         mutationContext,
       );
@@ -1437,7 +1465,87 @@ export class RootedViews {
       );
       return stop;
     };
+    /*
+     * Trust from rows (E1b): only while the switch is on for the captured provider's realm, and only for a view inside
+     * one root. Every path is a view path; the rows key it under the captured mount's provider base.
+     */
+    const trust = trustContextOf(captured.provider, this._trust);
+    const trustRoot = trust === undefined ? undefined : rootOf(trust.layout, captured.providerBasePath);
+    const trustMethods =
+      trust === undefined || trustRoot === undefined
+        ? {}
+        : {
+            trustedEntries: async (
+              trustOptions?: Readonly<{ admits?: IndexAdmits; signal?: AbortSignal }>,
+            ): Promise<TrustAnswer> => {
+              assertCurrent();
+              const answer = await trustAnswer({
+                context: trust,
+                root: trustRoot,
+                ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
+                /* The D5 stat compare of every entry, then the index's files as the provider just answered them. */
+                files: async () => {
+                  await this._projectIndexes.compare(root);
+                  const index = await this._projectIndexes.ready(root);
+                  assertCurrent();
+                  trustOptions?.signal?.throwIfAborted();
+                  const entries = index
+                    .statTree('', trustOptions?.admits === undefined ? {} : { admits: trustOptions.admits })
+                    .filter((entry) => entry.type === 'file');
+                  return ruleFiles(trust, captured.providerBasePath, entries);
+                },
+              });
+              assertCurrent();
+              return answer;
+            },
+            measure: async (
+              paths: readonly string[],
+              measureOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<readonly MeasuredFile[]> => {
+              assertCurrent();
+              const files = paths.map((path) => {
+                const at = resolveLocal(path);
+                return { path, providerPath: at.resolution.path };
+              });
+              return measureFiles({
+                context: trust,
+                root: trustRoot,
+                read: readProvider,
+                files,
+                ...(measureOptions?.signal === undefined ? {} : { signal: measureOptions.signal }),
+              });
+            },
+            answered: async (checkoutId: CheckoutId): Promise<AnsweredRow | undefined> => {
+              assertCurrent();
+              const id = await rootIdOf(trust, trustRoot);
+              return id === undefined ? undefined : trust.table.answered?.(id, checkoutId);
+            },
+            keepAnswered: async (
+              row: AnsweredRow,
+              keepOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<boolean> => {
+              assertCurrent();
+              const id = await rootIdOf(trust, trustRoot);
+              return id !== undefined && trust.table.keepAnswered !== undefined
+                ? trust.table.keepAnswered({
+                    root: id,
+                    row,
+                    ...(keepOptions?.signal === undefined ? {} : { signal: keepOptions.signal }),
+                  })
+                : false;
+            },
+            flagged: async (flaggedOptions?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]> => {
+              assertCurrent();
+              return flaggedPaths({
+                context: trust,
+                root: trustRoot,
+                base: captured.providerBasePath,
+                ...(flaggedOptions?.signal === undefined ? {} : { signal: flaggedOptions.signal }),
+              });
+            },
+          };
     return {
+      ...trustMethods,
       id: 'workspace-root',
       capabilities: captured.provider.capabilities,
       dispose() {

@@ -3,8 +3,6 @@
  * is one the table allows, registration was trusted and Web Locks are present; otherwise the view's trust methods are
  * `undefined` and revisions runs today's path (ruling 1).
  *
- * The contract stubs answer "off": E1b-2 builds the switch.
- *
  * @module
  */
 
@@ -39,17 +37,37 @@ export const trustEngines: Readonly<Record<TrustEngine, boolean>> = {
 };
 
 /**
- * Whether trust is on for this realm. Contract stub: always off until E1b-2 builds it.
+ * Whether trust is on for this realm: the option is `on`, the engine table allows the engine, registration chose a
+ * trusted key, and the realm has Web Locks. Any one false turns it off.
  *
  * @internal
- * @returns Always `false`.
+ * @param input - The option, the engine, the registration and the Web Locks.
+ * @returns Whether the realm answers from rows.
  */
-export const trustEnabled: (input: TrustSwitchInput) => boolean = () => false;
+export const trustEnabled = ({ mode, engine, registered, webLocks }: TrustSwitchInput): boolean =>
+  mode === 'on' && trustEngines[engine] && registered && webLocks;
 
 /**
- * The engine a user agent names. Contract stub: always `unknown` until E1b-2 builds it.
+ * The engine a user agent names. Blink by its `Chrome/` or `Chromium/` token, which every Chromium-family browser
+ * (Chrome, Edge, Brave, Opera) sends (ruling 13); Gecko by `Firefox/` or `Gecko/` without `like Gecko`; WebKit by
+ * `AppleWebKit/` with neither. iOS browsers are WebKit whatever they call themselves (`CriOS/`, `FxiOS/`, `EdgiOS/`).
  *
  * @internal
- * @returns Always `'unknown'`.
+ * @param userAgent - The worker's `navigator.userAgent`, if it has one.
+ * @returns The engine, or `unknown`.
  */
-export const engineOf: (userAgent: string | undefined) => TrustEngine = () => 'unknown';
+export const engineOf = (userAgent: string | undefined): TrustEngine => {
+  if (userAgent === undefined) {
+    return 'unknown';
+  }
+  if (/\b(?:CriOS|FxiOS|EdgiOS|OPiOS)\//u.test(userAgent)) {
+    return 'webkit';
+  }
+  if (/\b(?:Chrome|Chromium|HeadlessChrome)\//u.test(userAgent)) {
+    return 'blink';
+  }
+  if (/\bFirefox\//u.test(userAgent) || (/\bGecko\//u.test(userAgent) && !/like Gecko/u.test(userAgent))) {
+    return 'gecko';
+  }
+  return /\bAppleWebKit\//u.test(userAgent) ? 'webkit' : 'unknown';
+};

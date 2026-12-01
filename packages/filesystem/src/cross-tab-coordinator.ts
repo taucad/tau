@@ -84,7 +84,6 @@ export type ChangeNotice = Readonly<{
   /**
    * The root version the changeset committed (E1b, rulings 8, 16 and 17), set only when it touched exactly one root.
    * Absent from older tabs and on a notice that spans roots: the receiver treats it as unversioned and measures.
-   * Nothing sets it yet.
    */
   version?: number;
 }>;
@@ -332,14 +331,18 @@ export class CrossTabCoordinator {
    * Publish every fact one committed changeset produced, as one notice.
    *
    * @param changes - The changeset's facts, in entry order.
+   * @param options - The root version the changeset committed, given only when it touched exactly one root (E1b,
+   *   rulings 16 and 17); every notice of the changeset carries it.
    */
-  public notifyChanges(changes: readonly ChangeNotification[]): void {
+  public notifyChanges(changes: readonly ChangeNotification[], options?: Readonly<{ version?: number }>): void {
+    const version = options?.version;
     for (let start = 0; start < changes.length; start += maximumNoticeChanges) {
       this._seq += 1;
       const notice: ChangeNotice = {
         tabId: this._tabId,
         seq: this._seq,
         changes: changes.slice(start, start + maximumNoticeChanges),
+        ...(version === undefined ? {} : { version }),
       };
       try {
         this._channel?.postMessage(notice);

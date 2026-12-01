@@ -153,6 +153,13 @@ export const flagRegistry = {
     description:
       'Mount the viewer, workbench and other panes one at a time behind the chat lane (STO-25 E2c). Off until the operator reads gate G8 on staging',
   },
+  trustFromRows: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    label: 'Trust from rows',
+    description:
+      'Answer unchanged files from the trust table instead of reading them (STO-25 E1b). Off until its entry facts hold (gate G7); a change applies at the next session',
+  },
   tauDebug: {
     showInExperimental: true,
     schema: z.boolean().default(tauDebugDefault),

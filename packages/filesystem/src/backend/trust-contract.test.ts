@@ -10,8 +10,7 @@ import { resetEpoch } from '#backend/canary.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { bindTrust, withWriteScope } from '#write-seam.js';
 import type { AnsweredRow, MeasuredRecord, RootRecord, RowIds, TrustRow, TrustTable } from '#backend/trust-table.js';
-import { engineOf, trustEnabled, trustEngines } from '#backend/trust-switch.js';
-import type { TrustEngine, TrustMode } from '#backend/trust-switch.js';
+import { trustEngines } from '#backend/trust-switch.js';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
 
 /**
@@ -364,7 +363,7 @@ describe('answered rows (E1b-1)', () => {
   });
 });
 
-describe('the trust switch stubs (E1b contract)', () => {
+describe('the trust switch (E1b contract)', () => {
   it('allows Blink only', () => {
     expect(trustEngines).toEqual({
       blink: true,
@@ -375,19 +374,7 @@ describe('the trust switch stubs (E1b contract)', () => {
     expect(Object.entries(trustEngines).filter(([, allowed]) => allowed)).toEqual([['blink', true]]);
   });
 
-  it('is off for every input and names no engine', () => {
-    const modes: TrustMode[] = ['off', 'on'];
-    const engines = Object.keys(trustEngines) as TrustEngine[];
-    for (const mode of modes) {
-      for (const engine of engines) {
-        expect(trustEnabled({ mode, engine, registered: true, webLocks: true })).toBe(false);
-      }
-    }
-    expect(engineOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0')).toBe(
-      'unknown',
-    );
-    expect(engineOf(undefined)).toBe('unknown');
-  });
+  /* The switch itself, no longer a stub, is `trust-switch.test.ts`'s (E1b-2). */
 });
 
 describe('E1a rows and records under the E1b contract', () => {

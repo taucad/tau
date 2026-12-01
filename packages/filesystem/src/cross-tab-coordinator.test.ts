@@ -176,6 +176,27 @@ describe('CrossTabCoordinator', () => {
     }
   });
 
+  it('should carry the committed version a single-root changeset gives, on every notice it posts (E1b)', async () => {
+    const sibling = new BroadcastChannel('tau-fs-changes');
+    const received: unknown[] = [];
+    sibling.addEventListener('message', (event) => received.push(event.data));
+    try {
+      coordinator.notifyChanges([{ type: 'write', path: '/a.txt', authority }], { version: 12 });
+      coordinator.notifyChanges([{ type: 'write', path: '/b.txt', authority }], {});
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+
+      expect(received).toEqual([
+        { tabId: anyTabId, seq: 1, changes: [{ type: 'write', path: '/a.txt', authority }], version: 12 },
+        { tabId: anyTabId, seq: 2, changes: [{ type: 'write', path: '/b.txt', authority }] },
+      ]);
+      expect(received[1]).not.toHaveProperty('version');
+    } finally {
+      sibling.close();
+    }
+  });
+
   it('should mark a notice that follows a lost one from the same tab', async () => {
     const received: Array<{ gap?: boolean }> = [];
     coordinator.onRemoteChange((notice) => received.push(notice));

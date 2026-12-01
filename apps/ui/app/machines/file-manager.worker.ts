@@ -51,6 +51,7 @@ import type { BundledTypesMountEntry, BundledTypesRoot } from '@taucad/editor-ui
 import { ensureBundledTypesMount } from '@taucad/editor-ui/lib/bundled-types-sentinel';
 import { createLazyBundledTypesReads } from '@taucad/editor-ui/lib/bundled-types-lazy';
 import { homeBackendFromWorkerName, isSafeModeWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
+import { trustFromWorkerName } from '#machines/file-manager-worker-trust.js';
 import { listWorkspaceDirectories } from '@taucad/files-ui/machines/file-manager-sync-fs-adapter';
 import {
   createCheckoutRoutes,
@@ -267,6 +268,8 @@ const fileService = new WorkspaceFileService({
   eventBus,
   mountTable,
   policy: tauPathPolicy,
+  /* The `trust` option (STO-25 E1b), on the worker's name like Home's engine: a change applies at the next session. */
+  trust: trustFromWorkerName(self.name),
 });
 
 const t0 = performance.now();

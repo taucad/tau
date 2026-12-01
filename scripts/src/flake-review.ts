@@ -10,8 +10,9 @@
  * `attest` refuses, with every reason, unless:
  * - the pull request is open, in scope (a `flake/*` or `flake-retraction/*` branch, or labelled `flake`) and its head
  *   is `--head`;
- * - every commit carries a `Claude-Session:` trailer, and `--session` is in none of them nor in the body (a session
- *   never reviews a fix it wrote, I7);
+ * - every commit carries a `Claude-Session:` trailer, and `--session` is in none of them, nor in the body, nor in a
+ *   `flake-claim` marker on an owner issue the body references with `Refs #<issue>` (a session never reviews a fix
+ *   it wrote, I7);
  * - on approve, the evidence holds. Every cited run is a successful `flake-repro.yml` dispatch from `main` (the
  *   harness is checked out from the workflow's commit) whose `report.json` has no `missing` attempt, no truncation and
  *   no variant without a counted attempt (I2):
@@ -178,6 +179,26 @@ export const independenceProblems = (session: string, commits: readonly PullComm
     problems.push('the pull request body names this session: a session never reviews its own fix');
   }
   return problems;
+};
+
+/** The owner issues a flake pull request's body references: `Refs #<issue>` (flake bodies never close an issue). */
+export const referencedIssues = (body: string): number[] => [
+  ...new Set([...body.matchAll(/\bRefs:?\s+#(\d+)\b/giu)].map((match) => Number(match[1]))),
+];
+
+/** The sessions of the `flake-claim` markers in an issue's comments, replaced claims included. */
+export const claimSessions = (comments: readonly Comment[]): string[] =>
+  comments.flatMap((comment) => {
+    const marker = /<!-- flake-claim: ([^>]*?) -->/u.exec(comment.body ?? '')?.[1] ?? '';
+    return [...marker.matchAll(/\b(?:session|replaces)=(\S+)/gu)].map((match) => match[1]!);
+  });
+
+/** Why `session` may not review a fix whose owner issue it claimed (I7): a claimant is the fix's author. */
+export const claimProblems = (session: string, issue: number, comments: readonly Comment[]): string[] => {
+  const id = sessionId(session);
+  return claimSessions(comments).some((claimed) => sessionId(claimed) === id)
+    ? [`this session claimed #${issue} (a \`flake-claim\` marker names it): a session never reviews its own fix`]
+    : [];
 };
 
 // --- The evidence -----------------------------------------------------------------------------------------------
@@ -381,9 +402,18 @@ export const evidenceProblems = ({ head, before, after, retractionWithFix }: Evi
   return problems;
 };
 
-/** The hexadecimal words of a body that could name a commit (7 to 40 digits), at most five. */
+/**
+ * The hexadecimal words of a body that could name a commit (7 to 40 digits), at most five. An all-decimal word is a
+ * run id or a count (the `flake-run` markers carry both), not a commit.
+ */
 export const commitCandidates = (body: string): string[] =>
-  [...new Set([...body.matchAll(/(?<![\w/])[\da-f]{7,40}(?![\w/])/gu)].map((match) => match[0]))].slice(0, 5);
+  [
+    ...new Set(
+      [...body.matchAll(/(?<![\w/=])[\da-f]{7,40}(?![\w/])/gu)]
+        .map((match) => match[0])
+        .filter((word) => /[a-f]/u.test(word)),
+    ),
+  ].slice(0, 5);
 
 // --- GitHub -----------------------------------------------------------------------------------------------------
 
@@ -475,6 +505,11 @@ export const attest = async (deps: Dependencies, input: AttestInput): Promise<At
   const commits = await readPages<PullCommit>(github, `${repo}/pulls/${input.pull}/commits`, 3);
   const body = pull.body ?? '';
   const problems = [...scopeProblems(pull, input.head), ...independenceProblems(input.session, commits, body)];
+  for (const issue of referencedIssues(body)) {
+    // oxlint-disable-next-line no-await-in-loop -- one owner issue, rarely more
+    const comments = await readPages<Comment>(github, `${repo}/issues/${issue}/comments`);
+    problems.push(...claimProblems(input.session, issue, comments));
+  }
   if (input.verdict === 'approve') {
     const [before, after] = await Promise.all([
       input.before === undefined ? undefined : readEvidence(deps, input.before),

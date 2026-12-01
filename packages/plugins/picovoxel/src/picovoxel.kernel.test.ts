@@ -297,6 +297,18 @@ describe('picovoxel kernel', () => {
       );
     });
 
+    it('should key an exact build by no initialization option and a fast build by its artifact alone (BP-1b)', () => {
+      const identity = definition.identityOptions!;
+      const options = definition.optionsSchema!.parse({
+        wasm: 'multi',
+        recycleHeapBytes: 2 ** 29,
+        computeReuse: false,
+      });
+      expect(identity(options, { ...uniformMesh, lane: 'exact' })).toEqual({});
+      expect(identity(options, { ...uniformMesh, lane: 'fast' })).toEqual({ wasm: 'multi' });
+      expect(identity(options, undefined)).toEqual({ wasm: 'multi' });
+    });
+
     it('should expose neither the session factories nor three to author code', () => {
       expect(picovoxelBuiltinModuleNames).toEqual([
         'picovoxel',
@@ -447,6 +459,23 @@ describe('picovoxel kernel', () => {
   });
 
   describe('results', () => {
+    it('should report its handle snapshot size, the vertex and triangle bytes of every part, to the publication guard', async () => {
+      const { result } = await evaluate({
+        module: {
+          default: (pico: Pico) => [
+            { shape: pico.createVoxels({ shape: 'sphere', radius: 3 }), name: 'Ball' },
+            { shape: helloCube(pico), name: 'Cube' },
+          ],
+        },
+      });
+      const { shapes } = result.handle;
+      expect(shapes).toHaveLength(2);
+      expect(result.nativeHandleBytes).toBe(
+        shapes.reduce((bytes, shape) => bytes + shape.vertices.byteLength + shape.triangles.byteLength, 0),
+      );
+      expect(result.nativeHandleBytes).toBeGreaterThan(0);
+    });
+
     it.each([
       // eslint-disable-next-line @typescript-eslint/naming-convention -- JSON.stringify invokes this standardized hook name.
       { toJSON: () => null },
@@ -1536,6 +1565,61 @@ describe('picovoxel kernel', () => {
   });
 
   describe('cooperative cancellation (D21)', () => {
+    /**
+     * A model whose build aborts after its first call, so the build's interrupt epoch is cancelled and the offset after
+     * it stops natively (BP-8). `checks` lets the offset's own pre-call check pass.
+     */
+    const abortedBeforeOffset = (controller: AbortController, checks: number) => ({
+      default: (pico: Pico): Voxels => {
+        const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });
+        controller.abort();
+        abort.after = abort.checks + checks;
+        return sphere.offset({ distance: 1 });
+      },
+    });
+
+    it('should report a call its interrupt epoch stopped as superseded and reuse what the build finished', async () => {
+      const controller = new AbortController();
+      const runtime = Object.assign(createRuntime(abortedBeforeOffset(controller, 1)), { signal: controller.signal });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const render = async (signal: AbortSignal) =>
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          Object.assign(runtime, { signal }),
+          context,
+        );
+
+      const aborted = await render(controller.signal).catch((error: unknown) => error);
+      expect(aborted).toMatchObject({ name: 'RenderAbortedError' });
+      expect(runtime.logger.debug).toHaveBeenCalledWith('PicoVoxel stopped a superseded build after 2 PicoVoxel calls');
+      expectReleased(context, sessions.created[0]!.pico);
+
+      // The next build opens its own epoch: the sphere the stopped build finished is reused, the offset runs.
+      abort.after = Infinity;
+      runtime.execute.mockResolvedValue({ success: true, value: abortedBeforeOffset(new AbortController(), Infinity) });
+      const result = await render(new AbortController().signal);
+      expect(result.handle.shapes).toHaveLength(1);
+      expect(result.build?.operations).toEqual({ reused: 1, computed: 1 });
+      await definition.onDispose!(context);
+    });
+
+    it('should fail a build whose call was interrupted while the framework names no superseding render', async () => {
+      const controller = new AbortController();
+      const runtime = Object.assign(createRuntime(abortedBeforeOffset(controller, Infinity)), {
+        signal: controller.signal,
+      });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const issues = await buildIssues(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      );
+      expect(issues).toEqual([expect.objectContaining({ message: expect.stringContaining('was interrupted') })]);
+      await definition.onDispose!(context);
+    });
+
     const sphereMinusBeam = {
       default: (pico: Pico): Voxels => {
         const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });

@@ -62,6 +62,7 @@ import {
 } from '#log/chat-ledger.js';
 import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import { v1Batch } from '#log/event-log-appender.js';
+import { runTimingScale } from '#log/run-timing.js';
 import {
   foreignRunStaleMilliseconds,
   foreignRunStanding,
@@ -416,11 +417,12 @@ type ChatStore = {
  * (`TurnPlacementPort.publish`). A run that keeps writing rows needs no heartbeat, but its rows reach the other devices
  * only through a publish: while it is live, the chat is published at least once an interval whenever rows were
  * written since the last publish. A host that closes, or whose incarnation ends, writes none, and the run goes stale on
- * the other devices like any run whose device went away.
+ * the other devices like any run whose device went away. An automated run may shrink it with the run timing factor
+ * (`#log/run-timing.ts`), which shrinks the staleness bound alike.
  *
  * @public
  */
-export const runHeartbeatMilliseconds = 60_000;
+export const runHeartbeatMilliseconds = 60_000 * runTimingScale;
 
 /**
  * How long a paused run keeps holding its chat for the other devices: thirty minutes from its pause (XD3). A paused run waits on a person, who may never

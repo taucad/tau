@@ -261,7 +261,13 @@ export const applyChangesetToProvider = async (
             ),
         );
       } catch (error) {
-        results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));
+        /* A batch that throws left its entries unknown. A tree write's one scope is still open around this phase and
+         * would record them from a stat: they stay out of its record, as unresolved debt. */
+        results = noteUnsettledEntries(
+          provider,
+          phaseEntries,
+          phaseEntries.map(() => ({ outcome: 'uncertain', error })),
+        );
       }
       for (const [position, index] of indexes.entries()) {
         const result = results[position] ?? {

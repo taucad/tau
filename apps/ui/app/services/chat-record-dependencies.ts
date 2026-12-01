@@ -21,6 +21,15 @@ type ChatRecordPorts = Pick<
   | 'commitCancelledDraftRestore'
 >;
 
+/* The ports every binding needs. Adopting a legacy placement is optional, as the chat store's contract declares it. */
+const chatRecordPortNames = [
+  'getChat',
+  'patchChat',
+  'touchChatRecency',
+  'consumeChatStartupRequest',
+  'commitCancelledDraftRestore',
+] as const satisfies ReadonlyArray<keyof ChatRecordPorts>;
+
 /** The store's dependencies that read or write a chat record. */
 export type ChatRecordDependencies = Pick<ChatSessionDeps, 'getChat' | 'adoptLegacyChatPlacement' | 'chatRecordsOf'>;
 
@@ -43,11 +52,22 @@ const routeWorkingCopy: RouteWorkingCopy = (route) => routeKeysOf(route).routeId
 export const chatRecordDependencies = (
   ports: ChatRecordPorts,
   workingCopyOf: RouteWorkingCopy = routeWorkingCopy,
-): ChatRecordDependencies => ({
+): ChatRecordDependencies => {
+  /* Every port is bound now: one a stand-in lacks fails here, named, not as an unhandled rejection of a later call. */
+  const missing = chatRecordPortNames.find((name) => typeof ports[name] !== 'function');
+  if (missing !== undefined) {
+    throw new TypeError(`The chat ports lack ${missing}.`);
+  }
+  return bind(ports, workingCopyOf);
+};
+
+const bind = (ports: ChatRecordPorts, workingCopyOf: RouteWorkingCopy): ChatRecordDependencies => ({
   getChat: async (chatId, projectId) =>
     projectId === undefined ? undefined : ports.getChat(workingCopyOf(projectId), chatId),
   adoptLegacyChatPlacement: async (chatId, projectId, accept) =>
-    projectId === undefined ? undefined : ports.adoptLegacyChatPlacement(workingCopyOf(projectId), chatId, accept),
+    projectId === undefined || typeof ports.adoptLegacyChatPlacement !== 'function'
+      ? undefined
+      : ports.adoptLegacyChatPlacement(workingCopyOf(projectId), chatId, accept),
   chatRecordsOf: (projectId) => {
     const workingCopyId = workingCopyOf(projectId);
     return {

@@ -63,7 +63,7 @@ import { getFileContentMetadata } from '#content-metadata.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
 import { tagEventAuthorities, tagEventOrigin } from '#event-origin-registry.js';
 import { parseRoute } from '#project-routes.js';
-import { applyBatchWithPrimitives, mapRolling } from '#backend/batch.js';
+import { applyBatchWithPrimitives, mapRolling, noteUnsettledEntries } from '#backend/batch.js';
 import type {
   AppendFence,
   BatchEntry,
@@ -90,7 +90,7 @@ import {
 } from '#changeset-provider.js';
 import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
-import { batchWriteScope, withWriteScope, withWriteScopes } from '#write-seam.js';
+import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
 import type { WriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
@@ -592,13 +592,15 @@ export class MutationPipeline {
    * @param provider - The provider.
    * @param entries - Entries in provider paths, in order; each chunk is one batch.
    * @param options - `scoped` when the caller already holds one write scope over every path the entries name (an
-   *   import's placement): no chunk opens a scope of its own.
+   *   import's placement): no chunk opens a scope of its own. Otherwise each chunk opens one scope under the caller's
+   *   lock set, as a changeset does (the writer table), unless `unscoped` says the caller holds no lock over the entries
+   *   (a batch only under an import's staging, which its lease guards), which the seam counts.
    * @returns One receipt per entry.
    */
   public async applyUnlocked(
     provider: FileSystemProvider,
     entries: readonly BatchEntry[],
-    options?: Readonly<{ scoped?: boolean }>,
+    options?: Readonly<{ scoped?: boolean; unscoped?: boolean }>,
   ): Promise<BatchReceipt[]> {
     const receipts: BatchReceipt[] = [];
     let start = 0;
@@ -614,13 +616,18 @@ export class MutationPipeline {
         end += 1;
       }
       const chunk = entries.slice(start, end);
+      /* Runs inside the scope that records this chunk: its own, or with `scoped` the caller's, which must be open
+       * around this call for an entry that did not apply to stay out of its record. */
       const apply = async (): Promise<BatchReceipt[]> =>
-        provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk);
+        noteUnsettledEntries(
+          provider,
+          chunk,
+          await (provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk)),
+        );
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
       const chunkReceipts = await (options?.scoped === true
         ? apply()
-        : /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
-          withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: true }, apply));
+        : withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: options?.unscoped === true }, apply));
       receipts.push(...chunkReceipts);
       start = end;
       if (chunkReceipts.some(({ outcome }) => outcome !== 'applied')) {
@@ -2006,6 +2013,7 @@ export class MutationPipeline {
         } catch (error) {
           results = entries.map(() => ({ outcome: 'uncertain', error }));
         }
+        noteUnsettledEntries(provider, entries, results);
         for (const [position, index] of group.entries()) {
           settle(
             index,
@@ -2016,7 +2024,14 @@ export class MutationPipeline {
       ...indexes
         .filter((index) => isCrossProvider(index))
         .map(async (index) => {
-          settle(index, await this._moveAcrossProviders(prepared[index]!));
+          const result = await this._moveAcrossProviders(prepared[index]!);
+          if (result.outcome !== 'applied') {
+            /* Inside the changeset's scopes, one on each provider: neither end is recorded from a stat. */
+            const { resolution, targetResolution } = prepared[index]!;
+            unsettledWrite(resolution.provider, [resolution.path]);
+            unsettledWrite(targetResolution!.provider, [targetResolution!.path]);
+          }
+          settle(index, result);
         }),
     ]);
     for (const index of indexes) {

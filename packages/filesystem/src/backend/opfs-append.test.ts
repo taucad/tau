@@ -7,6 +7,7 @@ import { exactPathKey, openTrustTable, readRootId } from '#backend/trust-table.j
 import type { MarkNote, TrustTable } from '#backend/trust-table.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { applyChangesetToProvider } from '#changeset-provider.js';
 import { bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
 
 /*
@@ -361,6 +362,31 @@ describe('the append rule (P28)', () => {
     expect(await table.marks(id)).toEqual([]);
   });
 
+  it('clears 49 append debts newest first at its next record of another file, the file whole and unflagged (P6)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    const { record } = table;
+    const failing = vi.spyOn(table, 'record').mockRejectedValue(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    for (let index = 0; index < 49; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each append in order, each record failing.
+      await scopedAppend(provider, 'proj/doc.bin', appended);
+    }
+    expect(await table.marks(id)).toHaveLength(49);
+    /* The next successful record, of another file, clears the realm's debts as a reader would. */
+    failing.mockImplementation(record);
+    await scopedWrite(provider, 'proj/other.bin', appended);
+
+    const target = await read(root);
+    expect(target?.byteLength).toBe(before.byteLength + 49 * appended.byteLength);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row).toEqual(expect.objectContaining({ path: 'proj/doc.bin', size: target?.byteLength }));
+    expect(row?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
+  });
+
   it('writes the append as a whole-file replace when its mark cannot take the note', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);
@@ -425,5 +451,105 @@ describe('the append rule (P28)', () => {
     await recoverOwner(provider, 'dead-realm', new Set());
     const target = await read(root);
     expect(target?.byteLength).toBe(5000);
+  });
+});
+
+/*
+ * Fix round 3 (I1, P30): a changeset append whose write fails part way. The batch turns the error into a receipt and
+ * never rejects, so the scope's write resolves: the append cuts its own torn tail back, and the seam records no path
+ * whose entry did not apply, leaving it as unresolved debt.
+ */
+describe('a changeset append that fails part way', () => {
+  /**
+   * The target's sync handle stores half of its first write, then throws as a full disk does; with `cutFails`, the
+   * append's own cut back throws once too.
+   */
+  const failHalfway = (cutFails = false): void => {
+    let failed = false;
+    let cutFailed = !cutFails;
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Root,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (this.name !== 'proj' || name !== 'doc.bin') {
+        return handle;
+      }
+      const acquire = handle.createSyncAccessHandle!;
+      handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+        const sync = await acquire();
+        const store = sync.write.bind(sync);
+        const truncate = sync.truncate.bind(sync);
+        Object.defineProperty(sync, 'write', {
+          value: (bytes: Uint8Array<ArrayBuffer>, options?: { at?: number }): number => {
+            if (failed) {
+              return store(bytes, options);
+            }
+            failed = true;
+            store(bytes.subarray(0, bytes.byteLength / 2), options);
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          },
+        });
+        Object.defineProperty(sync, 'truncate', {
+          value: (size: number): void => {
+            if (!cutFailed) {
+              cutFailed = true;
+              throw new Error('The disk refused the cut.');
+            }
+            truncate(size);
+          },
+        });
+        return sync;
+      };
+      return handle;
+    });
+  };
+
+  it('cuts its own torn tail back, so the file is as it was and no row records the torn state (a)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* Recovery may not cut here, so only the append's own cut back can leave the file as it was. */
+    vi.spyOn(provider, 'truncateUnfinishedAppend').mockResolvedValue(undefined);
+    failHalfway();
+
+    const receipt = await applyChangesetToProvider(provider, {
+      entries: [{ op: 'append', path: 'proj/doc.bin', data: appended }],
+    });
+    vi.mocked(directoryProto.getFileHandle).mockRestore();
+
+    expect(receipt.entries[0]?.outcome).not.toBe('applied');
+    expect(equal(await read(root), before)).toBe(true);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row).toEqual(expect.objectContaining({ size: before.byteLength }));
+    expect(row?.flag).toBeUndefined();
+  });
+
+  it('records the applied entry of a batch and leaves the failed one to recovery, never recording it torn (b)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* The cut back fails too, so the torn tail is still there when the scope settles. */
+    failHalfway(true);
+
+    const receipt = await applyChangesetToProvider(provider, {
+      entries: [
+        { op: 'write', path: 'proj/other.bin', data: appended },
+        { op: 'append', path: 'proj/doc.bin', data: appended },
+      ],
+    });
+    vi.mocked(directoryProto.getFileHandle).mockRestore();
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['applied', expect.not.stringMatching(/^applied$/u)]);
+    expect(await table.row(id, 'proj/other.bin')).toEqual(expect.objectContaining({ size: appended.byteLength }));
+    /* Left as unresolved debt, it was recovered by that same record, as a reader would: the torn tail cut back. */
+    expect(equal(await read(root), before)).toBe(true);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row).toEqual(expect.objectContaining({ size: before.byteLength }));
+    expect(row?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
   });
 });

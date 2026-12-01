@@ -4149,6 +4149,25 @@ describe('ChatSessionStore', () => {
     unobserve();
   });
 
+  /* Recency is touched fire-and-forget on every taken gesture: a write that fails is reported, never left unhandled. */
+  it('reports a recency touch that fails rather than rejecting its fire-and-forget callers', async () => {
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    const deps = createStubDeps();
+    deps.touchChatRecency.mockRejectedValue(new Error('storage offline'));
+    store.setDependencies(deps);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const unobserve = store.observe('chat_activity', 'proj_activity');
+
+    await expect(store.touchChatRecency('chat_activity', 123)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      '[ChatSessionStore] chat recency could not be recorded',
+      'chat_activity',
+      expect.objectContaining({ message: 'storage offline' }),
+    );
+    unobserve();
+    warn.mockRestore();
+  });
+
   it('touches no chat it does not hold open or observed: a chat is never looked up by its id alone', async () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     const deps = createStubDeps();

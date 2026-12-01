@@ -100,6 +100,8 @@ export type ScopeMarks = Readonly<{
  */
 export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope }> & {
   marked?: ScopeMarks;
+  /** Paths whose batch entry did not apply: the write resolved, but these are neither recorded nor resolved. */
+  unsettled?: Set<string>;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
 };
@@ -145,7 +147,15 @@ type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
   };
 
 /** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
-type Bound = TrustBinding & { provider: BoundProvider; debts: Set<TrustMark> };
+type Bound = TrustBinding & {
+  provider: BoundProvider;
+  debts: Set<TrustMark>;
+  /** The debts whose write resolved, by {@link markKey}: only their record failed, so what they wrote is whole. */
+  resolved: Set<string>;
+};
+
+/** One mark's identity across reads of the table. */
+const markKey = ({ root, realm, sequence }: TrustMark): string => `${root}\u0000${realm}\u0000${String(sequence)}`;
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
@@ -229,6 +239,26 @@ const rootOf = (layout: TrustLayout, path: string): string | undefined => {
 };
 
 /**
+ * Note that a write the open scopes on `provider` cover did not apply (a batch entry whose receipt is `failed` or
+ * `uncertain`): its batch never rejects, so the scope's write still resolves, but these paths are not recorded. Their
+ * marks stay open as unresolved debt, which recovery measures, cuts back or flags.
+ *
+ * @internal
+ * @param provider - Where the entry was applied: the provider or a registry view of it.
+ * @param paths - The entry's provider paths.
+ */
+export const unsettledWrite = (provider: WriteTarget, paths: readonly string[]): void => {
+  for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
+    for (const path of paths.map((candidate) => trimmed(candidate))) {
+      if (scopeCovers(open.scope, path)) {
+        open.unsettled ??= new Set();
+        open.unsettled.add(path);
+      }
+    }
+  }
+};
+
+/**
  * Whether a scope names a path: by the path, or by a prefix it is in. A `''` prefix covers the whole provider.
  *
  * @internal
@@ -252,7 +282,7 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
 export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set() };
+  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set(), resolved: new Set() };
 };
 
 /**
@@ -302,12 +332,16 @@ const writeUnmarked = async (
 /**
  * Leave marks open as this realm's debt: counted, and cleared at the realm's next successful record. A tree write's
  * mark is counted but not kept: whoever resumes that tree write settles it, so the realm never clears it itself.
+ * `resolved` says the write itself resolved and only its record failed, so a write in place it noted is whole.
  */
-const owe = (bound: Bound, marks: readonly TrustMark[]): void => {
+const owe = (bound: Bound, marks: readonly TrustMark[], resolved = false): void => {
   workerTimings.count('trust.debt');
   for (const mark of marks) {
     if (mark.origin === 'edit' || mark.origin === 'remove-root') {
       bound.debts.add(mark);
+      if (resolved) {
+        bound.resolved.add(markKey(mark));
+      }
     }
   }
 };
@@ -528,7 +562,14 @@ const unchanged = (row: TrustRow | undefined, stat: Readonly<{ size: number; mti
  * The binding a recovery reads and writes through, with its table, and whether the owner's staging holds a file no
  * note of its marks names: a sibling an unmarked or unnoted write left, which may be the only whole copy.
  */
-type Reader = Readonly<{ bound: Bound; table: TrustTable; unnamed: boolean; kept: ReadonlySet<string> }>;
+type Reader = Readonly<{
+  bound: Bound;
+  table: TrustTable;
+  unnamed: boolean;
+  kept: ReadonlySet<string>;
+  /** Marks, by {@link markKey}, whose write is known to have resolved: this realm's own debts whose record failed. */
+  resolved?: ReadonlySet<string>;
+}>;
 
 /**
  * A path's row, and whether a later write or removal overtook a mark: its row, or a tombstone a directory removal left
@@ -643,16 +684,21 @@ const completeFromSibling = async (
 /**
  * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row or
  * tombstone newer than the mark leaves the path as it is; a noted staged replace over an empty or absent target is
- * completed from its sibling, or else the target is compared with its row; a noted write in place that changed the
- * file is flagged; anything else is measured. A target that holds bytes after a noted replace is kept and its sibling
- * dropped only when the move never began (the target is as its row records it) or landed (it holds the noted length
- * and digest).
+ * completed from its sibling, or else recorded only as the whole old version its row records, and otherwise flagged
+ * with its sibling kept (a note is staged only over a file that existed, so no row there is a file never recorded,
+ * never "no file"); a noted write in place is always flagged, since stat cannot prove it whole; anything else is
+ * measured. A target that holds bytes after a noted replace is kept and its sibling dropped only when the move never
+ * began (the target is as its row records it) or landed (it holds the noted length and digest).
  *
  * A path recovery cannot decide stays in the mark, so it is never trusted, and its owner's staging is kept, counted,
  * until a later write records the path: a target that holds bytes that are neither, or one left empty or absent with
  * no note while the owner's staging holds a file no note names (the note naming its sibling was never written).
  */
-const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
+const recoverPath = async (
+  { bound, table, unnamed, resolved }: Reader,
+  mark: TrustMark,
+  path: string,
+): Promise<PathRecovery> => {
   const note = mark.notes?.[path];
   const since = await rowSince(table, mark, path);
   if (since.newer) {
@@ -671,11 +717,24 @@ const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, p
   if (note?.staged !== undefined && note.sha256 !== undefined && emptied) {
     const outcome = await completeFromSibling(bound, table, { mark, path, note });
     stat = await fileStat(bound.provider, path);
-    if (outcome === 'completed' || outcome === 'parent-gone' || outcome === 'target-written' || unchanged(row, stat)) {
+    /* A note is staged only over a file that existed, so no row and no file here is a file never recorded, not no
+     * file: only a whole old version its row records is recorded as it is, and never while its sibling failed its
+     * check or was not checked. Bytes written since recovery found the target empty are measured: recorded only when
+     * they are the old version or the noted new one. */
+    const checked = outcome === 'absent' || outcome === 'target-written';
+    const whole =
+      outcome === 'completed' ||
+      outcome === 'parent-gone' ||
+      (checked && row !== undefined && unchanged(row, stat)) ||
+      (outcome === 'target-written' &&
+        stat?.size === note.size &&
+        (await sha256Bytes(await bound.provider.readFile(path))) === note.sha256);
+    if (whole) {
       return { row: measured(), decided: true, keep: false };
     }
-    /* A sibling that failed its check is kept, named by the flag, until the flag is cleared. */
-    const kept = outcome === 'mismatch' || outcome === 'unsupported' || outcome === undefined;
+    /* Anything else is flagged, and a sibling left (one that failed its check, was not checked, or was not moved over
+     * bytes written since) is kept, named by the flag, until the flag is cleared: it may be the only whole copy. */
+    const kept = outcome !== 'absent';
     workerTimings.count('trust.flagged');
     return {
       row: measured({
@@ -693,7 +752,10 @@ const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, p
       return { decided: false, keep: true };
     }
   }
-  if (note?.inPlace === true && !unchanged(row, stat)) {
+  /* A write in place may leave neither version, and size and mtime cannot tell (a write that keeps the size, a
+   * coarse mtime, a kill between the write and its truncate): it is flagged, never recorded as whole, unless this realm
+   * saw the write itself resolve and only its record fail. */
+  if (note?.inPlace === true && resolved?.has(markKey(mark)) !== true) {
     workerTimings.count('trust.flagged');
     return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
   }
@@ -782,12 +844,15 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
  * realm's own staged files are removed by the writes that made them, so none is unnamed.
  */
 const clearDebts = async (reader: Reader): Promise<void> => {
-  for (const mark of reader.bound.debts) {
+  /* Newest first, as recoverOwner settles a dead owner's: an older append's recovery then finds the later write's row,
+   * not its open mark, so a whole file is not flagged as overtaken by this realm's own later debts. */
+  for (const mark of [...reader.bound.debts].toSorted((left, right) => right.sequence - left.sequence)) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one debt at a time.
       const { settled } = await recoverMark(reader, mark);
       if (settled) {
         reader.bound.debts.delete(mark);
+        reader.bound.resolved.delete(markKey(mark));
       }
     } catch (error) {
       console.warn('[filesystem] A debt of this realm could not be cleared; it stays open.', error);
@@ -964,10 +1029,20 @@ export const intendedReplace = async (
  */
 const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound): Promise<void> => {
   const marked = open.marked!;
+  /* A batch entry that did not apply (failed or uncertain) left its paths unknown: they are not recorded, and the
+   * scope's marks stay open as unresolved debt, after the record of the paths that did apply removes those from them. */
+  const unsettled = open.unsettled ?? new Set<string>();
+  const whole = unsettled.size === 0;
+  /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole, unless an
+   * entry of the scope did not apply. */
   const owed = (): void => {
-    owe(bound, marked.marks);
+    owe(bound, marked.marks, whole);
   };
   try {
+    if (!whole && open.scope.origin === 'remove-root') {
+      owed();
+      return;
+    }
     if (open.scope.origin === 'remove-root') {
       for (const { id } of marked.named.values()) {
         if (id !== undefined) {
@@ -990,14 +1065,24 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       const stats = await Promise.all(paths.map(async (path) => fileStat(bound.provider, path)));
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
-        rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+        if (!unsettled.has(trimmed(path))) {
+          rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+        }
       }
     }
+    /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
+     * as out of any other mark, and what is left stays as unresolved debt. */
     if (
-      await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }), owed)
+      await recordWithinDeadline(
+        async (signal) => table.record({ own: whole ? marked.marks : [], rows, prefixes, signal }),
+        owed,
+      )
     ) {
+      if (!whole) {
+        owed();
+      }
       tableAnswered(bound.realm, bound.provider, table);
-      await clearDebts({ bound, table, unnamed: false, kept: new Set() });
+      await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved });
     }
   } catch (error) {
     owed();

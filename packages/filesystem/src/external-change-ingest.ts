@@ -98,6 +98,8 @@ type ObservedExternalRoot = {
   readonly provider: FileSystemProvider;
   /** Releases the provider's own observation; absent while it is not armed. */
   unobserve?: () => void;
+  /** Releases the provider's report of the changes its recovery made, which arrives whether or not it observes. */
+  unrecovered?: () => void;
   nativeActive: boolean;
   readonly pollSnapshots: Map<string, string>;
   tail: Promise<void>;
@@ -308,6 +310,7 @@ export class ExternalChangeIngest {
     const state = this._observedExternalRoots.get(storageRootKey);
     this._observedExternalRoots.delete(storageRootKey);
     state?.unobserve?.();
+    state?.unrecovered?.();
     if (state !== undefined) {
       state.pollSnapshots.clear();
     }
@@ -605,6 +608,21 @@ export class ExternalChangeIngest {
     /* A root admitted again is read from storage: whatever its index held may have changed unobserved meanwhile. */
     this._discovery?.cold(storageRootKey, 'reset');
     this._observedExternalRoots.set(storageRootKey, state);
+    /* A replace the provider's recovery completed is a change no write call made: ingested as one, whether or not the
+     * provider can observe itself (OPFS on an engine without FileSystemObserver). */
+    state.unrecovered = provider.observeRecovery?.((facts) => {
+      this._takeDiscoveryEvidence(state, facts);
+      const changed = facts.filter((fact): fact is PathChangeFact => fact.kind !== 'reset');
+      const ingest = async (): Promise<void> => {
+        try {
+          await this._queueExternalRootOperation(state, async () => this._applyExternalFacts(state, changed));
+        } catch {
+          // A root whose facts cannot be applied is reconciled by its next reset or poll.
+        }
+      };
+      // async-iife: bootstrap -- a provider's report cannot await its own serialization.
+      void ingest();
+    });
     const admission = this._armObservation(state);
     state.baseline = (async () => {
       await admission.catch(() => undefined);

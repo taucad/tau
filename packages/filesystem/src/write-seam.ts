@@ -49,7 +49,7 @@ import type {
 } from '#backend/trust-table.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
-import { withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
+import { withCrossTabLocks, withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
 
 /**
  * What one lock set is about to write on one provider, in that provider's paths.
@@ -102,6 +102,10 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
   marked?: ScopeMarks;
   /** Paths whose batch entry did not apply: the write resolved, but these are neither recorded nor resolved. */
   unsettled?: Set<string>;
+  /** Of those, the paths whose entry was refused (`failed`): known not applied, unlike an `uncertain` one. */
+  refused?: Set<string>;
+  /** Whether an entry's error says its provider kept a staged copy: the scope's debt is settled once its tokens free. */
+  kept?: boolean;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
 };
@@ -144,6 +148,7 @@ type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
     truncateUnfinishedAppend?: (
       append: Readonly<{ owner: string; path: string; prior: number; size: number }>,
     ) => Promise<void>;
+    removeOwnStaged?: (names: readonly string[]) => Promise<void>;
   };
 
 /** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
@@ -152,6 +157,8 @@ type Bound = TrustBinding & {
   debts: Set<TrustMark>;
   /** The debts whose write resolved, by {@link markKey}: only their record failed, so what they wrote is whole. */
   resolved: Set<string>;
+  /** By {@link markKey}, a debt's keyed paths whose batch entry was refused: known not applied. */
+  refused: Map<string, ReadonlySet<string>>;
 };
 
 /** One mark's identity across reads of the table. */
@@ -246,13 +253,29 @@ const rootOf = (layout: TrustLayout, path: string): string | undefined => {
  * @internal
  * @param provider - Where the entry was applied: the provider or a registry view of it.
  * @param paths - The entry's provider paths.
+ * @param receipt - The entry's receipt. One refused (`failed`) is known not applied, so recovery measures what it
+ *   left rather than flagging it; one whose error says a staged copy was kept has its debt settled once its tokens are
+ *   free, as a write that threw so.
  */
-export const unsettledWrite = (provider: WriteTarget, paths: readonly string[]): void => {
+export const unsettledWrite = (
+  provider: WriteTarget,
+  paths: readonly string[],
+  receipt?: Readonly<{ outcome: string; error?: unknown }>,
+): void => {
+  const refused = receipt?.outcome === 'failed';
+  const kept = keptStagedCopy(receipt?.error);
   for (const open of (provider as ScopeSlot)[openScopes] ?? []) {
     for (const path of paths.map((candidate) => trimmed(candidate))) {
       if (scopeCovers(open.scope, path)) {
         open.unsettled ??= new Set();
         open.unsettled.add(path);
+        if (refused) {
+          open.refused ??= new Set();
+          open.refused.add(path);
+        }
+        if (kept) {
+          open.kept = true;
+        }
       }
     }
   }
@@ -282,7 +305,13 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
 export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set(), resolved: new Set() };
+  (provider as ScopeSlot)[trustSlot] = {
+    ...binding,
+    provider,
+    debts: new Set(),
+    resolved: new Set(),
+    refused: new Map(),
+  };
 };
 
 /**
@@ -569,6 +598,8 @@ type Reader = Readonly<{
   kept: ReadonlySet<string>;
   /** Marks, by {@link markKey}, whose write is known to have resolved: this realm's own debts whose record failed. */
   resolved?: ReadonlySet<string>;
+  /** Set when the marks are this live realm's own debts: their settled staged files are removed under the tokens. */
+  own?: true;
 }>;
 
 /**
@@ -608,6 +639,25 @@ const noteIsCurrent = async (table: TrustTable, note: MarkNote): Promise<boolean
   note.epoch !== undefined && note.epoch === (await withinTrustDeadline(async () => table.epoch()));
 
 /**
+ * Whether another realm's open mark, or a later one of this realm, names `path`: it may name a write made after the
+ * mark's, acknowledged and not recorded, so what the file holds may be that write's.
+ *
+ * @param table - The table.
+ * @param mark - The mark being recovered.
+ * @param path - One of its keyed paths.
+ * @returns Whether an open mark overtook it on the path.
+ */
+const overtakenBy = async (table: TrustTable, mark: TrustMark, path: string): Promise<boolean> => {
+  const marks = await withinTrustDeadline(async () => table.marks(mark.root));
+  return marks.some(
+    (other) =>
+      (other.realm !== mark.realm || other.sequence > mark.sequence) &&
+      (other.paths.includes(path) ||
+        other.prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))),
+  );
+};
+
+/**
  * Recover one path of a dead writer's append (P28), under its token: a row or tombstone newer than the mark leaves it
  * as it is. An append that left the file shorter than its noted length did not finish, and is cut back to its prior
  * length; one at least that long finished, whatever its writer acknowledged, and is left as it is. A file the provider
@@ -624,13 +674,7 @@ const recoverAppend = async ({ bound, table }: Reader, mark: TrustMark, path: st
   /* Another realm's open mark, or a later one of this realm, may name a write made after this append, acknowledged and
    * not recorded, and so may a writer the table could not see once the epoch has moved since the note: what the file
    * holds may be that write's, so it is neither cut back nor recorded as whole. */
-  const marks = await withinTrustDeadline(async () => table.marks(mark.root));
-  const overtaken = marks.some(
-    (other) =>
-      (other.realm !== mark.realm || other.sequence > mark.sequence) &&
-      (other.paths.includes(path) ||
-        other.prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))),
-  );
+  const overtaken = await overtakenBy(table, mark, path);
   let stat = await fileStat(bound.provider, path);
   if (overtaken || !(await noteIsCurrent(table, note))) {
     workerTimings.count('trust.flagged');
@@ -715,17 +759,22 @@ const recoverPath = async (
     ...(flag === undefined ? {} : { flag }),
   });
   if (note?.staged !== undefined && note.sha256 !== undefined && emptied) {
-    const outcome = await completeFromSibling(bound, table, { mark, path, note });
+    /* A later write that emptied or removed the path, acknowledged and not recorded, is never undone by moving this
+     * older copy over it: the path is flagged and the copy kept. */
+    const outcome = (await overtakenBy(table, mark, path))
+      ? undefined
+      : await completeFromSibling(bound, table, { mark, path, note });
     stat = await fileStat(bound.provider, path);
     /* A note is staged only over a file that existed, so no row and no file here is a file never recorded, not no
      * file: only a whole old version its row records is recorded as it is, and never while its sibling failed its
-     * check or was not checked. Bytes written since recovery found the target empty are measured: recorded only when
-     * they are the old version or the noted new one. */
-    const checked = outcome === 'absent' || outcome === 'target-written';
+     * check or was not checked. An empty target with no sibling left is whole when the noted new content is empty:
+     * the move landed it. Bytes written since recovery found the target empty are recorded only when they are the
+     * noted new ones: rows keep no digest of the old version, and its size and mtime alone do not prove its bytes. */
     const whole =
       outcome === 'completed' ||
       outcome === 'parent-gone' ||
-      (checked && row !== undefined && unchanged(row, stat)) ||
+      (outcome === 'absent' &&
+        ((row !== undefined && unchanged(row, stat)) || (note.size === 0 && stat?.size === 0))) ||
       (outcome === 'target-written' &&
         stat?.size === note.size &&
         (await sha256Bytes(await bound.provider.readFile(path))) === note.sha256);
@@ -759,8 +808,22 @@ const recoverPath = async (
     workerTimings.count('trust.flagged');
     return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
   }
-  if (note === undefined && emptied && unnamed && (row === undefined || row.size > 0)) {
-    return { decided: false, keep: true };
+  if (note === undefined && emptied && (row === undefined || row.size > 0 || stat === undefined)) {
+    if (unnamed) {
+      return { decided: false, keep: true };
+    }
+    /* A write with nothing noted that left its path emptied may have lost the old version (a Firefox kill inside
+     * createWritable empties its target) or kept a copy no note names: flagged, never recorded as whole. Not where
+     * there was never a file, nor for this realm's own write it saw resolve or its batch entry refused, unapplied. */
+    const key = markKey(mark);
+    if (
+      (row !== undefined || stat !== undefined) &&
+      resolved?.has(key) !== true &&
+      bound.refused.get(key)?.has(path) !== true
+    ) {
+      workerTimings.count('trust.flagged');
+      return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
+    }
   }
   return { row: measured(), decided: true, keep: false };
 };
@@ -778,13 +841,23 @@ type MarkRecovery = Readonly<{ settled: boolean; keep: boolean; staged: readonly
  * mark is left to whoever resumes that tree write (End state B): nothing is measured or recorded, and its owner's
  * staging is kept, since an unnoted batch sibling may hold its only whole copy.
  */
-const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecovery> => {
+/** How recovery takes a mark's lock set: only if free now (the default), or once it is. */
+type LockTaker = <T>(
+  claims: ReadonlyArray<{ token: string; shared?: boolean }>,
+  operation: () => Promise<T>,
+) => Promise<T | undefined>;
+
+const recoverMark = async (
+  reader: Reader,
+  mark: TrustMark,
+  take: LockTaker = withCrossTabLocksIfAvailable,
+): Promise<MarkRecovery> => {
   const { bound, table } = reader;
   if (mark.origin !== 'edit' && mark.origin !== 'remove-root') {
     return { settled: false, keep: true, staged: [] };
   }
   const claims = [...mark.paths, ...mark.prefixes].flatMap((path) => pathClaims(bound.storageRootKey, path));
-  const recovered = await withCrossTabLocksIfAvailable(claims, async (): Promise<MarkRecovery> => {
+  const recovered = await take(claims, async (): Promise<MarkRecovery> => {
     const marks = await withinTrustDeadline(async () => table.marks(mark.root));
     const current = marks.find(({ realm, sequence }) => realm === mark.realm && sequence === mark.sequence);
     if (current === undefined) {
@@ -794,6 +867,15 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
     const settled: string[] = [...current.prefixes];
     const undecided = new Set<string>();
     const kept = new Set(reader.kept);
+    /* The mark's owner's flags are read again under the tokens: another pass (this realm's, or another tab's sweep of
+     * the same dead owner) may have flagged a path and kept its copy since the reader was made, and that copy must not
+     * be removed with the rest of the mark. */
+    const flagged = await withinTrustDeadline(async () => table.keptBy(current.realm));
+    for (const { flag } of flagged) {
+      if (flag?.staged !== undefined) {
+        kept.add(flag.staged);
+      }
+    }
     let keep = false;
     for (const path of current.paths) {
       // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
@@ -833,6 +915,11 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
       }),
     );
     workerTimings.count('trust.recovered');
+    /* A live realm's own staged copy a failed move kept is named nowhere once its mark goes: removed here, under the
+     * tokens, or no later sweep could tell it from an unnoted sibling. One a flag keeps is never among these. */
+    if (reader.own === true && staged.length > 0) {
+      await bound.provider.removeOwnStaged?.(staged);
+    }
     return { settled: settled.length === current.paths.length + current.prefixes.length, keep, staged };
   });
   return recovered ?? { settled: false, keep: true, staged: [] };
@@ -841,18 +928,24 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
 /**
  * Clear the realm's debts it can, now that a record committed: each open mark it left is recovered as a reader would,
  * under its paths' tokens taken only if free (a path the caller's lock set holds waits for a later record). A live
- * realm's own staged files are removed by the writes that made them, so none is unnamed.
+ * realm's own staged files are removed by the writes that made them, so none is unnamed, except a copy a failed move
+ * kept: it is removed once its mark settles, unless a flag keeps it.
  */
 const clearDebts = async (reader: Reader): Promise<void> => {
   /* Newest first, as recoverOwner settles a dead owner's: an older append's recovery then finds the later write's row,
    * not its open mark, so a whole file is not flagged as overtaken by this realm's own later debts. */
   for (const mark of [...reader.bound.debts].toSorted((left, right) => right.sequence - left.sequence)) {
+    /* Another pass may have settled it since the snapshot. */
+    if (!reader.bound.debts.has(mark)) {
+      continue;
+    }
     try {
       // oxlint-disable-next-line no-await-in-loop -- one debt at a time.
       const { settled } = await recoverMark(reader, mark);
       if (settled) {
         reader.bound.debts.delete(mark);
         reader.bound.resolved.delete(markKey(mark));
+        reader.bound.refused.delete(markKey(mark));
       }
     } catch (error) {
       console.warn('[filesystem] A debt of this realm could not be cleared; it stays open.', error);
@@ -1037,6 +1130,11 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
    * entry of the scope did not apply. */
   const owed = (): void => {
     owe(bound, marked.marks, whole);
+    const refused = [...(open.refused ?? [])].map((path) => keyedPath(bound.key, path));
+    /* Only for a debt: a tree write's mark is left to its resumer, never cleared here, so it is never kept. */
+    for (const mark of refused.length > 0 ? marked.marks.filter((debt) => bound.debts.has(debt)) : []) {
+      bound.refused.set(markKey(mark), new Set(refused));
+    }
   };
   try {
     if (!whole && open.scope.origin === 'remove-root') {
@@ -1082,11 +1180,101 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         owed();
       }
       tableAnswered(bound.realm, bound.provider, table);
-      await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved });
+      const reader = await ownReader(bound, table);
+      if (reader !== undefined) {
+        await clearDebts(reader);
+      }
     }
   } catch (error) {
     owed();
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
+  }
+  /* Whether or not the record committed: a kept copy's debt is settled once its tokens free. */
+  if (open.kept === true) {
+    await settleKeptCopy(bound, table, marked.marks);
+  }
+};
+
+/**
+ * How this realm recovers its own debts: its staged files a flag names are kept, as recoverOwner keeps a dead owner's,
+ * so settling the rest of a mark never removes a copy a flag still names.
+ *
+ * @param bound - The binding.
+ * @param table - Its table.
+ * @returns The reader; `undefined` when the flags could not be read, so nothing is recovered now.
+ */
+const ownReader = async (bound: Bound, table: TrustTable): Promise<Reader | undefined> => {
+  let flagged: TrustRow[] = [];
+  try {
+    flagged = bound.debts.size === 0 ? [] : await withinTrustDeadline(async () => table.keptBy(bound.realm));
+  } catch (error) {
+    console.warn('[filesystem] This realm’s flagged staged files could not be read; its debts stay open.', error);
+    return undefined;
+  }
+  return {
+    bound,
+    table,
+    unnamed: false,
+    kept: new Set(flagged.flatMap(({ flag }) => (flag?.staged === undefined ? [] : [flag.staged]))),
+    resolved: bound.resolved,
+    own: true,
+  };
+};
+
+/**
+ * Whether a write's refusal says its provider kept a staged copy that a failed move may have left the only whole one.
+ *
+ * @param error - The refusal, or what wraps it.
+ * @returns Whether it, or a cause of it, carries the marker.
+ */
+const keptStagedCopy = (error: unknown): boolean => {
+  let current = error;
+  for (let depth = 0; depth < 8 && typeof current === 'object' && current !== null; depth++) {
+    if ((current as { stagedKept?: unknown }).stagedKept === true) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+};
+
+/**
+ * Settle a failed write's debt at once when its provider kept a staged copy, so its path does not read emptied until
+ * the realm's next record: recovered as clearDebts would, under the tokens if they are free now, and otherwise once
+ * they are (the writer's own lock set holds them until it releases). Never throws: what does not settle stays debt.
+ *
+ * @param bound - The binding.
+ * @param table - Its table.
+ * @param marks - The failed write's marks.
+ */
+const settleKeptCopy = async (bound: Bound, table: TrustTable, marks: readonly TrustMark[]): Promise<void> => {
+  /* Read afresh for each pass: a copy the first pass flagged and kept is kept by the second. */
+  const settle = async (take: LockTaker): Promise<boolean> => {
+    const reader = await ownReader(bound, table);
+    if (reader === undefined) {
+      return false;
+    }
+    let all = true;
+    for (const mark of marks.filter((owed) => bound.debts.has(owed))) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one debt at a time, as clearDebts.
+        const { settled } = await recoverMark(reader, mark, take);
+        if (settled) {
+          bound.debts.delete(mark);
+          bound.resolved.delete(markKey(mark));
+          bound.refused.delete(markKey(mark));
+        }
+        all &&= settled;
+      } catch (error) {
+        console.warn('[filesystem] A kept staged copy could not be settled; its debt stays open.', error);
+        all = false;
+      }
+    }
+    return all;
+  };
+  if (!(await settle(withCrossTabLocksIfAvailable))) {
+    // async-iife: bootstrap -- waits for the writer's own lock set, which is released only after this returns.
+    void settle(withCrossTabLocks);
   }
 };
 
@@ -1097,10 +1285,13 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
  * (a sibling scope was refused) wrote nothing, so its marks are removed with no row; one whose removal fails is debt.
  *
  * @param open - The scope.
- * @param succeeded - Whether the write resolved.
- * @param ran - Whether the write was started at all.
+ * @param outcome - Whether the write resolved (`succeeded`), was started at all (`ran`), and whether its refusal says a
+ *   staged copy was kept (`kept`): that debt is settled at once.
  */
-const settleScope = async (open: OpenWriteScope, succeeded: boolean, ran: boolean): Promise<void> => {
+const settleScope = async (
+  open: OpenWriteScope,
+  { succeeded, ran, kept }: Readonly<{ succeeded: boolean; ran: boolean; kept: boolean }>,
+): Promise<void> => {
   const bound = (open.provider as ScopeSlot)[trustSlot];
   if (open.unmarked === true) {
     leaveUnmarked(bound!.realm);
@@ -1128,6 +1319,10 @@ const settleScope = async (open: OpenWriteScope, succeeded: boolean, ran: boolea
     console.warn('[filesystem] The marks of a write that never ran stay open.', error);
   }
   owed();
+  /* Kept by the refusal it threw, or by a batch entry the write answered before it threw. */
+  if (kept || open.kept === true) {
+    await settleKeptCopy(bound, table, marks);
+  }
 };
 
 /**
@@ -1151,6 +1346,7 @@ export const withWriteScopes = async <Result>(
   const opened: OpenWriteScope[] = [];
   let succeeded = false;
   let ran = false;
+  let kept = false;
   try {
     for (const [provider, scope] of scopes) {
       const slot = provider as ScopeSlot;
@@ -1168,12 +1364,17 @@ export const withWriteScopes = async <Result>(
       throw refused.reason as Error;
     }
     ran = true;
-    const result = await write(opened);
-    succeeded = true;
-    return result;
+    try {
+      const result = await write(opened);
+      succeeded = true;
+      return result;
+    } catch (error) {
+      kept = keptStagedCopy(error);
+      throw error;
+    }
   } finally {
     try {
-      await Promise.all(opened.map(async (handle) => settleScope(handle, succeeded, ran)));
+      await Promise.all(opened.map(async (handle) => settleScope(handle, { succeeded, ran, kept })));
     } finally {
       for (const close of closers) {
         close();

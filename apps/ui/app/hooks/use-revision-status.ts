@@ -46,7 +46,7 @@ const revisionClients = createRevisionClients({
    */
   copyOf: (key) => {
     const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
-    return keys.success ? { ...keys.data, cloudHeld: false } : undefined;
+    return keys.success ? keys.data : undefined;
   },
   apiBaseUrl: () => requireClientEnvironmentUrl('TAU_API_URL'),
   github: {

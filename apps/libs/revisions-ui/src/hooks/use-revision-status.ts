@@ -320,8 +320,8 @@ export type RevisionClientCopy = Readonly<{
   workingCopyId: WorkingCopyId;
   /** The project the directory is a copy of: every cloud call names it (I5). */
   projectId: ProjectId;
-  /** The device found the copy to be a byte copy whose first-open step is owed (OQ19). */
-  cloudHeld: boolean;
+  /** The record devices the device saw when it found the copy a byte copy, whose first-open step is owed (OQ19, OQ20). */
+  cloudHeld?: Readonly<{ devices: readonly string[] }>;
 }>;
 
 export type RevisionStatusServices = Readonly<{
@@ -1413,7 +1413,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           type: 'revisionsConnect',
           workingCopyId: copy?.workingCopyId ?? input.projectId,
           projectId: copy?.projectId ?? input.projectId,
-          cloudHeld: copy?.cloudHeld === true,
+          ...(copy?.cloudHeld === undefined ? {} : { cloudHeld: copy.cloudHeld }),
           port: opened.port1,
           hostServesRevisions: services.hostServesRevisions(),
         },

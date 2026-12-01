@@ -818,7 +818,7 @@ describe('the page client of the worker revision root', () => {
 
     /* The route's key is its project id's migrated key until W7; nothing is held before W7 detects a byte copy. */
     expect(connects).toEqual([
-      { type: 'revisionsConnect', workingCopyId: projectId, projectId, cloudHeld: false, hostServesRevisions: false },
+      { type: 'revisionsConnect', workingCopyId: projectId, projectId, hostServesRevisions: false },
     ]);
     revisionClient.close();
   });

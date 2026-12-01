@@ -10,8 +10,8 @@
  *
  * The worker is the only place in the browser that can own it. It already holds
  * the mount table, so it can hand the effects module a rooted provider per
- * checkout route (`/projects/<id>` live, `/checkouts/<id>` linked — W2's
- * routes), and it already sees every content change, which is what feeds the
+ * checkout route (`/projects/<key>` live, `/checkouts/<key>/<id>` linked —
+ * W2's and W4's routes), and it already sees every content change, which is what feeds the
  * `changed` seam.
  */
 
@@ -61,11 +61,14 @@ import type {
   RevisionStreamHandlers,
   RevisionTag,
   RevisionUserActor,
+  CloudHoldGuard,
   WorkingCopyOpened,
 } from '@taucad/revisions';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
+  guardCloudHold,
+  hasCloudHold,
   PendingError,
   publishFailureMessage,
   publishOverHttp,
@@ -143,17 +146,21 @@ const compareWaitMilliseconds = 10_000;
 /** The sentence a lost compare-and-swap reads as, in the log (the page's words come from its code). */
 const casLostMessage = 'Something else changed this project first. Try again.';
 
+/** What the device saw when it found a copy a byte copy: the record devices it shared (OQ20); W7's row field. @public */
+export type CloudHeldDetection = Readonly<{ devices: readonly string[] }>;
+
 /**
  * The keys one working copy's revision root is opened under (project identity blueprint, W4): the device's key for the
  * directory, which names its routes, locks and marks, and the project the directory is a copy of, which names it to
- * the cloud. `cloudHeld` says the device found it to be a byte copy whose first-open step is owed (OQ19).
+ * the cloud. `cloudHeld` carries the record devices the device saw when it found the copy a byte copy (OQ19, OQ20);
+ * W7's row field.
  *
  * @public
  */
 export type WorkerRevisionCopy = Readonly<{
   workingCopyId: WorkingCopyId;
   projectId: string;
-  cloudHeld?: boolean;
+  cloudHeld?: CloudHeldDetection;
 }>;
 
 /* A linked checkout's route: its working copy's key, then its id (OQ6), as `@taucad/filesystem` spells it. */
@@ -192,7 +199,6 @@ export const createCheckoutRoutes = (options: {
       }
       return project;
     };
-    const opened = mountTable.getExactMount(`/projects/${key}`);
     return {
       projectId,
       ...(workingCopyId === undefined ? {} : { workingCopyId }),
@@ -211,9 +217,12 @@ export const createCheckoutRoutes = (options: {
         /* The revision layer owns the pointers: its views read placeholders as they are (slice a). */
         return fileService.createRootedFileSystem(prefix, undefined, { placeholders: 'raw' });
       },
-      /* Trees are placed and owned in the root the copy's route rides (OQ6). A copy whose route is not mounted yet keeps
-       * the derived places until it opens again. */
-      ...(opened === undefined ? {} : { trees: { files: opened.provider, owner: opened.providerBasePath } }),
+      /* Trees are placed and owned in the root the copy's route rides (OQ6), read when asked: the route may mount after
+       * the port is built. A copy with no route yet keeps the derived places. */
+      trees: () => {
+        const opened = mountTable.getExactMount(`/projects/${key}`);
+        return opened === undefined ? undefined : { files: opened.provider, owner: opened.providerBasePath };
+      },
     };
   };
 };
@@ -222,8 +231,8 @@ export const createCheckoutRoutes = (options: {
  * The authority's source for pending entries (slice a): a read that meets a
  * placeholder goes through to its object, fetched by oid through the project's
  * revisions and written nowhere. A project root is its live checkout; a
- * `/checkouts/<id>` mount belongs to whichever open project knows that
- * checkout. No open project serving it rejects, which the authority answers
+ * `/checkouts/<key>/<id>` mount belongs to the open working copy whose key it
+ * names. No open project serving it rejects, which the authority answers
  * with `PENDING`, never pointer text.
  *
  * @param roots - The registry's live roots.
@@ -379,8 +388,8 @@ export type WorkerProjectRevisionsOptions = Readonly<{
   projectId: string;
   /** The device's key for the directory: its routes, locks and marks (I7). The project id when absent. */
   workingCopyId?: WorkingCopyId;
-  /** The copy's first-open hold step is owed (OQ19); see `RevisionActorsOptions.cloudHeld`. */
-  cloudHeld?: boolean;
+  /** The byte-copy detection the copy's first-open hold step is owed for (OQ19); see `RevisionActorsOptions.cloudHeld`. */
+  cloudHeld?: CloudHeldDetection;
   /** Told what each open established about the copy: its own record devices and whether it is held (OQ20). */
   onOpened?: (opened: WorkingCopyOpened) => void;
   port: RevisionPort;
@@ -595,6 +604,22 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const { projectId } = options;
   /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
   const routeKey: string = options.workingCopyId ?? projectId;
+  /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
+  let openConcluded = false;
+  const cloudGuard: CloudHoldGuard = {
+    held: async () =>
+      (options.cloudHeld !== undefined && !openConcluded) ||
+      hasCloudHold(await options.filesystem(`/projects/${routeKey}`)),
+    cloudUrl: () => {
+      const apiBaseUrl = options.apiBaseUrl?.();
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
+    },
+  };
+  /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
+  const candidatePortOf =
+    options.candidatePort === undefined
+      ? undefined
+      : (signal: AbortSignal): RevisionPort => guardCloudHold(options.candidatePort!(signal), cloudGuard);
   const candidateStorage = new IndexedDbStorageProvider();
   const candidateConsent = async (): Promise<boolean> => {
     /* W5 obligation: the library-state row is keyed by the copy's route key, which is its project id's migrated key. */
@@ -820,8 +845,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     port: withCommitAuthor(options.port, (who) => (who.id === person?.id ? commitAuthor : undefined)),
     projectId,
     ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
-    ...(options.cloudHeld === true ? { cloudHeld: true } : {}),
-    ...(options.onOpened === undefined ? {} : { onOpened: options.onOpened }),
+    ...(options.cloudHeld === undefined ? {} : { cloudHeld: options.cloudHeld }),
+    onOpened: (opened) => {
+      openConcluded = true;
+      options.onOpened?.(opened);
+    },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     /* Only a feed that sees every write lets a cut skip the files it did not name (E1). */
@@ -1596,7 +1624,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         return await fetchGeoSpecCandidates({
           /* The consent lock and its broadcast are this device's, by the copy's key (audit row 23). */
           projectId: routeKey,
-          port: options.candidatePort(controller.signal),
+          port: candidatePortOf!(controller.signal),
           filesystem: await options.filesystem(`/projects/${routeKey}`),
           remote: await candidateRemote(false),
           readConsent: candidateConsent,
@@ -1620,7 +1648,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       try {
         return await publishGeoSpecCandidate({
           projectId: routeKey,
-          port: options.candidatePort(controller.signal),
+          port: candidatePortOf!(controller.signal),
           filesystem: await options.filesystem(`/projects/${routeKey}`),
           remote: await candidateRemote(true),
           candidate,
@@ -2194,7 +2222,7 @@ export type WorkerOpenedCopy = Readonly<{
   key: string;
   projectId: string;
   workingCopyId?: WorkingCopyId;
-  cloudHeld?: boolean;
+  cloudHeld?: CloudHeldDetection;
 }>;
 
 /** The worker's revision roots, one per opened working copy. @public */
@@ -2391,7 +2419,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
         /* The cloud is told the project; the copy's key names its routes and locks (I5, I7). */
         projectId: copy.projectId,
         ...(copy.workingCopyId === undefined ? {} : { workingCopyId: copy.workingCopyId }),
-        ...(copy.cloudHeld === true ? { cloudHeld: true } : {}),
+        ...(copy.cloudHeld === undefined ? {} : { cloudHeld: copy.cloudHeld }),
         ...(options.opened === undefined
           ? {}
           : {
@@ -2727,7 +2755,7 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
               key: given.workingCopyId,
               projectId: given.projectId,
               workingCopyId: given.workingCopyId,
-              ...(given.cloudHeld === true ? { cloudHeld: true } : {}),
+              ...(given.cloudHeld === undefined ? {} : { cloudHeld: given.cloudHeld }),
             };
       const projectId = copy.key;
       /* P31: nothing here owns a host-served project's revisions, so nothing

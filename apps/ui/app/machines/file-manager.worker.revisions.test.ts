@@ -2552,6 +2552,45 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
+  /* Project identity W4 (OQ19): the page's hold flag reaches the root, which holds the copy at its first open. */
+  it('should hold a copy the page connects as a detected byte copy, and refuse its cloud connect (I13)', async () => {
+    const projectId = 'proj_W4WorkerHeldAAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W4WorkerHeldCopyAAAAA');
+    const fixture = harness([key]);
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
+    channel.port2.start();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId, cloudHeld: { devices: [] } });
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    channel.port2.postMessage({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
+    await settle();
+
+    await vi.waitFor(async () => {
+      await expect(fixture.service.exists(`/projects/${key}/.git/tau-cloud-hold.json`)).resolves.toBe(true);
+    });
+    const root = await fixture.root(key);
+    const fetched = vi.fn();
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => {
+      fetched();
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    try {
+      channel.port2.postMessage({ command: 'connectRemote', kind: 'tau' });
+      await settle();
+      await vi.waitFor(() => {
+        expect(root.status().remote).not.toMatchObject({ phase: 'connected' });
+      });
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   /*
    * A cold Tau Cloud open reads the checkout before the page attaches its remote: no remote, no head, so complete. The
    * attach makes its tree unknown again, so nothing that waits on the entry closure (the chats, and the chat the focused

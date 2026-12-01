@@ -771,7 +771,16 @@ self.addEventListener(
         } else {
           hostServedProjects.delete(keys.data.workingCopyId);
         }
-        revisionRegistry.connect(data.port, { ...keys.data, cloudHeld: data.cloudHeld === true });
+        const devices: unknown =
+          typeof data.cloudHeld === 'object' && data.cloudHeld !== null
+            ? Reflect.get(data.cloudHeld, 'devices')
+            : undefined;
+        revisionRegistry.connect(data.port, {
+          ...keys.data,
+          ...(Array.isArray(devices)
+            ? { cloudHeld: { devices: devices.filter((device): device is string => typeof device === 'string') } }
+            : {}),
+        });
       } else {
         data.port.close();
       }

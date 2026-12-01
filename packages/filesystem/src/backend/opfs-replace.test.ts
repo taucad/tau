@@ -1357,6 +1357,191 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
   });
 
+  /**
+   * A project whose file existed with no row (written before E1a, by an unmarked writer, or its row dropped by a prefix
+   * record) when a dead realm's Firefox replace of it was killed inside move, leaving the target absent. A replace is
+   * staged only over a file that exists, so the absent target never means "no file".
+   */
+  const unrecordedKilledInMove = async (
+    sibling: Uint8Array<ArrayBuffer> | undefined,
+    options: Readonly<{ root?: Root }> = {},
+  ) => {
+    const { root, provider, table } = await mountBound(options);
+    const project = await root.getDirectoryHandle('proj', { create: true });
+    await write(project, 'doc.bin', before);
+    const id = await deadMark(table, provider, {
+      note: await replaceNote(grown),
+    });
+    await project.removeEntry('doc.bin');
+    const owner = await ownerDirectory(root, 'dead-realm', true);
+    if (sibling !== undefined) {
+      await write(owner, 'sibling', sibling);
+    }
+    return { root, table, id };
+  };
+
+  const keptFlag = {
+    reason: 'possibly-incomplete',
+    owner: 'dead-realm',
+    staged: 'sibling',
+  } as const;
+
+  it('keeps the sibling and flags a file no row records once the epoch moved since its note, never recording it absent', async () => {
+    const { root, table, id } = await unrecordedKilledInMove(grown);
+    expect(await table.row(id, 'proj/doc.bin')).toBeUndefined();
+    await table.raiseEpoch(await table.epoch(), 'nonce-after-unmarked');
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await read(await root.getDirectoryHandle('proj'), 'doc.bin')).toBeUndefined();
+    expect(await table.rows(id)).toEqual([expect.objectContaining({ path: 'proj/doc.bin', flag: keptFlag })]);
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+
+    /* A later sweep keeps it too, while the flag stands. */
+    await mountBound({ root, table, locks: realLocks });
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
+
+  it('flags a file no row records whose target and sibling are both absent', async () => {
+    const { root, table, id } = await unrecordedKilledInMove(undefined);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({
+        path: 'proj/doc.bin',
+        flag: { reason: 'possibly-incomplete' },
+      }),
+    ]);
+  });
+
+  it.each([
+    {
+      outcome: 'mismatch',
+      target: 'no row, the target absent',
+      sibling: fill(100, 2),
+      recorded: false,
+    },
+    {
+      outcome: 'unsupported',
+      target: 'no row, the target absent',
+      sibling: grown,
+      recorded: false,
+    },
+    {
+      outcome: 'mismatch',
+      target: 'an empty file its row records as it is',
+      sibling: fill(100, 2),
+      recorded: true,
+    },
+    {
+      outcome: 'unsupported',
+      target: 'an empty file its row records as it is',
+      sibling: grown,
+      recorded: true,
+    },
+  ] as const)(
+    'keeps a sibling the provider answers $outcome for, with $target',
+    async ({ outcome, sibling, recorded }) => {
+      const options = outcome === 'unsupported' ? { root: createMockRootHandle() } : {};
+      let fixture: Awaited<ReturnType<typeof unrecordedKilledInMove>>;
+      if (recorded) {
+        const { root, provider, table } = await mountBound(options);
+        await scopedWrite(provider, 'proj/doc.bin', new Uint8Array(0));
+        await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', sibling);
+        fixture = {
+          root,
+          table,
+          id: await deadMark(table, provider, {
+            note: await replaceNote(grown),
+          }),
+        };
+      } else {
+        fixture = await unrecordedKilledInMove(sibling, options);
+      }
+      const { root, table, id } = fixture;
+      const complete = vi.spyOn(OPFSProvider.prototype, 'completeReplaceFromSibling');
+
+      await mountBound({ root, table, locks: realLocks });
+
+      await expect(complete.mock.results[0]?.value).resolves.toBe(outcome);
+      expect(await read(await ownerDirectory(root, 'dead-realm'), 'sibling')).toEqual(sibling);
+      expect(await table.rows(id)).toEqual([expect.objectContaining({ path: 'proj/doc.bin', flag: keptFlag })]);
+    },
+  );
+
+  it('completes the replace of a file no row records from a whole sibling, unflagged (a)', async () => {
+    const { root, table, id } = await unrecordedKilledInMove(grown);
+
+    const { provider } = await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), grown)).toBe(true);
+    const stat = await provider.stat('proj/doc.bin');
+    expect(await table.rows(id)).toEqual([expect.not.objectContaining({ flag: expect.anything() as unknown })]);
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({
+        path: 'proj/doc.bin',
+        size: stat.size,
+        mtimeMs: stat.mtimeMs,
+      }),
+    ]);
+    await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+
+  it('records the removal, unflagged, of a file no row records whose directory was removed (parent-gone)', async () => {
+    const { root, provider, table } = await mountBound();
+    await root.getDirectoryHandle('proj', { create: true });
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    const id = await deadMark(table, provider, {
+      path: 'proj/gone/doc.bin',
+      note: await replaceNote(grown),
+    });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({
+        path: 'proj/gone/doc.bin',
+        size: -1,
+        mtimeMs: -1,
+      }),
+    ]);
+    expect(await table.rows(id)).toEqual([expect.not.objectContaining({ flag: expect.anything() as unknown })]);
+    const project = await root.getDirectoryHandle('proj');
+    await expect(project.getDirectoryHandle('gone')).rejects.toThrow();
+    await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+  });
+
+  it.each([
+    ['records unflagged, the sibling dropped, a target written with the noted bytes', grown, true],
+    ['flags, the sibling kept, a target written with other bytes', fill(3000, 5), false],
+  ] as const)('%s since recovery found it empty (target-written)', async (_case, written, landed) => {
+    const { root, table, id } = await killedInMove(grown);
+    /* A writer the path token cannot stop fills the target between recovery's stat and the provider's check. */
+    vi.spyOn(OPFSProvider.prototype, 'completeReplaceFromSibling').mockImplementation(async () => {
+      await write(await root.getDirectoryHandle('proj'), 'doc.bin', written);
+      return 'target-written';
+    });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), written)).toBe(true);
+    const [row] = await table.rows(id);
+    expect(row).toEqual(
+      expect.objectContaining({
+        path: 'proj/doc.bin',
+        size: written.byteLength,
+      }),
+    );
+    if (landed) {
+      expect(row?.flag).toBeUndefined();
+      await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
+    } else {
+      expect(row?.flag).toEqual(keptFlag);
+      expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+    }
+  });
+
   it('never cuts back or flags a live realm’s append, whatever its file holds (P6, the reader’s side)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

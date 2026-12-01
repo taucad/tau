@@ -684,10 +684,11 @@ const completeFromSibling = async (
 /**
  * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row or
  * tombstone newer than the mark leaves the path as it is; a noted staged replace over an empty or absent target is
- * completed from its sibling, or else the target is compared with its row; a noted write in place is always
- * flagged, since stat cannot prove it whole; anything else is measured. A target that holds bytes after a noted
- * replace is kept and its sibling dropped only when the move never began (the target is as its row records it) or
- * landed (it holds the noted length and digest).
+ * completed from its sibling, or else recorded only as the whole old version its row records, and otherwise flagged
+ * with its sibling kept (a note is staged only over a file that existed, so no row there is a file never recorded,
+ * never "no file"); a noted write in place is always flagged, since stat cannot prove it whole; anything else is
+ * measured. A target that holds bytes after a noted replace is kept and its sibling dropped only when the move never
+ * began (the target is as its row records it) or landed (it holds the noted length and digest).
  *
  * A path recovery cannot decide stays in the mark, so it is never trusted, and its owner's staging is kept, counted,
  * until a later write records the path: a target that holds bytes that are neither, or one left empty or absent with
@@ -716,11 +717,24 @@ const recoverPath = async (
   if (note?.staged !== undefined && note.sha256 !== undefined && emptied) {
     const outcome = await completeFromSibling(bound, table, { mark, path, note });
     stat = await fileStat(bound.provider, path);
-    if (outcome === 'completed' || outcome === 'parent-gone' || outcome === 'target-written' || unchanged(row, stat)) {
+    /* A note is staged only over a file that existed, so no row and no file here is a file never recorded, not no
+     * file: only a whole old version its row records is recorded as it is, and never while its sibling failed its
+     * check or was not checked. Bytes written since recovery found the target empty are measured: recorded only when
+     * they are the old version or the noted new one. */
+    const checked = outcome === 'absent' || outcome === 'target-written';
+    const whole =
+      outcome === 'completed' ||
+      outcome === 'parent-gone' ||
+      (checked && row !== undefined && unchanged(row, stat)) ||
+      (outcome === 'target-written' &&
+        stat?.size === note.size &&
+        (await sha256Bytes(await bound.provider.readFile(path))) === note.sha256);
+    if (whole) {
       return { row: measured(), decided: true, keep: false };
     }
-    /* A sibling that failed its check is kept, named by the flag, until the flag is cleared. */
-    const kept = outcome === 'mismatch' || outcome === 'unsupported' || outcome === undefined;
+    /* Anything else is flagged, and a sibling left (one that failed its check, was not checked, or was not moved over
+     * bytes written since) is kept, named by the flag, until the flag is cleared: it may be the only whole copy. */
+    const kept = outcome !== 'absent';
     workerTimings.count('trust.flagged');
     return {
       row: measured({

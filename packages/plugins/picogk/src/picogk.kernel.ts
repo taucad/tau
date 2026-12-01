@@ -46,8 +46,9 @@ const picogkKernelDefinition = createPicogkKernelDefinition({
         archive: 'openvdb-8.1.0-seekless-uuid21',
         layout: 'tau-vertex-normals-v3.tau-surface-coordinates-v1',
       },
-      maxEncodedBytes: 256 * 1024 * 1024,
-      maxNativeBytes: 256 * 1024 * 1024,
+      // SG-2 spike arm C: budgets raised from 256 MiB to measure what capacity costs (operator decision).
+      maxEncodedBytes: 1024 * 1024 * 1024,
+      maxNativeBytes: 1024 * 1024 * 1024,
       maxEntries: 4096,
     });
     return {

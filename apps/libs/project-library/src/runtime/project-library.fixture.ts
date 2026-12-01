@@ -1,6 +1,9 @@
 /**
  * Fixtures for tests of the project library.
  *
+ * - {@link createProjectListItemFixture}: a listed row with a freshly minted working-copy key, as every row created
+ *   after the working-copies store upgrade has (project identity blueprint, OQ3), and {@link migratedProjectListItem}, the
+ *   one row keyed by its project id, as a row that upgrade carries over is.
  * - {@link testRootFiles}: a root file facade (A4b), a fixed value a test can replace, as `rootFiles` publishes a new
  *   record client when its worker is replaced.
  * - {@link createLibraryProfile}: the 386-directory library of the project-library fast-path blueprint (FW0), with
@@ -25,6 +28,10 @@ import type {
 } from '@taucad/filesystem';
 import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
@@ -33,9 +40,59 @@ import type {
   ProjectManagerWorker,
   AppUiPreferences,
 } from '#types/project-library-io.types.js';
-import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { ProjectLibraryState, ProjectListItem } from '#types/project-library.types.js';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Listed rows (project identity blueprint, OQ3). */
+
+/** What a test says of a listed row: its project and name, and any other field it cares about. @public */
+export type ProjectListItemFixtureInput = Readonly<{ projectId: ProjectId; name: string }> &
+  Partial<Omit<ProjectListItem, '$schema' | 'id' | 'projectId' | 'name'>>;
+
+const listItemFixture = (
+  id: WorkingCopyId,
+  projectId: ProjectId,
+  { projectId: _projectId, ...row }: ProjectListItemFixtureInput,
+): ProjectListItem => {
+  const locator: ProjectLocator = {
+    backend: 'indexeddb',
+    storageRootKey: 'indexeddb:tau-',
+    relativeDirectory: `/${projectId}`,
+  };
+  const tags: string[] = [];
+  const project = {
+    description: '',
+    tags,
+    assets: { main: { entryPath: 'main.ts' } },
+    lastActivityAt: 0,
+    locator,
+    ...row,
+  };
+  return { ...project, ...projectToManifest(project), id, projectId };
+};
+
+/**
+ * A listed row with a freshly minted working-copy key, distinct from every other row's, its project's other copies
+ * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails. The project id is
+ * parsed by the caller, as a discovered one is.
+ *
+ * @param input - The row's project id, name and any other field.
+ * @returns The row.
+ * @public
+ */
+export const createProjectListItemFixture = (input: ProjectListItemFixtureInput): ProjectListItem =>
+  listItemFixture(workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)), input.projectId, input);
+
+const migratedProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'migrated'));
+
+/** The one listed row keyed by its project id, as a row the working-copies store upgrade carries over is. @public */
+export const migratedProjectListItem: ProjectListItem = listItemFixture(
+  migratedWorkingCopyId(migratedProjectId),
+  migratedProjectId,
+  { projectId: migratedProjectId, name: 'Migrated' },
+);
 
 /** A root file facade whose value a test sets. @public */
 export type TestRootFiles<Facade extends ProjectLibraryRootFacade = ProjectLibraryRootFacade> =

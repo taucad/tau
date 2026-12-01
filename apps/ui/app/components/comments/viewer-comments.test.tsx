@@ -5,7 +5,12 @@ import type { AnnotationCamera, MessageAnnotations } from '@taucad/chat/annotati
 import { useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import type { CommentSurfacePick } from '@taucad/viewer/cad/comment-pins';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { ViewerCommentHeads, ViewerComments, withoutFailedRetake } from '#components/comments/viewer-comments.js';
+import {
+  ViewerCommentHeads,
+  ViewerComments,
+  withoutFailedPicture,
+  withoutFailedRetake,
+} from '#components/comments/viewer-comments.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
 
 const camera: AnnotationCamera = {
@@ -201,6 +206,37 @@ describe('withoutFailedRetake', () => {
       'new',
     );
     expect(restored?.comments).toEqual([{ ...previous.comments[1]!, number: 1 }]);
+  });
+});
+
+describe('withoutFailedPicture', () => {
+  const pending: MessageAnnotations = {
+    version: 1,
+    comments: [
+      { number: 1, text: 'Taller', image: 'new', model: { point: [0, 0, 0] } },
+      // Placed from the same camera while the picture was being taken, so it shares it.
+      { number: 2, text: 'Here', image: 'new', model: { point: [1, 0, 0] } },
+      { number: 3, text: 'Elsewhere', image: 'kept', model: { point: [2, 0, 0] } },
+    ],
+    images: [
+      { id: 'new', width: 10, height: 10, forPin: true, marks: [] },
+      { id: 'kept', width: 10, height: 10, attachment: 'a-kept', forPin: true, marks: [] },
+    ],
+  };
+
+  it('should drop the dead picture and keep its pins and their words without one', () => {
+    const next = withoutFailedPicture(pending, 'new');
+    expect(next?.images.map(({ id }) => id)).toEqual(['kept']);
+    expect(next?.comments).toEqual([
+      { number: 1, text: 'Taller', model: { point: [0, 0, 0] } },
+      { number: 2, text: 'Here', model: { point: [1, 0, 0] } },
+      pending.comments[2],
+    ]);
+  });
+
+  it('should leave a picture that landed, or one already gone, as it is', () => {
+    expect(withoutFailedPicture(pending, 'kept')).toBe(pending);
+    expect(withoutFailedPicture(pending, 'missing')).toBe(pending);
   });
 });
 

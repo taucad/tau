@@ -223,8 +223,6 @@ export const routeClasses: readonly RouteClass[] = [
       'github.complete',
       'import.$',
       'invitations._index',
-      'loader',
-      'loader_.glass',
       'machines.$hostId.$machineId',
       'machines._index',
       'parts',
@@ -261,9 +259,10 @@ export const routeClasses: readonly RouteClass[] = [
   },
   {
     id: 'fixture',
-    label: 'test fixtures',
+    label: 'test fixtures and debug pages',
     delivery: 'function',
-    routes: ['[__e2e].*', '[__debug].*'],
+    /* `loader` and `loader_.glass` are routes only in a debug-routes build (`lib/debug-routes-gate.ts`). */
+    routes: ['[__e2e].*', '[__debug].*', 'loader', 'loader_.glass'],
   },
 ];
 

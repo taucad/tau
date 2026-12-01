@@ -35,7 +35,7 @@ describe('idPrefix', () => {
   });
 
   it('should list only entries something mints', () => {
-    expect(Object.keys(idPrefix)).toHaveLength(35);
+    expect(Object.keys(idPrefix)).toHaveLength(36);
     for (const name of neverMinted) {
       expect(idPrefix).not.toHaveProperty(name);
     }

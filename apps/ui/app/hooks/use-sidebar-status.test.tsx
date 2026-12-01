@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { act, render, screen } from '@testing-library/react';
@@ -9,6 +10,7 @@ import type { Chat } from '@taucad/chat';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import * as questionTool from '@taucad/chat-ui/utils/question-tool';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import type { ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
@@ -140,20 +142,16 @@ const idleWindowMilliseconds = 30 * 60 * 1000;
 const registrySend = vi.fn();
 const sessionSend = vi.fn();
 
-const sidebarProject: ProjectListItem = {
-  $schema: 'https://tau.new/schemas/tau-v1.json',
-  id: 'enclosure',
+const sidebarProject: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_enclosure000000000000'),
   name: 'Enclosure',
   description: 'Enclosure',
-  tags: [],
-  assets: { main: { entryPath: 'main.ts' } },
-  lastActivityAt: 0,
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/enclosure' },
   slugs: { workspaceSlug: 'home', projectSlug: 'enclosure' },
-};
+});
 const sidebarChat: Chat = {
   id: 'sweep',
-  resourceId: sidebarProject.id,
+  resourceId: sidebarProject.projectId,
   name: 'Wall thickness sweep',
   messages: [],
   createdAt: 0,

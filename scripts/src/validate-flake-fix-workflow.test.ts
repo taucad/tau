@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Runner environment names and GitHub REST JSON. */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -66,7 +66,11 @@ const importsOf = (entry: string): Set<string> => {
   return seen;
 };
 
-/** Runs a job's scope step as the runner would, with the event's values in its `env`; returns its outputs. */
+/**
+ * Runs a job's scope step as the runner would. `labels` and `state` are the pull request's live values, which the step
+ * reads through a fake `gh api`; the event payload carries no labels, as an `opened` event's does not. Returns the
+ * step's outputs, its summary and the API paths it read.
+ */
 const scope = (
   steps: readonly Step[],
   event: {
@@ -77,26 +81,40 @@ const scope = (
     classification?: string;
     fixResult?: string;
   },
-): { outputs: Record<string, string>; summary: string } => {
+): { outputs: Record<string, string>; summary: string; requests: string[] } => {
   const step = steps.find((entry) => entry.id === 'scope');
   const directory = mkdtempSync(join(tmpdir(), 'flake-scope-'));
   try {
     const output = join(directory, 'output');
     const summary = join(directory, 'summary');
+    const requests = join(directory, 'requests');
     writeFileSync(output, '');
     writeFileSync(summary, '');
+    writeFileSync(requests, '');
+    writeFileSync(
+      join(directory, 'gh'),
+      ['#!/usr/bin/env bash', 'echo "$2" >> "$FAKE_REQUESTS"', 'echo "$FAKE_PULL"', ''].join('\n'),
+    );
+    chmodSync(join(directory, 'gh'), 0o755);
+    const pull = {
+      number: 3200,
+      state: event.state ?? 'open',
+      labels: (event.labels ?? []).map((name) => ({ name })),
+    };
     const result = spawnSync('bash', ['-e', '-c', step?.run ?? 'exit 9'], {
       encoding: 'utf8',
       env: {
-        PATH: process.env['PATH'] ?? '',
+        PATH: `${directory}:${process.env['PATH'] ?? ''}`,
         GITHUB_EVENT_NAME: event.name,
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: summary,
+        GITHUB_REPOSITORY: 'taucad/tau',
+        NUMBER: event.name === 'merge_group' ? '' : '3200',
         HEAD_REF: event.ref ?? '',
-        LABELS: JSON.stringify(event.labels ?? []),
-        STATE: event.state ?? '',
         CLASSIFICATION: event.classification ?? '',
         FIX_RESULT: event.fixResult ?? '',
+        FAKE_PULL: JSON.stringify(pull),
+        FAKE_REQUESTS: requests,
       },
     });
     expect(result.status, result.stderr).toBe(0);
@@ -106,7 +124,11 @@ const scope = (
         .filter((line) => line.includes('='))
         .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
     );
-    return { outputs, summary: readFileSync(summary, 'utf8') };
+    return {
+      outputs,
+      summary: readFileSync(summary, 'utf8'),
+      requests: readFileSync(requests, 'utf8').split('\n').filter(Boolean),
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -217,6 +239,21 @@ describe('validate-flake-fix workflow', () => {
       // oxlint-disable-next-line no-template-curly-in-string -- a GitHub expression, not a template
       "${{ steps.validate.outputs.classification || 'not-applicable' }}",
     );
+  });
+
+  // `opened` and `labeled` arrive together and the concurrency group can leave only the `opened` run, whose payload
+  // has no labels: both scope steps read the pull request live, so its `flake` label still counts.
+  it('should read the labels live, so a pull request in scope only by its flake label is judged and reviewed', () => {
+    const labelled = { name: 'pull_request_target', ref: 'claude/x', labels: ['flake'], state: 'open' };
+    for (const step of [job.steps, review.steps]) {
+      expect(step.find((entry) => entry.id === 'scope')?.env).not.toHaveProperty('LABELS');
+      const result = scope(step, { ...labelled, classification: 'product', fixResult: 'success' });
+      expect(result.outputs).toEqual({ applies: 'true' });
+      expect(result.requests).toEqual(['repos/taucad/tau/pulls/3200']);
+      expect(scope(step, { ...labelled, labels: [] }).outputs).toEqual({ applies: 'false' });
+      // A merge group has no pull request to read.
+      expect(scope(step, { name: 'merge_group' }).requests).toEqual([]);
+    }
   });
 
   it('should judge an open pull request from a flake/* branch or labelled flake', () => {

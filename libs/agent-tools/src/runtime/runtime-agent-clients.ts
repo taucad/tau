@@ -9,6 +9,7 @@ import type {
   CaptureWorkbenchView,
 } from '@taucad/chat/rpc';
 import type { GetParametersOutput } from '@taucad/chat/schemas/tools/parameter';
+import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import type { ModelMechanism, ModelSummary } from '@taucad/chat/schemas/tools/evaluate-model';
 import {
   applyParameterOperationOutputSchema,
@@ -682,7 +683,7 @@ export const createRuntimeAgentClients = (
         context?.signal?.throwIfAborted();
         return {
           success: true,
-          status: ready ? 'ready' : 'error',
+          status: evaluateModelStatus({ rendered: ready, issues }),
           kernelIssues: issues,
           ...(sourceRevision === undefined ? {} : { sourceRevision }),
           // R18: what the build cost and reused, so an agent sees which code is expensive to edit.

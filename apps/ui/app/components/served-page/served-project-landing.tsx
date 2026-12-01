@@ -43,7 +43,8 @@ export type ServedProjectState =
 export const servedProjectState = (input: {
   readonly workspace: ServedWorkspace | undefined;
   readonly projects: ReadonlyArray<{
-    readonly id: ServedWorkspace['projectId'];
+    /* The daemon names a project, so a row is matched by its project id, never by its working-copy key. */
+    readonly projectId: ServedWorkspace['projectId'];
     readonly locator: ProjectLocator;
     readonly slugs?: ProjectSlugs | undefined;
   }>;
@@ -55,7 +56,7 @@ export const servedProjectState = (input: {
     return error === undefined ? { status: 'opening' } : { status: 'failed', reason: error.message };
   }
   const project = projects.find(
-    (candidate) => candidate.id === workspace.projectId || isServedDirectory(candidate.locator, workspace),
+    (candidate) => candidate.projectId === workspace.projectId || isServedDirectory(candidate.locator, workspace),
   );
   if (project?.slugs !== undefined) {
     return { status: 'open', slugs: project.slugs };

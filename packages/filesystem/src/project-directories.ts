@@ -2255,7 +2255,7 @@ export class ProjectDirectories {
         }),
         initializeIdentity: createAsyncLogic<ProjectIdentityRecord, { locationKey: string; projectId: string }>({
           run: async ({ input: candidate, signal }) => {
-            const record: ProjectIdentityRecord = { version: 1, projectId: candidate.projectId };
+            const record: ProjectIdentityRecord = { version: 1, projectId: projectIdSchema.parse(candidate.projectId) };
             const path = `${input.directory}/${projectIdentityPath}`;
             const result = await this._checkedWrite({
               ...input,

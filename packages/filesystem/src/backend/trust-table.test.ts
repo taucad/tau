@@ -1182,7 +1182,7 @@ describe('sub-lane 5: recovery and debt', () => {
     expect(await table.marks(root)).toHaveLength(1);
   });
 
-  it('records a write in place that left the file as its row recorded, unflagged; flags one that changed it', async () => {
+  it('flags a dead write in place whether or not its stat still matches its row: stat cannot prove it whole (P30)', async () => {
     const { provider, table } = boundProject();
     await write(provider, 'same.ts', 'old');
     await write(provider, 'torn.ts', 'old');
@@ -1198,7 +1198,7 @@ describe('sub-lane 5: recovery and debt', () => {
     await recoverOwner(provider, 'realm-dead', new Set());
 
     const rows = await table.rows(root);
-    expect(rows.find(({ path }) => path === 'same.ts')?.flag).toBeUndefined();
+    expect(rows.find(({ path }) => path === 'same.ts')?.flag).toEqual({ reason: 'possibly-incomplete' });
     expect(rows.find(({ path }) => path === 'torn.ts')?.flag).toEqual({ reason: 'possibly-incomplete' });
     expect(await table.marks(root)).toEqual([]);
   });

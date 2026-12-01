@@ -643,10 +643,10 @@ const completeFromSibling = async (
 /**
  * Recover one path of a dead writer's mark, under its token (End state A, recovery of an open mark): a row or
  * tombstone newer than the mark leaves the path as it is; a noted staged replace over an empty or absent target is
- * completed from its sibling, or else the target is compared with its row; a noted write in place that changed the
- * file is flagged; anything else is measured. A target that holds bytes after a noted replace is kept and its sibling
- * dropped only when the move never began (the target is as its row records it) or landed (it holds the noted length
- * and digest).
+ * completed from its sibling, or else the target is compared with its row; a noted write in place is always
+ * flagged, since stat cannot prove it whole; anything else is measured. A target that holds bytes after a noted
+ * replace is kept and its sibling dropped only when the move never began (the target is as its row records it) or
+ * landed (it holds the noted length and digest).
  *
  * A path recovery cannot decide stays in the mark, so it is never trusted, and its owner's staging is kept, counted,
  * until a later write records the path: a target that holds bytes that are neither, or one left empty or absent with
@@ -693,7 +693,9 @@ const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, p
       return { decided: false, keep: true };
     }
   }
-  if (note?.inPlace === true && !unchanged(row, stat)) {
+  /* A write in place may leave neither version, and size and mtime cannot tell (a write that keeps the size, a
+   * coarse mtime, a kill between the write and its truncate): it is always flagged, never recorded as whole. */
+  if (note?.inPlace === true) {
     workerTimings.count('trust.flagged');
     return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
   }

@@ -2304,7 +2304,7 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
       names.indexOf(`Test ${expression('matrix.row.label')} on Windows`),
     );
     expect(naming?.if).toBe('always()');
-    expect(naming?.env).toEqual({ ROW: expression('matrix.row.label') });
+    expect(Object.entries(naming?.env ?? {})).toEqual([['ROW', expression('matrix.row.label')]]);
     expect(upload?.if).toBe('always()');
     expect(upload?.uses).toBe(linux?.uses);
     expect(upload?.with).toEqual({
@@ -2326,7 +2326,11 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
       writeFileSync(output, '');
       const result = spawnSync('bash', ['-c', naming?.run ?? 'exit 2'], {
         encoding: 'utf8',
-        env: { PATH: process.env['PATH'], ROW: row, GITHUB_OUTPUT: output },
+        env: Object.fromEntries([
+          ['PATH', process.env['PATH']],
+          ['ROW', row],
+          ['GITHUB_OUTPUT', output],
+        ]),
       });
       expect(result.status).toBe(0);
       expect(readFileSync(output, 'utf8')).toBe(`name=${name}\n`);

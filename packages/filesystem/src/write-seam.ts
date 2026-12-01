@@ -608,20 +608,35 @@ const recordWithinDeadline = async (
   }
 };
 
-/** A path's file, as a row records it: its size and mtime, or `undefined` when it holds no file. */
-const fileStat = async (
+/**
+ * What a path holds: a file's size and mtime, `'dir'` for a directory, or `undefined` when it holds nothing.
+ *
+ * @param provider - The bound provider.
+ * @param path - A provider path.
+ * @returns Its entry.
+ */
+const entryAt = async (
   provider: BoundProvider,
   path: string,
-): Promise<Readonly<{ size: number; mtimeMs: number }> | undefined> => {
+): Promise<Readonly<{ size: number; mtimeMs: number }> | 'dir' | undefined> => {
   try {
     const stat = await provider.stat(path);
-    return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
+    return stat.type === 'file' ? { size: stat.size, mtimeMs: stat.mtimeMs } : 'dir';
   } catch (error) {
     if (isNotFoundError(error)) {
       return undefined;
     }
     throw error;
   }
+};
+
+/** A path's file, as a row records it: its size and mtime, or `undefined` when it holds no file. */
+const fileStat = async (
+  provider: BoundProvider,
+  path: string,
+): Promise<Readonly<{ size: number; mtimeMs: number }> | undefined> => {
+  const entry = await entryAt(provider, path);
+  return entry === 'dir' ? undefined : entry;
 };
 
 /**
@@ -632,17 +647,8 @@ const fileStat = async (
  * @param path - A provider path.
  * @returns Whether it is a directory.
  */
-const directoryAt = async (provider: BoundProvider, path: string): Promise<boolean> => {
-  try {
-    const stat = await provider.stat(path);
-    return stat.type === 'dir';
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return false;
-    }
-    throw error;
-  }
-};
+const directoryAt = async (provider: BoundProvider, path: string): Promise<boolean> =>
+  (await entryAt(provider, path)) === 'dir';
 
 /**
  * A path's lock set on a storage root, as the mutation pipeline claims it: the path exclusive, each ancestor shared.
@@ -680,8 +686,8 @@ type Reader = Readonly<{
 }>;
 
 /**
- * A path's row, and whether a later write or removal overtook a mark: its row, or a row on one of its ancestors that
- * is not one path's tombstone (a directory removal's), is newer than the mark.
+ * A path's row, and whether a later write or removal overtook a mark: its row, or a tombstone a directory removal left
+ * on one of its ancestors, is newer than the mark.
  *
  * @param table - The table.
  * @param mark - The mark's root and version.
@@ -701,15 +707,10 @@ const rowSince = async (
   const rows = await withinTrustDeadline(async () =>
     Promise.all(paths.map(async (named) => table.row(mark.root, named))),
   );
-  const [row, ...ancestors] = rows;
-  /* An ancestor's newer row stands for a removal of the subtree, unless it records one path's removal only: a delete of
-   * that path as a file, or a directory a record or a recovery found there, never removed what is under it. */
-  return {
-    ...(row === undefined ? {} : { row }),
-    newer:
-      (row?.version ?? 0) > mark.version ||
-      ancestors.some((named) => named !== undefined && named.version > mark.version && named.removed !== 'path'),
-  };
+  const [row] = rows;
+  /* Any newer row on an ancestor stands for a removal of the subtree: a prefix's tombstone, or a file there (so nothing
+   * was under it), or that file's tombstone. No row is ever written at a directory (E1b-1 review N1). */
+  return { ...(row === undefined ? {} : { row }), newer: rows.some((named) => (named?.version ?? 0) > mark.version) };
 };
 
 /** One path of a recovered mark: its row change, whether it is decided, and whether a staged sibling is kept for it. */
@@ -1269,10 +1270,12 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         prefixes.push({ root: id, prefix: keyedPath(bound.key, prefix) });
       }
       // oxlint-disable-next-line no-await-in-loop -- one root's stats together, then the next.
-      const stats = await Promise.all(paths.map(async (path) => fileStat(bound.provider, path)));
+      const stats = await Promise.all(paths.map(async (path) => entryAt(bound.provider, path)));
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
-        if (!unsettled.has(trimmed(path))) {
+        /* No row at a directory (a mkdir's, or a path a write left one at): a row there would read as its subtree's
+         * removal, or, as no file, hide that removal (E1b-1 review N1). */
+        if (stat !== 'dir' && !unsettled.has(trimmed(path))) {
           rows.push({
             root: id,
             path: keyedPath(bound.key, path),

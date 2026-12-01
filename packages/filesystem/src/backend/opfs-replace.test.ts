@@ -8,6 +8,7 @@ import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/unco
 import { exactPathKey, openTrustTable, readRootId } from '#backend/trust-table.js';
 import type { MarkNote, TrustTable } from '#backend/trust-table.js';
 import { tauPathPolicy } from '#path-registry.js';
+import type { BatchEntry } from '#changeset.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
 import { noteUnsettledEntries } from '#backend/batch.js';
@@ -2346,6 +2347,57 @@ describe('the review of E1a-R3 (fix round 4)', () => {
     await vi.waitFor(async () => {
       expect(await stagedCount(root)).toBe(0);
     });
+  });
+
+  /** A dead Firefox realm's noted replace of `proj/d/doc.bin`: target emptied, the whole new version in its sibling. */
+  const deadReplaceUnder = async (root: Root, provider: OPFSProvider, table: TrustTable): Promise<void> => {
+    await scopedWrite(provider, 'proj/d/doc.bin', before);
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    await deadMark(table, provider, { path: 'proj/d/doc.bin', note: await replaceNote(grown) });
+  };
+
+  const scopedBatch = async (provider: OPFSProvider, entries: readonly BatchEntry[]): Promise<void> => {
+    await withWriteScope(provider, batchWriteScope(entries), async () => provider.applyBatch(entries));
+  };
+
+  /** What `proj/d/doc.bin` holds, or `undefined` with no file (or no `d`). */
+  const fileUnderDirectory = async (root: Root): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+    const project = await root.getDirectoryHandle('proj');
+    const directory = await project.getDirectoryHandle('d').catch(() => undefined);
+    return directory === undefined ? undefined : read(directory, 'doc.bin');
+  };
+
+  it.each([
+    ['removed', false],
+    ['removed, then made again', true],
+  ])(
+    'never completes a dead realm’s older replace under a directory that was %s (E1b-1 review N1)',
+    async (_case, madeAgain) => {
+      const { root, provider, table } = await mountBound();
+      await deadReplaceUnder(root, provider, table);
+
+      /* The person removes the directory, and (second case) makes an empty one again. */
+      await scopedBatch(provider, [{ op: 'delete', path: 'proj/d', kind: 'dir', recursive: true }]);
+      if (madeAgain) {
+        await scopedBatch(provider, [{ op: 'mkdir', path: 'proj/d' }]);
+      }
+      await mountBound({ root, table, locks: realLocks });
+
+      expect(await fileUnderDirectory(root)).toBeUndefined();
+    },
+  );
+
+  it('never completes a dead realm’s older replace under a directory removed, made a file, deleted and made again (E1b-1 review N1)', async () => {
+    const { root, provider, table } = await mountBound();
+    await deadReplaceUnder(root, provider, table);
+
+    await scopedBatch(provider, [{ op: 'delete', path: 'proj/d', kind: 'dir', recursive: true }]);
+    await scopedWrite(provider, 'proj/d', fill(10, 4));
+    await scopedBatch(provider, [{ op: 'delete', path: 'proj/d', kind: 'file' }]);
+    await scopedBatch(provider, [{ op: 'mkdir', path: 'proj/d' }]);
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await fileUnderDirectory(root)).toBeUndefined();
   });
 
   it('records a dead realm’s finished delete as a removal at the next start, never flagged (E1b-1)', async () => {

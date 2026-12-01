@@ -124,11 +124,6 @@ export type TrustRow = Readonly<{
   flag?: RowFlag;
   /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
   ids?: RowIds;
-  /**
-   * On a tombstone (E1b): whether it records one path's removal or a directory operation's whole subtree. Only a
-   * subtree's, or one an older build wrote, tells a recovery that the paths under it were removed.
-   */
-  removed?: 'path' | 'prefix';
 }>;
 
 /**
@@ -455,13 +450,7 @@ type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
  * version that removed it, so a dead writer's older mark is never recovered over a later removal; or, with a flag, the
  * flag, so it lasts. A change without ids drops the old row's: they described the old content (E1b).
  */
-// oxlint-disable-next-line max-params -- the removal's kind rides beside the row and its stamp.
-const putRow = (
-  store: IDBObjectStore,
-  { root, path, stat, flag, ids }: RowChange,
-  stamp: RowStamp,
-  removed: 'path' | 'prefix' = 'path',
-): void => {
+const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChange, stamp: RowStamp): void => {
   store.put({
     root,
     path,
@@ -469,7 +458,7 @@ const putRow = (
     mtimeMs: stat?.mtimeMs ?? -1,
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
-    ...(stat === undefined ? (flag === undefined ? { removed } : {}) : hasId(ids) ? { ids } : {}),
+    ...(stat !== undefined && hasId(ids) ? { ids } : {}),
   } satisfies TrustRow);
 };
 
@@ -612,7 +601,7 @@ const removeUnder = (
   stamp: RowStamp,
 ): void => {
   store.delete(under);
-  putRow(store, { root, path: prefix }, stamp, 'prefix');
+  putRow(store, { root, path: prefix }, stamp);
 };
 
 /**
@@ -807,7 +796,12 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         const roots = transaction.objectStore('roots');
         const rowStore = transaction.objectStore('rows');
         const markStore = transaction.objectStore('marks');
-        const touched = new Set([...own.map(({ root }) => root), ...rows.map(({ root }) => root)]);
+        /* Every root the record writes in: a prefix's too, when no mark or row of the record names its root. */
+        const touched = new Set([
+          ...own.map(({ root }) => root),
+          ...rows.map(({ root }) => root),
+          ...prefixes.map(({ root }) => root),
+        ]);
         const versions = new Map<string, number>();
         const records = new Map<string, RootRecord | undefined>();
         /* A record of nothing written (marks removed for a write that never ran) leaves every version as it is. */

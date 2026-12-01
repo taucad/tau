@@ -505,24 +505,37 @@ describe('E1b-1 review', () => {
     );
   });
 
-  it('F4 (b): one path’s tombstone on an ancestor never masks an older dead mark under it', async () => {
+  it('N1: records no row at a directory a write names, so an older mark under it is still recovered', async () => {
     const { provider, table } = boundProject('realm-live');
     await write(provider, 'd/x.ts', 'old');
     const root = await rootIdOf(provider);
     await table.mark({ realm: 'realm-b', requests: [{ root, paths: ['d/x.ts'], prefixes: [] }], origin: 'edit' });
     await provider.writeFile('d/x.ts', '');
-    /* A record of `d` as a path that holds no file (a directory made by name, or an older build's recovery). */
-    const own = await table.mark({
-      realm: 'realm-c',
-      requests: [{ root, paths: ['d'], prefixes: [] }],
-      origin: 'edit',
-    });
-    await table.record({ own, rows: [{ root, path: 'd' }], prefixes: [] });
-    expect(await table.row(root, 'd')).toMatchObject({ size: -1, removed: 'path' });
+    /* A mkdir of `d`, which exists: its record finds a directory there and writes no row for it. */
+    await withWriteScope(provider, batchWriteScope([{ op: 'mkdir', path: 'd', recursive: true }]), async () =>
+      provider.mkdir('d', { recursive: true }),
+    );
+    expect(await table.row(root, 'd')).toBeUndefined();
 
     await recoverOwner(provider, 'realm-b', new Set());
 
     expect(await flagOf(table, root, 'd/x.ts')).toEqual({ reason: 'possibly-incomplete' });
+  });
+
+  it('N2: raises the root version and lists the tombstone of a record that removes a prefix no mark or row names', async () => {
+    const table = newTable();
+    const own = await table.mark({
+      realm: 'a',
+      requests: [{ root: 'r', paths: ['c.ts'], prefixes: ['d'] }],
+      origin: 'edit',
+    });
+    /* `c.ts` did not apply: unsettled, so `own` is not passed and no row names `r`. */
+    await table.record({ own: [], rows: [], prefixes: [{ root: 'r', prefix: 'd' }] });
+
+    expect(own).toHaveLength(1);
+    expect(await table.row('r', 'd')).toMatchObject({ size: -1, version: 1 });
+    const snapshot = await table.snapshot('r');
+    expect(snapshot.version).toBe(1);
   });
 
   it('F4 (b): a prefix removal’s tombstone on an ancestor still settles an older mark under it', async () => {
@@ -534,7 +547,7 @@ describe('E1b-1 review', () => {
       await provider.unlink('d/x.ts');
       await provider.rmdir('d');
     });
-    expect(await table.row(root, 'd')).toMatchObject({ size: -1, removed: 'prefix' });
+    expect(await table.row(root, 'd')).toMatchObject({ size: -1 });
 
     await recoverOwner(provider, 'realm-b', new Set());
 
@@ -663,7 +676,7 @@ describe('E1b-1 review', () => {
     });
 
     const row = await table.row('r', 'a.ts');
-    expect(row).toMatchObject({ size: -1, removed: 'path' });
+    expect(row).toMatchObject({ size: -1 });
     expect(row).not.toHaveProperty('ids');
   });
 

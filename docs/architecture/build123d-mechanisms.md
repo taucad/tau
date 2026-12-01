@@ -104,3 +104,4 @@ This contract does not implement force dynamics, a general closed-loop solver, S
 ## Motion declaration admission
 
 `@taucad/kinematics` exposes `validateMechanismMotion({ coordinates, couplings, animations })` for motion relationships whose physical graph is not supported by the current tree evaluator. It shares the coupling and clip checks used by `admitMechanism`: unknown coordinates, malformed values, coupling cycles, multiple drivers and invalid clip timing are rejected even when an unrelated physical graph diagnostic prevents playback. Valid unsupported physical intent remains inspectable. This validation does not claim to solve the graph or establish travel-bound feasibility. Native infinite range endpoints are allowed only on their unbounded side; `(Infinity, Infinity)` and `(-Infinity, -Infinity)` have no finite admissible coordinate and are rejected.
+

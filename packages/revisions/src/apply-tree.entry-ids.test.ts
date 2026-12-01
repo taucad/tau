@@ -529,11 +529,13 @@ const foldingCase = (checkout: RevisionFileSystem, tree: NodeFsProvider): Revisi
   return new Proxy(checkout, {
     get: (target, property) => {
       if (property === 'stat' || property === 'readFile' || property === 'getFileMode') {
-        const original = Reflect.get(target, property, target) as (
-          path: string,
-          ...rest: unknown[]
-        ) => Promise<unknown>;
-        return async (path: string, ...rest: unknown[]) => original(await fold(path), ...rest);
+        const original: unknown = Reflect.get(target, property, target);
+        /* Only a method the checkout has is folded: a disk that keeps no modes (Windows) has no `getFileMode`. */
+        if (typeof original !== 'function') {
+          return original;
+        }
+        return async (path: string, ...rest: unknown[]) =>
+          (original as (...values: unknown[]) => Promise<unknown>)(await fold(path), ...rest);
       }
       return Reflect.get(target, property, target) as unknown;
     },
@@ -566,7 +568,12 @@ describe('a case-only rename on a case-insensitive checkout', () => {
     expect(unverified).not.toHaveBeenCalled();
   });
 
-  it('should still fail a write whose removed spelling stands beside the written one', async () => {
+  /*
+   * The disk state this models: a case-sensitive store (Linux) read through a folding view, where a provider reported
+   * the delete of `readme.md` applied and left it, and also landed `README.md` beside it, which a folding disk would
+   * have refused. Both spellings stand; only the exact listing tells them apart.
+   */
+  it('should still fail a write against a provider that misreports a delete and a create', async () => {
     const tree = await treeOf({ 'readme.md': 'docs\n', 'main.ts': 'main\n' });
     /* The delete of `readme.md` is reported applied and leaves the file. */
     const { checkout } = surfaceOver(tree, {
@@ -598,6 +605,115 @@ describe('a case-only rename on a case-insensitive checkout', () => {
     ).rejects.toThrow(
       /* Both spellings standing is a state no folding disk can hold, so the fold-blind rollback cannot finish either. */
       'did not keep the paths this change wrote: readme.md',
+    );
+  });
+});
+
+/**
+ * A disk that folds case, faithfully: a case-sensitive memory store behind a view through which every operation folds.
+ * A lookup (`stat`, `readFile`, `getFileMode`, `exists`, `unlink`, `rename`) answers from the stored spelling; a write
+ * through another spelling keeps the stored name, so a `create` finds the path taken (`EEXIST`) when any spelling is
+ * stored; `readdir` lists the stored names. Changesets apply through the view's own primitives, as on a bare provider.
+ * The memory store keeps no modes, so the view has no `getFileMode`, as a disk that keeps none (Windows).
+ * `lyingDelete` names a path whose removal reports applied and leaves the file; `storedAs` lands a write under another
+ * spelling while reporting it applied.
+ */
+const foldingDisk = async (
+  files: Readonly<Record<string, string>>,
+  faults: Readonly<{ lyingDelete?: string; storedAs?: Readonly<Record<string, string>> }> = {},
+) => {
+  const store = new MemoryProvider();
+  for (const [path, content] of Object.entries(files)) {
+    // oxlint-disable-next-line no-await-in-loop -- fixture files, written in order.
+    await store.writeFile(path, content);
+  }
+  const stored = async (path: string): Promise<string> => {
+    let resolved = '';
+    for (const segment of path.split('/')) {
+      // oxlint-disable-next-line no-await-in-loop -- each segment is looked up in its parent's listing.
+      const names = await store.readdir(resolved).catch((): string[] => []);
+      const match =
+        names.find((name) => name === segment) ?? names.find((name) => name.toLowerCase() === segment.toLowerCase());
+      const name = match ?? segment;
+      resolved = resolved === '' ? name : `${resolved}/${name}`;
+    }
+    return resolved;
+  };
+  const folded = {
+    capabilities: { ...store.capabilities, externallyEdited: false },
+    stat: async (path: string) => store.stat(await stored(path)),
+    exists: async (path: string) => store.exists(await stored(path)),
+    readFile: async (path: string, ...rest: unknown[]) =>
+      (store.readFile as (...values: unknown[]) => Promise<unknown>)(await stored(path), ...rest),
+    unlink: async (path: string) => {
+      if (path !== faults.lyingDelete) {
+        await store.unlink(await stored(path));
+      }
+    },
+    rename: async (from: string, to: string) => store.rename(await stored(from), await stored(to)),
+    writeFile: async (path: string, data: Uint8Array<ArrayBuffer> | string) =>
+      store.writeFile(await stored(faults.storedAs?.[path] ?? path), data),
+    applyBatch: undefined,
+    apply: undefined,
+  };
+  const view = new Proxy(store, {
+    get: (target, property) => {
+      if (Object.hasOwn(folded, property)) {
+        return folded[property as keyof typeof folded];
+      }
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+    },
+  }) as unknown as RevisionFileSystem;
+  return { store, view };
+};
+
+describe('a tree write on a disk that folds case', () => {
+  const before = new ImmutableRevisionTree([
+    ['main.ts', 'main\n'],
+    ['readme.md', 'docs\n'],
+  ]);
+  const target = new ImmutableRevisionTree([
+    ['README.md', 'docs\n'],
+    ['main.ts', 'main\n'],
+  ]);
+
+  it('should apply a case-only rename, its create landing once the removal has', async () => {
+    const { store, view } = await foldingDisk({ 'readme.md': 'docs\n', 'main.ts': 'main\n' });
+
+    const result = await materializer(view)(liveCheckout, target, { before });
+
+    expect(result.paths).toEqual(['README.md', 'readme.md']);
+    const names = await store.readdir('');
+    expect(names.toSorted()).toEqual(['README.md', 'main.ts']);
+  });
+
+  it('should stop with a checkout conflict when the removal did not land and the create is refused', async () => {
+    const { store, view } = await foldingDisk(
+      { 'readme.md': 'docs\n', 'main.ts': 'main\n' },
+      { lyingDelete: 'readme.md' },
+    );
+
+    /* The create's refusal is real: `README.md` folds onto the `readme.md` still there, with the same bytes. */
+    await expect(materializer(view)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message: expect.stringContaining('README.md') as string,
+    });
+
+    const names = await store.readdir('');
+    expect(names.toSorted()).toEqual(['main.ts', 'readme.md']);
+    await expect(store.readFile('readme.md', 'utf8')).resolves.toBe('docs\n');
+  });
+
+  it('should fail a write whose created spelling verifies only through another spelling with its bytes', async () => {
+    /* The provider reports the create of `README.md` applied and stores it as `Readme.md`. */
+    const { view } = await foldingDisk(
+      { 'readme.md': 'docs\n', 'main.ts': 'main\n' },
+      { storedAs: { 'README.md': 'Readme.md' } },
+    );
+
+    await expect(materializer(view)(liveCheckout, target, { before })).rejects.toThrow(
+      'did not keep the paths this change wrote: README.md',
     );
   });
 });
@@ -635,6 +751,58 @@ describe('ids a failed write may have carried for bytes the disk does not hold',
     /* The changeset said `new`; the disk holds `tampered`: the path is told, so its row's ids are voided. */
     expect(idsOf(changesets.slice(0, 1))).toEqual({ 'main.ts': { blobOid: blobOid(encode('new\n'), 'sha1') } });
     expect(told[0]).toEqual(['main.ts']);
+  });
+
+  /* E1b-4 re-review: an id hashed from the bytes in hand is owed too until a read-back proves it. */
+  it('should tell `unverified` a hashed path it landed when a later changeset fails the write before any read-back', async () => {
+    const tree = await treeOf({ 'tau.json': '{"a":1}\n', 'main.ts': 'old\n' });
+    const told: string[] = [];
+    const { checkout, changesets } = surfaceOver(tree, {
+      /* The provider reports tau.json applied and lands other bytes (the misreport the read-back exists for). */
+      applying: async (changeset, provider) => {
+        const tampered = changeset.entries.map((entry) =>
+          entry.op === 'write' && entry.path === 'tau.json' && entry.data instanceof Uint8Array
+            ? { ...entry, data: encode('{"tampered":true}\n') }
+            : entry,
+        );
+        return applyChangesetToProvider(provider, { ...changeset, entries: tampered });
+      },
+    });
+    /* Another origin created new.ts after the capture: the create's changeset is refused (P5). */
+    await tree.writeFile('new.ts', 'someone else\n');
+
+    await expect(
+      materializer(checkout, {
+        objectFormat: async () => 'sha1',
+        unverified: (paths) => {
+          told.push(...paths);
+        },
+      })(
+        liveCheckout,
+        new ImmutableRevisionTree([
+          ['main.ts', 'old\n'],
+          ['new.ts', 'new\n'],
+          ['tau.json', '{"a":2}\n'],
+        ]),
+        {
+          before: new ImmutableRevisionTree([
+            ['main.ts', 'old\n'],
+            ['tau.json', '{"a":1}\n'],
+          ]),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    expect(await tree.readFile('tau.json', 'utf8')).toBe('{"tampered":true}\n');
+
+    const onDisk = await tree.readFile('tau.json');
+    let last: { blobOid?: string } | undefined;
+    for (const changeset of changesets) {
+      const carried = Reflect.get(changeset, entryIdsKey) as Record<string, { blobOid?: string }> | undefined;
+      last = carried?.['tau.json'] ?? last;
+    }
+    /* Either the last carried id names the bytes on disk, or the path was told to `unverified`. */
+    expect(last?.blobOid).not.toBe(blobOid(onDisk, 'sha1'));
+    expect(told).toContain('tau.json');
   });
 
   it('should carry a deferred file’s listed id unhashed, and tell `unverified` when the read-back disproves it', async () => {
@@ -692,14 +860,14 @@ describe('ids a failed write may have carried for bytes the disk does not hold',
       }),
     ).rejects.toThrow('the store could not read that pack');
 
-    /* The first changeset landed under listed ids no read-back proved; `main.ts` carried an id of its own bytes. */
+    /* The first changeset landed under ids no read-back proved: `main.ts`'s hashed one and the listed ones. */
     expect(unverified).toHaveBeenCalledOnce();
     const told = unverified.mock.calls[0]![0] as readonly string[];
     expect(told.length).toBeGreaterThan(0);
     expect(told).not.toContain(last);
-    expect(told).not.toContain('main.ts');
-    /* Told before the rollback takes them back: each is a deferred file the first changeset landed. */
-    expect(told.every((path) => path.startsWith('parts/'))).toBe(true);
+    expect(told).toContain('main.ts');
+    /* Told before the rollback takes them back: each is a file the first changeset landed. */
+    expect(told.every((path) => path === 'main.ts' || path.startsWith('parts/'))).toBe(true);
   });
 });
 
@@ -825,6 +993,65 @@ describe('how a tree write reads back what it wrote', () => {
   });
 });
 
+/**
+ * A project over a memory provider whose actors take a complete feed, as a disk host's do; `view` wraps the provider
+ * the actors write through.
+ */
+const observedProject = async (
+  initial: Readonly<Record<string, string>>,
+  view: (filesystem: Awaited<ReturnType<typeof createMemoryProvider>>) => RevisionFileSystem = (filesystem) =>
+    Object.create(filesystem) as RevisionFileSystem,
+) => {
+  const filesystem = await createMemoryProvider();
+  for (const [path, content] of Object.entries(initial)) {
+    // oxlint-disable-next-line no-await-in-loop -- fixture files, written in order.
+    await filesystem.writeFile(path, content);
+  }
+  const port = createIsomorphicGitRevisionPort({ filesystem });
+  await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  await filesystem.writeFile(generatedGitattributesPath, generatedGitattributesContent(undefined));
+  const viewed = view(filesystem);
+  const actors = createRevisionActors({
+    identity: testIdentity,
+    port,
+    projectId: 'project-1',
+    filesystem: async () => viewed,
+    completeChanges: true,
+  });
+  settles.push(actors.settled);
+  const cut = async (changedPaths?: readonly string[]): Promise<Readonly<{ treeId: string; cutId: string }>> =>
+    run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
+      checkoutId: 'live',
+      trigger: 'save',
+      ...(changedPaths === undefined ? {} : { changedPaths }),
+    });
+  const save = async (
+    parents: readonly string[],
+    changedPaths?: readonly string[],
+  ): Promise<Readonly<{ treeId: string; revisionId: string }>> => {
+    const taken = await cut(changedPaths);
+    const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
+      checkoutId: 'live',
+      cutId: taken.cutId,
+      treeId: taken.treeId,
+      parents,
+      trigger: 'save',
+      leaseIds: [],
+    });
+    await port.updateRef({
+      name: 'main',
+      expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
+      head: revisionId(written.revisionId),
+    });
+    return { treeId: taken.treeId, revisionId: written.revisionId };
+  };
+  const restore = async (target: string): Promise<void> => {
+    const plan = await run<{ planId: string }>(actors.restore.computePlan, { checkoutId: 'live', target });
+    await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+  };
+  return { filesystem, actors, cut, save, restore };
+};
+
 describe('the observation a cut starts from after a tree write', () => {
   /*
    * A disk host's feed names only the edits it saw, and it ignores its own writes inside a tree write's bracket. The
@@ -832,64 +1059,97 @@ describe('the observation a cut starts from after a tree write', () => {
    * it what it verified instead, so a cut after a restore that names no changed path records the restored files.
    */
   it('should cut the restored tree after a restore, from a complete feed that names nothing', async () => {
-    const filesystem = await createMemoryProvider();
-    await filesystem.writeFile('main.ts', 'one\n');
-    const port = createIsomorphicGitRevisionPort({ filesystem });
-    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await filesystem.writeFile(generatedGitattributesPath, generatedGitattributesContent(undefined));
-    const actors = createRevisionActors({
-      identity: testIdentity,
-      port,
-      projectId: 'project-1',
-      /* The provider as the actors reach it, the way the memos tests hand it over. */
-      filesystem: async () => Object.create(filesystem) as RevisionFileSystem,
-      completeChanges: true,
-    });
-    settles.push(actors.settled);
-    const save = async (
-      parents: readonly string[],
-      changedPaths?: readonly string[],
-    ): Promise<Readonly<{ treeId: string; revisionId: string }>> => {
-      const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
-        trigger: 'save',
-        ...(changedPaths === undefined ? {} : { changedPaths }),
-      });
-      const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
-        cutId: cut.cutId,
-        treeId: cut.treeId,
-        parents,
-        trigger: 'save',
-        leaseIds: [],
-      });
-      await port.updateRef({
-        name: 'main',
-        expectedHead: parents[0] === undefined ? undefined : revisionId(parents[0]),
-        head: revisionId(written.revisionId),
-      });
-      return { treeId: cut.treeId, revisionId: written.revisionId };
-    };
-    const first = await save([]);
-    await filesystem.writeFile('main.ts', 'two\n');
-    await filesystem.writeFile('part.ts', 'part\n');
-    const second = await save([first.revisionId], ['main.ts', 'part.ts']);
-    const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-      checkoutId: 'live',
-      target: first.revisionId,
-    });
+    const project = await observedProject({ 'main.ts': 'one\n' });
+    const first = await project.save([]);
+    await project.filesystem.writeFile('main.ts', 'two\n');
+    await project.filesystem.writeFile('part.ts', 'part\n');
+    const second = await project.save([first.revisionId], ['main.ts', 'part.ts']);
 
-    await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+    await project.restore(first.revisionId);
     /* The host's bracket kept the write's own paths out of its feed. */
-    const after = await run<{ treeId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
-      trigger: 'restore',
-      changedPaths: [],
-    });
+    const after = await project.cut([]);
 
     /* The restore wrote `main.ts` and removed `part.ts`: the cut holds both as the restore left them. */
-    await expect(filesystem.exists('part.ts')).resolves.toBe(false);
+    await expect(project.filesystem.exists('part.ts')).resolves.toBe(false);
     expect(after.treeId).not.toBe(second.treeId);
     expect(after.treeId).toBe(first.treeId);
+  }, 15_000);
+
+  /* An ignore rule the write changed makes an untouched file versioned again: only a walk finds it. */
+  it('should walk after a write that changed an ignore rule', async () => {
+    const project = await observedProject({ 'main.ts': 'one\n', '.gitignore': '' });
+    const first = await project.save([]);
+    await project.filesystem.writeFile('.gitignore', 'notes.txt\n');
+    await project.filesystem.writeFile('notes.txt', 'mine\n');
+    await project.save([first.revisionId], ['.gitignore', 'notes.txt']);
+
+    await project.restore(first.revisionId);
+    const after = await project.cut([]);
+    const truth = await project.cut();
+
+    /* `notes.txt` was never the write's: it stays, and with `.gitignore` empty again it is versioned. */
+    await expect(project.filesystem.readFile('notes.txt', 'utf8')).resolves.toBe('mine\n');
+    expect(after.treeId).toBe(truth.treeId);
+    expect(after.treeId).not.toBe(first.treeId);
+  }, 15_000);
+
+  /*
+   * E1b-4 re-review: another origin edits `other.ts` while a restore writes, and a comparison that the feed asked
+   * for reads it before the restore ends. The machine then clears the feed's paths, so the next cut names none: the
+   * write must not leave an observation older than that edit for it to start from.
+   */
+  it('should keep an edit a comparison read while the write ran', async () => {
+    let duringWrite: (() => Promise<void>) | undefined;
+    let gateArmed = false;
+    let entered!: () => void;
+    const reading = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const gate = Promise.withResolvers<void>();
+    const project = await observedProject({ 'main.ts': 'one\n', 'other.ts': 'o1\n' }, (filesystem) =>
+      Object.assign(Object.create(filesystem) as RevisionFileSystem, {
+        readFile: async (path: string, ...rest: readonly unknown[]): Promise<unknown> => {
+          // oxlint-disable-next-line typescript/no-unsafe-argument, typescript/no-explicit-any -- forwards the provider's own overloads.
+          const content = await (filesystem.readFile as (...values: any[]) => Promise<unknown>)(path, ...rest);
+          if (path === 'other.ts' && gateArmed) {
+            gateArmed = false;
+            entered();
+            await gate.promise;
+          }
+          return content;
+        },
+        applyBatch: async (...values: Parameters<NonNullable<RevisionFileSystem['applyBatch']>>) => {
+          const receipts = await filesystem.applyBatch(...values);
+          const hook = duringWrite;
+          duringWrite = undefined;
+          await hook?.();
+          return receipts;
+        },
+      }),
+    );
+    const first = await project.save([]);
+    await project.filesystem.writeFile('main.ts', 'two\n');
+    await project.save([first.revisionId], ['main.ts']);
+    let comparison: Promise<unknown> | undefined;
+    duringWrite = async () => {
+      await project.filesystem.writeFile('other.ts', 'o2\n');
+      gateArmed = true;
+      comparison = run(project.actors.checkout.captureTree, {
+        checkoutId: 'live',
+        changedPaths: ['other.ts'],
+        generation: 7,
+      });
+      await reading;
+    };
+
+    await project.restore(first.revisionId);
+    gate.resolve();
+    await comparison;
+    const after = await project.cut([]);
+    const truth = await project.cut();
+
+    expect(comparison).toBeDefined();
+    await expect(project.filesystem.readFile('other.ts', 'utf8')).resolves.toBe('o2\n');
+    expect(after.treeId).toBe(truth.treeId);
   }, 15_000);
 });

@@ -42,6 +42,34 @@ import type {
   UseCheckoutFileSystem,
 } from '#revision-effects.types.js';
 
+/*
+ * How a disk that folds case and Unicode form may name a path. ponytail: `toLowerCase` is not full Unicode case
+ * folding, so this is only a fast pre-filter for the exact listing check below. It is conservative: a pair it misses
+ * keeps the one stat or read it costs anyway, and a pair it matches only costs a listing.
+ */
+const foldedName = (path: string): string => path.normalize('NFC').toLowerCase();
+
+/**
+ * Whether `path`'s own spelling is in its parent's listing, as a capture would list it.
+ *
+ * @param live - The checkout's tree.
+ * @param path - A checkout path.
+ * @returns Whether the parent lists exactly that name.
+ */
+const listedExactly = async (live: RevisionFileSystem, path: string): Promise<boolean> => {
+  const separator = path.lastIndexOf('/');
+  try {
+    const names = await live.readdir(separator === -1 ? '' : path.slice(0, separator));
+    return names.includes(path.slice(separator + 1));
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false;
+    }
+    throw error;
+  }
+};
+
 /* The reads a write's read-back keeps in flight: as many as a capture's mode reads (`revision-effects.ts`). */
 const captureModeConcurrency = 16;
 
@@ -639,17 +667,16 @@ export const createApplyTreeEffects = (
     };
     /*
      * On a disk that folds case or Unicode form, a removed path's stat answers for a written path that differs from it
-     * only so (`readme.md` removed, `README.md` written). Only there is the name looked up in its parent's listing,
-     * exactly, as a capture would have listed it: every other removed path costs one stat.
+     * only so (`readme.md` removed, `README.md` written), and the written path's read answers from the removed one.
+     * Only there is either name looked up in its parent's listing, exactly, as a capture would have listed it: every
+     * other path costs its one read or stat.
      */
-    const folded = (path: string): string => path.normalize('NFC').toLowerCase();
-    const writtenFolded = new Set(paths.map((path) => folded(path)));
-    const listedExactly = async (path: string): Promise<boolean> => {
-      const separator = path.lastIndexOf('/');
-      const names = await live.readdir(separator === -1 ? '' : path.slice(0, separator));
-      return names.includes(path.slice(separator + 1));
-    };
+    const writtenFolded = new Set(paths.map((path) => foldedName(path)));
+    const removedFolded = new Set(removed.map((path) => foldedName(path)));
     const read = async (path: string): Promise<readonly [string, VerifiedEntry] | undefined> => {
+      if (removedFolded.has(foldedName(path)) && !(await listedExactly(live, path))) {
+        return undefined;
+      }
       const content = sourced.has(path) ? undefined : await live.readFile(path);
       const stat = content === undefined ? await live.stat(path) : undefined;
       if (stat?.type === 'dir') {
@@ -662,7 +689,7 @@ export const createApplyTreeEffects = (
     /* A removed path is verified by what stands there: a directory is the tree's own folder or someone else's. */
     const standing = async (path: string): Promise<readonly [string, VerifiedEntry] | undefined> => {
       const stat = await live.stat(path);
-      if (stat.type === 'dir' || (writtenFolded.has(folded(path)) && !(await listedExactly(path)))) {
+      if (stat.type === 'dir' || (writtenFolded.has(foldedName(path)) && !(await listedExactly(live, path)))) {
         return undefined;
       }
       return [path, { size: stat.size, mode: '100644' }];
@@ -708,7 +735,9 @@ export const createApplyTreeEffects = (
         if (creating === undefined || (receipt.error as { code?: unknown } | undefined)?.code !== 'EEXIST') {
           return receipt;
         }
-        return equalEntry(await entryOf(live, (entry as Readonly<{ path: string }>).path, creating.mode), creating)
+        const { path } = entry as Readonly<{ path: string }>;
+        /* By its exact name: on a disk that folds case, the file there may be another spelling with the same bytes. */
+        return equalEntry(await entryOf(live, path, creating.mode), creating) && (await listedExactly(live, path))
           ? { index: receipt.index, outcome: 'applied', kind: 'file' }
           : receipt;
       }),
@@ -968,7 +997,7 @@ export const createApplyTreeEffects = (
       const { from, signal, purpose = 'apply', written = new Set<string>() } = applyOptions;
       signal?.throwIfAborted();
       const { deferred, held, shape, targetFiles } = targetOf(target);
-      /* Paths whose carried ids no byte has proven yet (a deferred file's listed id), and what the read-back found unverified. */
+      /* Every path a changeset carried an id for, until the read-back proves it; and what the read-back found unverified. */
       const owed = new Set<string>();
       let unverified: readonly string[] = [];
       assertMaterializableRevisionTree(shape, policy);
@@ -1038,6 +1067,13 @@ export const createApplyTreeEffects = (
       };
       const identify = async (entries: readonly ChangesetEntry[]): Promise<Readonly<Record<string, RowIds>>> => {
         const ids: Record<string, RowIds> = {};
+        /* Owed until the read-back proves it, whatever the id is: a write that fails first tells every one. */
+        const owing = (): Readonly<Record<string, RowIds>> => {
+          for (const path of Object.keys(ids)) {
+            owed.add(path);
+          }
+          return ids;
+        };
         for (const entry of entries) {
           if (entry.op !== 'write' || !targetFiles.has(entry.path)) {
             continue;
@@ -1048,7 +1084,6 @@ export const createApplyTreeEffects = (
             const listed = targetFiles.get(path)?.oid;
             if (listed !== undefined) {
               ids[path] = { blobOid: listed };
-              owed.add(path);
               continue;
             }
             const sha256 = filledObject(path, data);
@@ -1064,7 +1099,7 @@ export const createApplyTreeEffects = (
             ids[path] = { sha256: data.largeObject };
           }
         }
-        return ids;
+        return owing();
       };
       /**
        * Write `files` as bounded changesets. A held tree's go out as
@@ -1497,9 +1532,6 @@ export const createApplyTreeEffects = (
               : [];
           }),
         );
-        for (const path of deferredBlobs) {
-          owed.delete(path);
-        }
         unverified = [
           ...removedPaths.filter((path) => verified.has(path)),
           ...writtenPaths.filter((path) => {
@@ -1531,6 +1563,13 @@ export const createApplyTreeEffects = (
             );
           }),
         ].sort();
+        /* What the read-back proved is owed no more; what it could not prove stays owed and is told. */
+        const unproven = new Set(unverified);
+        for (const path of writtenPaths) {
+          if (!unproven.has(path)) {
+            owed.delete(path);
+          }
+        }
         if (unverified.length > 0) {
           throw new RevisionPortError(
             'ENGINE_FAILED',

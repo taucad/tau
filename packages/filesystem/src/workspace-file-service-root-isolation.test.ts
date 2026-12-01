@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
-import type { ProjectRootConfiguration, RootStatus } from '#mount-table.js';
+import type { ProjectRootConfig, ProjectRootConfiguration, RootStatus } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { ResourceQueue } from '#resource-queue.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
@@ -23,10 +23,12 @@ import { serveNodeFsProvider } from '#backend/node/host.js';
 import { NodeFsProvider } from '#backend/node/provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
-const homeProjectId = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-const lostProjectId = 'proj_lllllllllllllllllllll';
-const validProjectId = 'proj_vvvvvvvvvvvvvvvvvvvvv';
+const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
+const lostProjectId = projectIdSchema.parse('proj_lllllllllllllllllllll');
+const validProjectId = projectIdSchema.parse('proj_vvvvvvvvvvvvvvvvvvvvv');
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -176,7 +178,11 @@ const stubAdmission = (
 };
 
 const nodeProject = (root: string, projectId: string, providerBasePath: string) =>
-  ({ backend: 'node', path: root, projectId, providerBasePath }) as const;
+  ({ backend: 'node', path: root, ...migratedRouteKeys(projectId), providerBasePath }) as const;
+
+/** A route an untyped caller sends with an id that is not one: the authority skips it rather than fail the call. */
+const untypedNodeProject = (root: string, id: string, providerBasePath: string): ProjectRootConfig =>
+  ({ backend: 'node', path: root, routeId: id, projectId: id, providerBasePath }) as unknown as ProjectRootConfig;
 
 describe('WorkspaceFileService root isolation', () => {
   it('should resolve with a notFound status and mount Home when another root is gone (T-B1.1)', async () => {
@@ -283,7 +289,7 @@ describe('WorkspaceFileService root isolation', () => {
 
     const result = await service.configureProjectRoots({
       projects: [
-        nodeProject(home, 'not-a-project-id', 'invalid'),
+        untypedNodeProject(home, 'not-a-project-id', 'invalid'),
         nodeProject(home, homeProjectId, 'home'),
         nodeProject(home, homeProjectId, 'home-again'),
         nodeProject(home, 'proj_nnnnnnnnnnnnnnnnnnnnn', './valid/../valid'),
@@ -293,7 +299,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_one',
           providerBasePath: 'outside-checkouts',
         },
@@ -475,7 +481,7 @@ describe('WorkspaceFileService root isolation', () => {
     const result = await service.configureProjectRoots({
       projects: [
         nodeProject(home, homeProjectId, 'home'),
-        { backend: 'webaccess', workspaceId, projectId: lostProjectId, providerBasePath: 'web-project' },
+        { backend: 'webaccess', workspaceId, ...migratedRouteKeys(lostProjectId), providerBasePath: 'web-project' },
       ],
       roots: [
         { backend: 'node', path: home },
@@ -622,7 +628,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_review',
           providerBasePath: '.tau/checkouts/review',
         },
@@ -673,7 +679,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_bad\u0000id',
           providerBasePath: '.tau/checkouts/bad',
         },

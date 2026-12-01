@@ -28,13 +28,15 @@
  * clearing and the commands' services. The app binds them once, in `apps/ui/app/runtime/project-library.ts`, and fixes
  * the worker, facade and projection types this class is generic over.
  */
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { QueryClient } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import type { CadAgentExecution, Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
-import type { ProjectDiscoveryResult, ProjectLocator } from '@taucad/filesystem';
+import type { ProjectLocator } from '@taucad/filesystem';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
 import { readLocalProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
@@ -74,6 +76,7 @@ import type {
   SoleCopyCancellation,
 } from '#types/pending-project-operation.types.js';
 import {
+  routeKeysOf,
   applyDiscovery,
   buildDiscoveryOnlyListing,
   buildProjectListing,
@@ -395,7 +398,7 @@ export class ProjectLibrary<
   readonly #absenceProofs = rememberedAbsenceProofs(async (projectId) => {
     const fileManager = await this.#facade();
     /* Nobody waits on the orphan sweep: its identity sweep runs in the background lane (FW4). */
-    return fileManager.client.verifyAbsent(projectId, { lane: 'background' });
+    return fileManager.client.verifyAbsent(projectIdSchema.parse(projectId), { lane: 'background' });
   });
   /** The chat store and its read owner over the facade's record client. */
   #records: LibraryRecords<ChatStorage> | undefined;
@@ -571,7 +574,7 @@ export class ProjectLibrary<
       ports: {
         verifyProjectRoute: async ({ projectId }) => {
           const fileManager = await this.#facade();
-          const verification = await fileManager.client.verifyProjectRoute({ projectId });
+          const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
           return verification.status === 'verified'
             ? { status: 'verified', project: { ...verification.project.manifest, id: verification.project.projectId } }
             : { status: verification.status };
@@ -1014,7 +1017,7 @@ export class ProjectLibrary<
    */
   public readonly discover = async (
     options?: Readonly<{ reuse?: boolean }>,
-  ): Promise<Readonly<{ epoch: number; result: ProjectDiscoveryResult }>> =>
+  ): Promise<Readonly<{ epoch: number; result: LibraryDiscoveryResult }>> =>
     this.#requestPass({ reuse: options?.reuse ?? false });
 
   /** The listing the library shows: a current pass, enriched, read again whenever the epoch moved under it. */
@@ -1405,7 +1408,7 @@ export class ProjectLibrary<
     reuse,
     signal,
   }: Readonly<{ reuse: boolean; signal?: AbortSignal }>): Promise<
-    Readonly<{ epoch: number; result: ProjectDiscoveryResult; cached: boolean }>
+    Readonly<{ epoch: number; result: LibraryDiscoveryResult; cached: boolean }>
   > {
     signal?.throwIfAborted();
     const requestId = this.#nextRequestId('pass');
@@ -1616,7 +1619,7 @@ export class ProjectLibrary<
    */
   async #routeAccessWithoutLibrary(projectId: string): Promise<ProjectRouteAccess> {
     const fileManager = await this.#facade();
-    const verification = await fileManager.client.verifyProjectRoute({ projectId });
+    const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
     if (verification.status !== 'verified') {
       return { status: 'unavailable' };
     }
@@ -1625,7 +1628,7 @@ export class ProjectLibrary<
     return state.deletedAt === undefined ? { status: 'ready', project } : { status: 'trashed', project };
   }
 
-  async #buildListing(discovery: ProjectDiscoveryResult): Promise<ProjectListing> {
+  async #buildListing(discovery: LibraryDiscoveryResult): Promise<ProjectListing> {
     const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
     return buildProjectListing(
       { recordFiles: fileManager.recordFiles, backgroundRecordFiles: fileManager.backgroundRecordFiles, worker },

@@ -33,9 +33,11 @@ import {
   openFileSystemBridge,
   workspaceBridgeService,
 } from '@taucad/fs-bridge';
+import { projectIdSchema } from '@taucad/types';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 
 const encoder = new TextEncoder();
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const projectRoot = `/projects/${projectId}`;
 
 type Workspace = {
@@ -63,6 +65,7 @@ const createWorkspace = async (): Promise<Workspace> => {
   await service.configureProjectRoots({
     projects: [
       {
+        routeId: migratedWorkingCopyId(projectId),
         projectId,
         backend: 'memory',
         storageRootKey: `memory:node-host-project-${Math.random().toString(36).slice(2)}`,
@@ -516,8 +519,8 @@ describe('project root isolation through the bridge (T-B1.3)', () => {
   it('should resolve with notFound for a deleted folder while Home lists its files', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'tau-bridge-home-'));
     const lost = mkdtempSync(path.join(tmpdir(), 'tau-bridge-lost-'));
-    const homeProject = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-    const lostProject = 'proj_lllllllllllllllllllll';
+    const homeProject = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
+    const lostProject = projectIdSchema.parse('proj_lllllllllllllllllllll');
     mkdirSync(path.join(home, 'alpha'));
     writeFileSync(path.join(home, 'alpha', 'main.ts'), 'export default 1;\n');
     rmSync(lost, { recursive: true, force: true });
@@ -539,8 +542,20 @@ describe('project root isolation through the bridge (T-B1.3)', () => {
       await workspace.proxy.ready;
       const result = await workspace.proxy.configureProjectRoots({
         projects: [
-          { backend: 'node', path: home, projectId: homeProject, providerBasePath: 'alpha' },
-          { backend: 'node', path: lost, projectId: lostProject, providerBasePath: 'beta' },
+          {
+            backend: 'node',
+            path: home,
+            routeId: migratedWorkingCopyId(homeProject),
+            projectId: homeProject,
+            providerBasePath: 'alpha',
+          },
+          {
+            backend: 'node',
+            path: lost,
+            routeId: migratedWorkingCopyId(lostProject),
+            projectId: lostProject,
+            providerBasePath: 'beta',
+          },
         ],
         roots: [
           { backend: 'node', path: home },

@@ -11,13 +11,14 @@
  * 3. `pass.passing`, `stop.running`: `passRequested`
  * 4. `pass.passing`, `stop.stopped`: `passRequested`, `writeStopBegan`
  */
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { describe, expect, it } from 'vitest';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { createCallbackLogic, matchesState } from 'xstate';
 import type { AnyMachineSnapshot } from 'xstate';
-import type { ProjectDiscoveryResult } from '@taucad/filesystem';
+
 import {
   createLibraryDiscovery,
   libraryDiscoveryEventTypes,
@@ -47,13 +48,13 @@ const heldPort = <I, O>() => {
   return { calls, port };
 };
 
-const listing = (...projectIds: string[]): ProjectDiscoveryResult => ({
+const listing = (...projectIds: string[]): LibraryDiscoveryResult => ({
   entries: projectIds.map((projectId) => ({
     status: 'valid',
     projectId,
     manifest: { name: projectId },
     locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: projectId },
-  })) as unknown as ProjectDiscoveryResult['entries'],
+  })) as unknown as LibraryDiscoveryResult['entries'],
   roots: [],
 });
 
@@ -64,8 +65,8 @@ const writes = (upserts: number, deletes: readonly string[] = []): DiscoveryWrit
 
 const start = () => {
   const guard = guardActors({ ignore: { 'library-discovery': libraryDiscoveryIgnoredEvents } });
-  const scan = heldPort<{ epoch: number }, ProjectDiscoveryResult>();
-  const plan = heldPort<{ epoch: number; result: ProjectDiscoveryResult }, DiscoveryPlan>();
+  const scan = heldPort<{ epoch: number }, LibraryDiscoveryResult>();
+  const plan = heldPort<{ epoch: number; result: LibraryDiscoveryResult }, DiscoveryPlan>();
   const apply = heldPort<{ epoch: number; writes: DiscoveryWrites }, DiscoveryApplied>();
   const actor = createLibraryDiscovery({
     clock: new StepClock(),
@@ -101,7 +102,7 @@ const start = () => {
 /** Settle the pass in flight through all three steps. */
 const settlePass = async (
   harness: ReturnType<typeof start>,
-  result: ProjectDiscoveryResult,
+  result: LibraryDiscoveryResult,
   planned: DiscoveryWrites = writes(0),
 ) => {
   harness.scan.calls.at(-1)?.resolve(result);

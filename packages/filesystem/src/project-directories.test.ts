@@ -23,13 +23,16 @@ import {
   projectManifestSchemaUrl,
   projectToManifest,
   serializeProjectManifest,
+  projectIdSchema,
 } from '@taucad/types';
 import type { Project } from '@taucad/types';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import {
   parseProjectIdentityBytes,
   projectIdentityPath,
   serializeProjectIdentity,
 } from '@taucad/project-core/identity';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /** Distinct IndexedDB database prefixes for the rows that build their own authority. */
 let databaseSequence = 0;
@@ -78,9 +81,11 @@ describe('WorkspaceFileService', () => {
       );
     };
 
-    it('discovers valid manifests and applies deterministic duplicate-id ordering', async () => {
+    /* Project identity blueprint I1 (W2): no directory's status depends on another directory's identity, so two copies
+     * of one id both list as valid, each at its own locator, in the scan's order. */
+    it('discovers valid manifests in a deterministic order, every copy of a shared id valid', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-      const duplicateId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+      const duplicateId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
       await writeManifest(provider, 'b-copy', manifestProject(duplicateId, 'copy'));
       await writeManifest(provider, 'a-original', manifestProject(duplicateId, 'original'));
       await service.configureProjectRoots({
@@ -90,15 +95,15 @@ describe('WorkspaceFileService', () => {
 
       const result = await service.listProjectManifests();
       expect(result.entries.map((entry) => [entry.locator.relativeDirectory, entry.status])).toEqual([
-        ['a-original', 'duplicate-id'],
-        ['b-copy', 'duplicate-id'],
+        ['a-original', 'valid'],
+        ['b-copy', 'valid'],
       ]);
       expect(result.roots).toEqual([{ status: 'complete', root: { backend: 'indexeddb' } }]);
     });
 
     it('should tell copies that share an id apart by when each tau.json changed, and stat no other project', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-      const duplicateId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+      const duplicateId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
       await writeManifest(provider, 'a-original', manifestProject(duplicateId, 'original'));
       await writeManifest(provider, 'b-copy', manifestProject(duplicateId, 'copy'));
       await writeManifest(provider, 'c-single', manifestProject('proj_ccccccccccccccccccccc', 'single'));
@@ -162,7 +167,7 @@ describe('WorkspaceFileService', () => {
       await service.configureProjectRoots({ projects: [], roots: [{ backend: 'indexeddb' }] });
       const discovery2 = await service.listProjectManifests();
       expect(discovery2.entries).toMatchObject([{ status: 'valid', projectId: project.id }]);
-      const replacement = 'proj_ccccccccccccccccccccc';
+      const replacement = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile(
         `changed/${projectIdentityPath}`,
         serializeProjectIdentity({ version: 1, projectId: replacement }),
@@ -264,7 +269,7 @@ describe('WorkspaceFileService', () => {
         $schema: 'https://tau.new/schemas/tau-schema-v1.json',
       };
       const bytes = encoder.encode(JSON.stringify(legacy));
-      const actualProjectId = 'proj_ccccccccccccccccccccc';
+      const actualProjectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile('conflict/tau.json', bytes);
       const identity = serializeProjectIdentity({ version: 1, projectId: actualProjectId });
       await provider.writeFile(`conflict/${projectIdentityPath}`, identity);
@@ -313,7 +318,7 @@ describe('WorkspaceFileService', () => {
         ...manifestProject('proj_bbbbbbbbbbbbbbbbbbbbb'),
         $schema: 'https://tau.new/schemas/tau-schema-v1.json',
       };
-      const replacementId = 'proj_ccccccccccccccccccccc';
+      const replacementId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile('raced/tau.json', encoder.encode(JSON.stringify(legacy)));
       const converted = serializeProjectManifest(projectToManifest(legacy));
       const originalRead = provider.readFile.bind(provider);
@@ -365,7 +370,7 @@ describe('WorkspaceFileService', () => {
     describe('adoptProjectDirectory', () => {
       it('should recover a missing manifest while preserving its established identity', async () => {
         const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-        const projectId = 'proj_mmmmmmmmmmmmmmmmmmmmm';
+        const projectId = projectIdSchema.parse('proj_mmmmmmmmmmmmmmmmmmmmm');
         await provider.writeFile(`lost/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
         await provider.writeFile('lost/main.scad', 'cube(10);');
         await provider.mkdir('plain-folder');
@@ -387,7 +392,13 @@ describe('WorkspaceFileService', () => {
         const discovery = await service.listProjectManifests();
         const { locator } = discovery.entries[0]!;
         await expect(service.adoptProjectDirectory(locator)).rejects.toThrow(TypeError);
-        await expect(service.adoptProjectDirectory(locator, { id: 'bad' })).rejects.toThrow(TypeError);
+        await expect(
+          service.adoptProjectDirectory(
+            locator,
+            /* An untyped caller's id: the authority refuses it at run time. */
+            { id: 'bad' } as unknown as Parameters<WorkspaceFileService['adoptProjectDirectory']>[1],
+          ),
+        ).rejects.toThrow(TypeError);
       });
     });
 
@@ -630,7 +641,7 @@ describe('WorkspaceFileService', () => {
   });
 
   describe('permanentlyDeleteProjectDirectory', () => {
-    const projectId = 'proj_eeeeeeeeeeeeeeeeeeeee';
+    const projectId = projectIdSchema.parse('proj_eeeeeeeeeeeeeeeeeeeee');
     const directory = 'readable-project';
     const scope: StorageRootConfig = { backend: 'indexeddb' };
 
@@ -664,7 +675,7 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope: { backend: 'memory', storageRootKey: 'memory:forbidden' },
         } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
@@ -678,7 +689,7 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -690,7 +701,7 @@ describe('WorkspaceFileService', () => {
     it('is idempotent when the exact directory is already absent', async () => {
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -698,12 +709,12 @@ describe('WorkspaceFileService', () => {
     });
 
     it('preserves every byte when the manifest belongs to another project', async () => {
-      const actualProjectId = 'proj_fffffffffffffffffffff';
+      const actualProjectId = projectIdSchema.parse('proj_fffffffffffffffffffff');
       await writePhysicalProject(actualProjectId);
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -719,7 +730,11 @@ describe('WorkspaceFileService', () => {
       await rootProvider.writeFile(`${directory}/tau.json`, encoder.encode(JSON.stringify({ ...degraded, extra: 1 })));
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       expect(await rootProvider.exists(directory)).toBe(false);
     });
@@ -730,7 +745,7 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -744,7 +759,11 @@ describe('WorkspaceFileService', () => {
       await rootProvider.mkdir(directory, { recursive: true });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).resolves.toEqual({ status: 'absent', remaining: [], absence: 'absent' });
 
       expect(await rootProvider.exists(directory)).toBe(false);
@@ -762,10 +781,12 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
+          /* An untyped caller's input: the authority refuses an id or a path it was not given parsed. */
+          routeId: inputProjectId,
           projectId: inputProjectId,
           providerBasePath,
           scope,
-        }),
+        } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
       ).rejects.toThrow();
 
       expect(getProvider).not.toHaveBeenCalled();
@@ -817,7 +838,11 @@ describe('WorkspaceFileService', () => {
 
       try {
         await expect(
-          context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+          context.service.permanentlyDeleteProjectDirectory({
+            ...migratedRouteKeys(projectId),
+            providerBasePath: directory,
+            scope,
+          }),
         ).resolves.toEqual(expected);
         expect(events).toEqual([]);
         expect(notifyProjectUnavailable).not.toHaveBeenCalled();
@@ -840,7 +865,11 @@ describe('WorkspaceFileService', () => {
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow('manifest delete failed');
       expect(await rootProvider.exists(manifestPath)).toBe(true);
       expect(
@@ -848,7 +877,11 @@ describe('WorkspaceFileService', () => {
       ).toBe(projectId);
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       expect(await rootProvider.exists(directory)).toBe(false);
     });
@@ -860,7 +893,11 @@ describe('WorkspaceFileService', () => {
       const ambiguousPath = `${directory}/.tau/PROJECT.JSON`;
       await rootProvider.writeFile(ambiguousPath, encoder.encode('foreign marker casing'));
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow();
       expect(await rootProvider.readFile(identityPath)).toEqual(identityBytes);
       expect(await rootProvider.readFile(ambiguousPath, 'utf8')).toBe('foreign marker casing');
@@ -883,7 +920,11 @@ describe('WorkspaceFileService', () => {
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow('final directory removal failed');
       expect(await rootProvider.exists(manifestPath)).toBe(false);
       expect(manifest.byteLength).toBeGreaterThan(0);
@@ -892,7 +933,11 @@ describe('WorkspaceFileService', () => {
       ).toBe(projectId);
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
     });
 
@@ -905,7 +950,7 @@ describe('WorkspaceFileService', () => {
 
       try {
         await context.service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         });
@@ -918,31 +963,36 @@ describe('WorkspaceFileService', () => {
       }
     });
 
+    const writeCopy = async (copy: string): Promise<void> => {
+      await rootProvider.mkdir(copy, { recursive: true });
+      await rootProvider.writeFile(
+        `${copy}/tau.json`,
+        serializeProjectManifest(
+          projectToManifest({ name: copy, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
+        ),
+      );
+      await rootProvider.writeFile(
+        `${copy}/${projectIdentityPath}`,
+        serializeProjectIdentity({ version: 1, projectId }),
+      );
+      await rootProvider.writeFile(`${copy}/main.ts`, encoder.encode(`export const copy = '${copy}';`));
+    };
+
     /* Blueprint audit row 4: deleting one copy of a shared id never revokes the route another copy holds. */
     it('keeps the project route of another copy of the id and revokes only the bound one', async () => {
-      const writeCopy = async (copy: string): Promise<void> => {
-        await rootProvider.mkdir(copy, { recursive: true });
-        await rootProvider.writeFile(
-          `${copy}/tau.json`,
-          serializeProjectManifest(
-            projectToManifest({ name: copy, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
-          ),
-        );
-        await rootProvider.writeFile(
-          `${copy}/${projectIdentityPath}`,
-          serializeProjectIdentity({ version: 1, projectId }),
-        );
-        await rootProvider.writeFile(`${copy}/main.ts`, encoder.encode(`export const copy = '${copy}';`));
-      };
       await writeCopy('bound-copy');
       await writeCopy('other-copy');
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: 'bound-copy' }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: 'bound-copy' }],
         roots: [{ backend: 'indexeddb' }],
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'other-copy', scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'other-copy',
+          scope,
+        }),
       ).resolves.toEqual({
         status: 'deleted',
         remaining: [
@@ -959,14 +1009,64 @@ describe('WorkspaceFileService', () => {
       );
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'bound-copy', scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'bound-copy',
+          scope,
+        }),
       ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       await expect(service.readFile(`/projects/${projectId}/main.ts`, 'utf8')).rejects.toThrow();
+    });
+
+    /* Project identity blueprint audit rows 2 to 4 (W2): a route is addressed by its route id and its directory is
+     * verified against its project id, so two copies of one id mount side by side, each at its own route, and deleting
+     * one revokes only the route that names it. */
+    it('mounts each copy of an id at its own route id and revokes only the deleted copy', async () => {
+      const keyOf = (seed: string) => workingCopyIdSchema.parse(`wc_${seed.padEnd(21, '0')}`);
+      const boundRoute = keyOf('bound');
+      const otherRoute = keyOf('other');
+      await writeCopy('bound-copy');
+      await writeCopy('other-copy');
+      await service.configureProjectRoots({
+        projects: [
+          { routeId: boundRoute, projectId, backend: 'indexeddb', providerBasePath: 'bound-copy' },
+          { routeId: otherRoute, projectId, backend: 'indexeddb', providerBasePath: 'other-copy' },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      await expect(service.readFile(`/projects/${boundRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'bound-copy';",
+      );
+      await expect(service.readFile(`/projects/${otherRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'other-copy';",
+      );
+      await expect(service.verifyProjectRoute({ routeId: otherRoute, projectId })).resolves.toMatchObject({
+        status: 'verified',
+        project: { projectId },
+        providerBasePath: 'other-copy',
+      });
+
+      await expect(
+        service.permanentlyDeleteProjectDirectory({
+          routeId: otherRoute,
+          projectId,
+          providerBasePath: 'other-copy',
+          scope,
+        }),
+      ).resolves.toMatchObject({ status: 'deleted' });
+      await expect(service.readFile(`/projects/${otherRoute}/main.ts`, 'utf8')).rejects.toThrow();
+      await expect(service.readFile(`/projects/${boundRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'bound-copy';",
+      );
+      await expect(service.verifyProjectRoute({ routeId: boundRoute, projectId })).resolves.toMatchObject({
+        status: 'verified',
+        providerBasePath: 'bound-copy',
+      });
     });
   });
 
   describe('commitPendingProjectDirectory', () => {
-    const projectId = 'proj_ppppppppppppppppppppp';
+    const projectId = projectIdSchema.parse('proj_ppppppppppppppppppppp');
     const directory = 'pending-project';
     const scope: StorageRootConfig = { backend: 'indexeddb' };
     let commitProvider: FileSystemProvider;
@@ -1180,7 +1280,7 @@ describe('WorkspaceFileService', () => {
     });
 
     it('preserves an existing foreign or unidentifiable manifest', async () => {
-      const foreignId = 'proj_qqqqqqqqqqqqqqqqqqqqq';
+      const foreignId = projectIdSchema.parse('proj_qqqqqqqqqqqqqqqqqqqqq');
       await commitProvider.mkdir(directory, { recursive: true });
       await commitProvider.writeFile(
         `${directory}/tau.json`,
@@ -1593,7 +1693,7 @@ const discoveryOverHungRoot = (): {
 
 describe('project discovery over unavailable roots (T-B13.3)', () => {
   it('should list Home and report a root that is not available as inaccessible without resolving its provider', async () => {
-    const homeProjectId = 'proj_hhhhhhhhhhhhhhhhhhhhh';
+    const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
     const { home, hung, registry, nodeService } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
     const project: Project = {

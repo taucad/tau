@@ -89,6 +89,7 @@
     "@taucad/events": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/slicer": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",

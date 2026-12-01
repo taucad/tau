@@ -16,6 +16,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { projectToManifest } from '@taucad/types';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { ProjectLibrary } from '#runtime/project-library.js';
 import type { ProjectLibraryServices } from '#runtime/project-library.js';
 import {
@@ -450,7 +452,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ copy: true }]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0), copy: true }]);
   });
 
   /* Review B1, FW3: a copy no route binds is proven by a probe of it, never by the index, which may still list a gone copy. */
@@ -468,7 +470,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, sweeps: 0, probes: 1 });
   });
 
@@ -489,7 +491,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, verifications: 0, probes: 1 });
   });
 
@@ -521,7 +523,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
   });
 
   /* FW3, copy proof held through the journal: the proof the journal waived the Trash on is taken again by the
@@ -759,7 +761,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(second);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: projectId }]);
     await expect(profile.rootFiles.get().client.verifyAbsent(projectId)).resolves.toEqual({
       status: 'present',
       locators: [profile.locatorOf('home', 'home-000')],
@@ -845,9 +847,7 @@ describe('a copy delete proves the other copy from disk', () => {
     await profile.worker.beginPermanentDeleteProject(
       projectId,
       locatorToPendingStorage(profile.locatorOf('workspace', 'copy-001')),
-      {
-        copy: true,
-      },
+      { routeId: migratedWorkingCopyId(projectId), copy: true },
     );
 
     await expect(
@@ -933,7 +933,7 @@ describe('a permanent delete across a reload after each row of the crash table (
   type Row = Readonly<{
     name: string;
     /** The project and copy deleted; with no locator, the route's copy. */
-    projectId: string;
+    projectId: ProjectId;
     locator?: Readonly<{ root: 'home' | 'workspace'; relativeDirectory: string }>;
     /** Stop the first library at this row; resolves once it is there. */
     crashAt: (profile: LibraryProfile) => Promise<void>;
@@ -1083,7 +1083,7 @@ describe('a permanent delete across a reload after each row of the crash table (
 describe('the background lane in the library (FW4)', () => {
   it('should ask the authority for the orphan sweep in the background lane', async () => {
     const profile = createLibraryProfile();
-    const orphanId = 'proj_orphan00000000000000';
+    const orphanId = 'proj_orphan000000000000000';
     profile.routes.set(orphanId, { projectId: orphanId, backend: 'opfs', providerBasePath: 'gone' });
     const verifyAbsent = vi.spyOn(profile.rootFiles.get().client, 'verifyAbsent');
 

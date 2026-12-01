@@ -13,6 +13,7 @@
  * into any failure message.
  */
 
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -120,7 +121,8 @@ const createBrowserFileSystem = async (
   await service.configureProjectRoots({
     projects: [
       {
-        projectId,
+        routeId: migratedWorkingCopyId(projectIdSchema.parse(projectId)),
+        projectId: projectIdSchema.parse(projectId),
         backend: 'memory',
         storageRootKey,
         providerBasePath: projectId,

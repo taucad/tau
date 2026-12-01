@@ -33,10 +33,13 @@ import {
   serializeProjectIdentity,
 } from '@taucad/project-core/identity';
 import type {
+  InitializeProjectIdentityInput,
   ProjectIdentityRecord,
   ProjectIdentityResult,
   ProjectIdentityResolver,
+  ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import {
   parseProjectManifestBytes,
   projectIdSchema,
@@ -51,8 +54,10 @@ import type {
   CheckedFileWriteResult,
   FileWritePrecondition,
   FileSystemBackend,
+  ProjectId,
   ProjectManifest,
   ProjectManifestParseIssue,
+  WorkingCopyId,
 } from '@taucad/types';
 import { assertRootedPath, isSafeRelativePath, joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider, WorkspaceMutationContext } from '#types.js';
@@ -101,14 +106,15 @@ export type ProjectDiscoveryIssue =
   | ProjectManifestParseIssue
   | { readonly code: 'identity-invalid'; readonly message: string }
   | { readonly code: 'identity-unavailable'; readonly message: string }
-  | { readonly code: 'identity-conflict'; readonly expectedProjectId: string; readonly actualProjectId: string };
+  | { readonly code: 'identity-conflict'; readonly expectedProjectId: ProjectId; readonly actualProjectId: ProjectId };
 
 /** What one immediate child directory of a discovery root holds, as far as project identity goes. @public */
 export type ProjectDirectoryReading =
   | { readonly kind: 'not-a-project' }
   | {
       readonly kind: 'identified';
-      readonly projectId: string;
+      /* Branded where the identity record is read (`parseProjectIdentityBytes`), so every entry built from it is too. */
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly issue?: ProjectManifestParseIssue;
     }
@@ -169,7 +175,7 @@ export type VerifyAbsentLane = 'sweep' | 'background';
 
 /** Resolved identity kept separate from the authored declaration. @public */
 export type ResolvedProjectManifest = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly manifest: ProjectManifest;
 };
 
@@ -198,25 +204,19 @@ export type ProjectRouteVerification =
  * identity routes, `manifest` is the normalized strict view, and the bytes
  * on disk still need an explicit Repair.
  *
+ * No status depends on another directory (project identity blueprint I1): two directories that carry one id are two
+ * `valid` entries, each at its own locator. Which of them a route binds is the library's question.
+ *
  * @public
  */
 export type ProjectDiscoveryEntry =
   | {
       readonly status: 'valid';
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly locator: ProjectLocator;
       readonly issue?: ProjectManifestParseIssue;
       /** When this copy's `tau.json` last changed; read only while another directory carries the same id. */
-      readonly modifiedAt?: number;
-    }
-  | {
-      readonly status: 'duplicate-id';
-      readonly projectId: string;
-      readonly manifest: ProjectManifest;
-      readonly locator: ProjectLocator;
-      readonly issue?: ProjectManifestParseIssue;
-      /** When this copy's `tau.json` last changed, so a person can tell the copies apart. */
       readonly modifiedAt?: number;
     }
   | {
@@ -227,7 +227,7 @@ export type ProjectDiscoveryEntry =
        * never emits it.
        */
       readonly status: 'route-blocked';
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly locator: ProjectLocator;
       readonly issue?: ProjectManifestParseIssue;
@@ -401,7 +401,7 @@ export type ProjectProbeLocation = Readonly<{ locator: ProjectLocator; status: '
  * @public
  */
 export type ProjectDirectoryProbeRequest = Readonly<{
-  projectId?: string;
+  projectId?: ProjectId;
   locators?: readonly ProjectLocator[];
   /** Also probe every directory the discovery index last read carrying the id (`locationsOf`). */
   known?: boolean;
@@ -507,6 +507,18 @@ const discoveryEntryOf = (
 };
 
 /**
+ * The logical locks of an operation on one copy's route: `project:<projectId>`, which every Tau writer of the id holds,
+ * and `project:<routeId>`, which every write through the copy's route holds (the mutation pipeline derives it from the
+ * route). While every route id is its project id's migrated key the two are one lock.
+ *
+ * @param keys - The route's two keys.
+ * @returns One or two lock names, without repeats.
+ */
+const projectLocks = (keys: Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }>): string[] => [
+  ...new Set([`project:${keys.projectId}`, `project:${keys.routeId}`]),
+];
+
+/**
  * The project-directory lifecycle over the authority's own collaborators.
  *
  * @public
@@ -577,7 +589,7 @@ export class ProjectDirectories {
             throw new Error('Observed identity resolution never generates identity.');
           },
         }),
-        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, { locationKey: string; projectId: string }>({
+        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({
           run: async () => {
             throw new Error('Observed identity resolution never initializes storage.');
           },
@@ -677,7 +689,8 @@ export class ProjectDirectories {
         occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
       }
     }
-    /* Only copies that share an id are told apart by time: one stat each, never one per project. */
+    /* Only copies that share an id are told apart by time: one stat each, never one per project. The time is a field
+     * of each copy's own entry; its status stays `valid` (I1). */
     const entries = await Promise.all(
       discovered.map(async (entry): Promise<ProjectDiscoveryEntry> => {
         if (entry.status !== 'valid' || (occurrenceCount.get(entry.projectId) ?? 0) <= 1) {
@@ -691,7 +704,7 @@ export class ProjectDirectories {
           modifiedAt = await manifestModifiedAt(providers.get(storageRootKey), entry.locator);
           this._index.installModifiedAt(storageRootKey, relativeDirectory, { version, modifiedAt });
         }
-        return { ...entry, status: 'duplicate-id', ...(modifiedAt === undefined ? {} : { modifiedAt }) };
+        return modifiedAt === undefined ? entry : { ...entry, modifiedAt };
       }),
     );
     return { entries, roots };
@@ -717,7 +730,7 @@ export class ProjectDirectories {
    * @returns `absent`, `present` with every directory that carries the id, or `unknown`.
    */
   public async verifyAbsent(
-    projectId: string,
+    projectId: ProjectId,
     options?: Readonly<{ alreadyLocked?: boolean; except?: PhysicalDirectory; lane?: VerifyAbsentLane }>,
   ): Promise<ProjectAbsence> {
     if (!projectIdSchema.safeParse(projectId).success) {
@@ -891,7 +904,7 @@ export class ProjectDirectories {
    */
   public async adoptProjectDirectory(
     locator: ProjectLocator,
-    options?: { readonly id?: string },
+    options?: { readonly id?: ProjectId },
   ): Promise<ResolvedProjectManifest> {
     const path = assertRootedPath(locator.relativeDirectory);
     if (path !== locator.relativeDirectory || !isProjectDirectoryPath(path)) {
@@ -978,9 +991,12 @@ export class ProjectDirectories {
   public async permanentlyDeleteProjectDirectory(
     input: PermanentDeleteProjectDirectoryInput,
   ): Promise<PermanentDeleteProjectDirectoryResult> {
-    const { projectId } = input;
+    const { projectId, routeId } = input;
     if (!projectIdSchema.safeParse(projectId).success) {
       throw new TypeError(`Invalid project id: ${JSON.stringify(projectId)}`);
+    }
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId }).success) {
+      throw new TypeError(`Invalid route id: ${JSON.stringify(routeId)}`);
     }
     const path = assertRootedPath(input.providerBasePath);
     if (path !== input.providerBasePath) {
@@ -996,10 +1012,11 @@ export class ProjectDirectories {
     }
     const scope: StorageRootConfig = { ...input.scope };
     const provider = await this._registry.getProvider(scope);
-    const logicalRoot = projectRoute(projectId);
+    /* The route this copy is mounted at, revoked only while it is mounted on this directory (audit row 4). */
+    const logicalRoot = projectRoute(routeId);
     const storageRootKey = this._registry.resolveStorageRootKey(scope);
     const physicalLock = `${storageRootKey}:${path}`;
-    const locks = [`project:${projectId}`, physicalLock];
+    const locks = [...projectLocks(input), physicalLock];
     const target: PhysicalDirectory = { storageRootKey, providerBasePath: path };
     return this._crossTabCoordinator.withLocks(locks, async () =>
       this._resourceQueue.queueForMany(locks, async (): Promise<PermanentDeleteProjectDirectoryResult> => {
@@ -1370,13 +1387,14 @@ export class ProjectDirectories {
    * @returns Verified bytes or a truthful fallback outcome; topology fencing belongs to the service.
    */
   public async verifyProjectRoute(input: {
-    readonly projectId: string;
+    readonly routeId: WorkingCopyId;
+    readonly projectId: ProjectId;
     readonly provider: FileSystemProvider;
     readonly directory: string;
     readonly storageRootKey: string;
   }): Promise<ProjectRouteVerification> {
     const directory = assertRootedPath(input.directory);
-    const locks = [`project:${input.projectId}`, `${input.storageRootKey}:${directory}`];
+    const locks = [...projectLocks(input), `${input.storageRootKey}:${directory}`];
     return this._crossTabCoordinator.withLocks(locks, async () =>
       this._resourceQueue.queueForMany(locks, async (): Promise<ProjectRouteVerification> => {
         try {
@@ -1743,7 +1761,7 @@ export class ProjectDirectories {
    * @returns The locations to probe.
    */
   private _nominations(
-    projectId: string,
+    projectId: ProjectId,
     nominated: Readonly<{
       locators: readonly ProjectLocator[];
       except: ReadonlyArray<Readonly<{ storageRootKey: string; relativeDirectory: string }>>;
@@ -1784,7 +1802,7 @@ export class ProjectDirectories {
    * @param targets - The locations.
    * @returns Each location's answer.
    */
-  private async _probe(projectId: string, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
+  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
     const roots = this._discoveryRoots();
     const probed = await Promise.all(
       targets.map(async (target): Promise<ProjectProbeLocation | undefined> => {
@@ -1837,7 +1855,7 @@ export class ProjectDirectories {
    */
   private async _probeOne(
     provider: FileSystemProvider,
-    projectId: string,
+    projectId: ProjectId,
     at: Readonly<{ storageRootKey: string; directory: string }>,
   ): Promise<ProjectProbeLocation['status']> {
     const { storageRootKey, directory } = at;
@@ -1922,7 +1940,7 @@ export class ProjectDirectories {
    * @returns The directories read holding the id, or why none is known to.
    */
   private async _remaining(
-    projectId: string,
+    projectId: ProjectId,
     targets: readonly ProbeTarget[],
     leftOut: Readonly<{ target: PhysicalDirectory; excluded: ReadonlySet<string> }>,
   ): Promise<Readonly<{ remaining: readonly ProjectLocator[]; absence?: 'absent' | 'unknown' }>> {
@@ -1956,7 +1974,7 @@ export class ProjectDirectories {
    * @returns The copies proven, or why none is.
    */
   private async _survivors(
-    projectId: string,
+    projectId: ProjectId,
     targets: readonly ProbeTarget[],
     leftOut: Readonly<{ target: PhysicalDirectory; excluded: ReadonlySet<string>; leftOutNominated: boolean }>,
   ): Promise<
@@ -2008,7 +2026,7 @@ export class ProjectDirectories {
    * @returns The held copies, the unreadable locations, and whether the sweep itself could not answer.
    */
   private async _sweptCopies(
-    projectId: string,
+    projectId: ProjectId,
     leftOut: Readonly<{
       except: PhysicalDirectory;
       excluded: ReadonlySet<string>;
@@ -2114,7 +2132,7 @@ export class ProjectDirectories {
   private async _interruptedRemoval(
     provider: FileSystemProvider,
     path: string,
-    projectId: string,
+    projectId: ProjectId,
   ): Promise<Readonly<{ kind: 'finish'; identity: Uint8Array<ArrayBuffer> } | { kind: 'empty' | 'foreign' }>> {
     const fold = (name: string): string => name.toLowerCase();
     const entries = await readDirectoryEntries(provider, path);
@@ -2196,7 +2214,7 @@ export class ProjectDirectories {
 
   private async _resolveIdentity(
     input: DirectoryAuthority & {
-      readonly preferredProjectId?: string;
+      readonly preferredProjectId?: ProjectId;
       readonly initialIdentity?: { readonly record: ProjectIdentityRecord | undefined };
       readonly manifestBytes?: Uint8Array<ArrayBuffer>;
       readonly alreadyLocked?: boolean;
@@ -2237,7 +2255,7 @@ export class ProjectDirectories {
             return generatePrefixedId(idPrefix.project);
           },
         }),
-        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, { locationKey: string; projectId: string }>({
+        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({
           run: async ({ input: candidate, signal }) => {
             const record: ProjectIdentityRecord = { version: 1, projectId: projectIdSchema.parse(candidate.projectId) };
             const path = `${input.directory}/${projectIdentityPath}`;
@@ -2285,7 +2303,7 @@ export class ProjectDirectories {
 
   private async _checkedWrite(
     input: DirectoryAuthority & {
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly path: string;
       readonly data: Uint8Array<ArrayBuffer>;
       readonly preconditions: readonly FileWritePrecondition[];
@@ -2447,7 +2465,7 @@ export class ProjectDirectories {
       const actor = createProjectManifestConversionActor({
         input: { projectId },
         actors: {
-          establishIdentity: createAsyncLogic<ProjectIdentityResult, { projectId: string }>({
+          establishIdentity: createAsyncLogic<ProjectIdentityResult, ProjectManifestConversionInput>({
             run: async ({ input, signal }) => {
               const result = await this._resolveIdentity({
                 ...exact,
@@ -2460,7 +2478,7 @@ export class ProjectDirectories {
               return result;
             },
           }),
-          replaceManifest: createAsyncLogic<'converted' | 'unchanged' | 'conflict', { projectId: string }>({
+          replaceManifest: createAsyncLogic<'converted' | 'unchanged' | 'conflict', ProjectManifestConversionInput>({
             run: async ({ input, signal }) => {
               const identityBytes = await exact.provider.readFile(`${directory}/${projectIdentityPath}`);
               signal.throwIfAborted();
@@ -2600,7 +2618,7 @@ export class ProjectDirectories {
     manifest: Uint8Array<ArrayBuffer>;
     scope: StorageRootConfig;
     storageRootKey: string;
-    projectId: string;
+    projectId: ProjectId;
     staging: { readonly operationId: string } | undefined;
   } {
     const parsedInput = pendingProjectCommitInputSchema.safeParse(input);

@@ -756,7 +756,7 @@ describe('ProjectLibrary', () => {
         },
         {
           status: 'route-blocked',
-          projectId: 'proj_ccccccccccccccccccccc',
+          projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
               id: 'proj_ccccccccccccccccccccc',
@@ -801,7 +801,7 @@ describe('ProjectLibrary', () => {
       conflicts: [
         {
           status: 'route-blocked',
-          projectId: 'proj_ccccccccccccccccccccc',
+          projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
               id: 'proj_ccccccccccccccccccccc',
@@ -1130,7 +1130,14 @@ describe('ProjectLibrary', () => {
     });
     mockUseProjectsResult = {
       ...createUseProjectsResult(),
-      conflicts: [{ status: 'duplicate-id', projectId: manifest.id, manifest: projectToManifest(manifest), locator }],
+      conflicts: [
+        {
+          status: 'duplicate-id',
+          projectId: projectIdSchema.parse(manifest.id),
+          manifest: projectToManifest(manifest),
+          locator,
+        },
+      ],
     };
 
     render(
@@ -1170,7 +1177,7 @@ describe('ProjectLibrary', () => {
       conflicts: [
         {
           status: 'duplicate-id',
-          projectId: manifest.id,
+          projectId: projectIdSchema.parse(manifest.id),
           manifest: projectToManifest(manifest),
           locator: copyLocator,
           modifiedAt: copyChangedAt,
@@ -1212,6 +1219,8 @@ describe('ProjectLibrary', () => {
   describe('a cancelled delete', () => {
     const cancellation = {
       operationId: 'req_cancelled00000000000',
+      /* The route its delete addressed: the row of Gearbox Alpha, keyed by its working copy (project identity W2). */
+      routeId: mockProjects[0]!.id,
       projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
       reason: 'absent',
       unavailable: [],
@@ -1242,14 +1251,16 @@ describe('ProjectLibrary', () => {
         conflicts: [
           {
             status: 'duplicate-id',
-            projectId: manifest.id,
+            projectId: projectIdSchema.parse(manifest.id),
             manifest: projectToManifest(manifest),
             locator: copyLocator,
             workspaceName: 'Alpha',
           },
         ],
       };
-      const cancelled = { ...cancellation, projectId: manifest.id };
+      /* A copy delete names the route that binds its project, the listed row, beside the project id (project identity
+       * W2). */
+      const cancelled = { ...cancellation, routeId: relief.id, projectId: manifest.id };
       mockUseProjectsResult.deleteProjectCopy.mockResolvedValueOnce({ status: 'cancelled', cancellation: cancelled });
       render(
         <TestRouter>
@@ -1354,7 +1365,7 @@ describe('ProjectLibrary', () => {
         conflicts: [
           {
             status: 'duplicate-id',
-            projectId: manifest.id,
+            projectId: projectIdSchema.parse(manifest.id),
             manifest: projectToManifest(manifest),
             locator: copyLocator,
             workspaceName: 'Alpha',
@@ -1389,7 +1400,7 @@ describe('ProjectLibrary', () => {
         ...mockUseProjectsResult.conflicts,
         {
           status: 'duplicate-id',
-          projectId: manifest.id,
+          projectId: projectIdSchema.parse(manifest.id),
           manifest: projectToManifest(manifest),
           locator: { ...copyLocator, relativeDirectory: 'lintel-copy' },
           workspaceName: 'Alpha',
@@ -1842,7 +1853,14 @@ describe('ProjectLibrary', () => {
       mockUseProjectsResult.permanentlyDeleteProject.mockImplementationOnce(
         async (id: string): Promise<PermanentDeleteOutcome> => ({
           status: 'cancelled',
-          cancellation: { operationId: 'req_cancelledpermanent0000', projectId: id, reason: 'absent', unavailable: [] },
+          cancellation: {
+            operationId: 'req_cancelledpermanent0000',
+            /* The route the delete was asked of: the row itself (project identity W2). */
+            routeId: mockProjects.find((project) => project.id === id)!.id,
+            projectId: mockProjects.find((project) => project.id === id)!.projectId,
+            reason: 'absent',
+            unavailable: [],
+          },
         }),
       );
       renderTrash();

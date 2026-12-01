@@ -1,10 +1,11 @@
-import { projectIdSchema } from '@taucad/types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type {
   AuthorityCheckedFileWrite,
   CheckedFileWriteResult,
   FileWritePrecondition,
   FileStat,
   FileSystemBackend,
+  ProjectId,
 } from '@taucad/types';
 import type {
   FileSystemProvider,
@@ -43,6 +44,7 @@ import type {
   MountConfig,
   MountResolution,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfiguration,
   ProjectRootConfigurationResult,
   RootStatus,
@@ -1286,12 +1288,13 @@ export class WorkspaceFileService {
   }
 
   /**
-   * Verify only the current exact project binding, without scanning or repairing storage.
-   * @param input - Durable project identity to verify.
+   * Verify only the current exact project binding, without scanning or repairing storage: the route at
+   * `/projects/<routeId>`, whose directory must hold `projectId`.
+   * @param input - The route to verify and the project its directory must hold.
    * @returns A verified project, discovery fallback, unavailable storage, or superseded authority.
    */
-  public async verifyProjectRoute(input: { projectId: string }): Promise<ProjectRouteVerification> {
-    if (!projectIdSchema.safeParse(input.projectId).success) {
+  public async verifyProjectRoute(input: ProjectRouteKeys): Promise<ProjectRouteVerification> {
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: input.routeId, projectId: input.projectId }).success) {
       return { status: 'discovery-required' };
     }
     const configuration = this._projectConfigurationTail;
@@ -1302,12 +1305,13 @@ export class WorkspaceFileService {
     if (this._projectConfigurationFailed) {
       return { status: 'unavailable' };
     }
-    const route = projectRoute(input.projectId);
+    const route = projectRoute(input.routeId);
     const mount = this._mountTable.getExactMount(route);
     if (!this._projectRoutes.has(route) || mount?.kind !== 'project' || mount.storageRootKey === undefined) {
       return { status: 'discovery-required' };
     }
     const result = await this._projectDirectories.verifyProjectRoute({
+      routeId: input.routeId,
       projectId: input.projectId,
       provider: mount.provider,
       directory: mount.providerBasePath,
@@ -1342,7 +1346,7 @@ export class WorkspaceFileService {
    * @returns `absent`, `present` with the directories that carry it, or `unknown`.
    */
   public async verifyAbsent(
-    projectId: string,
+    projectId: ProjectId,
     options?: Readonly<{ lane?: VerifyAbsentLane }>,
   ): Promise<ProjectAbsence> {
     return this._projectDirectories.verifyAbsent(projectId, { lane: options?.lane ?? 'sweep' });
@@ -1371,7 +1375,7 @@ export class WorkspaceFileService {
    * product's manifest (boundary rule `project-manifest`). */
   public async adoptProjectDirectory(
     locator: ProjectLocator,
-    options?: { readonly id?: string },
+    options?: { readonly id?: ProjectId },
   ): ReturnType<ProjectDirectories['adoptProjectDirectory']> {
     return this._projectDirectories.adoptProjectDirectory(locator, options);
   }
@@ -1873,11 +1877,13 @@ export class WorkspaceFileService {
       const skip = (reason: SkippedConfigurationEntry['reason']): void => {
         skipped.push({ kind: 'project', reason, projectId: config.projectId });
       };
-      if (!projectIdSchema.safeParse(config.projectId).success) {
+      /* The two keys are checked together: a minted route id, or the project id's own migrated key (OQ3). The bridge
+       * parses them already; an in-process caller is held to the same rule here. */
+      if (!workingCopyKeysSchema.safeParse({ workingCopyId: config.routeId, projectId: config.projectId }).success) {
         skip('invalid-project-id');
         continue;
       }
-      const prefix = projectRoute(config.projectId);
+      const prefix = projectRoute(config.routeId);
       if (resolveAuthorityPath(prefix) !== prefix || stagedPrefixes.has(prefix)) {
         skip('duplicate-route');
         continue;

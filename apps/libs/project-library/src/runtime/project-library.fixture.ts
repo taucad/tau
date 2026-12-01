@@ -23,6 +23,7 @@ import type {
   ProjectDiscoveryEntry,
   ProjectDiscoveryResult,
   ProjectLocator,
+  ProjectRouteKeys,
   ProjectRouteVerification,
   StorageRootConfig,
 } from '@taucad/filesystem';
@@ -138,10 +139,12 @@ export const operatorLibraryProfile: LibraryProfileShape = { home: 84, workspace
 export const libraryProfileFolderId = 'wsp_libraryprofile0000000';
 
 /** The id of the Home project at `index`. @public */
-export const libraryProfileHomeId = (index: number): string => `proj_h${String(index).padStart(20, '0')}`;
+export const libraryProfileHomeId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_h${String(index).padStart(20, '0')}`);
 
 /** The id of the folder project at `index`. @public */
-export const libraryProfileWorkspaceId = (index: number): string => `proj_w${String(index).padStart(20, '0')}`;
+export const libraryProfileWorkspaceId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_w${String(index).padStart(20, '0')}`);
 
 /** A route the library keeps for a project, as `handle-store` holds it. */
 export type LibraryProfileRoute =
@@ -314,8 +317,8 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     indexed?.set(keyOf(directory), { ...directory });
   };
 
-  /* A pass as the authority answers it over its index: every directory, sorted by backend, root and directory, with
-   * the ids more than one directory carries marked `duplicate-id`. */
+  /* A pass as the authority answers it over its index: every directory, sorted by backend, root and directory. Every
+   * copy of an id is `valid` (project identity I1); the library tells the unbound ones apart against its routes. */
   const listProjectManifests = async (): Promise<ProjectDiscoveryResult> => {
     if (indexed === undefined) {
       counts = { ...counts, scans: counts.scans + 1 };
@@ -333,10 +336,6 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     }
     marked.clear();
     const listed = [...indexed.values()];
-    const occurrences = new Map<string, number>();
-    for (const directory of listed) {
-      occurrences.set(directory.projectId, (occurrences.get(directory.projectId) ?? 0) + 1);
-    }
     const sorted = listed.toSorted(
       (left, right) =>
         (left.root === right.root ? 0 : left.root === 'home' ? -1 : 1) ||
@@ -344,8 +343,8 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     );
     const entries = sorted.map(
       (directory): ProjectDiscoveryEntry => ({
-        status: (occurrences.get(directory.projectId) ?? 0) > 1 ? 'duplicate-id' : 'valid',
-        projectId: directory.projectId,
+        status: 'valid',
+        projectId: projectIdSchema.parse(directory.projectId),
         manifest: directory.manifest,
         locator: locatorOf(directory.root, directory.relativeDirectory),
       }),
@@ -372,10 +371,12 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
         };
   };
 
-  const verifyProjectRoute = async ({ projectId }: Readonly<{ projectId: string }>) => {
+  /* The route is addressed by its route id and its directory checked against the project id (project identity W2); the
+   * fixture's routes are keyed by project id, whose migrated key every route id is until W7. */
+  const verifyProjectRoute = async ({ routeId, projectId }: ProjectRouteKeys) => {
     counts = { ...counts, verifications: counts.verifications + 1 };
     beforeVerification?.(projectId);
-    const directory = routedDirectory(projectId);
+    const directory = routeId === migratedWorkingCopyId(projectId) ? routedDirectory(projectId) : undefined;
     const route = routes.get(projectId);
     if (directory === undefined && route !== undefined) {
       /* A read that contradicts the index marks the directory, so the next pass re-reads it (A2 i). */
@@ -723,9 +724,9 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     beginPermanentDeleteProject: async (
       projectId: string,
       storage: PendingProjectStorage,
-      options?: Readonly<{ copy?: boolean }>,
+      options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => {
-      if (libraryOf(projectId).deletedAt === undefined && options?.copy !== true) {
+      if (libraryOf(projectId).deletedAt === undefined && options.copy !== true) {
         throw new Error('Permanent delete is available only for trashed projects');
       }
       /* One pending permanent delete per project, as the journal's transaction refuses a second. */
@@ -737,8 +738,9 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
         operationId,
         kind: 'permanent-delete',
         projectId,
+        routeId: options.routeId,
         storage,
-        ...(options?.copy === true ? { copy: true } : {}),
+        ...(options.copy === true ? { copy: true } : {}),
       });
       return operationId;
     },

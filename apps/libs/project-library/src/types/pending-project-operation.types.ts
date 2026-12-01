@@ -2,6 +2,8 @@ import type { ProjectLocator } from '@taucad/filesystem';
 import type { Chat } from '@taucad/chat';
 import type { FileSystemBackend, ProjectManifest } from '@taucad/types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
@@ -73,7 +75,15 @@ export type PendingDuplicateProjectOperation = PendingProjectStorage & {
 export type PendingPermanentDeleteProjectOperation = {
   readonly operationId: string;
   readonly kind: 'permanent-delete';
+  /** The project the deleted directory must hold: the authority verifies its identity against it. */
   readonly projectId: string;
+  /**
+   * The route the delete addresses, beside the project id its directory is verified against (project identity
+   * blueprint W2): the route the authority revokes, while it is mounted on the deleted directory, and the library row
+   * a cancelled delete names. A row journaled before this field has none; its route is its project id's migrated key
+   * (`permanentDeleteRouteKeys`).
+   */
+  readonly routeId?: WorkingCopyId;
   /** The one exact directory this deletes; any other directory that carries the id is untouched. */
   readonly storage: PendingProjectStorage;
   /**
@@ -102,6 +112,8 @@ export type PendingProjectRecoveryReason =
  */
 export type SoleCopyCancellation = {
   readonly operationId: string;
+  /** The route of the cancelled delete: the key of the library row it was asked from (project identity W2). */
+  readonly routeId: WorkingCopyId;
   readonly projectId: string;
   /**
    * `absent`: no other copy holds the id now. `unknown`: one could not be read or counted (an unavailable folder, a
@@ -126,3 +138,19 @@ export type PendingProjectRecovery =
       readonly status: 'failed';
       readonly reason: PendingProjectRecoveryReason;
     });
+
+/**
+ * The two keys of a journaled permanent delete (project identity blueprint W2): the route it addresses and the project
+ * its directory must hold. A row journaled before routes carried their own id names only the project, and its route is
+ * that id's migrated key, the one every route has until the working-copies store mints its own (W7).
+ *
+ * @param operation - The journaled delete.
+ * @returns Its route id and its project id, each as its kind.
+ * @throws {z.ZodError} When the row's project id is not one, which no journaled row holds.
+ */
+export const permanentDeleteRouteKeys = (
+  operation: Pick<PendingPermanentDeleteProjectOperation, 'projectId' | 'routeId'>,
+): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
+  const projectId = projectIdSchema.parse(operation.projectId);
+  return { routeId: operation.routeId ?? migratedWorkingCopyId(projectId), projectId };
+};

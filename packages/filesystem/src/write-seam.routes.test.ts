@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { createInlineImportDecoder, createInlineImportMeasurer } from '#importer/decode.js';
@@ -21,6 +21,7 @@ import type { FileSystemProvider } from '#types.js';
 import { exactPathKey, isTombstone, openTrustTable } from '#backend/trust-table.js';
 import type { TrustTable } from '#backend/trust-table.js';
 import { bindTrust, isVersionedPath, isVersionedRootPath } from '#write-seam.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 let databaseSequence = 0;
 
@@ -215,7 +216,7 @@ describe('writer routes through the write seam', () => {
 
   describe('project directories', () => {
     const scope: StorageRootConfig = { backend: 'indexeddb' };
-    const projectId = 'proj_sssssssssssssssssssss';
+    const projectId = projectIdSchema.parse('proj_sssssssssssssssssssss');
     const manifest = serializeProjectManifest(
       projectToManifest({ name: 'Seam', description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
     );
@@ -243,7 +244,11 @@ describe('writer routes through the write seam', () => {
         }),
       ).resolves.toEqual({ status: 'committed' });
       await expect(
-        context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'pending', scope }),
+        context.service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'pending',
+          scope,
+        }),
       ).resolves.toMatchObject({ status: 'deleted' });
 
       expect(rootWrites.unmarked()).toEqual([]);
@@ -268,7 +273,11 @@ describe('writer routes through the write seam', () => {
       rootWrites.reset();
 
       await expect(
-        context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'husk', scope }),
+        context.service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'husk',
+          scope,
+        }),
       ).resolves.toMatchObject({ status: 'absent' });
 
       expect(await provider.exists('husk')).toBe(false);

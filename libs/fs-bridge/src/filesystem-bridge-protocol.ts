@@ -15,6 +15,7 @@ import type {
   ProjectDiscoveryEntry,
   ProjectLocator,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfigurationResult,
   ProjectRootDiscoveryStatus,
   RootedFileSystem,
@@ -48,6 +49,7 @@ import type {
   MachineSettingsValue,
 } from '@taucad/types';
 import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl } from '@taucad/types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { filesystemBackends } from '@taucad/types/constants';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
 import type { WireValidator } from '@taucad/rpc';
@@ -886,40 +888,57 @@ const storageRootConfigSchema: z.ZodType<StorageRootConfig> = z.discriminatedUni
   z.looseObject({ backend: z.literal('opfs') }),
   z.looseObject({ backend: z.literal('node'), path: z.string() }),
 ]);
-/* A configuration entry's id and directory are validated by the authority,
- * which skips and reports an invalid entry instead of failing the whole
- * configuration (blueprint B3); the wire checks only the shape. */
-const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z.discriminatedUnion('backend', [
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('webaccess'),
-    workspaceId: z.string(),
-    providerBasePath: z.string(),
-    directoryHandle: z.undefined().optional(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('indexeddb'),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('opfs'),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('memory'),
-    storageRootKey: z.string(),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('node'),
-    path: z.string(),
-    providerBasePath: z.string(),
-  }),
-]);
+/*
+ * A route's two keys on the wire (project identity blueprint W2, Branded ids from schemas). `routeId` is additive: a
+ * page from before it sends none, and its route is its project id's migrated key, the one every route has until the
+ * working-copies store mints its own. The pair is read by `workingCopyKeysSchema`, so a route id is a minted key or the
+ * project id's own and nothing else, and both come out as their kinds.
+ */
+// oxlint-disable-next-line tau-lint/branded-id-field -- read as strings: `withRouteKeys` parses the pair into its kinds.
+const routeKeysShape = { routeId: z.string().optional(), projectId: z.string() };
+const withRouteKeys = <Value extends Readonly<{ routeId?: string | undefined; projectId: string }>>(
+  value: Value,
+  context: Readonly<{ issues: z.core.$ZodRawIssue[] }>,
+): Value & ProjectRouteKeys => {
+  const keys = workingCopyKeysSchema.safeParse({
+    workingCopyId: value.routeId ?? value.projectId,
+    projectId: value.projectId,
+  });
+  if (!keys.success) {
+    const [issue] = keys.error.issues;
+    context.issues.push({
+      code: 'custom',
+      input: value,
+      path: issue?.path[0] === 'projectId' ? ['projectId'] : ['routeId'],
+      message: issue?.message ?? 'Invalid route keys',
+    });
+    return z.NEVER;
+  }
+  return { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
+};
+/* A configuration entry's directory is validated by the authority, which skips and reports an invalid entry instead of
+ * failing the whole configuration (blueprint B3); its two keys are parsed here, and the page leaves out a persisted
+ * route whose keys do not parse. */
+const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z
+  .discriminatedUnion('backend', [
+    z.looseObject({
+      ...routeKeysShape,
+      backend: z.literal('webaccess'),
+      workspaceId: z.string(),
+      providerBasePath: z.string(),
+      directoryHandle: z.undefined().optional(),
+    }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('indexeddb'), providerBasePath: z.string() }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('opfs'), providerBasePath: z.string() }),
+    z.looseObject({
+      ...routeKeysShape,
+      backend: z.literal('memory'),
+      storageRootKey: z.string(),
+      providerBasePath: z.string(),
+    }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
+  ])
+  .transform((value, context) => withRouteKeys(value, context));
 const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('backend', [
   z.looseObject({
     backend: z.literal('webaccess'),
@@ -983,30 +1002,38 @@ const identifiedEntryShape = {
   locator: projectLocatorSchema,
   issue: manifestIssueSchema.optional(),
 };
-const projectDiscoveryEntrySchema: z.ZodType<ProjectDiscoveryEntry> = z.discriminatedUnion('status', [
-  z.looseObject({ status: z.literal('valid'), ...identifiedEntryShape }),
-  z.looseObject({ status: z.literal('duplicate-id'), ...identifiedEntryShape }),
-  z.looseObject({ status: z.literal('route-blocked'), ...identifiedEntryShape }),
-  z.looseObject({
-    status: z.literal('adoption-required'),
-    manifest: projectManifestSchema,
-    locator: projectLocatorSchema,
-    issue: manifestIssueSchema,
-  }),
-  z.looseObject({
-    status: z.literal('invalid'),
-    locator: projectLocatorSchema,
-    issue: z.union([
-      manifestIssueSchema,
-      z.object({ code: z.enum(['identity-invalid', 'identity-unavailable']), message: z.string() }),
-      z.object({
-        code: z.literal('identity-conflict'),
-        expectedProjectId: projectIdSchema,
-        actualProjectId: projectIdSchema,
-      }),
-    ]),
-  }),
-]);
+/* No discovery status depends on another directory (project identity blueprint I1, W2): an authority from before that
+ * still marks a copy of a shared id `duplicate-id`, which reads as the `valid` entry it now is. */
+const fromSharedIdStatus = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'status' in value && value.status === 'duplicate-id'
+    ? { ...value, status: 'valid' }
+    : value;
+const projectDiscoveryEntrySchema: z.ZodType<ProjectDiscoveryEntry> = z.preprocess(
+  fromSharedIdStatus,
+  z.discriminatedUnion('status', [
+    z.looseObject({ status: z.literal('valid'), ...identifiedEntryShape }),
+    z.looseObject({ status: z.literal('route-blocked'), ...identifiedEntryShape }),
+    z.looseObject({
+      status: z.literal('adoption-required'),
+      manifest: projectManifestSchema,
+      locator: projectLocatorSchema,
+      issue: manifestIssueSchema,
+    }),
+    z.looseObject({
+      status: z.literal('invalid'),
+      locator: projectLocatorSchema,
+      issue: z.union([
+        manifestIssueSchema,
+        z.object({ code: z.enum(['identity-invalid', 'identity-unavailable']), message: z.string() }),
+        z.object({
+          code: z.literal('identity-conflict'),
+          expectedProjectId: projectIdSchema,
+          actualProjectId: projectIdSchema,
+        }),
+      ]),
+    }),
+  ]),
+);
 const projectRootDiscoveryStatusSchema: z.ZodType<ProjectRootDiscoveryStatus> = z.discriminatedUnion('status', [
   z.looseObject({ status: z.literal('complete'), root: storageRootConfigSchema }),
   z.looseObject({ status: z.literal('inaccessible'), root: storageRootConfigSchema, reason: z.string() }),
@@ -1334,14 +1361,16 @@ const pendingProjectCommitResultSchema = discriminatedResultUnion('status', [
 ]);
 /* `copy` and `locations` are optional on the wire (fast-path FW3): an authority from before them ignores both, and a
  * page only sets `copy` from a probe, a call such an authority refuses. */
-const permanentDeleteInputSchema = z.looseObject({
-  projectId: projectIdSchema,
-  providerBasePath: projectDirectoryPathSchema,
-  scope: storageRootConfigSchema,
-  copy: z.boolean().optional(),
-  locations: z.array(projectLocatorSchema).optional(),
-  exclude: z.array(z.looseObject({ storageRootKey: z.string(), relativeDirectory: z.string() })).optional(),
-});
+const permanentDeleteInputSchema = z
+  .looseObject({
+    ...routeKeysShape,
+    providerBasePath: projectDirectoryPathSchema,
+    scope: storageRootConfigSchema,
+    copy: z.boolean().optional(),
+    locations: z.array(projectLocatorSchema).optional(),
+    exclude: z.array(z.looseObject({ storageRootKey: z.string(), relativeDirectory: z.string() })).optional(),
+  })
+  .transform((value, context) => withRouteKeys(value, context));
 /* `remaining` and `absence` are optional on the wire: an authority from before them answers without, and the caller
  * reads their absence as no proof (fast-path FW3). */
 const permanentDeleteResultSchema = discriminatedResultUnion('status', [
@@ -1658,7 +1687,7 @@ const callSchemas = {
   recheckRoots: { args: z.tuple([z.array(z.string()).optional()]), result: rootStatusesSchema },
   listProjectManifests: { args: noArgs, result: projectDiscoveryResultSchema },
   verifyProjectRoute: {
-    args: z.tuple([z.object({ projectId: projectIdSchema })]),
+    args: z.tuple([z.object(routeKeysShape).transform((value, context) => withRouteKeys(value, context))]),
     result: z.discriminatedUnion('status', [
       z.object({
         status: z.literal('verified'),

@@ -33,6 +33,7 @@ import type * as RuntimeFileSystemModule from '@taucad/runtime/filesystem';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
 import type { WorkspaceEntry } from '@taucad/files-ui/filesystem/handle-store';
 import type { AppRuntimeFiles } from '#runtime/app-runtime.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 
 const workerTestState = vi.hoisted(() => {
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- recursive type cannot be expressed inline
@@ -1677,13 +1678,16 @@ describe('FileManagerProvider — client + workspace facades', () => {
   });
 
   it('forwards exact project verification through the ready workspace authority', async () => {
+    /* Both keys of the route (project identity W2): its route id, the project id's migrated key, and the project id. */
+    const selectedProjectId = projectIdSchema.parse('proj_selected0000000000000');
+    const selectedRoute = { routeId: migratedWorkingCopyId(selectedProjectId), projectId: selectedProjectId };
     const { result } = renderProvider();
     await act(async () => {
-      await expect(result.current.client.verifyProjectRoute({ projectId: 'selected' })).resolves.toEqual({
+      await expect(result.current.client.verifyProjectRoute(selectedRoute)).resolves.toEqual({
         status: 'discovery-required',
       });
     });
-    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: 'selected' });
+    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith(selectedRoute);
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
 

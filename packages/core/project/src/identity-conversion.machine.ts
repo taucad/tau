@@ -2,9 +2,10 @@
 import { createAsyncLogic, setup, types } from 'xstate';
 import type { AsyncActorLogic } from 'xstate';
 import type { ProjectIdentityResult } from '#identity.machine.js';
+import type { ProjectId } from '#project-id-schema.js';
 
 /** Preserved identity from validated prerelease manifest bytes. @public */
-export type ProjectManifestConversionInput = Readonly<{ projectId: string }>;
+export type ProjectManifestConversionInput = Readonly<{ projectId: ProjectId }>;
 /** Checked manifest replacement outcome. @public */
 export type ProjectManifestReplacementResult = 'converted' | 'unchanged' | 'conflict';
 /** Conversion always preserves source bytes when identity could not be established. @public */

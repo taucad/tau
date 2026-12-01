@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { IDBDatabase as FakeIDBDatabase, IDBFactory, IDBObjectStore as FakeIDBObjectStore } from 'fake-indexeddb';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { workspaceMarkerPath, workspaceMarkerSchemaUrl } from '@taucad/types';
+import { projectIdSchema, workspaceMarkerPath, workspaceMarkerSchemaUrl } from '@taucad/types';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
 
@@ -854,6 +854,20 @@ describe('getProjectRootConfigs', () => {
     expect(configuration.projects.map((config) => config.providerBasePath)).toEqual(['flat-project']);
   });
 
+  /* Project identity blueprint W2: the bridge parses a route's two keys, so a row whose id is not a project id is left
+   * out of the topology rather than failing the whole configuration; the rows beside it still route. */
+  it('should route each row by its route id and leave out a row whose id does not parse', async () => {
+    const projectId = 'proj_000000000000000000001';
+    const { getProjectRootConfigs } = await loadStore([
+      { projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
+      { projectId, backend: 'indexeddb', providerBasePath: 'kept' },
+    ]);
+
+    const { projects } = await getProjectRootConfigs();
+
+    expect(projects).toEqual([{ routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' }]);
+  });
+
   it('re-admits the config once discovery re-points it at the flat directory', async () => {
     const projectId = 'proj_000000000000000000001';
     const { getProjectRootConfigs, setProjectFileSystemConfig } = await loadStore([
@@ -865,7 +879,9 @@ describe('getProjectRootConfigs', () => {
     await setProjectFileSystemConfig({ projectId, backend: 'indexeddb', providerBasePath: 'legacy' });
 
     const afterRepoint = await getProjectRootConfigs();
-    expect(afterRepoint.projects).toEqual([{ projectId, backend: 'indexeddb', providerBasePath: 'legacy' }]);
+    expect(afterRepoint.projects).toEqual([
+      { routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'legacy' },
+    ]);
   });
 
   it('keeps one canonical handle on the workspace root instead of cloning it into every project route', async () => {
@@ -894,12 +910,14 @@ describe('getProjectRootConfigs', () => {
     expect(configuration.roots).toHaveLength(2);
     expect(configuration.projects.filter(({ backend }) => backend === 'webaccess')).toEqual([
       {
+        routeId: 'proj_000000000000000000001',
         projectId: 'proj_000000000000000000001',
         backend: 'webaccess',
         workspaceId: workspace.workspaceId,
         providerBasePath: 'first',
       },
       {
+        routeId: 'proj_000000000000000000002',
         projectId: 'proj_000000000000000000002',
         backend: 'webaccess',
         workspaceId: workspace.workspaceId,
@@ -935,7 +953,7 @@ describe('getProjectRootConfigs', () => {
     const queryPermission = vi.fn(async (): Promise<PermissionState> => permission);
     const { createWorkspace, getProjectRootConfigs, setProjectFileSystemConfig } = await loadStore();
     const workspace = await createWorkspace(makeHandle('Permission changes', { queryPermission }));
-    const projectId = 'proj_000000000000000000010';
+    const projectId = projectIdSchema.parse('proj_000000000000000000010');
     await setProjectFileSystemConfig({
       projectId,
       backend: 'webaccess',
@@ -1191,7 +1209,9 @@ describe('workspace disconnect and undo', () => {
     expect(reconnected).toMatchObject({ workspaceId: connected.workspaceId, minted: false });
     expect(await listWorkspaces()).toHaveLength(1);
     expect(await listProjectsForWorkspace(connected.workspaceId)).toEqual(configs);
-    expect(topology.projects.filter(({ backend }) => backend === 'webaccess')).toEqual(configs);
+    expect(topology.projects.filter(({ backend }) => backend === 'webaccess')).toEqual(
+      configs.map((config) => ({ ...config, routeId: config.projectId })),
+    );
   });
 
   it('should refuse stale undo after another handle is connected', async () => {

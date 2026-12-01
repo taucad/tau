@@ -8,7 +8,7 @@
  * comments, and the flake inbox (W10): the open owner issues with every comment and when each took its state label,
  * the issues updated in the window, the reviewer's markers on the flake pull requests and the `flake-review.yml` runs
  * that refused. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
- * workflows' jobs and reports (thousands of requests) are left to the weekly report, which shows every row.
+ * workflows' jobs (thousands of requests) are left to the weekly report, which shows every row.
  *
  * `--dashboard` also rewrites the body of the one open "Flake inbox" issue (W12; operator decision E3 B: no digest),
  * found by its label `flake:dashboard` and its marker in a body the automation wrote, and opens it when none exists. It
@@ -22,10 +22,8 @@
  * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
  * Exit codes: 0 written; 1 API failure; 2 usage.
  */
-import { execFileSync } from 'node:child_process';
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { appendFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -167,79 +165,21 @@ const readJobs = async (github: Client, runId: number): Promise<WorkflowJob[]> =
   }
 };
 
-/** A `flake-repro.yml` report's `report.json` from its artifact's zip: data from pull-request code, parsed, never run. */
-export const unzipReport = async (zip: Uint8Array<ArrayBuffer>): Promise<unknown> => {
-  const directory = await mkdtemp(join(tmpdir(), 'flake-metrics-'));
-  try {
-    const path = join(directory, 'report.zip');
-    await writeFile(path, zip);
-    return JSON.parse(
-      execFileSync('unzip', ['-p', path, 'report.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
-    );
-  } catch {
-    return undefined;
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-};
-
-type Artifact = { readonly id: number; readonly name: string; readonly expired?: boolean };
-
-/** Whether a failed `flake-repro.yml` run reported `invalid` (W1): its report artifact's `verdict`. */
-const reportedInvalid = async (
-  github: Client,
-  run: number,
-  readReport: (zip: Uint8Array<ArrayBuffer>) => Promise<unknown>,
-): Promise<boolean> => {
-  const { artifacts } = await github.get<{ artifacts: Artifact[] }>(
-    `/repos/${github.repository}/actions/runs/${run}/artifacts?per_page=100`,
-  );
-  const artifact = artifacts.find((entry) => entry.name.startsWith('flake-repro-') && entry.expired !== true);
-  if (!artifact) {
-    return false;
-  }
-  const report = await readReport(
-    await github.getBytes(`/repos/${github.repository}/actions/artifacts/${artifact.id}/zip`),
-  );
-  return (report as { verdict?: unknown } | undefined)?.verdict === 'invalid';
-};
-
-/**
- * Runner minutes of the stress harness and agent workflows' runs created in the window, over every attempt, and the
- * `flake-repro.yml` runs among them that failed with an `invalid` report and what they spent.
- */
-export const readUsage = async (
-  github: Client,
-  window: Window,
-  readReport: (zip: Uint8Array<ArrayBuffer>) => Promise<unknown> = unzipReport,
-): Promise<UsageStats> => {
+/** Runner minutes of the stress harness and agent workflows' runs created in the window, over every attempt. */
+export const readUsage = async (github: Client, window: Window): Promise<UsageStats> => {
   let runs = 0;
   let runnerMinutes = 0;
-  let invalidRuns = 0;
-  let invalidMinutes = 0;
   for (const workflow of stressWorkflows) {
     // oxlint-disable-next-line no-await-in-loop -- two workflows, read in order
     const listed = await listRuns(github, { workflow, ...window });
     for (const run of listed) {
       // oxlint-disable-next-line no-await-in-loop -- one run's jobs at a time
       const jobs = await readJobs(github, run.id);
-      const minutes = runnerMinutesOf(jobs);
       runs += 1;
-      runnerMinutes += minutes;
-      const failedRepro = workflow === 'flake-repro.yml' && run.conclusion === 'failure';
-      // oxlint-disable-next-line no-await-in-loop -- one run's report at a time
-      if (failedRepro && (await reportedInvalid(github, run.id, readReport))) {
-        invalidRuns += 1;
-        invalidMinutes += minutes;
-      }
+      runnerMinutes += runnerMinutesOf(jobs);
     }
   }
-  const round = (value: number): number => Math.round(value * 10) / 10;
-  return {
-    runs,
-    runnerMinutes: round(runnerMinutes),
-    invalid: { runs: invalidRuns, runnerMinutes: round(invalidMinutes) },
-  };
+  return { runs, runnerMinutes: Math.round(runnerMinutes * 10) / 10 };
 };
 
 /** The flake pull requests the reviewer judges: those that carry either review label. */

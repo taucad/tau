@@ -165,54 +165,7 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
     expect(await readUsage(github, window)).toEqual({
       runs: 2,
       runnerMinutes: 50,
-      invalid: { runs: 0, runnerMinutes: 0 },
     });
-  });
-
-  it('should count the failed repro runs whose report was invalid, and the minutes they spent (W1, W10)', async () => {
-    const job = {
-      id: 1,
-      name: 'repro',
-      status: 'completed',
-      conclusion: 'failure',
-      created_at: '2026-11-20T10:00:00Z',
-      started_at: '2026-11-20T10:00:00Z',
-      completed_at: '2026-11-20T10:20:00Z',
-    };
-    const github = fakeClient([
-      [
-        '/repos/taucad/tau/actions/workflows/flake-repro.yml/runs?created=',
-        {
-          total_count: 3,
-          workflow_runs: [
-            { id: 21, conclusion: 'failure' },
-            { id: 22, conclusion: 'failure' },
-            { id: 23, conclusion: 'success' },
-          ],
-        },
-      ],
-      ['/repos/taucad/tau/actions/workflows/flake-regression.yml/runs?created=', { total_count: 0, workflow_runs: [] }],
-      ['/repos/taucad/tau/actions/runs/21/artifacts', { artifacts: [{ id: 210, name: 'flake-repro-21' }] }],
-      ['/repos/taucad/tau/actions/runs/22/artifacts', { artifacts: [{ id: 220, name: 'flake-repro-22' }] }],
-      ['/repos/taucad/tau/actions/runs/2', { total_count: 1, jobs: [job] }],
-    ]);
-    const reports = new Map<number, unknown>([
-      [210, { verdict: 'invalid' }],
-      [220, { verdict: 'reproduced' }],
-    ]);
-    let read = 0;
-    const usage = await readUsage(
-      // The artifact's id stands in for its zip.
-      { ...github, getBytes: async (path) => new Uint8Array([Number(/artifacts\/(\d+)\//u.exec(path)?.[1])]) },
-      window,
-      async (zip) => {
-        read += 1;
-        return reports.get(zip[0] ?? 0);
-      },
-    );
-    expect(usage).toEqual({ runs: 3, runnerMinutes: 60, invalid: { runs: 1, runnerMinutes: 20 } });
-    // Only the failed runs' reports are read.
-    expect(read).toBe(2);
   });
 
   it('should read the inbox, the review markers on flake pull requests and the refused reviews (W10)', async () => {

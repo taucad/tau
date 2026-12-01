@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { defaultFilter } from 'cmdk';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { Topic } from '@taucad/events';
 import { Fragment } from 'react/jsx-runtime';
 import { useNavigate } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
@@ -64,14 +65,12 @@ type CommandPaletteRegistry = {
  */
 function createCommandPaletteRegistry(): CommandPaletteRegistry {
   const itemsById = new Map<string, CommandPaletteItem[]>();
-  const listeners = new Set<() => void>();
+  const changes = new Topic<void>({ name: 'command-palette-registry' });
   let aggregate: CommandPaletteItem[] | undefined;
 
   const publish = (): void => {
     aggregate = undefined;
-    for (const listener of listeners) {
-      listener();
-    }
+    changes.emit();
   };
 
   return {
@@ -91,10 +90,7 @@ function createCommandPaletteRegistry(): CommandPaletteRegistry {
       }
     },
     subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return changes.subscribe(listener);
     },
     getItems() {
       // Child route commands first: sort the registrations by route depth (slashes in the id), deeper first.

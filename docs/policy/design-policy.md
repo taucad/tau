@@ -91,9 +91,10 @@ measurements remain explicit.
 - **Narrow means rearranged.** Stack, wrap or provide a visibly labelled alternate
   view. Preserve orientation and access to the same capabilities. Tooltips do
   not recover information hidden from touch users.
-  The composer is one row on every device: one + for attachments and
-  context, and one agent control beside Send that opens the model, its reasoning
-  level and the agent's own settings. Its controls are ghost under a fine
+  The composer is one row on every device: one + for attachments, context,
+  the kernel, the location and the agent's permission mode, and one model pill
+  beside the microphone and Send that shows the model with its effort muted and
+  opens the model, its effort and more models (Mobile UI Policy Rule 12). Its controls are ghost under a fine
   pointer and filled and outline-free under a coarse pointer at any width,
   where a control's edge has to show without hover; their drawn size and shape
   follow the viewport, so a touch tablet at desktop width keeps the desktop

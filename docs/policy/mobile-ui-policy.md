@@ -1,9 +1,9 @@
 ---
 title: 'Mobile UI Policy'
-description: 'Touch targets, drawn sizes, radius, surface styles, drawer and header geometry, trigger open state, shortcut hints and responsive rules for phone-width Tau UI, with the sidebar and no-desktop-regression rules.'
+description: 'Touch targets, the one drawn control size, radius, surface styles, grouped drawers and rich rows, header geometry, trigger open state, shortcut hints, composer, filter and card composition, and responsive rules for phone-width Tau UI, with the sidebar and no-desktop-regression rules.'
 status: active
 created: '2026-11-27'
-updated: '2026-11-28'
+updated: '2026-12-01'
 related:
   - docs/policy/design-policy.md
   - docs/policy/ui-policy.md
@@ -21,9 +21,9 @@ Internal reference for touch targets, control sizes, shapes and surface styles o
 
 ## Rationale
 
-On a phone, 97% of Tau's Buttons drew under 44 px and almost none enlarged its hit area. Controls came in 15 heights, one radius token painted three shapes, 44% of Buttons were outlined whatever surface they sat on, and 21 of 34 desktop overlay triggers lost their state while open. Claude's apps, the chosen reference, use a short size ladder, one shape language and a fill decided by the surface. This policy encodes that reference in Tau's tokens with one owner per concern, so that a phone surface reads as one system and desktop does not move.
+On a phone, 97% of Tau's Buttons drew under 44 px and almost none enlarged its hit area. Controls came in 15 heights, one radius token painted three shapes, 44% of Buttons were outlined whatever surface they sat on, and 21 of 34 desktop overlay triggers lost their state while open. Claude's apps, the chosen reference, use one control size, one shape language, a fill decided by the surface and one grouped layout for every sheet. This policy encodes that reference in Tau's tokens with one owner per concern, so that a phone surface reads as one system and desktop does not move.
 
-Evidence, measurements and the decision behind each number are in [Mobile Surface and Button Redesign](../research/mobile-surface-redesign.md) (findings F1–F24, decisions D1–D16) and are not repeated here. [DESIGN](design-policy.md) governs; where this policy disagrees with it, DESIGN wins and the disagreement is a bug here. DESIGN's composer sentence states the split this policy implements: ghost under a fine pointer, filled and outline-free under a coarse one, with drawn size and shape following the viewport (Rule 10).
+Evidence, measurements and the decision behind each number are in [Mobile Surface and Button Redesign](../research/mobile-surface-redesign.md) (findings F1–F24, decisions D1–D16) and are not repeated here. The operator's round-1 canvas review (2026-12-01, patterns OP1–OP10 in the program's `p4/rulings.md`) supersedes earlier choices where they differ; each superseded sentence says so. [DESIGN](design-policy.md) governs; where this policy disagrees with it, DESIGN wins and the disagreement is a bug here. DESIGN's composer sentence states the split this policy implements: ghost under a fine pointer, filled and outline-free under a coarse one, with drawn size and shape following the viewport (Rule 10).
 
 ## Terms
 
@@ -41,7 +41,7 @@ Evidence, measurements and the decision behind each number are in [Mobile Surfac
 
 ## Adoption
 
-New and touched code follows this policy from the day it merges. Existing surfaces migrate in the order the program's blueprint sets; until a surface migrates it is non-conforming, not exempt. The names fixed here are the contract (`--touch-target`, `touch-target`, `touch-gap-*`, `touch-reach-*`, `touch-target-none`, `shape-round`, `trigger-open`, `has-trigger-open`, `--trigger-open-ring`, `--control-edge`, `--drawer-inset`, `--drawer-radius`, `HeaderBar`, `ControlSurface`, and on `Button` the `surface` and `shape` props, the `muted` and `inverse` variants and the `dense` size): an implementation uses them or amends this policy in the same change. A rule whose gate has not landed is "default, unenforced" in DESIGN's sense; [Enforcement](#enforcement) lists each.
+New and touched code follows this policy from the day it merges. Existing surfaces migrate in the order the program's blueprint sets; until a surface migrates it is non-conforming, not exempt. The names fixed here are the contract (`--touch-target`, `--control-size`, `touch-target`, `touch-gap-*`, `touch-reach-*`, `touch-target-none`, `shape-round`, `trigger-open`, `has-trigger-open`, `--trigger-open-ring`, `--control-edge`, `--drawer-inset`, `--drawer-radius`, `--drawer-ground`, `--drawer-card`, `DrawerGroup`, `HeaderBar`, `ControlSurface`, on `ComboBoxResponsive` the `groups` data with its rich row (`description`, `trailing`, sub-views), and on `Button` the `surface` and `shape` props, the `muted` and `inverse` variants and the `dense` size): an implementation uses them or amends this policy in the same change. A rule whose gate has not landed is "default, unenforced" in DESIGN's sense; [Enforcement](#enforcement) lists each.
 
 ## Rules
 
@@ -98,36 +98,30 @@ INCORRECT:
 
 **Check**: at 320, 360, 375 and 390 px wide, at 768×1024 and at 1024×768, all with touch emulation, probe each control with `elementsFromPoint`: the hit box is 44 px on both axes or stops at its reach (within 1 px on a bordered control), no two hit boxes intersect, and a tap anywhere inside a drawn box reaches that control. axe `target-size` passes.
 
-### 2. Draw on the ladder
+### 2. Draw one control size on a phone
 
-Choose a control's drawn height from its context. Width follows the label, or equals the height for an icon control. A field in a bar of ladder controls takes the bar's height. Never author another height.
+At phone width every control is drawn at one size, `--control-size` (36 px: the composer's + circle), with Rule 1's 44 px target: every button, icon button, text field, search field, selector and segmented group, on every surface. Width follows the label, or equals the height for an icon control. Rows are not controls and keep their own height. Never author another height.
 
-**A pane body's fields are in-content controls.** A field in a labelled row of a pane body (the Parameters pane, the panes of the All drawer, in a phone drawer or not) is drawn 36 px with its 44 px target (Rule 1), like a settings row's control; only a stand-alone form field (sign-in, a dialog's form) is drawn 44. A long list of parameters drawn at 44 would add 8 px per field for no gain in reach, against the operator's "not oversizing our buttons unnecessarily".
+| Drawn height | What                                                                  | Examples                                                                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 36           | Every control, whatever its `surface`                                 | Header circles, title pill, grouped pill, a drawer's Close and info circles, the primary capsule, dialog and form actions, form, search and pane fields, selectors, composer controls, viewer tools, card buttons, scroll to latest |
+| 24           | A chip, and an action nested inside a row or a chip                   | Chips, a chip's remove, a sidebar row's actions                                                                                                                                                                                     |
+| Row          | Full-width rows: their own height, at least 44 under a coarse pointer | Menu, picker, drawer and settings rows (44); sidebar navigation rows (Rule 11)                                                                                                                                                      |
 
-Phone width:
+**Superseded (2026-12-01, OP1)**: the earlier ladder drew chrome, sheet, dialog and form controls at 44 px, floating controls at 40 and a stand-alone form field at 44 ("the same size as Claude has", 2026-11-27). The operator's newer words: "we need to ensure we use the same sized buttons everywhere, it should match the size of the + button in composer". Pane-body fields, drawn 36 since the P2 ruling, are now simply consistent with everything else. The program's blueprint lists the net change per surface; most chrome controls shrink.
 
-| Drawn height | `surface`         | Context                                                                          | Examples                                                                                                                          |
-| ------------ | ----------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 44           | `chrome`          | Page, sidebar, drawer and dialog chrome; a stand-alone full-width field          | Header circles, title pill, grouped pill, drawer header actions, primary page action, a dialog's or a form's actions, form fields |
-| 40           | `floating`        | Floating over page content                                                       | Scroll to latest                                                                                                                  |
-| 36           | `card`, `toolbar` | On a card, a composer, a toolbar, a settings row, a table toolbar or a pane body | Composer controls, viewer tools, card actions, a pane's buttons and fields, pagination, a centred dialog's close                  |
-| 24           | `content`         | Inside content, and nested in a row                                              | Chips, inline actions in recovery, decision and permission cards, a row's own actions                                             |
-| 44 (row)     | —                 | Full-width rows, by coarse pointer                                               | Menu, picker, drawer, navigation, file and settings rows                                                                          |
+**A container or a control names the surface, and nothing else.** `ControlSurface` names it once for the buttons, fields and segmented groups inside a card, a pane body, a form or a dialog footer; `Button`'s `surface` prop names it for one control and wins. The surface no longer changes the drawn size at phone width; it chooses Rule 3's shape and Rule 4's style, and `content` keeps 24. A dialog, a drawer, a sheet and a popover start without a surface, so an opener's surface never leaks into what it opens. `buttonVariants({ surface })` does the same for a raw `<button>`, and `ToggleGroup` and `TabsList` take the prop for a segmented group: a 36 px capsule track, each segment a capsule inside it. A site never writes the height, radius or fill, and `surface` changes nothing from `md` up under a fine pointer. A switch, a checkbox, a radio and a slider thumb are not on the ladder (Rule 1).
 
-**A container or a control names the surface, and nothing else.** `ControlSurface` names it once for the buttons, fields and segmented groups inside a card, a pane body, a form or a dialog footer; `Button`'s `surface` prop names it for one control and wins. Either applies this height, Rule 3's shape and Rule 4's style. A dialog, a drawer, a sheet and a popover start without a surface, so an opener's surface never leaks into what it opens. `buttonVariants({ surface })` does the same for a raw `<button>`, and `ToggleGroup` and `TabsList` take the prop for a segmented group: a 44 px capsule track on `chrome`, 36 px on `card`, each segment a capsule inside it. A site never writes the height, radius or fill, and `surface` changes nothing from `md` up under a fine pointer. A switch, a checkbox, a radio and a slider thumb are not on the ladder (Rule 1).
+**A field's leading icon is inset equally (OP6).** In a field, the leading icon's inline-start inset equals its top and bottom inset: (36 − 16) / 2 = 10 px for a 16 px glyph at phone width, and the same arithmetic at each desktop height. `InputGroup` and `SearchInput` own it; no site positions the icon.
 
-**Operator-facing choice (2026-11-27)**: every control takes Claude's size for its context ("the same size as Claude has"), so the composer stays at 36 px, not the 32 px of the earlier working example, and nothing gets smaller: chrome grows to 44 px. The program's blueprint lists the net change per surface.
+| Gap at phone width                                                              | Value                                    |
+| ------------------------------------------------------------------------------- | ---------------------------------------- |
+| Chrome control or composer card to the screen edge                              | 16                                       |
+| Between two controls, between the slots of a grouped pill, and to a card's edge | 8                                        |
+| Between a row's 24 px actions                                                   | 20                                       |
+| Any other bar of targets                                                        | 44 minus the drawn size, or Rule 1's cap |
 
-| Gap at phone width                                              | Value                                    |
-| --------------------------------------------------------------- | ---------------------------------------- |
-| Chrome control or composer card to the screen edge              | 16                                       |
-| Between two separate chrome controls                            | 12                                       |
-| Between the slots of a grouped pill (two actions make 96×44)    | 8                                        |
-| Between 36 px controls, and from them to the edge of their card | 8                                        |
-| Between a row's 24 px actions                                   | 20                                       |
-| Any other bar of targets                                        | 44 minus the drawn size, or Rule 1's cap |
-
-**The composer draws 36 px controls 8 px apart**, so their 44 px hit areas tile edge to edge with no dead space and no overlap. This replaces the earlier working example of 32 px controls with 4–6 px gaps: a 36–38 px pitch makes 44 px hit areas overlap by 6–8 px, while 36 + 8 is exactly 44 and is what Claude draws. From `md` up under a coarse pointer its controls keep their 28 px drawn size and sit 16 px apart (28 + 16 = 44): the size follows the viewport and only the gap follows the pointer (Rule 10).
+**Every bar draws 36 px controls 8 px apart**, so their 44 px hit areas tile edge to edge with no dead space and no overlap. This replaces the earlier working example of 32 px controls with 4–6 px gaps: a 36–38 px pitch makes 44 px hit areas overlap by 6–8 px, while 36 + 8 is exactly 44 and is what Claude draws in its composer. From `md` up under a coarse pointer the composer's controls keep their 28 px drawn size and sit 16 px apart (28 + 16 = 44): the size follows the viewport and only the gap follows the pointer (Rule 10).
 
 From `md` up, `Button`'s sizes stay as they are, and so do Tau's 4 px gaps under a fine pointer. This policy adds no desktop height: `dense` is a text size at 28 px, a height the ladder already has.
 
@@ -140,20 +134,20 @@ From `md` up, `Button`'s sizes stay as they are, and so do Tau's 4 px gaps under
 
 A height the ladder lacks is added to `Button` as a size, never forced through `className` ([Page Composition Policy](page-composition-policy.md) §9).
 
-**Why**: one phone screen mixed up to six heights; Claude's chrome uses 44, 36 and 24, and "the same size as Claude" was the ask.
+**Why**: one phone screen mixed up to six heights, and the operator asked for "the same sized buttons everywhere"; one drawn size with a 44 px target is the most compact layout whose targets still do not overlap.
 
 Where Tau departs from the measured reference, and why:
 
-| Reference                                  | Tau                      | Reason                                                                |
-| ------------------------------------------ | ------------------------ | --------------------------------------------------------------------- |
-| 43 pt sheet and bottom-bar controls        | 44                       | Within measurement error of 44, and DESIGN's sizes are multiples of 4 |
-| 40.7 pt floating control                   | 40                       | The nearest step on the 4 px grid                                     |
-| 48 pt sidebar bottom bar and selected rows | 44                       | One fewer ladder step; 44 is the touch-row number                     |
-| Sheet radius 37 top, 47 bottom             | 44 on all four corners   | CSS cannot read the display's corner; one token (Rule 5)              |
-| Sidebar 320 pt wide                        | 288                      | Tau's existing sheet width                                            |
-| Warm neutrals                              | Tau's zero-chroma tokens | DESIGN fixes the palette (Rule 4)                                     |
+| Reference                                   | Tau                      | Reason                                                             |
+| ------------------------------------------- | ------------------------ | ------------------------------------------------------------------ |
+| 43 pt header, sheet and bottom-bar controls | 36                       | One control size, the composer +'s (OP1); the target stays 44      |
+| 40.7 pt floating control                    | 36                       | The same (OP1)                                                     |
+| ≈ 49 pt sidebar row pitch, ≈ 47 pt fill     | 48 pitch, 46 fill        | The 4 px grid; the fill keeps 1 px clear above and below (Rule 11) |
+| Sheet radius 37 top, 47 bottom              | 44 on all four corners   | CSS cannot read the display's corner; one token (Rule 5)           |
+| Sidebar 320 pt wide                         | 288                      | Tau's existing sheet width                                         |
+| Warm neutrals                               | Tau's zero-chroma tokens | DESIGN fixes the palette (Rule 4)                                  |
 
-**Check**: at 320, 360, 375 and 390 px wide, every button, field and segmented group that renders has a computed height of 24, 36, 40 or 44. At 1440 px wide every height equals the "before" screenshot; at 1024×768 with touch emulation every control's does, and only rows grow.
+**Check**: at 320, 360, 375 and 390 px wide, every button, field and segmented group that renders has a computed height of 36, or 24 for a chip or an action nested in a row; a field's leading icon has equal inline-start and block insets within 1 px. At 1440 px wide every height equals the "before" screenshot; at 1024×768 with touch emulation every control's does, and only rows grow.
 
 ### 3. Use one radius language
 
@@ -188,7 +182,8 @@ A control's fill and edge come from the surface it sits on, in Tau's semantic to
 | Card                                                        | Its title, when the title opens or renames the card       | Plain text                                     | No fill; its row is the target                                     | Neither  |
 | List: sidebar, menu, drawer, picker                         | Row                                                       | Plain                                          | Transparent, no border                                             | Viewport |
 | List, tab bar, segmented control                            | Selected row, active tab or segment                       | Filled, never a bordered box                   | `bg-accent` (`bg-sidebar-accent` in the sidebar), no border        | Viewport |
-| Over page content                                           | Floating control                                          | The chrome style, 40 px                        | As chrome                                                          | Viewport |
+| Over page content                                           | Floating control                                          | The chrome style                               | As chrome                                                          | Viewport |
+| Drawer body (Rule 5)                                        | Group card                                                | A rounded card on a darker ground              | `--drawer-card` on `--drawer-ground`; `--control-edge` below 3:1   | Viewport |
 | Over media or a canvas                                      | Control                                                   | `overlay`, unchanged                           | As today                                                           | Neither  |
 
 - **A viewport row** replaces the control's look at phone width. From `md` up, Page Composition Policy §9 chooses the variant as it does today; at phone width it still chooses the role, and this table chooses the look.
@@ -218,40 +213,53 @@ Under `md`, every bottom drawer sits `--drawer-inset` (8 px) from the left, righ
 
 **Operator-facing choice (2026-11-27)**: there is no edge-anchored bottom drawer. The operator asked that "our drawer" look like the reference sheet, "that little margin away from the edges and it follows the curvature of the screen", and the drawer in their screenshot is the chat drawer. A drawer's header follows Rule 6 and its rows follow Rule 1. A pane that opens in a drawer (Parameters, Model, the All drawer) brings its body, not its own chrome bar: its header merges into the drawer's header (Rule 6).
 
+**Lay out every drawer's body as grouped cards (OP2).** Every bottom drawer, and every `ComboBoxResponsive` and menu drawer, uses the inset-grouped layout of Claude screens 19–22. It replaces the flat, full-bleed drawer rows:
+
+| Part          | Rule                                                                                                                                                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ground        | `--drawer-ground`: the drawer's own fill, solved per theme one step darker than the card                                                                                                                                      |
+| Group card    | `DrawerGroup`: `--drawer-card` fill, the concentric radius of Rule 3, 16 px from the drawer's sides, 16 px between cards. Separate concerns are separate cards                                                                |
+| Divider       | Between a card's rows, 1 px `border-border`, spanning the card's full content width: never indented after an icon, every divider the same width                                                                               |
+| Section label | Optional, above its card: muted, small, aligned with the rows' text                                                                                                                                                           |
+| Header        | Rule 6's drawer header: Close circle at the start, the title centred, an optional end circle, and a hairline (1 px `border-border`) under the header                                                                          |
+| Edge          | Where the card measures 3:1 against the ground it has no border; where it does not (Black, High contrast, `prefers-contrast: more`, forced colours) it keeps a 1 px `--control-edge` border. The token test decides per theme |
+
+**Build every row from one rich row (OP3).** `ComboBoxResponsive` owns one generic row, and its `groups` prop is data: each group has an optional label and its items; each item has a leading icon or avatar, a title, an optional `description` line, and one `trailing` slot: `check` (the selected item), `value` (the current value as muted text), `badge` (such as Recommended), `action` (a ⋯ menu) or `chevron` (opens a sub-view). A sub-view is data too (a title and its own groups), opened in place with Back in the header's start slot (UX Policy §7). A `DropdownMenu` drawn as a drawer renders its items through the same row. No surface builds its own row, card or divider; a row is at least 44 px (Rule 1).
+
 **Why**: the reference sheet is inset 8 pt and concentric with the display. CSS cannot read a display's corner radius, so the curve is one fixed value: 44 px is within 3 px of the reference's 47 (a 55 pt display corner less the 8 pt inset), and it is the drawer's existing radius.
 
-**Check**: at 390×844, an open picker's box is 374 px wide with 8 px to each side and the bottom, all four computed radii are 44 px, and the 8 px below it shows the page. The workbench drawer measures the same at each snap point, 8 px above the tab bar. With a field focused and the keyboard open, a drawer's bottom edge is the keyboard's top edge.
+**Check**: at 390×844, an open picker's box is 374 px wide with 8 px to each side and the bottom, all four computed radii are 44 px, and the 8 px below it shows the page. Its rows sit in `DrawerGroup` cards on `--drawer-ground`, every divider in a card has the card's content width, and the header has a hairline under it. The workbench drawer measures the same at each snap point, 8 px above the tab bar. With a field focused and the keyboard open, a drawer's bottom edge is the keyboard's top edge.
 
 ### 6. Lay out a phone header as start, centre, end
 
 | Slot   | Page header                                                                                                       | Drawer header                                                                                         |
 | ------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Start  | One chrome circle: the sidebar toggle or Back                                                                     | Close, or Back in a nested view                                                                       |
-| Centre | The title, centred on the screen's axis. Plain text, or a 44 px chrome capsule when the title is itself a control | The title (`DrawerTitle`), centred: plain text, or a 44 px chrome capsule when it is itself a control |
+| Centre | The title, centred on the screen's axis. Plain text, or a 36 px chrome capsule when the title is itself a control | The title (`DrawerTitle`), centred: plain text, or a 36 px chrome capsule when it is itself a control |
 | End    | One chrome circle, or one grouped pill for related actions. An unrelated second action is its own circle          | The same                                                                                              |
 
 - One owner lays this out: `HeaderBar` (`packages/ui/src/components/header-bar.tsx`) for a page, and `DrawerBar`'s `start` and `end` slots for a drawer. No site rebuilds it from a flex row.
-- Controls are 44 px chrome controls (Rules 2 and 4), 16 px from the screen or drawer edge and 12 px apart.
-- A title capsule takes its content's width, grows until 12 px remains to each side control, then truncates.
-- Related actions share one 44 px capsule with a 44 px slot each and no divider: `ButtonGroup appearance='capsule'`.
+- Controls are 36 px chrome controls (Rules 2 and 4), 16 px from the screen or drawer edge and 8 px apart; the bar is 52 px high (36 plus 8 above and below). A drawer header has a hairline under it (Rule 5).
+- A title capsule takes its content's width, grows until 8 px remains to each side control, then truncates.
+- Related actions share one 36 px capsule with a 36 px slot each, 8 px apart, and no divider: `ButtonGroup appearance='capsule'`.
 - A surface that fills the screen at phone width (Settings, the search palette) is a page for this rule. When a nested view offers both, Back is at the start and Close is an end circle.
 - **A pane shown in a drawer has one header, the drawer's.** The pane's title is the drawer's title, and the pane header's actions move into the drawer header's end slot as one circle or one grouped pill, with further actions behind a ⋯ circle. The All drawer's pane switcher is the title control (a chrome capsule) or a segmented group below the header, never a second chrome bar above the body.
-- A centred dialog keeps [UI Policy](ui-policy.md) §5's close control in its corner at every width; at phone width that control is a 36 px circle (Rule 2). A side sheet keeps §5's control from `md` up.
+- A centred dialog keeps [UI Policy](ui-policy.md) §5's close control in its corner at every width; at phone width that control is a 36 px circle, like every control (Rule 2). A side sheet keeps §5's control from `md` up.
 - **The desktop app's titlebar row is exempt.** In a narrow desktop-app window that row drags the window and keeps its 36 px height and its controls; this rule governs the web build's page header and every drawer header.
 
 **Why**: Tau's phone headers had five layouts across three size systems; one layout puts the way out and the title in the same place on every screen.
 
-**Check**: at 390 px wide, the start control's left edge and the end control's right edge are 16 px from the bar's edges, and the title's centre is within 1 px of the bar's centre. At 320 px wide the title truncates and nothing overflows. In the Parameters and All drawers, exactly one element above the body carries 44 px chrome controls.
+**Check**: at 390 px wide, the start control's left edge and the end control's right edge are 16 px from the bar's edges, and the title's centre is within 1 px of the bar's centre. At 320 px wide the title truncates and nothing overflows. In the Parameters and All drawers, exactly one element above the body carries chrome controls, each 36 px.
 
 ### 7. Give a view one primary capsule
 
-At phone width, the one primary action of a page or of the sidebar is a 44 px capsule: `shape-round`, the `primary-action` finish, a label that names the action and its object ([UX Policy](ux-policy.md) Rule 10), and an optional leading glyph. Inline padding is 16 px at the glyph end and 20 px at the label end. It is `variant='default'` with `surface='chrome'`, so from `md` up it stays the `default` Button.
+At phone width, the one primary action of a page or of the sidebar is a 36 px capsule (Rule 2; 44 before OP1): `shape-round`, the `primary-action` finish, a label that names the action and its object ([UX Policy](ux-policy.md) Rule 10), and an optional leading glyph. Inline padding is 16 px at the glyph end and 20 px at the label end. It is `variant='default'` with `surface='chrome'`, so from `md` up it stays the `default` Button.
 
 **It sits at the bottom trailing edge of the view**: 16 px from the inline end and 16 px above the bottom safe-area inset, over the page's content, which scrolls clear of it. A secondary action beside it is one chrome circle at the inline start of the same edge. The sidebar's capsule sits the same way in its bottom bar. A dialog's or a form's commit is the same capsule in its footer. A view has one.
 
 **Why**: the primary action was a 32 px rectangle in a header or an outlined row; a single dark capsule in a fixed place is the one control a person can find without reading. The place is the reference's (Claude screens 05 and 08).
 
-**Check**: at 390 px wide, each view has at most one `primary-action` capsule, 44 px high with a radius of 22 px; on a page its right edge is 16 px from the viewport's and its bottom edge is 16 px above the safe-area inset, at any scroll position, and the last row of the page can be scrolled clear of it.
+**Check**: at 390 px wide, each view has at most one `primary-action` capsule, 36 px high with a radius of 18 px; on a page its right edge is 16 px from the viewport's and its bottom edge is 16 px above the safe-area inset, at any scroll position, and the last row of the page can be scrolled clear of it.
 
 ### 8. Keep an open trigger lit
 
@@ -265,6 +273,7 @@ A control that opens a menu, popover, drawer, dialog or picker shows that it is 
 - **An obscured trigger is exempt from the 3:1.** WCAG 1.4.11 does not apply to content under a modal scrim: at phone width an open drawer's scrim covers its trigger, where the ring measures 1.4–2.3:1, and the open drawer carries the state. The ring's 3:1 is measured without the scrim and asserted for unobscured triggers (desktop, and a popover on a touch tablet).
 
 **Operator-facing choice (2026-11-28)**: the ring departs from the reference, whose open More row is a plain fill with no ring. The recommendation keeps it because the fill alone measures at most 1.54:1; the alternative is a fill-only open state like Claude's, under 3:1, with the open menu beside the trigger carrying the state.
+
 - `Button`, `SidebarMenuButton`, `Toggle`, `SelectTrigger`, `PaneButton` and the composer's controls each pair `trigger-open` with their hover classes and the ring. A row that contains the trigger lights through `has-trigger-open:`, never a hand-written `:has()`.
 - A control that opens a surface sets both attributes. One that sets neither (a Share button that opens a drawer, a Search row that opens the palette) gains them first.
 - An expanded section is not an open trigger: a collapsible, an accordion, a navigation-menu trigger and a pane's expanded header keep their own `data-state` styles.
@@ -317,7 +326,7 @@ In a navigation row, a keyboard shortcut is hidden at rest and appears while the
 - 320, 360, 375 and 390 px share one specification, and no rule keys on a viewport width below `md`. A bar that cannot fit its row keeps its controls' size and moves the trailing ones, in a stated priority order, into a trailing ⋯ overflow capsule, by its own container's width (the viewer toolbar). Nothing clips and no control becomes unreachable.
 - Under `md`, an action menu (`DropdownMenu`) and a picker (`ComboBoxResponsive`) open as drawers, never as a popover over an open drawer; nesting follows [UX Policy](ux-policy.md) §7. `ContextMenu` is the exception.
 - **Scope: every control that renders at phone width.** Rules 1–7 apply to every button, field, segmented group, row, dialog and drawer that shows under `md`: chrome, the composer, cards and content, and equally forms, settings pages, tables, dialogs and the pane bodies that open in a phone drawer. The operator asked for "all of the buttons across mobile". The only exemptions are a surface that does not render at phone width, the desktop app's titlebar row (Rule 6) and the glyph controls of Rule 1, which keep their drawn size. Rules 1 and 8 apply at every width.
-- **No desktop regression.** From `md` up under a fine pointer, a change made under this policy alters no drawn size, shape, fill or position except the named ones: the open fill and ring on a trigger (Rule 8), the shortcut hints (Rule 9), and the sidebar's order, row style, icon, label, top padding, pinned group, New without a current-page fill and the More menu's position (Rule 11). A pull request lists the ones it makes. From `md` up under a coarse pointer a change alters only what the device table lists: hit areas, row heights, bar gaps and the stand-in fill. A change to a shared `@taucad/ui` default (a variant's radius, height or fill) is a desktop change: add a size, a variant, a `shape` or a `surface` instead, with a version plan. Two shared defaults change at phone width only, each with a version plan: a bottom drawer is inset, and a `DropdownMenu` opens as a drawer.
+- **No desktop regression.** From `md` up under a fine pointer, a change made under this policy alters no drawn size, shape, fill or position except the named ones: the open fill and ring on a trigger (Rule 8), the shortcut hints (Rule 9), and the sidebar's order, row style, icon, label, top padding, pinned group, New without a current-page fill and the More menu's position (Rule 11), and the content changes of Rule 12 inside desktop popovers and cards: the model pill and the model picker's rows, Permission under the + and no mode control in the bar, one filter control in place of Sort and View, and the project card without Preview, with its check at the top right and its concentric radius. Rule 2's size and Rule 5's grouped drawer are phone only (OP9). A pull request lists the ones it makes. From `md` up under a coarse pointer a change alters only what the device table lists: hit areas, row heights, bar gaps and the stand-in fill. A change to a shared `@taucad/ui` default (a variant's radius, height or fill) is a desktop change: add a size, a variant, a `shape` or a `surface` instead, with a version plan. Two shared defaults change at phone width only, each with a version plan: a bottom drawer is inset, and a `DropdownMenu` opens as a drawer.
 
 **Why**: a hit area and a fill move no control, so they are safe wherever the pointer is coarse and are needed wherever hover is missing; a size, a shape or a header moves layout, so it follows the layout breakpoint. Five ways of detecting "touch" produced five sizes. A desktop gate read by eye would pass a 28 px squircle that became a circle.
 
@@ -339,26 +348,52 @@ From `md` up:
 
 **Operator-facing choice (2026-11-27)**: the first row reads "New", not "New project", following the operator's words "move to new" and Claude's row.
 
-At phone width the sidebar stays an overlay `Sheet` from the inline start. Its header holds the close control as a 44 px chrome circle at the start, the wordmark, and a 44 px chrome Search circle at the end (a modal sheet keeps a visible way out for switch and voice users); rows are 44 px with a filled selection; row actions stay drawn at 24 px, 20 px apart so that each takes a 44 px target, and reachable, never long-press only (DESIGN requires a persistently reachable, named overflow menu); and "New project" is the primary capsule (Rule 7) at the trailing end of a bottom bar.
+At phone width the sidebar stays an overlay `Sheet` from the inline start, measured against Claude's sidebar (OP10; the operator's screenshot, 390 pt wide). It supersedes the earlier 44 px phone rows and the wordmark header:
+
+| Part          | Rule                                                                                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header        | A large title at the start; two 36 px chrome circles at the end, Search and Close (a modal sheet keeps a visible way out for switch and voice users)                                                             |
+| Nav row       | 48 px pitch; the selected fill 46 px high, inset 16 px from the sidebar's edges, a large rounded rectangle (never a capsule). A 24 px icon centred 35 px from the edge; the label starts at 60 px, 17 px regular |
+| Section label | "Pinned", "Recents": muted, 15 px, about 70 px above its first row, with a collapse chevron at the trailing edge. A long section ends in a "Show all N" row with a down chevron                                  |
+| Row actions   | Drawn at 24 px, 20 px apart, each with a 44 px target; reachable, never long-press only (DESIGN requires a persistently reachable, named overflow menu)                                                          |
+| Bottom bar    | The account avatar as a 36 px circle at the start; "New project" as the primary capsule (Rule 7) at the trailing end                                                                                             |
 
 **Why**: an outlined Search and New project block above the navigation read as a second system; one group of plain rows matches Projects and More and leaves the fill to mean hover or selected, and the ring to mean open.
 
 **Check**: at 1440 px wide, the first four rows share one computed height, radius, background and border, on Home too; the first is "New" with a plus; the first row's top is 12 px below the top-bar controls; the four rows do not move when the list scrolls.
 
+### 12. Compose the composer, the filter control and the project card one way
+
+These hold at every width (OP9): desktop takes the content inside its popovers and cards, and the phone takes it in Rule 5's grouped drawers.
+
+| Part                 | Rule                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Composer bar         | +, the model pill, the microphone, Send (Claude screen 23). No mode control in the bar                                                                                                                                                                                                                                                                                                                                 |
+| The + (OP5)          | Attach, Context, Kernel, Location and **Permission**: a row with a permissions icon (not the mode's icon), its current value and a chevron to its sub-view (Claude screen 19)                                                                                                                                                                                                                                          |
+| Model pill (OP4)     | One pill: the model's name, then its effort in muted text ("Opus 5.5 Medium"). It opens "Select model": a card of models (name and description, a check on the current one), a separate Effort card (title, a Recommended badge, the current value, a chevron to the effort sub-view) and a separate More models card (a chevron to its sub-view), built only from Rule 5's groups and rich row (Claude screens 21–22) |
+| Filter control (OP7) | Sort and View are one control: one 36 px button that opens one drawer (a popover from `md` up) with a Sort group and a View group. Home and the Projects list                                                                                                                                                                                                                                                          |
+| Project card (OP8)   | No Preview control. The selection check sits at the card's top-right. The card's radius is its buttons' radius plus the inset between them (Rule 3)                                                                                                                                                                                                                                                                    |
+
+**Superseded (2026-12-01, OP5)**: "the agent's permission mode stays in the bar", from PR #2902 and the operator's 2026-11-26 words "The auto mode should just stay where it is". The operator's newer words: "actually let's put it under the + icon too, no need to have it at the top level, it's too noisy".
+
+**Why**: the operator asked for the model selector to follow Claude "verbatim" through "a generic capability in combobox responsive", for one control where two did one job, and for a card with less on it; a composition fixed once keeps every page the same.
+
+**Check**: at 390 px and at 1440 px wide, the composer bar holds exactly +, the model pill, the microphone and Send; the + lists Permission with a value and a chevron; "Select model" renders three groups through `ComboBoxResponsive` with no surface-specific row; Home and the Projects list each have one filter control; no project card has a Preview control and its check's box is in the card's top-right corner.
+
 ## Enforcement
 
-| Rules          | Gate                                                                                                                                                                                                                                            | State                                                  |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1              | axe `target-size` in `apps/ui-e2e/src/route-accessibility.spec.ts`: WCAG 2.5.8 with its spacing exception. It cannot see one hit area covering another control; that is the probe's job                                                         | Exists                                                 |
-| 2              | `tau-lint/no-button-size-override`                                                                                                                                                                                                              | Exists as a suggestion; an error once surfaces migrate |
-| 1, 2, 3, 4, 8  | Runtime probe `apps/ui-e2e/src/mobile-ui-policy.spec.ts`, one manifest per surface in `apps/ui-e2e/src/support/mobile-surfaces/`: a `migrated` surface passes these rules' checks, a `legacy` one must not get worse                            | Lands with the utility                                 |
-| 10             | Desktop pixel diff `apps/ui-e2e/src/desktop-pixel-diff.spec.ts` over the same manifests: 1440×900 and 1024×768 under a fine pointer, at rest, on hover and on focus, zero differing pixels outside the regions a pull request names as intended | Lands with the utility                                 |
-| 8              | Contract test on the trigger primitives in `packages/ui`: each matches `trigger-open` only while open, `ContextMenuTrigger` included; a collapsible, a navigation-menu trigger and a command field never do                                     | Lands with the `trigger-open` variant                  |
-| 3, 4, 8        | Token test in `packages/ui`: a `surface` leaves the desktop radius and `corner-shape` unchanged; `--control-edge` and `--trigger-open-ring` reach 3:1 in each theme                                                                             | Lands with the utility                                 |
-| 1              | `tau-lint/no-local-hit-area`: an `after:` inset on an interactive element, an `isTouch` or `enableTouchTargets` prop, or a `touch-reach-x-*` beside a gap                                                                                       | Planned; default, unenforced until then                |
-| 8              | `tau-lint/no-open-state-data-attribute`: a `data-[state=open]:` fill or text class in a variant owner Rule 8 names, or on the child of a menu, popover, drawer or dialog trigger. Never a context-menu row, a collapsible or a navigation menu  | Planned; default, unenforced until then                |
-| 10             | Lint, named when it lands: no hover-only reveal without focus and coarse-pointer parity                                                                                                                                                         | Planned; default, unenforced until then                |
-| 4, 5, 6, 7, 11 | Rendered review against the program's canvases                                                                                                                                                                                                  | Default, unenforced                                    |
+| Rules              | Gate                                                                                                                                                                                                                                            | State                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1                  | axe `target-size` in `apps/ui-e2e/src/route-accessibility.spec.ts`: WCAG 2.5.8 with its spacing exception. It cannot see one hit area covering another control; that is the probe's job                                                         | Exists                                                 |
+| 2                  | `tau-lint/no-button-size-override`                                                                                                                                                                                                              | Exists as a suggestion; an error once surfaces migrate |
+| 1, 2, 3, 4, 8      | Runtime probe `apps/ui-e2e/src/mobile-ui-policy.spec.ts`, one manifest per surface in `apps/ui-e2e/src/support/mobile-surfaces/`: a `migrated` surface passes these rules' checks, a `legacy` one must not get worse                            | Lands with the utility                                 |
+| 10                 | Desktop pixel diff `apps/ui-e2e/src/desktop-pixel-diff.spec.ts` over the same manifests: 1440×900 and 1024×768 under a fine pointer, at rest, on hover and on focus, zero differing pixels outside the regions a pull request names as intended | Lands with the utility                                 |
+| 8                  | Contract test on the trigger primitives in `packages/ui`: each matches `trigger-open` only while open, `ContextMenuTrigger` included; a collapsible, a navigation-menu trigger and a command field never do                                     | Lands with the `trigger-open` variant                  |
+| 3, 4, 8            | Token test in `packages/ui`: a `surface` leaves the desktop radius and `corner-shape` unchanged; `--control-edge` and `--trigger-open-ring` reach 3:1 in each theme                                                                             | Lands with the utility                                 |
+| 1                  | `tau-lint/no-local-hit-area`: an `after:` inset on an interactive element, an `isTouch` or `enableTouchTargets` prop, or a `touch-reach-x-*` beside a gap                                                                                       | Planned; default, unenforced until then                |
+| 8                  | `tau-lint/no-open-state-data-attribute`: a `data-[state=open]:` fill or text class in a variant owner Rule 8 names, or on the child of a menu, popover, drawer or dialog trigger. Never a context-menu row, a collapsible or a navigation menu  | Planned; default, unenforced until then                |
+| 10                 | Lint, named when it lands: no hover-only reveal without focus and coarse-pointer parity                                                                                                                                                         | Planned; default, unenforced until then                |
+| 4, 5, 6, 7, 11, 12 | Rendered review against the program's canvases                                                                                                                                                                                                  | Default, unenforced                                    |
 
 The probe runs at 320×640, 360×800, 375×812, 390×844, 768×1024 and 1024×768 with touch emulation, and at 600×800 and 1440×900 with a fine pointer. It reads hit boxes against their reach, drawn heights, radii, fills, borders and each open trigger's background and ring.
 
@@ -376,12 +411,15 @@ The probe runs at 320×640, 360×800, 375×812, 390×844, 768×1024 and 1024×76
 - A drawn size, shape, chrome style or header layout keyed on `pointer-coarse:`; a hit area or a stand-in fill keyed on `max-md:`.
 - A second test for touch or for hover beside `pointer-coarse:`.
 - A drawer that sets its own inset or radius, or an edge-anchored bottom drawer.
+- A drawer row, card or divider built by a surface instead of `ComboBoxResponsive`'s rich row and `DrawerGroup`; an indented divider.
+- A phone control drawn at any size but 36, other than a chip or an action nested in a row.
 - A control that renders at phone width and is off the ladder because its surface was "exempt".
 - A desktop pixel that moved without Rule 10 naming it and the pull request listing it.
 
 ## Known Limitations
 
 - Tailwind 4.3.3 compiles the utility, the reach arithmetic, the variant and its compounds, and `touch-gap-*` was prototyped at 390, 1024 and 1440 px (the program's P4 review, 2026-11-27). `ControlSurface`, `shape-round`, `--control-edge`, the open ring's opacity per theme, the toolbar's overflow and the inset workbench drawer's snap and keyboard geometry are designed, not yet built. The change that lands each proves it or amends this policy.
+- `--control-size`, `--drawer-ground`, `--drawer-card`, `DrawerGroup` and `ComboBoxResponsive`'s rich row are designed, not built. Rule 11's phone sidebar numbers were measured from a scaled screenshot (about 2.37 px per pt), so each is within about 1 pt.
 - Fill and focus-ring contrast was computed in all four themes; nothing was checked with a screen reader.
 - Tau's runtime numbers come from Chromium touch emulation. Whether iOS Safari applies `corner-shape`, the real safe-area insets and real finger hit-testing are unverified until measured on a device.
 - No screenshot shows a hit area, so 44 px is Apple's and WCAG 2.5.5's number, not a measurement of Claude.
@@ -398,19 +436,19 @@ The probe runs at 320×640, 360×800, 375×812, 390×844, 768×1024 and 1024×76
 
 ## Appendix: operator asks traced to rules
 
-The asks are quoted from the program's operator input (2026-11-26 and 2026-11-27), recorded verbatim in `docs/research/artifacts/mobile-surface-redesign/handoff/resume.md`.
+The asks are quoted from the program's operator input (2026-11-26, 2026-11-27 and the round-1 canvas review of 2026-12-01), recorded verbatim in `docs/research/artifacts/mobile-surface-redesign/handoff/resume.md`.
 
 | Ask                                                                                                              | Rule                                                                                          |
 | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | The + menu is "a simple popover" on mobile; make it "combo box responsive"                                       | 10 (menus and pickers are drawers under `md`), 5                                              |
-| Move the folder and kernel pickers into the + menu; the mode control stays                                       | DESIGN's composer sentence owns composition; no rule here                                     |
+| Move the folder and kernel pickers into the + menu; the mode control stays (superseded by OP5)                   | 12; DESIGN's composer sentence                                                                |
 | "well and beautifully designed menu"                                                                             | 5, 6, 1 (rows)                                                                                |
 | The + glyph's stray gap                                                                                          | A defect fixed with the composer work; no rule                                                |
 | "no spacing between" composer buttons; "more compact"                                                            | 2 (36 + 8: hit areas tile with no dead space)                                                 |
 | "you can't hover in mobile … since there's no hover"                                                             | 4, 10 (the stand-in fill follows the pointer, not the width)                                  |
 | "those sorts of buttons … there's no outline … a new button variant"                                             | 4 (composer: filled, no outline; `surface`, `muted`), 3                                       |
 | "audit across the app … any other surfaces in the mobile experience"                                             | 10 (scope: every control that renders at phone width); the research documents                 |
-| "not oversizing our buttons unnecessarily"                                                                       | 2 (Claude's size per context; the operator-facing choice), 1 (the target exceeds the shape)   |
+| "not oversizing our buttons unnecessarily"                                                                       | 2 (one 36 px size, OP1), 1 (the target exceeds the shape)                                     |
 | Accepted: draw smaller "(e.g. 32px)" with an invisible 44 px touch area and 4–6 px gaps                          | 1, 2 (36 + 8 replaces the example)                                                            |
 | "styled once in a single place and can be straightforwardly applied across the entire UI app"                    | 1 (one utility; a bar's gap owns its reach), 2 (`surface`, `ControlSurface`), 8 (one variant) |
 | "really clear where the buttons are and end"; "styled depending on the surface that they live on"                | 4                                                                                             |
@@ -431,3 +469,11 @@ The asks are quoted from the program's operator input (2026-11-26 and 2026-11-27
 | "hovering over each of the nav items shows the shortcut rather than always showing them"                         | 9                                                                                             |
 | "Make the new button icon just be the plus"                                                                      | 11                                                                                            |
 | Screenshots to review before anything merges                                                                     | 10 (the pixel diff, the probe and the screenshots in each pull request)                       |
+| Round 1: Mode "under the + icon too … it's too noisy"; a permissions icon (OP5)                                  | 12                                                                                            |
+| Round 1: "the same sized buttons everywhere … match the size of the + button in composer" (OP1)                  | 2, 6, 7                                                                                       |
+| Round 1: the field icon's "equal left spacing as top/bottom spacing" (OP6)                                       | 2                                                                                             |
+| Round 1: Sort and View "in the same control" (OP7)                                                               | 12                                                                                            |
+| Round 1: full-width dividers; "this exact styling for rows/groups in the drawer"; a darker drawer ground (OP2)   | 5, 4                                                                                          |
+| Round 1: "a generic capability in combobox responsive"; the model selector "verbatim" (OP3, OP4)                 | 5, 12                                                                                         |
+| Round 1: "drop preview entirely"; the check "in top right"; a concentric card radius (OP8)                       | 12, 3                                                                                         |
+| Round 1: sidebar rows that "better match claude" (OP10)                                                          | 11                                                                                            |

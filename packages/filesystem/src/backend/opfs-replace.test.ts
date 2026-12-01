@@ -2584,3 +2584,165 @@ describe('reviewer red tests (E1a-R3 fix round 5)', () => {
     expect(sweptA?.removable).toEqual([]);
   });
 });
+
+describe('a streamed write whose move fails part way (E1a-F2)', () => {
+  const failing = engines.filter(({ killInMove }) => killInMove !== 'atomic');
+  const moveFailed = (): Error => new DOMException('move failed', 'NotReadableError');
+
+  const streamOf = (bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array<ArrayBuffer>> =>
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+
+  /** A scoped stream over `path`, as a versioned write through the seam makes it. */
+  const scopedStream = async (provider: OPFSProvider, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> =>
+    withWriteScope(provider, { paths: [path] }, async () => provider.writeFileStream(path, streamOf(bytes)));
+
+  describe.each(failing)('$name', (engine) => {
+    /* The production caller, storeLfsObjectBytes (revisions), streams a download to a fresh `.partial` under
+     * `.git/lfs/objects` and unlinks it on any error: the staged copy must not outlive it, named by nothing. */
+    it('removes its staged copy when it streamed to a path that did not exist, as an LFS download does', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/seed.bin', before);
+      const id = await rootIdOf(provider);
+      await provider.mkdir('proj/.git/lfs/objects/ab/cd', { recursive: true });
+      const partial = 'proj/.git/lfs/objects/ab/cd/abcd.1234.partial';
+      injectAtStaged('move', moveFailed, { kill: false, engine });
+
+      await expect(provider.writeFileStream(partial, streamOf(large))).rejects.toThrow();
+      vi.restoreAllMocks();
+      /* The caller's cleanup, as storeLfsObjectBytes does. */
+      await provider.unlink(partial).catch(() => undefined);
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(await table.marks(id)).toEqual([]);
+      expect(await table.row(id, partial)).toBeUndefined();
+      expect(await stagedCount(root)).toBe(0);
+    });
+
+    it('to a new file under a write scope, removes its staged copy and never records an empty target unflagged', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/seed.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', moveFailed, { kill: false, engine });
+
+      await expect(scopedStream(provider, 'proj/new.bin', grown)).rejects.toThrow();
+      vi.restoreAllMocks();
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(await stagedCount(root)).toBe(0);
+      const target = await read(await root.getDirectoryHandle('proj'), 'new.bin');
+      const row = await table.row(id, 'proj/new.bin');
+      if (target === undefined) {
+        /* Absent, as it was before the write: no old version was lost. */
+        expect(row === undefined || row.size === -1).toBe(true);
+      } else {
+        /* Left empty by the move: flagged, never recorded as an empty file. */
+        expect(row?.flag?.reason).toBe('possibly-incomplete');
+      }
+      expect(await table.marks(id)).toEqual([]);
+    });
+
+    it('over an existing file under a write scope, completes the replace from its kept copy as the write settles', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', moveFailed, { kill: false, engine });
+
+      await expect(scopedStream(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({
+        code: 'EIO',
+        stagedKept: true,
+      });
+      vi.restoreAllMocks();
+
+      /* The note named the kept copy, so the settling write completed from it rather than flag the path unnamed. */
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), grown)).toBe(true);
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row).toEqual(expect.objectContaining({ size: grown.byteLength }));
+      expect(row?.flag).toBeUndefined();
+      expect(await table.marks(id)).toEqual([]);
+      expect(await stagedCount(root)).toBe(0);
+    });
+
+    it('over an existing file, recovered by a later reader, ends whole or flagged with its copy kept, never empty', async () => {
+      const { root, provider, table } = await mountBound({ locks: realLocks });
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', moveFailed, { kill: false, engine });
+      /* The writer's lock set, as the mutation pipeline holds it around the write. */
+      const release = await holdToken('proj/doc.bin');
+
+      await expect(scopedStream(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+      const project = await root.getDirectoryHandle('proj');
+
+      /* While the writer holds its token, the mark stays open, its note naming the kept copy, its length and digest. */
+      const copies = await staged(root);
+      const [copy] = [...copies.entries()];
+      expect(equal(copy?.[1], grown)).toBe(true);
+      const [mark] = await table.marks(id);
+      expect(mark?.notes?.['proj/doc.bin']).toEqual(expect.objectContaining(await replaceNote(grown, copy![0])));
+
+      /* Once the writer releases its lock set, the debt is recovered as a reader would. */
+      release();
+      await vi.waitFor(async () => {
+        expect(await table.marks(id)).toEqual([]);
+      });
+      const target = await read(project, 'doc.bin');
+      const row = await table.row(id, 'proj/doc.bin');
+      const remaining = await staged(root);
+      const kept = [...remaining.entries()];
+      if (equal(target, grown)) {
+        expect(row).toEqual(expect.objectContaining({ size: grown.byteLength }));
+        expect(row?.flag).toBeUndefined();
+        expect(kept).toEqual([]);
+      } else {
+        /* Never empty or absent and unflagged: flagged, naming the copy that holds the only whole version. */
+        expect(kept).toHaveLength(1);
+        expect(equal(kept[0]![1], grown)).toBe(true);
+        expect(row?.flag).toEqual({ reason: 'possibly-incomplete', owner: realmOwnerId, staged: kept[0]![0] });
+      }
+    });
+  });
+
+  it('reads its staged copy back for a note only when a mark names the path, so an unmarked write pays nothing', async () => {
+    const { provider } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    await provider.mkdir('proj/.git', { recursive: true });
+    await provider.writeFile('proj/.git/index', before);
+    /* The note's read-back opens the staged file by name in the realm's staging directory, without creating it. */
+    const readBack = vi.spyOn(directoryProto, 'getFileHandle');
+    const readsBack = (): number =>
+      readBack.mock.calls.filter((call, index) => {
+        const directory = readBack.mock.contexts[index] as Directory;
+        return directory.name === realmOwnerId && (call[1] as { create?: boolean } | undefined)?.create !== true;
+      }).length;
+
+    await provider.writeFileStream('proj/.git/index', streamOf(grown));
+    expect(readsBack()).toBe(0);
+
+    await scopedStream(provider, 'proj/doc.bin', grown);
+    expect(readsBack()).toBe(1);
+  });
+
+  it('keeps and counts a dead realm’s unnamed staged copy at each start, never removing it', async () => {
+    const counter = (name: 'fs.staging.kept' | 'fs.staging.keptBytes'): number =>
+      workerTimings.summarize(0).counters[name]?.total ?? 0;
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/seed.bin', before);
+    /* What a dead realm's failed stream left before E1a-F2: an unnamed file in its staging directory. */
+    await write(await ownerDirectory(root, 'dead-realm', true), 'unnamed-stream-copy', large);
+    const kept = counter('fs.staging.kept');
+    const keptBytes = counter('fs.staging.keptBytes');
+
+    await mountBound({ root, table, locks: realLocks });
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'unnamed-stream-copy'), large)).toBe(true);
+    expect(counter('fs.staging.kept') - kept).toBe(2);
+    expect(counter('fs.staging.keptBytes') - keptBytes).toBe(2 * large.byteLength);
+  });
+});

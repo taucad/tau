@@ -92,7 +92,7 @@ import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
 import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
 import type { OpenWriteScope, WriteScope } from '#write-seam.js';
-import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import { changedFileError, firstChangedFile, soleWrites, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 import { rowAnswers } from '#backend/trust-rule.js';
 import type { TrustMode } from '#backend/trust-switch.js';
 import type { MarkOperation, RowIds, WriteOrigin } from '#backend/trust-table.js';
@@ -170,6 +170,19 @@ const changesetWriteScopes = (
     }
     gathered.set(provider, into);
   };
+  /* Per provider, the paths whose only entry is a write: only they take their entry's ids (F2 re-review). A move
+   * between providers touches the subtree it leaves on one and the one it lands on the other. */
+  const touched = new Map<FileSystemProvider, BatchEntry[]>();
+  const touch = (provider: FileSystemProvider, batch: BatchEntry): void => {
+    touched.set(provider, [...(touched.get(provider) ?? []), batch]);
+  };
+  for (const { batch, resolution, targetResolution } of prepared) {
+    touch(resolution.provider, batch);
+    if (batch.op === 'move' && targetResolution !== undefined && targetResolution.provider !== resolution.provider) {
+      touch(targetResolution.provider, { op: 'move', from: targetResolution.path, to: targetResolution.path });
+    }
+  }
+  const sole = new Map([...touched].map(([provider, batches]) => [provider, soleWrites(batches)]));
   for (const { batch, path, resolution, targetResolution } of prepared) {
     if (batch.op === 'move' && targetResolution !== undefined && targetResolution.provider !== resolution.provider) {
       add(resolution.provider, { paths: [], prefixes: [resolution.path] });
@@ -178,7 +191,7 @@ const changesetWriteScopes = (
       add(resolution.provider, batchWriteScope([batch]));
     }
     const written = batch.op === 'write' ? ids?.[path] : undefined;
-    if (written !== undefined) {
+    if (written !== undefined && sole.get(resolution.provider)?.has(trimmedPath(resolution.path)) === true) {
       const into = handed.get(resolution.provider) ?? {};
       into[trimmedPath(resolution.path)] = written;
       handed.set(resolution.provider, into);

@@ -8,6 +8,7 @@ import type { Changeset } from '#changeset.js';
 import { entryIdsKey } from '#entry-ids.js';
 import { releaseUnmarkedHolds, resetEpoch } from '#backend/canary.js';
 import { gitBlobOid } from '#backend/trust-rule.js';
+import { soleWrites } from '#tree-write.js';
 import type { MarkRequest, TrustTable } from '#backend/trust-table.js';
 import { bindSeeded, newSeededTable, projRootId, trustStorageRootKey } from '#testing/trust-rows.js';
 import { ChangeEventBus } from '#change-event-bus.js';
@@ -174,5 +175,69 @@ describe('F2: the ids a changeset carries reach the rows', () => {
     await expect(table.row(root, 'proj/two.ts')).resolves.toMatchObject({ ids: { blobOid: two } });
     const three = await table.row(root, 'proj/three.ts');
     expect(three?.ids).toBeUndefined();
+  });
+
+  it('drops an entry’s ids when a removal or a move in the same changeset names its path, on both routes', async () => {
+    const { storage, table, service } = await newWorld();
+    try {
+      const blobOid = await gitBlobOid(encoder.encode('one\n'));
+      await service.writeFile('/proj/src/old.ts', 'old\n');
+      /* Authority route: the subtree is removed, then the file written: its path is under the removal's prefix. */
+      const viaView: Changeset = {
+        entries: [
+          { op: 'delete', path: 'src', recursive: true, phase: 0 },
+          { op: 'write', path: 'src/a.ts', data: 'one\n', phase: 1 },
+        ],
+      };
+      Object.assign(viaView, { [entryIdsKey]: { 'src/a.ts': { blobOid } } });
+      await service.createRootedFileSystem('/proj').apply!(viaView);
+
+      /* Bare route: the file is written, then moved over by another: its path is a move's end. */
+      const bare: Changeset = {
+        entries: [
+          { op: 'write', path: 'proj/b.ts', data: 'one\n', phase: 0 },
+          { op: 'write', path: 'proj/c.ts', data: 'two\n', phase: 0 },
+          { op: 'move', from: 'proj/c.ts', to: 'proj/b.ts', replace: true, phase: 1 },
+        ],
+      };
+      Object.assign(bare, { [entryIdsKey]: { 'proj/b.ts': { blobOid } } });
+      await applyChangesetToProvider(storage, bare);
+
+      const root = await projRootId(storage);
+      await expect(storage.readFile('proj/src/a.ts', 'utf8')).resolves.toBe('one\n');
+      await expect(storage.readFile('proj/b.ts', 'utf8')).resolves.toBe('two\n');
+      const viewRow = await table.row(root, 'proj/src/a.ts');
+      const bareRow = await table.row(root, 'proj/b.ts');
+      expect(viewRow?.ids).toBeUndefined();
+      expect(bareRow?.ids).toBeUndefined();
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('hands ids only to a path whose only entry, by path or under a prefix, is a write', () => {
+    const data = encoder.encode('x');
+    expect([
+      ...soleWrites([
+        { op: 'write', path: '/p/a.ts', data },
+        { op: 'write', path: 'p/b.ts', data },
+        { op: 'append', path: 'p/b.ts', data },
+        { op: 'write', path: 'p/c.ts', data },
+        { op: 'write', path: 'p/c.ts', data },
+        { op: 'write', path: 'p/d/e.ts', data },
+        { op: 'delete', path: 'p/d', kind: 'dir' },
+        { op: 'write', path: 'p/f.ts', data },
+        { op: 'move', from: 'p/f.ts', to: 'p/g.ts' },
+        { op: 'write', path: 'p/h.ts', data },
+        { op: 'delete', path: 'p/h.ts', kind: 'file' },
+        { op: 'append', path: 'p/i.ts', data },
+      ]),
+    ]).toEqual(['p/a.ts']);
+    expect([
+      ...soleWrites([
+        { op: 'write', path: 'p/a.ts', data },
+        { op: 'delete', path: '' },
+      ]),
+    ]).toEqual([]);
   });
 });

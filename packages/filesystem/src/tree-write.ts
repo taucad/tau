@@ -19,11 +19,48 @@
  *
  * @module
  */
-import type { ChangesetEntry } from '#changeset.js';
+import type { BatchEntry, ChangesetEntry } from '#changeset.js';
 import type { FileMode, FileSystemProvider } from '#types.js';
 import type { WriteOrigin } from '#backend/trust-table.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
+
+/**
+ * The provider paths a changeset's ids may describe (E1b-2 re-review, F2): those whose only entry is a `write`. An
+ * entry's ids name the bytes it writes, so a path another entry also touches, as a path (an append, a second write, a
+ * delete) or under a prefix (a removal or either end of a move), gets none: its row means "measure", never ids of bytes
+ * a later entry changed.
+ *
+ * @internal
+ * @param batches - The changeset's entries, in provider paths.
+ * @returns The trimmed provider paths that may take their entry's ids.
+ */
+export const soleWrites = (batches: readonly BatchEntry[]): ReadonlySet<string> => {
+  const trim = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
+  const named = new Map<string, number>();
+  const prefixes: string[] = [];
+  for (const batch of batches) {
+    if (batch.op === 'move') {
+      prefixes.push(trim(batch.from), trim(batch.to));
+    } else if (batch.op === 'delete' && batch.kind !== 'file') {
+      prefixes.push(trim(batch.path));
+    } else {
+      named.set(trim(batch.path), (named.get(trim(batch.path)) ?? 0) + 1);
+    }
+  }
+  const sole = new Set<string>();
+  for (const batch of batches) {
+    const path = batch.op === 'write' ? trim(batch.path) : undefined;
+    if (
+      path !== undefined &&
+      named.get(path) === 1 &&
+      !prefixes.some((prefix) => prefix === '' || path === prefix || path.startsWith(`${prefix}/`))
+    ) {
+      sole.add(path);
+    }
+  }
+  return sole;
+};
 
 /** The changeset key a tree write's origin rides under. @internal */
 export const treeWriteOriginKey: unique symbol = Symbol.for('tau.fs.treeWrite.origin');

@@ -32,7 +32,7 @@ import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.j
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
 import { batchWriteScope, unsettledWrite, withWriteScope } from '#write-seam.js';
-import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import { changedFileError, firstChangedFile, soleWrites, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
 import { entryIdsKey } from '#entry-ids.js';
 import type { EntryIdsCarrier } from '#entry-ids.js';
 
@@ -233,12 +233,18 @@ export const applyChangesetToProvider = async (
   }
   const options = signal === undefined ? undefined : { signal };
   const origin = treeWriteOrigin(changeset);
-  /* The ids the entries write, already keyed by provider path, trimmed as the seam looks them up (E1b-1 review, F2). */
+  /* The ids the entries write, already keyed by provider path, trimmed as the seam looks them up (E1b-1 review, F2),
+   * and only for a path whose only entry is a write: no id outlives the bytes it names (re-review). */
   const given = (changeset as EntryIdsCarrier)[entryIdsKey];
+  const sole = given === undefined ? new Set<string>() : soleWrites(batches);
   const ids: EntryIdsCarrier =
     given === undefined
       ? {}
-      : { [entryIdsKey]: Object.fromEntries(Object.entries(given).map(([path, value]) => [trimmed(path), value])) };
+      : {
+          [entryIdsKey]: Object.fromEntries(
+            Object.entries(given).flatMap(([path, value]) => (sole.has(trimmed(path)) ? [[trimmed(path), value]] : [])),
+          ),
+        };
   /* An edit's phases are a scope each; a tree write's are one scope, so its origin is checked once (E1a). */
   const inScope = async (phaseEntries: readonly BatchEntry[], write: () => Promise<BatchReceipt[]>) =>
     origin === undefined ? withWriteScope(provider, { ...batchWriteScope(phaseEntries), ...ids }, write) : write();

@@ -245,7 +245,7 @@ import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#t
 
 import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
-import { revisionTreeFiles } from '#algorithms/revision-tree.js';
+import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
 import {
   compareRecordMaximumFiles,
@@ -1174,6 +1174,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
   /* Captures begin in this order; `last` only moves forward along it. */
   let captureSequence = 0;
+  /* Where `captureSequence` stood as each checkout's running tree write began (E1b: what `landed` may fold over). */
+  const writeStarts = new Map<string, number>();
   /*
    * How each file of a captured tree was read: the index's stats of it and a
    * clock reading, both taken before its bytes were, carried over from the tree
@@ -2726,6 +2728,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     capture,
     /* A write of another revision's tree ends the old tree's fill first, silently: the new tree's fill speaks next (D10, I7). */
     onApplyingTree: (place, paths, bracket) => {
+      /* Where captures stood as the write began: one that begins during it may hold an edit its feed then forgets. */
+      writeStarts.set(place.id, captureSequence);
       if (bracket?.purpose === 'tree') {
         treeWrites.set(place.id, (treeWrites.get(place.id) ?? 0) + 1);
         /* The write owns its generation's word (`fillSoon`): no check meanwhile starts a second fill. */
@@ -2742,6 +2746,42 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     temporarySibling,
     unlinkIfPresent,
     attributesReading,
+    objectFormat: formatOf,
+    /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
+    landed: (place, { written, removed }) => {
+      const memos = memosOf(place.id);
+      const startedAt = writeStarts.get(place.id);
+      writeStarts.delete(place.id);
+      /*
+       * A capture that began during the write may have read an edit the feed has since settled, so neither it nor a
+       * fold over an older observation may stand: the next capture walks. So does one after a write that changed an
+       * ignore rule, which a feed naming nothing would not ask about, and one with no observation to fold into.
+       */
+      const ignoreRules = [...written.keys(), ...removed].some(
+        (path) => path === '.gitignore' || path.endsWith('/.gitignore'),
+      );
+      let folded: ImmutableRevisionTree | undefined;
+      if (memos.last !== undefined && startedAt === captureSequence && !ignoreRules) {
+        const files = new Map(revisionTreeFiles(memos.last));
+        for (const path of removed) {
+          files.delete(path);
+        }
+        for (const [path, file] of written) {
+          files.set(path, file!);
+        }
+        try {
+          folded = [...written.values()].includes(undefined) ? undefined : heldTree(adoptRevisionTree(files));
+        } catch {
+          folded = undefined;
+        }
+      }
+      memos.lastCapture = ++captureSequence;
+      memos.last = folded;
+      if (folded === undefined) {
+        memos.cursor = undefined;
+        memos.ignore = undefined;
+      }
+    },
     prepareTarget: async (place, target, signal) => {
       const expected = target.get('tau.json');
       if (expected === undefined) {

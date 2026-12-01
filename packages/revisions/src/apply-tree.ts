@@ -7,10 +7,11 @@
  * capture and the apply is what closes the window `materializeTree` used to
  * refuse (W8c).
  */
-import type { ChangesetEntry, ChangesetEntryReceipt, FileMode, PathPolicy } from '@taucad/filesystem';
+import type { ChangesetEntry, ChangesetEntryReceipt, FileMode, PathPolicy, RowIds } from '@taucad/filesystem';
 import {
   applyChangesetToProvider,
   inHandBytes,
+  mapConcurrent,
   maximumChangesetBytes,
   maximumChangesetEntries,
   splitChangeset,
@@ -23,6 +24,7 @@ import { revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { lfsPointerFor, maximumPointerBytes, readLfsPointer } from '#lfs.js';
 import type { LfsPointer } from '#lfs.js';
 import { equalBytes } from '#object-hash.js';
+import type { ObjectFormat } from '#object-hash.js';
 import { createBlobHashing } from '#tree-id-memo.js';
 import { declaredPlaceholders, UnstoredLargeObjectsError } from '#large-object-fill.js';
 import { isAttributesPath } from '#workspace-config.js';
@@ -39,6 +41,37 @@ import type {
   RevisionFileSystem,
   UseCheckoutFileSystem,
 } from '#revision-effects.types.js';
+
+/*
+ * How a disk that folds case and Unicode form may name a path. ponytail: `toLowerCase` is not full Unicode case
+ * folding, so this is only a fast pre-filter for the exact listing check below. It is conservative: a pair it misses
+ * keeps the one stat or read it costs anyway, and a pair it matches only costs a listing.
+ */
+const foldedName = (path: string): string => path.normalize('NFC').toLowerCase();
+
+/**
+ * Whether `path`'s own spelling is in its parent's listing, as a capture would list it.
+ *
+ * @param live - The checkout's tree.
+ * @param path - A checkout path.
+ * @returns Whether the parent lists exactly that name.
+ */
+const listedExactly = async (live: RevisionFileSystem, path: string): Promise<boolean> => {
+  const separator = path.lastIndexOf('/');
+  try {
+    const names = await live.readdir(separator === -1 ? '' : path.slice(0, separator));
+    return names.includes(path.slice(separator + 1));
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/* The reads a write's read-back keeps in flight: as many as a capture's mode reads (`revision-effects.ts`). */
+const captureModeConcurrency = 16;
 
 /* A failed write's bracket release, held for the caller that learns whether the write left the checkout torn. */
 type HeldRelease = { release?: ((outcome?: ApplyingTreeOutcome) => void) | undefined };
@@ -59,6 +92,17 @@ type TargetFile = Readonly<{
  * expected — the file this write captured there, or, where it creates, none.
  */
 const treeWriteExpectedKey = Symbol.for('tau.fs.treeWrite.expected');
+
+/*
+ * The key a tree write's entry ids ride under on a changeset (`@taucad/filesystem`, `entry-ids.ts`; STO-25 E1b): by
+ * changeset path, the raw ids of what each entry writes, so the record puts them in the path's row and no cut reads
+ * the file back to learn them. A symbol-keyed property does not survive structured clone: a changeset that carries
+ * one is handed to the checkout surface in this realm, and one posted across a realm arrives without its ids, its
+ * rows then meaning "measure". A consumer uses an entry's ids only when that entry's receipt says `applied`: an entry
+ * that failed, was skipped or is uncertain wrote other bytes or none, and its path measures. An applied entry's ids
+ * hold until the write's read-back; a path it cannot verify is told to `unverified` before any rollback.
+ */
+const entryIdsKey = Symbol.for('tau.fs.entry.ids');
 
 type ExpectedFile = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
 type Expectation = ExpectedFile | Readonly<{ absent: true; creating?: ExpectedFile }>;
@@ -511,6 +555,29 @@ export const createApplyTreeEffects = (
     unlinkIfPresent: (live: RevisionFileSystem, path: string) => Promise<void>;
     /** How the repository reads its attributes (`core.ignoreCase`), as the declaration and the fill read them. */
     attributesReading?: () => Promise<AttributesReading>;
+    /**
+     * The store's object format, which a written file's blob id is in (E1b). Without it the format is the one a
+     * deferred file's id is written in, and a write with none carries no blob id for its bytes: their rows measure.
+     */
+    objectFormat?: () => Promise<ObjectFormat>;
+    /**
+     * Told, before any rollback, every path a failed write could not verify and every path whose carried id no byte
+     * proved: the ids a changeset carried for them may name bytes the disk does not hold, so the trust table voids
+     * them (E1b). Nothing by default.
+     */
+    unverified?: (paths: readonly string[]) => void | Promise<void>;
+    /**
+     * Told what a write that verified left at the paths it wrote, as read back (a cloned object's bytes are not read,
+     * so it is `undefined`), and the paths it removed: the host's newest observation of the checkout, which a cut
+     * that names its changed paths starts from, learns them as the capture that closed every write once told it.
+     */
+    landed?: (
+      place: Checkout,
+      landing: Readonly<{
+        written: ReadonlyMap<string, Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined>;
+        removed: readonly string[];
+      }>,
+    ) => void;
   }>,
 ): Readonly<{
   equalEntry: (
@@ -573,43 +640,74 @@ export const createApplyTreeEffects = (
   };
 
   /**
-   * What a fill flush wrote, read back path by path (#2010): a flush only
-   * replaces placeholders and removes nothing, so the paths it wrote are all it
-   * verifies, and walking the whole checkout to read them was most of a flush.
-   * A cloned object is checked by its size, never read; any other path by its
-   * bytes. A mode the checkout cannot hold is the target's, as a capture over
-   * that target reads it.
+   * What a write wrote and removed, read back path by path (#2010; STO-25 E1b): the paths it wrote and removed are all
+   * it verifies, so an edit to any other path meanwhile is not its business, and walking the whole checkout to read
+   * them was most of a write. A cloned object is checked by its size, never read; any other written path by its
+   * bytes; a removed path by whether a file is still there. A mode the checkout cannot hold is the target's, as a
+   * capture over that target reads it.
    *
    * @param live - The checkout's tree.
-   * @param written - The paths the flush wrote, the tree it wrote by path, and
-   *   the paths it cloned from the store by the object they name.
-   * @returns What each path holds now; a path that is gone is absent.
+   * @param written - The paths the write wrote, the paths it removed, the tree it wrote by path, and the paths it
+   *   cloned from the store by the object they name.
+   * @returns What each path holds now; a path that is gone, or is a directory, is absent.
    */
   const writtenEntries = async (
     live: RevisionFileSystem,
     written: Readonly<{
       paths: readonly string[];
+      removed?: readonly string[];
       targetFiles: ReadonlyMap<string, Readonly<{ mode: FileMode }>>;
       sourced: ReadonlyMap<string, LfsPointer>;
     }>,
   ): Promise<Map<string, VerifiedEntry>> => {
-    const { paths, targetFiles, sourced } = written;
-    const entries = await Promise.all(
-      paths.map(async (path): Promise<readonly [string, VerifiedEntry] | undefined> => {
+    const { paths, removed = [], targetFiles, sourced } = written;
+    const absent = (error: unknown): boolean => {
+      const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+      return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR';
+    };
+    /*
+     * On a disk that folds case or Unicode form, a removed path's stat answers for a written path that differs from it
+     * only so (`readme.md` removed, `README.md` written), and the written path's read answers from the removed one.
+     * Only there is either name looked up in its parent's listing, exactly, as a capture would have listed it: every
+     * other path costs its one read or stat.
+     */
+    const writtenFolded = new Set(paths.map((path) => foldedName(path)));
+    const removedFolded = new Set(removed.map((path) => foldedName(path)));
+    const read = async (path: string): Promise<readonly [string, VerifiedEntry] | undefined> => {
+      if (removedFolded.has(foldedName(path)) && !(await listedExactly(live, path))) {
+        return undefined;
+      }
+      const content = sourced.has(path) ? undefined : await live.readFile(path);
+      const stat = content === undefined ? await live.stat(path) : undefined;
+      if (stat?.type === 'dir') {
+        return undefined;
+      }
+      const size = content?.byteLength ?? stat?.size ?? 0;
+      const mode = (await live.getFileMode?.(path)) ?? targetFiles.get(path)?.mode ?? '100644';
+      return [path, { size, mode, ...(content === undefined ? {} : { content }) }];
+    };
+    /* A removed path is verified by what stands there: a directory is the tree's own folder or someone else's. */
+    const standing = async (path: string): Promise<readonly [string, VerifiedEntry] | undefined> => {
+      const stat = await live.stat(path);
+      if (stat.type === 'dir' || (writtenFolded.has(foldedName(path)) && !(await listedExactly(live, path)))) {
+        return undefined;
+      }
+      return [path, { size: stat.size, mode: '100644' }];
+    };
+    /* As many at once as a capture reads modes (`captureModeConcurrency`), never one per path at once. */
+    const entries = await mapConcurrent(
+      [...paths.map((path) => ({ path, check: read })), ...removed.map((path) => ({ path, check: standing }))],
+      captureModeConcurrency,
+      async ({ path, check }) => {
         try {
-          const content = sourced.has(path) ? undefined : await live.readFile(path);
-          const stat = content === undefined ? await live.stat(path) : undefined;
-          const size = content?.byteLength ?? stat?.size ?? 0;
-          const mode = (await live.getFileMode?.(path)) ?? targetFiles.get(path)?.mode ?? '100644';
-          return [path, { size, mode, ...(content === undefined ? {} : { content }) }];
+          return await check(path);
         } catch (error) {
-          const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
-          if (code === 'ENOENT' || code === 'ENOTDIR') {
+          if (absent(error)) {
             return undefined;
           }
           throw error;
         }
-      }),
+      },
     );
     return new Map(entries.filter((entry) => entry !== undefined));
   };
@@ -637,7 +735,9 @@ export const createApplyTreeEffects = (
         if (creating === undefined || (receipt.error as { code?: unknown } | undefined)?.code !== 'EEXIST') {
           return receipt;
         }
-        return equalEntry(await entryOf(live, (entry as Readonly<{ path: string }>).path, creating.mode), creating)
+        const { path } = entry as Readonly<{ path: string }>;
+        /* By its exact name: on a disk that folds case, the file there may be another spelling with the same bytes. */
+        return equalEntry(await entryOf(live, path, creating.mode), creating) && (await listedExactly(live, path))
           ? { index: receipt.index, outcome: 'applied', kind: 'file' }
           : receipt;
       }),
@@ -652,15 +752,21 @@ export const createApplyTreeEffects = (
    * @param changesets - Each changeset's entries, every one within the bound.
    * @param options - `signal`: abort stops later changesets and later phases. `recovering`: a put-back or clean-up
    *   runs every changeset; any other write stops at the first changeset with an entry that did not apply, and skips
-   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo.
+   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo. `identify`:
+   *   the ids of what one changeset's entries write, by path, which the changeset carries under `entryIdsKey`.
    * @returns Every entry's receipt, in the order given.
    */
   const applyChangesets = async (
     live: RevisionFileSystem,
     changesets: ReadonlyArray<readonly ChangesetEntry[]>,
-    options: Readonly<{ signal?: AbortSignal | undefined; recovering?: boolean; written?: Set<string> }> = {},
+    options: Readonly<{
+      signal?: AbortSignal | undefined;
+      recovering?: boolean;
+      written?: Set<string>;
+      identify?: ((entries: readonly ChangesetEntry[]) => Promise<Readonly<Record<string, RowIds>>>) | undefined;
+    }> = {},
   ): Promise<ChangesetEntryReceipt[]> => {
-    const { signal, recovering = false, written } = options;
+    const { signal, recovering = false, written, identify } = options;
     /* An own landing was not written now, so it is never a path a rollback undoes (fix 3). */
     const noteWritten = (entries: readonly ChangesetEntry[], landed: (index: number) => boolean): void => {
       for (const [index, entry] of entries.entries()) {
@@ -692,7 +798,13 @@ export const createApplyTreeEffects = (
       /* No origin key yet: until STO-25 E4c opens the checkout's `treeWrite` row, this tree write's changesets are
        * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
        * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
-      const changeset = { entries, ...(signal === undefined ? {} : { signal }) };
+      // oxlint-disable-next-line no-await-in-loop -- each changeset's ids are of the bytes it is about to write.
+      const ids = await identify?.(entries);
+      const changeset = {
+        entries,
+        ...(signal === undefined ? {} : { signal }),
+        ...(ids === undefined || Object.keys(ids).length === 0 ? {} : { [entryIdsKey]: ids }),
+      };
       let receipt: Awaited<ReturnType<typeof applyChangesetToProvider>>;
       try {
         // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
@@ -885,6 +997,9 @@ export const createApplyTreeEffects = (
       const { from, signal, purpose = 'apply', written = new Set<string>() } = applyOptions;
       signal?.throwIfAborted();
       const { deferred, held, shape, targetFiles } = targetOf(target);
+      /* Every path a changeset carried an id for, until the read-back proves it; and what the read-back found unverified. */
+      const owed = new Set<string>();
+      let unverified: readonly string[] = [];
       assertMaterializableRevisionTree(shape, policy);
       const liveFiles = new Map(from.entries().map((entry) => [entry.path, entry]));
       /* Other programs write this checkout (a folder on disk): no lock of ours holds a file between a read and a
@@ -917,14 +1032,83 @@ export const createApplyTreeEffects = (
         const object = sourced.get(path);
         return object === undefined ? content : { largeObject: object.oid, size: object.size };
       };
+      /*
+       * E1b: the ids of what each changeset writes at a target path, from the target tree: a sourced object's SHA-256
+       * (its pointer's id), any other file's blob id, hashed from the bytes the entry carries in the store's format
+       * (memoised on them, paced so reads are still served). A checkout other programs write stages through siblings
+       * and carries none: no row of it is trusted. A format nobody can say leaves a file's ids out: its row measures.
+       */
+      let format: Promise<ObjectFormat | undefined> | undefined;
+      const formatOf = async (): Promise<ObjectFormat | undefined> => {
+        const known = deferred?.deferred.values().next().value?.oid;
+        return (
+          dependencies.objectFormat?.() ?? (known === undefined ? undefined : known.length === 64 ? 'sha256' : 'sha1')
+        );
+      };
+      /* Asked once per write; a format that could not be read is asked again, never kept as a failure. */
+      const objectFormat = async (): Promise<ObjectFormat | undefined> => {
+        format ??= formatOf();
+        try {
+          return await format;
+        } catch {
+          format = undefined;
+          return undefined;
+        }
+      };
+      const hashing = createBlobHashing();
+      /*
+       * A fill writes a placeholder's object as bytes: the pointer it replaces names the object's SHA-256, which the
+       * fill fetched by and the store checked.
+       */
+      const filledObject = (path: string, data: Uint8Array<ArrayBuffer>): string | undefined => {
+        const pointer =
+          purpose === 'fill' ? readLfsPointer(liveFiles.get(path)?.content ?? new Uint8Array()) : undefined;
+        return pointer?.size === data.byteLength ? pointer.oid : undefined;
+      };
+      const identify = async (entries: readonly ChangesetEntry[]): Promise<Readonly<Record<string, RowIds>>> => {
+        const ids: Record<string, RowIds> = {};
+        /* Owed until the read-back proves it, whatever the id is: a write that fails first tells every one. */
+        const owing = (): Readonly<Record<string, RowIds>> => {
+          for (const path of Object.keys(ids)) {
+            owed.add(path);
+          }
+          return ids;
+        };
+        for (const entry of entries) {
+          if (entry.op !== 'write' || !targetFiles.has(entry.path)) {
+            continue;
+          }
+          const { data, path } = entry;
+          if (data instanceof Uint8Array) {
+            /* A deferred file's blob id is the one its tree lists, in the store's format: proven only by the read-back. */
+            const listed = targetFiles.get(path)?.oid;
+            if (listed !== undefined) {
+              ids[path] = { blobOid: listed };
+              continue;
+            }
+            const sha256 = filledObject(path, data);
+            // oxlint-disable-next-line no-await-in-loop -- one format, asked once.
+            const known = await objectFormat();
+            if (known !== undefined) {
+              // oxlint-disable-next-line no-await-in-loop -- one file's digest at a time bounds what is in flight.
+              ids[path] = { blobOid: await hashing.blobOid(data, known), ...(sha256 === undefined ? {} : { sha256 }) };
+            } else if (sha256 !== undefined) {
+              ids[path] = { sha256 };
+            }
+          } else if (typeof data === 'object' && 'largeObject' in data && sourced.get(path)?.oid === data.largeObject) {
+            ids[path] = { sha256: data.largeObject };
+          }
+        }
+        return owing();
+      };
       /**
        * Write `files` as bounded changesets. A held tree's go out as
        * `splitChangeset` bounds them. A deferred file counts at its size, and
        * each changeset's deferred bytes are read from the store as it is
        * reached — the next one's while it lands — and dropped once it has
        * landed: while landing, at most two changesets' deferred bytes are in
-       * hand. The closing capture, which reads the checkout whole as every
-       * write's does, verifies them by their blob ids.
+       * hand. The closing read-back, path by path as every write's is,
+       * verifies them by their blob ids.
        *
        * @param files - The files, in landing order.
        * @param entryFor - The changeset entry that writes one file's bytes.
@@ -938,6 +1122,7 @@ export const createApplyTreeEffects = (
           return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), {
             signal,
             written,
+            identify: outsideWriters ? undefined : identify,
           });
         }
         const chunks: TargetFile[][] = [];
@@ -994,7 +1179,7 @@ export const createApplyTreeEffects = (
             const landed = await applyChangesets(
               live,
               [chunk.map((file) => entryFor(file, file.content ?? contents.get(file.path) ?? new Uint8Array()))],
-              { signal, written },
+              { signal, written, identify: outsideWriters ? undefined : identify },
             );
             receipts.push(...landed);
             /* A changeset that did not land whole stops the write: the later ones are skipped, never read. */
@@ -1091,6 +1276,8 @@ export const createApplyTreeEffects = (
             console.warn('[revisions] the checkout index could not learn this tree write', error);
           }
         }
+        /* Where this write's announcement left the root: a declaration a newer tree write has overtaken says nothing. */
+        const basis = live.declarationBasis?.();
         /* Removals, a changeset per bound, not a lock set per file. Each file
          * goes under the precondition that it is still the file this apply
          * captured; on a checkout other programs write, it moves aside, its
@@ -1324,19 +1511,18 @@ export const createApplyTreeEffects = (
           await land(changedFiles);
         }
         signal?.throwIfAborted();
-        const byPath = purpose === 'fill' && removedPaths.length === 0;
-        const reread = byPath ? undefined : await capture(place, shape);
-        const verified =
-          reread === undefined
-            ? await writtenEntries(live, { paths: writtenPaths, targetFiles, sourced })
-            : /* The capture's own records, uncopied: a deferred file's blob id is memoised on them for the cut that follows. */
-              new Map(
-                [...revisionTreeFiles(reread)].map(([path, { content, mode }]): [string, VerifiedEntry] => [
-                  path,
-                  { size: content.byteLength, content, mode },
-                ]),
-              );
-        /* A deferred file's bytes are no longer in hand: the capture's must be its blob, by the id the tree names. */
+        /*
+         * Every write is verified path by path, never by capturing the checkout (E1b): what it wrote must hold the
+         * target's file, and what it removed must hold none. An edit to any other path meanwhile, even one a capture
+         * would refuse, neither fails the write nor is read. With trust off, the cut after it reads these files again.
+         */
+        const verified = await writtenEntries(live, {
+          paths: writtenPaths,
+          removed: removedPaths,
+          targetFiles,
+          sourced,
+        });
+        /* A deferred file's bytes are no longer in hand: the read-back's must be its blob, by the id the tree names. */
         const deferredBlobs = await blobsAmong(
           writtenPaths.flatMap((path) => {
             const applied = verified.get(path);
@@ -1346,7 +1532,7 @@ export const createApplyTreeEffects = (
               : [];
           }),
         );
-        const unverified = [
+        unverified = [
           ...removedPaths.filter((path) => verified.has(path)),
           ...writtenPaths.filter((path) => {
             const applied = verified.get(path);
@@ -1377,16 +1563,61 @@ export const createApplyTreeEffects = (
             );
           }),
         ].sort();
+        /* What the read-back proved is owed no more; what it could not prove stays owed and is told. */
+        const unproven = new Set(unverified);
+        for (const path of writtenPaths) {
+          if (!unproven.has(path)) {
+            owed.delete(path);
+          }
+        }
         if (unverified.length > 0) {
           throw new RevisionPortError(
             'ENGINE_FAILED',
             `The files you have open did not keep the paths this change wrote: ${unverified.join(', ')}`,
           );
         }
+        /* A fill flush that removes nothing never told the host's observation before either: its next cut walks. */
+        if (purpose !== 'fill' || removedPaths.length > 0) {
+          dependencies.landed?.(place, {
+            written: new Map(
+              writtenPaths.map((path) => {
+                const { content, mode } = verified.get(path) ?? {};
+                return [path, content === undefined || mode === undefined ? undefined : { content, mode }];
+              }),
+            ),
+            removed: removedPaths,
+          });
+        }
+        /*
+         * D9: the placeholders' only writer says which they are once its write has landed, as the capture that used
+         * to close the write did: from the target, whole, on the basis this write announced, so the expectation ends
+         * and a path no longer tracked stops being pending. A fill writes a part of the tree, and its own declaration
+         * follows it.
+         */
+        if (closure !== undefined) {
+          try {
+            await live.declarePending?.(
+              declaredPlaceholders(held, { except: sourced, reading: await attributesReading() }),
+              undefined,
+              basis === undefined ? undefined : { basis },
+            );
+          } catch (error) {
+            console.warn('[revisions] the checkout index could not learn this tree write’s placeholders', error);
+          }
+        }
         failed = false;
         return [...removedPaths, ...writtenPaths].sort();
       } finally {
         workerTimings.record('apply.hold', heldAt);
+        /* Before any rollback: the ids carried for these paths may name bytes the disk does not hold. */
+        const voided = failed ? [...new Set([...unverified, ...[...owed].filter((path) => written.has(path))])] : [];
+        if (voided.length > 0) {
+          try {
+            await dependencies.unverified?.(voided.sort());
+          } catch (error) {
+            console.warn('[revisions] the paths a failed write could not verify were not told', error);
+          }
+        }
         if (closure !== undefined) {
           live.endExpectation?.({ failed });
         }
@@ -1524,9 +1755,9 @@ export const createApplyTreeEffects = (
       const held: HeldRelease = {};
       const written = new Set<string>();
       try {
-        /* `applyTree` verifies the paths it wrote by re-reading them (C3); that
-         * re-read is the settlement's second and last walk, so nothing here
-         * captures the tree again to compare it a second time. */
+        /* `applyTree` verifies the paths it wrote and removed by re-reading
+         * them (C3, E1b), never the whole checkout, so nothing here captures
+         * the tree again to compare it a second time. */
         const paths = await applyTree(place, prepared.tree, {
           from: before,
           ...(materialization.signal === undefined ? {} : { signal: materialization.signal }),

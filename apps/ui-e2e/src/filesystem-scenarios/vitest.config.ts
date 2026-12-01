@@ -100,6 +100,12 @@ export default defineConfig({
     alias: [
       { find: /^#filesystem-scenarios\/(.*)\.js$/u, replacement: `${import.meta.dirname}/$1.ts` },
       { find: /^#filesystem-scenarios\/(.*\.json)$/u, replacement: `${import.meta.dirname}/$1` },
+      /* The write seam's test instrument (STO-25 E1a's two writer gates): the filesystem package's own module, so it
+       * reads the open scopes of the very seam instance the authority writes through. */
+      {
+        find: /^#filesystem-testing\/(.*)\.js$/u,
+        replacement: `${workspaceRoot}/packages/filesystem/src/testing/$1.ts`,
+      },
     ],
   },
   test: {

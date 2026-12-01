@@ -52,8 +52,8 @@ export type ScenarioDefinition = Readonly<{
 const serverPending =
   'Needs the local API with its object store and database (the api-e2e git tier: apps/api-e2e/src/git/global-setup.ts boots two APIs, two tau-storage workers, MinIO and PostgreSQL from Docker). This container has no Docker daemon, so the W0.1 harness registers the row and its gates without running them.';
 
-/** Every scenario, in charter order. */
-export const scenarioTable: readonly ScenarioDefinition[] = [
+/** Every scenario, in charter order, before the writer gates every one of them carries. */
+const scenarioRows: readonly ScenarioDefinition[] = [
   {
     id: 'S1',
     title: 'Cold open: tree visible',
@@ -531,6 +531,43 @@ export const scenarioTable: readonly ScenarioDefinition[] = [
   },
 ];
 
+/**
+ * The writer table's two gates (STO-25 E1a; Tau Brain `research/filesystem-speed-unified-design.md`, End state A):
+ * every budget scenario writes no versioned path that no open mark names, and none under a scope the seam opened only
+ * for an unscoped write. Counted by the write seam's test instrument on the worker's OPFS provider, in distinct paths.
+ *
+ * @param id - The scenario.
+ * @returns Its two writer gates.
+ */
+const writerGates = (id: ScenarioId): readonly CountGate[] => [
+  {
+    id: `${id}.unmarked-writes`,
+    metric: 'unmarkedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: '0 writes to a versioned path that no open mark names (instrumented provider)',
+  },
+  {
+    id: `${id}.unscoped-writes`,
+    metric: 'unscopedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: '0 unscoped writes (instrumented provider)',
+  },
+];
+
+/** Every scenario, in charter order, with its writer gates. */
+export const scenarioTable: readonly ScenarioDefinition[] = scenarioRows.map((row) => ({
+  ...row,
+  gates: [...row.gates, ...writerGates(row.id)],
+}));
+
+/**
+ * Metrics a row reports as their worst sample, not their p75: a zero gate on a count must see every run, so one run in
+ * four that writes a path unmarked is never hidden.
+ */
+const worstCaseMetrics: ReadonlySet<string> = new Set(['unmarkedWrites', 'unscopedWrites']);
+
 /** The profile a row was measured under (I8). */
 export type RowProfile = Readonly<{
   fixture: Readonly<{ name: string; seed: number; scale: number; files: number; bytes: number; revisions: number }>;
@@ -562,7 +599,7 @@ export type ScenarioRow = Readonly<{
   profile: RowProfile;
   /** Per-run samples of every metric; times in milliseconds. */
   samples: ReadonlyArray<Readonly<Record<string, number>>>;
-  /** The p75 of each metric over the samples. */
+  /** The p75 of each metric over the samples; the worst sample of a writer gate's metric. */
   metrics: Readonly<Record<string, number>>;
   times: ReadonlyArray<
     Readonly<{ metric: string; value: number | undefined; limit: number; met: boolean | undefined }>
@@ -708,7 +745,10 @@ export const measuredRow = (
 ): ScenarioRow => {
   const names = [...new Set(samples.flatMap((sample) => Object.keys(sample)))].sort();
   const metrics = Object.fromEntries(
-    names.map((name) => [name, p75(samples.flatMap((sample) => (sample[name] === undefined ? [] : [sample[name]])))]),
+    names.map((name) => {
+      const values = samples.flatMap((sample) => (sample[name] === undefined ? [] : [sample[name]]));
+      return [name, worstCaseMetrics.has(name) ? Math.max(...values) : p75(values)];
+    }),
   );
   return {
     id: definition.id,

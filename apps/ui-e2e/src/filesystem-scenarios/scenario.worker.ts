@@ -48,6 +48,8 @@ import { captureRevisionTree, createCaptureMemo, ImmutableRevisionTree } from '@
 import type { Checkout } from '@taucad/revisions';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
 import { randomUuid } from '@taucad/utils/id';
+import { instrumentWrites, versionedInRoot } from '#filesystem-testing/instrumented-writes.js';
+import type { InstrumentedWrites } from '#filesystem-testing/instrumented-writes.js';
 import { installScenarioCounters } from '#filesystem-scenarios/counters.js';
 import { checkoutBytes, fixtureBytes, fixtureMarker, planFixture } from '#filesystem-scenarios/fixture.js';
 import type { FixtureEntry, FixturePlan } from '#filesystem-scenarios/fixture.js';
@@ -75,8 +77,9 @@ invalidations.addEventListener('message', () => {
   invalidationsReceived += 1;
 });
 
+const providerRegistry = new ProviderRegistry({ databasePrefix: self.name || 'filesystem-scenarios' });
 const service = new WorkspaceFileService({
-  providerRegistry: new ProviderRegistry({ databasePrefix: self.name || 'filesystem-scenarios' }),
+  providerRegistry,
   mountTable: new MountTable(),
   resourceQueue: new ResourceQueue({ timings: workerTimings }),
   eventBus,
@@ -116,6 +119,23 @@ const configure = async (): Promise<void> => {
   });
 };
 
+/*
+ * STO-25 E1a's writer gates: the OPFS provider every project of this worker lives on, instrumented once it is made.
+ * Its paths start at the storage root, so a project's are `<providerBasePath>/<path>`. A browser realm has no async
+ * context, so the provider's own calls are looked at too; each window counts distinct paths, never calls.
+ */
+let seamWrites: InstrumentedWrites | undefined;
+const instrumentSeam = async (): Promise<void> => {
+  seamWrites ??= instrumentWrites(
+    await providerRegistry.getProvider({ backend: 'opfs' }),
+    versionedInRoot(tauPathPolicy),
+  );
+};
+const seamCounts = (): WorkerMeasurement['seam'] => ({
+  unmarkedWrites: new Set(seamWrites?.unmarked()).size,
+  unscopedWrites: new Set(seamWrites?.unscoped()).size,
+});
+
 const rootedFor = (projectId: string): RootedFileSystem => service.createRootedFileSystem(`/projects/${projectId}`);
 
 const quiet = async (milliseconds: number): Promise<void> =>
@@ -149,6 +169,7 @@ const productionCounterTotals = (): Readonly<Record<string, number>> =>
 const measure = async (body: () => Promise<Readonly<Record<string, number>> | void>): Promise<WorkerMeasurement> => {
   await settle(50);
   counters.reset();
+  seamWrites?.reset();
   busEvents = 0;
   const spanStart = workerTimings.now();
   const countersBefore = productionCounterTotals();
@@ -167,6 +188,7 @@ const measure = async (body: () => Promise<Readonly<Record<string, number>> | vo
     spans: workerTimings.summarize(spanStart),
     productionCounters,
     extra,
+    seam: seamCounts(),
   };
 };
 
@@ -1169,6 +1191,7 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
         projects.set(project.projectId, project);
       }
       await configure();
+      await instrumentSeam();
       return true;
     }
     case 'run': {

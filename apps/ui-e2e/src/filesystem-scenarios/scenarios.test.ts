@@ -53,6 +53,50 @@ describe('scenarioTable', () => {
     }
   });
 
+  it('should give every scenario both writer gates, each a zero count of distinct paths', () => {
+    for (const row of scenarioTable) {
+      expect(
+        row.gates.filter((gate) => gate.id.endsWith('-writes') && gate.metric.endsWith('Writes')),
+        row.id,
+      ).toStrictEqual([
+        expect.objectContaining({
+          id: `${row.id}.unmarked-writes`,
+          metric: 'unmarkedWrites',
+          comparison: 'equals',
+          limit: 0,
+        }),
+        expect.objectContaining({
+          id: `${row.id}.unscoped-writes`,
+          metric: 'unscopedWrites',
+          comparison: 'equals',
+          limit: 0,
+        }),
+      ]);
+    }
+  });
+
+  it('should list a writer gate as known red only with the owning lane, never an unmarked write', () => {
+    for (const gate of knownRed.gates.filter(({ id }) => /\.(?:unmarked|unscoped)-writes$/u.test(id))) {
+      expect(gate.id, 'an unmarked write is never known red').toMatch(/\.unscoped-writes$/u);
+      expect('owner' in gate ? gate.owner : undefined, gate.id).toMatch(/^E1a-C: /u);
+    }
+  });
+
+  it("should report a writer gate's worst run, not its p75", () => {
+    const definition = scenarioTable.find((row) => row.id === 'S7')!;
+    const row = measuredRow(
+      definition,
+      {
+        profile,
+        samples: [{ unmarkedWrites: 0 }, { unmarkedWrites: 0 }, { unmarkedWrites: 0 }, { unmarkedWrites: 2 }],
+      },
+      new Set(),
+    );
+
+    expect(row.metrics['unmarkedWrites']).toBe(2);
+    expect(row.gates.find((gate) => gate.id === 'S7.unmarked-writes')?.pass).toBe(false);
+  });
+
   it("should list each known-red gate with the table's own limit", () => {
     const limits = new Map(scenarioTable.flatMap((row) => row.gates.map((gate) => [gate.id, gate.limit])));
     for (const gate of knownRed.gates) {

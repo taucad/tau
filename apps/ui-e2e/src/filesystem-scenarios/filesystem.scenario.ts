@@ -50,13 +50,15 @@ declare module 'vitest' {
 
 const profileName = inject('filesystemScenarioProfile');
 const runs = inject('filesystemScenarioRuns');
-type KnownRedGate = Readonly<{ id: string; limit: number; atHead: Readonly<Record<string, number>> }>;
+/** A known-red gate; `owner` names the lane whose work turns it green, and a record run keeps it. */
+type KnownRedGate = Readonly<{ id: string; owner?: string; limit: number; atHead: Readonly<Record<string, number>> }>;
 /* A gate recorded on one profile only leaves the other profile's key out. */
-const knownRedGates: readonly KnownRedGate[] = knownRedList.gates.map(({ id, limit, atHead }) => ({
-  id,
-  limit,
+const knownRedGates: readonly KnownRedGate[] = knownRedList.gates.map((gate) => ({
+  id: gate.id,
+  ...('owner' in gate && typeof gate.owner === 'string' ? { owner: gate.owner } : {}),
+  limit: gate.limit,
   atHead: Object.fromEntries(
-    Object.entries(atHead).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+    Object.entries(gate.atHead).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
   ),
 }));
 const knownRed = new Set<string>(knownRedGates.map((gate) => gate.id));
@@ -228,6 +230,9 @@ const flatten = (measurement: WorkerMeasurement): Record<string, number> => {
     indexScans: measurement.productionCounters['index.scan'] ?? 0,
     indexCompares: measurement.productionCounters['index.compare'] ?? 0,
     networkRequests,
+    /* STO-25 E1a's writer gates, from the instrumented OPFS provider. */
+    unmarkedWrites: measurement.seam.unmarkedWrites,
+    unscopedWrites: measurement.seam.unscopedWrites,
     ...Object.fromEntries(Object.entries(network).map(([kind, value]) => [`network.${kind}`, value])),
     ...measurement.extra,
     /* D2 bounds a changeset at 256 entries, so N files need at least ⌈N/256⌉ and an apply should take no more. */

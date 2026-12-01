@@ -35,6 +35,7 @@
 
 import { Topic } from '@taucad/events';
 import { idPrefix } from '@taucad/types/constants';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type {
@@ -47,6 +48,7 @@ import type {
 import type { WorkspaceMarker } from '@taucad/types';
 import {
   parseWorkspaceMarker,
+  projectIdSchema,
   serializeWorkspaceMarker,
   workspaceMarkerPath,
   workspaceMarkerSchemaUrl,
@@ -2460,6 +2462,18 @@ export function setCheckoutRootConfigs(routes: readonly CheckoutRootConfig[]): b
 }
 
 /**
+ * A stored route row whose project id does not parse, sent as it is stored (blueprint B3): the authority checks every
+ * row's keys and skips and reports this one, and the rows beside it still mount. The type cannot say that one row is
+ * unparsed without widening every reader of a configuration, so the authority's check holds the brand, not this cast.
+ *
+ * @param config - The stored row.
+ * @returns The row, its route id its stored project id.
+ */
+const unparsedRoute = (config: Readonly<{ projectId: string }> & Record<string, unknown>): ProjectRootConfig =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed row the authority skips and reports.
+  ({ ...config, routeId: config.projectId }) as unknown as ProjectRootConfig;
+
+/**
  * Resolve the complete cloneable project-route set for the filesystem worker.
  *
  * @param onRootSkipped - Telemetry sink for workspaces left out of the topology (R13).
@@ -2533,7 +2547,16 @@ export async function getProjectRootConfigs(
         config.path === homeNodePath ||
         nodeRoots.has(config.path),
     )
-    .map((config) => (config.backend === 'node' ? { ...config, path: config.path ?? nodeHomeRoot() } : config));
+    .map((config): ProjectRootConfig => {
+      /* Each route is addressed by its route id and verified against its project id (project identity blueprint W2).
+       * A row is keyed by its project id, so its route id is that id's migrated key until the working-copies store
+       * mints its own (W7). */
+      const located = config.backend === 'node' ? { ...config, path: config.path ?? nodeHomeRoot() } : config;
+      const projectId = projectIdSchema.safeParse(config.projectId);
+      return projectId.success
+        ? { ...located, routeId: migratedWorkingCopyId(projectId.data), projectId: projectId.data }
+        : unparsedRoute(located);
+    });
   // Nothing stops the dialog from picking `userData/home` itself; both roots
   // would carry the same storage-root key, so Home wins and the duplicate goes.
   const roots: StorageRootConfig[] = [

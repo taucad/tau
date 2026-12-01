@@ -11,6 +11,8 @@ import type { ExternalChangeFact, FileSystemProvider, WatchEvent } from '#types.
 import { WorkspaceFileService } from '#workspace-file-service.js';
 import { racyTimestampMilliseconds } from '#external-change-ingest.js';
 import { backgroundIoConcurrency } from '#io-scheduler.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 type ObserverRecord = {
   readonly type: 'appeared' | 'disappeared' | 'modified' | 'moved' | 'unknown' | 'errored';
@@ -42,8 +44,8 @@ const fileHandle = (name: string): FileSystemFileHandle => {
   return handle as FileSystemFileHandle;
 };
 
-const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 const alphaPhysicalRoot = 'alpha-project';
 const betaPhysicalRoot = 'beta-project';
 
@@ -56,8 +58,8 @@ const webAccessConfiguration = (
   const scope = { backend: 'webaccess', directoryHandle, workspaceId } as const;
   return {
     projects: [
-      { backend: 'webaccess', workspaceId, projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-      { backend: 'webaccess', workspaceId, projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
     ],
     roots: [scope],
   };
@@ -427,7 +429,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
         {
           backend: 'webaccess',
           workspaceId,
-          projectId: alphaProjectId,
+          ...migratedRouteKeys(alphaProjectId),
           providerBasePath: alphaPhysicalRoot,
         },
       ],
@@ -914,8 +916,8 @@ describe('WorkspaceFileService observation by declared capability', () => {
     activeServices.push(service);
     await service.configureProjectRoots({
       projects: [
-        { backend: 'indexeddb', projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-        { backend: 'opfs', projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+        { backend: 'indexeddb', ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+        { backend: 'opfs', ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
       ],
       roots: [{ backend: 'indexeddb' }, { backend: 'opfs' }],
     });

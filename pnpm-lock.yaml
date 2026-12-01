@@ -4081,6 +4081,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/rpc':
         specifier: workspace:*
         version: link:../../../packages/rpc
@@ -6665,6 +6668,9 @@ importers:
       '@taucad/nx':
         specifier: workspace:*
         version: link:../../../tools/nx
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

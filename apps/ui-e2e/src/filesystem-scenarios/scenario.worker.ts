@@ -47,6 +47,7 @@ import { createApplyTreeEffects, sweepTemporarySiblings } from '@taucad/revision
 import { captureRevisionTree, createCaptureMemo, ImmutableRevisionTree } from '@taucad/revisions/algorithms';
 import type { Checkout } from '@taucad/revisions';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
 import { installScenarioCounters } from '#filesystem-scenarios/counters.js';
 import { checkoutBytes, fixtureBytes, fixtureMarker, planFixture } from '#filesystem-scenarios/fixture.js';
@@ -111,7 +112,11 @@ const fixturePlan = (): FixturePlan => {
 
 const configure = async (): Promise<void> => {
   await service.configureProjectRoots({
-    projects: [...projects.values()].map((project) => ({ ...project, backend: 'opfs' })),
+    /* Each route at its project id's migrated key, as the app configures it (project identity W2). */
+    projects: [...projects.values()].map((project) => {
+      const projectId = projectIdSchema.parse(project.projectId);
+      return { ...project, backend: 'opfs', projectId, routeId: migratedWorkingCopyId(projectId) };
+    }),
     roots: [],
   });
 };
@@ -997,7 +1002,7 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
       const payloadBytes = entries.reduce((sum, entry) => sum + entry.size, 0);
       const measured = await measure(async () => {
         const result = await service.commitPendingProjectDirectory({
-          projectId,
+          projectId: projectIdSchema.parse(projectId),
           providerBasePath: project.providerBasePath,
           scope: { backend: 'opfs' },
           files,

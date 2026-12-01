@@ -1557,6 +1557,10 @@ export class MutationPipeline {
       if (resolution.entry?.storageRootKey === undefined) {
         addAuthorityHierarchy(normalized, resolution.entry?.prefix ?? normalized);
       }
+      /* W7 obligation: a write through a route locks `project:<routeId>`, the project's own lock only while every route
+       * id is its project id's migrated key. Once keys are minted, `verifyAbsent` and the deletes' proofs, which hold
+       * `project:<projectId>` as the lock every writer of the id holds, no longer exclude such a write: W7 must also
+       * claim `project:<projectId>` here, or refuse an identity write through a route. */
       const projectId = this._projectLockOwner(normalized, resolution);
       if (projectId !== undefined) {
         claim(`project:${projectId}`, options?.lifecycle !== true);

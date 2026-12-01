@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
 import type { Chat } from '@taucad/chat';
 import type { ProjectManifest } from '@taucad/types';
@@ -173,10 +174,11 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
     hasPendingProjectOperationForWorkspace: (workspaceId: string) => Promise<boolean>;
     prepareProjectCreation: (request: ProjectCreationRequest) => Promise<PendingCreateProjectOperation>;
     prepareProjectDuplicate: (request: ProjectDuplicateRequest) => Promise<PendingDuplicateProjectOperation>;
+    /** Journal a permanent delete; `routeId` is the route it addresses, beside the project id (project identity W2). */
     beginPermanentDeleteProject: (
       projectId: string,
       storage: PendingProjectStorage,
-      options?: Readonly<{ copy?: boolean }>,
+      options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => Promise<string>;
     touchProjectActivity: (projectId: string, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
     trashProject: (projectId: string) => Promise<ProjectLibraryState | undefined>;

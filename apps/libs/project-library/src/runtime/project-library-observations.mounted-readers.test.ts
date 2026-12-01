@@ -32,7 +32,11 @@ const profileProjectIds = [
 
 const listingOf = (projectIds: readonly string[]): ProjectListing =>
   mock<ProjectListing>({
-    projects: projectIds.map((projectId) => ({ projectId, library: { projectId, lastActivityAt: 0 } })),
+    /* Only the ids matter to the watch; these tests name projects by stand-ins, not parsed project ids. */
+    projects: projectIds.map((projectId) => ({
+      projectId,
+      library: { projectId, lastActivityAt: 0 },
+    })) as unknown as ProjectListing['projects'],
     conflicts: [],
     recoveries: [],
     workspaceBindingRepairs: [],
@@ -173,7 +177,10 @@ describe('chat-metadata watches for mounted readers', () => {
 
     expect(observation.open()).toEqual([]);
 
-    const [first, second] = profileProjectIds as [string, string];
+    const [first, second] = profileProjectIds;
+    if (first === undefined || second === undefined) {
+      throw new Error('The profile lists at least two projects.');
+    }
     observation.mountReader(first);
     const secondReader = observation.mountReader(second);
     await turns();

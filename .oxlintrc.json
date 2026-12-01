@@ -1291,8 +1291,6 @@
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
     // Debt: branded-ids ID5
-    { "files": ["apps/libs/fs-client/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids ID5
     { "files": ["apps/libs/lsp-fs/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
     // Debt: branded-ids ID1
     { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },

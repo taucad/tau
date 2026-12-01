@@ -224,6 +224,7 @@ export type {
   MountResolution,
   CheckoutRootConfig,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfiguration,
   ProjectRootConfigurationResult,
   RootState,

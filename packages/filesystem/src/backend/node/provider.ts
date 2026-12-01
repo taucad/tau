@@ -442,7 +442,7 @@ type NativeWatcher = {
   subscribe(
     directory: string,
     handler: (error: unknown, events: Array<{ path: string; type: string }>) => void,
-    options?: { ignore?: string[]; backend?: NativeBackend },
+    options?: { ignore?: string[]; backend?: NativeBackend | undefined },
   ): Promise<NativeSubscription>;
 };
 type NativeBackend = 'inotify' | 'fs-events' | 'windows';
@@ -479,11 +479,9 @@ const serializeNative = async <T>(operation: () => Promise<T>): Promise<T> => {
 };
 const serializedWatcher = (watcher: NativeWatcher): NativeWatcher => ({
   subscribe: async (directory, handler, options) => {
+    /* Elsewhere `backend` is undefined, which @parcel/watcher reads as unnamed. */
     const subscription = await serializeNative(async () =>
-      watcher.subscribe(directory, handler, {
-        ...options,
-        ...(nativeBackend === undefined ? {} : { backend: nativeBackend }),
-      }),
+      watcher.subscribe(directory, handler, { ...options, backend: nativeBackend }),
     );
     return { unsubscribe: async () => serializeNative(async () => subscription.unsubscribe()) };
   },

@@ -38,9 +38,10 @@ import type { RevisionFileSystem } from '#revision-effects.js';
 import { blobOid } from '#tree-id-memo.js';
 import { digestHex } from '#object-hash.js';
 import { testIdentity } from '#test/identity.js';
-/* The filesystem's trust test support and the epoch's canary, by the test-only aliases in `vitest.config.ts`. */
-import { bindRealm, newSeededTable, seedTrustReader, trustStorageRootKey } from '#filesystem-testing/trust-rows.js';
-import { resetEpoch } from '#filesystem-testing/canary.js';
+/* The filesystem's trust test support and the epoch's canary, by the test-only aliases in `vitest.config.ts` and
+ * `tsconfig.spec.json`. */
+import { bindRealm, newSeededTable, seedTrustReader, trustStorageRootKey } from 'filesystem-testing/trust-rows';
+import { resetEpoch } from 'filesystem-testing/canary';
 
 const textEncoder = new TextEncoder();
 const settles: Array<() => Promise<void>> = [];

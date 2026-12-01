@@ -8,8 +8,8 @@
     "lib": ["DOM", "DOM.Iterable", "ES2024"],
     "target": "ESNext",
     "paths": {
-      "#filesystem-testing/trust-rows.js": ["../filesystem/src/testing/trust-rows.ts"],
-      "#filesystem-testing/canary.js": ["../filesystem/src/backend/canary.ts"]
+      "filesystem-testing/trust-rows": ["../filesystem/src/testing/trust-rows.ts"],
+      "filesystem-testing/canary": ["../filesystem/src/backend/canary.ts"]
     }
   },
   "include": [

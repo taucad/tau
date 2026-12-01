@@ -594,7 +594,7 @@ export class MutationPipeline {
    * @param options - `scoped` when the caller already holds one write scope over every path the entries name (an
    *   import's placement): no chunk opens a scope of its own. Otherwise each chunk opens one scope under the caller's
    *   lock set, as a changeset does (the writer table), unless `unscoped` says the caller holds no lock over the entries
-   *   (an import's staging), which the seam counts.
+   *   (a batch only under an import's staging, which its lease guards), which the seam counts.
    * @returns One receipt per entry.
    */
   public async applyUnlocked(

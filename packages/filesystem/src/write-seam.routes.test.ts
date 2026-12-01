@@ -10,6 +10,7 @@ import { createInlineImportDecoder, createInlineImportMeasurer } from '#importer
 import { planImport, zipImportSource } from '#importer/sources.js';
 import { stageImport } from '#importer/staging.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
+import { MutationPipeline } from '#mutation-pipeline.js';
 import type { StorageRootConfig } from '#mount-table.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { instrumentWrites } from '#testing/instrumented-provider.js';
@@ -370,6 +371,79 @@ describe('writer routes through the write seam', () => {
       ).resolves.toEqual({ status: 'committed' });
 
       expect(setFileMode).toHaveBeenCalledWith('imported/run.sh', '100755');
+      expect(rootWrites.unmarked()).toEqual([]);
+      expect(rootWrites.unscoped()).toEqual([]);
+    });
+
+    /**
+     * Stage a small import through the service's staging port, and report each batch it applied: the paths it named
+     * and whether the seam was told it is unscoped.
+     */
+    const stageThroughService = async (
+      operationId: string,
+      target: string,
+    ): Promise<{ inPlace?: string; batches: Array<{ paths: string[]; unscoped: boolean }> }> => {
+      const zip = new JSZip();
+      zip.file('repo/main.ts', 'export {};');
+      zip.file('repo/src/part.ts', 'export const part = 1;');
+      const blob = new Blob([(await zip.generateAsync({ type: 'uint8array' })) as Uint8Array<ArrayBuffer>]);
+      const plan = await planImport(zipImportSource(blob), { policy: tauPathPolicy });
+      /* Read at the call: the staging empties a batch's array once it is written. */
+      const batches: Array<{ paths: string[]; unscoped: boolean }> = [];
+      const original = MutationPipeline.prototype.applyUnlocked;
+      const applyUnlocked = vi
+        .spyOn(MutationPipeline.prototype, 'applyUnlocked')
+        .mockImplementation(async function recorded(this: MutationPipeline, ...arguments_) {
+          const [, entries, options] = arguments_;
+          batches.push({
+            paths: entries.flatMap((entry) => (entry.op === 'move' ? [entry.from, entry.to] : [entry.path])),
+            unscoped: options?.unscoped === true,
+          });
+          return Reflect.apply(original, this, arguments_);
+        });
+      try {
+        const staged = await stageImport({
+          port: await context.service.importStaging(scope),
+          operationId,
+          plan,
+          decode: createInlineImportDecoder(),
+          measure: createInlineImportMeasurer(),
+          target,
+        });
+        return { ...(staged.inPlace === undefined ? {} : { inPlace: staged.inPlace }), batches };
+      } finally {
+        applyUnlocked.mockRestore();
+      }
+    };
+
+    it("should label an import's staging unscoped where it stages under `.tau/staging`", async () => {
+      Object.defineProperty(provider, 'capabilities', { value: { ...provider.capabilities, movesInPlace: true } });
+
+      const { inPlace, batches } = await stageThroughService('req_moves', 'moved');
+
+      expect(inPlace).toBeUndefined();
+      expect(batches.length).toBeGreaterThan(0);
+      for (const batch of batches) {
+        expect(batch.paths.every((path) => path.startsWith('.tau/staging/import-req_moves'))).toBe(true);
+        expect(batch.unscoped).toBe(true);
+      }
+      expect(rootWrites.unmarked()).toEqual([]);
+      expect(rootWrites.unscoped()).toEqual([]);
+    });
+
+    it('should scope an in-place import, which writes its project directory under that directory lock', async () => {
+      expect(provider.capabilities.movesInPlace).not.toBe(true);
+
+      const { inPlace, batches } = await stageThroughService('req_in_place', 'gear');
+
+      expect(inPlace).toBe('gear');
+      const project = batches.filter(({ paths }) => paths.some((path) => path.startsWith('gear/')));
+      const staging = batches.filter(({ paths }) => paths.every((path) => path.startsWith('.tau/staging/')));
+      expect(project.length).toBeGreaterThan(0);
+      expect(staging.length).toBeGreaterThan(0);
+      expect(project.map(({ unscoped }) => unscoped)).not.toContain(true);
+      expect(staging.map(({ unscoped }) => unscoped)).not.toContain(false);
+      expect(await provider.exists('gear/main.ts')).toBe(true);
       expect(rootWrites.unmarked()).toEqual([]);
       expect(rootWrites.unscoped()).toEqual([]);
     });

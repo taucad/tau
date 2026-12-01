@@ -80,6 +80,7 @@ import { isNotFoundError } from '#workspace-errors.js';
 import { projectRoute } from '#project-routes.js';
 import {
   importStagingDirectory,
+  importStagingFolder,
   isTauControlPath,
   ownsImportTarget,
   placeStagedControl,
@@ -135,6 +136,18 @@ const manifestModifiedAt = async (
     return undefined;
   }
 };
+
+/**
+ * Whether every path a batch names is under an import's staging (`.tau/staging/`), which the import's lease guards,
+ * not a lock set: such a batch is labelled unscoped at the write seam. A batch that also names a path in a project
+ * directory (an in-place import's entries, its owner marker) runs under that directory's lock, so it is scoped.
+ */
+const onlyImportStaging = (entries: readonly BatchEntry[]): boolean =>
+  entries.every((entry) =>
+    (entry.op === 'move' ? [entry.from, entry.to] : [entry.path]).every(
+      (path) => path === importStagingFolder || path.startsWith(`${importStagingFolder}/`),
+    ),
+  );
 
 /** One exact physical directory: its storage root and its canonical path inside it. */
 type PhysicalDirectory = Readonly<{ storageRootKey: string; providerBasePath: string }>;
@@ -941,7 +954,8 @@ export class ProjectDirectories {
           throw new Error(`Project identity could not be established: ${JSON.stringify(identity)}`);
         }
         const manifest = projectToManifest(reading.manifest);
-        /* The manifest, under the scope of the lock set held here (the writer table). */
+        /* The manifest, in a scope naming its path under the directory lock (and the project lock when an id is
+         * restored) held here: origin `edit` (the writer table). */
         await withWriteScope(provider, { paths: [`${path}/tau.json`] }, async () =>
           provider.writeFile(`${path}/tau.json`, serializeProjectManifest(manifest)),
         );
@@ -1286,12 +1300,11 @@ export class ProjectDirectories {
             ),
             ...importFacts,
           ]);
-          /* The staging lets go of the directory before the manifest makes it a project, so none names a committed one. */
+          /* The staging lets go of the directory before the manifest makes it a project, so none names a committed one.
+           * Its intent is under the staging, guarded by the import's lease (unscoped); the owner marker it removes is in
+           * the directory, under the commit's lock set (scoped). */
           if (staging !== undefined) {
-            await releaseStagedImport(
-              { provider, apply: async (entries) => this._pipeline.applyUnlocked(provider, entries) },
-              staging.operationId,
-            );
+            await releaseStagedImport({ provider, apply: this._stagingApply(provider) }, staging.operationId);
           }
           await commitPhase([{ op: 'write', path: `${path}/tau.json`, data: manifest }]);
           /* Every write of the commit has settled: its own check below is the directory's reading (A2 f). */
@@ -1352,8 +1365,9 @@ export class ProjectDirectories {
     const { copyFromImportGrant } = provider as Partial<Pick<HostImportCopier, 'copyFromImportGrant'>>;
     return {
       provider,
-      /* An import's staging takes no lock (it is private to its operation), so its batches stay counted unscoped. */
-      apply: async (entries) => this._pipeline.applyUnlocked(provider, entries, { unscoped: true }),
+      /* A batch under the staging, which the import's lease guards, is unscoped; an in-place import's batch writes the
+       * project directory under the directory lock `exclusive` takes, so it is scoped. */
+      apply: this._stagingApply(provider),
       ...(typeof copyFromImportGrant === 'function'
         ? { copyHost: async (grant, entries) => copyFromImportGrant.call(provider, grant, entries) }
         : {}),
@@ -2301,8 +2315,10 @@ export class ProjectDirectories {
       if (!input.provider.capabilities.writable) {
         throw new Error('Project identity persistence is unavailable on this read-only storage.');
       }
-      /* The scope of the physical lock held here (the writer table). The identity record is outside the versioned tree
-       * by the path rule; a converted manifest's `tau.json` is not. */
+      /* A scope naming the path, under the lock this write holds: the directory lock (cross-tab, or the caller's when
+       * `alreadyLocked`) for the compare below; with the provider's own `writeFileChecked`, only the in-tab queue (or
+       * the caller's locks) plus the provider's fence. Origin `edit` (the writer table). The identity record is outside
+       * the versioned tree by the path rule; a converted manifest's `tau.json` is not. */
       const scope = { paths: [input.path] };
       const { writeFileChecked } = input.provider;
       if (writeFileChecked !== undefined) {
@@ -2640,7 +2656,8 @@ export class ProjectDirectories {
   /**
    * Remove an import's staging once its project is whole. The project does
    * not depend on it, so a removal that fails is left to the next sweep,
-   * which finds it owned by nothing (W7).
+   * which finds it owned by nothing (W7). The staging is guarded by the
+   * import's lease, not the commit's lock set, so the removal is unscoped.
    */
   private async _removeStaging(provider: FileSystemProvider, operationId: string): Promise<void> {
     const directory = importStagingDirectory(operationId);
@@ -2648,7 +2665,7 @@ export class ProjectDirectories {
       if (!(await provider.exists(directory))) {
         return;
       }
-      const receipts = await this._pipeline.applyUnlocked(provider, [
+      const receipts = await this._stagingApply(provider)([
         { op: 'delete', path: directory, kind: 'dir', recursive: true },
       ]);
       const failure = receipts.find(({ outcome }) => outcome !== 'applied');
@@ -2769,6 +2786,17 @@ export class ProjectDirectories {
       }
       return entries;
     });
+  }
+
+  /**
+   * The unlocked batch apply an import's staging writes through: unscoped for a batch only under the staging, scoped
+   * for one that names a project directory, which its caller holds the lock of.
+   *
+   * @param provider - The storage root's provider.
+   * @returns The apply.
+   */
+  private _stagingApply(provider: FileSystemProvider): ImportStagingPort['apply'] {
+    return async (entries) => this._pipeline.applyUnlocked(provider, entries, { unscoped: onlyImportStaging(entries) });
   }
 
   private _scopedPhysicalAuthority(scope: WorkspaceScope, providerBasePath: string): PhysicalAuthority {

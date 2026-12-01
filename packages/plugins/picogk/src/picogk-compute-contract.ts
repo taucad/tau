@@ -524,24 +524,12 @@ export const readComputeManifest = async (input: {
     environmentCanonical: manifest.environmentCanonical,
   });
   const seen = new Set<string>();
-  let encoded = 0;
-  let native = 0;
   for (const record of manifest.records) {
     validateComputeAction(record.action);
     if (seen.has(record.actionDigest)) {
       throw new TypeError('Duplicate/colliding compute action.');
     }
     seen.add(record.actionDigest);
-    encoded += record.size;
-    native += record.nativeBytes;
-    if (
-      !Number.isSafeInteger(encoded) ||
-      !Number.isSafeInteger(native) ||
-      encoded > context.maxEncodedBytes ||
-      native > context.maxNativeBytes
-    ) {
-      throw new TypeError('Compute manifest exceeds byte budget.');
-    }
     const family = operationCodecs[record.action.operation];
     if (
       !sameValue(record.action.producer, context.producer) ||
@@ -560,8 +548,20 @@ export const readComputeManifest = async (input: {
       throw new TypeError('Compute action digest mismatch.');
     }
   }
+  // SG-2 spike (PG-11): partial delivery. Over budget, keep the records that replace the most native
+  // time (computeDuration, descending) that fit both byte budgets, instead of refusing the whole result.
+  let encoded = 0;
+  let native = 0;
+  const selected = new Set<(typeof manifest.records)[number]>();
+  for (const record of manifest.records.toSorted((left, right) => right.computeDuration - left.computeDuration)) {
+    if (encoded + record.size <= context.maxEncodedBytes && native + record.nativeBytes <= context.maxNativeBytes) {
+      encoded += record.size;
+      native += record.nativeBytes;
+      selected.add(record);
+    }
+  }
   const result: Array<ComputeStoreEntry & { nativeBytes: number; computeDuration: number }> = [];
-  for (const record of manifest.records) {
+  for (const record of manifest.records.filter((candidate) => selected.has(candidate))) {
     // oxlint-disable-next-line no-await-in-loop -- Read one bounded record at a time to preserve the preflight allocation budget.
     const bytes = await readConfined({
       root,

@@ -353,11 +353,14 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
               ],
             });
             const existed = entries.has(record.actionDigest);
-            if (result.admitted.includes(record.actionDigest) && store(record)) {
+            // SG-2 spike (PG-10): resident admission no longer depends on the publication budget.
+            // Publication stays bounded by announce; residency is bounded by this adapter's own limits.
+            const resident = record.computeDuration >= 1 && store(record);
+            if (resident && result.admitted.includes(record.actionDigest)) {
               admitted.push(record.actionDigest);
-              if (!existed) {
-                added.add(record.actionDigest);
-              }
+            }
+            if (resident && !existed) {
+              added.add(record.actionDigest);
             }
           }
           return admitted;

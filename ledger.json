@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T04:21:06.297Z",
+  "updatedAt": "2026-12-01T05:07:45.509Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -12949,6 +12949,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46579972034,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3216",
+      "sha": "7f4a83712be960494225fdb2606d25f34d9a0262",
+      "at": "2026-12-01T05:07:32Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1758,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -14486,25 +14499,25 @@
       }
     },
     "scripts:test": {
-      "executions": 451,
-      "tests": 681736,
+      "executions": 452,
+      "tests": 683436,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T04:17:47Z",
+      "lastSeen": "2026-12-01T05:07:32Z",
       "targets": {
-        "test linux-x64": 405
+        "test linux-x64": 406
       }
     },
     "scripts:test:e2e": {
-      "executions": 478,
-      "tests": 27724,
+      "executions": 479,
+      "tests": 27782,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T04:17:47Z",
+      "lastSeen": "2026-12-01T05:07:32Z",
       "targets": {
-        "test:e2e linux-x64": 433
+        "test:e2e linux-x64": 434
       }
     },
     "settings-ui:test": {
@@ -25369,18 +25382,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-01T04:17:47Z",
+      "lastSeen": "2026-12-01T05:07:32Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 411,
+      "executions": 412,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 406,
+      "passStreak": 407,
       "variants": {
         "linux-x64": {
-          "executions": 411,
+          "executions": 412,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-01T04:17:47Z"
+          "lastSeen": "2026-12-01T05:07:32Z"
         }
       },
       "events": [],
@@ -25423,14 +25436,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 12951384184647305957",
         "linux-x64 8058100918171193998",
         "linux-x64 15566529640844248377",
         "linux-x64 12079904246137674927",
         "linux-x64 13958681978562817628",
         "linux-x64 13686902820139662815",
         "linux-x64 15091996098297914573",
-        "linux-x64 9530268656189137078"
+        "linux-x64 9530268656189137078",
+        "linux-x64 12494052335639032867"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -131516,7 +131529,8 @@
     46566231519,
     46570803745,
     46571572061,
-    46572808049
+    46572808049,
+    46579972034
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #3113 2026-12-01": {

@@ -51,6 +51,8 @@ const changeNoticeSchema = z.object({
   tabId: z.string().min(1),
   seq: z.number().int().nonnegative(),
   changes: z.array(changeNotificationSchema).min(1).max(maximumNoticeChanges),
+  /* The committed root version (E1b, rulings 8, 16 and 17); absent from older tabs, and on a notice spanning roots. */
+  version: z.number().int().nonnegative().optional(),
 });
 
 /** Cloneable canonical physical authority identity. @public */
@@ -75,6 +77,12 @@ export type ChangeNotice = Readonly<{
   changes: readonly ChangeNotification[];
   /** Set by the receiver when notices from this tab were lost before this one. */
   gap?: boolean;
+  /**
+   * The root version the changeset committed (E1b, rulings 8, 16 and 17), set only when it touched exactly one root.
+   * Absent from older tabs and on a notice that spans roots: the receiver treats it as unversioned and measures.
+   * Nothing sets it yet.
+   */
+  version?: number;
 }>;
 
 /**

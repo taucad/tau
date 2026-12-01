@@ -80,6 +80,7 @@ import { archive } from '#content-ops/archive.js';
 import { asMarkedRow, readAsMarked } from '#pending-content.js';
 import type { PendingObjectSource } from '#pending-content.js';
 import { checkoutRoute, nodeModulesRoute, parseRoute, projectRoute } from '#project-routes.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 
 /** Milliseconds. */
 const kernelCoalescingWindow = 75;
@@ -268,6 +269,8 @@ export class WorkspaceFileService {
   private _auditTimer: ReturnType<typeof setInterval> | undefined;
   /** When the audit last ran, and when it last finished a whole cycle. */
   private readonly _audit = { tickedAt: 0, cycledAt: 0, running: false };
+  /** The `trust` option (E1b), stored and not yet read by anything. */
+  private readonly _trust: TrustMode;
 
   /**
    * Create a {@link WorkspaceFileService} with injected dependencies.
@@ -291,7 +294,13 @@ export class WorkspaceFileService {
     pendingStallMilliseconds?: number;
     /** The discovery index, for a test that drives it; a fresh one by default. @internal */
     discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
+    /**
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Stored only: the
+     * switch is E1b-2's. @internal
+     */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;
@@ -431,6 +440,16 @@ export class WorkspaceFileService {
         }
       });
     });
+  }
+
+  /**
+   * The `trust` option this service was made with (E1b): `'off'` unless asked. Nothing reads it yet.
+   *
+   * @internal
+   * @returns The option.
+   */
+  public get trustMode(): TrustMode {
+    return this._trust;
   }
 
   /**

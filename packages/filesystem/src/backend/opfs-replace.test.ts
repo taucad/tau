@@ -841,6 +841,67 @@ describe('recovery of a replace killed at each step, by owner lock', () => {
   });
 });
 
+describe('a replace whose move throws after emptying its target, its writer alive (E1a-R3)', () => {
+  const failing = engines.filter(({ killInMove }) => killInMove !== 'atomic');
+
+  describe.each(failing)('$name', (engine) => {
+    it('keeps the staged sibling, the only whole copy, and the next record completes the replace from it', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine });
+
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toThrow();
+      vi.restoreAllMocks();
+
+      /* The target lost its old bytes inside the move: the sibling is not removed. */
+      const project = await root.getDirectoryHandle('proj');
+      const target = await read(project, 'doc.bin');
+      expect(target === undefined || target.byteLength === 0).toBe(true);
+      const stagedFiles = await staged(root);
+      const siblings = [...stagedFiles.values()];
+      expect(siblings).toHaveLength(1);
+      expect(equal(siblings[0], grown)).toBe(true);
+      /* Its mark stays open, unresolved debt, never recorded. */
+      expect(await table.marks(id)).toEqual([expect.objectContaining({ paths: ['proj/doc.bin'] })]);
+
+      /* The realm's next record clears its debt as a reader would: the replace is completed from the sibling. */
+      await scopedWrite(provider, 'proj/other.bin', shrunk);
+
+      expect(equal(await read(project, 'doc.bin'), grown)).toBe(true);
+      const stat = await provider.stat('proj/doc.bin');
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row).toEqual(
+        expect.objectContaining({
+          size: grown.byteLength,
+          mtimeMs: stat.mtimeMs,
+        }),
+      );
+      expect(row?.flag).toBeUndefined();
+      expect(await table.marks(id)).toEqual([]);
+      expect(await stagedCount(root)).toBe(0);
+    });
+  });
+
+  it('removes the sibling when the move threw with the target as it found it', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false });
+
+    await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toThrow('move failed');
+    vi.restoreAllMocks();
+
+    expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), before)).toBe(true);
+    expect(await stagedCount(root)).toBe(0);
+
+    /* Recovery finds the old version, as its row records it. */
+    await scopedWrite(provider, 'proj/other.bin', shrunk);
+    expect(await table.row(id, 'proj/doc.bin')).toEqual(expect.objectContaining({ size: before.byteLength }));
+    expect(await table.marks(id)).toEqual([]);
+  });
+});
+
 describe('a full-disk edit written in place, flagged on its mark', () => {
   const quota = (): Error => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
 

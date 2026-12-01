@@ -70,6 +70,28 @@ class ShortWriteError extends Error {}
 const isNoSpace = (error: unknown): boolean =>
   hasDomName(error, 'QuotaExceededError') || error instanceof ShortWriteError;
 
+/**
+ * Read what a move's target holds, by size and time, as a row records a file.
+ *
+ * @param destination - The target's directory and name.
+ * @returns `size:mtime`, `absent` or `directory`; `undefined` when it could not be read, which never matches.
+ */
+const targetState = async (
+  destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+): Promise<string | undefined> => {
+  try {
+    const handle = await destination.directory.getFileHandle(destination.name);
+    const file = await handle.getFile();
+    return `${file.size}:${file.lastModified}`;
+  } catch (error) {
+    return hasDomName(error, 'NotFoundError')
+      ? 'absent'
+      : hasDomName(error, 'TypeMismatchError')
+        ? 'directory'
+        : undefined;
+  }
+};
+
 const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offset: number): void => {
   let written = 0;
   while (written < bytes.byteLength) {
@@ -1001,7 +1023,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * @param destination - The target's directory and name.
    * @param path - The target's path, for an `ENOSPC` refusal; its name when unknown.
    * @param beforeMove - Told the staged file's name once it holds every byte, flushed, before it is moved.
-   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles.
+   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles. A move
+   *   that throws after changing the target rejects `EIO` and keeps the staged file, which may be the only whole copy.
    */
   // oxlint-disable-next-line max-params -- the replace's note rides beside the staged write's own arguments.
   private async _stageAndMove(
@@ -1056,6 +1079,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       }
       return this._downgrade('its staged file’s sync handle did not open', error);
     }
+    let found: string | undefined;
     try {
       try {
         if (data instanceof ReadableStream) {
@@ -1088,17 +1112,25 @@ export class OPFSProvider extends FileSystemAccessProvider {
       } finally {
         handle.close();
       }
-      await beforeMove?.(stagedName);
-      try {
-        await staged.move(destination.directory, destination.name);
-      } catch (error) {
-        throw this._moveError(error, path, path);
-      }
-      return true;
+      /* Measured beside the note, so a move that throws can tell whether it left the target as it found it. */
+      [, found] = await Promise.all([beforeMove?.(stagedName), targetState(destination)]);
     } catch (error) {
       await staging.removeEntry(stagedName).catch(() => undefined);
       throw error;
     }
+    try {
+      await staged.move(destination.directory, destination.name);
+    } catch (error) {
+      /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
+       * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
+       * only when the target is provably as the move found it. */
+      if (found !== undefined && found === (await targetState(destination))) {
+        await staging.removeEntry(stagedName).catch(() => undefined);
+        throw this._moveError(error, path, path);
+      }
+      throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), { cause: error });
+    }
+    return true;
   }
 
   /**

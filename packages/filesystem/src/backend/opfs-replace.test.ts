@@ -830,6 +830,24 @@ describe('completing a replace from its staged sibling', () => {
 
     await expect(check(provider, grown, 'proj/sub/doc.bin')).resolves.toBe('parent-gone');
   });
+
+  it('answers neither absent nor parent-gone when the parent was removed and made again while the sibling stays (E1a-R3 round 1)', async () => {
+    const { root, provider, table } = await mountBound();
+    const directory = await project(root);
+    const sub = await directory.getDirectoryHandle('sub', { create: true });
+    await write(sub, 'doc.bin', new Uint8Array(0));
+    await leaveSibling(root, grown);
+    await deadMark(table, provider, { path: 'proj/sub/doc.bin', note: await replaceNote(grown) });
+    moveNotFound(async () => {
+      const parent = await project(root);
+      await originalRemoveEntry.call(parent, 'sub', { recursive: true });
+      await parent.getDirectoryHandle('sub', { create: true });
+    });
+
+    await expect(check(provider, grown, 'proj/sub/doc.bin')).rejects.toMatchObject({ code: 'ENOENT' });
+
+    expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
+  });
 });
 
 describe('recovery of a replace killed at each step, by owner lock', () => {

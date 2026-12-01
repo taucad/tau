@@ -140,6 +140,22 @@ const stagingHandle = async (root: FileSystemDirectoryHandle, create: boolean): 
   return handle;
 };
 
+/**
+ * Open an owner's staged file.
+ *
+ * @param root - The OPFS root.
+ * @param staged - The owner realm and the staged file's name.
+ * @returns Its handle; rejects `NotFoundError` when it or its directory is gone.
+ */
+const stagedFile = async (
+  root: FileSystemDirectoryHandle,
+  { owner, stagedName }: Readonly<{ owner: string; stagedName: string }>,
+): Promise<MovableFileHandle> => {
+  const staging = await stagingHandle(root, false);
+  const directory = await staging.getDirectoryHandle(owner);
+  return directory.getFileHandle(stagedName);
+};
+
 /** Batch writes at or above this size stage through a sync handle and move into place (I1). */
 export const opfsLargeWriteBytes = 8 * 1024 * 1024;
 
@@ -330,9 +346,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     let staged: MovableFileHandle;
     try {
-      const staging = await stagingHandle(this._rootHandle, false);
-      const owner = await staging.getDirectoryHandle(replace.owner);
-      staged = await owner.getFileHandle(replace.stagedName);
+      staged = await stagedFile(this._rootHandle, replace);
     } catch (error) {
       if (hasDomName(error, 'NotFoundError')) {
         return 'absent';
@@ -356,8 +370,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       if (!hasDomName(error, 'NotFoundError')) {
         throw this._moveError(error, replace.path, replace.path);
       }
-      /* Either end may be gone: with the parent still there, the sibling is what went. */
-      return (await this._directoryGone(segments.join('/'))) ? 'parent-gone' : 'absent';
+      return this._whichEndWent(error, replace, segments.join('/'));
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
     return 'completed';
@@ -1135,23 +1148,39 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
-   * Whether a directory is gone, resolved again past any kept handle.
+   * Say which end of a sibling's move was gone when it refused `NotFoundError`, each looked at itself: the sibling, or
+   * the target's directory, resolved again past any kept handle. Both still there (a parent removed and made again) is
+   * neither: the move's refusal is thrown, and the path stays undecided.
    *
-   * @param path - The directory's path.
-   * @returns Whether it, or a directory above it, no longer exists.
+   * @param error - The move's refusal.
+   * @param replace - The owner, staged name and target path.
+   * @param parent - The target's directory.
+   * @returns `absent` when the sibling is gone; `parent-gone` when the directory is.
    */
-  private async _directoryGone(path: string): Promise<boolean> {
+  private async _whichEndWent(
+    error: unknown,
+    replace: Readonly<{ owner: string; stagedName: string; path: string }>,
+    parent: string,
+  ): Promise<'absent' | 'parent-gone'> {
     try {
-      await this.refresh([path]);
-      await this._resolveDirectoryHandle(path);
-      return false;
-    } catch (error) {
-      const { code } = error as { code?: unknown };
-      if (code === 'ENOENT' || code === 'ENOTDIR') {
-        return true;
+      await stagedFile(this._rootHandle, replace);
+    } catch (stagedError) {
+      if (hasDomName(stagedError, 'NotFoundError')) {
+        return 'absent';
       }
-      throw error;
+      throw stagedError;
     }
+    try {
+      await this.refresh([parent]);
+      await this._resolveDirectoryHandle(parent);
+    } catch (resolveError) {
+      const { code } = resolveError as { code?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return 'parent-gone';
+      }
+      throw resolveError;
+    }
+    throw this._moveError(error, replace.path, replace.path);
   }
 
   /**

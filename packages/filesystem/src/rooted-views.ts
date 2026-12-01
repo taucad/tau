@@ -60,6 +60,7 @@ import type { BulkMoveEdit, BulkMoveResult, MutationPipeline, ResolvedChangesetE
 import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { AnsweredRow } from '#backend/trust-table.js';
 import type { FlaggedPath, MeasuredFile, TrustAnswer } from '#backend/trust-rule.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
@@ -309,7 +310,7 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
      */
     measure?(paths: readonly string[], options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly MeasuredFile[]>;
     /** A checkout's answered row on this root, or `undefined` when it has none. */
-    answered?(checkoutId: string): Promise<AnsweredRow | undefined>;
+    answered?(checkoutId: CheckoutId): Promise<AnsweredRow | undefined>;
     /** Keep a checkout's answered row, only while this root's version is still the row's; resolves whether it was. */
     keepAnswered?(row: AnsweredRow, options?: Readonly<{ signal?: AbortSignal }>): Promise<boolean>;
     /** The paths recovery flagged as possibly incomplete on this root (ruling 4): the fact only. */

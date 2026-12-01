@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import { exactPathKey, openTrustTable } from '#backend/trust-table.js';
 import type { AnsweredRow, MeasuredRecord, RootRecord, TrustRow, TrustTable } from '#backend/trust-table.js';
 import { engineOf, trustEnabled, trustEngines } from '#backend/trust-switch.js';
@@ -76,8 +77,8 @@ const getRaw = async (name: string, store: string, key: IDBValidKey): Promise<un
 };
 
 const answeredRow: AnsweredRow = {
-  checkoutId: 'checkout-a',
-  treeId: 'a'.repeat(40),
+  checkoutId: checkoutIdSchema.parse('live'),
+  treeId: treeIdSchema.parse('a'.repeat(40)),
   epoch: 0,
   version: 1,
   head: undefined,
@@ -102,7 +103,7 @@ describe('the trust table stubs (E1b contract)', () => {
     const { table, name } = await newTable();
     await putRaw(name, 'roots', [{ root: 'root-a', version: 1 }]);
     await expect(table.keepAnswered!({ root: 'root-a', row: answeredRow })).resolves.toBe(false);
-    await expect(table.answered!('root-a', 'checkout-a')).resolves.toBeUndefined();
+    await expect(table.answered!('root-a', answeredRow.checkoutId)).resolves.toBeUndefined();
     await expect(getRaw(name, 'roots', 'root-a')).resolves.toEqual({
       root: 'root-a',
       version: 1,
@@ -137,6 +138,37 @@ describe('the trust switch stubs (E1b contract)', () => {
 });
 
 describe('E1a rows and records under the E1b contract', () => {
+  it("drops a row's ids when a record of its path carries none", async () => {
+    const { table, name } = await newTable();
+    const withIds = {
+      root: 'root-a',
+      path: 'main.ts',
+      size: 3,
+      mtimeMs: 10,
+      version: 1,
+      epoch: 0,
+      origin: 'edit',
+      ids: { blobOid: 'b'.repeat(40), sha256: 'c'.repeat(64) },
+    };
+    await putRaw(name, 'rows', [withIds]);
+    await putRaw(name, 'roots', [{ root: 'root-a', version: 1 }]);
+
+    const [own] = await table.mark({
+      realm: 'realm-a',
+      requests: [{ root: 'root-a', paths: ['main.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await table.record({
+      own: [own!],
+      rows: [{ root: 'root-a', path: 'main.ts', stat: { size: 4, mtimeMs: 11 } }],
+      prefixes: [],
+    });
+
+    const read = await table.row('root-a', 'main.ts');
+    expect(read).toMatchObject({ size: 4, mtimeMs: 11, version: 2 });
+    expect(read).not.toHaveProperty('ids');
+  });
+
   it('reads an E1a-shaped row that carries no ids', async () => {
     const { table, name } = await newTable();
     const legacyRow = {
@@ -225,10 +257,9 @@ describe('E1a rows and records under the E1b contract', () => {
 });
 
 describe('the rooted view under the E1b contract', () => {
-  it('leaves every trust member undefined and the trust option off', async () => {
+  it('leaves every trust member undefined', async () => {
     const { service } = await createWorkspaceFileService();
     try {
-      expect(service.trustMode).toBe('off');
       for (const view of [
         service.createRootedFileSystem('/'),
         service.createRootedFileSystem('/', undefined, { placeholders: 'raw' }),

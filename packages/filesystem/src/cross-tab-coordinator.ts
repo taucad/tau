@@ -51,8 +51,12 @@ const changeNoticeSchema = z.object({
   tabId: z.string().min(1),
   seq: z.number().int().nonnegative(),
   changes: z.array(changeNotificationSchema).min(1).max(maximumNoticeChanges),
-  /* The committed root version (E1b, rulings 8, 16 and 17); absent from older tabs, and on a notice spanning roots. */
-  version: z.number().int().nonnegative().optional(),
+  /*
+   * The committed root version (E1b, rulings 8, 16 and 17); absent from older tabs, and on a notice spanning roots. A
+   * malformed one makes the notice unversioned rather than dropping it: the receiver then measures.
+   */
+  // oxlint-disable-next-line promise/prefer-await-to-then, unicorn/prefer-top-level-await -- zod's `.catch` is a schema fallback, not a promise.
+  version: z.number().int().nonnegative().optional().catch(undefined),
 });
 
 /** Cloneable canonical physical authority identity. @public */

@@ -9,7 +9,13 @@
  */
 import type { RowIds } from '#backend/trust-table.js';
 
-/** The changeset key the entry ids ride under. @internal */
+/**
+ * The changeset key the entry ids ride under. A symbol-keyed property does not survive structured clone, so a changeset
+ * that carries it must stay in the realm that made it: one posted to a worker or another tab arrives without its ids,
+ * and its rows mean "measure".
+ *
+ * @internal
+ */
 export const entryIdsKey: unique symbol = Symbol.for('tau.fs.entry.ids');
 
 /** A changeset that may carry its entries' ids, by changeset path. @internal */

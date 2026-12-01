@@ -23,6 +23,8 @@
  *
  * @module
  */
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 import { randomUuid } from '@taucad/utils/id';
 import { joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider } from '#types.js';
@@ -100,12 +102,13 @@ export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: num
 export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; staged?: string }>;
 
 /**
- * A file's raw ids (E1b, ruling 3): its git blob id and its SHA-256, as a write or a measure knew them. Revisions
- * derives the entry id from them; a row without ids, as every E1a row is, means "measure" (ruling 6).
+ * A file's raw ids (E1b, ruling 3): its git blob id, its SHA-256, or both, as a write or a measure knew them; never
+ * neither. Revisions derives the entry id from them; a row without ids, as every E1a row is, means "measure" (ruling
+ * 6).
  *
- * @internal
+ * @public
  */
-export type RowIds = Readonly<{ blobOid?: string; sha256?: string }>;
+export type RowIds = Readonly<{ blobOid: string; sha256?: string } | { blobOid?: string; sha256: string }>;
 
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
@@ -163,7 +166,10 @@ export type TrustMark = Readonly<{
   version: number;
   /** By keyed path, what the writer noted of each write before it made it. */
   notes?: Readonly<Record<string, MarkNote>>;
-  /** By keyed path, what the write does to it, written with the mark (E1b). */
+  /**
+   * By keyed path, what the write does to it, written with the mark (E1b). A path with no entry, as on every E1a mark,
+   * means "unknown": recovery treats it conservatively.
+   */
   operations?: Readonly<Record<string, MarkOperation>>;
 }>;
 
@@ -172,7 +178,10 @@ export type MarkRequest = Readonly<{
   root: string;
   paths: readonly string[];
   prefixes: readonly string[];
-  /** By keyed path, what the write does to it, written in the mark's transaction (E1b). */
+  /**
+   * By keyed path, what the write does to it, written in the mark's transaction (E1b). A path with no entry means
+   * "unknown": recovery treats it conservatively.
+   */
   operations?: Readonly<Record<string, MarkOperation>>;
 }>;
 
@@ -207,14 +216,19 @@ export type MeasuredRecord = Readonly<{
  * answered, at which epoch and root version, the head it compared against, the revision rules' fingerprint (ruling 3)
  * and the ignore context. It holds on a reopen only while every one of them is still so.
  *
- * @internal
+ * @public
  */
 export type AnsweredRow = Readonly<{
-  checkoutId: string;
-  treeId: string;
+  checkoutId: CheckoutId;
+  treeId: TreeId;
   epoch: number;
+  /**
+   * The root version the tree id was answered at. A measured record ({@link TrustTable.recordMeasured}) does not
+   * raise the root version: the rows it writes are stamped at the current one, and it only adds ids or a stat for
+   * content that has not changed, so a tree id computed at this version stays valid across measures.
+   */
   version: number;
-  head: string | undefined;
+  head: RevisionId | undefined;
   rules: string;
   ignores: string;
 }>;
@@ -230,7 +244,7 @@ export type RootRecord = Readonly<{
   root: string;
   version: number;
   treeWrite?: TreeWriteRow;
-  answered?: Readonly<Record<string, AnsweredRow>>;
+  answered?: Readonly<Partial<Record<CheckoutId, AnsweredRow>>>;
 }>;
 
 type OriginRecord = { epoch: number; protocol: number; key?: PathKey; nonce?: string };
@@ -334,13 +348,20 @@ export type TrustTable = Readonly<{
   /**
    * Record what measures found (E1b), in one transaction: each record commits only while the table's epoch is its
    * token's, the path's row version is unchanged and no open mark names the path or an ancestor. Resolves, in order,
-   * whether each was recorded. Optional until E1b-1 builds it; this build's table refuses every record.
+   * whether each was recorded. A measured record does not raise the root version: the rows it writes are stamped at
+   * the root's current version, and it only adds ids or a stat for content that has not changed, so an answered row's
+   * tree id computed at that version stays valid. Optional until E1b-1 builds it; this build's table refuses every
+   * record.
    */
   recordMeasured?: (
     input: Readonly<{ records: readonly MeasuredRecord[]; signal?: AbortSignal }>,
   ) => Promise<boolean[]>;
-  /** A checkout's answered row on a root, or `undefined` when it has none (E1b). This build's table has none. */
-  answered?: (root: string, checkoutId: string) => Promise<AnsweredRow | undefined>;
+  /**
+   * A checkout's answered row on a root, or `undefined` when it has none (E1b). The stored row is untyped storage:
+   * E1b-1 parses its `checkoutId`, `treeId` and `head` with `checkoutIdSchema`, `treeIdSchema` and the revision id's
+   * check, and a row that fails to parse reads as no answered row. This build's table has none.
+   */
+  answered?: (root: string, checkoutId: CheckoutId) => Promise<AnsweredRow | undefined>;
   /**
    * Keep a checkout's answered row on a root, only while the root's version is still the row's (E1b). Resolves whether
    * it was kept; this build's table keeps none.

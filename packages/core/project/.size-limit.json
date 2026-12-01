@@ -5,7 +5,7 @@
     "limit": "100 kB"
   },
   {
-    "name": "manifest root closure (file-only; dependencies excluded): the root, the manifest, the project id's own module and the bundled @taucad/ids files it loads. 1.8 kB brotli (1,798 B) on Linux, 2026-11-30, measured over these six files once the project id moved into project-id-schema.ts, out of project-id.ts's working-copy code (working copies W1, review m10; 2.05 kB before it); limit 1.9 kB, lowered from the 2.1 kB this branch had raised it to from 1.5 kB",
+    "name": "manifest root closure (file-only; dependencies excluded): the root, the manifest, the project id's own module and the bundled @taucad/ids files it loads. 1.8 kB brotli (1,798 B) on Linux, 2026-11-30, measured over these six files once the project id moved into project-id-schema.ts, out of project-id.ts's working-copy code (working copies W1, review m10; 2.05 kB before it); limit 1.9 kB, lowered from the 2.1 kB this branch had raised it to from 1.5 kB; then 1.91 kB (1,909 B against 1,798 B at main e5fe7fe361, about 0.11 kB) once the checkout and tree id kinds (STO-25 E1b, checkout-id.ts) brought `opaqueIdFormat` into the bundled @taucad/ids format file this closure loads (brotli on Linux, 2026-12-01; limit raised from 1.9 kB to 2.0 kB, within the agent band of npm-policy \u00a7 7)",
     "path": [
       "dist/index.mjs",
       "dist/project-manifest.mjs",
@@ -14,7 +14,7 @@
       "dist/libs/ids/src/id-schema.mjs",
       "dist/libs/ids/src/id-formats.mjs"
     ],
-    "limit": "1.9 kB"
+    "limit": "2.0 kB"
   },
   {
     "name": "identity closure (file-only; dependencies excluded), with the project id and the bundled @taucad/ids it loads",

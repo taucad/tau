@@ -20,7 +20,7 @@ import type { RowFlag, RowIds } from '#backend/trust-table.js';
  * - `no-row`: the path has no row;
  * - `no-ids`: the row carries no ids (an E1a row, ruling 6).
  *
- * @internal
+ * @public
  */
 export type UntrustReason =
   | 'other-root'
@@ -34,7 +34,13 @@ export type UntrustReason =
   | 'no-row'
   | 'no-ids';
 
-/** One path the rule trusts: its row's stat and ids, at the row's version. @internal */
+/**
+ * One path the rule trusts: its row's stat and ids, at the row's version. Trusted means the row is current, not that
+ * it holds every id: a caller that needs an id the row lacks measures the path. The path is a view path, of a file
+ * only, never keyed or folded. No mode: trust is OPFS-only for now, and OPFS reports none.
+ *
+ * @public
+ */
 export type TrustedEntry = Readonly<{
   path: string;
   size: number;
@@ -45,9 +51,9 @@ export type TrustedEntry = Readonly<{
 
 /**
  * The rule's answer for a root: the paths it trusts and why each other path is not, at the epoch and root version it
- * read them in one transaction.
+ * read them in one transaction. Every path is a view path, of a file only, never keyed or folded.
  *
- * @internal
+ * @public
  */
 export type TrustAnswer = Readonly<{
   epoch: number;
@@ -60,7 +66,7 @@ export type TrustAnswer = Readonly<{
  * A path recovery flagged to the person (ruling 4): the fact and its read API only; the surface and the person's
  * choice are a named follow-up. `kept` says whether a staged copy is kept for it.
  *
- * @internal
+ * @public
  */
 export type FlaggedPath = Readonly<{
   path: string;
@@ -69,14 +75,18 @@ export type FlaggedPath = Readonly<{
 }>;
 
 /**
- * What a measure read of one path: its stat, read twice and equal, and the ids it hashed, with whether its row was
- * recorded. No `stat` means the path holds no file.
+ * What a measure read of one path, a view path of a file, never keyed or folded: its stat, read twice and equal, and
+ * both ids it hashed, with whether its row was recorded. No `stat` means the path holds no file, and then it has no
+ * ids.
  *
- * @internal
+ * @public
  */
-export type MeasuredFile = Readonly<{
-  path: string;
-  stat?: Readonly<{ size: number; mtimeMs: number }>;
-  ids?: RowIds;
-  recorded: boolean;
-}>;
+export type MeasuredFile = Readonly<
+  | {
+      path: string;
+      stat: Readonly<{ size: number; mtimeMs: number }>;
+      ids: Readonly<Required<{ blobOid: string; sha256: string }>>;
+      recorded: boolean;
+    }
+  | { path: string; stat?: undefined; ids?: undefined; recorded: boolean }
+>;

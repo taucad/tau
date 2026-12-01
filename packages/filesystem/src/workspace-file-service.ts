@@ -269,8 +269,6 @@ export class WorkspaceFileService {
   private _auditTimer: ReturnType<typeof setInterval> | undefined;
   /** When the audit last ran, and when it last finished a whole cycle. */
   private readonly _audit = { tickedAt: 0, cycledAt: 0, running: false };
-  /** The `trust` option (E1b), stored and not yet read by anything. */
-  private readonly _trust: TrustMode;
 
   /**
    * Create a {@link WorkspaceFileService} with injected dependencies.
@@ -295,12 +293,12 @@ export class WorkspaceFileService {
     /** The discovery index, for a test that drives it; a fresh one by default. @internal */
     discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
     /**
-     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Stored only: the
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Accepted and not yet read: the
      * switch is E1b-2's. @internal
      */
     trust?: TrustMode;
   }) {
-    this._trust = options.trust ?? 'off';
+    // TODO(E1b-2): store `options.trust` ('off' by default) when the trust switch reads it.
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;
@@ -440,16 +438,6 @@ export class WorkspaceFileService {
         }
       });
     });
-  }
-
-  /**
-   * The `trust` option this service was made with (E1b): `'off'` unless asked. Nothing reads it yet.
-   *
-   * @internal
-   * @returns The option.
-   */
-  public get trustMode(): TrustMode {
-    return this._trust;
   }
 
   /**

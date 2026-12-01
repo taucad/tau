@@ -195,7 +195,7 @@ describe('CrossTabCoordinator', () => {
     }
   });
 
-  it('should take a notice without a version, as older tabs send it, and carry one that has it (E1b)', async () => {
+  it('should take a notice without a version, carry one that has it, and read a malformed one as unversioned (E1b)', async () => {
     const received: unknown[] = [];
     const diagnostic = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     coordinator.onRemoteChange((notice) => received.push(notice));
@@ -204,8 +204,8 @@ describe('CrossTabCoordinator', () => {
     try {
       sibling.postMessage({ tabId: 'sibling', seq: 1, changes });
       sibling.postMessage({ tabId: 'sibling', seq: 2, changes, version: 7 });
-      for (const version of [-1, 1.5, '3']) {
-        sibling.postMessage({ tabId: 'sibling', seq: 3, changes, version });
+      for (const [index, version] of [-1, 1.5, '3', null].entries()) {
+        sibling.postMessage({ tabId: 'sibling', seq: 3 + index, changes, version });
       }
       await new Promise((resolve) => {
         setTimeout(resolve, 20);
@@ -214,9 +214,16 @@ describe('CrossTabCoordinator', () => {
       expect(received).toEqual([
         { tabId: 'sibling', seq: 1, changes },
         { tabId: 'sibling', seq: 2, changes, version: 7 },
+        { tabId: 'sibling', seq: 3, changes },
+        { tabId: 'sibling', seq: 4, changes },
+        { tabId: 'sibling', seq: 5, changes },
+        { tabId: 'sibling', seq: 6, changes },
       ]);
       expect(received[0]).not.toHaveProperty('version');
-      expect(diagnostic).toHaveBeenCalledTimes(3);
+      for (const notice of received.slice(2)) {
+        expect((notice as { version?: unknown }).version).toBeUndefined();
+      }
+      expect(diagnostic).not.toHaveBeenCalled();
     } finally {
       sibling.close();
       diagnostic.mockRestore();

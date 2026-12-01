@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- OCCT's embind bindings carry OCCT's names (`TopExp_Explorer`, `IsClosed`). */
 /* oxlint-disable new-cap -- OpenCascade API uses PascalCase method names */
 /**
  * Open-solid verdict for OCCT kernels.

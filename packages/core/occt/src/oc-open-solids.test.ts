@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- OCCT's embind bindings carry OCCT's names (`TopExp_Explorer`, `IsClosed`). */
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers return any */
 import { describe, expect, it } from 'vitest';
 import { countOpenSolids, openSolidIssues } from '#oc-open-solids.js';
@@ -33,9 +34,9 @@ const created: Array<{ deleted: number }> = [];
 const fakeOc: OcOpenSolidBindings<FakeShape, string> = {
   TopAbs_ShapeEnum: { TopAbs_SOLID: 'solid', TopAbs_SHELL: 'shell', TopAbs_EDGE: 'edge', TopAbs_SHAPE: 'shape' },
   TopExp_Explorer: class {
+    public deleted = 0;
     private readonly found: FakeShape[];
     private index = 0;
-    public deleted = 0;
     public constructor(root: FakeShape, toFind: string) {
       this.found = root.kind === toFind ? [root] : descendants(root, toFind);
       created.push(this);

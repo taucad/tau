@@ -990,6 +990,82 @@ describe('a replace whose move throws after emptying its target, its writer aliv
     });
   });
 
+  describe('a staged copy kept after a failed move, once its debt settles (E1a-R3 round 1)', () => {
+    const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+
+    it('is removed when a retry overtakes its debt, the retry’s bytes on disk', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+        kill: false,
+        engine: emptied,
+      });
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+
+      /* The person saves again, then anything else is recorded. */
+      await scopedWrite(provider, 'proj/doc.bin', shrunk);
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), shrunk)).toBe(true);
+      expect(await stagedCount(root)).toBe(0);
+      expect(await table.marks(id)).toEqual([]);
+      await expect(recoverOwner(provider, realmOwnerId, new Set())).resolves.toEqual({ removable: [], open: false });
+    });
+
+    it('is kept, named by the flag, when its debt finds it fails its check', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+        kill: false,
+        engine: emptied,
+      });
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+      /* The kept copy is found short when its debt settles. */
+      const owner = await ownerDirectory(root, realmOwnerId);
+      const stagedFiles = await staged(root);
+      const [name] = stagedFiles.keys();
+      await write(owner, name!, fill(100, 2));
+
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(await table.row(id, 'proj/doc.bin')).toEqual(
+        expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: name } }),
+      );
+      expect(await read(owner, name!)).toEqual(fill(100, 2));
+    });
+
+    it('is removed once its debt recovers the target as unchanged, after a read around the move failed', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false });
+      /* The target's read before the move fails: whether the move touched it cannot be proven. */
+      const spy = vi.mocked(directoryProto.getFileHandle);
+      const injected = spy.getMockImplementation()!;
+      let reads = 0;
+      spy.mockImplementation(async function (this: Directory, name: string, open?: { create?: boolean }) {
+        if (this.name === 'proj' && name === 'doc.bin' && open?.create !== true && ++reads === 2) {
+          throw new DOMException('unreadable', 'NotReadableError');
+        }
+        return injected.call(this, name, open);
+      });
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+
+      await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), before)).toBe(true);
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row).toEqual(expect.objectContaining({ size: before.byteLength }));
+      expect(row?.flag).toBeUndefined();
+      expect(await stagedCount(root)).toBe(0);
+    });
+  });
+
   it('removes the sibling when the move threw with the target as it found it', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

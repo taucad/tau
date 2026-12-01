@@ -377,6 +377,25 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
+   * Remove staged files of this realm that its recovery settled: copies a failed move kept, once their mark no longer
+   * needs them. The caller is recovery of this realm's own debt, under the paths' tokens.
+   *
+   * @internal
+   * @param names - The staged files' names.
+   */
+  public async removeOwnStaged(names: readonly string[]): Promise<void> {
+    this._assertReady();
+    let directory: FileSystemDirectoryHandle;
+    try {
+      const staging = await stagingHandle(this._rootHandle, false);
+      directory = await staging.getDirectoryHandle(realmOwnerId);
+    } catch {
+      return;
+    }
+    await Promise.all(names.map(async (name) => directory.removeEntry(name).catch(() => undefined)));
+  }
+
+  /**
    * Cut an append a dead realm left part way back to the length the file held before it (P28). The caller is
    * recovery by owner lock: it holds the path's token and has found `owner`'s lock free. Only a file at least its prior
    * length and shorter than its noted length is cut; any other file, an absent one, or an engine without sync handles

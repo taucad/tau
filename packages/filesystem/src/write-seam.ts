@@ -144,6 +144,7 @@ type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
     truncateUnfinishedAppend?: (
       append: Readonly<{ owner: string; path: string; prior: number; size: number }>,
     ) => Promise<void>;
+    removeOwnStaged?: (names: readonly string[]) => Promise<void>;
   };
 
 /** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
@@ -569,6 +570,8 @@ type Reader = Readonly<{
   kept: ReadonlySet<string>;
   /** Marks, by {@link markKey}, whose write is known to have resolved: this realm's own debts whose record failed. */
   resolved?: ReadonlySet<string>;
+  /** Set when the marks are this live realm's own debts: their settled staged files are removed under the tokens. */
+  own?: true;
 }>;
 
 /**
@@ -834,6 +837,11 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
       }),
     );
     workerTimings.count('trust.recovered');
+    /* A live realm's own staged copy a failed move kept is named nowhere once its mark goes: removed here, under the
+     * tokens, or no later sweep could tell it from an unnoted sibling. One a flag keeps is never among these. */
+    if (reader.own === true && staged.length > 0) {
+      await bound.provider.removeOwnStaged?.(staged);
+    }
     return { settled: settled.length === current.paths.length + current.prefixes.length, keep, staged };
   });
   return recovered ?? { settled: false, keep: true, staged: [] };
@@ -842,7 +850,8 @@ const recoverMark = async (reader: Reader, mark: TrustMark): Promise<MarkRecover
 /**
  * Clear the realm's debts it can, now that a record committed: each open mark it left is recovered as a reader would,
  * under its paths' tokens taken only if free (a path the caller's lock set holds waits for a later record). A live
- * realm's own staged files are removed by the writes that made them, so none is unnamed.
+ * realm's own staged files are removed by the writes that made them, so none is unnamed, except a copy a failed move
+ * kept: it is removed once its mark settles, unless a flag keeps it.
  */
 const clearDebts = async (reader: Reader): Promise<void> => {
   /* Newest first, as recoverOwner settles a dead owner's: an older append's recovery then finds the later write's row,
@@ -1083,7 +1092,7 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
         owed();
       }
       tableAnswered(bound.realm, bound.provider, table);
-      await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved });
+      await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved, own: true });
     }
   } catch (error) {
     owed();

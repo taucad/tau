@@ -9,3 +9,5 @@ Completing a replace from its staged sibling tells which end of a refused move w
 Recovery records a target that was written after it found the target empty only when it holds the noted new bytes. Matching the old version's row on size and mtime alone no longer drops the staged sibling: the path is flagged and the sibling kept.
 
 A replace whose new content is empty, and which left an empty target and no staged sibling, is recorded as whole rather than flagged.
+
+A staged copy a failed move kept is removed once the realm's recovery settles its mark (a retry or another write overtook it, or it was found whole or unchanged), under the path's tokens; one a flag keeps stays. Before, it was named nowhere once its mark went, and every later sweep kept it.

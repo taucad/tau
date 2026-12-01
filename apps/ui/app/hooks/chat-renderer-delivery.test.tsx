@@ -36,12 +36,10 @@ const dependencies = vi.hoisted(() => {
     activeSession: undefined as ChatSession | undefined,
     sessions: undefined as ReturnType<typeof createSessionsActor> | undefined,
     getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
-    chatRecordsOf: () => ({
-      patchChat: async () => undefined,
-      touchChatRecency: async () => undefined,
-      consumeChatStartupRequest: async () => undefined,
-      commitCancelledDraftRestore: async () => undefined,
-    }),
+    patchChat: async () => undefined,
+    touchChatRecency: async () => undefined,
+    consumeChatStartupRequest: async () => undefined,
+    commitCancelledDraftRestore: async () => undefined,
     client: {
       async readFile(path: string) {
         const bytes = files.get(path);

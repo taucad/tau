@@ -1261,7 +1261,8 @@ export class ChatSessionStore {
   /*
    * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
    * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
-   * by (workingCopyId, chatId) (project identity blueprint, audit row 22).
+   * by (workingCopyId, chatId) (project identity blueprint, audit row 22). Until then every lookup by chat id alone,
+   * `removeChat`'s included (the sidebar's delete stops a chat's session by its id), may reach another copy's session.
    */
   readonly #sessions = new Map<string, InternalSession>();
   readonly #observed = new Map<string, ObservedChat>();
@@ -1959,9 +1960,16 @@ export class ChatSessionStore {
   public async touchChatRecency(chatId: string, requestedAt: number): Promise<ChatEntity | undefined> {
     /* The recency of the chat in the working copy it is open or observed in; with neither, there is none to touch. */
     const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
-    return projectId === undefined
-      ? undefined
-      : this.#deps.chatRecordsOf(projectId).touchChatRecency(chatId, requestedAt);
+    if (projectId === undefined) {
+      return undefined;
+    }
+    /* Its callers touch it and move on (a taken gesture, a resume): a write that fails is reported, never unhandled. */
+    try {
+      return await this.#deps.chatRecordsOf(projectId).touchChatRecency(chatId, requestedAt);
+    } catch (error) {
+      console.warn('[ChatSessionStore] chat recency could not be recorded', chatId, error);
+      return undefined;
+    }
   }
 
   /**

@@ -47,6 +47,36 @@ describe('chatRecordDependencies', () => {
     expect(ports.adoptLegacyChatPlacement).not.toHaveBeenCalled();
   });
 
+  /* A binding over ports that lack one (a test's stand-in that drifted) fails when bound, not as a later rejection. */
+  it('should refuse ports that lack a chat-record port, naming it', () => {
+    const { touchChatRecency: _missing, ...partial } = {
+      getChat: vi.fn(),
+      patchChat: vi.fn(),
+      adoptLegacyChatPlacement: vi.fn(),
+      touchChatRecency: vi.fn(),
+      consumeChatStartupRequest: vi.fn(),
+      commitCancelledDraftRestore: vi.fn(),
+    };
+
+    expect(() => chatRecordDependencies(partial as unknown as ProjectLibraryChatPorts)).toThrow(
+      'The chat ports lack touchChatRecency.',
+    );
+  });
+
+  it('should adopt no legacy placement through ports that offer no adoption, as the chat store may not', async () => {
+    const { adoptLegacyChatPlacement: _optional, ...ports } = mock<ProjectLibraryChatPorts>();
+    const dependencies = chatRecordDependencies({
+      ...ports,
+      getChat: vi.fn(),
+      patchChat: vi.fn(),
+      touchChatRecency: vi.fn(),
+      consumeChatStartupRequest: vi.fn(),
+      commitCancelledDraftRestore: vi.fn(),
+    } as unknown as ProjectLibraryChatPorts);
+
+    await expect(dependencies.adoptLegacyChatPlacement?.('chat_a', route, async () => true)).resolves.toBeUndefined();
+  });
+
   it('should refuse a route key that names no working copy', () => {
     const dependencies = chatRecordDependencies(mock<ProjectLibraryChatPorts>());
 

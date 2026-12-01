@@ -280,7 +280,39 @@ describe('validateFlakeFix', () => {
     const verdict = validateFlakeFix(fixture(name), message ?? '');
     expect(verdict.classification).toBe(classification);
     expect([...new Set(verdict.findings.map((finding) => finding.rule))].sort()).toEqual([...rules].sort());
-    expect(verdict.label).toBe(classification === 'test-only' ? 'flake:test-only' : 'flake:needs-operator');
+    expect(verdict.label).toBe(
+      { 'test-only': 'flake:test-only', forbidden: 'flake:needs-operator' }[classification as string] ??
+        'flake:awaiting-review',
+    );
+  });
+
+  it('should send product code in a money, data-integrity or security area to the operator', () => {
+    const change = (path: string): Change => ({
+      path,
+      before: 'export const a = 1;\n',
+      after: 'export const a = 2;\n',
+    });
+    const billing = validateFlakeFix([change('apps/api/src/billing/credits.service.ts')], '');
+    expect(billing).toMatchObject({
+      classification: 'product',
+      label: 'flake:needs-operator',
+      humanOnly: [{ path: 'apps/api/src/billing/credits.service.ts', area: 'money (billing)' }],
+    });
+    expect(summary(billing)).toContain('- `apps/api/src/billing/credits.service.ts` (money (billing))');
+    expect(validateFlakeFix([change('packages/filesystem/src/integrity.ts')], '').label).toBe('flake:needs-operator');
+    expect(validateFlakeFix([change('apps/api/src/auth/session.ts')], '').label).toBe('flake:needs-operator');
+    // A formal model is never quarantined, but its product code is not human-only (E1 A).
+    expect(validateFlakeFix([change('packages/runtime/src/oracle.ts')], '')).toMatchObject({
+      label: 'flake:awaiting-review',
+      humanOnly: [],
+    });
+    expect(validateFlakeFix([change('packages/runtime/src/build.ts')], '')).toMatchObject({
+      classification: 'product',
+      label: 'flake:awaiting-review',
+      humanOnly: [],
+    });
+    // A test in such an area is not product code: the reviewer judges it.
+    expect(validateFlakeFix([change('apps/api/src/billing/fixtures/plans.ts')], '').label).toBe('flake:test-only');
   });
 
   it('should pass the legitimate wait-for-condition fix as test-only', () => {
@@ -289,6 +321,7 @@ describe('validateFlakeFix', () => {
       classification: 'test-only',
       label: 'flake:test-only',
       findings: [],
+      humanOnly: [],
       files: [{ path: 'apps/ui/src/boot.test.ts', kind: 'test' }],
     });
   });
@@ -388,6 +421,8 @@ describe('pathKind', () => {
     ['scripts/src/ci-queue-health.ts', 'protected'],
     ['scripts/src/validate-expected-failures.ts', 'protected'],
     ['scripts/src/validate-flake-fix.test.ts', 'protected'],
+    ['scripts/src/flake-review.ts', 'protected'],
+    ['.github/workflows/flake-review.yml', 'protected'],
     ['libs/vitest-outcomes-reporter/src/index.ts', 'protected'],
     ['tools/vitest-ci/src/index.ts', 'protected'],
     ['tools/vitest-ci/package.json', 'protected'],
@@ -689,7 +724,7 @@ describe('readChanges and the CLI', () => {
     expect(withoutBody.status).toBe(1);
     expect(withoutBody.output).toBe('classification=forbidden\nlabel=flake:needs-operator\n');
     expect(withBody.status).toBe(0);
-    expect(withBody.output).toBe('classification=tolerance\nlabel=flake:needs-operator\n');
+    expect(withBody.output).toBe('classification=tolerance\nlabel=flake:awaiting-review\n');
     expect(withBody.stdout).toContain(
       '::warning file=apps/ui/src/boot.test.ts,title=validate-flake-fix raised-timeout::',
     );

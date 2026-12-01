@@ -1135,6 +1135,11 @@
     "reason": "reads nx.json's named inputs to resolve the filesets each target declares"
   },
   {
+    "file": "scripts/src/validate-flake-fix.ts",
+    "target": "tools/vitest-ci/src/quarantine.ts",
+    "reason": "imports the never-quarantine areas by relative path: validate-flake-fix.yml runs it from a sparse checkout without node_modules"
+  },
+  {
     "file": "scripts/src/validate-quickstart-budget.ts",
     "target": "apps/docs/content/docs/runtime/getting-started/quick-start.mdx",
     "reason": "reads the documented quick start it checks"

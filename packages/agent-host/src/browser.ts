@@ -498,12 +498,13 @@ export type BrowserChatStoreOptions = Readonly<{
   /** The composition root's build identity: a tab on another build never runs this build's command (RH-R7). */
   build: string;
   /**
-   * Where the project's chat logs and their attachments live: the project's own OPFS directory, whose logs take the
-   * exclusive sync handle (`exclusive-append`), or the project's root filesystem, a provider or bridge proxy whose
-   * appends are fenced one at a time.
+   * Where the project's chat logs and their attachments live: the project's OPFS `.tau/chats` directory, whose logs take
+   * the exclusive sync handle (`exclusive-append`), or the project's root filesystem, a provider or bridge proxy whose
+   * appends are fenced one at a time. The OPFS leg is handed the chats directory, never the project directory, so the
+   * worker cannot write a project file around the filesystem's write seam.
    */
   log:
-    | Readonly<{ kind: 'opfs'; directory: FileSystemDirectoryHandle }>
+    | Readonly<{ kind: 'opfs'; chats: FileSystemDirectoryHandle }>
     | Readonly<{
         kind: 'provider';
         fileSystem: ProviderEventLogOptions['fileSystem'];
@@ -636,27 +637,33 @@ export const createBrowserChatStore = (options: BrowserChatStoreOptions): ChatSt
   const decoder = new TextDecoder();
 
   /**
-   * A directory under the OPFS project directory, by its root-relative segments, each opened inside the one before.
+   * A directory under the OPFS chats directory, by its project-relative segments (`.tau/chats/...`), each opened inside
+   * the one before.
    *
-   * @param directory - The OPFS project directory.
-   * @param segments - The directory's path segments.
+   * @param chats - The project's OPFS `.tau/chats` directory.
+   * @param segments - The directory's project-relative path segments.
    * @param create - Whether a missing directory is created.
    * @returns The directory handle.
    */
   const opfsDirectory = async (
-    directory: FileSystemDirectoryHandle,
+    chats: FileSystemDirectoryHandle,
     segments: readonly string[],
     create: boolean,
   ): Promise<FileSystemDirectoryHandle> => {
-    let parent = directory;
-    for (const segment of segments) {
+    if (segments[0] !== '.tau' || segments[1] !== 'chats') {
+      throw Object.assign(new Error(`"${segments.join('/')}" is not under .tau/chats.`), {
+        code: 'STORAGE_PATH_INVALID',
+      });
+    }
+    let parent = chats;
+    for (const segment of segments.slice(2)) {
       // oxlint-disable-next-line no-await-in-loop -- each directory opens inside the one before it.
       parent = await parent.getDirectoryHandle(segment, { create });
     }
     return parent;
   };
 
-  /** A file under the OPFS project directory, by its root-relative path; `undefined` when it is not there. */
+  /** A file under the OPFS chats directory, by its project-relative path; `undefined` when it is not there. */
   const opfsFile = async (
     directory: FileSystemDirectoryHandle,
     path: string,
@@ -676,10 +683,10 @@ export const createBrowserChatStore = (options: BrowserChatStoreOptions): ChatSt
   };
 
   /**
-   * The entry names of a directory under the OPFS project directory.
+   * The entry names of a directory under the OPFS chats directory.
    *
-   * @param directory - The OPFS project directory.
-   * @param path - The directory's root-relative path.
+   * @param directory - The project's OPFS `.tau/chats` directory.
+   * @param path - The directory's project-relative path.
    * @returns Its entry names; none when it is not there.
    */
   const opfsNames = async (directory: FileSystemDirectoryHandle, path: string): Promise<string[]> => {
@@ -702,7 +709,7 @@ export const createBrowserChatStore = (options: BrowserChatStoreOptions): ChatSt
   };
 
   if (log.kind === 'opfs') {
-    const { directory } = log;
+    const { chats: directory } = log;
     const bytesOf = async (path: string): Promise<Uint8Array<ArrayBuffer> | undefined> => {
       const file = await opfsFile(directory, path, false);
       if (file === undefined) {

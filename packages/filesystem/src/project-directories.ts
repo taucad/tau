@@ -2703,78 +2703,88 @@ export class ProjectDirectories {
         throw new TypeError(`A staged import path is not a project file: ${path}`);
       }
     }
-    const isAt = async (entry: StagedImportEntry): Promise<boolean> => {
-      const stat = await provider.stat(`${target}/${entry.path}`).catch(() => undefined);
-      return stat?.type === 'file' && stat.size === entry.size;
-    };
-    const missing = (entry: StagedImportEntry): Error => new Error(`A staged import entry is missing: ${entry.path}`);
-    /* Written in place, all but `.tau` is already there; `.tau` (and, staged to move, everything) moves from `tree/`. */
-    const moves = staged.inPlace === undefined ? entries : entries.filter(({ path }) => isTauControlPath(path));
-    const fixed = staged.inPlace === undefined ? [] : entries.filter(({ path }) => !isTauControlPath(path));
-    if (moves.length > 0) {
-      const tree = `${staged.directory}/tree`;
-      const present = await mapConcurrent(moves, directoryConcurrency, async (entry) =>
-        provider.exists(`${tree}/${entry.path}`),
-      );
-      const directories = new Set<string>();
-      for (const { path } of moves) {
-        const slash = path.lastIndexOf('/');
-        if (slash > 0) {
-          directories.add(path.slice(0, slash));
-        }
+    /* One write scope for the placement's paths (the writer table): its folders, moves and modes are marked once, and
+     * its record's read-back writes their rows. */
+    const placed = new Set<string>();
+    for (const { path } of entries) {
+      placed.add(`${target}/${path}`);
+      for (let slash = path.lastIndexOf('/'); slash > 0; slash = path.lastIndexOf('/', slash - 1)) {
+        placed.add(`${target}/${path.slice(0, slash)}`);
       }
-      /* Only the deepest folders: a recursive mkdir makes every ancestor. */
-      const ancestors = new Set<string>();
-      for (const directory of directories) {
-        for (let slash = directory.indexOf('/'); slash > 0; slash = directory.indexOf('/', slash + 1)) {
-          ancestors.add(directory.slice(0, slash));
-        }
-      }
-      const leaves = [...directories].filter((directory) => !ancestors.has(directory));
-      const settle = async (batch: readonly BatchEntry[], what: string): Promise<void> => {
-        const receipts = await this._pipeline.applyUnlocked(provider, batch);
-        const failure = receipts.find(({ outcome }) => outcome !== 'applied');
-        if (failure !== undefined) {
-          throw failure.error instanceof Error ? failure.error : new Error(`The staged import's ${what} failed.`);
-        }
+    }
+    return withWriteScope(provider, { paths: [...placed] }, async () => {
+      const isAt = async (entry: StagedImportEntry): Promise<boolean> => {
+        const stat = await provider.stat(`${target}/${entry.path}`).catch(() => undefined);
+        return stat?.type === 'file' && stat.size === entry.size;
       };
-      await settle(
-        leaves.map((directory) => ({ op: 'mkdir', path: `${target}/${directory}`, recursive: true })),
-        'folders',
-      );
-      const moving: StagedImportEntry[] = [];
-      const moved: StagedImportEntry[] = [];
-      for (const [index, entry] of moves.entries()) {
-        (present[index] === true ? moving : moved).push(entry);
+      const missing = (entry: StagedImportEntry): Error => new Error(`A staged import entry is missing: ${entry.path}`);
+      /* Written in place, all but `.tau` is already there; `.tau` (and, staged to move, everything) moves from `tree/`. */
+      const moves = staged.inPlace === undefined ? entries : entries.filter(({ path }) => isTauControlPath(path));
+      const fixed = staged.inPlace === undefined ? [] : entries.filter(({ path }) => !isTauControlPath(path));
+      if (moves.length > 0) {
+        const tree = `${staged.directory}/tree`;
+        const present = await mapConcurrent(moves, directoryConcurrency, async (entry) =>
+          provider.exists(`${tree}/${entry.path}`),
+        );
+        const directories = new Set<string>();
+        for (const { path } of moves) {
+          const slash = path.lastIndexOf('/');
+          if (slash > 0) {
+            directories.add(path.slice(0, slash));
+          }
+        }
+        /* Only the deepest folders: a recursive mkdir makes every ancestor. */
+        const ancestors = new Set<string>();
+        for (const directory of directories) {
+          for (let slash = directory.indexOf('/'); slash > 0; slash = directory.indexOf('/', slash + 1)) {
+            ancestors.add(directory.slice(0, slash));
+          }
+        }
+        const leaves = [...directories].filter((directory) => !ancestors.has(directory));
+        const settle = async (batch: readonly BatchEntry[], what: string): Promise<void> => {
+          const receipts = await this._pipeline.applyUnlocked(provider, batch, { scoped: true });
+          const failure = receipts.find(({ outcome }) => outcome !== 'applied');
+          if (failure !== undefined) {
+            throw failure.error instanceof Error ? failure.error : new Error(`The staged import's ${what} failed.`);
+          }
+        };
+        await settle(
+          leaves.map((directory) => ({ op: 'mkdir', path: `${target}/${directory}`, recursive: true })),
+          'folders',
+        );
+        const moving: StagedImportEntry[] = [];
+        const moved: StagedImportEntry[] = [];
+        for (const [index, entry] of moves.entries()) {
+          (present[index] === true ? moving : moved).push(entry);
+        }
+        await settle(
+          moving.map((entry) => ({
+            op: 'move',
+            from: `${tree}/${entry.path}`,
+            to: `${target}/${entry.path}`,
+            replace: true,
+          })),
+          'moves',
+        );
+        const arrived = await mapConcurrent(moved, directoryConcurrency, isAt);
+        const lost = moved.find((_, index) => arrived[index] !== true);
+        if (lost !== undefined) {
+          throw missing(lost);
+        }
       }
-      await settle(
-        moving.map((entry) => ({
-          op: 'move',
-          from: `${tree}/${entry.path}`,
-          to: `${target}/${entry.path}`,
-          replace: true,
-        })),
-        'moves',
-      );
-      const arrived = await mapConcurrent(moved, directoryConcurrency, isAt);
-      const lost = moved.find((_, index) => arrived[index] !== true);
-      if (lost !== undefined) {
-        throw missing(lost);
+      const inPlace = await mapConcurrent(fixed, directoryConcurrency, isAt);
+      const absent = fixed.find((_, index) => inPlace[index] !== true);
+      if (absent !== undefined) {
+        throw missing(absent);
       }
-    }
-    const inPlace = await mapConcurrent(fixed, directoryConcurrency, isAt);
-    const absent = fixed.find((_, index) => inPlace[index] !== true);
-    if (absent !== undefined) {
-      throw missing(absent);
-    }
-    const executable = entries.filter((entry) => entry.mode === '100755');
-    if (provider.setFileMode !== undefined) {
-      const paths = executable.map((entry) => `${target}/${entry.path}`);
-      await withWriteScope(provider, { paths }, async () =>
-        mapConcurrent(paths, directoryConcurrency, async (path) => provider.setFileMode?.(path, '100755')),
-      );
-    }
-    return entries;
+      const executable = entries.filter((entry) => entry.mode === '100755');
+      if (provider.setFileMode !== undefined) {
+        await mapConcurrent(executable, directoryConcurrency, async (entry) =>
+          provider.setFileMode?.(`${target}/${entry.path}`, '100755'),
+        );
+      }
+      return entries;
+    });
   }
 
   private _scopedPhysicalAuthority(scope: WorkspaceScope, providerBasePath: string): PhysicalAuthority {

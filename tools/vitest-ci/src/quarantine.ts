@@ -138,9 +138,11 @@ export const neverQuarantinePatterns: ReadonlyArray<{ readonly area: string; rea
       /(?<![a-z])(?:auth|security|sandbox|seccomp|privacy|permissions?|csrf|secrets?|crypto|signatures?)(?![a-z])/i,
   },
   {
+    // `specs/` holds the TLA+ models and their conformance tests, except in an end-to-end project (a `*-e2e` root),
+    // where it holds browser specs such as `apps/react-e2e/specs/framework-development.spec.ts`.
     area: 'formal model',
     pattern:
-      /(?:^|\/)specs\/|(?:^|\/)tools\/formal\/|[.-](?:conformance|differential)\.test\.|(?<![a-z])(?:formal|oracle|tla|lean)(?![a-z])/i,
+      /^(?!(?:[^/]*\/)*[^/]*-e2e\/)(?:[^/]*\/)*specs\/|(?:^|\/)tools\/formal\/|[.-](?:conformance|differential)\.test\.|(?<![a-z])(?:formal|oracle|tla|lean)(?![a-z])/i,
   },
 ];
 

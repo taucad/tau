@@ -61,6 +61,10 @@ describe('flake repro workflow', () => {
       'command-index',
     ]);
     expect(text).toContain(`'Modes: ${Object.keys(modeVariants).join(', ')}; mode:variant for one variant'`);
+    // A wrong join is the silent false negative the harness now refuses (verdict `invalid`).
+    expect(text).toContain(
+      "joined by ' > ', not spaces. A name the file does not run fails the run with verdict invalid",
+    );
   });
 
   it('only reads, with no secrets, environment or cache writes', () => {

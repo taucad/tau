@@ -74,12 +74,21 @@ export const isResumableRunFailure = (
 /**
  * A `cancelled` row's detail code: the person took the request back (`cancel.withdraw`) before the turn was kept, so
  * nothing continues it and every page leaves the request out of the thread. A Stop that keeps the turn is
- * `USER_STOPPED` instead; a cancel that neither keeps nor withdraws the turn (a steer, a project close) carries no
+ * `USER_STOPPED` instead, and Send now's cancel is `TURN_SUPERSEDED`; a cancel that does none of these (a project close) carries no
  * detail. A lifecycle detail, not a refusal.
  *
  * @public
  */
 export const turnWithdrawnCode = 'TURN_WITHDRAWN';
+
+/**
+ * A `cancelled` row's detail code: the person's Send now ended the run so their next message takes over
+ * (`cancel.supersede`). A handoff, never a Stop: nothing offers Resume, and no page shows a stopped turn. A lifecycle
+ * detail, not a refusal.
+ *
+ * @public
+ */
+export const turnSupersededCode = 'TURN_SUPERSEDED';
 
 /**
  * Whether a cancel now keeps the run's turn for continuation: the turn is durable and, for an external agent, its

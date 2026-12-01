@@ -589,6 +589,45 @@ describe('OPFS uncommitted create changesets', () => {
     expect(records.size).toBe(0);
   });
 
+  it('should leave a crashed create whose token another writer holds, and its record, for a later start, never waiting', async () => {
+    const { root } = stubRoot();
+    const directory = await root.getDirectoryHandle('src', { create: true });
+    await directory.getFileHandle('torn.ts', { create: true });
+    const { store, records } = memoryStore([deadRecord([{ path: 'src/torn.ts', size: 12 }])]);
+    const asked: Array<{ name: string; ifAvailable: boolean }> = [];
+    vi.stubGlobal('navigator', {
+      storage: { getDirectory: vi.fn().mockResolvedValue(root) },
+      locks: {
+        /* The path's token is held by a live writer: a request that would queue for it never settles. */
+        request: async (
+          name: string,
+          options: LockOptions,
+          callback: LockGrantedCallback<unknown>,
+        ): Promise<unknown> => {
+          asked.push({ name, ifAvailable: options.ifAvailable === true });
+          if (name.endsWith(':src/torn.ts')) {
+            return options.ifAvailable === true
+              ? callback(null)
+              : new Promise<never>(() => {
+                  // Queued behind the holder.
+                });
+          }
+          return callback({ name, mode: options.mode ?? 'exclusive' });
+        },
+        query: async () => ({ held: [], pending: [] }),
+      },
+    });
+
+    await new OPFSProvider({ uncommitted: store }).initialize();
+
+    await expect(root.getDirectoryHandle('src')).resolves.toBeDefined();
+    await expect(directory.getFileHandle('torn.ts')).resolves.toBeDefined();
+    expect(records.size).toBe(1);
+    expect(asked.filter(({ name }) => name.endsWith(':src/torn.ts'))).toEqual([
+      expect.objectContaining({ ifAvailable: true }),
+    ]);
+  });
+
   it('should keep a recorded file that holds bytes, one edited after the crash, and one never created', async () => {
     const { root } = stubRoot();
     const directory = await root.getDirectoryHandle('src', { create: true });

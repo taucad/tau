@@ -35,7 +35,7 @@ import type {
   UncommittedEntry,
   UncommittedRecord,
 } from '#backend/uncommitted-changesets.js';
-import { withCrossTabLocks } from '#cross-tab-coordinator.js';
+import { withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
 import type { LockClaim } from '#cross-tab-coordinator.js';
 import { randomUuid } from '@taucad/utils/id';
 import { validateFileReadStreamOptions } from '#backend/stream-utils.js';
@@ -1156,8 +1156,10 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    * exclusive lock, it is empty, was recorded to hold bytes, and was last
    * modified no later than the record was kept: the empty file the crashed
    * batch created and never wrote. A file edited since, or holding any bytes,
-   * stays. Each record is deleted once its entries are checked; one that
-   * cannot be deleted is reported, and checking it again later is harmless.
+   * stays. Each record is deleted once its entries are checked; one with a
+   * path whose token another writer holds is kept, unchecked there, for a later
+   * start; one that cannot be deleted is reported, and checking it again later
+   * is harmless.
    *
    * @param liveOwners - Owner realms still holding their lock, read after the records were listed.
    * @param records - The root's records, listed before `liveOwners` was read.
@@ -1180,7 +1182,12 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       // oxlint-disable-next-line no-await-in-loop -- a record's entries are checked before it is deleted.
       const outcomes = await Promise.all(record.entries.map(async (entry) => this._undoCrashedCreate(record, entry)));
       verified += outcomes.length;
-      removed.push(...record.entries.filter((_, index) => outcomes[index] === true).map(({ path }) => path));
+      removed.push(...record.entries.filter((_, index) => outcomes[index] === 'removed').map(({ path }) => path));
+      /* A path whose token another writer holds is checked by a later start: its record stays. */
+      if (outcomes.includes('held')) {
+        workerTimings.count('uncommitted.held');
+        continue;
+      }
       try {
         // oxlint-disable-next-line no-await-in-loop -- as above.
         await deleteUncommittedRecord(uncommitted.store, record);
@@ -1637,26 +1644,31 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
   /**
    * Remove one recorded file if, and only if, it is the empty file a crashed
    * create left: under its exclusive lock, empty, recorded to hold bytes, and
-   * last modified within the slack either side of the record.
+   * last modified within the slack either side of the record. Its tokens are
+   * taken only if free: a held one leaves the file for a later start.
    *
    * @param record - The dead realm's record.
    * @param entry - The path and its expected size.
-   * @returns Whether the file was removed.
+   * @returns `removed`, `kept`, or `held` when another writer holds the path's token.
    */
-  private async _undoCrashedCreate(record: UncommittedRecord, entry: UncommittedEntry): Promise<boolean> {
+  private async _undoCrashedCreate(
+    record: UncommittedRecord,
+    entry: UncommittedEntry,
+  ): Promise<'removed' | 'kept' | 'held'> {
     if (entry.size === 0) {
-      return false;
+      return 'kept';
     }
     const segments = this._splitPath(entry.path);
     const name = segments.at(-1);
     if (name === undefined) {
-      return false;
+      return 'kept';
     }
     const claims: LockClaim[] = [{ token: `${record.root}:${entry.path}` }];
     for (let depth = segments.length - 1; depth >= 0; depth -= 1) {
       claims.push({ token: `${record.root}:${segments.slice(0, depth).join('/')}`, shared: true });
     }
-    return withCrossTabLocks(claims, async () => {
+    /* Taken only if free, as the staging sweep takes them, so a root's open never waits on a live writer's token. */
+    const outcome = await withCrossTabLocksIfAvailable(claims, async (): Promise<'removed' | 'kept'> => {
       let file: File;
       try {
         const directory = await this._resolveDirectoryHandle(segments.slice(0, -1).join('/'));
@@ -1664,7 +1676,7 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         file = await handle.getFile();
       } catch {
         /* Absent, or not a file: nothing to undo. */
-        return false;
+        return 'kept';
       }
       /* A file modified outside the window around the record is not the one
        * the crashed batch created: edited since, or copied in with an old time. */
@@ -1673,15 +1685,16 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         file.lastModified < record.recordedAt - uncommittedModifiedSlackMilliseconds ||
         file.lastModified > record.recordedAt + uncommittedModifiedSlackMilliseconds
       ) {
-        return false;
+        return 'kept';
       }
       try {
         await this._removeEntry(entry.path, false, 'file');
-        return true;
+        return 'removed';
       } catch {
-        return false;
+        return 'kept';
       }
     });
+    return outcome ?? 'held';
   }
 
   /**

@@ -792,6 +792,27 @@ describe('WorkspaceFileService', () => {
       expect(getProvider).not.toHaveBeenCalled();
     });
 
+    /* Project identity W2: the route id is checked with the project id, as its pair, before anything is read. */
+    it.each([
+      { name: "another project's migrated key", routeId: 'proj_ooooooooooooooooooooo' },
+      { name: 'a key shorter than a minted one', routeId: 'wc_short' },
+      { name: 'a path segment', routeId: '../escape' },
+    ])('rejects a route id that is $name before provider access', async ({ routeId }) => {
+      const getProvider = vi.spyOn(providerRegistry, 'getProvider');
+
+      await expect(
+        service.permanentlyDeleteProjectDirectory({
+          /* An untyped caller's route id: the authority parses it with the project id. */
+          routeId,
+          projectId,
+          providerBasePath: directory,
+          scope,
+        } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
+      ).rejects.toThrow('Invalid route id');
+
+      expect(getProvider).not.toHaveBeenCalled();
+    });
+
     it.each([
       {
         name: 'an absent directory',

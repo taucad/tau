@@ -39,7 +39,7 @@ import type {
   ProjectIdentityResolver,
   ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
-import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import {
   parseProjectManifestBytes,
   projectIdSchema,
@@ -1001,8 +1001,11 @@ export class ProjectDirectories {
     if (!projectIdSchema.safeParse(projectId).success) {
       throw new TypeError(`Invalid project id: ${JSON.stringify(projectId)}`);
     }
-    /* The route id needs no check of its own: it only names the route revoked, and only while that route is mounted on
-     * this directory, whose identity record is verified against `projectId` below. The bridge parses the pair. */
+    /* The route id is checked with the project id, as its pair: an in-process caller is held to the rule the bridge
+     * parses, so no other project's route is ever revoked in this one's name. */
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId }).success) {
+      throw new TypeError(`Invalid route id: ${JSON.stringify(routeId)}`);
+    }
     const path = assertRootedPath(input.providerBasePath);
     if (path !== input.providerBasePath) {
       throw new TypeError('Permanent delete target must already be canonical.');

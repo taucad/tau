@@ -19,6 +19,7 @@ import type { RootedFileSystem } from '#rooted-views.js';
 import { workerTimings } from '#worker-timings.js';
 import { bindTrust, marksCover, withWriteScope } from '#write-seam.js';
 import { firstChangedFile, treeWriteExpectedKey, treeWriteOriginKey } from '#tree-write.js';
+import type { ExpectedFileCheck } from '#tree-write.js';
 
 /*
  * STO-25 E1a sub-lane 4 (Tau Brain `research/filesystem-speed-unified-design.md`, revision 8): a tree write's origin
@@ -36,6 +37,17 @@ const expecting = (entry: ChangesetEntry, content: string, mode: '100644' | '100
 const ofTreeWrite = (entries: readonly ChangesetEntry[], treeWrite: string, generation: number): Changeset => {
   const origin = { [treeWriteOriginKey]: { treeWrite, generation } };
   return { entries, ...origin };
+};
+
+/** A create conditional on its path being absent, or holding exactly `creating` (a resumed tree write's landing). */
+const expectingAbsent = (entry: ChangesetEntry, creating?: string): ChangesetEntry => {
+  const precondition = {
+    [treeWriteExpectedKey]: {
+      absent: true,
+      ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
+    },
+  };
+  return { ...entry, ...precondition };
 };
 
 const applyOf = (rooted: RootedFileSystem): NonNullable<RootedFileSystem['apply']> => rooted.apply!.bind(rooted);
@@ -123,6 +135,81 @@ describe('a tree write’s precondition, through the authority', () => {
     expect(save.status).toBe('conflict');
     await expect(rooted.readFile('main.ts', 'utf8')).resolves.toBe('target');
     await expect(rooted.exists('gone.ts')).resolves.toBe(false);
+  });
+});
+
+/* Writer protocol step 3, "absent where it expected none": no seam refusal (E4c's `landed(path)`) is built here. */
+describe('a tree write’s precondition at a path it creates', () => {
+  let context: WorkspaceHarness;
+
+  afterEach(() => {
+    context.service.dispose();
+  });
+
+  it('should write nothing of a changeset when another origin created a path it owes (P5)', async () => {
+    context = await createWorkspaceFileService();
+    const rooted = context.service.createRootedFileSystem('/');
+    /* Another origin creates the path after the tree write's capture. */
+    await rooted.writeFile('owed.ts', 'another origin');
+
+    const receipt = await applyOf(rooted)({
+      entries: [
+        expectingAbsent({ op: 'write', path: 'added.ts', data: 'added', create: true }, 'added'),
+        expectingAbsent({ op: 'write', path: 'owed.ts', data: 'tree write', create: true }, 'tree write'),
+        expectingAbsent({ op: 'write', path: 'later.ts', data: 'later', create: true }, 'later'),
+      ],
+    });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed', 'skipped']);
+    expect(receipt.entries[1]?.error).toMatchObject({ code: 'ECHANGED' });
+    await expect(rooted.readFile('owed.ts', 'utf8')).resolves.toBe('another origin');
+    await expect(rooted.exists('added.ts')).resolves.toBe(false);
+    await expect(rooted.exists('later.ts')).resolves.toBe(false);
+  });
+
+  it('should refuse a directory at a path it creates as taken', async () => {
+    context = await createWorkspaceFileService();
+    const rooted = context.service.createRootedFileSystem('/');
+    await rooted.mkdir('owed.ts');
+
+    const receipt = await applyOf(rooted)({
+      entries: [
+        expectingAbsent({ op: 'write', path: 'added.ts', data: 'added', create: true }),
+        expectingAbsent({ op: 'write', path: 'owed.ts', data: 'tree write', create: true }),
+      ],
+    });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    await expect(rooted.exists('added.ts')).resolves.toBe(false);
+  });
+
+  it('should pass the file its create writes, and refuse any other, on a bare provider', async () => {
+    const provider = new MemoryProvider();
+    await provider.writeFile('landed.ts', 'landed');
+    await provider.writeFile('other.ts', 'someone else');
+    const check = (path: string, creating?: string): ExpectedFileCheck => ({
+      provider,
+      path,
+      expected: {
+        absent: true,
+        ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
+      },
+    });
+
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts', 'landed')])).resolves.toBe(-1);
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts')])).resolves.toBe(1);
+    await expect(firstChangedFile([check('other.ts', 'landed')])).resolves.toBe(0);
+
+    const stopped = await applyChangesetToProvider(provider, {
+      entries: [
+        expectingAbsent({ op: 'write', path: 'absent.ts', data: 'new', create: true }, 'new'),
+        expectingAbsent({ op: 'write', path: 'other.ts', data: 'landed', create: true }, 'landed'),
+      ],
+    });
+
+    expect(stopped.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    await expect(provider.exists('absent.ts')).resolves.toBe(false);
+    await expect(provider.readFile('other.ts', 'utf8')).resolves.toBe('someone else');
   });
 });
 

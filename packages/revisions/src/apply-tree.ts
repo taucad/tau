@@ -54,27 +54,41 @@ type TargetFile = Readonly<{
 }>;
 
 /*
- * The key a tree write's expected file rides under on an entry (`@taucad/filesystem`, `tree-write.ts`; STO-25 E1a):
- * the authority reads it under the path's token, and writes nothing of the changeset unless the file is still it.
+ * The key a tree write's expectation rides under on an entry (`@taucad/filesystem`, `tree-write.ts`; STO-25 E1a):
+ * the authority reads it under the path's token, and writes nothing of the changeset unless the path is still as
+ * expected — the file this write captured there, or, where it creates, none.
  */
 const treeWriteExpectedKey = Symbol.for('tau.fs.treeWrite.expected');
 
+type ExpectedFile = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
+type Expectation = ExpectedFile | Readonly<{ absent: true; creating?: ExpectedFile }>;
+
 /**
- * An entry that replaces or removes a file, carrying the file this write captured there as its precondition.
+ * An entry conditional on what this write expects at its path.
  *
  * @param entry - The write or delete.
- * @param expected - What the checkout held at the path when this write captured it.
- * @returns The entry, conditional on that file.
+ * @param expected - The file the checkout held at the path when this write captured it, or none where it creates.
+ * @returns The entry, conditional on that.
  */
-const expecting = (
-  entry: ChangesetEntry,
-  expected: Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined,
-): ChangesetEntry => {
+const expecting = (entry: ChangesetEntry, expected: Expectation | undefined): ChangesetEntry => {
   if (expected === undefined) {
     return entry;
   }
-  const precondition = { [treeWriteExpectedKey]: { content: expected.content, mode: expected.mode } };
+  const precondition = {
+    [treeWriteExpectedKey]: 'absent' in expected ? expected : { content: expected.content, mode: expected.mode },
+  };
   return { ...entry, ...precondition };
+};
+
+/**
+ * The file a create's expectation names as its own landing, if any.
+ *
+ * @param entry - A changeset entry.
+ * @returns The file the create writes, when it carries one.
+ */
+const creatingOf = (entry: ChangesetEntry): ExpectedFile | undefined => {
+  const expected = (entry as { [treeWriteExpectedKey]?: Expectation })[treeWriteExpectedKey];
+  return expected !== undefined && 'absent' in expected ? expected.creating : undefined;
 };
 
 /**
@@ -601,6 +615,35 @@ export const createApplyTreeEffects = (
   };
 
   /**
+   * A resumed tree write's own earlier landing, told as landed: a create whose path it found taken, and whose path
+   * holds exactly the file it writes. Its precondition passed on that file under the path's token, so nothing else of
+   * the changeset was refused for it; it is read again here, after the refusal, and only that file passes. Anything
+   * else there stays refused (P5), and nothing is written over it either way.
+   *
+   * @param live - The checkout's tree.
+   * @param entries - One changeset's entries.
+   * @param receipts - Their receipts, in order.
+   * @returns The receipts, each such create's as applied.
+   */
+  const ownLandings = async (
+    live: RevisionFileSystem,
+    entries: readonly ChangesetEntry[],
+    receipts: readonly ChangesetEntryReceipt[],
+  ): Promise<readonly ChangesetEntryReceipt[]> =>
+    Promise.all(
+      receipts.map(async (receipt, index): Promise<ChangesetEntryReceipt> => {
+        const entry = entries[index]!;
+        const creating = creatingOf(entry);
+        if (creating === undefined || (receipt.error as { code?: unknown } | undefined)?.code !== 'EEXIST') {
+          return receipt;
+        }
+        return equalEntry(await entryOf(live, (entry as Readonly<{ path: string }>).path, creating.mode), creating)
+          ? { index: receipt.index, outcome: 'applied', kind: 'file' }
+          : receipt;
+      }),
+    );
+
+  /**
    * Apply entries as bounded changesets through the checkout surface's own
    * `apply` (one lock set, one change event and one cross-tab notice each), or
    * straight to a bare provider that has no authority above it.
@@ -645,7 +688,8 @@ export const createApplyTreeEffects = (
       const receipt = await (live.apply === undefined
         ? applyChangesetToProvider(live, changeset)
         : live.apply(changeset));
-      receipts.push(...receipt.entries);
+      // oxlint-disable-next-line no-await-in-loop -- read only for a create refused, before the next changeset.
+      receipts.push(...(await ownLandings(live, entries, receipt.entries)));
       refused = !recovering && receipt.entries.some(({ outcome }) => outcome !== 'applied');
     }
     return receipts;
@@ -1079,15 +1123,27 @@ export const createApplyTreeEffects = (
            * the next open removes a file a killed apply left short, so the path
            * reads absent and is written again (I1). */
           const created = files.filter(([path]) => !liveFiles.has(path));
+          /* On a checkout only Tau writes, each create also goes under the precondition that its path is still
+           * absent, checked with the rest of its changeset before any of it is written: a file another origin created
+           * there since the capture stops the changeset whole (P5). Only the file the create writes passes besides
+           * none: a resumed tree write's own earlier landing. A create from the store names no bytes to compare. */
           const createdReceipts = await landInChunks(
             created.map(([, file]) => file),
-            (file, content): ChangesetEntry => ({
-              op: 'write',
-              path: file.path,
-              data: dataOf(file.path, content),
-              mode: file.mode,
-              create: true,
-            }),
+            (file, content): ChangesetEntry => {
+              const create: ChangesetEntry = {
+                op: 'write',
+                path: file.path,
+                data: dataOf(file.path, content),
+                mode: file.mode,
+                create: true,
+              };
+              return outsideWriters
+                ? create
+                : expecting(create, {
+                    absent: true,
+                    ...(sourced.has(file.path) ? {} : { creating: { content, mode: file.mode } }),
+                  });
+            },
           );
           noteLanded(
             createdReceipts,

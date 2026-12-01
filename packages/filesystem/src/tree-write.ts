@@ -8,9 +8,11 @@
  * - the changeset's origin, `{ treeWrite, generation }`. A changeset without it is an edit. The seam admits it only
  *   when, in the mark's transaction, the generation is the `treeWrite` row's current one and the calling realm is the
  *   row's owner realm.
- * - each replaced or removed entry's expected file. Under the path's token and before anything of the changeset is
- *   written, the file there must still be it; otherwise nothing of the changeset is written and the entry fails
- *   `ECHANGED`. This is what stops a tree write overwriting a save that landed after its capture.
+ * - each entry's expectation: the file a replaced or removed path held at the capture, or none at a path the tree
+ *   write creates. Under the path's token and before anything of the changeset is written, the path must still be
+ *   so; otherwise nothing of the changeset is written and the entry fails `ECHANGED`. This is what stops a tree write
+ *   overwriting a save that landed after its capture (P1, P2), or a file another origin created at a path the tree
+ *   write owes and has not landed (P5).
  *
  * ponytail: the keys are `Symbol.for` names, so `@taucad/revisions` reads them with no export from this package. A
  * forged origin is refused by the row check; a forged expectation only adds a check.
@@ -29,8 +31,17 @@ export const treeWriteOriginKey: unique symbol = Symbol.for('tau.fs.treeWrite.or
 /** The entry key a tree write's expected file rides under. @internal */
 export const treeWriteExpectedKey: unique symbol = Symbol.for('tau.fs.treeWrite.expected');
 
-/** The file a tree write expects at a path it replaces or removes: the bytes and mode it captured there. @internal */
-export type TreeWriteExpected = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
+/** A file's bytes and mode, as a tree write captured or writes them. @internal */
+export type TreeWriteFile = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
+
+/**
+ * What a tree write expects at a path: at one it replaces or removes, the file it captured there; at one it creates,
+ * no file. A create may name the file it writes: a resumed tree write then finds its own earlier landing there and
+ * passes, and only that file passes besides none.
+ *
+ * @internal
+ */
+export type TreeWriteExpected = TreeWriteFile | Readonly<{ absent: true; creating?: TreeWriteFile }>;
 
 /** A tree write's origin: its id and the generation it holds. @internal */
 export type TreeWriteOrigin = Exclude<WriteOrigin, string>;
@@ -66,10 +77,12 @@ export type ExpectedFileCheck = Readonly<{
 }>;
 
 /**
- * Measure each expected file, under the caller's tokens, and name the first that is not what its tree write captured.
+ * Measure each expected path, under the caller's tokens, and name the first that is not what its tree write expects.
  * No trusted row answers yet (E1b), so every path is read, {@link statConcurrency} at a time. A path that holds no
- * file (absent, a directory, or under a file) is not the expected one. A provider that keeps no mode has none to
- * compare: its capture reads a mode the checkout cannot hold as the tree's, so only the bytes are compared there.
+ * file (absent, a directory, or under a file) is not an expected file. A path expected absent must be absent, or hold
+ * exactly the file its create names; a directory there, or a file on its parent path, is not absent. A provider that
+ * keeps no mode has none to compare: its capture reads a mode the checkout cannot hold as the tree's, so only the
+ * bytes are compared there.
  *
  * @internal
  * @param checks - Each path and what it must hold.
@@ -77,13 +90,18 @@ export type ExpectedFileCheck = Readonly<{
  */
 export const firstChangedFile = async (checks: readonly ExpectedFileCheck[]): Promise<number> => {
   const unchanged = await mapConcurrent(checks, statConcurrency, async ({ provider, path, expected }) => {
+    const file = 'absent' in expected ? expected.creating : expected;
     try {
       const content = await provider.readFile(path);
-      const mode = provider.getFileMode === undefined ? expected.mode : await provider.getFileMode(path);
-      return mode === expected.mode && sameBytes(content, expected.content);
-    } catch (error) {
-      if (isNotFoundError(error) || (error as { code?: unknown }).code === 'EISDIR') {
+      if (file === undefined) {
         return false;
+      }
+      const mode = provider.getFileMode === undefined ? file.mode : await provider.getFileMode(path);
+      return mode === file.mode && sameBytes(content, file.content);
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (isNotFoundError(error) || code === 'EISDIR') {
+        return 'absent' in expected && code !== 'ENOTDIR' && code !== 'EISDIR';
       }
       throw error;
     }

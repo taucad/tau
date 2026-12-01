@@ -197,6 +197,65 @@ describe('a save that lands between a tree write’s capture and its changeset, 
   });
 });
 
+describe('a file another origin creates at a path the tree write owes, on a checkout only Tau writes', () => {
+  it('should stop with a checkout conflict, keep that file’s bytes and write no path of its changeset (P5)', async () => {
+    const tree = await treeOf({ 'kept.ts': 'kept\n' });
+    const { checkout, calls } = browserLike(tree);
+    const before = new ImmutableRevisionTree([['kept.ts', 'kept\n']]);
+    /* Another origin creates a path the tree write owes, after its capture and before it lands. */
+    await tree.writeFile('owed.ts', 'another origin’s file\n');
+    const target = new ImmutableRevisionTree([
+      ['added.ts', 'added\n'],
+      ['kept.ts', 'kept\n'],
+      ['owed.ts', 'tree write’s file\n'],
+      ['zz-added.ts', 'added too\n'],
+    ]);
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
+
+    await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('another origin’s file\n');
+    await expect(tree.exists('added.ts')).resolves.toBe(false);
+    await expect(tree.exists('zz-added.ts')).resolves.toBe(false);
+    expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+
+  it('should pass a path holding exactly the file it creates when it resumes, and land the rest', async () => {
+    /* A tree write from an empty checkout landed `landed.ts`, then stopped; it is resumed from the same base. */
+    const tree = await treeOf({ 'landed.ts': 'landed\n' });
+    const { checkout, calls } = browserLike(tree);
+    const target = new ImmutableRevisionTree([
+      ['landed.ts', 'landed\n'],
+      ['owed.ts', 'owed\n'],
+    ]);
+
+    const result = await materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) });
+
+    expect(result.paths).toEqual(['landed.ts', 'owed.ts']);
+    expect(calls).toEqual({ writeFile: 1, rename: 0 });
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('landed\n');
+    await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('owed\n');
+  });
+
+  it('should refuse anything else at a path it creates when it resumes, and write none of its changeset', async () => {
+    const tree = await treeOf({ 'landed.ts': 'someone else’s bytes\n' });
+    const { checkout, calls } = browserLike(tree);
+    const target = new ImmutableRevisionTree([
+      ['landed.ts', 'landed\n'],
+      ['owed.ts', 'owed\n'],
+    ]);
+
+    await expect(
+      materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('someone else’s bytes\n');
+    await expect(tree.exists('owed.ts')).resolves.toBe(false);
+    expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+});
+
 /* Fix round 1, fix 1: OPFS and IndexedDB keep no mode, so the capture reads an executable file's mode as the tree's. */
 describe.runIf(diskKeepsExecutableBit)('an executable file on a checkout that keeps no mode', () => {
   /* Only Tau writes OPFS and IndexedDB; other programs also write a picked folder, which keeps no mode either. */

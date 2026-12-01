@@ -43,6 +43,8 @@ import { unflattened } from '#utils/message-attachments.js';
 import {
   annotationsOf,
   brokenAnnotationLimit,
+  renumberComments,
+  hasAnnotations,
   withAnnotations,
   withImageAttachment,
   withoutAnnotatedImage,
@@ -177,7 +179,10 @@ export function buildDraftMessage(
 ): MyUIMessage {
   const parts: MyUIMessage['parts'] = [];
 
-  if (text.trim().length > 0) {
+  /* A message needs a part to be stored, and one with none reads as a cleared composer. A draft that holds only
+   * comments keeps its (blank) text as that part, so its comments come back after a reload. */
+  const isOnlyComments = attachments.length === 0 && hasAnnotations(annotations);
+  if (text.trim().length > 0 || isOnlyComments) {
     parts.push({
       type: 'text',
       text,
@@ -361,7 +366,10 @@ const legacyEntries = (
     return 'entry' in result ? [result.entry] : [];
   });
 
-/** The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it. */
+/**
+ * The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it, and the
+ * later comments close up to run 1 to n. The draft draws its pins live, so no painted picture is left disagreeing.
+ */
 const withoutAttachmentAt = (
   annotations: MessageAnnotations | undefined,
   attachments: readonly DraftAttachment[],
@@ -372,7 +380,8 @@ const withoutAttachmentAt = (
     return annotations;
   }
   const url = attachmentUrl(removed);
-  return withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  const left = withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  return left === undefined || left === annotations ? left : renumberComments(left);
 };
 
 const touch = (

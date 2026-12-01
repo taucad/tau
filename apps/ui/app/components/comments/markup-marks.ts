@@ -281,7 +281,7 @@ export function addPictureComment(
   const number = nextCommentNumber(annotations);
   const comment: AnnotationComment = { number, text: '', image: imageId, at: clampToImage(at) };
   return {
-    annotations: { ...annotations, comments: [...annotations.comments, comment], nextNumber: number + 1 },
+    annotations: { ...annotations, comments: [...annotations.comments, comment] },
     number,
   };
 }

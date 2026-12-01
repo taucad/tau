@@ -85,14 +85,19 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             });
             written.add(filename);
           }
-          const { bytes, ...record } = entry;
+          // The wire record is exactly the manifest record: store-side metadata such as a durable
+          // engine's `requiredContent` is storage closure, not worker input, and both strict readers refuse it.
           records.push({
-            ...record,
+            action: entry.action,
             canonicalAction: canonicalizeComputeAction(entry.action),
+            actionDigest: entry.actionDigest,
+            contentDigest: entry.contentDigest,
             filename,
-            size: bytes.byteLength,
+            size: entry.bytes.byteLength,
             nativeBytes: framed.nativeAllowance,
             computeDuration: 0,
+            mediaType: entry.mediaType,
+            determinism: entry.determinism,
           });
         }
         const preloadManifest = join(directory, 'preload.json');

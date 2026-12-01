@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { GitHubError } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
-import { comparesFor, confirmCandidate, queueChain } from '#ci-flake-ledger-ingest-cli.js';
-import { emptyState, ingestRun } from '#ci-flake-ledger-state.js';
+import { artifactRows, comparesFor, confirmCandidate, queueChain } from '#ci-flake-ledger-ingest-cli.js';
+import { emptyState, ingestRun, parseOutcomes } from '#ci-flake-ledger-state.js';
+import { narrowVariant } from '#ci-flake-quarantine-entry.js';
 import type { IngestRun, LedgerState, LineageCandidate, OutcomeRow } from '#ci-flake-ledger-state.js';
 
 /** A client that answers GETs from a map, records each path, and fails anything else with a 404. */
@@ -200,5 +201,92 @@ describe('queueChain', () => {
     }));
     const { github } = fakeClient({ [chainOf(entry2924)]: { commits: filler, merge_base_commit: { sha: main } } });
     await expect(queueChain(comparesFor(github, 'main'), entry2924)).resolves.toEqual(filler.map(({ sha }) => sha));
+  });
+});
+
+/*
+ * The Windows unit rows (`windows-unit.yml`) upload `test-outcomes-windows-<row>`. Their rows carry the runner's own
+ * `win32`, so a Windows history stays apart from the Linux lanes' for the same test: the live case is host
+ * `src/revisions.release.test.ts`, which failed both attempts on Windows in merge-group runs 46548171623 and
+ * 46552652605 while it passed on Linux.
+ */
+describe('Windows unit outcomes', () => {
+  const windowsId =
+    'host › src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable';
+
+  /** One line as the recorder writes it, every key present and an absent value `null`. */
+  const line = (
+    run: number,
+    os: 'linux' | 'win32',
+    outcome: { state: 'passed' | 'failed'; retryCount: number; flaky: boolean },
+  ): string =>
+    JSON.stringify({
+      schema: 1,
+      kind: 'test',
+      id: windowsId,
+      project: 'host',
+      target: 'test',
+      targetKey: 'test',
+      file: 'src/revisions.release.test.ts',
+      name: 'should refuse release when the pending queue cannot be written and keep the root usable',
+      variant: { vitestProject: null, browser: null, os, arch: 'x64', flagState: null },
+      ...outcome,
+      durationMs: 900,
+      errors: outcome.retryCount > 0 ? ['Error: Test timed out in 15000ms.'] : [],
+      hash: 'h-host',
+      run,
+      attempt: 1,
+      job: os === 'win32' ? 'unit' : 'affected-lane',
+      sha: commit('a1'),
+    });
+
+  /** A run's artifacts as the ingestion reads them: a Windows row's and a Linux test lane's. */
+  const runRows = (
+    run: number,
+    windows: { state: 'passed' | 'failed'; retryCount: number; flaky: boolean },
+  ): OutcomeRow[] => {
+    const linux = parseOutcomes(line(run, 'linux', { state: 'passed', retryCount: 0, flaky: false }), 'linux');
+    const win32 = parseOutcomes(line(run, 'win32', windows), 'windows');
+    expect([...linux.problems, ...win32.problems]).toEqual([]);
+    // The Windows rows first, so a Linux pass on the same hash would close a Windows failure if variants merged.
+    return [
+      ...artifactRows('test-outcomes-windows-host', win32.rows),
+      ...artifactRows('test-outcomes-test-3', linux.rows),
+    ];
+  };
+
+  it('should ingest a Windows row under its own win32-x64 variant, gating, and never pair it with a Linux pass', () => {
+    const state = emptyState(new Date('2026-12-01T00:00:00Z'));
+    const failed = ingestRun(state, {
+      run: queueRun({ run: 46_548_171_623, pr: 3150, base: main, head: commit('b1'), at: '2026-11-30T10:00:00Z' }),
+      rows: runRows(46_548_171_623, { state: 'failed', retryCount: 1, flaky: false }),
+      artifacts: 2,
+      rejected: 0,
+    });
+    // Both attempts failed on Windows and the Linux row passed on the same hash: a Windows failure, not a flake.
+    expect(failed.events).toEqual([]);
+    const identity = state.identities[windowsId];
+    expect(Object.keys(identity?.variants ?? {}).toSorted()).toEqual(['linux-x64', 'win32-x64']);
+    expect(identity).toMatchObject({ executions: 2, failures: 1 });
+
+    const retried = ingestRun(state, {
+      run: queueRun({ run: 46_560_000_001, pr: 3160, base: main, head: commit('b2'), at: '2026-11-30T12:00:00Z' }),
+      rows: runRows(46_560_000_001, { state: 'passed', retryCount: 1, flaky: true }),
+      artifacts: 2,
+      rejected: 0,
+    });
+    // The retried pass, and the Windows failure on the same hash closed by this Windows pass: both Windows events.
+    expect(
+      retried.events.map(({ id: event, event: { kind, variant, shadow } }) => [event, kind, variant, shadow]),
+    ).toEqual([
+      [windowsId, 'retry', 'win32-x64', undefined],
+      [windowsId, 'same-hash', 'win32-x64', undefined],
+    ]);
+    // A quarantine of it would cover Windows alone: the test ran on Linux too and flaked only on Windows.
+    const tracked = state.identities[windowsId];
+    if (!tracked) {
+      throw new Error('the Windows test is not tracked');
+    }
+    expect(narrowVariant(tracked, tracked.events)).toEqual({ os: 'win32' });
   });
 });

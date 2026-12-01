@@ -865,6 +865,28 @@ export function stampMessageCreatedAt(messages: MyUIMessage[]): MyUIMessage[] {
 export const composeDraftText = (draftText: string): string => draftText.trim();
 
 /**
+ * Whether any of a draft's comments has words: a comment without them is left behind at send.
+ *
+ * @param annotations - The draft's comments and pictures.
+ * @returns `true` when at least one comment would be sent.
+ */
+export const hasCommentWords = (annotations: MessageAnnotations | undefined): boolean =>
+  annotations?.comments.some((comment) => comment.text.trim().length > 0) ?? false;
+
+/**
+ * Whether a draft holds something to send: words, an attachment, or a comment with words. Send, Enter and the submit
+ * itself all ask this one question, so they never disagree.
+ *
+ * @param draft - The draft's text, attachments and comments.
+ * @returns `true` when the draft can be sent.
+ */
+export const hasDraftContent = (draft: {
+  readonly text: string;
+  readonly attachments: readonly unknown[];
+  readonly annotations: MessageAnnotations | undefined;
+}): boolean => draft.text.trim().length > 0 || draft.attachments.length > 0 || hasCommentWords(draft.annotations);
+
+/**
  * The one user-message builder for every chat verb that sends what the person
  * composed (submit, edit).
  *

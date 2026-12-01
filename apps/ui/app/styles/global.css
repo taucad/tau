@@ -137,6 +137,10 @@
   /* Comment pins and drawn marks: one ink in both themes, cased in white, so a sent picture matches the viewer
      (annotation-painter.ts holds the canvas copy). */
   --markup-ink: #d6249f;
+  /* A comment's number as the chat and a card wear it: the ink's hue (345deg) as a quiet fill and a numeral that
+     holds 4.5:1 on it and on the page. Both ride the lightness scale, so every theme derives its own pair. */
+  --markup-badge: oklch(var(--l-surface) 0.04 345deg);
+  --markup-badge-foreground: oklch(var(--l-emphasized) 0.2 345deg);
 }
 
 @keyframes chat-streaming-fade {
@@ -268,6 +272,8 @@
 @theme inline {
   --color-viewer-tool-active: var(--viewer-tool-active);
   --color-markup-ink: var(--markup-ink);
+  --color-markup-badge: var(--markup-badge);
+  --color-markup-badge-foreground: var(--markup-badge-foreground);
 
   --animate-pulse-subtle: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-bounce-subtle: gentle-bounce 2s infinite;

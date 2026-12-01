@@ -209,7 +209,13 @@ export {
 } from '#content-metadata.js';
 export type { ContentFactsSource, MeasuredContentFacts } from '#content-metadata.js';
 
-export { MountTable, homeRootUnavailableCode, rootDeadlineCode, rootStateForError } from '#mount-table.js';
+export {
+  MountTable,
+  homeRootUnavailableCode,
+  rootDeadlineCode,
+  rootHostGoneCode,
+  rootStateForError,
+} from '#mount-table.js';
 export type {
   MountConfig,
   MountConfigCommon,

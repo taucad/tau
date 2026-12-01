@@ -63,6 +63,8 @@ export type InboxIssue = {
   readonly labels: readonly string[];
   readonly body: string;
   readonly comments: readonly InboxComment[];
+  /** When its current state label was last added, from its events; read only when asked for. */
+  readonly stateSince?: string | undefined;
 };
 
 /** One `<!-- flake-claim: session=<url> at=<ISO> attempt=<n> -->` marker. */
@@ -105,6 +107,41 @@ export const parseClaims = (comments: readonly InboxComment[]): Claim[] =>
       }),
     )
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
+/**
+ * The claims that took over another session's expired claim (a dead-session signal): a claim by a different session
+ * than the one before it, at the same attempt, made after that claim expired or naming it with `replaces=`. A new
+ * attempt by another session is not a takeover.
+ */
+export const takeovers = (claims: readonly Claim[]): Claim[] =>
+  claims.filter((claim, index) => {
+    const before = claims[index - 1];
+    if (before === undefined || before.session === claim.session || before.attempt !== claim.attempt) {
+      return false;
+    }
+    return (
+      claim.replaces === before.session ||
+      Date.parse(claim.at) - Date.parse(before.at) >= claimExpiryHours * hourMilliseconds
+    );
+  });
+
+/** The reviewer's verdicts (`flake-review.yml`'s attestation, D5). */
+export const reviewVerdicts = ['approve', 'reject'] as const;
+export type ReviewVerdict = (typeof reviewVerdicts)[number];
+
+/** One `<!-- flake-review: verdict=<v> sha=<head_sha> session=<url> -->` marker and when it was written. */
+export type ReviewMarker = { readonly verdict: ReviewVerdict; readonly at: string };
+
+/** The review markers of a pull request's comments; only `github-actions[bot]`, which `flake-review.yml` writes as, counts. */
+export const parseReviewMarkers = (comments: readonly InboxComment[]): ReviewMarker[] =>
+  comments
+    .filter((comment) => comment.author === 'github-actions[bot]')
+    .flatMap((comment) =>
+      [...comment.body.matchAll(/<!-- flake-review:([^>]*?)-->/gu)].flatMap((match): ReviewMarker[] => {
+        const verdict = fieldsOf(match[1] ?? '').get('verdict');
+        return verdict === 'approve' || verdict === 'reject' ? [{ verdict, at: comment.at }] : [];
+      }),
+    );
 
 /** Whether a claim is younger than {@link claimExpiryHours} at `now`. */
 export const claimLive = (claim: Claim, now: Date): boolean =>
@@ -249,9 +286,26 @@ export const readComments = async (github: Client, issue: number): Promise<Inbox
     url: comment.html_url,
   }));
 };
+type IssueEvent = {
+  readonly event: string;
+  readonly created_at: string;
+  readonly label?: { readonly name?: string };
+};
+
+/** When `label` was last added to the issue, from its events; `undefined` when it never was. */
+export const readLabelledAt = async (github: Client, issue: number, label: string): Promise<string | undefined> => {
+  const events = await readPages<IssueEvent>(github, `/repos/${github.repository}/issues/${issue}/events`);
+  return events
+    .filter((event) => event.event === 'labeled' && event.label?.name === label)
+    .map((event) => event.created_at)
+    .sort()
+    .at(-1);
+};
+
 /**
  * The issues (not pull requests) of a listing query, such as `state=open&labels=flake`, each with every comment.
- * `since` (ISO) keeps to issues updated since then.
+ * `since` (ISO) keeps to issues updated since then; `stateSince` also reads, for each open issue in a state, when its
+ * state label was last added (one more request an issue).
  */
 export const readInbox = async (
   github: Client,
@@ -259,6 +313,7 @@ export const readInbox = async (
     readonly state: 'open' | 'all';
     readonly label: string;
     readonly since?: string | undefined;
+    readonly stateSince?: boolean | undefined;
   },
 ): Promise<InboxIssue[]> => {
   const listed = await readPages<ListedIssue>(
@@ -268,14 +323,22 @@ export const readInbox = async (
   );
   const issues: InboxIssue[] = [];
   for (const issue of listed.filter((entry) => entry.pull_request === undefined)) {
+    const labels = labelNames(issue.labels);
+    const state = inboxState({ labels });
+    const since =
+      query.stateSince === true && issue.state !== 'closed' && state !== 'new'
+        ? // oxlint-disable-next-line no-await-in-loop -- one issue's events at a time
+          await readLabelledAt(github, issue.number, stateLabels[state])
+        : undefined;
     issues.push({
+      ...(since ? { stateSince: since } : {}),
       number: issue.number,
       title: issue.title,
       url: issue.html_url,
       state: issue.state === 'closed' ? 'closed' : 'open',
       createdAt: issue.created_at,
       closedAt: issue.closed_at ?? undefined,
-      labels: labelNames(issue.labels),
+      labels,
       body: issue.body ?? '',
       // oxlint-disable-next-line no-await-in-loop -- one issue's comments at a time
       comments: await readComments(github, issue.number),

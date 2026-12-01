@@ -839,6 +839,11 @@
     "reason": "reads workspace-root configuration or inventory"
   },
   {
+    "file": "packages/plugins/picovoxel/src/picovoxel.identity.test.ts",
+    "target": "libs/tau-examples/**",
+    "reason": "reads a Tau example from tau-examples as a fixture or source"
+  },
+  {
     "file": "packages/plugins/tscircuit/src/tscircuit.kernel.test.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"

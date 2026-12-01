@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Client } from '#ci-github-client.js';
-import { readLandings, readOwnerIssues, readUsage } from '#ci-flake-metrics-cli.js';
+import { readInboxInputs, readLandings, readOwnerIssues, readUsage } from '#ci-flake-metrics-cli.js';
 
 /** A read-only client that answers each path from `routes` (the first prefix that matches) and records the calls. */
 const fakeClient = (routes: ReadonlyArray<[string, unknown]>): Client & { calls: string[] } => {
@@ -161,6 +161,126 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
     expect(await readUsage(github, window)).toEqual({
       runs: 2,
       runnerMinutes: 50,
+      invalid: { runs: 0, runnerMinutes: 0 },
     });
+  });
+
+  it('should count the failed repro runs whose report was invalid, and the minutes they spent (W1, W10)', async () => {
+    const job = {
+      id: 1,
+      name: 'repro',
+      status: 'completed',
+      conclusion: 'failure',
+      created_at: '2026-11-20T10:00:00Z',
+      started_at: '2026-11-20T10:00:00Z',
+      completed_at: '2026-11-20T10:20:00Z',
+    };
+    const github = fakeClient([
+      [
+        '/repos/taucad/tau/actions/workflows/flake-repro.yml/runs?created=',
+        {
+          total_count: 3,
+          workflow_runs: [
+            { id: 21, conclusion: 'failure' },
+            { id: 22, conclusion: 'failure' },
+            { id: 23, conclusion: 'success' },
+          ],
+        },
+      ],
+      ['/repos/taucad/tau/actions/workflows/flake-regression.yml/runs?created=', { total_count: 0, workflow_runs: [] }],
+      ['/repos/taucad/tau/actions/runs/21/artifacts', { artifacts: [{ id: 210, name: 'flake-repro-21' }] }],
+      ['/repos/taucad/tau/actions/runs/22/artifacts', { artifacts: [{ id: 220, name: 'flake-repro-22' }] }],
+      ['/repos/taucad/tau/actions/runs/2', { total_count: 1, jobs: [job] }],
+    ]);
+    const reports = new Map<number, unknown>([
+      [210, { verdict: 'invalid' }],
+      [220, { verdict: 'reproduced' }],
+    ]);
+    let read = 0;
+    const usage = await readUsage(
+      // The artifact's id stands in for its zip.
+      { ...github, getBytes: async (path) => new Uint8Array([Number(/artifacts\/(\d+)\//u.exec(path)?.[1])]) },
+      window,
+      async (zip) => {
+        read += 1;
+        return reports.get(zip[0] ?? 0);
+      },
+    );
+    expect(usage).toEqual({ runs: 3, runnerMinutes: 60, invalid: { runs: 1, runnerMinutes: 20 } });
+    // Only the failed runs' reports are read.
+    expect(read).toBe(2);
+  });
+
+  it('should read the inbox, the review markers on flake pull requests and the refused reviews (W10)', async () => {
+    const github = fakeClient([
+      [
+        '/repos/taucad/tau/issues?state=open&labels=flake&',
+        [
+          {
+            number: 5,
+            state: 'open',
+            created_at: '2026-11-20T00:00:00Z',
+            labels: [{ name: 'flake' }, { name: 'flake:awaiting-review' }],
+          },
+          { number: 6, state: 'open', created_at: '2026-11-21T00:00:00Z', labels: ['flake'], pull_request: {} },
+        ],
+      ],
+      [
+        '/repos/taucad/tau/issues?state=all&labels=flake&since=2026-11-19T00:00:00Z',
+        [
+          {
+            number: 4,
+            state: 'closed',
+            created_at: '2026-11-18T00:00:00Z',
+            closed_at: '2026-11-22T00:00:00Z',
+            labels: [],
+          },
+        ],
+      ],
+      [
+        '/repos/taucad/tau/issues/5/events',
+        [{ event: 'labeled', created_at: '2026-11-25T00:00:00Z', label: { name: 'flake:awaiting-review' } }],
+      ],
+      [
+        '/repos/taucad/tau/issues/5/comments',
+        [{ body: 'hello', user: { login: 'rifont' }, created_at: '2026-11-20T01:00:00Z' }],
+      ],
+      ['/repos/taucad/tau/issues/4/comments', []],
+      [
+        '/repos/taucad/tau/issues?state=all&labels=flake%3Aawaiting-review',
+        [{ number: 9, pull_request: {} }, { number: 5 }],
+      ],
+      ['/repos/taucad/tau/issues?state=all&labels=flake%3Areviewed', [{ number: 9, pull_request: {} }]],
+      [
+        '/repos/taucad/tau/issues/9/comments',
+        [
+          {
+            body: '<!-- flake-review: verdict=approve sha=abc session=s -->',
+            user: { login: 'github-actions[bot]' },
+            created_at: '2026-11-24T00:00:00Z',
+          },
+        ],
+      ],
+      [
+        '/repos/taucad/tau/actions/workflows/flake-review.yml/runs?',
+        {
+          total_count: 2,
+          workflow_runs: [
+            { id: 1, conclusion: 'failure' },
+            { id: 2, conclusion: 'success' },
+          ],
+        },
+      ],
+    ]);
+    const inbox = await readInboxInputs(github, window);
+    expect(inbox.issues.map((issue) => [issue.number, issue.state, issue.stateSince])).toEqual([
+      [4, 'closed', undefined],
+      [5, 'open', '2026-11-25T00:00:00Z'],
+    ]);
+    expect(inbox.issues[1]?.comments).toEqual([
+      { body: 'hello', author: 'rifont', at: '2026-11-20T01:00:00Z', url: undefined },
+    ]);
+    expect(inbox.reviews).toEqual([{ verdict: 'approve', at: '2026-11-24T00:00:00Z' }]);
+    expect(inbox.refused).toBe(1);
   });
 });

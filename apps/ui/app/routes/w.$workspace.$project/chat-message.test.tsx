@@ -407,6 +407,31 @@ describe('ChatMessage column wrapper layout', () => {
     expect(rowsWrap!.querySelectorAll('p').length).toBeGreaterThan(0);
   });
 
+  it('does not clip a long request whose comments follow its words', () => {
+    const longText = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n');
+    const commented: MyUIMessage = {
+      ...userMessage('msg-1', longText),
+      metadata: {
+        annotations: {
+          version: 1,
+          comments: [{ number: 1, text: 'Taller', model: { point: [0, 0, 0] } }],
+          images: [],
+        },
+      },
+    };
+    setMessages([commented]);
+
+    render(<ChatMessage messageId='msg-1' />);
+
+    const bubble = getColumnWrapper().firstElementChild?.firstElementChild;
+    if (!(bubble instanceof HTMLElement)) {
+      throw new Error('User bubble missing');
+    }
+    expect(bubble.className).not.toContain('max-h-60.5');
+    expect(bubble.className).not.toContain('overflow-hidden');
+    expect(bubble.querySelectorAll('p')).toHaveLength(12);
+  });
+
   it('should preserve authored line breaks and literal text when opening a user message', () => {
     const text = `**Keep these words literal** ${'with natural wrapping '.repeat(30)}\n\nLast line`;
     setMessages([userMessage('msg-1', text)]);

@@ -13,7 +13,7 @@ import { errorCategory } from '@taucad/types/constants';
 import { errorCategoryTitles } from '@taucad/chat/utils';
 import { useProject } from '#hooks/use-project.js';
 import { isBrowserAgentHostProviderKind } from '#services/agent-host-client.js';
-import { daemonPlacementOf, unplaceableExecutionReason } from '#lib/agent-host-placement.js';
+import { assertOriginServesProject, daemonPlacementOf, unplaceableExecutionReason } from '#lib/agent-host-placement.js';
 import { useModels } from '#hooks/use-models.js';
 import { tauModelReadiness, tauModelRefusal } from '@taucad/chat-ui/utils/new-chat-execution';
 import { randomUuid } from '@taucad/utils/id';
@@ -164,6 +164,12 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
         throw Object.assign(new Error(unplaceable), { code: 'CHAT_PLACEMENT_UNAVAILABLE' });
       }
       const daemonHostId = daemonPlacementOf(turnExecution);
+      /* The daemon that served this page works in its own folder: a turn for a project that is not that folder would
+       * write files this page never shows (PERF-3), so it is refused here, before the host is waited for or dialled.
+       * The daemon refuses the same mismatch at its end. */
+      if (daemonHostId === 'origin') {
+        await assertOriginServesProject(projectId);
+      }
       /* SP2h: a turn this document hosts waits for a Tau Cloud open to write the checkout; a daemon runs on its own tree. */
       if (daemonHostId === undefined) {
         await awaitCloudOpenWritten(projectId, signal);

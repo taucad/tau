@@ -533,9 +533,9 @@ describe('geospec-runner.worker JSCAD integration', () => {
       'cube with cylinder cutout > should be one connected component',
     ]);
     expect(resultMessage.result.passes.every((pass) => pass.targetFile === 'main.geospec.ts')).toBe(true);
-    // One source revision per model load, and each requirement loads the model once.
-    expect(resultMessage.result.sourceRevisions).toHaveLength(resultMessage.result.passes.length);
-    expect(resultMessage.result.sourceRevisions?.every((revision) => revision.entry === 'main.ts')).toBe(true);
+    // Every requirement loads the same unchanged source, so the run names that one revision once.
+    expect(resultMessage.result.sourceRevisions).toHaveLength(1);
+    expect(resultMessage.result.sourceRevisions?.[0]?.entry).toBe('main.ts');
     // Every requirement calls loadModel, so each load runs its own runtime export.
     expect(exportCalls).toHaveLength(resultMessage.result.passes.length);
     const [defaultExport, parameterizedExport] = exportCalls;

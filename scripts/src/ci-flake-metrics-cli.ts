@@ -5,27 +5,41 @@
  * `flake-ledger.yml` runs it after every ingestion, so the ledger job writes the D9 table to its summary on every
  * run. It reads the ledger state from the `flake-ledger` branch, the `quarantine.json` files of the checkout and the
  * owner issues the release automation marks (`flake:released`, `flake:needs-operator`) with their automation
- * comments. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
- * workflows' jobs (thousands of requests) are left to the weekly report, which shows every row.
+ * comments, and the flake inbox (W10): the open owner issues with every comment and when each took its state label,
+ * the issues updated in the window, the reviewer's markers on the flake pull requests and the `flake-review.yml` runs
+ * that refused. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
+ * workflows' jobs and reports (thousands of requests) are left to the weekly report, which shows every row.
  *
  * Usage: node scripts/src/ci-flake-metrics-cli.ts [--days 7] [--state-branch flake-ledger] [--root .]
  *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300]
- * Env: GITHUB_TOKEN (`contents: read`, `issues: read`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ * Env: GITHUB_TOKEN (`contents: read`, `issues: read`, `actions: read`), FLAKE_BOT_LOGIN (default
+ * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
  * Exit codes: 0 written; 1 API failure; 2 usage.
  */
-import { appendFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { utcDay } from '@taucad/vitest-ci/quarantine';
 
-import { client, listRuns } from '#ci-github-client.js';
+import { client, GitHubError, listRuns, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
 import { metricRows, renderMetricsMarkdown, stressWorkflows } from '#ci-flake-metrics.js';
-import type { Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
+import type { InboxInputs, Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
+import {
+  inboxLabel,
+  parseReviewMarkers,
+  readComments,
+  readInbox,
+  stateLabels,
+  modifierLabels,
+} from '#ci-flake-metrics-inbox.js';
+import type { InboxIssue, ReviewMarker } from '#ci-flake-metrics-inbox.js';
 import { automationComments, readPages, readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import { operatorLabel, releasedLabel, returnWindowDays } from '#ci-flake-quarantine-release.js';
 import { reportWindow, runnerMinutesOf } from '#ci-queue-health.js';
@@ -139,21 +153,132 @@ const readJobs = async (github: Client, runId: number): Promise<WorkflowJob[]> =
   }
 };
 
-/** Runner minutes of the stress harness and agent workflows' runs created in the window, over every attempt. */
-export const readUsage = async (github: Client, window: Window): Promise<UsageStats> => {
+/** A `flake-repro.yml` report's `report.json` from its artifact's zip: data from pull-request code, parsed, never run. */
+export const unzipReport = async (zip: Uint8Array<ArrayBuffer>): Promise<unknown> => {
+  const directory = await mkdtemp(join(tmpdir(), 'flake-metrics-'));
+  try {
+    const path = join(directory, 'report.zip');
+    await writeFile(path, zip);
+    return JSON.parse(
+      execFileSync('unzip', ['-p', path, 'report.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
+    );
+  } catch {
+    return undefined;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+};
+
+type Artifact = { readonly id: number; readonly name: string; readonly expired?: boolean };
+
+/** Whether a failed `flake-repro.yml` run reported `invalid` (W1): its report artifact's `verdict`. */
+const reportedInvalid = async (
+  github: Client,
+  run: number,
+  readReport: (zip: Uint8Array<ArrayBuffer>) => Promise<unknown>,
+): Promise<boolean> => {
+  const { artifacts } = await github.get<{ artifacts: Artifact[] }>(
+    `/repos/${github.repository}/actions/runs/${run}/artifacts?per_page=100`,
+  );
+  const artifact = artifacts.find((entry) => entry.name.startsWith('flake-repro-') && entry.expired !== true);
+  if (!artifact) {
+    return false;
+  }
+  const report = await readReport(
+    await github.getBytes(`/repos/${github.repository}/actions/artifacts/${artifact.id}/zip`),
+  );
+  return (report as { verdict?: unknown } | undefined)?.verdict === 'invalid';
+};
+
+/**
+ * Runner minutes of the stress harness and agent workflows' runs created in the window, over every attempt, and the
+ * `flake-repro.yml` runs among them that failed with an `invalid` report and what they spent.
+ */
+export const readUsage = async (
+  github: Client,
+  window: Window,
+  readReport: (zip: Uint8Array<ArrayBuffer>) => Promise<unknown> = unzipReport,
+): Promise<UsageStats> => {
   let runs = 0;
   let runnerMinutes = 0;
+  let invalidRuns = 0;
+  let invalidMinutes = 0;
   for (const workflow of stressWorkflows) {
     // oxlint-disable-next-line no-await-in-loop -- two workflows, read in order
     const listed = await listRuns(github, { workflow, ...window });
     for (const run of listed) {
       // oxlint-disable-next-line no-await-in-loop -- one run's jobs at a time
       const jobs = await readJobs(github, run.id);
+      const minutes = runnerMinutesOf(jobs);
       runs += 1;
-      runnerMinutes += runnerMinutesOf(jobs);
+      runnerMinutes += minutes;
+      const failedRepro = workflow === 'flake-repro.yml' && run.conclusion === 'failure';
+      // oxlint-disable-next-line no-await-in-loop -- one run's report at a time
+      if (failedRepro && (await reportedInvalid(github, run.id, readReport))) {
+        invalidRuns += 1;
+        invalidMinutes += minutes;
+      }
     }
   }
-  return { runs, runnerMinutes: Math.round(runnerMinutes * 10) / 10 };
+  const round = (value: number): number => Math.round(value * 10) / 10;
+  return {
+    runs,
+    runnerMinutes: round(runnerMinutes),
+    invalid: { runs: invalidRuns, runnerMinutes: round(invalidMinutes) },
+  };
+};
+
+/** The flake pull requests the reviewer judges: those that carry either review label. */
+const reviewedPullLabels = [stateLabels.awaitingReview, modifierLabels.reviewed] as const;
+
+type ListedPull = { readonly number: number; readonly pull_request?: unknown };
+
+/** The `flake-review.yml` runs of the window that failed: refusals. `undefined` before the workflow exists. */
+export const readRefusals = async (github: Client, window: Window): Promise<number | undefined> => {
+  try {
+    const runs = await listRuns(github, { workflow: 'flake-review.yml', ...window, status: 'completed' });
+    return runs.filter((run) => run.conclusion === 'failure').length;
+  } catch (error) {
+    if (error instanceof GitHubError && error.status === 404) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * The flake inbox for the metrics (W10): every open owner issue, with when it took its state label, and every one
+ * updated in the window; the reviewer's markers on the flake pull requests updated in the window; and the refusals.
+ */
+export const readInboxInputs = async (github: Client, window: Window): Promise<InboxInputs> => {
+  const open = await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
+  const recent = await readInbox(github, { state: 'all', label: inboxLabel, since: window.from });
+  const issues = new Map<number, InboxIssue>(recent.map((issue) => [issue.number, issue]));
+  for (const issue of open) {
+    issues.set(issue.number, issue);
+  }
+  const pulls = new Set<number>();
+  for (const label of reviewedPullLabels) {
+    // oxlint-disable-next-line no-await-in-loop -- two labels, read in order
+    const listed = await readPages<ListedPull>(
+      github,
+      `/repos/${github.repository}/issues?state=all&labels=${encodeURIComponent(label)}&since=${window.from}`,
+    );
+    for (const pull of listed.filter((entry) => entry.pull_request !== undefined)) {
+      pulls.add(pull.number);
+    }
+  }
+  const reviews: ReviewMarker[] = [];
+  for (const pull of [...pulls].sort((a, b) => a - b)) {
+    // oxlint-disable-next-line no-await-in-loop -- one pull request's comments at a time
+    reviews.push(...parseReviewMarkers(await readComments(github, pull)));
+  }
+  return {
+    issues: [...issues.values()].sort((a, b) => a.number - b.number),
+    reviews,
+    refused: await readRefusals(github, window),
+    automation: markerAuthors(),
+  };
 };
 
 const main = async (args: readonly string[]): Promise<number> => {
@@ -193,10 +318,11 @@ const main = async (args: readonly string[]): Promise<number> => {
     maxRequests,
   });
   const window = reportWindow(now, days);
-  const [ledger, workspace, issues] = await Promise.all([
+  const [ledger, workspace, issues, inbox] = await Promise.all([
     branchStore(github, values['state-branch']).read(),
     readWorkspace(resolve(values.root)),
     readOwnerIssues(github, today),
+    readInboxInputs(github, window),
   ]);
   const rows = metricRows({
     window,
@@ -204,6 +330,7 @@ const main = async (args: readonly string[]): Promise<number> => {
     ledger,
     quarantines: workspace.quarantines,
     issues,
+    inbox,
   });
   const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}`;
   console.log(markdown);

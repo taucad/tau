@@ -245,7 +245,7 @@ import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#t
 
 import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
-import { revisionTreeFiles } from '#algorithms/revision-tree.js';
+import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
 import {
   compareRecordMaximumFiles,
@@ -2743,6 +2743,30 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     unlinkIfPresent,
     attributesReading,
     objectFormat: formatOf,
+    /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
+    landed: (place, { written, removed }) => {
+      const memos = memosOf(place.id);
+      if (memos.last === undefined) {
+        return;
+      }
+      const files = new Map(revisionTreeFiles(memos.last));
+      for (const path of removed) {
+        files.delete(path);
+      }
+      for (const [path, file] of written) {
+        files.set(path, file!);
+      }
+      try {
+        memos.last = [...written.values()].includes(undefined) ? undefined : heldTree(adoptRevisionTree(files));
+      } catch {
+        memos.last = undefined;
+      }
+      memos.lastCapture = ++captureSequence;
+      if (memos.last === undefined) {
+        memos.cursor = undefined;
+        memos.ignore = undefined;
+      }
+    },
     prepareTarget: async (place, target, signal) => {
       const expected = target.get('tau.json');
       if (expected === undefined) {

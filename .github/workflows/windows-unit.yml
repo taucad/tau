@@ -1,5 +1,6 @@
 # The Windows unit lane (Windows desktop production readiness R2): the `test` target of every affected
-# `tag:ci:windows-unit` project on `windows-2025`, one job per project. It is for the projects whose source has
+# `tag:ci:windows-unit` project on `windows-2025`, one job per project, and one per `test:shard-<n>` target of a
+# project that declares them (CI decomposition P-E C: `revisions` was one 23.8 min job). It is for the projects whose source has
 # win32 branches the Linux and macOS lanes never execute: the desktop main process, the host (ACP external-agent
 # registry, locate and spawn), the filesystem authority writer, revisions, the native process core and the agent
 # plugin. A project joins by adding the tag once its suite passes on Windows, so a required row is never red on
@@ -7,13 +8,15 @@
 # have joined and the measured reason for every remaining Windows gate.
 #
 # Placement:
-# - `ci.yml` calls this workflow (`workflow_call`) with the affected projects as `projects` (its plan lane
-#   `windows-unit`): on a pull request for the projects that own a file of its diff, in the merge queue for
+# - `ci.yml` calls this workflow (`workflow_call`) with the affected projects' rows as `rows` (its plan lane
+#   `windows-unit`, output `windows-unit-rows`): on a pull request for the projects that own a file of its diff, in the merge queue for
 #   every affected one. The required check fails when a row does.
 # - A pull request carrying the `windows-unit` label also runs the affected rows directly, drafts included,
 #   for early signal while a Windows fix is iterated. A dispatch runs every tagged project.
 #
-# When called, `ref` is set: the plan takes the rows from the caller instead of selecting them.
+# When called, `ref` is set: the plan takes the rows from the caller instead of selecting them. Otherwise it deals
+# the selected projects into rows with the filter `ci.yml`'s plan uses (scripts/src/ci-affected-lanes.test.ts pins
+# the two copies equal).
 name: Windows unit
 
 on:
@@ -28,8 +31,10 @@ on:
         description: The commit the rows check out (the pull request's, the queue's or a push's).
         type: string
         required: true
-      projects:
-        description: The `tag:ci:windows-unit` projects to run, as a JSON array; `[]` runs no row.
+      rows:
+        description: >-
+          The rows to run, as a JSON array of `{task, label}`: `task` is a `tag:ci:windows-unit` project's `test` or
+          `test:shard-<n>` task, `label` names the job. `[]` runs no row.
         type: string
         required: true
     secrets:
@@ -73,14 +78,14 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      projects: ${{ steps.called.outputs.projects || steps.select.outputs.projects }}
+      rows: ${{ steps.called.outputs.rows || steps.select.outputs.rows }}
     steps:
       - name: Return the caller's rows
         id: called
         if: inputs.ref != ''
         env:
-          CALLED_PROJECTS: ${{ inputs.projects }}
-        run: echo "projects=$CALLED_PROJECTS" >> "$GITHUB_OUTPUT"
+          CALLED_ROWS: ${{ inputs.rows }}
+        run: echo "rows=$CALLED_ROWS" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         if: inputs.ref == ''
@@ -95,7 +100,8 @@ jobs:
         with:
           save-pnpm-store: 'false'
 
-      # Every tagged project on a dispatch, the affected ones on a labelled pull request.
+      # Every tagged project on a dispatch, the affected ones on a labelled pull request, each as its `test` row or
+      # one row per `test:shard-<n>` target, as `ci.yml`'s plan deals them.
       # `pipefail` so a failing `nx show projects` fails the step; `tail -1` drops Nx's log lines.
       - name: Select the tag:ci:windows-unit projects
         if: inputs.ref == ''
@@ -106,17 +112,27 @@ jobs:
             workflow_dispatch) projects=$(pnpm nx show projects --projects 'tag:ci:windows-unit' --json | tail -1) ;;
             *) projects=$(pnpm nx show projects --affected --projects 'tag:ci:windows-unit' --json | tail -1) ;;
           esac
-          echo "Windows unit rows: $projects"
-          echo "projects=$(jq -c . <<< "$projects")" >> "$GITHUB_OUTPUT"
+          pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
+          windows_unit_rows=$(jq -c --argjson projects "$projects" '
+            .graph.nodes as $nodes
+            | [$projects[] as $project
+               | ([$nodes[$project].data.targets // {} | keys[] | select(test("^test:shard-[1-9][0-9]*$"))]
+                  | sort_by(ltrimstr("test:shard-") | tonumber)) as $shards
+               | if ($shards | length) > 0
+                 then ($shards | length) as $count | $shards[]
+                   | {task: "\($project):\(.)", label: "\($project) \(ltrimstr("test:shard-"))/\($count)"}
+                 else {task: "\($project):test", label: $project} end]' "$RUNNER_TEMP/graph.json")
+          echo "Windows unit rows: $windows_unit_rows"
+          echo "rows=$windows_unit_rows" >> "$GITHUB_OUTPUT"
 
   unit:
-    name: Windows unit (${{ matrix.project }})
+    name: Windows unit (${{ matrix.row.label }})
     needs: plan
-    if: needs.plan.outputs.projects != '' && needs.plan.outputs.projects != '[]'
+    if: needs.plan.outputs.rows != '' && needs.plan.outputs.rows != '[]'
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.plan.outputs.projects) }}
+        row: ${{ fromJSON(needs.plan.outputs.rows) }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -143,9 +159,11 @@ jobs:
       #   3.5x (p90 7.8x) its Linux time, and it stalls in bursts to 3-5x its slowest passing time.
       # - At default workers 3 of 6 runs hit a timeout; at 2 workers 1 of 6. At 2 workers with these timeouts,
       #   0 of 8 did, for about 15% more wall time.
-      # A row with its own explicit timeout keeps it.
-      - name: Test ${{ matrix.project }} on Windows
+      # A row with its own explicit timeout keeps it. A shard row runs `vitest run --shard`, which takes these as a
+      # whole run does. The overrides are part of the task's Nx hash, so a row never replays a Linux lane's cached
+      # run of the same shard target, which passes none.
+      - name: Test ${{ matrix.row.label }} on Windows
         shell: bash
         env:
-          PROJECT: ${{ matrix.project }}
-        run: pnpm nx run "$PROJECT:test" --outputStyle=static -- --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000
+          TASK: ${{ matrix.row.task }}
+        run: pnpm nx run "$TASK" --outputStyle=static -- --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000

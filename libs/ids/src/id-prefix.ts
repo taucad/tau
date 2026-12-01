@@ -16,6 +16,12 @@ export const idPrefix = {
   chat: 'chat',
   /** A CAD project id (IndexedDB and `/projects/:id` routing). */
   project: 'proj',
+  /**
+   * A working copy: this device's key for one project directory. Device-local; never written into a project or sent to
+   * the cloud. A migrated row keeps its project id as its key instead (`migratedWorkingCopyId` in
+   * `@taucad/project-core/project-id`).
+   */
+  workingCopy: 'wc',
   /** A publication record id (`publication.id`). */
   publication: 'pub',
   /** A project's stable cloud link (`project_share.id`), the reference in `/s/tau~shr_…`. */

@@ -30,10 +30,12 @@ export {
   serializeProjectManifest,
 } from '#schemas/project-manifest.schema.js';
 export type {
+  ProjectId,
   ProjectManifest,
   ProjectManifestParseIssue,
   ProjectManifestParseResult,
   ProjectManifestReadResult,
+  WorkingCopyId,
 } from '#schemas/project-manifest.schema.js';
 export {
   parseWorkspaceMarker,

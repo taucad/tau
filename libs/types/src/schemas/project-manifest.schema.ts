@@ -16,6 +16,7 @@ export {
   serializeProjectManifest,
 } from '@taucad/project-core';
 export type { ProjectManifest, ProjectManifestParseResult } from '@taucad/project-core';
+export type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 /* oxlint-enable no-barrel-files/no-barrel-files */
 
 /** Strict parser issues plus discovery's missing-manifest issue. @public */

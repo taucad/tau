@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -57,18 +58,14 @@ vi.mock('#components/ui/sidebar.js', () => ({
 const { ProjectChatList } = await import('#components/nav/project-chat-list.js');
 const { ChatSessionStore: Store } = await import('#services/chat-session-store.js');
 
-const project = (id: string): ProjectListItem => ({
-  ...createProjectFixture({
-    id,
-    name: id,
-    description: id,
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
-  locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: `/${id}` },
-  slugs: { workspaceSlug: 'home', projectSlug: id },
-});
+const project = (projectId: string): ProjectListItem =>
+  createProjectListItemFixture({
+    projectId: projectIdSchema.parse(projectId),
+    name: projectId,
+    description: projectId,
+    locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: `/${projectId}` },
+    slugs: { workspaceSlug: 'home', projectSlug: projectId },
+  });
 
 const record = (projectId: string, id: string, updatedAt: number): ChatRecord => ({
   id,
@@ -95,14 +92,16 @@ describe('ProjectChatList registration probe', () => {
     }));
     mockUseChats.mockReturnValue({ updateChatName: vi.fn(), deleteChat: vi.fn() });
 
+    const home = project('proj_home00000000000000000');
+    const workspace = project('proj_workspace000000000000');
     render(
       <>
-        <ProjectChatList project={project('proj_home')} isProjectActive={false} isExpanded={false} />
-        <ProjectChatList project={project('proj_workspace')} isProjectActive isExpanded={false} />
+        <ProjectChatList project={home} isProjectActive={false} isExpanded={false} />
+        <ProjectChatList project={workspace} isProjectActive isExpanded={false} />
       </>,
     );
 
-    expect(store.observedChatIdsOf('proj_home')).toEqual(['chat_proj_home']);
-    expect(store.observedChatIdsOf('proj_workspace')).toEqual(['chat_proj_workspace']);
+    expect(store.observedChatIdsOf(home.id)).toEqual([`chat_${home.id}`]);
+    expect(store.observedChatIdsOf(workspace.id)).toEqual([`chat_${workspace.id}`]);
   });
 });

@@ -4346,6 +4346,12 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
@@ -5253,6 +5259,9 @@ importers:
       '@taucad/preferences':
         specifier: workspace:*
         version: link:../libs/preferences
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/project-library':
         specifier: workspace:*
         version: link:../libs/project-library
@@ -5957,9 +5966,15 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../packages/filesystem
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../packages/parameters
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/rpc':
         specifier: workspace:*
         version: link:../../packages/rpc
@@ -6694,6 +6709,9 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/xstate-testing':
         specifier: workspace:*
         version: link:../../../libs/xstate-testing

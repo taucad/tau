@@ -9,6 +9,7 @@
  */
 import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
+import { assertOriginServesProject } from '#lib/agent-host-placement.js';
 
 /* The one session this window last asked for: a re-render, a remount or a second chat surface asks once (WP-18). */
 let asked: string | undefined;
@@ -18,10 +19,12 @@ let asked: string | undefined;
  *
  * @param input - The project, the chat, and the execution its next turn runs.
  * @param dial - Opens the execution's host channel; tests pass a fake.
+ * @param servesProject - Refuses the daemon that served this page when its folder is not the project's.
  */
 export const prewarmExternalAgent = async (
   input: Readonly<{ projectId: string; chatId: string; execution: CadAgentExecution }>,
   dial: typeof dialExecutionHost = dialExecutionHost,
+  servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {
   const { execution, chatId, projectId } = input;
   if (execution.kind !== 'acp') {
@@ -33,6 +36,10 @@ export const prewarmExternalAgent = async (
   }
   asked = key;
   try {
+    /* A turn admission would refuse opens no session: the agent would start in a folder that is not this project's. */
+    if (execution.hostId === 'origin') {
+      await servesProject(projectId);
+    }
     const client = await dial(execution, projectId);
     try {
       await client.prewarm({
@@ -49,7 +56,8 @@ export const prewarmExternalAgent = async (
       client.close();
     }
   } catch {
-    /* A host this device cannot reach, or one that predates prewarm: the turn opens its own session, as before. */
+    /* A host this device cannot reach, one that predates prewarm, or a folder that is not this project's: the turn
+     * opens its own session or is refused with the reason, as before. */
   }
 };
 

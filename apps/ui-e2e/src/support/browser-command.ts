@@ -168,6 +168,8 @@ type Session = {
   /** What `uiSetTargetOffline` last said, so a routed fixture answers offline too. */
   offline?: boolean;
   secondary?: TargetPage;
+  /** The context of a secondary page opened with its own storage (`uiOpenIsolatedSecondaryTarget`), closed with it. */
+  secondaryContext?: ProviderContext;
   testUserEmail?: string;
   tracing: boolean;
 };
@@ -391,6 +393,15 @@ const disposeSession = async (session: Session): Promise<void> => {
       errors.push(error);
     }
     session.tracing = false;
+  }
+  if (session.secondaryContext) {
+    const isolated = session.secondaryContext;
+    session.secondaryContext = undefined;
+    try {
+      await isolated.close();
+    } catch (error) {
+      errors.push(error);
+    }
   }
   try {
     await session.context.close();
@@ -1712,10 +1723,23 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
 ) => {
   const session = sessionFor(commandContext);
   session.agentHostApiRequests.length = 0;
+  await routeTauServeStack(session, session.context);
+  const fixture = await startTauServeFixture(options);
+  tauServeFixtures.set(commandContext.sessionId, fixture);
+  return { origin: fixture.origin, workspace: fixture.workspace };
+};
+
+/**
+ * Route one browser context as a `tau serve` page's stack needs: no Tau API, and the model catalog stubbed.
+ *
+ * @param session - Where the page's `/v1/chat/*` attempts are recorded.
+ * @param context - The context to route: the session's, or an isolated secondary one.
+ */
+const routeTauServeStack = async (session: Session, context: ProviderContext): Promise<void> => {
   /* The API is absent from this stack by construction: a rung-1 turn goes
    * daemon-direct. Record any `/v1/chat/*` the page still tries so the vertical
    * can assert on the absence rather than on a silent 503. */
-  await session.context.route(/\/v1\/chat\//u, async (route) => {
+  await context.route(/\/v1\/chat\//u, async (route) => {
     session.agentHostApiRequests.push(new URL(route.request().url()).pathname);
     await route.fulfill({
       status: 503,
@@ -1727,7 +1751,7 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
    * resolved provider wire on the admission it is handed, and no API runs in
    * this stack. Stubbing it leaves the AV-4 assertion — that no `/v1/chat/*`
    * request is ever made — untouched. */
-  await session.context.route(/\/v1\/models(?:\?|$)/u, async (route) => {
+  await context.route(/\/v1\/models(?:\?|$)/u, async (route) => {
     const request = route.request();
     /* `getModels` fetches with `credentials: 'include'`, and a credentialed
      * response may not answer `*` — it must echo the requesting origin and
@@ -1779,9 +1803,6 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
       ]),
     });
   });
-  const fixture = await startTauServeFixture(options);
-  tauServeFixtures.set(commandContext.sessionId, fixture);
-  return { origin: fixture.origin, workspace: fixture.workspace };
 };
 
 export const uiReleaseTauServeGateway: BrowserCommand = (commandContext) => {
@@ -3543,6 +3564,39 @@ export const uiCloseSecondaryTarget: BrowserCommand = async (commandContext) => 
   const session = sessionFor(commandContext);
   await session.secondary?.close();
   session.secondary = undefined;
+  await session.secondaryContext?.close();
+  session.secondaryContext = undefined;
+};
+
+/**
+ * Open a secondary page in a context of its own: a cold browser profile, with none of the primary page's storage,
+ * cookies or service worker (served-folder TS-3: "a second browser context opens the same URL and finds it"). A
+ * `tau serve` fixture's routes are installed on it too, so its page sees the stack the primary does.
+ *
+ * @param commandContext - The Vitest browser command context.
+ * @param url - An absolute URL to open.
+ */
+export const uiOpenIsolatedSecondaryTarget: BrowserCommand<[url: string]> = async (commandContext, url) => {
+  const session = sessionFor(commandContext);
+  await session.secondary?.close();
+  await session.secondaryContext?.close();
+  const browser = commandContext.context.browser();
+  if (!browser) {
+    throw new Error('Vitest Playwright browser is unavailable.');
+  }
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  context.setDefaultTimeout(10_000);
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+  });
+  await context.addInitScript({ content: flagStateInitScript(resolveFlagState(process.env[flagStateVariable])) });
+  if (tauServeFixtures.has(commandContext.sessionId)) {
+    await routeTauServeStack(session, context);
+  }
+  session.secondaryContext = context;
+  session.secondary = await context.newPage();
+  observePage(session, session.secondary);
+  await session.secondary.goto(url);
 };
 
 /**
@@ -4313,6 +4367,7 @@ export const uiBrowserCommands = {
   uiMouseMove,
   uiMouseUp,
   uiNavigateTarget,
+  uiOpenIsolatedSecondaryTarget,
   uiOpenSecondaryTarget,
   uiOpenTarget,
   uiSetFlagState,

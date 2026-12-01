@@ -11,53 +11,31 @@
 import { describe, expect, it } from 'vitest';
 import { page as selectors, server } from 'vitest/browser';
 import * as target from '#support/external-target.js';
+import { openServedProject } from '#support/served-project.js';
 
 const composer = '[aria-label="Ask Tau to build anything..."]';
 const partialText = 'Tau Host started the workspace change.';
+const queuedPrompt = 'Then describe the model.';
 
-const ensureChatOpen = async (): Promise<void> => {
-  try {
-    await target.expectVisible(selectors.getByCss(composer), 10_000);
-    return;
-  } catch {
-    // Lane genuinely closed — open it.
-  }
-  await target.expectVisible(selectors.getByCss('[aria-label="Toggle Chat lane"]'), 60_000);
-  await target.click(selectors.getByCss('[aria-label="Toggle Chat lane"]'));
-  await target.expectVisible(selectors.getByCss(composer), 60_000);
+/** The daemon's own log of the chat, the authority on which runs it admitted. */
+const durableLog = async (): Promise<string> => {
+  const chats = await target.listTauServeChats();
+  expect(chats).toHaveLength(1);
+  return (await target.readTauServeFile(`.tau/chats/${chats[0]!}/events.jsonl`)) ?? '';
 };
 
-/** Create a project through the real UI, as `daemon-agent-host.spec.ts` does (the serve build has no seed routes). */
-const createProject = async (origin: string): Promise<void> => {
-  await target.navigate(`${origin}/projects/new`);
-  await target.expectVisible(selectors.getByRole('button', { name: 'Create in Home' }), 90_000);
-  await target.fill(selectors.getByLabelText('Project Name *'), 'Reattach Project');
-  await target.click(selectors.getByRole('button', { name: /Create Project/u }));
-  await target.expectUrl(/\/w\/home\/[^/]+$/u, 60_000);
-  await ensureChatOpen();
-  await target.click(selectors.getByRole('button', { name: /^decline$/iu }), { timeout: 5000 }).catch(() => undefined);
-};
+/** How many runs the daemon admitted, as its log records them. */
+const admissions = (log: string): number =>
+  log.split('\n').filter((line) => line.includes('"type":"run.lifecycle"') && line.includes('"state":"admitted"'))
+    .length;
 
-/** Place the chat's turns on the daemon that served the page. */
-const selectTauHost = async (workspace: string): Promise<void> => {
-  const agentTrigger = selectors.getByRole('button', { name: /^Agent and model: /u });
-  const agentSettings = selectors.getByRole('dialog').getByRole('button', { name: /^Settings/u });
-  await target.expectVisible(agentTrigger, 60_000);
-  await target.click(agentTrigger);
-  await target.expectVisible(agentSettings, 10_000);
-  if ((await target.getAttribute(agentSettings, 'aria-expanded')) !== 'true') {
-    await target.click(agentSettings);
-  }
-  const label = await target.evaluate(async () => {
-    const response = await fetch('/.well-known/tau-host');
-    return ((await response.json()) as { readonly label: string }).label;
-  });
-  await target.click(
-    selectors.getByRole('tablist', { name: 'Runs on' }).getByRole('tab', { name: label, exact: true }),
+/** How many times the page renders a sentence. */
+const renderedCount = async (sentence: string): Promise<number> =>
+  target.evaluate(
+    // oxlint-disable-next-line unicorn/prefer-dom-node-text-content -- `textContent` would also count text the transcript never rendered.
+    (needle: string) => document.body.innerText.split(needle).length - 1,
+    sentence,
   );
-  await target.expectVisible(selectors.getByText(`In ${workspace}`, { exact: true }), 10_000);
-  await target.keyboardPress('Escape');
-};
 
 const send = async (prompt: string): Promise<void> => {
   const submit = selectors.getByCss('button:has(svg.lucide-arrow-up)').last();
@@ -78,28 +56,45 @@ const queue = async (prompt: string): Promise<void> => {
 const runs = it.runIf(server.browser === 'chromium');
 
 describe('host attachment regression harness, e2e', () => {
-  /* Row 9 (U8, U19): a message queued behind a live daemon turn is pinned to that daemon. When the daemon becomes
-   * unreachable, the queued message shows R1 ("The latest turns are on <computer>…") with Remove and Send here
-   * instead, which re-sends under a new command id (HA5). */
+  /* Row 9 (U8, U19): a message queued behind a live daemon turn is pinned to that daemon and is never sent anywhere
+   * else. A page `tau serve` served has nowhere else to send it (served-folder ruling Q1, N2): its project runs only on
+   * that daemon, so R1's *Send here instead*, which belongs to a page with a computer of its own, is not offered there.
+   * When the daemon is unplugged under the turn and plugged back in, the turn it lost is settled as interrupted, the
+   * chat pauses with the message still queued, and the message is sent once, on the daemon, when the person resumes. */
   runs(
-    'row 9: offers Remove and Send here instead for a message pinned to an unreachable computer',
+    'row 9: keeps a message pinned to the daemon queued through its restart, and sends it once on Resume',
     async () => {
-      const { origin, workspace } = await target.startTauServeFixture();
+      const { origin } = await target.startTauServeFixture();
       try {
         await target.setViewport({ width: 1440, height: 900 });
-        await createProject(origin);
-        await selectTauHost(workspace);
+        /* The served folder is the project, and its turns run on the daemon that served the page (served-folder TS-4). */
+        await openServedProject(origin);
         await send('Create the Tau Host proof file.');
         await target.expectVisible(selectors.getByText(partialText, { exact: true }), 120_000);
         expect(await target.isTauServeGatewayHeld()).toBe(true);
-        await queue('Then describe the model.');
+        await queue(queuedPrompt);
 
-        // The page stays loaded; the computer it placed the chat on is gone.
-        await target.stopTauServeFixture();
+        // The page stays loaded; the computer it placed the chat on goes away under the turn and comes back.
+        await target.restartTauServeFixture();
 
-        await target.expectVisible(selectors.getByText(/They’ll appear here when it’s back online\./u), 60_000);
-        await target.expectVisible(selectors.getByRole('button', { name: 'Send here instead' }), 10_000);
-        await target.expectVisible(selectors.getByRole('button', { name: 'Remove' }), 10_000);
+        await target.expectVisible(selectors.getByRole('button', { name: 'Resume', exact: true }), 120_000);
+        await target.expectVisible(
+          selectors.getByRole('region', { name: 'Queued messages' }).getByText(queuedPrompt, { exact: true }),
+          10_000,
+        );
+        expect(await target.isVisible(selectors.getByRole('button', { name: 'Send here instead' }))).toBe(false);
+        expect(admissions(await durableLog())).toBe(1);
+
+        await target.releaseTauServeGateway();
+        await target.click(selectors.getByRole('button', { name: 'Resume', exact: true }));
+
+        await expect.poll(async () => admissions(await durableLog()), { timeout: 120_000 }).toBe(2);
+        await expect.poll(durableLog, { timeout: 120_000 }).toContain('"state":"completed"');
+        /* Sent once: the queued strip is gone and the transcript shows the message a single time. */
+        await expect.poll(async () => renderedCount(queuedPrompt), { timeout: 60_000 }).toBe(1);
+        /* PH19: the API is absent from the data path; `runs/active` is the project-level probe every project polls. */
+        const apiRequests = await target.readAgentHostApiRequests();
+        expect(apiRequests.filter((path) => !path.endsWith('/runs/active'))).toEqual([]);
       } finally {
         await target.stopTauServeFixture().catch(() => undefined);
       }

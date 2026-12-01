@@ -4081,6 +4081,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/rpc':
+        specifier: workspace:*
+        version: link:../../../packages/rpc
       '@taucad/slicer':
         specifier: workspace:*
         version: link:../../../packages/plugins/slicer

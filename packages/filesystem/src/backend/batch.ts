@@ -17,6 +17,7 @@ import { isLargeObjectSource, isRefusal } from '#changeset.js';
 
 import type { FileMode, FileSystemProvider } from '#types.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
+import { unsettledWrite } from '#write-seam.js';
 
 /** What a batch write may carry. */
 type BatchWriteData = Uint8Array<ArrayBuffer> | Blob | LargeObjectWriteSource;
@@ -340,6 +341,30 @@ export const applyEntryWithPrimitives = async (provider: BatchPrimitives, entry:
   } catch (error) {
     return failedOrUncertain(error, began);
   }
+};
+
+/**
+ * Tell the write seam of every entry of a batch whose receipt is not `applied`, whatever route produced it (the
+ * provider's own batch, its native writes, or the primitives): a batch never rejects for an entry, so the scope's write
+ * resolves, and the seam must not record what such an entry left. Each caller that applies a batch inside a write
+ * scope passes its receipts through here.
+ *
+ * @param provider - Where the batch was applied: the provider or a registry view of it.
+ * @param entries - The batch, in provider paths.
+ * @param receipts - One receipt per entry, in entry order.
+ * @returns The receipts, unchanged.
+ */
+export const noteUnsettledEntries = (
+  provider: Parameters<typeof unsettledWrite>[0],
+  entries: readonly BatchEntry[],
+  receipts: readonly BatchReceipt[],
+): BatchReceipt[] => {
+  for (const [index, entry] of entries.entries()) {
+    if (receipts[index]?.outcome !== 'applied') {
+      unsettledWrite(provider, entry.op === 'move' ? [entry.from, entry.to] : [entry.path]);
+    }
+  }
+  return [...receipts];
 };
 
 /**

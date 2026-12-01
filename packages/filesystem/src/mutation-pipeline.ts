@@ -63,7 +63,7 @@ import { getFileContentMetadata } from '#content-metadata.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
 import { tagEventAuthorities, tagEventOrigin } from '#event-origin-registry.js';
 import { parseRoute } from '#project-routes.js';
-import { applyBatchWithPrimitives, mapRolling } from '#backend/batch.js';
+import { applyBatchWithPrimitives, mapRolling, noteUnsettledEntries } from '#backend/batch.js';
 import type {
   AppendFence,
   BatchEntry,
@@ -617,7 +617,11 @@ export class MutationPipeline {
       }
       const chunk = entries.slice(start, end);
       const apply = async (): Promise<BatchReceipt[]> =>
-        provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk);
+        noteUnsettledEntries(
+          provider,
+          chunk,
+          await (provider.applyBatch?.(chunk) ?? applyBatchWithPrimitives(provider, chunk)),
+        );
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
       const chunkReceipts = await (options?.scoped === true
         ? apply()
@@ -2007,6 +2011,7 @@ export class MutationPipeline {
         } catch (error) {
           results = entries.map(() => ({ outcome: 'uncertain', error }));
         }
+        noteUnsettledEntries(provider, entries, results);
         for (const [position, index] of group.entries()) {
           settle(
             index,

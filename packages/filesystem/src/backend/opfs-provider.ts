@@ -647,7 +647,21 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
 
     try {
-      writeAll(handle, bytes, handle.getSize());
+      const prior = handle.getSize();
+      try {
+        writeAll(handle, bytes, prior);
+      } catch (error) {
+        /* A failed append leaves the file as it was (the full-disk rule): its torn tail is cut back to the prior
+         * length and flushed before the error goes on. If the cut fails too, the original error goes on all the same,
+         * and the mark the note named stays open as debt for recovery to cut or flag. */
+        try {
+          handle.truncate(prior);
+          handle.flush();
+        } catch (cutError) {
+          console.warn('[filesystem] A failed append could not be cut back; its mark stays open.', cutError);
+        }
+        throw error;
+      }
       handle.flush();
     } finally {
       handle.close();

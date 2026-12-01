@@ -937,6 +937,13 @@ const ViewerContent = memo(function ({
       ? undefined
       : (paneRendering ?? (selectedKernelView ? undefined : defaultRendering));
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
+  /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
+   * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */
+  const sentRenderings = useRef<ReadonlyArray<Extract<Rendering, { success: true }>>>([]);
+  const heldRendering = useCallback(
+    (geometryKey: string): Rendering | undefined => sentRenderings.current.find((held) => held.hash === geometryKey),
+    [],
+  );
   const emptyModel = useMemo(
     () =>
       (evaluation?.success === true && evaluation.views.length === 0) ||
@@ -994,6 +1001,9 @@ const ViewerContent = memo(function ({
         hash: rendering.hash,
         sourceFile: rendering.sourceRevision?.entry ?? entryPath,
       });
+      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+      const sent = rendering;
+      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
     }
   }, [rendering, emptyModel, entryPath, graphicsActor]);
 
@@ -1176,6 +1186,7 @@ const ViewerContent = memo(function ({
   return (
     <ViewerComments
       isOffered={profile === 'editor'}
+      heldRendering={heldRendering}
       entryPath={entryPath}
       kernelView={offeredViewId}
       instance={localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance}

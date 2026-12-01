@@ -21,7 +21,13 @@ import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 import type { DraftAttachmentOptions } from '#hooks/use-chat.js';
 import type { DraftAttachment, DraftAttachmentSource, PendingDraftImage } from '@taucad/chat-ui/hooks/draft.machine';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
-import { attachmentModelForExecution, attachmentSendBlockReason } from '#utils/chat.utils.js';
+import { usePinPictureInFlight } from '#components/comments/pin-pictures-in-flight.js';
+import {
+  attachmentModelForExecution,
+  attachmentSendBlockReason,
+  hasCommentWords,
+  hasDraftContent,
+} from '#utils/chat.utils.js';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import { homeComposerAttachmentDirectory, useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
 import type { ResolvedModel } from '#hooks/use-models.js';
@@ -324,6 +330,8 @@ export function useChatTextareaLogic({
   removeAttachment: (index: number) => void;
   /** This composer's draft holds at least one comment. */
   hasDraftComments: boolean;
+  /** At least one of the draft's comments has words, so it is something to send on its own. */
+  hasCommentWords: boolean;
   /** The comment numbers pinned on each draft image, by attachment URL, for its tile. */
   markupByAttachment: ReadonlyMap<string, TileMarkupInput>;
   setDraftToolChoice: (choice: ToolSelection) => void;
@@ -355,6 +363,7 @@ export function useChatTextareaLogic({
     resume,
     attachmentSource,
     agentActivity,
+    draftActorRef,
   } = useChatComposer();
   /* A turn being admitted, or a send leaving for one, is stoppable before any byte streams: Stop puts it back. */
   const canStop =
@@ -408,7 +417,11 @@ export function useChatTextareaLogic({
   );
   const sendBlockReason = attachmentSendBlockReason(attachments, attachmentModel);
   const markupByAttachment = useMemo(() => tileMarkupOf(annotations), [annotations]);
-  const isAttaching = useDraftSelector((state) => (mode === 'main' ? state.attachingMain : state.attachingEdit));
+  /* A comment's picture is rendered before it joins the attachment queue: Send waits for it as for any attachment. */
+  const isPicturing = usePinPictureInFlight(mode === 'main' ? draftActorRef : undefined);
+  const isAttaching =
+    useDraftSelector((state) => (mode === 'main' ? state.attachingMain : state.attachingEdit)) || isPicturing;
+  const hasWords = hasCommentWords(annotations);
   const pendingImages = useDraftSelector((state) => (mode === 'main' ? state.pendingMain : state.pendingEdit));
   const canResume =
     mode === 'main' &&
@@ -417,6 +430,7 @@ export function useChatTextareaLogic({
     status !== 'submitted' &&
     inputText.trim().length === 0 &&
     attachments.length === 0 &&
+    !hasWords &&
     !isAttaching &&
     !isSubmitting &&
     !isSubmitDisabled;
@@ -566,7 +580,13 @@ export function useChatTextareaLogic({
       }
 
       const content = finalizedText ?? inputTextRef.current;
-      if (content.trim().length === 0 && attachmentsRef.current.length === 0) {
+      if (
+        !hasDraftContent({
+          text: content,
+          attachments: attachmentsRef.current,
+          annotations: annotationsRef.current,
+        })
+      ) {
         resumeRef.current?.();
         return;
       }
@@ -975,6 +995,7 @@ export function useChatTextareaLogic({
     focusInput,
     removeAttachment,
     hasDraftComments: (annotations?.comments.length ?? 0) > 0,
+    hasCommentWords: hasWords,
     markupByAttachment,
     setDraftToolChoice,
     setShowContextMenu,

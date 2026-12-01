@@ -1,0 +1,14 @@
+{
+  "$schema": "../../tools/vitest-ci/quarantine.schema.json",
+  "entries": [
+    {
+      "test": "specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
+      "owner": "rifont",
+      "issue": 3113,
+      "class": "unreproduced",
+      "created": "2026-12-01",
+      "expires": "2026-12-15",
+      "evidence": "6 flake events (retry 6) in its last 100 executions; runs 46386809340, 46393279797, 46424922063, 46506458355, 46523425400, 46539180179"
+    }
+  ]
+}

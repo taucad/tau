@@ -119,6 +119,17 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
   nodeHomeRoot: () => '/Users/tester/Library/Application Support/Tau/home',
 }));
 
+/* The page's node host is the desktop shell's, read through the accessor the route uses. */
+vi.mock('@taucad/files-ui/filesystem/node-host', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isServedPage: () => false,
+  nodeHost: () => ({
+    kind: 'desktop',
+    nodeFs: { homeRoot: '/Users/tester/Library/Application Support/Tau/home' },
+    directories: { list: async () => desktop.grants, disconnect: vi.fn() },
+  }),
+}));
+
 vi.mock('#utils/workspace-telemetry.utils.js', () => ({
   useWorkspaceTelemetry: () => ({
     workspaceConnected: mockWorkspaceConnected,

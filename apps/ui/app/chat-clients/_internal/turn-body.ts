@@ -12,8 +12,7 @@ import type { AgentHostClientOptions } from '#services/agent-host-client.js';
 import {
   AgentHostPlacementError,
   daemonPlacementOf,
-  desktopWorkspaceRoot,
-  openAgentHostChannel,
+  openProjectAgentHostChannel,
   placementRungOf,
   unplaceableExecutionReason,
 } from '#lib/agent-host-placement.js';
@@ -321,24 +320,19 @@ export const hostAdmission = (input: {
 };
 
 /**
- * Dial one daemon placement.
+ * Dial one daemon placement for one project.
  *
- * Launcher 2 alone needs an argument beyond the host id: it is brokered per
- * *folder* — main grants a root and refuses everything else — so the desktop
- * placement resolves this project's absolute node path first. Every other
- * placement names its own workspace on the wire, and is dialled by id alone.
+ * Launcher 2 and the daemon that served this page are told the project's absolute root and id; every other placement
+ * names its own workspace on the wire ({@link openProjectAgentHostChannel}). The daemon that served this page is
+ * dialled for reads as well as turns, so the check that its folder is this project's (`assertOriginServesProject`)
+ * also sits in turn admission, where it refuses with the reason before anything is dialled.
  *
  * @param hostId - The placement to dial.
- * @param projectId - Project whose node root launcher 2 is granted.
+ * @param projectId - Project the channel is for.
  * @returns An open channel client.
  */
 export const dialAgentHost = async (hostId: TauAgentHostId, projectId: string): Promise<AgentChannelClient> =>
-  hostId === 'desktop'
-    ? openAgentHostChannel(hostId, {
-        projectId,
-        workspaceRoot: await desktopWorkspaceRoot(projectId),
-      })
-    : openAgentHostChannel(hostId);
+  openProjectAgentHostChannel(hostId, projectId);
 
 /**
  * Dial the daemon one chat's execution is placed on, from this device.

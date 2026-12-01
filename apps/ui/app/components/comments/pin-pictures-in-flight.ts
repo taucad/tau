@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { Topic } from '@taucad/events';
 import type { ActorRefFrom } from 'xstate';
 import type { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 
@@ -6,12 +7,10 @@ type DraftActorRef = ActorRefFrom<typeof draftMachine>;
 
 /** How many comment pictures each draft is waiting for, by its draft actor. */
 const counts = new Map<DraftActorRef, number>();
-const listeners = new Set<() => void>();
+const changes = new Topic<void>({ name: 'PinPicturesInFlight.changes' });
 
 const notify = (): void => {
-  for (const listener of listeners) {
-    listener();
-  }
+  changes.emit();
 };
 
 /**
@@ -40,12 +39,7 @@ export const beginPinPicture = (draft: DraftActorRef): (() => void) => {
   };
 };
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+const subscribe = (listener: () => void): (() => void) => changes.subscribe(listener);
 
 /**
  * Whether a comment picture is being taken for this draft.

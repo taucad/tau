@@ -908,6 +908,72 @@ describe('a full-disk edit written in place, flagged on its mark', () => {
     },
   );
 
+  it('records a completed in-place edit whose record failed unflagged once a later record clears its debt (fix round 2)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    injectAtStaged('write', quota, { kill: false });
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    /* The edit falls back in place, completes and is acknowledged; only its record fails. */
+    await scopedWrite(provider, 'proj/doc.bin', shrunk);
+    expect(await table.marks(id)).toHaveLength(1);
+    await scopedWrite(provider, 'proj/other.bin', shrunk);
+
+    expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), shrunk)).toBe(true);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row).toEqual(expect.objectContaining({ size: shrunk.byteLength }));
+    expect(row?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
+  });
+
+  it('flags an in-place edit that threw once a later record clears its debt (fix round 2)', async () => {
+    const { provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      const acquire = handle.createSyncAccessHandle!;
+      if (this.name === realmOwnerId && open?.create === true) {
+        handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+          const sync = await acquire();
+          Object.defineProperty(sync, 'write', {
+            value: (): never => {
+              throw quota();
+            },
+          });
+          return sync;
+        };
+      } else if (this.name === 'proj' && name === 'doc.bin') {
+        handle.createSyncAccessHandle = async (): Promise<SyncHandle> => {
+          const sync = await acquire();
+          Object.defineProperty(sync, 'truncate', {
+            value: (): never => {
+              throw new Error('torn');
+            },
+          });
+          return sync;
+        };
+      }
+      return handle;
+    });
+
+    await expect(scopedWrite(provider, 'proj/doc.bin', shrunk)).rejects.toThrow();
+    vi.mocked(directoryProto.getFileHandle).mockRestore();
+    await scopedWrite(provider, 'proj/other.bin', shrunk);
+
+    expect(await table.row(id, 'proj/doc.bin')).toEqual(
+      expect.objectContaining({ flag: { reason: 'possibly-incomplete' } }),
+    );
+    expect(await table.marks(id)).toEqual([]);
+  });
+
   it('refuses the edit, the file untouched, when its mark cannot take the flag', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

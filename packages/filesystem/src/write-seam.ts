@@ -145,7 +145,15 @@ type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
   };
 
 /** A binding, and the marks this realm left open as its debt, cleared at its next successful record. */
-type Bound = TrustBinding & { provider: BoundProvider; debts: Set<TrustMark> };
+type Bound = TrustBinding & {
+  provider: BoundProvider;
+  debts: Set<TrustMark>;
+  /** The debts whose write resolved, by {@link markKey}: only their record failed, so what they wrote is whole. */
+  resolved: Set<string>;
+};
+
+/** One mark's identity across reads of the table. */
+const markKey = ({ root, realm, sequence }: TrustMark): string => `${root}\u0000${realm}\u0000${String(sequence)}`;
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
@@ -252,7 +260,7 @@ export const scopeCovers = (scope: WriteScope, path: string): boolean =>
  * @param binding - The table, the realm, its key, and how the provider's paths fall into roots.
  */
 export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void => {
-  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set() };
+  (provider as ScopeSlot)[trustSlot] = { ...binding, provider, debts: new Set(), resolved: new Set() };
 };
 
 /**
@@ -302,12 +310,16 @@ const writeUnmarked = async (
 /**
  * Leave marks open as this realm's debt: counted, and cleared at the realm's next successful record. A tree write's
  * mark is counted but not kept: whoever resumes that tree write settles it, so the realm never clears it itself.
+ * `resolved` says the write itself resolved and only its record failed, so a write in place it noted is whole.
  */
-const owe = (bound: Bound, marks: readonly TrustMark[]): void => {
+const owe = (bound: Bound, marks: readonly TrustMark[], resolved = false): void => {
   workerTimings.count('trust.debt');
   for (const mark of marks) {
     if (mark.origin === 'edit' || mark.origin === 'remove-root') {
       bound.debts.add(mark);
+      if (resolved) {
+        bound.resolved.add(markKey(mark));
+      }
     }
   }
 };
@@ -528,7 +540,14 @@ const unchanged = (row: TrustRow | undefined, stat: Readonly<{ size: number; mti
  * The binding a recovery reads and writes through, with its table, and whether the owner's staging holds a file no
  * note of its marks names: a sibling an unmarked or unnoted write left, which may be the only whole copy.
  */
-type Reader = Readonly<{ bound: Bound; table: TrustTable; unnamed: boolean; kept: ReadonlySet<string> }>;
+type Reader = Readonly<{
+  bound: Bound;
+  table: TrustTable;
+  unnamed: boolean;
+  kept: ReadonlySet<string>;
+  /** Marks, by {@link markKey}, whose write is known to have resolved: this realm's own debts whose record failed. */
+  resolved?: ReadonlySet<string>;
+}>;
 
 /**
  * A path's row, and whether a later write or removal overtook a mark: its row, or a tombstone a directory removal left
@@ -652,7 +671,11 @@ const completeFromSibling = async (
  * until a later write records the path: a target that holds bytes that are neither, or one left empty or absent with
  * no note while the owner's staging holds a file no note names (the note naming its sibling was never written).
  */
-const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, path: string): Promise<PathRecovery> => {
+const recoverPath = async (
+  { bound, table, unnamed, resolved }: Reader,
+  mark: TrustMark,
+  path: string,
+): Promise<PathRecovery> => {
   const note = mark.notes?.[path];
   const since = await rowSince(table, mark, path);
   if (since.newer) {
@@ -694,8 +717,9 @@ const recoverPath = async ({ bound, table, unnamed }: Reader, mark: TrustMark, p
     }
   }
   /* A write in place may leave neither version, and size and mtime cannot tell (a write that keeps the size, a
-   * coarse mtime, a kill between the write and its truncate): it is always flagged, never recorded as whole. */
-  if (note?.inPlace === true) {
+   * coarse mtime, a kill between the write and its truncate): it is flagged, never recorded as whole, unless this realm
+   * saw the write itself resolve and only its record fail. */
+  if (note?.inPlace === true && resolved?.has(markKey(mark)) !== true) {
     workerTimings.count('trust.flagged');
     return { row: measured({ reason: 'possibly-incomplete' }), decided: true, keep: false };
   }
@@ -792,6 +816,7 @@ const clearDebts = async (reader: Reader): Promise<void> => {
       const { settled } = await recoverMark(reader, mark);
       if (settled) {
         reader.bound.debts.delete(mark);
+        reader.bound.resolved.delete(markKey(mark));
       }
     } catch (error) {
       console.warn('[filesystem] A debt of this realm could not be cleared; it stays open.', error);
@@ -968,8 +993,9 @@ export const intendedReplace = async (
  */
 const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound): Promise<void> => {
   const marked = open.marked!;
+  /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole. */
   const owed = (): void => {
-    owe(bound, marked.marks);
+    owe(bound, marked.marks, true);
   };
   try {
     if (open.scope.origin === 'remove-root') {
@@ -1001,7 +1027,7 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       await recordWithinDeadline(async (signal) => table.record({ own: marked.marks, rows, prefixes, signal }), owed)
     ) {
       tableAnswered(bound.realm, bound.provider, table);
-      await clearDebts({ bound, table, unnamed: false, kept: new Set() });
+      await clearDebts({ bound, table, unnamed: false, kept: new Set(), resolved: bound.resolved });
     }
   } catch (error) {
     owed();

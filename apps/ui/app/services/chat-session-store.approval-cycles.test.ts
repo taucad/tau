@@ -138,10 +138,12 @@ const createStore = (): ChatSessionStore => {
   };
   store.setDependencies({
     getChat: async () => ({ id: 'chat', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
-    patchChat: async () => undefined,
-    touchChatRecency: async () => undefined,
-    consumeChatStartupRequest: async () => undefined,
-    commitCancelledDraftRestore: async () => undefined,
+    chatRecordsOf: () => ({
+      patchChat: async () => undefined,
+      touchChatRecency: async () => undefined,
+      consumeChatStartupRequest: async () => undefined,
+      commitCancelledDraftRestore: async () => undefined,
+    }),
     client: {
       readFile: missing,
       readdir: async () => [],

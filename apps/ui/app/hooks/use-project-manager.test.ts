@@ -36,6 +36,8 @@ import type {
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import type {
@@ -52,6 +54,8 @@ import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const unrelatedProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
+/* The fake project's one working copy: a migrated row's key, its project id (project identity OQ3). */
+const fakeCopy = routeKeysOf(fakeProjectId).routeId;
 const fakeProject: Project = createProjectFixture({
   id: fakeProjectId,
   name: 'Test Project',
@@ -608,7 +612,7 @@ const mockTouchProjectActivity = vi.fn(async (projectId: string, activityAt?: nu
 /* A chat is files, not an object-store row (W17): the chat half of the manager
  * talks to `createChatFileStore`, so the doubles that used to sit on the worker
  * sit on the store. */
-const mockPutChatRecord = vi.fn<(chat: Chat) => Promise<void>>(async () => undefined);
+const mockPutChatRecord = vi.fn<(workingCopyId: WorkingCopyId, chat: Chat) => Promise<void>>(async () => undefined);
 const mockInvalidateChatLog = vi.fn();
 const mockReadChatRecords = vi.fn<(resourceId: string) => Promise<ChatRecord[]>>(async () => []);
 vi.mock('#db/chat-file-storage.js', () => ({
@@ -2115,11 +2119,11 @@ describe('useProjectManager.createProject', () => {
         active--;
       }
     });
-    const key = ['chats', 'p', 'records', 'held-owner'];
+    const key = ['chats', fakeCopy, 'records', 'held-owner'];
     const query = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: async ({ signal }) => {
-        const records = await result.current.getChatRecordsForResource('p');
+        const records = await result.current.getChatRecordsForResource(fakeCopy);
         signal.throwIfAborted();
         return records;
       },
@@ -2128,7 +2132,13 @@ describe('useProjectManager.createProject', () => {
     const unsubscribe = query.subscribe((snapshot) => {
       values.push(snapshot.data);
     });
-    const record = (name: string): ChatRecord => ({ id: 'c', resourceId: 'p', name, createdAt: 1, updatedAt: 2 });
+    const record = (name: string): ChatRecord => ({
+      id: 'c',
+      resourceId: fakeProjectId,
+      name,
+      createdAt: 1,
+      updatedAt: 2,
+    });
     try {
       await waitFor(() => {
         expect(replies).toHaveLength(1);
@@ -2140,7 +2150,7 @@ describe('useProjectManager.createProject', () => {
         expect(queryClient.getQueryData<ChatRecord[]>(key)?.[0]?.name).toBe('Seed');
       });
       act(() => {
-        emitWorkerChange('fileWritten', '/projects/p/.tau/chats/c/chat.json');
+        emitWorkerChange('fileWritten', `/projects/${fakeCopy}/.tau/chats/c/chat.json`);
       });
       await waitFor(() => {
         expect(replies).toHaveLength(2);
@@ -2148,7 +2158,7 @@ describe('useProjectManager.createProject', () => {
       for (let tick = 0; tick < 5; tick++) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Separate event turns reproduce cancellation before non-abortable metadata bytes settle.
         await act(async () => {
-          emitWorkerChange('fileWritten', '/projects/p/.tau/chats/c/chat.json');
+          emitWorkerChange('fileWritten', `/projects/${fakeCopy}/.tau/chats/c/chat.json`);
           await new Promise<void>((resolve) => {
             setTimeout(resolve, 0);
           });
@@ -2386,7 +2396,7 @@ describe('useProjectManager.createProject', () => {
         }
         /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
         act(() => {
-          pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+          pending = view.result.current.getChatRecordsForResource(fakeCopy);
         });
         await waitFor(() => {
           expect(mockWatchRecordFile).toHaveBeenCalled();
@@ -2460,7 +2470,7 @@ describe('useProjectManager.createProject', () => {
           });
         }
         act(() => {
-          pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+          pending = view.result.current.getChatRecordsForResource(fakeCopy);
         });
         const settled = Promise.allSettled(pending ? [pending] : []);
         await waitFor(() => {
@@ -2704,7 +2714,7 @@ describe('useProjectManager.createProject', () => {
     let pending: Promise<ChatRecord[]> | undefined;
     try {
       act(() => {
-        pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+        pending = view.result.current.getChatRecordsForResource(fakeCopy);
       });
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalledWith(
@@ -2757,7 +2767,7 @@ describe('useProjectManager.createProject', () => {
         await Promise.resolve();
       });
       /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
-      const pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+      const pending = view.result.current.getChatRecordsForResource(fakeCopy);
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalled();
       });
@@ -3943,7 +3953,7 @@ describe('useProjectManager.createProject', () => {
         expect(completed).toBe(true);
         expect(mockCompletePending).toHaveBeenCalledWith(operationId);
         expect(attachmentFiles.get(`${chatAttachments}/${image.hash}.png`)).toEqual(bytes);
-        expect(mockPutChatRecord.mock.calls.at(-1)?.[0]).toMatchObject({ startupRequest: startup });
+        expect(mockPutChatRecord.mock.calls.at(-1)?.[1]).toMatchObject({ startupRequest: startup });
       },
     );
 
@@ -3981,7 +3991,10 @@ describe('useProjectManager.createProject', () => {
       });
       expect(mockPrepareProjectCreation).toHaveBeenCalledOnce();
       expect(mockPutChatRecord).toHaveBeenCalledTimes(2);
-      expect(mockPutChatRecord.mock.calls.map(([chat]) => chat.startupRequest?.id)).toEqual([startup?.id, startup?.id]);
+      expect(mockPutChatRecord.mock.calls.map(([, chat]) => chat.startupRequest?.id)).toEqual([
+        startup?.id,
+        startup?.id,
+      ]);
     });
 
     it('copies every draft attachment into the new chat before its startup record is written', async () => {
@@ -4071,7 +4084,8 @@ describe('useProjectManager.createProject', () => {
         expect(mockCompletePending).toHaveBeenCalledWith(operationId);
       });
       expect(attachmentFiles.has(`${chatAttachments}/${image.hash}.png`)).toBe(true);
-      expect(mockPutChatRecord).toHaveBeenCalledWith(persisted.chat);
+      /* Into the route the commit mounted: the migrated key of the operation's project id (project identity W3). */
+      expect(mockPutChatRecord).toHaveBeenCalledWith(routeKeysOf(persisted.projectId).routeId, persisted.chat);
     });
 
     /* XD2: a creation replayed after a crash keeps its first chat's placement on this device, as the first try would. */
@@ -5394,9 +5408,9 @@ describe('useProjectManager.createProject', () => {
     invalidateQueries.mockClear();
     mockTouchChatRecency.mockResolvedValueOnce({ ...activityChat, recencyAt: 124 });
 
-    await act(async () => result.current.touchChatRecency(activityChat.id, 123));
+    await act(async () => result.current.touchChatRecency(fakeCopy, activityChat.id, 123));
 
-    expect(mockTouchChatRecency).toHaveBeenCalledWith(activityChat.id, 123);
+    expect(mockTouchChatRecency).toHaveBeenCalledWith(fakeCopy, activityChat.id, 123);
     expect(mockTouchProjectActivity).toHaveBeenCalledWith(fakeProject.id, 124);
     const invalidated = invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey);
     expect(invalidated).toEqual(
@@ -5423,7 +5437,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper });
     invalidateQueries.mockClear();
     mockTouchChatRecency.mockResolvedValueOnce(undefined);
-    await act(async () => result.current.touchChatRecency(activityChat.id, 2));
+    await act(async () => result.current.touchChatRecency(fakeCopy, activityChat.id, 2));
     expect(mockTouchProjectActivity).not.toHaveBeenCalled();
     expect(invalidateQueries).not.toHaveBeenCalled();
   });
@@ -5434,9 +5448,9 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper });
     invalidateQueries.mockClear();
 
-    await act(async () => result.current.patchChat(activityChat.id, 'name', 'Patched'));
+    await act(async () => result.current.patchChat(fakeCopy, activityChat.id, 'name', 'Patched'));
 
-    expect(mockPatchChat).toHaveBeenCalledWith(activityChat.id, 'name', 'Patched');
+    expect(mockPatchChat).toHaveBeenCalledWith(fakeCopy, activityChat.id, 'name', 'Patched');
     expect(mockTouchProjectActivity).not.toHaveBeenCalled();
     expect(invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['chats', fakeProject.id],

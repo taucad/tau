@@ -8,6 +8,7 @@ import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 
 type NavigableProject = ProjectListItem & { slugs: NonNullable<ProjectListItem['slugs']> };
@@ -51,11 +52,10 @@ export function ProjectNavigationCommandItems(): undefined {
         .sort((left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id)),
     [projects],
   );
-  /* A chat record names its project by project id (`resourceId`), not by the row's working-copy key.
-   * Left for W3 and W8: this keeps one row per project, so a chat of a project with two copies opens in whichever copy came
-   * last; chats scoped by working copy (W3) and rows per copy (W8) decide which copy it belongs to. */
-  const projectsByProjectId = useMemo(
-    () => new Map<string, NavigableProject>(navigableProjects.map((project) => [project.projectId, project])),
+  /* A chat opens in the copy that holds it: the all-chats read names each chat's working copy, which is a row's key.
+   * Its record's `resourceId` names only the project, which two copies share (project identity, audit row 24). */
+  const projectsByWorkingCopy = useMemo(
+    () => new Map<WorkingCopyId, NavigableProject>(navigableProjects.map((project) => [project.id, project])),
     [navigableProjects],
   );
 
@@ -100,24 +100,27 @@ export function ProjectNavigationCommandItems(): undefined {
         icon: <ProjectThumbnail projectId={project.id} />,
         link: projectUrl(project.slugs),
       })),
-      ...[...chats].sort(compareChatsByRecency).flatMap((chat): CommandPaletteItem[] => {
-        const project = projectsByProjectId.get(chat.resourceId);
-        if (!project?.slugs) {
-          return [];
-        }
-        return [
-          {
-            id: `chat-${chat.id}`,
-            label: chat.name,
-            searchValue: `${chat.name} ${project.name}`,
-            group: 'Chats',
-            icon: <MessageSquare aria-hidden />,
-            link: projectChatUrl(project.slugs, chat.id),
-          },
-        ];
-      }),
+      ...[...chats]
+        .sort((left, right) => compareChatsByRecency(left.chat, right.chat))
+        .flatMap(({ workingCopyId, chat }): CommandPaletteItem[] => {
+          const project = projectsByWorkingCopy.get(workingCopyId);
+          if (!project?.slugs) {
+            return [];
+          }
+          return [
+            {
+              /* Two copies of one project hold the same chat ids: the copy keeps each destination's id its own. */
+              id: `chat-${workingCopyId}-${chat.id}`,
+              label: chat.name,
+              searchValue: `${chat.name} ${project.name}`,
+              group: 'Chats',
+              icon: <MessageSquare aria-hidden />,
+              link: projectChatUrl(project.slugs, chat.id),
+            },
+          ];
+        }),
     ],
-    [chats, navigableProjects, projectsByProjectId, projectError, chatError, retryProjects, retryChats],
+    [chats, navigableProjects, projectsByWorkingCopy, projectError, chatError, retryProjects, retryChats],
   );
 
   return undefined;

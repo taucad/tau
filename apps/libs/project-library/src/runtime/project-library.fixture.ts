@@ -777,32 +777,46 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     },
   });
 
-  /* One chat per project, created on demand. */
+  /*
+   * One chat per working copy, created on demand, keyed by the copy and its id (project identity W3). A record names the
+   * project its copy holds: the one a create named, else the copy's own key, which a migrated row's project id is.
+   */
   const chats = new Map<string, Chat>();
-  const chatOf = (resourceId: string, id = `chat_${resourceId}`): Chat => {
-    const existing = chats.get(id);
+  const copyProjects = new Map<string, string>();
+  const chatOf = (workingCopyId: WorkingCopyId, id = `chat_${workingCopyId}`): Chat => {
+    const key = `${workingCopyId}/${id}`;
+    const existing = chats.get(key);
     if (existing !== undefined) {
       return existing;
     }
+    const resourceId = copyProjects.get(workingCopyId) ?? workingCopyId;
     const chat: Chat = { id, resourceId, name: 'Chat', messages: [], createdAt: 0, updatedAt: 0 };
-    chats.set(id, chat);
+    chats.set(key, chat);
     return chat;
   };
-  const resourceOf = (chatId: string): string => chatId.replace(/^chat_/u, '');
   const chatStore = {
-    createChat: async (resourceId: string, chat: Readonly<{ id?: string; name?: string }>) =>
-      chatOf(resourceId, chat.id ?? `chat_new_${String(chats.size)}`),
-    getChat: async (chatId: string) => chats.get(chatId) ?? chatOf(resourceOf(chatId), chatId),
-    getChatsForResource: async (resourceId: string) => [chatOf(resourceId)],
-    softDeleteChat: async (chatId: string) => ({ ...chatOf(resourceOf(chatId), chatId), deletedAt: Date.now() }),
-    deleteChat: async (chatId: string) => {
-      chats.delete(chatId);
+    createChat: async (
+      workingCopyId: WorkingCopyId,
+      projectId: ProjectId,
+      chat: Readonly<{ id?: string; name?: string }>,
+    ) => {
+      copyProjects.set(workingCopyId, projectId);
+      return chatOf(workingCopyId, chat.id ?? `chat_new_${String(chats.size)}`);
     },
-    purgeChat: async (chatId: string) => {
-      chats.delete(chatId);
+    getChat: async (workingCopyId: WorkingCopyId, chatId: string) => chatOf(workingCopyId, chatId),
+    getChatsForResource: async (workingCopyId: WorkingCopyId) => [chatOf(workingCopyId)],
+    softDeleteChat: async (workingCopyId: WorkingCopyId, chatId: string) => ({
+      ...chatOf(workingCopyId, chatId),
+      deletedAt: Date.now(),
+    }),
+    deleteChat: async (workingCopyId: WorkingCopyId, chatId: string) => {
+      chats.delete(`${workingCopyId}/${chatId}`);
     },
-    touchChatRecency: async (chatId: string, requestedAt: number) => ({
-      ...chatOf(resourceOf(chatId), chatId),
+    purgeChat: async (workingCopyId: WorkingCopyId, chatId: string) => {
+      chats.delete(`${workingCopyId}/${chatId}`);
+    },
+    touchChatRecency: async (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => ({
+      ...chatOf(workingCopyId, chatId),
       recencyAt: requestedAt,
     }),
     putChatRecord: async () => undefined,

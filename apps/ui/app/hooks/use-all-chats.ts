@@ -1,10 +1,12 @@
 import { filesystemSourceIdentity } from '@taucad/ui-core/services/filesystem-source-identity';
 import { useQuery } from '@tanstack/react-query';
 import type { ChatRecord } from '@taucad/chat/schemas';
+import type { WorkingCopyChat } from '@taucad/project-library/types/chat-storage.types';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 
 type AllChatsResult = {
-  readonly chats: ChatRecord[];
+  /** Each chat with the working copy that holds it: two copies of one project hold the same chats. */
+  readonly chats: Array<WorkingCopyChat<ChatRecord>>;
   readonly isLoading: boolean;
   readonly error: Error | undefined;
   readonly retry: () => Promise<unknown>;

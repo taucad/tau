@@ -244,6 +244,8 @@ const listedProjectIds = (harness: Pick<Harness, 'queryClient'>): string[] =>
 /** The mutations of the blueprint's scan table (Finding 2), each on the profile. */
 const homeId = libraryProfileHomeId;
 const chatId = `chat_${homeId(13)}`;
+/* The profile's rows are migrated: each copy's key is its project id's (OQ3). */
+const chatCopy = migratedWorkingCopyId(homeId(13));
 const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>> = {
   /* W0's Delete this copy: the folder copy of a project whose route binds its Home copy. */
   'delete-copy': async ({ library, profile }) =>
@@ -258,11 +260,11 @@ const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>
   rename: async ({ library }) => library.commands.updateProject(homeId(11), { name: 'Renamed' }),
   trash: async ({ library }) => library.commands.trashProject(homeId(12)),
   restore: async ({ library }) => library.commands.restoreProject(homeId(3)),
-  'chat-create': async ({ manager }) => manager().createChat(homeId(13), { name: 'Chat', messages: [] }),
-  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatId),
-  'chat-delete': async ({ manager }) => manager().deleteChat(chatId),
-  'chat-purge': async ({ manager }) => manager().purgeChat(chatId),
-  'chat-recency': async ({ library }) => library.touchChatRecency(chatId, Date.now()),
+  'chat-create': async ({ manager }) => manager().createChat(chatCopy, homeId(13), { name: 'Chat', messages: [] }),
+  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatCopy, chatId),
+  'chat-delete': async ({ manager }) => manager().deleteChat(chatCopy, chatId),
+  'chat-purge': async ({ manager }) => manager().purgeChat(chatCopy, chatId),
+  'chat-recency': async ({ library }) => library.touchChatRecency(chatCopy, chatId, Date.now()),
   /* The window regains focus once the listing is stale (`staleTime: 3000`). */
   'window-focus': async () => {
     vi.setSystemTime(Date.now() + 4000);
@@ -378,7 +380,7 @@ describe('mutations that change no disk fact', () => {
     const touchedAt = 1_800_000_000_000;
 
     await act(async () => {
-      await harness.library.touchChatRecency(chatId, touchedAt);
+      await harness.library.touchChatRecency(chatCopy, chatId, touchedAt);
       await settle(harness);
     });
 

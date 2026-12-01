@@ -50,7 +50,7 @@ const startOfToday = (): number => {
 export const sortProjectChats = (chats: readonly ChatRecord[]): ChatRecord[] => [...chats].sort(compareChatsByRecency);
 
 /** What a chat list needs of its project. */
-type ChatListProject = Pick<ProjectListItem, 'id' | 'slugs'>;
+type ChatListProject = Pick<ProjectListItem, 'id' | 'projectId' | 'slugs'>;
 
 /** The loading frame of a project this device never listed: three chat rows. */
 const defaultChatListShape = 'ccc';
@@ -67,10 +67,15 @@ export function ProjectChatList({
   readonly isProjectActive: boolean;
   readonly isExpanded?: boolean;
 }): React.ReactNode {
-  const { chats: allChats, isLoading, error, retry } = useChatRecords(project.id);
+  /* The row's own copy: its chats, never another copy's of the same project (project identity, audit row 24). */
+  const copy = useMemo(
+    () => ({ workingCopyId: project.id, projectId: project.projectId }),
+    [project.id, project.projectId],
+  );
+  const { chats: allChats, isLoading, error, retry } = useChatRecords(copy);
   const isOpening = useTauCloudIntent(project.id) === 'open';
   const isLoadingCloudChats = useProjectSidebarRow(project.id).sync?.chats === 'loading';
-  const { updateChatName, deleteChat } = useChats(project.id, { enabled: false });
+  const { updateChatName, deleteChat } = useChats(copy, { enabled: false });
   const listedChats = useMemo(
     () =>
       allChats.filter(

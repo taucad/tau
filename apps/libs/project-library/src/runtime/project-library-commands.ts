@@ -46,8 +46,9 @@ import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeysOf } from '#types/project-library.types.js';
 import {
-  routeKeysOf,
   allocateProjectBasePath,
   composerAttachmentsOf,
   locatorToPendingStorage,
@@ -332,7 +333,7 @@ export type ProjectCommandsHost<
   chatStore: () => ChatStorage | undefined;
   readChats: <Value>(
     operation: (source: ChatStorage) => Promise<Value>,
-    projectId: string | undefined,
+    workingCopyId: WorkingCopyId | undefined,
     options: Readonly<{ retry: boolean }>,
   ) => Promise<Value>;
   readiedWorker: () => Promise<ObjectStore>;
@@ -691,7 +692,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (chatStore === undefined) {
       throw new Error('The project library has no chat store before its binding');
     }
-    const sourceChats = await chatStore.getChatsForResource(projectId);
+    /* The chats of the copy being duplicated: its row's key, the migrated key of its project id until W7. */
+    const sourceChats = await chatStore.getChatsForResource(routeKeysOf(projectId).routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
     const operation = await worker
@@ -872,7 +874,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
       throw new Error('Close this project before deleting it.');
     }
-    const chats = await this.#storedChatsOf(projectId);
+    const { routeId } = routeKeysOf(projectId);
+    const chats = await this.#storedChatsOf(routeId);
     if (chats.length === 0) {
       return { lost: () => false, release: () => undefined };
     }
@@ -884,7 +887,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       projectId,
       chats,
       readLog: async (chatId) =>
-        this.#host.readChats(async (source) => source.readChatLog(chatId, projectId), projectId, { retry: false }),
+        this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
     });
   };
 
@@ -910,10 +913,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     });
   };
 
-  async #storedChatsOf(projectId: string): Promise<readonly Chat[]> {
+  /** Every chat one working copy stores, archived ones included. */
+  async #storedChatsOf(workingCopyId: WorkingCopyId): Promise<readonly Chat[]> {
     return this.#host.readChats(
-      async (source) => source.getChatsForResource(projectId, { includeDeleted: true }),
-      projectId,
+      async (source) => source.getChatsForResource(workingCopyId, { includeDeleted: true }),
+      workingCopyId,
       /* The person's read is not asked again when its records are replaced, as the hook's own read was not. */
       { retry: false },
     );
@@ -921,7 +925,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
   async #verifyLiveProjectQuiescent(projectId: string): Promise<void> {
     const chatSessions = this.#chatSessions();
-    const chats = await this.#storedChatsOf(projectId);
+    const chats = await this.#storedChatsOf(routeKeysOf(projectId).routeId);
     const observed = new Set(chatSessions.observedChatIdsOf(projectId));
     if (
       chats.some((chat: Chat) => {

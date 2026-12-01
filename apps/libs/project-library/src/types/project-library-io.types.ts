@@ -90,7 +90,10 @@ export type ProjectLibraryObjectStore = Readonly<{
  *
  * @public
  */
-export type ProjectLibraryChatRecords = Readonly<{ putChatRecord: (chat: Chat) => Promise<void> }>;
+export type ProjectLibraryChatRecords = Readonly<{
+  /** Write one record into the working copy the operation committed. */
+  putChatRecord: (workingCopyId: WorkingCopyId, chat: Chat) => Promise<void>;
+}>;
 
 /**
  * The root file manager's facade as the `ProjectLibrary` service and its commands read it: the storage calls' facade,

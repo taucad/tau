@@ -102,10 +102,12 @@ const createStore = (disk: ReturnType<typeof createDisk>, record: ChatEntity | u
   });
   store.setDependencies({
     getChat: vi.fn(async () => record),
-    patchChat: vi.fn(async () => undefined),
-    touchChatRecency: vi.fn(async () => undefined),
-    consumeChatStartupRequest: vi.fn(async () => undefined),
-    commitCancelledDraftRestore: vi.fn(async () => undefined),
+    chatRecordsOf: () => ({
+      patchChat: vi.fn(async () => undefined),
+      touchChatRecency: vi.fn(async () => undefined),
+      consumeChatStartupRequest: vi.fn(async () => undefined),
+      commitCancelledDraftRestore: vi.fn(async () => undefined),
+    }),
     client: disk,
   });
   return store;

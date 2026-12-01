@@ -229,6 +229,7 @@ const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => 
 const firstProject = {
   locator: { backend: 'node', path: '/picked', relativeDirectory: 'one' },
   id: 'proj_one',
+  projectId: 'proj_one',
   name: 'One',
   description: 'First',
   lastActivityAt: 10,
@@ -238,6 +239,8 @@ const firstProject = {
 const secondProject = {
   ...firstProject,
   id: 'proj_two',
+  /* The row's key is its working copy's; its project is what the new chat's record names. */
+  projectId: 'proj_two_project',
   name: 'Two',
   lastActivityAt: 20,
   slugs: { workspaceSlug: 'home', projectSlug: 'Two space' },
@@ -414,7 +417,7 @@ describe('ProjectNavigation', () => {
     expect(screen.getByTestId('inline-editor')).toBeInTheDocument();
   });
 
-  it('creates a chat by project id before navigating to its canonical query URL', async () => {
+  it('creates a chat in the row’s working copy, naming its project, before navigating to its canonical query URL', async () => {
     mockCreateChat.mockResolvedValue({ id: 'chat/two' });
     render(<ProjectNavigation />);
 
@@ -422,7 +425,7 @@ describe('ProjectNavigation', () => {
     expect(newChatButton.querySelector('svg')).toHaveClass('lucide-square-pen');
     fireEvent.click(newChatButton);
     await vi.waitFor(() => {
-      expect(mockCreateChat).toHaveBeenCalledWith('proj_two', { name: 'New chat', messages: [] });
+      expect(mockCreateChat).toHaveBeenCalledWith('proj_two', 'proj_two_project', { name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
       expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat/two');
       expect(mockNavigate).toHaveBeenCalledWith('/w/home/Two%20space?chat=chat%2Ftwo', {

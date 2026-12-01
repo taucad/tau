@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { idPrefix } from '@taucad/ids';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { projectIdSchema } from '@taucad/types';
-import { createProjectListItemFixture, migratedProjectListItem } from '#runtime/project-library.fixture.js';
+import {
+  createLibraryProfile,
+  createProjectListItemFixture,
+  migratedProjectListItem,
+} from '#runtime/project-library.fixture.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
 const otherProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
@@ -40,5 +45,21 @@ describe('migratedProjectListItem', () => {
   it('should be the one row keyed by its project id (OQ3)', () => {
     expect(migratedProjectListItem.id).toBe(migratedProjectListItem.projectId);
     expect(projectIdSchema.safeParse(migratedProjectListItem.id).success).toBe(true);
+  });
+});
+
+/* Project identity W3 (F6): a chat's record names its project; the working copy only addresses it. */
+describe('createLibraryProfile chat store', () => {
+  it('should name the project a chat was created for, and keep each copy’s chat its own', async () => {
+    const { chatStore } = createLibraryProfile({ home: 1, workspace: 0, duplicates: 0 });
+    const first = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
+    const second = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
+
+    const created = await chatStore.createChat(first, projectId, { id: 'chat_shared', name: 'One', messages: [] });
+    await chatStore.createChat(second, projectId, { id: 'chat_shared', name: 'Two', messages: [] });
+    await chatStore.deleteChat(second, 'chat_shared');
+
+    expect(created.resourceId).toBe(projectId);
+    await expect(chatStore.getChat(first, 'chat_shared')).resolves.toBe(created);
   });
 });

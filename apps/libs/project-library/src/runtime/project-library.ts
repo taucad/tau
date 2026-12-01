@@ -69,6 +69,8 @@ import type { LibraryRecoveryActor, ReplayOutcome } from '#machines/library-reco
 import { createLibraryAccess } from '#machines/library-access.machine.js';
 import type { AccessAnswer, LibraryAccessActor } from '#machines/library-access.machine.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
+import { projectLibraryEntryToListItem, routeKeysOf } from '#types/project-library.types.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatStorage, CommitCancelledDraftRestoreInput } from '#types/chat-storage.types.js';
 import type {
   PendingProjectOperation,
@@ -76,7 +78,6 @@ import type {
   SoleCopyCancellation,
 } from '#types/pending-project-operation.types.js';
 import {
-  routeKeysOf,
   applyDiscovery,
   buildDiscoveryOnlyListing,
   buildProjectListing,
@@ -137,7 +138,8 @@ export type ProjectLibraryServices<
         client: Facade['recordFiles'];
         /** The same records in the background lane, for the all-chats reads (FW4). */
         backgroundClient?: Facade['recordFiles'];
-        projectIds: () => Promise<readonly string[]>;
+        /** Every working copy the listing holds, with the project it holds: the all-chats reads list each. */
+        workingCopies: () => Promise<ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>>>;
       }>,
     ) => ChatStorage;
     /** Drop the project listing an earlier build kept outside the library. */
@@ -183,20 +185,40 @@ export type ProjectLibraryObservable<T> = Readonly<{
   subscribe: (listener: () => void) => () => void;
 }>;
 
-/** The chat-record ports the chat store and the project runtime call. @public */
+/**
+ * The chat-record ports the chat store and the project runtime call. Each names the working copy that holds the chat
+ * (project identity blueprint, audit row 24). @public
+ */
 export type ProjectLibraryChatPorts = Readonly<{
-  getChat: (chatId: string, projectId?: string) => Promise<Chat | undefined>;
-  patchChat: <K extends keyof Chat>(chatId: string, key: K, value: Chat[K]) => Promise<Chat | undefined>;
-  adoptLegacyChatPlacement: (
+  getChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+  patchChat: <K extends keyof Chat>(
+    workingCopyId: WorkingCopyId,
     chatId: string,
-    projectId: string | undefined,
+    key: K,
+    value: Chat[K],
+  ) => Promise<Chat | undefined>;
+  adoptLegacyChatPlacement: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
-  touchChatRecency: (chatId: string, requestedAt: number) => Promise<Chat | undefined>;
-  consumeChatStartupRequest: (chatId: string, requestId: string) => Promise<Chat | undefined>;
-  commitCancelledDraftRestore: (chatId: string, input: CommitCancelledDraftRestoreInput) => Promise<Chat | undefined>;
-  getChatRecordsForResource: (resourceId: string, options?: { includeDeleted?: boolean }) => Promise<ChatRecord[]>;
-  createNavigationRepairChat: (resourceId: string) => Promise<Chat>;
+  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => Promise<Chat | undefined>;
+  consumeChatStartupRequest: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    requestId: string,
+  ) => Promise<Chat | undefined>;
+  commitCancelledDraftRestore: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    input: CommitCancelledDraftRestoreInput,
+  ) => Promise<Chat | undefined>;
+  getChatRecordsForResource: (
+    workingCopyId: WorkingCopyId,
+    options?: { includeDeleted?: boolean },
+  ) => Promise<ChatRecord[]>;
+  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<Chat>;
 }>;
 
 /** The root file facade as the library reads it: its value now, and its changes (A4b). @public */
@@ -807,83 +829,93 @@ export class ProjectLibrary<
 
   /**
    * A chat-record read that waits for the metadata observation. A read its provider's release failed is asked again of
-   * the records that serve next, unless `retry` is `false`: the provider's own reads end with it.
+   * the records that serve next, unless `retry` is `false`: the provider's own reads end with it. A read of one
+   * working copy's chats waits for that copy's metadata observation, a mounted reader's watch (FW6).
    */
   public readonly readChats = async <Value>(
     operation: (source: ChatStorage) => Promise<Value>,
-    projectId?: string,
+    workingCopyId?: WorkingCopyId,
     { retry = true }: Readonly<{ retry?: boolean }> = {},
   ): Promise<Value> => {
     if (!retry) {
       // Admitted now, on the records that serve now: a replacement that follows does not ask it again.
-      return (this.#records ?? (await this.#currentRecords())).readOwner.read(operation, projectId);
+      return (this.#records ?? (await this.#currentRecords())).readOwner.read(operation, workingCopyId);
     }
-    return this.#read(async ({ readOwner }) => readOwner.read(operation, projectId));
+    return this.#read(async ({ readOwner }) => readOwner.read(operation, workingCopyId));
   };
 
-  public readonly getChat: ProjectLibraryChatPorts['getChat'] = async (chatId, projectId) =>
-    this.readChats(async (source) => source.getChat(chatId, projectId), projectId);
+  public readonly getChat: ProjectLibraryChatPorts['getChat'] = async (workingCopyId, chatId) =>
+    this.readChats(async (source) => source.getChat(workingCopyId, chatId), workingCopyId);
 
   public readonly getChatRecordsForResource: ProjectLibraryChatPorts['getChatRecordsForResource'] = async (
-    resourceId,
+    workingCopyId,
     options,
-  ) => this.readChats(async (source) => source.getChatRecordsForResource(resourceId, options), resourceId);
+  ) => this.readChats(async (source) => source.getChatRecordsForResource(workingCopyId, options), workingCopyId);
 
-  public readonly patchChat: ProjectLibraryChatPorts['patchChat'] = async (chatId, key, value) => {
+  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+  public readonly patchChat: ProjectLibraryChatPorts['patchChat'] = async (workingCopyId, chatId, key, value) => {
     const { chatStore } = await this.#currentRecords();
-    const result = await chatStore.patchChat(chatId, key, value);
+    const result = await chatStore.patchChat(workingCopyId, chatId, key, value);
     if (result) {
-      this.invalidateChatQueries(result.resourceId, chatId);
+      this.invalidateChatQueries(workingCopyId, chatId);
     }
     return result;
   };
 
   public readonly adoptLegacyChatPlacement: ProjectLibraryChatPorts['adoptLegacyChatPlacement'] = async (
+    workingCopyId,
     chatId,
-    projectId,
     accept,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.adoptLegacyChatPlacement?.(chatId, projectId, accept);
+    return chatStore.adoptLegacyChatPlacement?.(workingCopyId, chatId, accept);
   };
 
-  public readonly touchChatRecency: ProjectLibraryChatPorts['touchChatRecency'] = async (chatId, requestedAt) => {
+  public readonly touchChatRecency: ProjectLibraryChatPorts['touchChatRecency'] = async (
+    workingCopyId,
+    chatId,
+    requestedAt,
+  ) => {
     const { chatStore } = await this.#currentRecords();
-    const result = await chatStore.touchChatRecency(chatId, requestedAt);
+    const result = await chatStore.touchChatRecency(workingCopyId, chatId, requestedAt);
     if (!result) {
       return undefined;
     }
-    this.invalidateChatQueries(result.resourceId, chatId);
-    await this.touchProject(result.resourceId, getChatRecencyAt(result));
+    this.invalidateChatQueries(workingCopyId, chatId);
+    /* The library row of the copy that holds the chat (audit row 14 keys it by working copy in W5). */
+    await this.touchProject(workingCopyId, getChatRecencyAt(result));
     /* Only the project's library row moved: nothing on disk changed under the listing, so no epoch moves. */
     void this.refreshListingRows();
     return result;
   };
 
   public readonly consumeChatStartupRequest: ProjectLibraryChatPorts['consumeChatStartupRequest'] = async (
+    workingCopyId,
     chatId,
     requestId,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.consumeChatStartupRequest(chatId, requestId);
+    return chatStore.consumeChatStartupRequest(workingCopyId, chatId, requestId);
   };
 
   public readonly commitCancelledDraftRestore: ProjectLibraryChatPorts['commitCancelledDraftRestore'] = async (
+    workingCopyId,
     chatId,
     input,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.commitCancelledDraftRestore(chatId, input);
+    return chatStore.commitCancelledDraftRestore(workingCopyId, chatId, input);
   };
 
   public readonly createNavigationRepairChat: ProjectLibraryChatPorts['createNavigationRepairChat'] = async (
-    resourceId,
+    workingCopyId,
+    projectId,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.createNavigationRepairChat(resourceId);
+    return chatStore.createNavigationRepairChat(workingCopyId, projectId);
   };
 
-  /** A chat changed: refetch its queries and the listings that show it. */
+  /** A chat of one working copy changed: refetch its queries and the listings that show it. */
   public readonly invalidateChatQueries = (resourceId: string, chatId: string): void => {
     void this.queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
     void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
@@ -1243,8 +1275,11 @@ export class ProjectLibrary<
         ...(fileManager.backgroundRecordFiles === undefined
           ? {}
           : { backgroundClient: fileManager.backgroundRecordFiles }),
-        projectIds: async () =>
-          (this.queryClient.getQueryData<ProjectListing>(['projects'])?.projects ?? []).map((entry) => entry.projectId),
+        workingCopies: async () =>
+          (this.queryClient.getQueryData<ProjectListing>(['projects'])?.projects ?? []).map((entry) => {
+            const { id, projectId } = projectLibraryEntryToListItem(entry);
+            return { workingCopyId: id, projectId };
+          }),
       });
       this.#records = { chatStore, readOwner: createMetadataReadOwner(chatStore) };
       /* Reads the old records served are disposed with them: each is asked again of the new ones. */

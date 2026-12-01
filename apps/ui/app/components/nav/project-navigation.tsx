@@ -64,7 +64,7 @@ const projectsPerPage = 5;
 const skeletonRowCount = projectsPerPage;
 
 /** What a sidebar project row draws: a listed project. */
-export type SidebarProject = Pick<ProjectListItem, 'id' | 'name' | 'lastActivityAt' | 'slugs'> &
+export type SidebarProject = Pick<ProjectListItem, 'id' | 'projectId' | 'name' | 'lastActivityAt' | 'slugs'> &
   Partial<Pick<ProjectListItem, 'locator'>>;
 
 export const sortProjectsByActivity = <Row extends Pick<ProjectListItem, 'id' | 'lastActivityAt'>>(
@@ -186,7 +186,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
       if (!project.slugs) {
         return;
       }
-      const chat = await createChat(project.id, { name: 'New chat', messages: [] });
+      const chat = await createChat(project.id, project.projectId, { name: 'New chat', messages: [] });
       // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
       chatSessions.noteCreatedEmpty(chat.id);
       void queryClient.invalidateQueries({ queryKey: ['chats', project.id] });

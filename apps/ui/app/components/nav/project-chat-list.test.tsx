@@ -253,8 +253,11 @@ describe('ProjectChatList', () => {
   it('observes only the newest page of chats while collapsed, without rendering chat rows', () => {
     render(<ProjectChatList project={project} isProjectActive={false} isExpanded={false} />);
     expect(mockObserve.mock.calls.map(([chatId]) => chatId)).toEqual(newestPage);
-    expect(mockUseChatRecords).toHaveBeenCalledWith(project.id);
-    expect(mockUseChats).toHaveBeenCalledWith(project.id, { enabled: false });
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
+    expect(mockUseChats).toHaveBeenCalledWith(
+      { workingCopyId: project.id, projectId: project.projectId },
+      { enabled: false },
+    );
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
@@ -443,7 +446,7 @@ describe('ProjectChatList', () => {
     expect(screen.queryByRole('link', { name: 'Chat 2' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chat Trash/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
-    expect(mockUseChatRecords).toHaveBeenCalledWith(project.id);
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
   });
 
   /* D1, D8, D16: one leading mark inside the rail; the sentence is the

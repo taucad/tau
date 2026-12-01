@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
+/* A project id as discovery parses one; the session's route key is its migrated working-copy key. */
+const projectA = 'proj_a00000000000000000000';
 const harness = vi.hoisted(() => ({
   projectManager: {
     getChat: vi.fn().mockResolvedValue(undefined),
@@ -196,7 +198,7 @@ describe('ChatSessionStoreProvider', () => {
   it("calls the library's ports and reads records through its file facade, given at construction (A2)", async () => {
     harness.projectManager.getChat.mockResolvedValue({
       id: 'chat_a',
-      resourceId: 'proj_a',
+      resourceId: projectA,
       name: '',
       messages: [],
       createdAt: 0,
@@ -207,38 +209,42 @@ describe('ChatSessionStoreProvider', () => {
 
     // Acquire a session so a hydration call materialises and we can assert
     // the store invokes the library's ports.
-    store.acquire('chat_a', 'proj_a');
+    store.acquire('chat_a', projectA);
     await settle();
 
-    expect(harness.projectManager.getChat).toHaveBeenCalledWith('chat_a', 'proj_a');
+    /* The library is asked by the working copy the session's route names: a migrated row's key is its project id. */
+    expect(harness.projectManager.getChat).toHaveBeenCalledWith(projectA, 'chat_a');
     // The chat's composer record is read through the root's record client.
     await vi.waitFor(() => {
-      expect(harness.client.readFile).toHaveBeenCalledWith('/.tau/composers/chats/proj_a/chat_a.json');
+      expect(harness.client.readFile).toHaveBeenCalledWith(`/.tau/composers/chats/${projectA}/chat_a.json`);
     });
 
     await store.touchChatRecency('chat_a', 123);
-    expect(harness.projectManager.touchChatRecency).toHaveBeenCalledWith('chat_a', 123);
+    expect(harness.projectManager.touchChatRecency).toHaveBeenCalledWith(projectA, 'chat_a', 123);
   });
 
   it("delivers a call the store makes with no provider mounted, through the runtime's root facade (A4b)", async () => {
     const store = selectRuntimeChatSessions(runtime);
 
+    /* The chat is observed in its project: its recency is touched in that working copy (project identity W3). */
+    const unobserve = store.observe('chat_a', projectA);
     await store.touchChatRecency('chat_a', 7);
 
-    expect(harness.projectManager.touchChatRecency).toHaveBeenCalledExactlyOnceWith('chat_a', 7);
+    expect(harness.projectManager.touchChatRecency).toHaveBeenCalledExactlyOnceWith(projectA, 'chat_a', 7);
+    unobserve();
   });
 
   it('takes a new record client when the root facade publishes one, as a worker replacement does', async () => {
     harness.projectManager.getChat.mockResolvedValue({
       id: 'chat_a',
-      resourceId: 'proj_a',
+      resourceId: projectA,
       name: '',
       messages: [],
       createdAt: 0,
       updatedAt: 0,
     });
     const store = selectRuntimeChatSessions(runtime);
-    store.acquire('chat_a', 'proj_a');
+    store.acquire('chat_a', projectA);
     await vi.waitFor(() => {
       expect(harness.client.readFile).toHaveBeenCalled();
     });
@@ -246,10 +252,10 @@ describe('ChatSessionStoreProvider', () => {
     const replaced = { ...harness.client, readFile: vi.fn(harness.client.readFile) };
     harness.root!.replace(fileManagerOf(replaced));
     store.release('chat_a');
-    store.acquire('chat_a', 'proj_a');
+    store.acquire('chat_a', projectA);
 
     await vi.waitFor(() => {
-      expect(replaced.readFile).toHaveBeenCalledWith('/.tau/composers/chats/proj_a/chat_a.json');
+      expect(replaced.readFile).toHaveBeenCalledWith(`/.tau/composers/chats/${projectA}/chat_a.json`);
     });
   });
 });

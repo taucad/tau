@@ -7,7 +7,9 @@ import type { RowIds, TrustTable } from '#backend/trust-table.js';
 import { entryIdsKey } from '#entry-ids.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { ProjectIndex, timestampGranularityMilliseconds } from '#project-index/project-index.js';
+import type { VouchingRow } from '#project-index/project-index.js';
 import { ProjectIndexes } from '#project-index/project-indexes.js';
+import { importFactsPath } from '#importer/facts.js';
 import { bindRealm, idsOf, newSeededTable, seedTrustReader } from '#testing/trust-rows.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { withWriteScope } from '#write-seam.js';
@@ -28,30 +30,93 @@ describe('ProjectIndex.trusted with a trusted row', () => {
     index.recordFacts('a.ts', { contentKind: 'text', blobOid, sha256 }, { size: 3, mtimeMs: 1000, observedAt });
     return index;
   };
+  const row = (ids: VouchingRow['ids'], at: Readonly<{ size?: number; mtimeMs?: number }> = {}) => ({
+    size: at.size ?? 3,
+    mtimeMs: at.mtimeMs ?? 1000,
+    ids,
+  });
 
   it('should trust racy facts a row vouches for, at their exact stat and ids', () => {
     const index = indexAt(1000 + timestampGranularityMilliseconds);
 
     expect(index.trusted('a.ts')).toBe(false);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: { blobOid } })).toBe(true);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: { blobOid, sha256 } })).toBe(true);
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: ['blobOid'] })).toBe(true);
+    expect(index.trusted('a.ts', { row: row({ blobOid, sha256 }), digests: ['blobOid', 'sha256'] })).toBe(true);
   });
 
-  it('should trust nothing from a row that disagrees, holds no shared id, or is at another stat', () => {
+  it('should trust nothing from a row that disagrees, lacks a digest asked, or is at another stat', () => {
     const index = indexAt(1000 + timestampGranularityMilliseconds);
 
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: { blobOid: 'c'.repeat(40) } })).toBe(false);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: { blobOid, sha256: 'c'.repeat(64) } })).toBe(false);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: {} })).toBe(false);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1001, ids: { blobOid } })).toBe(false);
-    expect(index.trusted('a.ts', { size: 4, mtimeMs: 1000, ids: { blobOid } })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid: 'c'.repeat(40) }), digests: ['blobOid'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid, sha256: 'c'.repeat(64) }), digests: ['blobOid'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: ['sha256'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: ['blobOid', 'sha256'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({}), digests: ['blobOid'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: [] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }, { mtimeMs: 1001 }), digests: ['blobOid'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }, { size: 4 }), digests: ['blobOid'] })).toBe(false);
   });
 
   it('should let the row decide over the clock', () => {
     const index = indexAt(10_000);
 
     expect(index.trusted('a.ts')).toBe(true);
-    expect(index.trusted('a.ts', { size: 3, mtimeMs: 1000, ids: { blobOid: 'c'.repeat(40) } })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid: 'c'.repeat(40) }), digests: ['blobOid'] })).toBe(false);
+  });
+
+  it('should never vouch for a digest the row lacks, even beside one it holds', () => {
+    /* Facts merged from two reads at one stat: a row holding the blob id says nothing of the SHA-256. */
+    const index = new ProjectIndex({ trustworthyMtime: true });
+    const start = index.beginObservation();
+    index.completeObservation(start, '', [{ path: 'a.ts', kind: 'file', size: 3, mtimeMs: 1000 }]);
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toMatchObject({ blobOid, sha256 });
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: ['sha256'] })).toBe(false);
+    expect(index.trusted('a.ts', { row: row({ blobOid }), digests: ['blobOid'] })).toBe(true);
+  });
+});
+
+describe('ProjectIndex.recordFacts', () => {
+  const observed = (): ProjectIndex => {
+    const index = new ProjectIndex({ trustworthyMtime: true });
+    const start = index.beginObservation();
+    index.completeObservation(start, '', [{ path: 'a.ts', kind: 'file', size: 3, mtimeMs: 1000 }]);
+    return index;
+  };
+
+  it('should replace, never merge, facts read within the racy window of their bytes', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 1000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 1500 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts with an older read', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 20_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts of a path an external fact left unknown', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.invalidate('a.ts');
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should merge facts read outside the racy window, as before', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid, sha256 });
   });
 });
 
@@ -62,12 +127,17 @@ describe('ProjectIndexes on a root bound to the trust table', () => {
   let restore: () => void;
   const indexes: ProjectIndexes[] = [];
 
-  const indexesWith = (trust: TrustMode): ProjectIndexes => {
+  const indexesWith = (
+    trust: TrustMode,
+    options: Readonly<{ path?: string; remove?: (absolutePath: string) => Promise<void> }> = {},
+  ): ProjectIndexes => {
+    const path = options.path ?? 'proj';
     const made = new ProjectIndexes({
-      resolve: () => ({ provider: live, path: 'proj', persist: { lockName: 'tau-index:trust:proj' } }),
+      resolve: () => ({ provider: live, path, persist: { lockName: `tau-index:trust:${path}` } }),
       policy: tauPathPolicy,
       trust,
       persistDelayMilliseconds: 60_000,
+      ...(options.remove === undefined ? {} : { remove: options.remove }),
     });
     indexes.push(made);
     return made;
@@ -114,8 +184,10 @@ describe('ProjectIndexes on a root bound to the trust table', () => {
       /* The first request measures, within the racy window of the write. */
       await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
       const read = reads();
+      const snapshot = vi.spyOn(table, 'snapshot');
 
       const facts = await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+      const answeredFacts = snapshot.mock.calls.length;
       const compared = await projectIndexes.compare('/proj');
 
       const expected = await idsOf(new TextEncoder().encode('abc'));
@@ -124,6 +196,9 @@ describe('ProjectIndexes on a root bound to the trust table', () => {
       if (trust === 'on') {
         expect(read()).toBe(0);
         expect(compared.racy).toEqual([]);
+        /* One trust answer per call, at most (F5). */
+        expect(answeredFacts).toBe(1);
+        expect(snapshot).toHaveBeenCalledTimes(2);
       } else {
         expect(read()).toBe(1);
         expect(compared.racy).toEqual(['a.ts']);
@@ -143,6 +218,73 @@ describe('ProjectIndexes on a root bound to the trust table', () => {
 
     expect(read()).toBe(1);
     expect(compared.racy).toEqual(['a.ts']);
+  });
+
+  it('should keep a path racy, and measure it, when its row disagrees with the held facts', async () => {
+    /* A row whose ids are not those of the bytes the index read: it vouches for nothing. */
+    await write('proj/a.ts', 'abc', await idsOf(new TextEncoder().encode('xyz')));
+    const projectIndexes = indexesWith('on');
+    await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const read = reads();
+
+    const facts = await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const compared = await projectIndexes.compare('/proj');
+
+    const expected = await idsOf(new TextEncoder().encode('abc'));
+    expect(facts.get('a.ts')?.blobOid).toBe(expected.blobOid);
+    expect(read()).toBe(1);
+    expect(compared.racy).toEqual(['a.ts']);
+  });
+
+  it('should never answer a digest from facts mixed across a same-size, same-mtime rewrite', async () => {
+    /* The clock stands still, so the rewrite keeps the file's size and mtime. */
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const encoder = new TextEncoder();
+    await write('proj/a.ts', 'abc');
+    const projectIndexes = indexesWith('on');
+    await projectIndexes.facts('/proj', ['a.ts'], { digests: ['sha256'] });
+    const before = await live.stat('proj/a.ts');
+    /* A tree write's row carries the blob id only. */
+    const { blobOid: rewritten } = await idsOf(encoder.encode('xyz'));
+    await write('proj/a.ts', 'xyz', { blobOid: rewritten });
+    const after = await live.stat('proj/a.ts');
+    await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+
+    const facts = await projectIndexes.facts('/proj', ['a.ts'], { digests: ['sha256'] });
+
+    expect(after.mtimeMs).toBe(before.mtimeMs);
+    const expected = await idsOf(encoder.encode('xyz'));
+    expect(facts.get('a.ts')?.sha256).toBe(expected.sha256);
+  });
+
+  it('should retire the import facts record of a project root through the authority, unread', async () => {
+    await write('proj/a.ts', 'abc');
+    await live.writeFile(`proj/${importFactsPath}`, '{}');
+    const read = vi.spyOn(storage, 'readFile');
+    const remove = vi.fn(async (_path: string): Promise<void> => undefined);
+
+    await indexesWith('on', { remove }).ready('/proj');
+
+    await vi.waitFor(() => {
+      expect(remove).toHaveBeenCalledWith(`/proj/${importFactsPath}`);
+    });
+    expect(read.mock.calls.filter(([path]) => path === `proj/${importFactsPath}`)).toEqual([]);
+  });
+
+  it('should leave a .tau/import.json in a subfolder alone: only a project root holds a record', async () => {
+    await write('proj/sub/a.ts', 'abc');
+    await live.writeFile(`proj/sub/${importFactsPath}`, '{}');
+    const remove = vi.fn(async (_path: string): Promise<void> => undefined);
+    const unlink = vi.spyOn(storage, 'unlink');
+
+    await indexesWith('on', { path: 'proj/sub', remove }).ready('/proj/sub');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+    expect(remove).not.toHaveBeenCalled();
+    expect(unlink).not.toHaveBeenCalled();
+    expect(await storage.exists(`proj/sub/${importFactsPath}`)).toBe(true);
   });
 
   it('should never ask the rule while trust is off', async () => {

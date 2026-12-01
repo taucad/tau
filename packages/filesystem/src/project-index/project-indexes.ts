@@ -44,7 +44,7 @@ import { importFactsMaximumBytes, importFactsPath, parseImportFacts, verifiedImp
 import { ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
 import type { TrustContext, TrustedEntry } from '#backend/trust-rule.js';
 import type { TrustMode } from '#backend/trust-switch.js';
-import { rootOf, withWriteScope } from '#write-seam.js';
+import { rootOf } from '#write-seam.js';
 
 /** Reserved root paths no index ever holds (I9): its own snapshot, and import staging. @public */
 export const reservedIndexPaths: readonly string[] = Object.freeze([projectIndexDirectory, '.tau/staging']);
@@ -94,6 +94,12 @@ export type ProjectIndexesOptions = Readonly<{
    * offered (ruling 5), and a committed import's facts record is never read (ruling 9). `'off'` by default.
    */
   trust?: TrustMode;
+  /**
+   * Remove one absolute path through the authority's own mutation route (its locks, its change event): how a trusted
+   * project root retires its import facts record (ruling 9). Called, never awaited, once the root is open. Without it
+   * the record is left in place, which a trusted root never reads.
+   */
+  remove?: (absolutePath: string) => Promise<void>;
 }>;
 
 /** A lazy facts request: what to measure beyond the classification. @public */
@@ -551,7 +557,7 @@ export class ProjectIndexes {
       }
       if (digests.length > 0) {
         const row = vouching.get(path);
-        return trustworthy && (row === undefined ? index.trusted(path) : index.trusted(path, row));
+        return trustworthy && (row === undefined ? index.trusted(path) : index.trusted(path, { row, digests }));
       }
       return (
         !lineCount ||
@@ -1865,9 +1871,13 @@ export class ProjectIndexes {
       this._declaration.set(root, 'declared');
       this._release(root);
     }
-    if (this._trustOf(root) !== undefined) {
-      /* A trusted root takes an import's ids from its placement's rows: its facts record is removed, never read (R 9). */
-      await this._dropImportFacts(root, index);
+    const trust = this._trustOf(root);
+    if (trust !== undefined) {
+      /* A trusted root takes an import's ids from its placement's rows: its facts record is never read (R 9), and a
+       * project root's is removed. */
+      if (trust.base === trust.trustRoot) {
+        this._retireImportFacts(root);
+      }
     } else if (!usable) {
       /* A first scan may be of a project an import just committed: its first digest request seeds from the record. */
       this._importFactsPending.add(root);
@@ -1877,27 +1887,33 @@ export class ProjectIndexes {
   }
 
   /**
-   * Remove a committed import's facts record from a trusted root (E1b, ruling 9), unread: the root's rows answer for
-   * the placement. Best effort: a record left behind is never read on a trusted root, and is removed at the next open.
+   * Retire a committed import's facts record from a trusted project root (E1b, ruling 9), unread: the root's rows answer
+   * for the placement. Only a root that is itself a project directory (its trust root), and only at the path the commit
+   * writes: a `.tau/import.json` in a subfolder is the person's own file (`.tau` is reserved at a project's top only).
+   * The removal goes through the authority's mutation route, so it takes the root's locks and publishes its change; it
+   * is not awaited, since an index can open under a writer that holds those locks. Best effort: a record left behind is
+   * never read on a trusted root, and the next open tries again.
    *
-   * @param root - Absolute root.
-   * @param index - Its index.
+   * @param root - Absolute root, a project directory.
    */
-  private async _dropImportFacts(root: string, index: ProjectIndex): Promise<void> {
-    const { provider, path } = this._resolve(root);
-    const recordPath = joinRelativePath(path, importFactsPath);
-    try {
-      const stat = await provider.stat(recordPath).catch(() => undefined);
-      if (stat?.type !== 'file') {
-        return;
-      }
-      await withWriteScope(provider, { paths: [recordPath] }, async () => provider.unlink(recordPath));
-      if (index.entry(importFactsPath) !== undefined) {
-        index.remove(importFactsPath);
-      }
-    } catch (error) {
-      console.warn(`[ProjectIndexes] The import facts record of ${root} is left for the next open.`, error);
+  private _retireImportFacts(root: string): void {
+    const { remove } = this._options;
+    if (remove === undefined) {
+      return;
     }
+    const { provider, path } = this._resolve(root);
+    // async-iife: bootstrap -- the removal waits for the root's locks, which the opener's caller may hold.
+    void (async () => {
+      try {
+        /* A stat, never a read: the record's bytes are not looked at. */
+        const stat = await provider.stat(joinRelativePath(path, importFactsPath)).catch(() => undefined);
+        if (stat?.type === 'file') {
+          await remove(normalizePath(`${root}/${importFactsPath}`));
+        }
+      } catch (error) {
+        console.warn(`[ProjectIndexes] The import facts record of ${root} is left for the next open.`, error);
+      }
+    })();
   }
 
   /**
@@ -1984,7 +2000,8 @@ export class ProjectIndexes {
       ...result,
       racy: result.racy.filter((path) => {
         const row = rows.get(path);
-        return row === undefined || !index.trusted(path, row);
+        /* A racy path is read again for its blob id: the row must vouch for that. */
+        return row === undefined || !index.trusted(path, { row, digests: ['blobOid'] });
       }),
     };
   }

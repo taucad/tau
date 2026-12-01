@@ -71,6 +71,10 @@ describe('an import placement on a root bound to the trust table', () => {
   /** A service over `provider` mounted at `/`, with its trust option as given. */
   const serviceWith = (trust: TrustMode): WorkspaceFileService => {
     const mountTable = new MountTable();
+    const eventBus = new ChangeEventBus();
+    eventBus.subscribe((event) => {
+      events.push(JSON.stringify(event));
+    });
     const storageRootKey = registry.resolveStorageRootKey(scope);
     mountTable.mount('/', provider, { class: 'authored', backend: 'indexeddb', storageRootKey });
     /* The project as a revision checkout sees it: its own mount, so its index keeps a snapshot. */
@@ -83,7 +87,7 @@ describe('an import placement on a root bound to the trust table', () => {
     const service = new WorkspaceFileService({
       providerRegistry: registry,
       resourceQueue: new ResourceQueue(),
-      eventBus: new ChangeEventBus(),
+      eventBus,
       mountTable,
       policy: tauPathPolicy,
       trust,
@@ -92,6 +96,8 @@ describe('an import placement on a root bound to the trust table', () => {
     return service;
   };
   let registry: ProviderRegistry;
+  /** Every change event the services published, serialised. */
+  let events: string[] = [];
 
   const stage = async (): Promise<void> => {
     const zip = new JSZip();
@@ -134,6 +140,7 @@ describe('an import placement on a root bound to the trust table', () => {
   };
 
   beforeEach(async () => {
+    events = [];
     restore = seedTrustReader();
     registry = new ProviderRegistry({ databasePrefix: `tau-placement-rows-${String(sequence++)}` });
     provider = await registry.getProvider(scope);
@@ -171,8 +178,15 @@ describe('an import placement on a root bound to the trust table', () => {
 
     const rooted = service.createRootedFileSystem(`/${directory}`);
     const answer = await rooted.trustedEntries!();
-    await rooted.facts?.(Object.keys(imported), { digests: ['blobOid'], measure: false, recorded: 'import' });
+    /* The capture's ids come from `trustedEntries`. The record is never read on a trusted root, so it answers nothing
+     * here, and a plain digest request on a freshly imported root still reads (ruling 29). */
+    const recorded = await rooted.facts?.(Object.keys(imported), {
+      digests: ['blobOid'],
+      measure: false,
+      recorded: 'import',
+    });
 
+    expect(recorded).toEqual(new Map());
     expect(reads).toEqual([]);
     expect(readRecord.mock.calls.filter(([path]) => path === `${directory}/${importFactsPath}`)).toEqual([]);
     expect(
@@ -180,8 +194,13 @@ describe('an import placement on a root bound to the trust table', () => {
         answer.trusted.filter(({ path }) => path in imported).map(({ path, ids }) => [path, ids] as const),
       ),
     ).toEqual(Object.fromEntries(Object.entries(imported).map(([path, content]) => [path, idsOf(content)])));
-    /* The measured pass removes the record, unread (ruling 9). */
-    expect(await provider.exists(`${directory}/${importFactsPath}`)).toBe(false);
+    /* Opening the trusted project root removes the record, unread, through the authority's route (ruling 9). */
+    await vi.waitFor(async () => {
+      expect(await provider.exists(`${directory}/${importFactsPath}`)).toBe(false);
+    });
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.includes(`/${directory}/${importFactsPath}`))).toBe(true);
+    });
   });
 
   it('should measure a placed path an open mark names', async () => {

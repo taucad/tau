@@ -46,30 +46,35 @@ export type VouchingRow = Readonly<{
   ids: Readonly<{ blobOid?: string; sha256?: string }>;
 }>;
 
+/** A digest a cut may take from held facts. @public */
+export type IndexDigest = 'blobOid' | 'sha256';
+
 /**
- * Whether a trusted row vouches for an entry's facts: the same size and mtime, every id both hold equal, and at least
- * one held by both. No clock.
+ * What a trusted row vouches for (E1b): the row, and the digests the caller takes from the held facts. @public
+ */
+export type Vouch = Readonly<{ row: VouchingRow; digests: readonly IndexDigest[] }>;
+
+/**
+ * Whether a trusted row vouches for the digests asked of an entry's facts: the same size and mtime, every id both hold
+ * equal, and every digest asked held by the row and equal to the facts'. A digest the row does not hold is never
+ * vouched for by another it does: facts may be merged from reads of different bytes. No clock.
  */
 const rowVouches = (
-  row: VouchingRow,
+  { row, digests }: Vouch,
   at: Readonly<{ size: number; mtimeMs: number }>,
   facts?: ContentFacts,
 ): boolean => {
-  if (facts === undefined || row.size !== at.size || row.mtimeMs !== at.mtimeMs) {
+  if (facts === undefined || digests.length === 0 || row.size !== at.size || row.mtimeMs !== at.mtimeMs) {
     return false;
   }
-  let shared = 0;
   for (const id of ['blobOid', 'sha256'] as const) {
     const held = row.ids[id];
     const measured = facts[id];
-    if (held !== undefined && measured !== undefined) {
-      if (held !== measured) {
-        return false;
-      }
-      shared += 1;
+    if (held !== undefined && measured !== undefined && held !== measured) {
+      return false;
     }
   }
-  return shared > 0;
+  return digests.every((digest) => row.ids[digest] !== undefined && row.ids[digest] === facts[digest]);
 };
 
 /** What kind of entry a path is. @public */
@@ -921,22 +926,21 @@ export class ProjectIndex {
    * rule's row for the path vouches for them (E1b, ruling 5).
    *
    * A row decides alone, with no clock: it vouches only at the entry's exact
-   * size and mtime, and only when every id both it and the facts hold is equal
-   * and they share at least one, so the facts describe the bytes the row
-   * answers for. A row with no id in common, or one that disagrees, trusts
-   * nothing.
+   * size and mtime, only when every id both it and the facts hold is equal,
+   * and only for the digests the caller takes, each of which the row must hold
+   * and equal. A row that disagrees, or lacks a digest asked, trusts nothing.
    *
    * @param path - Root-relative file path.
-   * @param row - The trust rule's trusted row for the path, on a trusted root only.
+   * @param vouch - The trust rule's trusted row for the path and the digests taken, on a trusted root only.
    * @returns Whether the facts are trusted.
    */
-  public trusted(path: string, row?: VouchingRow): boolean {
+  public trusted(path: string, vouch?: Vouch): boolean {
     const entry = this.entry(path);
     if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this._isStale(path)) {
       return false;
     }
-    if (row !== undefined) {
-      return rowVouches(row, entry, entry.facts);
+    if (vouch !== undefined) {
+      return rowVouches(vouch, entry, entry.facts);
     }
     return entry.factsAt.observedAt - entry.factsAt.mtimeMs > timestampGranularityMilliseconds;
   }
@@ -971,6 +975,15 @@ export class ProjectIndex {
     if (node?.kind !== 'file') {
       return;
     }
+    /* What the facts held before were read from the bytes at this stat only when the path was not left unknown, the
+     * read was outside the racy window (a same-size rewrite at the same mtime is otherwise possible), and it is not
+     * newer than this one; otherwise they are replaced, never merged, so no facts mix two reads of different bytes. */
+    const previous = node.factsAt;
+    const mergeable =
+      previous !== undefined &&
+      !this._isStale(path) &&
+      at.observedAt >= previous.observedAt &&
+      (previous.mtimeMs === undefined || previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds);
     if (node.size !== at.size || node.mtimeMs !== at.mtimeMs || node.pendingMtime === true) {
       if (node.size !== at.size) {
         delete node.pending;
@@ -980,7 +993,7 @@ export class ProjectIndex {
       delete node.pendingMtime;
       node.generation = this._bump(path);
     }
-    const merged = node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
+    const merged = mergeable && node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
     node.facts = merged ? { ...node.facts, ...facts } : facts;
     node.factsAt = { size: at.size, mtimeMs: at.mtimeMs, observedAt: at.observedAt };
     this._stale.delete(path);

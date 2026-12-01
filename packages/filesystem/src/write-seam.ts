@@ -164,8 +164,13 @@ export type TrustBinding = Readonly<{
 /** What a provider answers when asked to complete a dead writer's replace from its staged sibling (OPFS). */
 type SiblingOutcome = 'completed' | 'absent' | 'mismatch' | 'target-written' | 'parent-gone' | 'unsupported';
 
-/** A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. */
-type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
+/**
+ * A bound provider: its paths start at the storage root, so the staging directories and their canaries are in it. It
+ * is the canary store as well (rule 2 reads and resets the canary through it).
+ *
+ * @internal
+ */
+export type BoundProvider = Pick<FileSystemProvider, 'readFile' | 'stat'> &
   CanaryStore & {
     completeReplaceFromSibling?: (
       replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
@@ -354,8 +359,7 @@ export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void 
  */
 export const trustBindingOf = (
   provider: WriteTarget,
-): (TrustBinding & Readonly<{ provider: Pick<FileSystemProvider, 'readFile' | 'stat'> }>) | undefined =>
-  (provider as ScopeSlot)[trustSlot];
+): (TrustBinding & Readonly<{ provider: BoundProvider }>) | undefined => (provider as ScopeSlot)[trustSlot];
 
 /**
  * Whether a provider is bound to the trust table, and if so whether an open scope's mark names a path now.

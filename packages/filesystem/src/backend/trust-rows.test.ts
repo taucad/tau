@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { CanaryStore } from '#backend/canary.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import {
@@ -392,6 +393,14 @@ describe('E1b-1: what the trust rule reads', () => {
       provider,
     });
     expect(trustBindingOf(new MemoryProvider())).toBeUndefined();
+  });
+
+  it('types the bound provider as the canary store, so rule 2 reads its canary with no cast', () => {
+    const { provider } = boundProject();
+    const store: CanaryStore | undefined = trustBindingOf(provider)?.provider;
+
+    expectTypeOf(trustBindingOf(provider)!.provider).toExtend<CanaryStore>();
+    expect(store).toBe(provider);
   });
 
   it.each([

@@ -6,7 +6,7 @@ import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
 import { exactPathKey } from '#backend/trust-table.js';
-import type { TrustRow, TrustTable } from '#backend/trust-table.js';
+import type { TrustMark, TrustRow, TrustTable } from '#backend/trust-table.js';
 import {
   canaryDirectories,
   committedCanary,
@@ -17,6 +17,9 @@ import {
 import {
   flaggedPaths,
   gitBlobOid,
+  highestVersion,
+  indexMarks,
+  markNames,
   measureFiles,
   ruleFiles,
   trustAnswer,
@@ -28,6 +31,7 @@ import { withWriteScope } from '#write-seam.js';
 import { workerTimings } from '#worker-timings.js';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import {
+  bindRealm,
   bindSeeded,
   idsOf,
   newSeededTable,
@@ -284,24 +288,105 @@ describe('the trust rule', () => {
     ]);
   });
 
-  it('does not trust a row recorded while the rule read, though it matches the disk', async () => {
+  it('does not trust a row whose write was marked when the rule began and recorded while it read', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     await save(world, 'proj/b.ts', 'bbbb');
     const pass = statPass(world, ['a.ts', 'b.ts']);
+    /* A save opens its mark before the rule starts, and writes and records while the stat pass runs. */
+    const go = Promise.withResolvers<void>();
+    const marked = Promise.withResolvers<void>();
+    const writing = withWriteScope(world.storage, { paths: ['proj/a.ts'] }, async () => {
+      marked.resolve();
+      await go.promise;
+      await world.storage.writeFile('proj/a.ts', 'AAAA');
+    });
+    await marked.promise;
 
     const result = await trustAnswer({
       context: world.context,
       root: 'proj',
       files: async () => {
-        /* A save lands after the rows were first read and its record commits before the stat pass ends. */
-        await save(world, 'proj/a.ts', 'AAAA');
+        go.resolve();
+        await writing;
         return pass();
       },
     });
 
     expect(result.trusted.map(({ path }) => path)).toEqual(['b.ts']);
     expect(result.untrusted).toEqual([{ path: 'a.ts', reason: 'newer-row' }]);
+  });
+
+  it('does not list a deleted path, and lists a path made again over its tombstone as a tombstone', async () => {
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    await save(world, 'proj/b.ts', 'bbbb');
+    await withWriteScope(world.storage, { paths: ['proj/a.ts', 'proj/b.ts'] }, async () => {
+      await world.storage.unlink('proj/a.ts');
+      await world.storage.unlink('proj/b.ts');
+    });
+    const removed = await rowOf(world, 'proj/a.ts');
+    expect(removed.size).toBe(-1);
+
+    /* Deleted: no file, so not judged at all. */
+    const deleted = await answer(world, ['a.ts', 'b.ts']);
+    expect(deleted.trusted).toEqual([]);
+    expect(deleted.untrusted).toEqual([]);
+
+    /* Made again by a writer the table did not see: a file over a tombstone. */
+    await world.storage.writeFile('proj/b.ts', 'bbbb');
+    const remade = await answer(world, ['a.ts', 'b.ts']);
+    expect(remade.trusted).toEqual([]);
+    expect(remade.untrusted).toEqual([{ path: 'b.ts', reason: 'tombstone' }]);
+  });
+
+  it('lets go of a table read that does not answer when the caller aborts', async () => {
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    const never = new Promise<TrustRow[]>(() => {
+      /* A read that never answers. */
+    });
+    vi.spyOn(world.table, 'rows').mockReturnValue(never);
+    const controller = new AbortController();
+
+    const answering = trustAnswer({
+      context: world.context,
+      root: 'proj',
+      files: async () => {
+        setTimeout(() => {
+          controller.abort(new Error('closed'));
+        }, 10);
+        return statPass(world, ['a.ts'])();
+      },
+      signal: controller.signal,
+    });
+
+    await expect(answering).rejects.toThrow('closed');
+  });
+
+  it('judges 20,000 files against a mark naming 20,000 paths, and 250,000 rows, well within a second', () => {
+    const paths = Array.from({ length: 20_000 }, (_, index) => `proj/src/d${String(index % 100)}/f${String(index)}.ts`);
+    const mark: TrustMark = {
+      root: 'r',
+      realm: 'x',
+      sequence: 1,
+      paths: paths.map((path) => `${path}.other`),
+      prefixes: ['proj/elsewhere'],
+      origin: 'edit',
+      version: 1,
+    };
+    const started = performance.now();
+    const index = indexMarks([mark]);
+    expect(paths.filter((path) => markNames(index, path))).toEqual([]);
+    expect(markNames(indexMarks([{ ...mark, prefixes: ['proj/src/d7'] }]), 'proj/src/d7/f7.ts')).toBe(true);
+    expect(markNames(indexMarks([{ ...mark, prefixes: [''] }]), 'proj/a.ts')).toBe(true);
+    expect(markNames(indexMarks([{ ...mark, paths: ['proj/src'] }]), 'proj/src/d7/f7.ts')).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1000);
+
+    const row: TrustRow = { root: 'r', path: 'p', size: 1, mtimeMs: 1, version: 0, epoch: 1, origin: 'edit' };
+    const rows: TrustRow[] = Array.from({ length: 250_000 }, (_, version) => ({ ...row, version }));
+    expect(highestVersion(rows)).toBe(249_999);
+    expect(highestVersion([])).toBe(0);
   });
 
   it('trusts nothing of a root with no id (rule 1), nor once its id changed between the reads', async () => {
@@ -324,26 +409,63 @@ describe('the trust rule', () => {
     expect(result.untrusted).toEqual([{ path: 'a.ts', reason: 'unmarked-writer' }]);
   });
 
+  /*
+   * Both hook the snapshot's read of the rows, after the first read of rules 1 and 2. At the rebase onto E1b-1 they
+   * hook `snapshot` instead.
+   */
   it('reads rules 1 and 2 again before it answers: an unmarked writer seen after the rows voids the answer', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const marks = world.table.marks.bind(world.table);
+    const rows = world.table.rows.bind(world.table);
     let release: (() => Promise<void>) | undefined;
-    vi.spyOn(world.table, 'marks').mockImplementation(async (root) => {
+    vi.spyOn(world.table, 'rows').mockImplementationOnce(async (root) => {
       release = await holdLock(unmarkedLockName, 'shared');
-      return marks(root);
+      return rows(root);
     });
 
-    const result = await trustAnswer({
-      context: world.context,
-      root: 'proj',
-      files: statPass(world, ['a.ts']),
-    });
+    const result = await trustAnswer({ context: world.context, root: 'proj', files: statPass(world, ['a.ts']) });
     await release?.();
 
     expect(result.trusted).toEqual([]);
     expect(result.untrusted).toEqual([{ path: 'a.ts', reason: 'unmarked-writer' }]);
+  });
+
+  it('reads the epoch again before it answers: an unmarked rewrite and a reset after the snapshot void the answer', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const world = await newWorld();
+    await save(world, 'proj/a.ts', 'aaaa');
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const rows = world.table.rows.bind(world.table);
+    const origin = world.table.origin.bind(world.table);
+    let snapshotRead = false;
+    let struck = false;
+    vi.spyOn(world.table, 'rows').mockImplementation(async (root) => {
+      snapshotRead = true;
+      return rows(root);
+    });
+    vi.spyOn(world.table, 'origin').mockImplementation(async () => {
+      const read = await origin();
+      if (snapshotRead && !struck) {
+        struck = true;
+        /* Once the snapshot has its epoch: a realm with no table rewrites the file at the same size and mtime, ends,
+         * and a reset plants a new canary, so rule 2 holds again at a newer epoch. */
+        const unmarked = bindRealm({ storage: world.storage, policy: tauPathPolicy }, 'realm-unmarked');
+        await withWriteScope(unmarked, { paths: ['proj/a.ts'] }, async () => unmarked.writeFile('proj/a.ts', 'bbbb'));
+        releaseUnmarkedHolds();
+        await vi.waitFor(async () => {
+          expect(await unmarkedHeld()).toBe(false);
+        });
+        expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(true);
+      }
+      return read;
+    });
+
+    const result = await trustAnswer({ context: world.context, root: 'proj', files: statPass(world, ['a.ts']) });
+
+    expect(struck).toBe(true);
+    await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+    expect(result.trusted).toEqual([]);
   });
 
   it('trusts nothing when the table cannot be read', async () => {

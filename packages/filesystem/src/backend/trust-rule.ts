@@ -138,34 +138,31 @@ export type TrustStore = CanaryStore & Pick<FileSystemProvider, 'stat' | 'readFi
 export type SeamBinding = TrustBinding & Readonly<{ provider: TrustStore }>;
 
 /** What the rule reads a realm's environment from: the worker's user agent, and whether it has Web Locks. @internal */
-export type TrustEnvironment = Readonly<{
-  userAgent: string | undefined;
-  webLocks: boolean;
-}>;
+export type TrustEnvironment = Readonly<{ userAgent: string | undefined; webLocks: boolean }>;
 
 type BindingReader = (provider: unknown) => SeamBinding | undefined;
 
+/** E1b-1's `trustBindingOf` (`write-seam.ts`, 5c2ad798f4), typed as that commit exports it. */
+type TrustBindingOf = (
+  provider: Pick<FileSystemProvider, 'writeFile'>,
+) => (TrustBinding & Readonly<{ provider: Pick<FileSystemProvider, 'readFile' | 'stat'> }>) | undefined;
+
 /**
- * E1b-1's `trustBindingOf` (`write-seam.ts`), read as an optional export: until the seam exports it, every provider
- * reads as unbound and trust stays off. ponytail: one read here, not a second slot beside the seam's.
+ * The one read of a provider's binding. Until E1b-1's `trustBindingOf` is on this branch every provider reads as
+ * unbound, so trust stays off. At the rebase this becomes `trustBindingOf(provider)`, imported from the seam. The seam
+ * binds a provider whose paths start at the storage root, a canary store, which its export types more narrowly.
  */
 const seamBinding: BindingReader = (provider) =>
-  (seam as Readonly<Partial<Record<'trustBindingOf', BindingReader>>>).trustBindingOf?.(provider);
+  (seam as { trustBindingOf?: TrustBindingOf }).trustBindingOf?.(provider as Pick<FileSystemProvider, 'writeFile'>) as
+    | SeamBinding
+    | undefined;
 
 const realmEnvironment = (): TrustEnvironment => {
-  const { navigator } = globalThis as {
-    navigator?: { userAgent?: string; locks?: unknown };
-  };
-  return {
-    userAgent: navigator?.userAgent,
-    webLocks: navigator?.locks !== undefined,
-  };
+  const { navigator } = globalThis as { navigator?: { userAgent?: string; locks?: unknown } };
+  return { userAgent: navigator?.userAgent, webLocks: navigator?.locks !== undefined };
 };
 
-let reader: Readonly<{
-  binding: BindingReader;
-  environment: () => TrustEnvironment;
-}> = {
+let reader: Readonly<{ binding: BindingReader; environment: () => TrustEnvironment }> = {
   binding: seamBinding,
   environment: realmEnvironment,
 };
@@ -179,10 +176,7 @@ let reader: Readonly<{
  * @returns What restores the realm's own.
  */
 export const overrideTrustReader = (
-  override: Readonly<{
-    binding?: BindingReader;
-    environment?: () => TrustEnvironment;
-  }>,
+  override: Readonly<{ binding?: BindingReader; environment?: () => TrustEnvironment }>,
 ): (() => void) => {
   const previous = reader;
   reader = { ...previous, ...override };
@@ -215,24 +209,16 @@ export const trustContextOf = (provider: unknown, mode: TrustMode): TrustContext
   }
   const bound = reader.binding(provider);
   const { userAgent, webLocks } = reader.environment();
+  /* A realm whose registration was not trusted is bound without the table (`OPFSProvider._register`). */
+  const table = bound?.table;
   if (
-    bound?.table === undefined ||
-    !trustEnabled({
-      mode,
-      engine: engineOf(userAgent),
-      registered: true,
-      webLocks,
-    })
+    bound === undefined ||
+    table === undefined ||
+    !trustEnabled({ mode, engine: engineOf(userAgent), registered: true, webLocks })
   ) {
     return undefined;
   }
-  return {
-    table: bound.table,
-    store: bound.provider,
-    key: bound.key,
-    layout: bound.layout,
-    storageRootKey: bound.storageRootKey,
-  };
+  return { table, store: bound.provider, key: bound.key, layout: bound.layout, storageRootKey: bound.storageRootKey };
 };
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
@@ -242,7 +228,8 @@ const checkoutPath = /^(?<root>\.tau\/checkouts\/[^/]+\/[^/]+)(?:\/.*)?$/u;
 
 /**
  * The root a provider path is in, as the write seam keys rows: a linked checkout's tree; else the provider for a root
- * that is one project, or the project directory for a root of project directories.
+ * that is one project, or the project directory for a root of project directories. At the rebase, the seam's own
+ * `rootOf` (5c2ad798f4) replaces this copy.
  *
  * @internal
  * @param layout - How the provider's paths fall into roots.
@@ -263,26 +250,65 @@ export const trustRootOf = (layout: TrustBinding['layout'], path: string): strin
 };
 
 /** One file the stat pass found: its view path, its keyed provider path, and its size and mtime. @internal */
-export type RuleFile = Readonly<{
-  path: string;
-  keyed: string;
-  size: number;
-  mtimeMs: number;
-}>;
+export type RuleFile = Readonly<{ path: string; keyed: string; size: number; mtimeMs: number }>;
 
-/** Whether an open mark names a keyed path, or an ancestor of it, by a path or a prefix. */
-const markNames = (marks: readonly TrustMark[], keyed: string): boolean =>
-  marks.some(
-    ({ paths, prefixes }) =>
-      paths.some((named) => keyed === named || keyed.startsWith(`${named}/`)) ||
-      prefixes.some((prefix) => prefix === '' || keyed === prefix || keyed.startsWith(`${prefix}/`)),
-  );
+/**
+ * What open marks name, indexed so a file is judged by walking its own ancestors, not every mark (finding 4: 20,000
+ * files against a 20,000-path mark took 6.7 s scanned pairwise).
+ *
+ * @internal
+ */
+export type MarkIndex = Readonly<{ named: ReadonlySet<string>; whole: boolean }>;
+
+/**
+ * Index open marks by every path and prefix they name; a `''` prefix names the whole root.
+ *
+ * @internal
+ * @param marks - The open marks.
+ * @returns The index.
+ */
+export const indexMarks = (marks: readonly TrustMark[]): MarkIndex => {
+  const named = new Set<string>();
+  let whole = false;
+  for (const { paths, prefixes } of marks) {
+    for (const path of paths) {
+      named.add(path);
+    }
+    for (const prefix of prefixes) {
+      if (prefix === '') {
+        whole = true;
+      }
+      named.add(prefix);
+    }
+  }
+  return { named, whole };
+};
+
+/**
+ * Whether an open mark names a keyed path or an ancestor of it, by a path or a prefix.
+ *
+ * @internal
+ * @param index - The marks, indexed.
+ * @param keyed - A keyed path.
+ * @returns Whether a mark names it.
+ */
+export const markNames = ({ named, whole }: MarkIndex, keyed: string): boolean => {
+  if (whole || named.has(keyed)) {
+    return true;
+  }
+  for (let at = keyed.lastIndexOf('/'); at > 0; at = keyed.lastIndexOf('/', at - 1)) {
+    if (named.has(keyed.slice(0, at))) {
+      return true;
+    }
+  }
+  return false;
+};
 
 /** Whether a removal of an ancestor of `keyed` was recorded after `row`: the file it describes was removed since. */
 const ancestorRemoved = (rows: ReadonlyMap<string, TrustRow>, keyed: string, row: TrustRow): boolean => {
   for (let at = keyed.lastIndexOf('/'); at > 0; at = keyed.lastIndexOf('/', at - 1)) {
     const ancestor = rows.get(keyed.slice(0, at));
-    if (ancestor?.size === -1 && ancestor.version > row.version) {
+    if (ancestor !== undefined && isTombstone(ancestor) && ancestor.version > row.version) {
       return true;
     }
   }
@@ -292,38 +318,49 @@ const ancestorRemoved = (rows: ReadonlyMap<string, TrustRow>, keyed: string, row
 /** Whether a row carries an id; one that does not (an E1a row, ruling 6) means "measure". */
 const hasIds = (row: TrustRow): boolean => row.ids?.blobOid !== undefined || row.ids?.sha256 !== undefined;
 
+/**
+ * The highest version among rows: a reduce, since a spread of 200,000 arguments overflows the stack (finding 5).
+ *
+ * @internal
+ * @param rows - Rows.
+ * @returns Their highest version, or 0 with none.
+ */
+export const highestVersion = (rows: Iterable<TrustRow>): number => {
+  let highest = 0;
+  for (const { version } of rows) {
+    highest = Math.max(highest, version);
+  }
+  return highest;
+};
+
 /** One path's verdict: its row when trusted, else why not. */
 type Verdict = Readonly<{ row: TrustRow; reason?: undefined } | { row?: undefined; reason: UntrustReason }>;
 
-/**
- * Rules 3 and 4 for one file, against what the rule read: the rows before the stat pass, the open marks, the rows
- * after the marks, and the table's epoch.
- */
-const verdictOf = (
-  file: RuleFile,
-  read: Readonly<{
-    before: ReadonlyMap<string, TrustRow>;
-    after: ReadonlyMap<string, TrustRow>;
-    marks: readonly TrustMark[];
-    epoch: number;
-  }>,
-): Verdict => {
-  const { before, after, marks, epoch } = read;
+/** What the rule read of a root: its rows by keyed path, the marks open before the stat pass and at the snapshot. */
+type RuleRead = Readonly<{
+  rows: ReadonlyMap<string, TrustRow>;
+  marks: MarkIndex;
+  /** The marks open before the stat pass: a path one names that no mark names at the snapshot was recorded since. */
+  earlier: MarkIndex;
+  epoch: number;
+}>;
+
+/** Rules 3 and 4 for one file, against what the rule read. */
+const verdictOf = (file: RuleFile, { rows, marks, earlier, epoch }: RuleRead): Verdict => {
   if (markNames(marks, file.keyed)) {
     return { reason: 'marked' };
   }
-  const row = after.get(file.keyed);
-  const earlier = before.get(file.keyed);
-  if (row?.version !== earlier?.version) {
-    return { reason: row === undefined ? 'no-row' : 'newer-row' };
+  if (markNames(earlier, file.keyed)) {
+    return { reason: 'newer-row' };
   }
+  const row = rows.get(file.keyed);
   if (row === undefined) {
     return { reason: 'no-row' };
   }
   if (row.flag !== undefined) {
     return { reason: 'flagged' };
   }
-  if (isTombstone(row) || row.size < 0 || ancestorRemoved(after, file.keyed, row)) {
+  if (isTombstone(row) || ancestorRemoved(rows, file.keyed, row)) {
     return { reason: 'tombstone' };
   }
   if (row.epoch !== epoch) {
@@ -335,14 +372,74 @@ const verdictOf = (
   return hasIds(row) ? { row } : { reason: 'no-ids' };
 };
 
+/**
+ * Settle a table read, or reject with the caller's abort: a stuck read is let go when the caller gives up.
+ *
+ * @param read - The read.
+ * @param signal - The caller's signal.
+ * @returns What it resolves to.
+ */
+const abortable = async <Result>(read: Promise<Result>, signal: AbortSignal | undefined): Promise<Result> => {
+  if (signal === undefined) {
+    return read;
+  }
+  signal.throwIfAborted();
+  let abort: () => void = () => undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    abort = () => {
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([read, aborted]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+};
+
 /** The table's epoch, or `undefined` with no `origin` record. */
-const epochOf = async (table: TrustTable): Promise<number | undefined> =>
+const epochOf = async (table: TrustTable, signal?: AbortSignal): Promise<number | undefined> =>
   withinTrustDeadline(async () => {
-    const origin = await table.origin();
+    const origin = await abortable(table.origin(), signal);
     return origin?.epoch;
   });
 
-const keyedRows = (rows: readonly TrustRow[]): Map<string, TrustRow> => new Map(rows.map((row) => [row.path, row]));
+/**
+ * A root's rows (tombstones included), its open marks, its version and the table's epoch, as E1b-1's
+ * `TrustTable.snapshot` (5c2ad798f4) answers them.
+ *
+ * @internal
+ */
+export type RootSnapshot = Readonly<{
+  rows: TrustRow[];
+  marks: TrustMark[];
+  version: number;
+  epoch: number | undefined;
+}>;
+
+/**
+ * A root's snapshot: E1b-1's one transaction where the table has it. At the rebase this becomes
+ * `table.snapshot(root)`. Until then it is read in three: the marks, then the rows, then the epoch. A record that
+ * lands between removes its mark and leaves a row of what is on disk, so the rows are never older than the marks say;
+ * the version is the highest row's.
+ *
+ * @internal
+ * @param table - The table.
+ * @param root - The root id.
+ * @returns The snapshot.
+ */
+export const readSnapshot = async (table: TrustTable, root: string): Promise<RootSnapshot> => {
+  const { snapshot } = table as TrustTable & { snapshot?: (root: string) => Promise<RootSnapshot> };
+  if (snapshot !== undefined) {
+    return snapshot(root);
+  }
+  /* The marks before the rows: a record that lands between removes its mark and leaves a row of what is on disk. */
+  const marks = await table.marks(root);
+  const rows = await table.rows(root);
+  const origin = await table.origin();
+  return { rows, marks, version: highestVersion(rows), epoch: origin?.epoch };
+};
 
 /**
  * A root's id, read without making one, under the table's deadline: what its rows are keyed by.
@@ -364,20 +461,29 @@ export const rootIdOf = async (context: TrustContext, root: string): Promise<str
   );
 
 /**
- * Rules 1 and 2, read now: the root's id is still `id`, and no unmarked writer can have written.
+ * Rules 1 and 2, read now, at the epoch the rows are judged at: the root's id is still `id`, no unmarked writer can
+ * have written, and the epoch is still `epoch`. Without the last, a reset that lands after the epoch was read plants a
+ * new canary, rule 2 holds again, and a row recorded before an unmarked write would be judged at its old epoch.
  *
  * @internal
  * @param context - The provider's trust context.
- * @param root - The root's provider path.
- * @param id - The root id the rows were read under.
- * @returns Whether both hold.
+ * @param at - The root's provider path, the root id the rows were read under, and the epoch noted.
+ * @returns Whether all three hold.
  */
-export const rulesHold = async (context: TrustContext, root: string, id: string): Promise<boolean> => {
+export const rulesHold = async (
+  context: TrustContext,
+  { root, id, epoch, signal }: Readonly<{ root: string; id: string; epoch: number; signal?: AbortSignal }>,
+): Promise<boolean> => {
   try {
     return (
-      (await rootIdOf(context, root)) === id && (await noUnmarkedWriter({ table: context.table, store: context.store }))
+      (await rootIdOf(context, root)) === id &&
+      (await noUnmarkedWriter({ table: context.table, store: context.store })) &&
+      (await epochOf(context.table, signal)) === epoch
     );
   } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
     console.warn('[filesystem] Rules 1 and 2 could not be read; nothing is trusted.', error);
     return false;
   }
@@ -387,92 +493,86 @@ const allUntrusted = (
   files: readonly RuleFile[],
   reason: UntrustReason,
   at: Readonly<{ epoch: number; version: number }>,
-): TrustAnswer => ({
-  ...at,
-  trusted: [],
-  untrusted: files.map(({ path }) => ({ path, reason })),
-});
+): TrustAnswer => ({ ...at, trusted: [], untrusted: files.map(({ path }) => ({ path, reason })) });
 
 /**
- * The trust rule over one root, in the design's order: the rows as they stand, the stat pass (`files`), rules 1 and 2,
- * the open marks and the rows again, every file judged by rules 3 and 4, and rules 1 and 2 read again before the
- * answer. A table that cannot be read trusts nothing.
+ * The trust rule over one root, in the design's order: the root's id, the epoch and the open marks; the stat pass
+ * (`files`); rules 1 and 2 at that epoch; one snapshot of the rows, marks, version and epoch; every file judged by
+ * rules 3 and 4; and rules 1 and 2 read again before the answer. A table that cannot be read trusts nothing; the
+ * caller's `signal` lets go of a read that does not answer.
  *
  * @internal
- * @param input - The provider's trust context, the root's provider path, and the stat pass, which lists the files to
- *   judge.
- * @returns The rule's answer: `version` is the highest row version read, the root's version but for compacted rows.
+ * @param input - The provider's trust context, the root's provider path, the stat pass, which lists the files to
+ *   judge, and the caller's signal.
+ * @returns The rule's answer, at the snapshot's version.
  */
 export const trustAnswer = async ({
   context,
   root,
   files,
+  signal,
 }: Readonly<{
   context: TrustContext;
   root: string;
   files: () => Promise<readonly RuleFile[]>;
+  signal?: AbortSignal;
 }>): Promise<TrustAnswer> => {
   const { table } = context;
   let id: string | undefined;
   let epoch: number | undefined;
-  let before = new Map<string, TrustRow>();
+  let earlier: TrustMark[] = [];
   try {
     id = await rootIdOf(context, root);
-    epoch = await epochOf(table);
+    epoch = await epochOf(table, signal);
     if (id !== undefined) {
       const rootId = id;
-      /* Not under the deadline: the table answered `origin` in time, so a large root's rows are slow, not stuck. */
-      before = keyedRows(await table.rows(rootId));
+      earlier = await withinTrustDeadline(async () => abortable(table.marks(rootId), signal));
     }
   } catch (error) {
+    signal?.throwIfAborted();
     console.warn('[filesystem] The trust table could not be read; nothing is trusted.', error);
-    return allUntrusted(await files(), 'unmarked-writer', {
-      epoch: epoch ?? 0,
-      version: 0,
-    });
+    return allUntrusted(await files(), 'unmarked-writer', { epoch: epoch ?? 0, version: 0 });
   }
   const listed = await files();
   if (id === undefined) {
-    return allUntrusted(listed, 'other-root', {
-      epoch: epoch ?? 0,
-      version: 0,
-    });
+    return allUntrusted(listed, 'other-root', { epoch: epoch ?? 0, version: 0 });
   }
-  const rootId = id;
-  if (epoch === undefined || !(await rulesHold(context, root, rootId))) {
-    return allUntrusted(listed, 'unmarked-writer', {
-      epoch: epoch ?? 0,
-      version: 0,
-    });
+  const at = { root, id, epoch: epoch ?? -1, ...(signal === undefined ? {} : { signal }) };
+  if (epoch === undefined || !(await rulesHold(context, at))) {
+    return allUntrusted(listed, 'unmarked-writer', { epoch: epoch ?? 0, version: 0 });
   }
-  let marks: TrustMark[];
-  let after: Map<string, TrustRow>;
-  let epochAfter: number | undefined;
+  let snapshot: RootSnapshot;
   try {
-    marks = await withinTrustDeadline(async () => table.marks(rootId));
-    after = keyedRows(await table.rows(rootId));
-    epochAfter = await epochOf(table);
+    /* Not under the deadline: the table answered in time, so a large root's rows are slow, not stuck. */
+    snapshot = await abortable(readSnapshot(table, id), signal);
   } catch (error) {
+    signal?.throwIfAborted();
     console.warn('[filesystem] The trust table could not be read; nothing is trusted.', error);
     return allUntrusted(listed, 'unmarked-writer', { epoch, version: 0 });
   }
-  const version = Math.max(0, ...[...after.values()].map((row) => row.version));
-  if (epochAfter !== epoch) {
+  const { version } = snapshot;
+  if (snapshot.epoch !== epoch) {
     return allUntrusted(listed, 'epoch', { epoch, version });
   }
+  const read: RuleRead = {
+    rows: new Map(snapshot.rows.map((row) => [row.path, row])),
+    marks: indexMarks(snapshot.marks),
+    earlier: indexMarks(earlier),
+    epoch,
+  };
   const trusted: TrustedEntry[] = [];
   const untrusted: Array<Readonly<{ path: string; reason: UntrustReason }>> = [];
   for (const file of listed) {
-    const verdict = verdictOf(file, { before, after, marks, epoch });
+    const verdict = verdictOf(file, read);
     if (verdict.row === undefined) {
       untrusted.push({ path: file.path, reason: verdict.reason });
     } else {
-      const { size, mtimeMs, version: at, ids } = verdict.row;
-      trusted.push({ path: file.path, size, mtimeMs, version: at, ids: ids! });
+      const { size, mtimeMs, version: rowVersion, ids } = verdict.row;
+      trusted.push({ path: file.path, size, mtimeMs, version: rowVersion, ids: ids! });
     }
   }
-  /* Rules 1 and 2 again, before the answer: an unmarked writer seen now voids it whole. */
-  if (trusted.length > 0 && !(await rulesHold(context, root, rootId))) {
+  /* Rules 1 and 2 again, at the same epoch, before the answer: an unmarked writer or a reset seen now voids it whole. */
+  if (trusted.length > 0 && !(await rulesHold(context, at))) {
     return allUntrusted(listed, 'unmarked-writer', { epoch, version });
   }
   return { epoch, version, trusted, untrusted };
@@ -629,19 +729,20 @@ export const measureFiles = async ({
  * as its row keys it, which is the view path on an engine that keeps every spelling apart.
  *
  * @internal
- * @param input - The provider's trust context, the root, and the view's provider base path.
+ * @param input - The provider's trust context, the root, the view's provider base path, and the caller's signal.
  * @returns Each flagged path, its reason, and whether a staged copy is kept for it.
  */
 export const flaggedPaths = async ({
   context,
   root,
   base,
-}: Readonly<{ context: TrustContext; root: string; base: string }>): Promise<FlaggedPath[]> => {
+  signal,
+}: Readonly<{ context: TrustContext; root: string; base: string; signal?: AbortSignal }>): Promise<FlaggedPath[]> => {
   const id = await rootIdOf(context, root);
   if (id === undefined) {
     return [];
   }
-  const rows = await context.table.rows(id);
+  const rows = await abortable(context.table.rows(id), signal);
   const prefix = trimmed(keyedPath(context.key, base));
   return rows.flatMap(({ path, flag }) => {
     if (flag === undefined || (prefix !== '' && path !== prefix && !path.startsWith(`${prefix}/`))) {
@@ -676,7 +777,7 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
   if (mode !== 'on') {
     return undefined;
   }
-  const asked: Array<Readonly<{ context: TrustContext; root: string; id: string }>> = [];
+  const asked: Array<Readonly<{ context: TrustContext; root: string; id: string; epoch: number }>> = [];
   const answerGroup = async (
     context: TrustContext,
     root: string,
@@ -691,13 +792,13 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
     const { table } = context;
     const id = await rootIdOf(context, root);
     const epoch = id === undefined ? undefined : await epochOf(table);
-    if (id === undefined || epoch === undefined || !(await rulesHold(context, root, id))) {
+    if (id === undefined || epoch === undefined || !(await rulesHold(context, { root, id, epoch }))) {
       return [];
     }
     const keyed = group.map(({ check }) => keyedPath(context.key, trimmed(check.path)));
     const rowsOf = async (): Promise<Map<string, TrustRow>> => {
       const rows = await Promise.all(keyed.map(async (path) => withinTrustDeadline(async () => table.row(id, path))));
-      return keyedRows(rows.filter((row) => row !== undefined));
+      return new Map(rows.filter((row) => row !== undefined).map((row) => [row.path, row]));
     };
     const before = await rowsOf();
     const stats = await Promise.all(group.map(async ({ check }) => fileStat(check.provider, check.path)));
@@ -706,22 +807,25 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
     if ((await epochOf(table)) !== epoch) {
       return [];
     }
-    asked.push({ context, root, id });
+    asked.push({ context, root, id, epoch });
+    /* A path whose row moved between the two reads was recorded meanwhile: it is judged as a mark names it. */
+    const moved = keyed.filter((path) => before.get(path)?.version !== after.get(path)?.version);
+    const read: RuleRead = {
+      rows: after,
+      marks: indexMarks([
+        ...marks,
+        { root: id, realm: '', sequence: -1, paths: moved, prefixes: [], origin: 'edit', version: 0 },
+      ]),
+      earlier: indexMarks([]),
+      epoch,
+    };
     const answered = await Promise.all(
       group.map(async ({ index, content }, position) => {
         const stat = stats[position];
         if (stat === undefined) {
           return undefined;
         }
-        const verdict = verdictOf(
-          { path: keyed[position]!, keyed: keyed[position]!, ...stat },
-          {
-            before,
-            after,
-            marks,
-            epoch,
-          },
-        );
+        const verdict = verdictOf({ path: keyed[position]!, keyed: keyed[position]!, ...stat }, read);
         return verdict.row === undefined ? undefined : ([index, await sameIds(verdict.row.ids!, content)] as const);
       }),
     );
@@ -776,9 +880,9 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
       return answers;
     },
     holds: async () => {
-      for (const { context, root, id } of asked) {
+      for (const { context, root, id, epoch } of asked) {
         // oxlint-disable-next-line no-await-in-loop -- each root's rules in turn.
-        if (!(await rulesHold(context, root, id))) {
+        if (!(await rulesHold(context, { root, id, epoch }))) {
           return false;
         }
       }

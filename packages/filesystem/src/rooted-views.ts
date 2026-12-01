@@ -324,7 +324,7 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
     /** Keep a checkout's answered row, only while this root's version is still the row's; resolves whether it was. */
     keepAnswered?(row: AnsweredRow, options?: Readonly<{ signal?: AbortSignal }>): Promise<boolean>;
     /** The paths recovery flagged as possibly incomplete on this root (ruling 4): the fact only. */
-    flagged?(): Promise<readonly FlaggedPath[]>;
+    flagged?(options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]>;
   };
 
 /**
@@ -1469,6 +1469,7 @@ export class RootedViews {
               const answer = await trustAnswer({
                 context: trust,
                 root: trustRoot,
+                ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
                 /* The D5 stat compare of every entry, then the index's files as the provider just answered them. */
                 files: async () => {
                   await this._projectIndexes.compare(root);
@@ -1488,6 +1489,7 @@ export class RootedViews {
               paths: readonly string[],
               measureOptions?: Readonly<{ signal?: AbortSignal }>,
             ): Promise<readonly MeasuredFile[]> => {
+              assertCurrent();
               const files = paths.map((path) => {
                 const at = resolveLocal(path);
                 return { path, providerPath: at.resolution.path };
@@ -1519,9 +1521,14 @@ export class RootedViews {
                   })
                 : false;
             },
-            flagged: async (): Promise<readonly FlaggedPath[]> => {
+            flagged: async (flaggedOptions?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]> => {
               assertCurrent();
-              return flaggedPaths({ context: trust, root: trustRoot, base: captured.providerBasePath });
+              return flaggedPaths({
+                context: trust,
+                root: trustRoot,
+                base: captured.providerBasePath,
+                ...(flaggedOptions?.signal === undefined ? {} : { signal: flaggedOptions.signal }),
+              });
             },
           };
     return {

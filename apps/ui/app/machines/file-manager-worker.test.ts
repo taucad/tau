@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  fileManagerWorkerName,
+  homeBackendFromWorkerName,
+  isSafeModeWorkerName,
+} from '@taucad/files-ui/machines/file-manager-worker-name';
 import { resetFlagCache } from '#flags/feature-flags.js';
 import {
   experimentalFeatureFlagNames,
@@ -7,35 +12,43 @@ import {
   flagRegistry,
 } from '#flags/flag.constants.js';
 import type { FlagDefinition } from '#flags/flag.constants.js';
+import { createFileManagerWorker, fileManagerTrust } from '#machines/file-manager-worker.js';
 import {
-  createFileManagerWorker,
-  fileManagerTrustMessage,
-  fileManagerTrustMessageType,
-} from '#machines/file-manager-worker.js';
-import source from '#machines/file-manager.worker.ts?raw';
+  trustFromWorkerName,
+  trustWorkerNameSegment,
+  withTrustInWorkerName,
+} from '#machines/file-manager-worker-trust.js';
 
 /*
- * STO-25 E1b-2: the `trustFromRows` flag reaches the file-manager worker in its first message, read synchronously as
- * the page starts the worker, so a change applies at the next session.
+ * STO-25 E1b-2: the `trustFromRows` flag reaches the file-manager worker on its name, read synchronously as the page
+ * starts the worker and as the worker's module evaluates, so no message can be missed and a change applies at the
+ * next session.
  */
 
-const posted = vi.hoisted(() => [] as unknown[]);
-
 vi.mock('@taucad/ui-core/lib/worker-factory', () => ({
-  createModuleWorker: () => ({
-    postMessage: (message: unknown) => {
-      posted.push(message);
-    },
-  }),
+  createModuleWorker: (create: () => Worker) => create(),
 }));
+
+/** The names the worker was started with. */
+const started: string[] = [];
+
+/* `new Worker(url, options)` as the page module calls it: a constructible stand-in that notes the name. */
+const fakeWorker = vi.fn(function fakeWorker(_url: URL, options: WorkerOptions) {
+  started.push(options.name ?? '');
+});
 
 const storageWith = (flags: Record<string, unknown> | undefined): Pick<Storage, 'getItem'> => ({
   getItem: (key) => (key === featureFlagStorageKey && flags !== undefined ? JSON.stringify(flags) : null),
 });
 
 beforeEach(() => {
-  posted.length = 0;
+  started.length = 0;
   resetFlagCache();
+  vi.stubGlobal('Worker', fakeWorker);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('the trustFromRows flag', () => {
@@ -48,48 +61,45 @@ describe('the trustFromRows flag', () => {
     expect(definition.localOverride).toBeUndefined();
     expect(experimentalFeatureFlagNames).not.toContain('trustFromRows');
   });
-});
 
-describe('the file-manager worker’s first message', () => {
-  it('carries trust off by default, and on only by a stored override', () => {
-    expect(fileManagerTrustMessage(storageWith(undefined))).toEqual({
-      type: fileManagerTrustMessageType,
-      trust: 'off',
-    });
-    expect(fileManagerTrustMessage(storageWith({ trustFromRows: false }))).toEqual({
-      type: fileManagerTrustMessageType,
-      trust: 'off',
-    });
-    expect(fileManagerTrustMessage(storageWith({ trustFromRows: true }))).toEqual({
-      type: fileManagerTrustMessageType,
-      trust: 'on',
-    });
-    expect(fileManagerTrustMessage(storageWith({ trustFromRows: 'yes' }))).toEqual({
-      type: fileManagerTrustMessageType,
-      trust: 'off',
-    });
-  });
-
-  it('keeps trust off when the flags cannot be read', () => {
+  it('reads off by default, on only by a stored override, and off when the flags cannot be read', () => {
+    expect(fileManagerTrust(storageWith(undefined))).toBe('off');
+    expect(fileManagerTrust(storageWith({ trustFromRows: false }))).toBe('off');
+    expect(fileManagerTrust(storageWith({ trustFromRows: true }))).toBe('on');
+    expect(fileManagerTrust(storageWith({ trustFromRows: 'yes' }))).toBe('off');
     const broken: Pick<Storage, 'getItem'> = {
       getItem: () => {
         throw new Error('blocked');
       },
     };
-    expect(fileManagerTrustMessage(broken).trust).toBe('off');
+    expect(fileManagerTrust(broken)).toBe('off');
+  });
+});
+
+describe('the trust option on the worker’s name', () => {
+  it.each([
+    [undefined, 'off'],
+    [{ trustFromRows: true }, 'on'],
+  ] as const)('starts the worker with flags %j, and the worker reads %s', (flags, trust) => {
+    const name = fileManagerWorkerName('opfs', { safeMode: true });
+
+    createFileManagerWorker({ name }, storageWith(flags));
+
+    expect(started).toHaveLength(1);
+    const [given] = started;
+    expect(trustFromWorkerName(given)).toBe(trust);
+    expect(given === name).toBe(trust === 'off');
+    /* Home's engine and safe mode read as before. */
+    expect(homeBackendFromWorkerName(given!)).toBe('opfs');
+    expect(isSafeModeWorkerName(given!)).toBe(true);
   });
 
-  it('is posted first, as the page starts the worker, defaulting to off', () => {
-    createFileManagerWorker({ name: 'file-manager' });
-
-    expect(posted).toEqual([{ type: fileManagerTrustMessageType, trust: 'off' }]);
-  });
-
-  it('is what the worker waits for before it makes its file service, and nothing but on turns trust on', () => {
-    expect(source).toContain(`event.data.type === '${fileManagerTrustMessageType}'`);
-    expect(source).toContain("resolve(event.data.trust === 'on' ? 'on' : 'off')");
-    expect(source).toContain('trust: await trustOption,');
-    /* The listener is installed before the first top-level await, so the first message is never missed. */
-    expect(source.indexOf('const trustOption')).toBeLessThan(source.indexOf('await '));
+  it('reads off from any name without the segment, and from no name', () => {
+    expect(trustFromWorkerName(undefined)).toBe('off');
+    expect(trustFromWorkerName('')).toBe('off');
+    expect(trustFromWorkerName(fileManagerWorkerName('node'))).toBe('off');
+    expect(trustFromWorkerName(`x-${trustWorkerNameSegment}:fm-root:opfs`)).toBe('off');
+    expect(trustFromWorkerName(withTrustInWorkerName(fileManagerWorkerName('indexeddb'), 'on'))).toBe('on');
+    expect(homeBackendFromWorkerName(withTrustInWorkerName(fileManagerWorkerName('node'), 'on'))).toBe('node');
   });
 });

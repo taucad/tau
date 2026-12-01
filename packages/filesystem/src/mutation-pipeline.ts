@@ -174,25 +174,34 @@ const changesetWriteScopes = (
 type CommittedScope = OpenWriteScope & Readonly<{ committed?: ReadonlyMap<string, number> }>;
 
 /**
- * The root version a changeset's record committed, only when it touched exactly one root (rulings 16 and 17): every
- * scope must say what it committed, and together they name one root. A changeset that spans roots, or a scope that
- * says nothing (no table, no record), leaves its notice unversioned, and the receiver measures.
+ * The root version a changeset's record committed, only when the changeset touched exactly one root (rulings 16 and
+ * 17): the roots its scopes named, whether their records committed or not, must be one, and its record must have
+ * committed a version. A changeset that touched two roots carries none even when only one of them is versioned, and so
+ * does a scope that says nothing of its roots (no table, nothing marked): the receiver measures.
  *
  * @internal
  * @param scopes - The changeset's open scopes, once they settled.
  * @returns The version, or `undefined`.
  */
 export const committedVersion = (scopes: readonly OpenWriteScope[]): number | undefined => {
-  const versions = new Map<string, number>();
+  const touched = new Map<string, string | undefined>();
+  const committed = new Map<string, number>();
   for (const scope of scopes as readonly CommittedScope[]) {
-    if (scope.committed === undefined) {
-      return undefined;
+    if (scope.marked === undefined) {
+      if (scope.scope.paths.length > 0 || (scope.scope.prefixes ?? []).length > 0) {
+        return undefined;
+      }
+      continue;
     }
-    for (const [root, version] of scope.committed) {
-      versions.set(root, version);
+    for (const [root, { id }] of scope.marked.named) {
+      touched.set(root, id);
+    }
+    for (const [id, version] of scope.committed ?? []) {
+      committed.set(id, version);
     }
   }
-  return versions.size === 1 ? [...versions.values()][0] : undefined;
+  const [only, ...others] = [...touched.values()];
+  return touched.size === 1 && others.length === 0 && only !== undefined ? committed.get(only) : undefined;
 };
 
 /** One change event and the resolved paths that attribute it. @public */

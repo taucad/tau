@@ -220,9 +220,11 @@ describe('ChatAgentSheet', () => {
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
     renderSheet();
 
-    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High' });
+    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High, recommended' });
     expect(within(trigger).getByTestId('svg-icon')).toHaveAttribute('data-icon', 'claude');
     expect(trigger).toHaveTextContent('High');
+    /* The model's default level carries the Recommended badge on the trigger too. */
+    expect(within(trigger).getByText('Recommended')).toHaveAttribute('data-slot', 'trigger-recommended');
   });
 
   it('holds a fixed-width placeholder, never the raw id or an empty label, until the catalog names the model', () => {
@@ -242,9 +244,9 @@ describe('ChatAgentSheet', () => {
     await openSheet();
 
     expect(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Effort for Fable 5.1: High. Change' })).toMatchTextContent(
-      /^EffortHigh$/u,
-    );
+    const effortRow = screen.getByRole('button', { name: 'Effort for Fable 5.1: High, recommended. Change' });
+    expect(effortRow).toMatchTextContent(/^EffortRecommendedHigh$/u);
+    expect(within(effortRow).getByText('Recommended')).toHaveAttribute('data-slot', 'sheet-effort-recommended');
   });
 
   it('chooses a level on the effort page, Recommended on the model’s default and the lede after the last level', async () => {
@@ -260,7 +262,7 @@ describe('ChatAgentSheet', () => {
       'Extra high',
     ]);
     expect(screen.getByRole('option', { name: 'High, recommended' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByText('Recommended')).toHaveLength(1);
+    expect(within(screen.getByRole('listbox')).getAllByText('Recommended')).toHaveLength(1);
     const lede = screen.getByText(/^Higher effort means more thorough responses/u);
     expect(lede).toHaveTextContent('uses your credits faster.');
     expect(levels.at(-1)?.compareDocumentPosition(lede)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -718,7 +720,10 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('option', { name: /^High/u })).toHaveAttribute('aria-selected', 'true');
     /* The agent's "Recommended." leaves its words and becomes the badge. */
     expect(screen.getByText('Thorough reasoning and quality.')).toBeInTheDocument();
-    expect(screen.getByText('Recommended')).toHaveAttribute('data-slot', 'effort-recommended');
+    expect(within(screen.getByRole('listbox')).getByText('Recommended')).toHaveAttribute(
+      'data-slot',
+      'effort-recommended',
+    );
     await userEvent.click(screen.getByRole('option', { name: 'Extra High' }));
     expect(select).toHaveBeenCalledWith('reasoning_effort', 'xhigh');
   });
@@ -817,7 +822,7 @@ describe('ChatAgentSheet', () => {
     renderSheet(vi.fn(), { options: [effort], valueOf: (option) => option.currentValue, select: vi.fn() });
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium' }),
+      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium, recommended' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([

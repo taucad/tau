@@ -62,7 +62,8 @@
 # Last, it writes the flake quarantine metrics table (FQ-11, blueprint D9) to the job summary on every run: the rows
 # the ledger state, the `quarantine.json` files and the owner issues give. The rows that need every merge-group run's
 # jobs are the weekly `ci-queue-health.yml` report's, which shows them all; the nightly watchdog alerts on a red run of
-# this job, an expired entry, a full debt and a never-quarantine flake.
+# this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue. From the same rows it
+# rewrites the "Flake inbox" dashboard issue's body (W12), silently: there is no digest.
 name: Flake ledger
 
 on:
@@ -209,9 +210,11 @@ jobs:
           GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
         run: node scripts/src/ci-flake-escalation-cli.ts
 
-      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands.
+      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands. `--dashboard`
+      # rewrites the body of the pinned "Flake inbox" issue from the same rows (W12; no digest, operator decision E3 B):
+      # it never comments, mentions or assigns, so it notifies nobody. Closing that issue stops it.
       - name: Report the flake quarantine metrics
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/src/ci-flake-metrics-cli.ts
+        run: node scripts/src/ci-flake-metrics-cli.ts --dashboard

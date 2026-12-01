@@ -13,17 +13,14 @@
  *
  * @module
  */
+import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { serializeProjectManifest } from '@taucad/types';
-import type {
-  ProjectAbsence,
-  ProjectDiscoveryEntry,
-  ProjectDiscoveryResult,
-  ProjectLocator,
-  StorageRootConfig,
-} from '@taucad/filesystem';
+import type { ProjectAbsence, ProjectLocator, StorageRootConfig } from '@taucad/filesystem';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
 import type { FileSystemClient } from '@taucad/fs-client/file-system-client';
 import { consumableBytes } from '@taucad/fs-bridge';
@@ -58,6 +55,7 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type {
   PendingProjectOperation,
@@ -66,6 +64,7 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
@@ -77,11 +76,11 @@ import type {
 } from '#types/project-library-io.types.js';
 
 export type ProjectDiscoveryConflict =
-  | Extract<ProjectDiscoveryEntry, { status: 'adoption-required' }>
+  | Extract<LibraryDiscoveryEntry, { status: 'adoption-required' }>
   /** A copy no route binds, with its workspace's name when the listing could read it. */
-  | (Extract<ProjectDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
-  | Extract<ProjectDiscoveryEntry, { status: 'route-blocked' }>
-  | Extract<ProjectDiscoveryEntry, { status: 'invalid' }>;
+  | (Extract<LibraryDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
+  | Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }>
+  | Extract<LibraryDiscoveryEntry, { status: 'invalid' }>;
 
 export type WorkspaceBindingRepairGroup = {
   readonly canonicalWorkspaceId: string;
@@ -101,6 +100,22 @@ export type ProjectListing = {
  * (FW4), which admits their provider calls a few at a time, so this bounds only the reads queued.
  */
 const libraryRecoveryConcurrency = 16;
+
+/**
+ * The route keys of a route row, which is keyed by its project id (project identity blueprint W2): the route is that
+ * id's migrated key until the working-copies store mints its own (W7), and its directory is verified against the id.
+ *
+ * @param projectId - The row's project id.
+ * @returns The route id and the project id, each as its kind.
+ * @throws {z.ZodError} When the id is not a project id, which the bridge would refuse as well.
+ *
+ * W5/W7 obligation: callers pass the slot that holds a row's key and its project id at once, which is right only while
+ * every row's key is its project id's migrated key. Once keys are minted, a route's keys come from its row.
+ */
+export const routeKeysOf = (projectId: string): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
 
 export const pendingStorageToConfig = (projectId: string, storage: PendingProjectStorage): ProjectFileSystemConfig => {
   if (storage.backend === 'webaccess') {
@@ -234,9 +249,12 @@ export type PersistentStorageRoot =
 /**
  * Durable node-root discriminator: a picked folder names its absolute path, and
  * Home names nothing — its `userData/home` path is ambient, so a Home row stays
- * free of a machine-specific path (L2 deviation 1).
+ * free of a machine-specific path (L2 deviation 1). A node host whose Home is
+ * browser storage (the daemon that served the page) has no node Home, so every
+ * node root it admits names its path.
  */
-const nodeRootPath = (path: string): { readonly path?: string } => (path === nodeHomeRoot() ? {} : { path });
+const nodeRootPath = (path: string): { readonly path?: string } =>
+  path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
 export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
   resolveStorageRootKey(
@@ -326,9 +344,9 @@ export const locatorToPendingStorage = (locator: ProjectLocator): PendingProject
 };
 
 /** The occurrences of a project id a pass found: its valid, duplicate and route-blocked directories. */
-export type ProjectOccurrence = Extract<ProjectDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
+export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
 
-export const projectOccurrences = (discovery: ProjectDiscoveryResult, projectId: string): ProjectOccurrence[] =>
+export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: string): ProjectOccurrence[] =>
   discovery.entries.filter(
     (entry): entry is ProjectOccurrence =>
       (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') &&
@@ -552,7 +570,7 @@ const remainingAfterDelete = async (
   if (remaining === undefined) {
     let proof;
     try {
-      proof = await fileManager.client.verifyAbsent(operation.projectId);
+      proof = await fileManager.client.verifyAbsent(projectIdSchema.parse(operation.projectId));
     } catch (error) {
       throw new PendingProjectRecoveryError('filesystem-error', { cause: error });
     }
@@ -632,7 +650,7 @@ export const commitPendingProjectOperation = async (
         failed: failedOperationIds,
       });
       result = await fileManager.client.permanentlyDeleteProjectDirectory({
-        projectId: operation.projectId,
+        ...permanentDeleteRouteKeys(operation),
         providerBasePath: operation.storage.providerBasePath,
         scope: await pendingStorageToScope(operation.storage),
         ...(operation.copy === true ? { copy: true } : {}),
@@ -661,6 +679,7 @@ export const commitPendingProjectOperation = async (
         status: 'cancelled',
         cancellation: {
           operationId: operation.operationId,
+          routeId: permanentDeleteRouteKeys(operation).routeId,
           projectId: operation.projectId,
           reason: result.reason,
           unavailable: result.unavailable ?? [],
@@ -703,7 +722,7 @@ export const commitPendingProjectOperation = async (
      * so the bridge transfers them instead of copying the whole import. */
     const input = {
       providerBasePath: operation.providerBasePath,
-      projectId: operation.projectId,
+      projectId: projectIdSchema.parse(operation.projectId),
       scope,
       files: Object.fromEntries(Object.entries(operation.files).filter(([path]) => path !== 'tau.json')),
       manifest:
@@ -755,10 +774,41 @@ export const replayOutcomeOf = (error: unknown): ReplayOutcome => ({
 
 /** What a scan read: the classified listing, and the route configs it was classified against. */
 export type DiscoveryScan = Readonly<{
-  result: ProjectDiscoveryResult;
+  result: LibraryDiscoveryResult;
   configs: ReadonlyMap<string, ProjectFileSystemConfig>;
   quarantinedLocators: ReadonlyMap<string, string>;
 }>;
+
+/**
+ * Mark each copy of a shared id that no route binds `duplicate-id`, and keep every other entry as it is: the library's
+ * reading of a pass against its route rows. The authority reports every copy `valid`, since no discovery status depends
+ * on another directory (project identity blueprint I1, W2); the conflict card reads these marks until the
+ * working-copies store registers each copy as a row of its own (W7) and the card goes (W8). With `binds` answering
+ * false for every copy, every copy of a shared id is marked, as the authority marked them before.
+ *
+ * @param entries - A pass's entries.
+ * @param binds - Whether a route binds this copy of its id.
+ * @returns The entries, each copy of a shared id that no route binds marked `duplicate-id`.
+ */
+export const markUnboundCopies = (
+  entries: readonly LibraryDiscoveryEntry[],
+  binds: (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' }>) => boolean,
+): LibraryDiscoveryEntry[] => {
+  const occurrenceCount = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
+      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
+    }
+  }
+  return entries.map((entry): LibraryDiscoveryEntry => {
+    if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
+      return entry;
+    }
+    return (occurrenceCount.get(entry.projectId) ?? 0) > 1 && !binds(entry)
+      ? { ...entry, status: 'duplicate-id' }
+      : { ...entry, status: 'valid' };
+  });
+};
 
 /**
  * Read the roots and the route configs and classify what they hold: a copy no route binds is a `duplicate-id`, and a
@@ -770,7 +820,7 @@ export const scanDiscovery = async (
 ): Promise<DiscoveryScan> => {
   const quarantinedLocators = new Map(quarantinedLocatorsOf(recoveries()));
   const discoverySpan = readLocalProjectOpenPerformance()?.begin('discovery');
-  const scan = async (): Promise<ProjectDiscoveryResult> => {
+  const scan = async (): Promise<LibraryDiscoveryResult> => {
     try {
       const discovered = await fileManager.client.listProjectManifests();
       discoverySpan?.finish('ok', { scanGenerations: 1, manifestResults: discovered.entries.length });
@@ -787,37 +837,22 @@ export const scanDiscovery = async (
   // One cursor pass over the route configs serves duplicate anchoring, the
   // per-entry reconcile below and the orphan sweep after it.
   const configs = new Map(persistedConfigs.map((config) => [config.projectId, config] as const));
-  const occurrenceCount = new Map<string, number>();
-  for (const entry of discovered.entries) {
-    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
-      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
+  /* A copy never demotes the directory its route already binds: only an unbound copy is quarantined, and with no
+   * binding every copy is (blueprint R7; no scan-order winner, F10). */
+  const entries = markUnboundCopies(discovered.entries, (entry) =>
+    routeBindsLocator(configs.get(entry.projectId), entry.locator),
+  ).filter((entry) => {
+    const claimedBy = quarantinedLocators.get(
+      locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory),
+    );
+    if (claimedBy === undefined) {
+      return true;
     }
-  }
-  const entries = discovered.entries
-    .map((entry): ProjectDiscoveryEntry => {
-      if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
-        return entry;
-      }
-      /* A copy never demotes the directory its route already binds: only an
-       * unbound copy is quarantined, and with no binding every copy is
-       * (blueprint R7; no scan-order winner, F10). */
-      return (occurrenceCount.get(entry.projectId) ?? 0) > 1 &&
-        !routeBindsLocator(configs.get(entry.projectId), entry.locator)
-        ? { ...entry, status: 'duplicate-id' }
-        : { ...entry, status: 'valid' };
-    })
-    .filter((entry) => {
-      const claimedBy = quarantinedLocators.get(
-        locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory),
-      );
-      if (claimedBy === undefined) {
-        return true;
-      }
-      // A pending operation only hides its *own* project. An identifiable
-      // project of a different id is live content and must stay visible (DF11).
-      const manifestId = 'projectId' in entry ? entry.projectId : undefined;
-      return manifestId !== undefined && manifestId !== claimedBy;
-    });
+    // A pending operation only hides its *own* project. An identifiable
+    // project of a different id is live content and must stay visible (DF11).
+    const manifestId = 'projectId' in entry ? entry.projectId : undefined;
+    return manifestId !== undefined && manifestId !== claimedBy;
+  });
   return { result: { ...discovered, entries }, configs, quarantinedLocators };
 };
 
@@ -825,7 +860,7 @@ export const scanDiscovery = async (
 const absenceProofLifetimeMilliseconds = 10 * 60_000;
 
 /** What a listing says about its roots and directories, to tell whether anything a proof read may have changed. */
-const listingFingerprint = (listing: ProjectDiscoveryResult): string =>
+const listingFingerprint = (listing: LibraryDiscoveryResult): string =>
   JSON.stringify([
     listing.roots.map((root) => [persistentStorageRootKey(root.root), root.status]),
     listing.entries.map((entry) => [
@@ -850,7 +885,7 @@ const listingFingerprint = (listing: ProjectDiscoveryResult): string =>
 export const rememberedAbsenceProofs = (
   verifyAbsent: (projectId: string) => Promise<ProjectAbsence>,
   now: () => number = Date.now,
-): ((projectId: string, listing: ProjectDiscoveryResult) => Promise<ProjectAbsence>) => {
+): ((projectId: string, listing: LibraryDiscoveryResult) => Promise<ProjectAbsence>) => {
   const proofs = new Map<string, Readonly<{ proof: ProjectAbsence; fingerprint: string; at: number }>>();
   return async (projectId, listing) => {
     const fingerprint = listingFingerprint(listing);
@@ -875,7 +910,7 @@ export const rememberedAbsenceProofs = (
 export const planDiscovery = async (
   scan: DiscoveryScan,
   readiedWorker: () => Promise<unknown>,
-  proveAbsent: (projectId: string, listing: ProjectDiscoveryResult) => Promise<ProjectAbsence>,
+  proveAbsent: (projectId: string, listing: LibraryDiscoveryResult) => Promise<ProjectAbsence>,
 ): Promise<DiscoveryPlan> => {
   const configs = new Map(scan.configs);
   const { quarantinedLocators } = scan;
@@ -1055,7 +1090,7 @@ export const ensureProjectLibraryState = async (
  */
 export const classifyMissingProject = async (
   projectId: string,
-  discovery: ProjectDiscoveryResult,
+  discovery: LibraryDiscoveryResult,
 ): Promise<'unavailable' | 'conflict' | 'missing'> => {
   const config = await getProjectFileSystemConfig(projectId);
   if (
@@ -1134,7 +1169,7 @@ const ensureProjectLibraryStates = async (
 export type WorkspaceBindingRepairPlan = WorkspaceBindingRepairGroup & Readonly<{ repairs: WorkspaceBindingRepair[] }>;
 
 export const deriveWorkspaceBindingRepairs = async (
-  discovery: ProjectDiscoveryResult,
+  discovery: LibraryDiscoveryResult,
 ): Promise<WorkspaceBindingRepairPlan[]> => {
   if (!discovery.entries.some((entry) => entry.status === 'route-blocked' && entry.locator.backend === 'webaccess')) {
     return [];
@@ -1150,7 +1185,7 @@ export const deriveWorkspaceBindingRepairs = async (
   const blocked = discovery.entries.filter(
     (
       entry,
-    ): entry is Extract<ProjectDiscoveryEntry, { status: 'route-blocked' }> & {
+    ): entry is Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }> & {
       locator: Extract<ProjectLocator, { backend: 'webaccess' }>;
     } =>
       entry.status === 'route-blocked' &&
@@ -1209,16 +1244,18 @@ export const deriveWorkspaceBindingRepairs = async (
  * nothing is written. Slugs use whatever workspace rows can still be read; Home's need none.
  *
  * @param recordFiles - The record client that reads each project's own files.
- * @param discovery - The pass's listing.
+ * @param listing - The pass's listing.
  * @returns The listing, with no recoveries and no binding repairs.
  * @public
  */
 export const buildDiscoveryOnlyListing = async (
   recordFiles: ProjectLibraryFileClient,
-  discovery: ProjectDiscoveryResult,
+  listing: LibraryDiscoveryResult,
 ): Promise<ProjectListing> => {
+  /* With no library database there is no route row to bind a copy, so every copy of a shared id is a conflict. */
+  const discovery = { ...listing, entries: markUnboundCopies(listing.entries, () => false) };
   const validEntries = discovery.entries.filter(
-    (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+    (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
   const [workspaces, states] = await Promise.all([
     listWorkspaces().catch((): Workspace[] => []),
@@ -1239,7 +1276,7 @@ export const buildDiscoveryOnlyListing = async (
   return {
     projects,
     conflicts: discovery.entries.filter(
-      (entry): entry is Exclude<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
+      (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
     ),
     recoveries: [],
     workspaceBindingRepairs: [],
@@ -1282,11 +1319,11 @@ export const buildProjectListing = async (
     backgroundRecordFiles?: ProjectLibraryFileClient | undefined;
     worker: ProjectLibraryObjectStore;
   }>,
-  discovery: ProjectDiscoveryResult,
+  discovery: LibraryDiscoveryResult,
   recoveries: () => readonly PendingProjectRecovery[],
 ): Promise<ProjectListing> => {
   const validEntries = discovery.entries.filter(
-    (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+    (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
   // Slugs come from the same pass that produced the locators, so every
   // listing-fed surface can render its canonical `/w/…` link without a
@@ -1319,7 +1356,7 @@ export const buildProjectListing = async (
     };
   });
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries
-    .filter((entry): entry is Exclude<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
+    .filter((entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
     .map((entry) => {
       const { locator } = entry;
       // A copy's card names both folders, so it needs its workspace's name as a project's card does (W0).

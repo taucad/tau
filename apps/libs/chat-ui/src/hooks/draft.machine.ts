@@ -44,6 +44,7 @@ import {
   annotationsOf,
   brokenAnnotationLimit,
   renumberComments,
+  hasAnnotations,
   withAnnotations,
   withImageAttachment,
   withoutAnnotatedImage,
@@ -178,7 +179,10 @@ export function buildDraftMessage(
 ): MyUIMessage {
   const parts: MyUIMessage['parts'] = [];
 
-  if (text.trim().length > 0) {
+  /* A message needs a part to be stored, and one with none reads as a cleared composer. A draft that holds only
+   * comments keeps its (blank) text as that part, so its comments come back after a reload. */
+  const isOnlyComments = attachments.length === 0 && hasAnnotations(annotations);
+  if (text.trim().length > 0 || isOnlyComments) {
     parts.push({
       type: 'text',
       text,

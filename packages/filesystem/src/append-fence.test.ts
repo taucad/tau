@@ -6,15 +6,24 @@ import { MemoryProvider } from '#backend/memory-provider.js';
 import { composeView } from '#composed-view.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
-const projectId = 'proj_eeeeeeeeeeeeeeeeeeeee';
+const projectId = projectIdSchema.parse('proj_eeeeeeeeeeeeeeeeeeeee');
 const log = '.tau/chats/c1/events/segment-0001.jsonl';
 const line = (text: string): string => `${text}\n`;
 
 const projectRoot = async () => {
   const context = await createWorkspaceFileService();
   await context.service.configureProjectRoots({
-    projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:fences', providerBasePath: 'project' }],
+    projects: [
+      {
+        ...migratedRouteKeys(projectId),
+        backend: 'memory',
+        storageRootKey: 'memory:fences',
+        providerBasePath: 'project',
+      },
+    ],
     roots: [],
   });
   return { context, rooted: context.service.createRootedFileSystem(`/projects/${projectId}`) };

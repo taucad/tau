@@ -4,6 +4,7 @@ import type { AnyMachineSnapshot } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents } from '@taucad/xstate-testing/paths';
+import { projectIdSchema } from '@taucad/project-core';
 import {
   createProjectIdentityActor,
   createProjectIdentityResolver,
@@ -24,8 +25,8 @@ import type {
   ProjectManifestReplacementResult,
 } from '@taucad/project-core/identity';
 
-const id = 'proj_0123456789ABCDEFGHIJK';
-const otherId = 'proj_zzzzzzzzzzzzzzzzzzzzz';
+const id = projectIdSchema.parse('proj_0123456789ABCDEFGHIJK');
+const otherId = projectIdSchema.parse('proj_zzzzzzzzzzzzzzzzzzzzz');
 const record: ProjectIdentityRecord = { version: 1, projectId: id };
 const input: ProjectIdentityInput = { locationKey: '/project', mode: 'ensure' };
 const effects = (
@@ -55,7 +56,7 @@ const effects = (
         run: async ({ input, signal }) => {
           signal.throwIfAborted();
           writes();
-          stored ??= { version: 1, projectId: input.projectId };
+          stored ??= { version: 1, projectId: projectIdSchema.parse(input.projectId) };
           return stored;
         },
       }),

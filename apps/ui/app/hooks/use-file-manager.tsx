@@ -1073,14 +1073,16 @@ function FileManagerScope({
       proxy.disposeStorageRoot(`webaccess:${workspaceId}`);
       await proxy.configureProjectRoots(await readRootConfigurationOnly(selectSafeMode(fileManagerRef)));
       const discovery = await proxy.listProjectManifests();
-      const matches = discovery.entries.filter(
+      /* Every directory that carries the id, wherever it is: discovery reports each copy `valid` (project identity
+       * W2, I1), so a copy outside this folder is counted here, as its `duplicate-id` status once refused the binding. */
+      const copies = discovery.entries.filter((entry) => 'projectId' in entry && entry.projectId === projectId);
+      const matches = copies.filter(
         (entry) =>
           entry.status === 'valid' &&
-          entry.projectId === projectId &&
           entry.locator.backend === 'webaccess' &&
           entry.locator.workspaceId === workspaceId,
       );
-      if (matches.length !== 1) {
+      if (copies.length !== 1 || matches.length !== 1) {
         throw new Error(`Workspace must contain exactly one valid manifest for project ${projectId}`);
       }
       const match = matches[0]!;

@@ -592,13 +592,15 @@ export class MutationPipeline {
    * @param provider - The provider.
    * @param entries - Entries in provider paths, in order; each chunk is one batch.
    * @param options - `scoped` when the caller already holds one write scope over every path the entries name (an
-   *   import's placement): no chunk opens a scope of its own.
+   *   import's placement): no chunk opens a scope of its own. Otherwise each chunk opens one scope under the caller's
+   *   lock set, as a changeset does (the writer table), unless `unscoped` says the caller holds no lock over the entries
+   *   (a batch only under an import's staging, which its lease guards), which the seam counts.
    * @returns One receipt per entry.
    */
   public async applyUnlocked(
     provider: FileSystemProvider,
     entries: readonly BatchEntry[],
-    options?: Readonly<{ scoped?: boolean }>,
+    options?: Readonly<{ scoped?: boolean; unscoped?: boolean }>,
   ): Promise<BatchReceipt[]> {
     const receipts: BatchReceipt[] = [];
     let start = 0;
@@ -619,8 +621,7 @@ export class MutationPipeline {
       // oxlint-disable-next-line no-await-in-loop -- each bounded chunk is one batch, in order.
       const chunkReceipts = await (options?.scoped === true
         ? apply()
-        : /* Under the caller's fence, not the pipeline's lock set: unscoped until it moves onto changesets. */
-          withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: true }, apply));
+        : withWriteScope(provider, { ...batchWriteScope(chunk), unscoped: options?.unscoped === true }, apply));
       receipts.push(...chunkReceipts);
       start = end;
       if (chunkReceipts.some(({ outcome }) => outcome !== 'applied')) {
@@ -1556,6 +1557,10 @@ export class MutationPipeline {
       if (resolution.entry?.storageRootKey === undefined) {
         addAuthorityHierarchy(normalized, resolution.entry?.prefix ?? normalized);
       }
+      /* W7 obligation: a write through a route locks `project:<routeId>`, the project's own lock only while every route
+       * id is its project id's migrated key. Once keys are minted, `verifyAbsent` and the deletes' proofs, which hold
+       * `project:<projectId>` as the lock every writer of the id holds, no longer exclude such a write: W7 must also
+       * claim `project:<projectId>` here, or refuse an identity write through a route. */
       const projectId = this._projectLockOwner(normalized, resolution);
       if (projectId !== undefined) {
         claim(`project:${projectId}`, options?.lifecycle !== true);

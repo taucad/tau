@@ -17,7 +17,7 @@ import { MemoryProvider } from '@taucad/filesystem/backend';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { ChangeSet, WatchEvent, WatchRequest, WorkspaceScope } from '@taucad/filesystem';
 import type { ChangeEvent, PathChangeEvent } from '@taucad/types';
-import { projectToManifest } from '@taucad/types';
+import { projectToManifest, projectIdSchema } from '@taucad/types';
 import type { FileSystemBridgeHello, FileSystemBridgeProxy } from '@taucad/fs-bridge';
 import {
   bindMutationContextForPort,
@@ -37,6 +37,13 @@ import {
   workspaceBridgeService,
 } from '#filesystem-bridge.js';
 import { createFileSystemBridgeHello } from '#filesystem-bridge-protocol.js';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+
+/** A project id and the route id every route has until working copies are minted (project identity blueprint W2). */
+const routeKeys = (projectId: string) => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
 
 const testBackend = 'memory';
 const workspaceMutationErrorMarker = '__workspaceMutationError__';
@@ -636,7 +643,7 @@ describe('createFileSystemBridgeProxy', () => {
 
     await expect(
       proxy.permanentlyDeleteProjectDirectory({
-        projectId: 'proj_000000000000000000000',
+        ...routeKeys('proj_000000000000000000000'),
         providerBasePath: 'project',
         scope: { backend: 'indexeddb' },
       }),
@@ -700,11 +707,11 @@ describe('createFileSystemBridgeProxy', () => {
       },
     });
 
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).resolves.toEqual(verified);
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).resolves.toEqual(verified);
     /* An authority from before the directory was sent still answers; its proof names no copy. */
     const { storageRootKey: _storageRootKey, providerBasePath: _providerBasePath, ...older } = verified;
     answer = older;
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).resolves.toEqual(older);
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).resolves.toEqual(older);
     proxy.dispose();
   });
 
@@ -732,7 +739,7 @@ describe('createFileSystemBridgeProxy', () => {
       },
     });
     const input = {
-      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      ...routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'),
       providerBasePath: 'q',
       scope: { backend: 'opfs' },
       copy: true,
@@ -740,7 +747,11 @@ describe('createFileSystemBridgeProxy', () => {
     } as const;
 
     await expect(
-      proxy.probeProjectDirectories({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa', locators: [locator], known: true }),
+      proxy.probeProjectDirectories({
+        projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+        locators: [locator],
+        known: true,
+      }),
     ).resolves.toEqual(probe);
     await expect(proxy.permanentlyDeleteProjectDirectory(input)).resolves.toEqual(deleted);
     deleted = { status: 'copy-unproven', reason: 'unknown' };
@@ -768,7 +779,7 @@ describe('createFileSystemBridgeProxy', () => {
       },
     });
 
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).rejects.toMatchObject({
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).rejects.toMatchObject({
       name: 'WireValidationError',
       site: 'client-call-result',
       entry: 'verifyProjectRoute',
@@ -881,7 +892,7 @@ describe('createFileSystemBridgeProxy', () => {
     try {
       await proxy.ready;
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content } },
@@ -919,7 +930,7 @@ describe('createFileSystemBridgeProxy', () => {
       await proxy.ready;
       let outcome: 'pending' | 'settled' = 'pending';
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
@@ -953,7 +964,7 @@ describe('createFileSystemBridgeProxy', () => {
       // `ready` first, or the channel's 30 s hello deadline closes it instead.
       await proxy.ready;
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
@@ -1738,7 +1749,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
   });
 
   it('does not broadcast an in-flight write after its project route is replaced', async () => {
-    const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+    const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
     const oldScope = { backend: 'memory', storageRootKey: 'memory:bridge-stale-old' } satisfies WorkspaceScope;
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
@@ -1761,6 +1772,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           ...oldScope,
           providerBasePath: projectId,
@@ -1783,6 +1795,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-stale-new',
@@ -1825,8 +1838,8 @@ describe('exposeFileSystem skip-originator dispatch', () => {
   });
 
   it('captures one rooted handler per scoped port and scopes every broadcast to that port root', async () => {
-    const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-    const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+    const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+    const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
       backend: 'memory',
@@ -1844,12 +1857,14 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(alphaProjectId),
           projectId: alphaProjectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-alpha',
           providerBasePath: alphaProjectId,
         },
         {
+          routeId: migratedWorkingCopyId(betaProjectId),
           projectId: betaProjectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-beta',
@@ -1960,7 +1975,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
    * change that gives scoped ports their in-root fan-out.
    */
   it('should deliver a peer port write under a scoped port root to that scoped port', async () => {
-    const projectId = 'proj_ccccccccccccccccccccc';
+    const projectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
       backend: 'memory',
@@ -1978,6 +1993,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-fanout',

@@ -17,6 +17,8 @@ import { importFactsFreshMilliseconds } from '#importer/facts.js';
 import { parseIndexSnapshot, readIndexSnapshot, snapshotPath } from '#project-index/index-snapshot.js';
 import { tauPathPolicy } from '#path-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const file = (path: string, size: number, mtimeMs: number): ObservedRow => ({ path, kind: 'file', size, mtimeMs });
 const directory = (path: string): ObservedRow => ({ path, kind: 'dir', size: 0, mtimeMs: 0 });
@@ -1253,10 +1255,17 @@ describe('WorkspaceFileService', () => {
     });
 
     it('should discard a cold scan when its captured mount is replaced', async () => {
-      const projectId = 'proj_coldcoldcoldcoldcoldc';
+      const projectId = projectIdSchema.parse('proj_coldcoldcoldcoldcoldc');
       const root = `/projects/${projectId}`;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:old', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:old',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const oldRoot = service.createRootedFileSystem(root);
@@ -1280,7 +1289,14 @@ describe('WorkspaceFileService', () => {
       const pending = oldRoot.statTree!('');
       await scanned.promise;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:new', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:new',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const replacement = service.createRootedFileSystem(root);

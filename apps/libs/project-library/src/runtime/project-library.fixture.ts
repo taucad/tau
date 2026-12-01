@@ -1,6 +1,9 @@
 /**
  * Fixtures for tests of the project library.
  *
+ * - {@link createProjectListItemFixture}: a listed row with a freshly minted working-copy key, as every row created
+ *   after the working-copies store upgrade has (project identity blueprint, OQ3), and {@link migratedProjectListItem}, the
+ *   one row keyed by its project id, as a row that upgrade carries over is.
  * - {@link testRootFiles}: a root file facade (A4b), a fixed value a test can replace, as `rootFiles` publishes a new
  *   record client when its worker is replaced.
  * - {@link createLibraryProfile}: the 386-directory library of the project-library fast-path blueprint (FW0), with
@@ -20,11 +23,16 @@ import type {
   ProjectDiscoveryEntry,
   ProjectDiscoveryResult,
   ProjectLocator,
+  ProjectRouteKeys,
   ProjectRouteVerification,
   StorageRootConfig,
 } from '@taucad/filesystem';
 import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
@@ -33,9 +41,59 @@ import type {
   ProjectManagerWorker,
   AppUiPreferences,
 } from '#types/project-library-io.types.js';
-import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { ProjectLibraryState, ProjectListItem } from '#types/project-library.types.js';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Listed rows (project identity blueprint, OQ3). */
+
+/** What a test says of a listed row: its project and name, and any other field it cares about. @public */
+export type ProjectListItemFixtureInput = Readonly<{ projectId: ProjectId; name: string }> &
+  Partial<Omit<ProjectListItem, '$schema' | 'id' | 'projectId' | 'name'>>;
+
+const listItemFixture = (
+  id: WorkingCopyId,
+  projectId: ProjectId,
+  { projectId: _projectId, ...row }: ProjectListItemFixtureInput,
+): ProjectListItem => {
+  const locator: ProjectLocator = {
+    backend: 'indexeddb',
+    storageRootKey: 'indexeddb:tau-',
+    relativeDirectory: `/${projectId}`,
+  };
+  const tags: string[] = [];
+  const project = {
+    description: '',
+    tags,
+    assets: { main: { entryPath: 'main.ts' } },
+    lastActivityAt: 0,
+    locator,
+    ...row,
+  };
+  return { ...project, ...projectToManifest(project), id, projectId };
+};
+
+/**
+ * A listed row with a freshly minted working-copy key, distinct from every other row's, its project's other copies
+ * included. Tests build rows with it, so code that reads `id` where it means `projectId` fails. The project id is
+ * parsed by the caller, as a discovered one is.
+ *
+ * @param input - The row's project id, name and any other field.
+ * @returns The row.
+ * @public
+ */
+export const createProjectListItemFixture = (input: ProjectListItemFixtureInput): ProjectListItem =>
+  listItemFixture(workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)), input.projectId, input);
+
+const migratedProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'migrated'));
+
+/** The one listed row keyed by its project id, as a row the working-copies store upgrade carries over is. @public */
+export const migratedProjectListItem: ProjectListItem = listItemFixture(
+  migratedWorkingCopyId(migratedProjectId),
+  migratedProjectId,
+  { projectId: migratedProjectId, name: 'Migrated' },
+);
 
 /** A root file facade whose value a test sets. @public */
 export type TestRootFiles<Facade extends ProjectLibraryRootFacade = ProjectLibraryRootFacade> =
@@ -81,10 +139,12 @@ export const operatorLibraryProfile: LibraryProfileShape = { home: 84, workspace
 export const libraryProfileFolderId = 'wsp_libraryprofile0000000';
 
 /** The id of the Home project at `index`. @public */
-export const libraryProfileHomeId = (index: number): string => `proj_h${String(index).padStart(20, '0')}`;
+export const libraryProfileHomeId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_h${String(index).padStart(20, '0')}`);
 
 /** The id of the folder project at `index`. @public */
-export const libraryProfileWorkspaceId = (index: number): string => `proj_w${String(index).padStart(20, '0')}`;
+export const libraryProfileWorkspaceId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_w${String(index).padStart(20, '0')}`);
 
 /** A route the library keeps for a project, as `handle-store` holds it. */
 export type LibraryProfileRoute =
@@ -257,8 +317,8 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     indexed?.set(keyOf(directory), { ...directory });
   };
 
-  /* A pass as the authority answers it over its index: every directory, sorted by backend, root and directory, with
-   * the ids more than one directory carries marked `duplicate-id`. */
+  /* A pass as the authority answers it over its index: every directory, sorted by backend, root and directory. Every
+   * copy of an id is `valid` (project identity I1); the library tells the unbound ones apart against its routes. */
   const listProjectManifests = async (): Promise<ProjectDiscoveryResult> => {
     if (indexed === undefined) {
       counts = { ...counts, scans: counts.scans + 1 };
@@ -276,10 +336,6 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     }
     marked.clear();
     const listed = [...indexed.values()];
-    const occurrences = new Map<string, number>();
-    for (const directory of listed) {
-      occurrences.set(directory.projectId, (occurrences.get(directory.projectId) ?? 0) + 1);
-    }
     const sorted = listed.toSorted(
       (left, right) =>
         (left.root === right.root ? 0 : left.root === 'home' ? -1 : 1) ||
@@ -287,8 +343,8 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     );
     const entries = sorted.map(
       (directory): ProjectDiscoveryEntry => ({
-        status: (occurrences.get(directory.projectId) ?? 0) > 1 ? 'duplicate-id' : 'valid',
-        projectId: directory.projectId,
+        status: 'valid',
+        projectId: projectIdSchema.parse(directory.projectId),
         manifest: directory.manifest,
         locator: locatorOf(directory.root, directory.relativeDirectory),
       }),
@@ -315,10 +371,12 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
         };
   };
 
-  const verifyProjectRoute = async ({ projectId }: Readonly<{ projectId: string }>) => {
+  /* The route is addressed by its route id and its directory checked against the project id (project identity W2); the
+   * fixture's routes are keyed by project id, whose migrated key every route id is until W7. */
+  const verifyProjectRoute = async ({ routeId, projectId }: ProjectRouteKeys) => {
     counts = { ...counts, verifications: counts.verifications + 1 };
     beforeVerification?.(projectId);
-    const directory = routedDirectory(projectId);
+    const directory = routeId === migratedWorkingCopyId(projectId) ? routedDirectory(projectId) : undefined;
     const route = routes.get(projectId);
     if (directory === undefined && route !== undefined) {
       /* A read that contradicts the index marks the directory, so the next pass re-reads it (A2 i). */
@@ -666,9 +724,9 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     beginPermanentDeleteProject: async (
       projectId: string,
       storage: PendingProjectStorage,
-      options?: Readonly<{ copy?: boolean }>,
+      options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => {
-      if (libraryOf(projectId).deletedAt === undefined && options?.copy !== true) {
+      if (libraryOf(projectId).deletedAt === undefined && options.copy !== true) {
         throw new Error('Permanent delete is available only for trashed projects');
       }
       /* One pending permanent delete per project, as the journal's transaction refuses a second. */
@@ -680,8 +738,9 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
         operationId,
         kind: 'permanent-delete',
         projectId,
+        routeId: options.routeId,
         storage,
-        ...(options?.copy === true ? { copy: true } : {}),
+        ...(options.copy === true ? { copy: true } : {}),
       });
       return operationId;
     },

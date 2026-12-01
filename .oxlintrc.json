@@ -1056,7 +1056,7 @@
     // the list. A project not listed here is held at "error".
     // Debt: branded-ids ID1
     {
-      "files": ["packages/core/project/src/project-manifest.ts", "packages/core/project/src/revision-id.ts"],
+      "files": ["packages/core/project/src/revision-id.ts"],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
     // Debt: branded-ids ID2
@@ -1290,8 +1290,6 @@
       "files": ["apps/libs/files-ui/**"],
       "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
     },
-    // Debt: branded-ids ID5
-    { "files": ["apps/libs/fs-client/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID5
     { "files": ["apps/libs/lsp-fs/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
     // Debt: branded-ids ID1

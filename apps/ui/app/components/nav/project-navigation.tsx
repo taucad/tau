@@ -56,6 +56,7 @@ import {
 } from '#hooks/use-sidebar-status.js';
 
 import { NativeFileManagerIcon, useOpenProjectInFileManager } from '#hooks/use-native-file-manager.js';
+import { isServedProjectLocator } from '#lib/served-page.js';
 
 const projectsPerPage = 5;
 
@@ -397,6 +398,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
   const facts = selectProjectFacts(row, isExpanded);
   const isCloudPending = useTauCloudIntent(project.id) === 'open';
   const canCreateChat = Boolean(project.slugs) && !isCloudPending;
+  /* The folder a `tau serve` daemon serves is where the person pointed it: the page neither copies it beside itself
+   * (the daemon serves no sibling) nor moves it to Trash (served-folder work package TS-3). Rename writes tau.json only. */
+  const isServedProject = isServedProjectLocator(project.locator);
   const openSyncDetails = (): void => {
     if (!project.slugs) {
       return;
@@ -465,14 +469,16 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
         <Pencil aria-hidden />
         Rename
       </Item>
-      <Item
-        onSelect={() => {
-          void onDuplicate();
-        }}
-      >
-        <Copy aria-hidden />
-        Duplicate
-      </Item>
+      {isServedProject ? null : (
+        <Item
+          onSelect={() => {
+            void onDuplicate();
+          }}
+        >
+          <Copy aria-hidden />
+          Duplicate
+        </Item>
+      )}
       <Item disabled={!project.slugs} onSelect={onShare}>
         <Forward aria-hidden />
         Share project
@@ -497,15 +503,17 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           Close
         </Item>
       )}
-      <Item
-        variant='destructive'
-        onSelect={() => {
-          void askToClose(true);
-        }}
-      >
-        <Trash2 aria-hidden />
-        Move to Trash
-      </Item>
+      {isServedProject ? null : (
+        <Item
+          variant='destructive'
+          onSelect={() => {
+            void askToClose(true);
+          }}
+        >
+          <Trash2 aria-hidden />
+          Move to Trash
+        </Item>
+      )}
     </>
   );
 

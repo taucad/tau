@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomUuid } from '@taucad/utils/id';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
+import type { ProjectId } from '@taucad/types';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
@@ -22,7 +23,7 @@ import { workerTimings } from '#worker-timings.js';
 
 const directories = 50_000;
 const projects = 40;
-const projectId = (index: number): string => `proj_b${String(index).padStart(20, '0')}`;
+const projectId = (index: number): ProjectId => projectIdSchema.parse(`proj_b${String(index).padStart(20, '0')}`);
 
 const disposers: Array<() => void> = [];
 afterEach(() => {

@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
+import { projectIdSchema, projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
 import { ProjectLibrary } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as AlertDialogModule from '@taucad/ui/components/alert-dialog';
@@ -15,6 +15,7 @@ import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { PhoneTopBarContext } from '#components/layout/page-header.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { PendingProjectRecovery } from '@taucad/project-library/types/pending-project-operation.types';
 import type { PermanentDeleteOutcome } from '@taucad/project-library/runtime/project-library-commands';
@@ -46,17 +47,13 @@ function TestRouter({
   );
 }
 
-const makeProject = (id: string, name: string, directory = `/${id}`): ProjectListItem => ({
-  ...createProjectFixture({
-    id,
+const makeProject = (projectId: string, name: string, directory = `/${projectId}`): ProjectListItem =>
+  createProjectListItemFixture({
+    projectId: projectIdSchema.parse(projectId),
     name,
     description: `${name} description`,
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
-  locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: directory },
-});
+    locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: directory },
+  });
 
 const mockProjects = [
   makeProject('proj_aaaaaaaaaaaaaaaaaaaaa', 'Gearbox Alpha', '/gearbox-alpha'),
@@ -75,7 +72,9 @@ const createUseProjectsResult = () => ({
   verifyProjectQuiescent: vi.fn(async () => undefined),
   duplicateProject: vi.fn(),
   restoreProject: vi.fn(),
-  permanentlyDeleteProject: vi.fn(async (): Promise<PermanentDeleteOutcome> => ({ status: 'deleted' })),
+  permanentlyDeleteProject: vi.fn(
+    async (_projectId: string): Promise<PermanentDeleteOutcome> => ({ status: 'deleted' }),
+  ),
   updateName: vi.fn(),
   adoptProject: vi.fn(async () => undefined),
   repairProject: vi.fn(async () => undefined),
@@ -757,7 +756,7 @@ describe('ProjectLibrary', () => {
         },
         {
           status: 'route-blocked',
-          projectId: 'proj_ccccccccccccccccccccc',
+          projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
               id: 'proj_ccccccccccccccccccccc',
@@ -802,7 +801,7 @@ describe('ProjectLibrary', () => {
       conflicts: [
         {
           status: 'route-blocked',
-          projectId: 'proj_ccccccccccccccccccccc',
+          projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
               id: 'proj_ccccccccccccccccccccc',
@@ -1131,7 +1130,14 @@ describe('ProjectLibrary', () => {
     });
     mockUseProjectsResult = {
       ...createUseProjectsResult(),
-      conflicts: [{ status: 'duplicate-id', projectId: manifest.id, manifest: projectToManifest(manifest), locator }],
+      conflicts: [
+        {
+          status: 'duplicate-id',
+          projectId: projectIdSchema.parse(manifest.id),
+          manifest: projectToManifest(manifest),
+          locator,
+        },
+      ],
     };
 
     render(
@@ -1171,7 +1177,7 @@ describe('ProjectLibrary', () => {
       conflicts: [
         {
           status: 'duplicate-id',
-          projectId: manifest.id,
+          projectId: projectIdSchema.parse(manifest.id),
           manifest: projectToManifest(manifest),
           locator: copyLocator,
           modifiedAt: copyChangedAt,
@@ -1213,6 +1219,8 @@ describe('ProjectLibrary', () => {
   describe('a cancelled delete', () => {
     const cancellation = {
       operationId: 'req_cancelled00000000000',
+      /* The route its delete addressed: the row of Gearbox Alpha, keyed by its working copy (project identity W2). */
+      routeId: mockProjects[0]!.id,
       projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
       reason: 'absent',
       unavailable: [],
@@ -1236,20 +1244,23 @@ describe('ProjectLibrary', () => {
         tags: [],
         assets: { main: { entryPath: 'main.cs' } },
       });
+      const relief = makeProject(manifest.id, 'Relief', 'relief');
       mockUseProjectsResult = {
         ...createUseProjectsResult(),
-        projects: [makeProject(manifest.id, 'Relief', 'relief')],
+        projects: [relief],
         conflicts: [
           {
             status: 'duplicate-id',
-            projectId: manifest.id,
+            projectId: projectIdSchema.parse(manifest.id),
             manifest: projectToManifest(manifest),
             locator: copyLocator,
             workspaceName: 'Alpha',
           },
         ],
       };
-      const cancelled = { ...cancellation, projectId: manifest.id };
+      /* A copy delete names the route that binds its project, the listed row, beside the project id (project identity
+       * W2). */
+      const cancelled = { ...cancellation, routeId: relief.id, projectId: manifest.id };
       mockUseProjectsResult.deleteProjectCopy.mockResolvedValueOnce({ status: 'cancelled', cancellation: cancelled });
       render(
         <TestRouter>
@@ -1274,7 +1285,7 @@ describe('ProjectLibrary', () => {
       const [, { action }] = mockToastInfo.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
       action.onClick();
       await vi.waitFor(() => {
-        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(manifest.id);
+        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(relief.id);
       });
     });
 
@@ -1324,7 +1335,7 @@ describe('ProjectLibrary', () => {
       expect(mockDismissCancelledDelete).toHaveBeenCalledWith(cancellation.operationId);
       await userEvent.click(group.getByRole('button', { name: 'Move to Trash' }));
       await vi.waitFor(() => {
-        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(cancellation.projectId);
+        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(mockProjects[0]!.id);
       });
     });
   });
@@ -1354,7 +1365,7 @@ describe('ProjectLibrary', () => {
         conflicts: [
           {
             status: 'duplicate-id',
-            projectId: manifest.id,
+            projectId: projectIdSchema.parse(manifest.id),
             manifest: projectToManifest(manifest),
             locator: copyLocator,
             workspaceName: 'Alpha',
@@ -1389,7 +1400,7 @@ describe('ProjectLibrary', () => {
         ...mockUseProjectsResult.conflicts,
         {
           status: 'duplicate-id',
-          projectId: manifest.id,
+          projectId: projectIdSchema.parse(manifest.id),
           manifest: projectToManifest(manifest),
           locator: { ...copyLocator, relativeDirectory: 'lintel-copy' },
           workspaceName: 'Alpha',
@@ -1834,6 +1845,38 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
       expect(mockToastSuccess).toHaveBeenCalledWith(`Permanently deleted ${mockProjects[0]!.name}`);
+    });
+
+    /* Review M1: a permanent delete's cancellation names the route it was asked of (`deleteProjectPermanently(row.id)`),
+     * not a project id, so Move to Trash acts on that row itself rather than looking a project up. */
+    it('moves the row itself to Trash from a cancelled permanent delete, keyed by its working copy', async () => {
+      mockUseProjectsResult.permanentlyDeleteProject.mockImplementationOnce(
+        async (id: string): Promise<PermanentDeleteOutcome> => ({
+          status: 'cancelled',
+          cancellation: {
+            operationId: 'req_cancelledpermanent0000',
+            /* The route the delete was asked of: the row itself (project identity W2). */
+            routeId: mockProjects.find((project) => project.id === id)!.id,
+            projectId: mockProjects.find((project) => project.id === id)!.projectId,
+            reason: 'absent',
+            unavailable: [],
+          },
+        }),
+      );
+      renderTrash();
+      const dialog = await openPermanentDialog();
+
+      await userEvent.click(dialog.getByRole('button', { name: 'Delete permanently' }));
+      await vi.waitFor(() => {
+        expect(mockToastInfo).toHaveBeenCalledWith(`Didn’t delete ${mockProjects[0]!.name}`, expect.anything());
+      });
+      const [, { action }] = mockToastInfo.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
+      action.onClick();
+
+      await vi.waitFor(() => {
+        expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledWith(mockProjects[0]!.id);
+      });
+      expect(mockProjects[0]!.id).toMatch(/^wc_/u);
     });
 
     it('keeps a failed permanent delete open with its reason', async () => {

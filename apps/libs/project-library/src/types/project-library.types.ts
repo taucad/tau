@@ -1,3 +1,5 @@
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
@@ -17,7 +19,8 @@ export type ProjectLibraryState = {
  * is absent only when the owning workspace row has vanished mid-listing.
  */
 export type ProjectLibraryEntry = {
-  readonly projectId: string;
+  /* Branded at the identity read, where discovery parses the directory's identity record (project identity W2). */
+  readonly projectId: ProjectId;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
   readonly locator: ProjectLocator;
@@ -29,8 +32,15 @@ export type ProjectLibraryEntry = {
   readonly modifiedAt?: number;
 };
 
-/** Flat presentation projection used by local library and recents components. */
-export type ProjectListItem = Project & {
+/**
+ * Flat presentation projection used by local library and recents components. A row is one working copy: `id` is its
+ * device-local key and `projectId` the project it holds (project identity blueprint, OQ2). Use `id` for what belongs to
+ * this copy (its route, its device state, its slot in a list) and `projectId` for what belongs to the project (the
+ * cloud, a chat record's resource).
+ */
+export type ProjectListItem = Omit<Project, 'id'> & {
+  readonly id: WorkingCopyId;
+  readonly projectId: ProjectId;
   readonly lastActivityAt: number;
   readonly deletedAt?: number;
   readonly locator: ProjectLocator;
@@ -42,17 +52,28 @@ export type ProjectListItem = Project & {
   readonly modifiedAt?: number;
 };
 
-export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): ProjectListItem => ({
-  ...entry.manifest,
-  id: entry.projectId,
-  lastActivityAt: entry.library.lastActivityAt,
-  ...(entry.library.deletedAt === undefined ? {} : { deletedAt: entry.library.deletedAt }),
-  locator: entry.locator,
-  ...(entry.slugs === undefined ? {} : { slugs: entry.slugs }),
-  ...(entry.workspaceName === undefined ? {} : { workspaceName: entry.workspaceName }),
-  ...(entry.issue === undefined ? {} : { manifestIssue: entry.issue }),
-  ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
-});
+/**
+ * The list row of a library entry. Every row today is keyed by its project id, the migrated key (blueprint OQ3), so
+ * routes, locks and device state keep their keys until the working-copies store mints its own.
+ *
+ * @param entry - A discovered project with its library state.
+ * @returns The row.
+ */
+export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): ProjectListItem => {
+  const { projectId } = entry;
+  return {
+    ...entry.manifest,
+    id: migratedWorkingCopyId(projectId),
+    projectId,
+    lastActivityAt: entry.library.lastActivityAt,
+    ...(entry.library.deletedAt === undefined ? {} : { deletedAt: entry.library.deletedAt }),
+    locator: entry.locator,
+    ...(entry.slugs === undefined ? {} : { slugs: entry.slugs }),
+    ...(entry.workspaceName === undefined ? {} : { workspaceName: entry.workspaceName }),
+    ...(entry.issue === undefined ? {} : { manifestIssue: entry.issue }),
+    ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+  };
+};
 
 /*
  * A project's lifecycle (W30): three axes, each answered by one owner and never inferred from another. A trashed

@@ -110,6 +110,11 @@
     "reason": "reads another project's build output"
   },
   {
+    "file": "apps/desktop-e2e/src/desktop-chat-reattach.spec.ts",
+    "target": "apps/ui-e2e/src/support/tau-serve-fixture.ts",
+    "reason": "desktop e2e reuses a ui-e2e support module by relative path"
+  },
+  {
     "file": "apps/desktop-e2e/src/desktop-flag-state.spec.ts",
     "target": "apps/ui-e2e/src/support/flag-state.ts",
     "reason": "desktop e2e reuses a ui-e2e support module by relative path"

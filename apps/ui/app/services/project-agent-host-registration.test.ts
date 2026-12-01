@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const probe = vi.hoisted(() => vi.fn());
 const readConfig = vi.hoisted(() => vi.fn());
+const local = vi.hoisted(() => ({
+  hostId: undefined as 'origin' | undefined,
+  open: vi.fn(),
+  execute: vi.fn(),
+  close: vi.fn(),
+}));
 
 vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
   desktopBridge: () => undefined,
@@ -9,7 +15,8 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
 }));
 vi.mock('#lib/agent-host-placement.js', () => ({
   desktopWorkspaceRoot: vi.fn(),
-  openAgentHostChannel: vi.fn(),
+  localAgentHostId: () => local.hostId,
+  openProjectAgentHostChannel: local.open,
 }));
 vi.mock('#services/agent-host-client.js', () => ({ probeBrowserAgentHostCapability: probe }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({ getProjectFileSystemConfig: readConfig }));
@@ -20,6 +27,38 @@ describe('project agent-host registration', () => {
   beforeEach(() => {
     probe.mockReset();
     readConfig.mockReset();
+    local.hostId = undefined;
+    local.open.mockReset();
+    local.execute.mockReset();
+    local.close.mockReset();
+  });
+
+  /* A page `tau serve` served runs its project on the daemon (served-folder TS-4, N2): its session is ready once the
+   * daemon admits the project's root and answers a read-only attach, and the browser worker is never probed. */
+  it('attaches over the origin channel on a served page, naming the project, and never probes the worker', async () => {
+    local.hostId = 'origin';
+    local.open.mockResolvedValue({ execute: local.execute, close: local.close });
+    local.execute.mockResolvedValue({ status: 'accepted' });
+
+    const registration = await registerProjectAgentHost('project-a', 'window-a');
+
+    expect(local.open).toHaveBeenCalledExactlyOnceWith('origin', 'project-a');
+    expect(local.execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'attach' }) as unknown);
+    expect(local.close).toHaveBeenCalledExactlyOnceWith('project-session-ready');
+    expect(probe).not.toHaveBeenCalled();
+    await expect(registration.release()).resolves.toBeUndefined();
+  });
+
+  it('fails a served page registration the daemon refuses, and closes the channel', async () => {
+    local.hostId = 'origin';
+    local.open.mockResolvedValue({ execute: local.execute, close: local.close });
+    local.execute.mockResolvedValue({ status: 'refused', code: 'HOST_REFUSED', message: 'Not this folder.' });
+
+    await expect(registerProjectAgentHost('project-a', 'window-a')).rejects.toMatchObject({
+      message: 'Not this folder.',
+      code: 'HOST_REFUSED',
+    });
+    expect(local.close).toHaveBeenCalledExactlyOnceWith('project-session-ready');
   });
 
   it('reports the functional browser worker probe result', async () => {

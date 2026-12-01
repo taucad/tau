@@ -5,7 +5,8 @@ import * as target from '#support/external-target.js';
 /**
  * Glass prism loader backend evidence (`shader-policy.ts` site `glass-prism-loader`).
  *
- * The `/loader/glass` route exposes `__TAU_GLASS_PRISM__` under `TAU_DEBUG`; the spec drives both
+ * The `/loader/glass` route, which only a debug-routes build serves (`TAU_DEBUG_ROUTES=1`, set by this spec's tiers;
+ * `apps/ui/app/lib/debug-routes-gate.ts`), exposes `__TAU_GLASS_PRISM__` under `TAU_DEBUG`; the spec drives both
  * node-renderer backends through the `?graphicsBackend=` override, reads the generated shader stages, reads a
  * frame back through each backend for a glass-and-spectrum signature (independent of canvas presentation,
  * which headless WebGPU adapters may not provide), samples the presented WebGL canvas, and checks the loop

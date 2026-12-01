@@ -12,7 +12,6 @@
 
 import { useMemo } from 'react';
 import { useSelector } from '@xstate/react';
-import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import {
   createRevisionClients,
@@ -28,13 +27,18 @@ import { useProject } from '#hooks/use-project.js';
 import { useProjectAccessRole } from '#hooks/use-cloud-projects.js';
 import type { ProjectAccessRole } from '#hooks/use-cloud-projects.js';
 import { GithubRequestError, githubConnections, githubErrorMessage } from '#lib/github-connections.js';
-import { desktopWorkspaceRoot, openAgentHostChannel } from '#lib/agent-host-placement.js';
+import { localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
 
 /* Every service is read when it is used, so a module mock or a stubbed `window.ENV` is seen as it stands then. */
+/*
+ * A native host serves the revision roots wherever the page's local agent host is one: Tau Desktop's launcher, and the
+ * daemon that served the page, whose project is its folder on disk (served-folder TS-4). The page's worker serves
+ * them everywhere else.
+ */
 const revisionClients = createRevisionClients({
-  hostServesRevisions: () => isDesktopTarget,
+  hostServesRevisions: () => localAgentHostId() !== undefined,
   apiBaseUrl: () => requireClientEnvironmentUrl('TAU_API_URL'),
   github: {
     token: async (connectionId, input) => githubConnections.token(connectionId, input),
@@ -42,8 +46,7 @@ const revisionClients = createRevisionClients({
     failureStatus: (error) => (error instanceof GithubRequestError ? error.status : undefined),
     errorMessage: (error) => githubErrorMessage(error),
   },
-  openDesktopChannel: async (projectId) =>
-    openAgentHostChannel('desktop', { projectId, workspaceRoot: await desktopWorkspaceRoot(projectId) }),
+  openHostChannel: async (projectId) => openProjectAgentHostChannel(localAgentHostId() ?? 'desktop', projectId),
   reportToast: createRevisionToastReporter(async (error, details) => reportUiError(error, details)),
   telemetry: () => pageTelemetry(),
 });

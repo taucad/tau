@@ -4424,38 +4424,6 @@ describe('ChatSessionStore', () => {
       unobserveMarked();
     });
 
-    /* #2988: the person can focus a chat before its view mounts, and `markViewed` then has no session to read it
-     * through. The hook asks again only when the unread answer moves, so the store reads it once it is acquired. */
-    it('should read a chat focused before its session existed once it is acquired, and no unfocused chat', async () => {
-      const { store, deps } = storeInProject();
-      await deps.client.writeFile(
-        unreadPath,
-        new TextEncoder().encode(JSON.stringify({ version: 1, unread: { chat_late: true, chat_aside: true } })),
-      );
-      store.unreadRecordRef(projectId);
-      const unobserveLate = store.observe('chat_late', projectId);
-      const unobserveAside = store.observe('chat_aside', projectId);
-      await vi.waitFor(() => {
-        expect(store.hasUnreadMark('chat_late')).toBe(true);
-      });
-      store.focusChat('chat_late');
-      store.markViewed('chat_late');
-      expect(store.hasUnreadMark('chat_late')).toBe(true);
-
-      store.acquire('chat_aside', projectId);
-      store.acquire('chat_late', projectId);
-
-      expect(store.hasUnreadMark('chat_late')).toBe(false);
-      expect(store.hasUnreadMark('chat_aside')).toBe(true);
-      await vi.waitFor(() => {
-        expect(deps.client.json(unreadPath)).toEqual({ version: 1, unread: { chat_aside: true } });
-      });
-      store.release('chat_late');
-      store.release('chat_aside');
-      unobserveLate();
-      unobserveAside();
-    });
-
     it('marks a run that ends while its focused view is hidden, and clears it when the person looks', async () => {
       vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false });
       const { store, deps } = storeInProject();

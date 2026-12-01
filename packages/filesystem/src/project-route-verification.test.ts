@@ -2,13 +2,14 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /** PO02 contract: verification reads only the existing exact binding and never repairs it. */
 describe('selected project route verification', () => {
-  const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-  const replacementId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+  const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+  const replacementId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
   let context: Awaited<ReturnType<typeof createWorkspaceFileService>>;
 
   beforeEach(async () => {
@@ -37,7 +38,7 @@ describe('selected project route verification', () => {
     await provider.writeFile(`selected/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
     await context.service.configureProjectRoots({
       roots: [{ backend: 'indexeddb' }],
-      projects: [{ projectId, backend: 'indexeddb', providerBasePath: 'selected' }],
+      projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: 'selected' }],
     });
     return provider;
   };
@@ -48,7 +49,7 @@ describe('selected project route verification', () => {
     const writes = vi.spyOn(provider, 'writeFile');
     const scan = vi.spyOn(context.service, 'listProjectManifests');
     const refresh = vi.spyOn(provider as { refresh: (prefixes?: readonly string[]) => Promise<void> }, 'refresh');
-    const result = await context.service.verifyProjectRoute({ projectId });
+    const result = await context.service.verifyProjectRoute(migratedRouteKeys(projectId));
     expect(result).toMatchObject({ status: 'verified', project: { projectId, manifest: { name: 'Selected' } } });
     // Only the verified project's projections are refreshed; other projects on the root stay warm.
     expect(refresh.mock.calls).toStrictEqual([[['selected']]]);
@@ -68,7 +69,9 @@ describe('selected project route verification', () => {
 
   it('should require discovery rather than fall through to the parent mount', async () => {
     const read = vi.spyOn(context.provider, 'readFile');
-    await expect(context.service.verifyProjectRoute({ projectId })).resolves.toEqual({ status: 'discovery-required' });
+    await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toEqual({
+      status: 'discovery-required',
+    });
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -77,7 +80,9 @@ describe('selected project route verification', () => {
     const replacement = serializeProjectIdentity({ version: 1, projectId: replacementId });
     await provider.writeFile(`selected/${projectIdentityPath}`, replacement);
     const writes = vi.spyOn(provider, 'writeFile');
-    await expect(context.service.verifyProjectRoute({ projectId })).resolves.toEqual({ status: 'discovery-required' });
+    await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toEqual({
+      status: 'discovery-required',
+    });
     expect(writes).not.toHaveBeenCalled();
     expect(await provider.readFile(`selected/${projectIdentityPath}`)).toEqual(replacement);
   });
@@ -85,7 +90,9 @@ describe('selected project route verification', () => {
   it('should preserve a storage failure as unavailable', async () => {
     const provider = await seed();
     vi.spyOn(provider, 'readFile').mockRejectedValue(new DOMException('Permission revoked', 'NotAllowedError'));
-    await expect(context.service.verifyProjectRoute({ projectId })).resolves.toEqual({ status: 'unavailable' });
+    await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toEqual({
+      status: 'unavailable',
+    });
   });
 
   it.each(['tau.json', projectIdentityPath])(
@@ -94,7 +101,7 @@ describe('selected project route verification', () => {
       const provider = await seed();
       await provider.writeFile(`selected/${path}`, new TextEncoder().encode('{broken'));
       const writes = vi.spyOn(provider, 'writeFile');
-      await expect(context.service.verifyProjectRoute({ projectId })).resolves.toEqual({
+      await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toEqual({
         status: 'discovery-required',
       });
       expect(writes).not.toHaveBeenCalled();
@@ -112,7 +119,7 @@ describe('selected project route verification', () => {
       await release.promise;
       return bytes;
     });
-    const pending = context.service.verifyProjectRoute({ projectId });
+    const pending = context.service.verifyProjectRoute(migratedRouteKeys(projectId));
     try {
       await started.promise;
       await context.service.configureProjectRoots({ roots: [{ backend: 'indexeddb' }], projects: [] });
@@ -124,7 +131,7 @@ describe('selected project route verification', () => {
 
   it('should report failed configuration as unavailable until a successful configuration', async () => {
     await seed();
-    const route = { projectId, backend: 'indexeddb', providerBasePath: 'selected' } as const;
+    const route = { ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: 'selected' } as const;
     /* Only Home can fail a configuration now (blueprint D1): its provider refuses once. */
     const unreadable = vi
       .spyOn(context.providerRegistry, 'getProvider')
@@ -133,12 +140,16 @@ describe('selected project route verification', () => {
       context.service.configureProjectRoots({ roots: [{ backend: 'indexeddb' }], projects: [route] }),
     ).rejects.toMatchObject({ code: 'HOME_ROOT_UNAVAILABLE' });
     unreadable.mockRestore();
-    await expect(context.service.verifyProjectRoute({ projectId })).resolves.toEqual({ status: 'unavailable' });
+    await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toEqual({
+      status: 'unavailable',
+    });
     await context.service.configureProjectRoots({
       roots: [{ backend: 'indexeddb' }],
-      projects: [{ projectId, backend: 'indexeddb', providerBasePath: 'selected' }],
+      projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: 'selected' }],
     });
-    await expect(context.service.verifyProjectRoute({ projectId })).resolves.toMatchObject({ status: 'verified' });
+    await expect(context.service.verifyProjectRoute(migratedRouteKeys(projectId))).resolves.toMatchObject({
+      status: 'verified',
+    });
   });
 
   it('should reject a completed read after its exact mount is removed', async () => {
@@ -152,7 +163,7 @@ describe('selected project route verification', () => {
       await release.promise;
       return bytes;
     });
-    const pending = context.service.verifyProjectRoute({ projectId });
+    const pending = context.service.verifyProjectRoute(migratedRouteKeys(projectId));
     try {
       await started.promise;
       context.mountTable.unmount(`/projects/${projectId}`);

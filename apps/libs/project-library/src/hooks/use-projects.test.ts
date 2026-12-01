@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatStorage } from '#types/chat-storage.types.js';
@@ -11,6 +13,11 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ProjectsInputs } from '#hooks/use-projects.js';
+
+/* Discovery yields well-formed project ids, and the listing parses them (W1). */
+const oneId = examplePrefixedId(idPrefix.project, 'one');
+const liveId = examplePrefixedId(idPrefix.project, 'live');
+const trashedId = examplePrefixedId(idPrefix.project, 'trashed');
 
 /** A chat projection as far as the catch-up reads it: caught up once its ledger reaches the log's end. */
 type Projection = Readonly<{ ledger: Readonly<{ position: Readonly<{ cursor: number }> }>; endCursor: number }>;
@@ -267,7 +274,7 @@ describe('useProjects reference stability (U2)', () => {
     query.data = {
       projects: [
         {
-          projectId: 'proj-1',
+          projectId: oneId,
           manifest: { name: 'One' },
           library: { lastActivityAt: 1 },
           locator: { backend: 'opfs' },
@@ -282,7 +289,7 @@ describe('useProjects reference stability (U2)', () => {
 
     rerender();
 
-    expect(first).toMatchObject([{ id: 'proj-1', name: 'One' }]);
+    expect(first).toMatchObject([{ id: oneId, name: 'One' }]);
     expect(result.current.projects).toBe(first);
   });
 });
@@ -432,7 +439,7 @@ describe('useProjects listing query', () => {
       locator: { backend: 'indexeddb' },
     });
     query.data = {
-      projects: [entry('proj_live'), entry('proj_trashed', 5)],
+      projects: [entry(liveId), entry(trashedId, 5)],
       conflicts: [],
       recoveries: [],
       workspaceBindingRepairs: [],
@@ -442,10 +449,10 @@ describe('useProjects listing query', () => {
     const trash = renderHook(() => useProjects({ scope: 'trash' }));
     const all = renderHook(() => useProjects({ scope: 'all' }));
 
-    expect(visible.result.current.projects.map(({ id }) => id)).toEqual(['proj_live']);
+    expect(visible.result.current.projects.map(({ id }) => id)).toEqual([liveId]);
     /* #2305: the Trash is the trashed projects alone, never the live ones beside them. */
-    expect(trash.result.current.projects.map(({ id }) => id)).toEqual(['proj_trashed']);
-    expect(all.result.current.projects.map(({ id }) => id)).toEqual(['proj_live', 'proj_trashed']);
+    expect(trash.result.current.projects.map(({ id }) => id)).toEqual([trashedId]);
+    expect(all.result.current.projects.map(({ id }) => id)).toEqual([liveId, trashedId]);
     query.data = undefined;
   });
 

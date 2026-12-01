@@ -41,7 +41,7 @@ Evidence, measurements and the decision behind each number are in [Mobile Surfac
 
 ## Adoption
 
-New and touched code follows this policy from the day it merges. Existing surfaces migrate in the order the program's blueprint sets; until a surface migrates it is non-conforming, not exempt. The names fixed here are the contract (`--touch-target`, `--control-size`, `touch-target`, `touch-gap-*`, `touch-reach-*`, `touch-target-none`, `shape-round`, `trigger-open`, `has-trigger-open`, `--trigger-open-ring`, `--control-edge`, `--drawer-inset`, `--drawer-radius`, `--drawer-ground`, `--drawer-card`, `DrawerGroup`, `HeaderBar`, `ControlSurface`, on `ComboBoxResponsive` the `groups` data with its rich row (`description`, `trailing`, sub-views), and on `Button` the `surface` and `shape` props, the `muted` and `inverse` variants and the `dense` size): an implementation uses them or amends this policy in the same change. A rule whose gate has not landed is "default, unenforced" in DESIGN's sense; [Enforcement](#enforcement) lists each.
+New and touched code follows this policy from the day it merges. Existing surfaces migrate in the order the program's blueprint sets; until a surface migrates it is non-conforming, not exempt. The names fixed here are the contract (`--touch-target`, `--control-size`, `touch-target`, `touch-gap-*`, `touch-reach-*`, `touch-target-none`, `shape-round`, `trigger-open`, `has-trigger-open`, `--trigger-open-ring`, `--control-edge`, `--drawer-inset`, `--drawer-radius`, `--drawer-top-radius`, `--drawer-ground`, `--drawer-card`, `DrawerGroup`, `HeaderBar`, `ControlSurface`, on `ComboBoxResponsive` the `groups` data with its rich row (`description`, `trailing`, sub-views), and on `Button` the `surface` and `shape` props, the `muted` and `inverse` variants and the `dense` size): an implementation uses them or amends this policy in the same change. A rule whose gate has not landed is "default, unenforced" in DESIGN's sense; [Enforcement](#enforcement) lists each.
 
 ## Rules
 
@@ -138,26 +138,26 @@ A height the ladder lacks is added to `Button` as a size, never forced through `
 
 Where Tau departs from the measured reference, and why:
 
-| Reference                                   | Tau                      | Reason                                                             |
-| ------------------------------------------- | ------------------------ | ------------------------------------------------------------------ |
-| 43 pt header, sheet and bottom-bar controls | 36                       | One control size, the composer +'s (OP1); the target stays 44      |
-| 40.7 pt floating control                    | 36                       | The same (OP1)                                                     |
-| ≈ 49 pt sidebar row pitch, ≈ 47 pt fill     | 48 pitch, 46 fill        | The 4 px grid; the fill keeps 1 px clear above and below (Rule 11) |
-| Sheet radius 37 top, 47 bottom              | 44 on all four corners   | CSS cannot read the display's corner; one token (Rule 5)           |
-| Sidebar 320 pt wide                         | 288                      | Tau's existing sheet width                                         |
-| Warm neutrals                               | Tau's zero-chroma tokens | DESIGN fixes the palette (Rule 4)                                  |
+| Reference                                   | Tau                      | Reason                                                                                          |
+| ------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| 43 pt header, sheet and bottom-bar controls | 36                       | One control size, the composer +'s (OP1); the target stays 44                                   |
+| 40.7 pt floating control                    | 36                       | The same (OP1)                                                                                  |
+| ≈ 49 pt sidebar row pitch, ≈ 47 pt fill     | 48 pitch, 46 fill        | The 4 px grid; the fill keeps 1 px clear above and below (Rule 11)                              |
+| Sheet radius 37 top, 47 bottom              | 34 top, 44 bottom        | Top: header circle radius + inset (OP18); bottom: CSS cannot read the display's corner (Rule 5) |
+| Sidebar 320 pt wide                         | 288                      | Tau's existing sheet width                                                                      |
+| Warm neutrals                               | Tau's zero-chroma tokens | DESIGN fixes the palette (Rule 4)                                                               |
 
 **Check**: at 320, 360, 375 and 390 px wide, every button, field and segmented group that renders has a computed height of 36, or 24 for a chip or an action nested in a row; a field's leading icon has equal inline-start and block insets within 1 px. At 1440 px wide every height equals the "before" screenshot; at 1024×768 with touch emulation every control's does, and only rows grow.
 
 ### 3. Use one radius language
 
-| Element                                  | Phone width                                                   | From `md` up                             |
-| ---------------------------------------- | ------------------------------------------------------------- | ---------------------------------------- |
-| Button, and a segmented group's track    | `shape-round`: a circle when square, otherwise a capsule      | The ladder as today (`rounded-md`, `sm`) |
-| Field                                    | A ladder rectangle as today                                   | The ladder as today                      |
-| Row, and a selected row                  | A ladder rectangle as today, never a capsule                  | The ladder as today                      |
-| Container (card, composer, menu, dialog) | The ladder step nearest the control's radius plus the padding | The ladder as today                      |
-| Bottom drawer                            | `--drawer-radius` on all four corners (Rule 5)                | Not applicable                           |
+| Element                                  | Phone width                                                                                                            | From `md` up                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Button, and a segmented group's track    | `shape-round`: a circle when square, otherwise a capsule                                                               | The ladder as today (`rounded-md`, `sm`) |
+| Field                                    | A ladder rectangle as today                                                                                            | The ladder as today                      |
+| Row, and a selected row                  | A ladder rectangle as today, never a capsule                                                                           | The ladder as today                      |
+| Container (card, composer, menu, dialog) | The ladder step nearest the control's radius plus the padding                                                          | The ladder as today                      |
+| Bottom drawer                            | Top corners `--drawer-top-radius`, concentric with the header circles; bottom corners `--drawer-radius` (Rule 5, OP18) | Not applicable                           |
 
 Nested corners are concentric: a container's radius is its control's radius plus the padding between them, snapped to the ladder. Never write an arbitrary radius (`rounded-[5px]`).
 
@@ -199,7 +199,7 @@ A control's fill and edge come from the surface it sits on, in Tau's semantic to
 
 ### 5. Float the drawer inside the screen
 
-Under `md`, every bottom drawer sits `--drawer-inset` (8 px) from the left, right and bottom edges, adds `env(safe-area-inset-bottom)` below, and rounds all four corners to `--drawer-radius` (44 px). `DrawerContent` owns this geometry; no site sets the inset, the radius or either variable. The viewport meta sets `viewport-fit=cover` so that the safe-area inset is not zero.
+Under `md`, every bottom drawer sits `--drawer-inset` (8 px) from the left, right and bottom edges, adds `env(safe-area-inset-bottom)` below, and rounds its bottom corners to `--drawer-radius` (44 px). **Its top corners are concentric with its header circles (OP18)**: `--drawer-top-radius` is the circle's radius plus its inset from the sheet's edge, `calc(var(--control-size) / 2 + 16px)` = 34 px, one token in the shared sheet; this supersedes 44 px on the top corners. `DrawerContent` owns this geometry; no site sets the inset, the radius or either variable. The viewport meta sets `viewport-fit=cover` so that the safe-area inset is not zero.
 
 **While the on-screen keyboard is open, the bottom inset yields.** The drawer's bottom edge meets the keyboard's top edge, its bottom corners are square, and its side inset and top corners stay.
 
@@ -230,7 +230,7 @@ Under `md`, every bottom drawer sits `--drawer-inset` (8 px) from the left, righ
 
 **Why**: the reference sheet is inset 8 pt and concentric with the display. CSS cannot read a display's corner radius, so the curve is one fixed value: 44 px is within 3 px of the reference's 47 (a 55 pt display corner less the 8 pt inset), and it is the drawer's existing radius.
 
-**Check**: at 390×844, an open picker's box is 374 px wide with 8 px to each side and the bottom, all four computed radii are 44 px, and the 8 px below it shows the page. Its rows sit in `DrawerGroup` cards on `--drawer-ground`, every divider in a card has the card's content width, and the header has a hairline under it. The workbench drawer measures the same at each snap point, 8 px above the tab bar. With a field focused and the keyboard open, a drawer's bottom edge is the keyboard's top edge.
+**Check**: at 390×844, an open picker's box is 374 px wide with 8 px to each side and the bottom, its top radii are 34 px (concentric with the header circles) and its bottom radii 44 px, and the 8 px below it shows the page. Its rows sit in `DrawerGroup` cards on `--drawer-ground`, every divider in a card has the card's content width, and the header has a hairline under it. The workbench drawer measures the same at each snap point, 8 px above the tab bar. With a field focused and the keyboard open, a drawer's bottom edge is the keyboard's top edge.
 
 ### 6. Lay out a phone header as start, centre, end
 
@@ -483,3 +483,4 @@ The asks are quoted from the program's operator input (2026-11-26, 2026-11-27 an
 | Round 1: sidebar rows that "better match claude" (OP10)                                                                                                                                    | 11                                                                                            |
 | Round 1, continued: the tab bar hides for the composer on the keyboard; one drawer ground; the sidebar glyph; the "Viewer" bar at 36; grouped pane bodies; lighter leaf labels (OP11–OP16) | 12, 5, 11, 2, 5, 5                                                                            |
 | Round 1, continued: one "Reset viewer settings" action, no per-setting resets, no layout shift (OP17)                                                                                      | 12                                                                                            |
+| Round 1, continued: a sheet's top corners concentric with its header circles (OP18)                                                                                                        | 3, 5                                                                                          |

@@ -5966,9 +5966,15 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../packages/filesystem
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../ids
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../packages/parameters
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/rpc':
         specifier: workspace:*
         version: link:../../packages/rpc

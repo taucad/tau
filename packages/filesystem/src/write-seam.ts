@@ -867,6 +867,16 @@ const recoverMark = async (
     const settled: string[] = [...current.prefixes];
     const undecided = new Set<string>();
     const kept = new Set(reader.kept);
+    /* This realm's own flags are read again under the tokens: another pass of its own may have flagged a path and kept
+     * its copy since the reader was made, and that copy must not be removed with the rest of the mark. */
+    if (reader.own === true) {
+      const flagged = await withinTrustDeadline(async () => table.keptBy(bound.realm));
+      for (const { flag } of flagged) {
+        if (flag?.staged !== undefined) {
+          kept.add(flag.staged);
+        }
+      }
+    }
     let keep = false;
     for (const path of current.paths) {
       // oxlint-disable-next-line no-await-in-loop -- one path at a time, each under the tokens held.
@@ -926,6 +936,10 @@ const clearDebts = async (reader: Reader): Promise<void> => {
   /* Newest first, as recoverOwner settles a dead owner's: an older append's recovery then finds the later write's row,
    * not its open mark, so a whole file is not flagged as overtaken by this realm's own later debts. */
   for (const mark of [...reader.bound.debts].toSorted((left, right) => right.sequence - left.sequence)) {
+    /* Another pass may have settled it since the snapshot. */
+    if (!reader.bound.debts.has(mark)) {
+      continue;
+    }
     try {
       // oxlint-disable-next-line no-await-in-loop -- one debt at a time.
       const { settled } = await recoverMark(reader, mark);
@@ -1171,13 +1185,14 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       if (reader !== undefined) {
         await clearDebts(reader);
       }
-      if (open.kept === true) {
-        await settleKeptCopy(bound, table, marked.marks);
-      }
     }
   } catch (error) {
     owed();
     console.warn('[filesystem] A write was not recorded: its mark stays open until its paths are measured.', error);
+  }
+  /* Whether or not the record committed: a kept copy's debt is settled once its tokens free. */
+  if (open.kept === true) {
+    await settleKeptCopy(bound, table, marked.marks);
   }
 };
 
@@ -1305,7 +1320,8 @@ const settleScope = async (
     console.warn('[filesystem] The marks of a write that never ran stay open.', error);
   }
   owed();
-  if (kept) {
+  /* Kept by the refusal it threw, or by a batch entry the write answered before it threw. */
+  if (kept || open.kept === true) {
     await settleKeptCopy(bound, table, marks);
   }
 };

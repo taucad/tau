@@ -2366,3 +2366,180 @@ describe('the review of E1a-R3 (fix round 4)', () => {
     expect(told).toEqual([{ kind: 'modified', path: 'proj/doc.bin', entry: 'file' }]);
   });
 });
+
+describe('reviewer red tests (E1a-R3 fix round 4)', () => {
+  const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+
+  it('never removes a flagged kept copy when an earlier clearDebts read its flags before the flag landed', async () => {
+    const { root, provider, table } = await mountBound({ locks: realLocks });
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    /* W1: doc's move fails part way and keeps its copy; its settle waits for the token. */
+    injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine: emptied });
+    const release = await holdToken('proj/doc.bin');
+    await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+    vi.restoreAllMocks();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* The kept copy is found short, so the waiting pass will flag doc and keep it. */
+    const owner = await ownerDirectory(root, realmOwnerId);
+    const stagedFiles = await staged(root);
+    const [name] = stagedFiles.keys();
+    await write(owner, name!, fill(100, 2));
+    /* D: a later write of this realm whose record fails, a newer debt than W1's. */
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await scopedWrite(provider, 'proj/d.bin', fill(10, 7));
+
+    /* W3: a record that commits reads the realm's flags, then clears its debts newest first: D, then W1's. */
+    const gate = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    let armed = false;
+    let armedOnce = false;
+    const realKeptBy = table.keptBy.bind(table);
+    vi.spyOn(table, 'keptBy').mockImplementation(async (realm) => {
+      const rows = await realKeptBy(realm);
+      if (!armedOnce) {
+        armedOnce = true;
+        armed = true;
+      }
+      return rows;
+    });
+    const realMarks = table.marks.bind(table);
+    vi.spyOn(table, 'marks').mockImplementation(async (rootId) => {
+      if (armed) {
+        armed = false;
+        stalled.resolve();
+        await gate.promise;
+      }
+      return realMarks(rootId);
+    });
+    const w3 = scopedWrite(provider, 'proj/w3.bin', fill(10, 8));
+    await stalled.promise;
+
+    /* W1's waiting pass runs now: doc flagged, its copy kept. */
+    release();
+    await vi.waitFor(async () => {
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row?.flag).toEqual({ reason: 'possibly-incomplete', owner: realmOwnerId, staged: name });
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    gate.resolve();
+    await w3;
+
+    /* The flag still names the copy, so the copy must still be there. */
+    expect(await table.row(id, 'proj/doc.bin')).toEqual(
+      expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: name } }),
+    );
+    expect(await read(owner, name!)).toEqual(fill(100, 2));
+  });
+  it('never removes a copy another pass flagged in a mark still owed, after its reader was made (round 4)', async () => {
+    const { root, provider, table } = await mountBound({ locks: realLocks });
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    await scopedWrite(provider, 'proj/q.bin', before);
+    const id = await rootIdOf(provider);
+    const project = await root.getDirectoryHandle('proj');
+    /* W1 writes two paths: q lands staged and noted, then doc's move fails part way and keeps its copy. */
+    const releaseDocument = await holdToken('proj/doc.bin');
+    const releaseQ = await holdToken('proj/q.bin');
+    await expect(
+      withWriteScope(provider, { paths: ['proj/doc.bin', 'proj/q.bin'] }, async () => {
+        await provider.writeFile('proj/q.bin', shrunk);
+        injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+          kill: false,
+          engine: emptied,
+        });
+        await provider.writeFile('proj/doc.bin', grown);
+      }),
+    ).rejects.toMatchObject({ code: 'EIO' });
+    vi.restoreAllMocks();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* The doc copy is found short (flagged, kept); q holds neither version (undecided), so W1's mark stays owed. */
+    const owner = await ownerDirectory(root, realmOwnerId);
+    const stagedFiles = await staged(root);
+    const documentCopy = [...stagedFiles.keys()][0]!;
+    await write(owner, documentCopy, fill(100, 2));
+    await write(project, 'q.bin', fill(3000, 5));
+    /* D: a later write of this realm whose record fails, a newer debt than W1's. */
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await scopedWrite(provider, 'proj/d.bin', fill(10, 7));
+
+    /* W3: a record that commits makes its reader, then stalls in D's recovery. */
+    const gate = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    let armed = false;
+    let armedOnce = false;
+    const realKeptBy = table.keptBy.bind(table);
+    vi.spyOn(table, 'keptBy').mockImplementation(async (realm) => {
+      const rows = await realKeptBy(realm);
+      if (!armedOnce) {
+        armedOnce = true;
+        armed = true;
+      }
+      return rows;
+    });
+    const realMarks = table.marks.bind(table);
+    vi.spyOn(table, 'marks').mockImplementation(async (rootId) => {
+      if (armed) {
+        armed = false;
+        stalled.resolve();
+        await gate.promise;
+      }
+      return realMarks(rootId);
+    });
+    const w3 = scopedWrite(provider, 'proj/w3.bin', fill(10, 8));
+    await stalled.promise;
+
+    /* W1's waiting pass runs now: doc flagged and its copy kept; q undecided, so the mark stays owed. */
+    releaseDocument();
+    releaseQ();
+    await vi.waitFor(async () => {
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row?.flag).toEqual({ reason: 'possibly-incomplete', owner: realmOwnerId, staged: documentCopy });
+    });
+    /* With q back to its noted bytes, W3's clearDebts settles the rest of W1's mark. */
+    await write(project, 'q.bin', shrunk);
+    gate.resolve();
+    await w3;
+
+    expect(await table.row(id, 'proj/doc.bin')).toEqual(
+      expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: documentCopy } }),
+    );
+    expect(await read(owner, documentCopy)).toEqual(fill(100, 2));
+  });
+  it.each(['its record fails', 'its write then throws'] as const)(
+    'completes an uncertain large batch replace with a kept copy once its token frees, when %s (round 4)',
+    async (then) => {
+      const { root, provider, table } = await mountBound({ locks: realLocks });
+      const larger = fill(opfsLargeWriteBytes + 1, 1);
+      await scopedWrite(provider, 'proj/big.bin', larger);
+      const entries = [{ op: 'write', path: 'proj/big.bin', data: large }] as const;
+      injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), {
+        kill: false,
+        engine: emptied,
+      });
+      const release = await holdToken('proj/big.bin');
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      if (then === 'its record fails') {
+        vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+      }
+
+      const applying = withWriteScope(provider, batchWriteScope([...entries]), async () => {
+        const receipts = noteUnsettledEntries(provider, [...entries], await provider.applyBatch([...entries]));
+        if (then === 'its write then throws') {
+          throw new Error('a later step of the write failed');
+        }
+        return receipts;
+      });
+      await (then === 'its write then throws' ? expect(applying).rejects.toThrow('a later step') : applying);
+      vi.mocked(directoryProto.getFileHandle).mockRestore();
+      vi.mocked(directoryProto.removeEntry).mockRestore();
+      expect(await read(await root.getDirectoryHandle('proj'), 'big.bin')).toEqual(new Uint8Array(0));
+
+      release();
+      await vi.waitFor(async () => {
+        expect(equal(await read(await root.getDirectoryHandle('proj'), 'big.bin'), large)).toBe(true);
+      });
+    },
+  );
+});

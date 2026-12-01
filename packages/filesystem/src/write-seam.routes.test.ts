@@ -1,7 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the project-directory rows.
 import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
@@ -21,7 +21,7 @@ import type { CheckedFileWriteResult } from '@taucad/types';
 import type { FileSystemProvider } from '#types.js';
 import { exactPathKey, isTombstone, openTrustTable } from '#backend/trust-table.js';
 import type { TrustTable } from '#backend/trust-table.js';
-import { bindTrust, isVersionedPath, isVersionedRootPath } from '#write-seam.js';
+import { batchWriteScope, bindTrust, isVersionedPath, isVersionedRootPath, withWriteScope } from '#write-seam.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
 
 let databaseSequence = 0;
@@ -221,6 +221,37 @@ describe('writer routes through the write seam', () => {
     expect(writes.unmarked()).toEqual([]);
     expect(otherWrites.unmarked()).toEqual([]);
     otherWrites.restore();
+  });
+
+  it('should leave both ends of a move between two providers that did not apply out of each record', async () => {
+    const { service, mountTable, provider } = context;
+    const other = new MemoryProvider();
+    const otherTable = bound(other, 'project');
+    mountTable.mount('/other', other, { class: 'authored', backend: 'memory', storageRootKey: 'memory:other' });
+    await service.writeFile('/single.ts', 's');
+    /* The copy lands; the source's removal fails, so the move is uncertain on both providers. */
+    vi.spyOn(provider, 'unlink').mockRejectedValue(new Error('The removal was cut off.'));
+    for (const each of [table, otherTable]) {
+      vi.spyOn(each, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+
+    await service.move('/single.ts', '/other/single.ts').catch(() => undefined);
+
+    await expect(other.exists('single.ts')).resolves.toBe(true);
+    for (const [each, holder] of [
+      [table, provider],
+      [otherTable, other],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one provider's table, then the other's.
+      const root = await holder.readFile('.tau/index/root-id', 'utf8');
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const debts = await each.marks(root.trim());
+      expect(debts.flatMap(({ prefixes }) => prefixes)).toEqual(['single.ts']);
+    }
   });
 
   it('should scope a changeset applied straight to a bare provider', async () => {
@@ -478,6 +509,63 @@ describe('writer routes through the write seam', () => {
       expect(await provider.exists('gear/main.ts')).toBe(true);
       expect(rootWrites.unmarked()).toEqual([]);
       expect(rootWrites.unscoped()).toEqual([]);
+    });
+
+    /**
+     * The pipeline behind the service's unlocked batch apply, caught at an empty call through the import staging
+     * port; and the provider's own batch made to report its last entry uncertain, as a native write that failed to
+     * commit does, with the table's recovery refused so its debt stays as it is.
+     */
+    const uncertainLastEntry = async (): Promise<MutationPipeline> => {
+      const caught = vi.spyOn(MutationPipeline.prototype, 'applyUnlocked');
+      const port = await context.service.importStaging(scope);
+      await port.apply([]);
+      const [pipeline] = caught.mock.contexts;
+      caught.mockRestore();
+      const applyBatch = provider.applyBatch!.bind(provider);
+      vi.spyOn(provider, 'applyBatch').mockImplementation(async (entries, options) => {
+        const receipts = await applyBatch(entries, options);
+        return receipts.map((receipt, index) =>
+          index === entries.length - 1 ? { outcome: 'uncertain', error: new Error('not committed') } : receipt,
+        );
+      });
+      vi.spyOn(rootTable, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+      });
+      return pipeline as MutationPipeline;
+    };
+
+    /** Two files of one project directory, as one unlocked batch. */
+    const twoFiles = [
+      { op: 'write', path: 'chunked/a.ts', data: encoder.encode('a') },
+      { op: 'write', path: 'chunked/b.ts', data: encoder.encode('b') },
+    ] as const;
+
+    it("should leave an unlocked chunk's entry that did not apply out of its own scope's record", async () => {
+      const pipeline = await uncertainLastEntry();
+
+      const receipts = await pipeline.applyUnlocked(provider, twoFiles);
+
+      expect(receipts.map(({ outcome }) => outcome)).toEqual(['applied', 'uncertain']);
+      const { marks, origins } = await recorded('chunked');
+      expect(Object.keys(origins)).toEqual(['chunked/a.ts']);
+      expect((marks as Array<{ paths: string[] }>).flatMap(({ paths }) => paths)).toEqual(['chunked/b.ts']);
+    });
+
+    it("should leave a scoped unlocked chunk's entry that did not apply out of its caller's scope's record", async () => {
+      const pipeline = await uncertainLastEntry();
+
+      /* `scoped`: the chunk opens no scope of its own; its note reaches the caller's scope, open around it. */
+      const receipts = await withWriteScope(provider, batchWriteScope(twoFiles), async () =>
+        pipeline.applyUnlocked(provider, twoFiles, { scoped: true }),
+      );
+
+      expect(receipts.map(({ outcome }) => outcome)).toEqual(['applied', 'uncertain']);
+      const { marks, origins } = await recorded('chunked');
+      expect(Object.keys(origins)).toEqual(['chunked/a.ts']);
+      expect((marks as Array<{ paths: string[] }>).flatMap(({ paths }) => paths)).toEqual(['chunked/b.ts']);
     });
   });
 });

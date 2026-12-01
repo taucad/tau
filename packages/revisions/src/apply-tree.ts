@@ -54,27 +54,41 @@ type TargetFile = Readonly<{
 }>;
 
 /*
- * The key a tree write's expected file rides under on an entry (`@taucad/filesystem`, `tree-write.ts`; STO-25 E1a):
- * the authority reads it under the path's token, and writes nothing of the changeset unless the file is still it.
+ * The key a tree write's expectation rides under on an entry (`@taucad/filesystem`, `tree-write.ts`; STO-25 E1a):
+ * the authority reads it under the path's token, and writes nothing of the changeset unless the path is still as
+ * expected — the file this write captured there, or, where it creates, none.
  */
 const treeWriteExpectedKey = Symbol.for('tau.fs.treeWrite.expected');
 
+type ExpectedFile = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
+type Expectation = ExpectedFile | Readonly<{ absent: true; creating?: ExpectedFile }>;
+
 /**
- * An entry that replaces or removes a file, carrying the file this write captured there as its precondition.
+ * An entry conditional on what this write expects at its path.
  *
  * @param entry - The write or delete.
- * @param expected - What the checkout held at the path when this write captured it.
- * @returns The entry, conditional on that file.
+ * @param expected - The file the checkout held at the path when this write captured it, or none where it creates.
+ * @returns The entry, conditional on that.
  */
-const expecting = (
-  entry: ChangesetEntry,
-  expected: Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }> | undefined,
-): ChangesetEntry => {
+const expecting = (entry: ChangesetEntry, expected: Expectation | undefined): ChangesetEntry => {
   if (expected === undefined) {
     return entry;
   }
-  const precondition = { [treeWriteExpectedKey]: { content: expected.content, mode: expected.mode } };
+  const precondition = {
+    [treeWriteExpectedKey]: 'absent' in expected ? expected : { content: expected.content, mode: expected.mode },
+  };
   return { ...entry, ...precondition };
+};
+
+/**
+ * The file a create's expectation names as its own landing, if any.
+ *
+ * @param entry - A changeset entry.
+ * @returns The file the create writes, when it carries one.
+ */
+const creatingOf = (entry: ChangesetEntry): ExpectedFile | undefined => {
+  const expected = (entry as { [treeWriteExpectedKey]?: Expectation })[treeWriteExpectedKey];
+  return expected !== undefined && 'absent' in expected ? expected.creating : undefined;
 };
 
 /**
@@ -601,24 +615,62 @@ export const createApplyTreeEffects = (
   };
 
   /**
+   * A resumed tree write's own earlier landing, told as landed: a create whose path it found taken, and whose path
+   * holds exactly the file it writes. Its precondition passed on that file under the path's token, so nothing else of
+   * the changeset was refused for it; it is read again here, after the refusal, and only that file passes. Anything
+   * else there stays refused (P5), and nothing is written over it either way.
+   *
+   * @param live - The checkout's tree.
+   * @param entries - One changeset's entries.
+   * @param receipts - Their receipts, in order.
+   * @returns The receipts, each such create's as applied.
+   */
+  const ownLandings = async (
+    live: RevisionFileSystem,
+    entries: readonly ChangesetEntry[],
+    receipts: readonly ChangesetEntryReceipt[],
+  ): Promise<readonly ChangesetEntryReceipt[]> =>
+    Promise.all(
+      receipts.map(async (receipt, index): Promise<ChangesetEntryReceipt> => {
+        const entry = entries[index]!;
+        const creating = creatingOf(entry);
+        if (creating === undefined || (receipt.error as { code?: unknown } | undefined)?.code !== 'EEXIST') {
+          return receipt;
+        }
+        return equalEntry(await entryOf(live, (entry as Readonly<{ path: string }>).path, creating.mode), creating)
+          ? { index: receipt.index, outcome: 'applied', kind: 'file' }
+          : receipt;
+      }),
+    );
+
+  /**
    * Apply entries as bounded changesets through the checkout surface's own
    * `apply` (one lock set, one change event and one cross-tab notice each), or
    * straight to a bare provider that has no authority above it.
    *
    * @param live - The checkout's tree.
    * @param changesets - Each changeset's entries, every one within the bound.
-   * @param signal - Abort stops later changesets and later phases.
-   * @param recovering - A put-back or clean-up runs every changeset; any other write stops at the first changeset
-   *   with an entry that did not apply, and skips the rest.
+   * @param options - `signal`: abort stops later changesets and later phases. `recovering`: a put-back or clean-up
+   *   runs every changeset; any other write stops at the first changeset with an entry that did not apply, and skips
+   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo.
    * @returns Every entry's receipt, in the order given.
    */
-  // oxlint-disable-next-line max-params -- a put-back's flag beside the three the write passes.
   const applyChangesets = async (
     live: RevisionFileSystem,
     changesets: ReadonlyArray<readonly ChangesetEntry[]>,
-    signal: AbortSignal | undefined,
-    recovering = false,
+    options: Readonly<{ signal?: AbortSignal | undefined; recovering?: boolean; written?: Set<string> }> = {},
   ): Promise<ChangesetEntryReceipt[]> => {
+    const { signal, recovering = false, written } = options;
+    /* An own landing was not written now, so it is never a path a rollback undoes (fix 3). */
+    const noteWritten = (entries: readonly ChangesetEntry[], landed: (index: number) => boolean): void => {
+      for (const [index, entry] of entries.entries()) {
+        if (landed(index)) {
+          for (const path of 'path' in entry ? [entry.path] : [entry.from, entry.to]) {
+            written?.add(path);
+          }
+        }
+      }
+    };
     const receipts: ChangesetEntryReceipt[] = [];
     let refused = false;
     for (const entries of changesets) {
@@ -641,12 +693,20 @@ export const createApplyTreeEffects = (
        * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
        * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
       const changeset = { entries, ...(signal === undefined ? {} : { signal }) };
-      // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
-      const receipt = await (live.apply === undefined
-        ? applyChangesetToProvider(live, changeset)
-        : live.apply(changeset));
-      receipts.push(...receipt.entries);
-      refused = !recovering && receipt.entries.some(({ outcome }) => outcome !== 'applied');
+      let receipt: Awaited<ReturnType<typeof applyChangesetToProvider>>;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- bounded changesets land in order so a save can interleave (D2).
+        receipt = await (live.apply === undefined ? applyChangesetToProvider(live, changeset) : live.apply(changeset));
+      } catch (error) {
+        /* Any of it may have landed: the rollback still reverts only a path that holds the target's file. */
+        noteWritten(entries, () => true);
+        throw error;
+      }
+      noteWritten(entries, (index) => ['applied', 'uncertain'].includes(receipt.entries[index]?.outcome ?? ''));
+      // oxlint-disable-next-line no-await-in-loop -- read only for a create refused, before the next changeset.
+      const landed = await ownLandings(live, entries, receipt.entries);
+      receipts.push(...landed);
+      refused = !recovering && landed.some(({ outcome }) => outcome !== 'applied');
     }
     return receipts;
   };
@@ -658,8 +718,13 @@ export const createApplyTreeEffects = (
    *
    * @param receipts - Receipts, in the order of `paths`.
    * @param paths - The checkout path each receipt is for.
+   * @param creating - The receipts are of creates: a path no longer absent was created since the capture.
    */
-  const raiseRefusal = (receipts: readonly ChangesetEntryReceipt[], paths: readonly string[]): void => {
+  const raiseRefusal = (
+    receipts: readonly ChangesetEntryReceipt[],
+    paths: readonly string[],
+    creating = false,
+  ): void => {
     /* The entry that refused or broke, before one its changeset then skipped. */
     const failed = receipts.findIndex(({ outcome }) => outcome === 'failed' || outcome === 'uncertain');
     const index = failed === -1 ? receipts.findIndex(({ outcome }) => outcome !== 'applied') : failed;
@@ -675,13 +740,14 @@ export const createApplyTreeEffects = (
       others.length === 0
         ? ''
         : ` ${String(others.length)} more ${others.length === 1 ? 'file was' : 'files were'} refused: ${others.join(', ')}.`;
-    if ((error as { code?: unknown } | undefined)?.code === 'EEXIST') {
+    const code = (error as { code?: unknown } | undefined)?.code;
+    if (code === 'EEXIST' || (creating && code === 'ECHANGED')) {
       throw new RevisionPortError(
         'CHECKOUT_CONFLICT',
         `${paths[index]!} was created while these files were being updated.${also}`,
       );
     }
-    if ((error as { code?: unknown } | undefined)?.code === 'ECHANGED') {
+    if (code === 'ECHANGED') {
       throw new RevisionPortError(
         'CHECKOUT_CONFLICT',
         `${paths[index]!} changed while these files were being updated.`,
@@ -707,17 +773,17 @@ export const createApplyTreeEffects = (
    *
    * @param live - The checkout's tree.
    * @param moves - Each live path, its expected entry and its backup sibling.
-   * @param signal - Abort stops later changesets.
+   * @param writing - Abort stops later changesets; the paths moved are kept as the write's own.
    */
   const moveAsideVerified = async (
     live: RevisionFileSystem,
     moves: ReadonlyArray<Readonly<{ path: string; backup: string; expected: RevisionTreeEntry | undefined }>>,
-    signal: AbortSignal | undefined,
+    writing: Readonly<{ signal: AbortSignal | undefined; written: Set<string> }>,
   ): Promise<void> => {
     const receipts = await applyChangesets(
       live,
       splitChangeset(moves.map(({ path, backup }): ChangesetEntry => ({ op: 'move', from: path, to: backup }))),
-      signal,
+      writing,
     );
     const moved = moves.filter((_, index) => receipts[index]?.outcome === 'applied');
     const verified = await Promise.all(
@@ -735,8 +801,7 @@ export const createApplyTreeEffects = (
           free[index] === true ? [{ op: 'move', from: backup, to: path }] : [],
         ),
       ),
-      undefined,
-      true,
+      { recovering: true, written: writing.written },
     );
     if (changed !== undefined) {
       throw new RevisionPortError('CHECKOUT_CONFLICT', `${changed.path} changed while these files were being updated.`);
@@ -812,10 +877,12 @@ export const createApplyTreeEffects = (
       /* Where a failed write leaves its bracket's release, for the caller to tell once it knows the checkout's state. */
       held?: HeldRelease;
       largeObjects?: ReadonlyMap<string, LfsPointer>;
+      /* Where the paths this write wrote itself are kept, for the rollback that undoes only those. */
+      written?: Set<string>;
     }>,
   ): Promise<readonly string[]> =>
     useFileSystem(place, async (live) => {
-      const { from, signal, purpose = 'apply' } = applyOptions;
+      const { from, signal, purpose = 'apply', written = new Set<string>() } = applyOptions;
       signal?.throwIfAborted();
       const { deferred, held, shape, targetFiles } = targetOf(target);
       assertMaterializableRevisionTree(shape, policy);
@@ -868,7 +935,10 @@ export const createApplyTreeEffects = (
         entryFor: (file: TargetFile, content: Uint8Array<ArrayBuffer>) => ChangesetEntry,
       ): Promise<ChangesetEntryReceipt[]> => {
         if (deferred === undefined) {
-          return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), signal);
+          return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), {
+            signal,
+            written,
+          });
         }
         const chunks: TargetFile[][] = [];
         let current: TargetFile[] = [];
@@ -924,7 +994,7 @@ export const createApplyTreeEffects = (
             const landed = await applyChangesets(
               live,
               [chunk.map((file) => entryFor(file, file.content ?? contents.get(file.path) ?? new Uint8Array()))],
-              signal,
+              { signal, written },
             );
             receipts.push(...landed);
             /* A changeset that did not land whole stops the write: the later ones are skipped, never read. */
@@ -1032,15 +1102,14 @@ export const createApplyTreeEffects = (
             backup: temporarySibling(path, 'backup'),
             expected: liveFiles.get(path),
           }));
-          await moveAsideVerified(live, removals, signal);
+          await moveAsideVerified(live, removals, { signal, written });
           raiseRefusal(
             await applyChangesets(
               live,
               splitChangeset(
                 removals.map(({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file' })),
               ),
-              undefined,
-              true,
+              { recovering: true, written },
             ),
             removals.map(({ backup }) => backup),
           );
@@ -1053,7 +1122,7 @@ export const createApplyTreeEffects = (
                   (path): ChangesetEntry => expecting({ op: 'delete', path, kind: 'file' }, liveFiles.get(path)),
                 ),
               ),
-              signal,
+              { signal, written },
             ),
             removedPaths,
           );
@@ -1079,15 +1148,27 @@ export const createApplyTreeEffects = (
            * the next open removes a file a killed apply left short, so the path
            * reads absent and is written again (I1). */
           const created = files.filter(([path]) => !liveFiles.has(path));
+          /* On a checkout only Tau writes, each create also goes under the precondition that its path is still
+           * absent, checked with the rest of its changeset before any of it is written: a file another origin created
+           * there since the capture stops the changeset whole (P5). Only the file the create writes passes besides
+           * none: a resumed tree write's own earlier landing. A create from the store names no bytes to compare. */
           const createdReceipts = await landInChunks(
             created.map(([, file]) => file),
-            (file, content): ChangesetEntry => ({
-              op: 'write',
-              path: file.path,
-              data: dataOf(file.path, content),
-              mode: file.mode,
-              create: true,
-            }),
+            (file, content): ChangesetEntry => {
+              const create: ChangesetEntry = {
+                op: 'write',
+                path: file.path,
+                data: dataOf(file.path, content),
+                mode: file.mode,
+                create: true,
+              };
+              return outsideWriters
+                ? create
+                : expecting(create, {
+                    absent: true,
+                    ...(sourced.has(file.path) ? {} : { creating: { content, mode: file.mode } }),
+                  });
+            },
           );
           noteLanded(
             createdReceipts,
@@ -1100,6 +1181,7 @@ export const createApplyTreeEffects = (
           raiseRefusal(
             createdReceipts,
             created.map(([path]) => path),
+            true,
           );
 
           if (outsideWriters) {
@@ -1148,7 +1230,7 @@ export const createApplyTreeEffects = (
                 stagedReceipts,
                 replaced.map(({ staged: stagedPath }) => stagedPath),
               );
-              await moveAsideVerified(live, replaced, signal);
+              await moveAsideVerified(live, replaced, { signal, written });
               /* Each replacement is one publish and, a phase later, one backup removal. */
               const pairs = Math.floor(maximumChangesetEntries / 2);
               const chunks: Array<typeof replaced> = [];
@@ -1163,7 +1245,7 @@ export const createApplyTreeEffects = (
                     ({ backup }): ChangesetEntry => ({ op: 'delete', path: backup, kind: 'file', phase: 1 }),
                   ),
                 ]),
-                undefined,
+                { written },
               );
               const publications: ChangesetEntryReceipt[] = [];
               const backupsDropped = new Set<string>();
@@ -1191,8 +1273,7 @@ export const createApplyTreeEffects = (
                     .filter(({ staged: from }) => !published.has(from))
                     .map(({ backup, path }): ChangesetEntry => ({ op: 'move', from: backup, to: path })),
                 ),
-                undefined,
-                true,
+                { recovering: true, written },
               );
               await Promise.all(
                 replaced
@@ -1338,10 +1419,14 @@ export const createApplyTreeEffects = (
     );
   };
 
+  /* A rollback undoes only the paths its write wrote itself: a file another origin made, or a resumed write's own
+   * earlier landing, is left as it is, even with the target's bytes (fix 3; E4c attributes earlier landings). */
+  // oxlint-disable-next-line max-params -- the paths the write wrote beside the three trees.
   const recoveryTree = async (
     before: ImmutableRevisionTree,
     target: ImmutableRevisionTree | DeferredRevisionTree,
     current: ImmutableRevisionTree,
+    written: ReadonlySet<string>,
   ): Promise<ImmutableRevisionTree> => {
     const deferred = isDeferredRevisionTree(target) ? target : undefined;
     const beforeFiles = new Map(before.entries().map((entry) => [entry.path, entry]));
@@ -1350,7 +1435,9 @@ export const createApplyTreeEffects = (
     );
     const currentFiles = new Map(current.entries().map((entry) => [entry.path, entry]));
     const landed = deferred === undefined ? new Set<string>() : await landedDeferred(deferred, current);
-    const affected = new Set([...beforeFiles.keys(), ...targetFiles.keys(), ...(deferred?.deferred.keys() ?? [])]);
+    const affected = [...beforeFiles.keys(), ...targetFiles.keys(), ...(deferred?.deferred.keys() ?? [])].filter(
+      (path) => written.has(path),
+    );
     for (const path of affected) {
       const beforeEntry = beforeFiles.get(path);
       const targetEntry = targetFiles.get(path);
@@ -1385,7 +1472,11 @@ export const createApplyTreeEffects = (
   /* A checkout a failed write left torn, with what it held before and what the write meant to land (L5). */
   const torn = new Map<
     string,
-    Readonly<{ before: ImmutableRevisionTree; target: ImmutableRevisionTree | DeferredRevisionTree }>
+    Readonly<{
+      before: ImmutableRevisionTree;
+      target: ImmutableRevisionTree | DeferredRevisionTree;
+      written: ReadonlySet<string>;
+    }>
   >();
 
   /**
@@ -1431,6 +1522,7 @@ export const createApplyTreeEffects = (
       materialization.signal?.throwIfAborted();
       const recoveryTarget = prepared.tree;
       const held: HeldRelease = {};
+      const written = new Set<string>();
       try {
         /* `applyTree` verifies the paths it wrote by re-reading them (C3); that
          * re-read is the settlement's second and last walk, so nothing here
@@ -1441,6 +1533,7 @@ export const createApplyTreeEffects = (
           ...(materialization.purpose === undefined ? {} : { purpose: materialization.purpose }),
           ...(materialization.largeObjects === undefined ? {} : { largeObjects: materialization.largeObjects }),
           held,
+          written,
         });
         materialization.signal?.throwIfAborted();
         await prepared.verify?.();
@@ -1457,7 +1550,7 @@ export const createApplyTreeEffects = (
         };
         try {
           const current = await capture(place, before);
-          const recovery = await recoveryTree(before, recoveryTarget, current);
+          const recovery = await recoveryTree(before, recoveryTarget, current, written);
           if ((await checkoutTreeId(place.id, current)) !== (await checkoutTreeId(place.id, recovery))) {
             await applyTree(place, recovery, {
               from: current,
@@ -1474,7 +1567,7 @@ export const createApplyTreeEffects = (
           /* Told after the rollback, not before: a rollback that landed left the checkout whole (L5). */
           tell(false);
         } catch (recoveryError) {
-          torn.set(place.id, { before, target: recoveryTarget });
+          torn.set(place.id, { before, target: recoveryTarget, written });
           tell(true);
           const reason = error instanceof Error ? error.message : String(error);
           throw new AggregateError(
@@ -1503,7 +1596,10 @@ export const createApplyTreeEffects = (
       if (torn.get(place.id) !== left) {
         return;
       }
-      await applyTree(place, await recoveryTree(left.before, left.target, current), { from: current, purpose: 'tree' });
+      await applyTree(place, await recoveryTree(left.before, left.target, current, left.written), {
+        from: current,
+        purpose: 'tree',
+      });
       torn.delete(place.id);
     });
     return true;

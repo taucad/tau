@@ -298,6 +298,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts src/mobile-shell.spec.ts src/mobile-sidebar.spec.ts src/mobile-viewer-controls.spec.ts src/phone-first-paint.spec.ts"
         ],
         "env": {
+          "TAU_E2E_WEBGPU_PROFILE": "software",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -361,6 +362,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts src/editor-squircle-theme.spec.ts src/home-storage.spec.ts src/project-navigation.spec.ts src/project-zip-download.spec.ts src/workbench-pane-files.spec.ts src/workbench-records.spec.ts"
         ],
         "env": {
+          "TAU_E2E_WEBGPU_PROFILE": "software",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -466,6 +468,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts src/export-pane.spec.ts src/kernel-wasm-laziness.spec.ts src/kinematics-pane.spec.ts src/section-view-control-restyle.spec.ts src/section-view-overlap-cap-shading.spec.ts"
         ],
         "env": {
+          "TAU_E2E_WEBGPU_PROFILE": "software",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -487,6 +490,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts src/geospec-runner.spec.ts src/measure-tool.spec.ts src/picovoxel-naming.spec.ts src/section-view-contour-fill.spec.ts"
         ],
         "env": {
+          "TAU_E2E_WEBGPU_PROFILE": "software",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",

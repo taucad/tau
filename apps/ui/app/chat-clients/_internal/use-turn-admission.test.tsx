@@ -20,6 +20,7 @@ const harness = vi.hoisted(() => {
     clientListeners: new Set<() => void>(),
     creditPreflight: vi.fn(),
     awaitAvailability: vi.fn(async () => ({ status: 'available', durability: 'exclusive-append' })),
+    assertOriginServesProject: vi.fn(async (_projectId: string): Promise<void> => undefined),
   });
 });
 
@@ -62,6 +63,7 @@ vi.mock('@taucad/revisions-ui/services/revision-client-registry', () => {
 });
 vi.mock('#lib/agent-host-placement.js', () => ({
   daemonPlacementOf: (execution: { hostId?: string }) => execution.hostId,
+  assertOriginServesProject: harness.assertOriginServesProject,
   /* The web build: an external agent pinned to Tau Desktop has nowhere to run here. */
   unplaceableExecutionReason: (execution: { kind: string; hostId?: string }) =>
     execution.kind === 'acp' && execution.hostId === 'desktop' ? 'Codex runs in the Tau desktop app.' : undefined,
@@ -179,6 +181,36 @@ describe('useTurnAdmission', () => {
     harness.cloudOpenPending = true;
     /* A daemon runs on its own tree, which this open is not writing. */
     await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
+  });
+
+  it.each([
+    ['a Tau turn', { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'origin' }],
+    ['an external agent', { kind: 'acp', hostId: 'origin', agentId: 'claude' }],
+  ] as const)(
+    'should refuse %s placed on the daemon that served the page when the project is not its folder',
+    async (_, execution) => {
+      harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
+      const refusal = Object.assign(new Error('This Tau host works in /served/lamp.'), {
+        code: 'ORIGIN_SERVES_ANOTHER_FOLDER',
+      });
+      harness.assertOriginServesProject.mockRejectedValueOnce(refusal);
+
+      await expect(admit(execution)).rejects.toBe(refusal);
+      expect(harness.assertOriginServesProject).toHaveBeenCalledWith('proj_1');
+      /* Refused before the host is waited for and before anything is dispatched to it. */
+      expect(harness.awaitAvailability).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should compare folders for the daemon that served the page only', async () => {
+    harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
+
+    await admit(opus);
+    await admit({ ...opus, hostId: 'machine_1' });
+    expect(harness.assertOriginServesProject).not.toHaveBeenCalled();
+
+    await admit({ ...opus, hostId: 'origin' });
+    expect(harness.assertOriginServesProject).toHaveBeenCalledTimes(1);
   });
 
   it('should refuse a Tau turn with a readable reason when the model catalog cannot be reached', async () => {

@@ -1,9 +1,9 @@
-import { desktopBridge, isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-guard';
-import { desktopWorkspaceRoot, openAgentHostChannel } from '#lib/agent-host-placement.js';
+import { desktopWorkspaceRoot, localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
-import type { StorageDurabilityClass } from '@taucad/agent-host';
+import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
@@ -33,19 +33,47 @@ const projectDurability = async (projectId: string): Promise<StorageDurabilityCl
 };
 
 /**
+ * A read-only attach on a host channel: it answers at once and opens nothing for a chat nothing wrote (W0.12); a
+ * `read` would park.
+ */
+const probeAttach = async (client: AgentChannelClient): Promise<void> => {
+  const answer = await client.execute({
+    type: 'attach',
+    commandId: generatePrefixedId(idPrefix.request),
+    payload: { chatId: registrationProbeChatId },
+  });
+  if (answer.status === 'refused') {
+    throw Object.assign(new Error(answer.message), { code: answer.code });
+  }
+};
+
+/**
  * Prove this project's local agent host is usable and retain its host resource.
  *
  * Browser registration runs the real worker capability request for the log the
  * project's own storage provides: an IndexedDB project needs no origin-private
  * filesystem, so a session without one still opens it. Desktop opens
  * the real launcher channel and performs a read-only attach before the
- * session may report ready.
+ * session may report ready. A page `tau serve` served does the same over the
+ * daemon's `agent` route, naming the project's root, which the daemon refuses
+ * unless it is the folder it serves (N2, N8): the daemon owns the run and its
+ * process, so the page retains nothing.
  */
 export const registerProjectAgentHost = async (
   projectId: string,
   attachmentId: string,
 ): Promise<ProjectAgentHostRegistration> => {
-  if (!isDesktopTarget) {
+  const localHost = localAgentHostId();
+  if (localHost === 'origin') {
+    const client = await openProjectAgentHostChannel('origin', projectId);
+    try {
+      await probeAttach(client);
+    } finally {
+      client.close('project-session-ready');
+    }
+    return { release: async () => undefined };
+  }
+  if (localHost === undefined) {
     const capability = await probeBrowserAgentHostCapability({ durability: await projectDurability(projectId) });
     if (!capability.supported) {
       throw new Error(`Browser agent host is unavailable: ${capability.reason}`);
@@ -60,20 +88,9 @@ export const registerProjectAgentHost = async (
   const workspaceRoot = await desktopWorkspaceRoot(projectId);
   await bridge.agentHost.retain(workspaceRoot, projectId, attachmentId);
   try {
-    const client = await openAgentHostChannel('desktop', {
-      workspaceRoot,
-      projectId,
-    });
+    const client = await openProjectAgentHostChannel('desktop', projectId);
     try {
-      /* `attach` answers at once and opens nothing for a chat nothing wrote (W0.12); a `read` would park. */
-      const answer = await client.execute({
-        type: 'attach',
-        commandId: generatePrefixedId(idPrefix.request),
-        payload: { chatId: registrationProbeChatId },
-      });
-      if (answer.status === 'refused') {
-        throw Object.assign(new Error(answer.message), { code: answer.code });
-      }
+      await probeAttach(client);
     } finally {
       client.close('project-session-ready');
     }

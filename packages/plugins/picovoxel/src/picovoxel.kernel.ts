@@ -43,7 +43,7 @@ import {
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
-import type { KernelBuildReport, KernelServices, RuntimeLogger, TessellationReport } from '@taucad/runtime/kernel';
+import type { KernelServices, RuntimeLogger, TessellationReport } from '@taucad/runtime/kernel';
 import {
   readMechanismExport,
   resolveShapeName,
@@ -52,7 +52,7 @@ import {
 } from '@taucad/geometry-core';
 import type { GlbMaterial, GlbResources } from '@taucad/geometry-core';
 
-import { dropZeroAreaTriangles, hasArea, picovoxelToGlb, picovoxelToGltf } from '#picovoxel.geometry.js';
+import { dropZeroAreaTriangles, handleBytes, hasArea, picovoxelToGlb, picovoxelToGltf } from '#picovoxel.geometry.js';
 import {
   meshPicovoxelField,
   picovoxelMeshingReport,
@@ -71,6 +71,7 @@ import {
 import { picovoxelBuild } from '#picovoxel-build.js';
 import { createOperationTier, residentSessionKey } from '#picovoxel-operation-tier.js';
 import { createPartMemo, createPartRun, measureVoxels, memoizedStl } from '#picovoxel-part-memo.js';
+import { beginBuildInterrupt, stoppedAsSuperseded } from '#picovoxel-interrupt.js';
 import type { PartMemo, PartMemoInput } from '#picovoxel-part-memo.js';
 import type { OperationTier, OperationTierBuild, OperationTierReport } from '#picovoxel-operation-tier.js';
 import type { PicovoxelArtifact, PicovoxelLane, PicovoxelRegion } from '#picovoxel.schemas.js';
@@ -563,15 +564,17 @@ function routedMethod(
   return function (this: unknown, ...arguments_: unknown[]): unknown {
     const invoke = (values: unknown[]): unknown => withAbortChecks(method.apply(this, values));
     const tier = currentTier;
-    if (tier?.internal()) {
-      // The tier's own work (a copy between sessions, a declined recompute) is neither the author's nor counted.
-      return invoke(arguments_);
-    }
-    admitCall(operation);
-    // A served call may return a stand-in, routed like any facade object.
-    return tier === undefined
-      ? invoke(arguments_)
-      : withAbortChecks(tier.call({ operation, receiver: facade, arguments: arguments_, invoke }));
+    return stoppedAsSuperseded(() => {
+      if (tier?.internal()) {
+        // The tier's own work (a copy between sessions, a declined recompute) is neither the author's nor counted.
+        return invoke(arguments_);
+      }
+      admitCall(operation);
+      // A served call may return a stand-in, routed like any facade object.
+      return tier === undefined
+        ? invoke(arguments_)
+        : withAbortChecks(tier.call({ operation, receiver: facade, arguments: arguments_, invoke }));
+    });
   };
 }
 
@@ -1477,6 +1480,8 @@ export const picovoxelKernel = defineKernel({
   name: 'PicovoxelKernel',
   version: kernelVersion,
   optionsSchema: picovoxelOptionsSchema,
+  // BP-1b: an exact build runs the serial artifact whatever the options; a fast build's bytes depend on its artifact.
+  identityOptions: ({ wasm }, build) => (build?.lane === 'exact' ? {} : { wasm }),
   evaluateOptionsSchema: picovoxelRenderSchema,
   views: { model: { title: 'Model', mimeType: 'model/gltf-binary', content: ['includeEdges', 'includeTopology'] } },
   // D21: every PicoVoxel call checks for a newer render first, so a superseded build stops between
@@ -1593,10 +1598,7 @@ export const picovoxelKernel = defineKernel({
       }
     }
 
-    const build = async (
-      sessionArtifact: PicovoxelArtifact,
-      calls: BuildCalls,
-    ): Promise<{ handle: PicovoxelNativeHandle; issues: KernelIssue[]; build: KernelBuildReport }> => {
+    const build = async (sessionArtifact: PicovoxelArtifact, calls: BuildCalls) => {
       let pico: Pico | undefined;
       let recycleReason: string | undefined;
       // The tier serves a build only while the runtime's compute reuse is on (the same rule as Replicad's).
@@ -1630,6 +1632,8 @@ export const picovoxelKernel = defineKernel({
             ({ tierBuild } = acquired);
             const session = acquired.pico;
             pico = session;
+            // BP-8: the build's interruptible calls capture its own epoch, which its abort cancels.
+            beginBuildInterrupt(session, runtime.signal);
             runtime.logger.debug(
               `PicoVoxel session variant=${sessionArtifact} pthreads=${session.module.PThread?.runningWorkers.length ?? 0} lane=${session.lane}`,
             );
@@ -1687,10 +1691,13 @@ export const picovoxelKernel = defineKernel({
         logSessionMemory(runtime.logger, pico!, sessionArtifact);
         // A call the tier answered from an entry or served from a fast session was reused; every other one was computed.
         const reused = (built.report?.hits ?? 0) + (built.report?.served ?? 0);
+        const handle: PicovoxelNativeHandle = built.handle;
         return {
-          handle: built.handle,
+          handle,
           issues: built.issues,
           build: { operations: { reused, computed: totalCalls(calls.main) - reused } },
+          // BP-2: the publication guard charges a queued build for the snapshot its handle keeps alive.
+          nativeHandleBytes: handleBytes(built.handle),
         };
       } catch (error) {
         if (isTrap(error)) {

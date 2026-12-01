@@ -165,12 +165,11 @@ vi.mock('@taucad/chat-ui/services/daemon-agent-host-client', () => ({
   // the mock keeps it so a test can prove the dial reaches the ladder.
   createDaemonAgentHostTransport: (dial: () => Promise<unknown>) => ({ dial }),
 }));
+/* Where the project is stored: this browser, unless a test puts it in the folder a daemon serves. */
+const browserStorage = { projectId: 'proj_test', backend: 'indexeddb', providerBasePath: 'project-test' };
+const storageHarness = vi.hoisted(() => ({ config: undefined as Record<string, string> | undefined }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
-  getProjectFileSystemConfig: async () => ({
-    projectId: 'proj_test',
-    backend: 'indexeddb',
-    providerBasePath: 'project-test',
-  }),
+  getProjectFileSystemConfig: async () => storageHarness.config ?? browserStorage,
 }));
 vi.mock('#providers/chat-workspace-authority-provider.js', () => ({
   readRootedBridgeCapabilities: async (openFileSystemBridge: () => { dispose: () => void }) => {
@@ -288,6 +287,7 @@ beforeEach(() => {
   mountAgentMock(buildAgent());
   useChatSelectorMock.mockReturnValue('ready');
   installActiveSession('chat_test');
+  storageHarness.config = undefined;
   persistedErrors.length = 0;
   respondToProjectedApproval.mockClear();
   installSessionStore({
@@ -310,6 +310,8 @@ const discoverHost = async (revisions: Array<'direct' | 'candidate'> | undefined
 describe('admission against the placement book a real discovery pass filled', () => {
   it('admits a direct turn on a daemon that advertised only direct', async () => {
     await discoverHost(['direct']);
+    /* The project is the folder that daemon serves; any other project is refused before admission (TS-0). */
+    storageHarness.config = { projectId: 'proj_test', backend: 'node', path: '/srv', providerBasePath: 'tau' };
     mountAgentMock(buildAgent({ execution: { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' } }));
     const chat = mock<Chat<MyUIMessage>>();
     Object.defineProperty(chat, 'messages', { get: () => [] });

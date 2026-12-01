@@ -590,21 +590,29 @@ describe.runIf(enabled)('shell conformance', () => {
   conformance('C06', 'background and detached descendants stop before the launch settles', async () => {
     const beat = join(work, 'beat');
     const detached = join(work, 'detached');
+    const paths = [beat, ...(linux ? [detached] : [])];
     const writer = (path: string): string => `while :; do printf b >> ${path}; sleep 0.1; done`;
+    const sizesOf = (): number[] => paths.map((path) => (existsSync(path) ? statSync(path).size : 0));
+    /* The parent exits only once every writer has written, bounded at 10 s in total, as in E10: a fixed `sleep 1`
+     * does not order the detached `sh` before the exit, and the stock ubuntu2604 guest failed staging runs 1965 and 1986 on it. */
+    const firstWrites = `i=0; for p in ${paths.join(' ')}; do while [ ! -s "$p" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; done`;
     const command = [
       `( ${writer(beat)} ) &`,
       ...(linux ? [`setsid sh -c '${writer(detached)}' &`] : []),
-      'sleep 1',
+      firstWrites,
       'exit 0',
     ].join('\n');
     const result = await run(command);
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(statSync(beat).size).toBeGreaterThan(0);
-    const sizes = [beat, ...(linux ? [detached] : [])].map((path) => statSync(path).size);
+    const sizes = sizesOf();
+    expect(
+      sizes.every((size) => size > 0),
+      JSON.stringify(sizes),
+    ).toBe(true);
     await delay(1500);
 
-    expect([beat, ...(linux ? [detached] : [])].map((path) => statSync(path).size)).toStrictEqual(sizes);
+    expect(sizesOf()).toStrictEqual(sizes);
   });
 
   if (!linux) {

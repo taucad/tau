@@ -136,6 +136,9 @@
 \* provider the path policy (its `trustPolicy`) that binds it to that table. A bound provider's first versioned write in
 \* a directory reads, or makes, `<dir>/.tau/index/root-id` through the same tap: inside `.tau/index`, not evidence the
 \* index takes. Every action and verdict is unchanged.
+\* Writer table (2026-12-01, STO-25 E1a sub-lane 6): a staged import's placement opens one write scope over its paths,
+\* and its folder and move batches and its file modes run under it instead of each opening its own. The same provider
+\* calls in the same order, through the same tap: every action and verdict is unchanged.
 \* Branded project id (2026-11-30, working copies W1): the identity record's `projectId` is now the `ProjectId` kind, so
 \* `project-directories.ts` parses the minted candidate with `projectIdSchema` before it writes the record, as
 \* `serializeProjectIdentity` already did. Types only: every action and verdict is unchanged.

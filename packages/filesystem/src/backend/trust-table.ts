@@ -114,11 +114,24 @@ export type TrustRow = Readonly<{
 /**
  * What a mark says of one path's write beyond its name (sub-lane 5), so recovery can tell what a dead writer left: a
  * staged replace's sibling, by its name in the realm's staging directory, with the new length and SHA-256 it was to
- * hold; or a write in place, which may leave the file torn, with its new length.
+ * hold; a write in place, which may leave the file torn, with its new length; or an append (P28), with the length the
+ * file held before it (`prior`) and the length it holds once the append finished (`size`).
  *
  * @internal
  */
-export type MarkNote = Readonly<{ size: number; staged?: string; sha256?: string; inPlace?: true }>;
+export type MarkNote = Readonly<{
+  size: number;
+  staged?: string;
+  sha256?: string;
+  inPlace?: true;
+  prior?: number;
+  /**
+   * The table's epoch when the note was written, stamped by {@link TrustTable.note}. Recovery acts on the note (a cut,
+   * a completion from a sibling) only while the epoch is still this one: a reset since means a writer the table could not
+   * see may have written the path after this write.
+   */
+  epoch?: number;
+}>;
 
 /** One open mark. @internal */
 export type TrustMark = Readonly<{
@@ -212,7 +225,10 @@ export type TrustTable = Readonly<{
   ) => Promise<void>;
   /** Remove a root's rows, marks and version; not opened, and aborted while still open, once `signal` aborts. */
   dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
-  /** Add what a writer notes of one keyed path's write to its open mark; rejects when the mark is gone. */
+  /**
+   * Add what a writer notes of one keyed path's write to its open mark, stamped with the table's epoch; rejects when the
+   * mark is gone.
+   */
   note: (input: Readonly<{ mark: TrustMark; path: string; note: MarkNote; signal?: AbortSignal }>) => Promise<void>;
   /**
    * Recover an open mark (sub-lane 5), in one transaction: write or remove each row, unless the path's row is newer
@@ -553,7 +569,11 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             }
             /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it; a mark
              * whose notes name staged siblings stays, naming nothing, until a sweep removes what they name. */
-            if (paths.length === 0 && mark.prefixes.length === 0 && mark.notes === undefined) {
+            if (
+              paths.length === 0 &&
+              mark.prefixes.length === 0 &&
+              !Object.values(mark.notes ?? {}).some(({ staged }) => staged !== undefined)
+            ) {
               markStore.delete(markId(mark));
             } else {
               markStore.put({ ...mark, paths });
@@ -562,13 +582,17 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         }
       }),
     note: async ({ mark, path, note, signal }) =>
-      run(['marks'], { mode: 'readwrite', signal }, async (transaction) => {
+      run(['origin', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const store = transaction.objectStore('marks');
         const current = (await settle(store.get(markId(mark)))) as TrustMark | undefined;
         if (current === undefined) {
           throw new Error('The mark to note is no longer open.');
         }
-        store.put({ ...current, notes: { ...current.notes, [path]: note } });
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        store.put({
+          ...current,
+          notes: { ...current.notes, [path]: { ...note, ...(stored === undefined ? {} : { epoch: stored.epoch }) } },
+        });
       }),
     recover: async ({ mark, rows, prefixes, settled, retain, signal }) =>
       run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {

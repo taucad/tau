@@ -5,11 +5,11 @@
 # quarantine entry rule there (two events in 80 executions, or three in 230). Such a test is a regression with a
 # culprit, not an ordinary flake. This workflow changes no ledger or quarantine state; quarantine entry automation
 # refuses such a test once it checks `isFlakyRegression` (`scripts/src/flake-regression.ts`, #2864). The identity's
-# issue is flagged for the operator (`flake`, `flake:regression`, `flake:needs-operator`; opened if the identity has
-# none), and one candidate per run is bisected between the last push to `main` the CI ran before the onset and the
-# onset's commit. The provisional culprit, or the range the bisect narrowed to, is a comment on the issue. An onset on
-# a merge-queue commit that never reached `main` is not bisected automatically; the comment asks for an operator
-# dispatch with `bad`.
+# issue joins the flake inbox (`flake`, `flake:regression`; opened if the identity has none) and goes to the flake
+# agent first, the operator only after two failed attempts (autonomous flake blueprint D13), and one candidate per run
+# is bisected between the last push to `main` the CI ran before the onset and the onset's commit. The provisional
+# culprit, or the range the bisect narrowed to, is a comment on the issue. An onset on a merge-queue commit that never
+# reached `main` is not bisected automatically; the comment asks for an operator dispatch with `bad`.
 #
 # Guardrails:
 # - Each probe is a dispatch of `flake-repro.yml` at one commit, so that workflow's gate keeps every probe inside its

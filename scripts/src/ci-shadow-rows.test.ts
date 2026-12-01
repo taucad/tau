@@ -581,13 +581,13 @@ describe('the promotion pull request', () => {
       when: 'another row reached the bar',
       keys: ['a', 'b'],
       existing: { open: true, merged: false, rows: ['a'] },
-      kind: 'supersede',
+      kind: 'update',
     },
     {
       when: 'a row of the open one failed since',
       keys: ['a'],
       existing: { open: true, merged: false, rows: ['a', 'b'] },
-      kind: 'supersede',
+      kind: 'update',
     },
     {
       when: 'no row of the open one is at the bar',
@@ -828,35 +828,42 @@ describe('proposing a promotion through the REST API', () => {
     expect(writes(current.calls)).toEqual([]);
   });
 
-  it('should close an open proposal of other rows before moving its branch, then open the new one and link it', async () => {
+  it('should update an open proposal of other rows in place: force its branch, then rewrite its title and body', async () => {
     const { github, calls } = fake({
       branch: true,
       pulls: [
-        { number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(['ui-e2e:test:e2e:journey-a']) },
+        { number: 9, html_url: 'u9', state: 'open', merged_at: null, body: rowsMarker(['ui-e2e:test:e2e:journey-a']) },
       ],
     });
     const outcome = await propose(github, { ...input, proposal: proposal() });
-    expect(outcome.line).toContain('closed #9; opened #42');
+    expect(outcome.line).toBe(
+      '`ui-e2e`: updated #9 (u9) in place for `ui-e2e:test:e2e:journey-a`, `ui-e2e:test:e2e:journey-c`',
+    );
+    // No close, no new pull request and no comment: one proposal per project, whatever the set does (D18).
     expect(writes(calls)).toEqual([
       'POST /repos/taucad/tau/git/blobs',
       'POST /repos/taucad/tau/git/trees',
       'POST /repos/taucad/tau/git/commits',
-      'PATCH /repos/taucad/tau/pulls/9',
       'PATCH /repos/taucad/tau/git/refs/heads/shadow-promote/ui-e2e',
-      'POST /repos/taucad/tau/pulls',
-      'POST /repos/taucad/tau/issues/9/comments',
+      'PATCH /repos/taucad/tau/pulls/9',
     ]);
-    // The close marks the body in the same request, so a failed write after it is never read as a human's decline.
-    expect(calls.find(({ path }) => path.endsWith('/pulls/9'))?.body).toEqual({
-      state: 'closed',
-      body: `${rowsMarker(['ui-e2e:test:e2e:journey-a'])}\n${closedByWorkflowMarker}\n`,
-    });
     expect(calls.find(({ path }) => path.endsWith('/refs/heads/shadow-promote/ui-e2e'))?.body).toEqual({
       sha: 'commits-sha',
       force: true,
     });
-    const linked = calls.at(-1)?.body as { body: string } | undefined;
-    expect(linked?.body).toContain('Superseded by #42');
+    const rewritten = calls.find(({ path }) => path.endsWith('/pulls/9'))?.body as Record<string, string> | undefined;
+    expect(Object.keys(rewritten ?? {}).sort()).toEqual(['body', 'title']);
+    expect(rewritten?.['title']).toBe('test(ui-e2e): Gate 2 shadow rows in the merge queue');
+    expect(rowsOfBody(rewritten?.['body'])).toEqual(['ui-e2e:test:e2e:journey-a', 'ui-e2e:test:e2e:journey-c']);
+    expect(rewritten?.['body']).not.toContain(closedByWorkflowMarker);
+    expect(rewritten?.['body']).toContain('the workflow moves this branch to a new commit on the tip of `main`');
+    // The next run reads the rewritten body back as the same rows, and leaves it alone.
+    const next = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u9', state: 'open', merged_at: null, body: rewritten?.['body'] }],
+    });
+    await propose(next.github, { ...input, proposal: proposal() });
+    expect(writes(next.calls)).toEqual([]);
   });
 
   it('should refresh the branch of a merged proposal and propose afresh', async () => {

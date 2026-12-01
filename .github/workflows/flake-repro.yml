@@ -46,7 +46,7 @@ on:
         type: string
         required: true
       test:
-        description: Vitest test name (describe titles and test title, joined by ' > ')
+        description: "Vitest test name: describe titles and test title joined by ' > ', not spaces. A name the file does not run fails the run with verdict invalid"
         type: string
         required: true
       modes:

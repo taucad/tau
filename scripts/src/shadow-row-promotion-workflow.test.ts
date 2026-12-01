@@ -107,6 +107,13 @@ describe('shadow-row promotion workflow', () => {
     });
   });
 
+  it('should keep one proposal per project, updated in place rather than closed and proposed again', () => {
+    expect(text).toContain('force-updated and its title and body are\n# rewritten in place');
+    const source = readFileSync(resolve(import.meta.dirname, 'ci-shadow-rows-promote-cli.ts'), 'utf8');
+    // No close-and-propose-again: no successor comment and no action that closes an open proposal of other rows.
+    expect(source).not.toMatch(/Superseded by|'supersede'/u);
+  });
+
   it('should check out every module the promotion imports, and every project.json', () => {
     const checkout = steps.find((step) => step.uses?.startsWith('actions/checkout@'));
     const listed = checkout?.with?.['sparse-checkout'];

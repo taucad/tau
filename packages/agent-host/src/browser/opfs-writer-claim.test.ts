@@ -53,7 +53,7 @@ const launch = (
       projectId: `project-writer-claim-${String(projects)}`,
       tabId: 'tab-1',
       build: 'build-1',
-      log: { kind: 'opfs', directory: memoryOpfsDirectory(files) },
+      log: { kind: 'opfs', chats: memoryOpfsDirectory(files) },
       delays,
     }),
     modelTransport: answeringTransport,
@@ -119,6 +119,16 @@ describe('the OPFS writer opens only under a claim', () => {
 
     expect(openHandles(files)).toBe(0);
     expect(await runToEnd(launcher, files, 'run-2')).toMatchObject({ status: 'applied' });
+  });
+
+  it('should keep every file it writes inside the chats directory it is handed (STO-25 E1a)', async () => {
+    const { launcher, files } = launch();
+    expect(await runToEnd(launcher, files, 'run-1')).toMatchObject({ status: 'applied' });
+
+    /* The handle is the project's `.tau/chats`: paths are the chat's own, never the project's. */
+    const paths = [...files.keys()];
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.every((path) => path.startsWith(`${chatId}/`))).toBe(true);
   });
 
   it("should read an idle chat's own rows through the launcher without taking its handle", async () => {

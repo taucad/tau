@@ -186,6 +186,22 @@ describe('withoutFailedRetake', () => {
     ]);
     expect(restored?.images.map(({ id }) => id)).toEqual(['old']);
   });
+
+  it('should undo the moved pin, not its neighbour, after another removal closed the numbers up', () => {
+    const movedSecond: MessageAnnotations = {
+      ...previous,
+      comments: [previous.comments[0]!, { ...previous.comments[1]!, image: 'new', model: { point: [5, 5, 5] } }],
+      images: [...previous.images, { id: 'new', width: 10, height: 10, forPin: true, marks: [] }],
+    };
+    // Comment 1 was removed meanwhile, so the moved pin is comment 1 now.
+    const closedUp: MessageAnnotations = { ...movedSecond, comments: [{ ...movedSecond.comments[1]!, number: 1 }] };
+    const restored = withoutFailedRetake(
+      closedUp,
+      { attachment: 'a-old', number: 2, previous, applied: movedSecond },
+      'new',
+    );
+    expect(restored?.comments).toEqual([{ ...previous.comments[1]!, number: 1 }]);
+  });
 });
 
 describe('ViewerComments', () => {

@@ -11,8 +11,8 @@ import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
 import { createAttachmentStore } from '#db/attachment-store.js';
 import { draftIgnoredEvents, draftMachine, pendingDraftImages } from '#hooks/draft.machine.js';
 import type { DraftAttachmentModel, DraftEmittedEvents } from '#hooks/draft.machine.js';
-import { attachmentCapBytes } from '#utils/attachment.utils.js';
-import type { Attachment, StoredAttachment } from '#utils/attachment.utils.js';
+import { attachmentCapBytes, attachmentUrl } from '#utils/attachment.utils.js';
+import type { Attachment, StoredAttachment, StoredAttachmentRef } from '#utils/attachment.utils.js';
 
 type PersistDraftInput = { draft: MyUIMessage };
 type PersistEditInput = { messageId: string; draft: MyUIMessage };
@@ -288,6 +288,36 @@ describe('draftMachine', () => {
       await waitFor(actor, (s) => s.context.draftAttachments.length === 3);
       actor.send({ type: 'removeDraftAttachment', index: 1 });
       expect(actor.getSnapshot().context.draftAttachments).toEqual([await storedAs(pngA), await storedAs(pngC)]);
+      actor.stop();
+    });
+
+    it('should close the comment numbers up when an image goes with its comments', async () => {
+      const { actor } = createHarness();
+      actor.start();
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngB, model: imageOnlyModel });
+      await waitFor(actor, (s) => s.context.draftAttachments.length === 2);
+      const [first, second] = actor.getSnapshot().context.draftAttachments;
+      const urlOf = (attachment: StoredAttachmentRef | undefined): string => attachmentUrl(attachment!);
+      actor.send({
+        type: 'setDraftAnnotations',
+        annotations: {
+          version: 1,
+          comments: [
+            { number: 1, text: 'On A', image: 'a', at: [0.1, 0.1] },
+            { number: 2, text: 'On B', image: 'b', at: [0.2, 0.2] },
+            { number: 3, text: 'Also on A', image: 'a', at: [0.3, 0.3] },
+          ],
+          images: [
+            { id: 'a', width: 10, height: 10, attachment: urlOf(first), marks: [] },
+            { id: 'b', width: 10, height: 10, attachment: urlOf(second), marks: [] },
+          ],
+        },
+      });
+      actor.send({ type: 'removeDraftAttachment', index: 0 });
+      expect(actor.getSnapshot().context.draftAnnotations?.comments.map(({ number, text }) => [number, text])).toEqual([
+        [1, 'On B'],
+      ]);
       actor.stop();
     });
 

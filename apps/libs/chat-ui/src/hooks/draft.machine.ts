@@ -43,6 +43,7 @@ import { unflattened } from '#utils/message-attachments.js';
 import {
   annotationsOf,
   brokenAnnotationLimit,
+  renumberComments,
   withAnnotations,
   withImageAttachment,
   withoutAnnotatedImage,
@@ -361,7 +362,10 @@ const legacyEntries = (
     return 'entry' in result ? [result.entry] : [];
   });
 
-/** The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it. */
+/**
+ * The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it, and the
+ * later comments close up to run 1 to n. The draft draws its pins live, so no painted picture is left disagreeing.
+ */
 const withoutAttachmentAt = (
   annotations: MessageAnnotations | undefined,
   attachments: readonly DraftAttachment[],
@@ -372,7 +376,8 @@ const withoutAttachmentAt = (
     return annotations;
   }
   const url = attachmentUrl(removed);
-  return withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  const left = withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  return left === undefined || left === annotations ? left : renumberComments(left);
 };
 
 const touch = (

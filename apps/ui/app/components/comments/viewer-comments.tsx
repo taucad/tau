@@ -2,7 +2,7 @@ import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, u
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
-import { annotationLimits } from '@taucad/chat/annotations';
+import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotationCamera,
   AnnotationComment,
@@ -170,8 +170,14 @@ export const withoutFailedRetake = (
     return current === retake.applied ? retake.previous : current;
   }
   const before = retake.previous.comments.find(({ number }) => number === retake.number);
+  // Another comment's removal may have closed the numbers up since: the moved pin is found by its anchor, which a
+  // renumbering keeps.
+  const movedModel = retake.applied.comments.find(({ number }) => number === retake.number)?.model;
+  const isFoundByModel = movedModel !== undefined && current.comments.some(({ model }) => model === movedModel);
+  const isMoved = (comment: AnnotationComment): boolean =>
+    isFoundByModel ? comment.model === movedModel : comment.number === retake.number;
   const comments = current.comments.map((comment) =>
-    comment.number === retake.number && before ? { ...before, text: comment.text } : comment,
+    isMoved(comment) && before ? { ...before, number: comment.number, text: comment.text } : comment,
   );
   const oldImage = retake.previous.images.find((image) => image.attachment === retake.attachment);
   const pinned = new Set(comments.map(({ image }) => image));
@@ -504,7 +510,11 @@ export function ViewerComments({
           draftRef.send({ type: 'removeDraftAttachment', index });
         }
       }
-      setOpenNumber((current) => (current === number ? undefined : current));
+      // The later comments closed up: a number held open or moving follows its comment.
+      const follow = (current: number | undefined): number | undefined =>
+        current === undefined ? undefined : numberAfterRemoval(current, removed.removed);
+      setOpenNumber(follow);
+      setMovingNumber(follow);
     },
     [attachments, draft, draftRef, isReadOnly],
   );

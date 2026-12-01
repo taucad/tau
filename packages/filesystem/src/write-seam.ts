@@ -967,11 +967,20 @@ const recoverMark = async (
      * stays undecided in the mark, as a path that is now a directory does, and its owner's staging is kept. */
     const removed: string[] = [];
     let keep = false;
+    /* This realm's own entries refused (`failed`) changed nothing: their prefixes settle with no tombstone (R1). */
+    const refused = reader.own === true ? bound.refused.get(markKey(current)) : undefined;
     for (const prefix of current.prefixes) {
-      // oxlint-disable-next-line no-await-in-loop -- one prefix at a time, under the tokens held.
-      if (reader.resolved?.has(markKey(current)) === true || (await entryAt(bound.provider, prefix)) === undefined) {
+      if (refused?.has(prefix) === true) {
+        settled.push(prefix);
+      } else if (
+        reader.resolved?.has(markKey(current)) === true ||
+        // oxlint-disable-next-line no-await-in-loop -- one prefix at a time, under the tokens held.
+        (await entryAt(bound.provider, prefix)) === undefined
+      ) {
         removed.push(prefix);
       } else {
+        /* Follow-up E1b-1F: measure the subtree under the prefix's tokens and write its rows, so a dead realm's
+         * completed move (its `to` prefix holds files) settles; until then it stays undecided. */
         keep = true;
       }
     }
@@ -1248,6 +1257,8 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
   /* A batch entry that did not apply (failed or uncertain) left its paths unknown: they are not recorded, and the
    * scope's marks stay open as unresolved debt, after the record of the paths that did apply removes those from them. */
   const unsettled = open.unsettled ?? new Set<string>();
+  /* A refused entry (`failed`) stays out of the record too; its debt is cleared as the record commits, its paths measured
+   * and its prefixes settled with no tombstone (E1b-1 review R1), so only an uncertain entry's stay open. */
   const whole = unsettled.size === 0;
   /* Only a scope whose write resolved is recorded: a record that fails leaves debt whose bytes are whole, unless an
    * entry of the scope did not apply. */

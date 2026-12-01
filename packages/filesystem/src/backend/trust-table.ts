@@ -924,8 +924,24 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             ...(written.length === 0 ? {} : { tombstones: [...new Set([...(root?.tombstones ?? []), ...written])] }),
           } satisfies RootRecord);
           const stamp: RowStamp = { version, epoch: stored.epoch, origin: current.origin };
+          /* Rows newer than the mark (later writes under the prefix) are kept, and then no tombstone is written over them,
+           * or it would hide an older dead mark under the prefix (E1b-1 review R3). */
           for (const prefix of prefixes) {
-            removeUnder(rowStore, { root: current.root, prefix, under: rowsUnder(current.root, prefix) }, stamp);
+            // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+            const under = (await settle(rowStore.getAll(rowsUnder(current.root, prefix)))) as TrustRow[];
+            // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+            const at = (await settle(rowStore.get([current.root, prefix]))) as TrustRow | undefined;
+            let newer = (at?.version ?? 0) > current.version;
+            for (const row of under) {
+              if (row.version > current.version) {
+                newer = true;
+              } else {
+                rowStore.delete([current.root, row.path]);
+              }
+            }
+            if (!newer) {
+              putRow(rowStore, { root: current.root, path: prefix }, stamp);
+            }
           }
           for (const row of fresh) {
             putRow(rowStore, row, stamp);

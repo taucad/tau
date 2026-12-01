@@ -13,6 +13,8 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, RowFlag, RowIds, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { entryIdsKey } from '#entry-ids.js';
+import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.js';
+import type { BatchEntry } from '#changeset.js';
 import { batchWriteScope, bindTrust, recoverOwner, rootOf, trustBindingOf, withWriteScope } from '#write-seam.js';
 import type { OpenWriteScope } from '#write-seam.js';
 
@@ -714,5 +716,100 @@ describe('E1b-1 review P1: a prefix this realm saw applied', () => {
 
     expect(await table.marks(root)).toEqual([]);
     expect(await table.row(root, 'b')).toMatchObject({ size: -1 });
+  });
+});
+
+/** The re-review of round 4 (E1b-1 R1, R3): a refused entry settles, and a recovered prefix keeps later rows. */
+describe('E1b-1 review R1 and R3', () => {
+  it('R1: closes the mark of a refused, non-recursive rmdir of a non-empty directory, writing no tombstone', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'd/x.ts', 'x');
+    const root = await rootIdOf(provider);
+    const entries: BatchEntry[] = [{ op: 'delete', path: 'd', kind: 'dir' }];
+
+    const [receipt] = await withWriteScope(provider, batchWriteScope(entries), async () =>
+      noteUnsettledEntries(provider, entries, await applyBatchWithPrimitives(provider, entries)),
+    );
+
+    expect(receipt?.outcome).toBe('failed');
+    expect(await table.marks(root)).toEqual([]);
+    expect(await table.row(root, 'd')).toBeUndefined();
+    expect(await table.row(root, 'd/x.ts')).toMatchObject({ size: 1 });
+    /* And a later start finds nothing of it left to recover. */
+    await recoverOwner(provider, 'realm-a', new Set());
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('R1: closes the mark of a move refused because its destination exists', async () => {
+    const { provider, table } = boundProject();
+    await withWriteScope(provider, { paths: ['a.ts', 'b.ts'] }, async () => {
+      await provider.writeFile('a.ts', 'a');
+      await provider.writeFile('b.ts', 'b');
+    });
+    const root = await rootIdOf(provider);
+    const entries: BatchEntry[] = [{ op: 'move', from: 'a.ts', to: 'b.ts' }];
+
+    const [receipt] = await withWriteScope(provider, batchWriteScope(entries), async () =>
+      noteUnsettledEntries(provider, entries, await applyBatchWithPrimitives(provider, entries)),
+    );
+
+    expect(receipt?.outcome).toBe('failed');
+    expect(await table.marks(root)).toEqual([]);
+    expect(liveRows(await table.rows(root)).map(({ path }) => path)).toEqual(['a.ts', 'b.ts']);
+  });
+
+  it('R1: keeps an uncertain entry’s prefix open, and settles this realm’s refused one as its debt clears', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'd/x.ts', 'x');
+    await write(provider, 'e/y.ts', 'y');
+    const root = await rootIdOf(provider);
+    const entries: BatchEntry[] = [
+      { op: 'delete', path: 'd', kind: 'dir' },
+      { op: 'delete', path: 'e', kind: 'dir' },
+    ];
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await withWriteScope(provider, batchWriteScope(entries), async () =>
+      noteUnsettledEntries(provider, entries, [
+        { outcome: 'failed', error: Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY' }) },
+        { outcome: 'uncertain', error: new Error('lost') },
+      ]),
+    );
+
+    /* Its record clears its debt at once: the refused `d` settles with no tombstone; the uncertain `e` still holds files,
+     * so it stays, also after a later record. */
+    await write(provider, 'other.ts', 'o');
+    expect(await table.marks(root)).toEqual([expect.objectContaining({ prefixes: ['e'] })]);
+    expect(await table.row(root, 'd')).toBeUndefined();
+  });
+
+  it('R3: a resolved debt’s prefix keeps rows newer than its mark and writes no tombstone over them', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a/x.ts', 'x');
+    const root = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const record = vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await withWriteScope(provider, batchWriteScope([{ op: 'move', from: 'a', to: 'b' }]), async () =>
+      provider.rename('a', 'b'),
+    );
+    record.mockRestore();
+    /* Another realm records b/z.ts after the move, then a third realm dies inside a write that empties it. */
+    await provider.writeFile('b/z.ts', 'zzz');
+    const own = await table.mark({
+      realm: 'realm-d',
+      requests: [{ root, paths: ['b/z.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await table.record({ own, rows: [{ root, path: 'b/z.ts', stat: { size: 3, mtimeMs: 1 } }], prefixes: [] });
+    await deadMark(table, { root, paths: ['b/z.ts'], prefixes: [] });
+    await provider.writeFile('b/z.ts', '');
+
+    /* This realm's next record clears its debt: `b` is settled, but b/z.ts's newer row stays and no tombstone covers it. */
+    await write(provider, 'other.ts', 'o');
+    expect(await table.row(root, 'b')).toBeUndefined();
+    expect(await table.row(root, 'b/z.ts')).toMatchObject({ size: 3 });
+
+    await recoverOwner(provider, 'realm-dead', new Set());
+    expect(await flagOf(table, root, 'b/z.ts')).toEqual({ reason: 'possibly-incomplete' });
   });
 });

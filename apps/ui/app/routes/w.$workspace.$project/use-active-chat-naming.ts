@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { useProjectNameClient } from '#chat-clients/use-project-name-client.js';
+import { useProject } from '#hooks/use-project.js';
 
 /**
  * Applies the generated title for the first user message of a new chat.
@@ -28,6 +30,14 @@ export function useActiveChatNaming({
   readonly applyGeneratedChatName: (chatId: string, name: string) => Promise<unknown>;
 }): boolean {
   const client = useProjectNameClient();
+  /*
+   * The cloud is told the project the route's copy holds (I12), so the name's spend lands where the chat's runs bill,
+   * whatever project its record names. The route's key is that project id's migrated key until W5 keys routes by
+   * working copy; a route that names no project asks no name.
+   */
+  const { projectId: route } = useProject();
+  const parsedProject = projectIdSchema.safeParse(route);
+  const projectId = parsedProject.success ? parsedProject.data : undefined;
   const attemptedChatId = useRef<string | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -39,8 +49,7 @@ export function useActiveChatNaming({
       isAwaitingFirstStep ||
       activeChat.name !== 'New chat' ||
       !firstMessage ||
-      /* The cloud is told the chat's project (I12), which a record that has not landed does not name yet. */
-      activeChat.resourceId === '' ||
+      projectId === undefined ||
       attemptedChatId.current === activeChat.id
     ) {
       return;
@@ -53,7 +62,7 @@ export function useActiveChatNaming({
     setIsGenerating(true);
     const generateChatName = async (): Promise<void> => {
       try {
-        const name = await client.generate({ projectId: activeChat.resourceId, text });
+        const name = await client.generate({ projectId, text });
         const trimmed = name.trim();
         if (trimmed) {
           await applyGeneratedChatName(activeChat.id, trimmed);
@@ -70,7 +79,16 @@ export function useActiveChatNaming({
     return () => {
       cancelled = true;
     };
-  }, [activeChat, firstMessage, applyGeneratedChatName, client, isChatsLoading, isAwaitingFirstStep, isProjectLoading]);
+  }, [
+    activeChat,
+    firstMessage,
+    applyGeneratedChatName,
+    client,
+    isChatsLoading,
+    isAwaitingFirstStep,
+    isProjectLoading,
+    projectId,
+  ]);
 
   return isGenerating;
 }

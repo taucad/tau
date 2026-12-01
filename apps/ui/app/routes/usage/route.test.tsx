@@ -22,7 +22,11 @@ const usePersistSavedUsage = vi.hoisted(() => vi.fn());
 const useCloudProjects = vi.hoisted(() => vi.fn());
 const useChatName = vi.hoisted(() => vi.fn());
 const getChatRecordsForResource = vi.hoisted(() => vi.fn());
-const listedCopies = vi.hoisted(() => ({ projects: [] as unknown[] }));
+const listedCopies = vi.hoisted(() => ({
+  projects: [] as unknown[],
+  isListed: true,
+  error: undefined as Error | undefined,
+}));
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useCloudProjects }));
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({ getChatRecordsForResource }),
@@ -161,15 +165,14 @@ const detailRow = (label: string): HTMLElement => {
   return term.parentElement;
 };
 
-const renderPage = (): void => {
-  render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <UsagePage />
-      </TooltipProvider>
-    </MemoryRouter>,
-  );
-};
+const page = (): React.JSX.Element => (
+  <MemoryRouter>
+    <TooltipProvider>
+      <UsagePage />
+    </TooltipProvider>
+  </MemoryRouter>
+);
+const renderPage = (): ReturnType<typeof render> => render(page());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -298,6 +301,56 @@ describe('UsagePage', () => {
     } finally {
       listedCopies.projects = [];
       getChatRecordsForResource.mockReset();
+    }
+  });
+
+  /* A row opened before the listing has answered waits for it, rather than reading no copy and caching that. */
+  it('waits for the listing before reading the copies of a receipt’s project', async () => {
+    const projectA = projectIdSchema.parse('proj_a00000000000000000000');
+    const copy = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    getChatRecordsForResource.mockResolvedValue([{ id: 'chat-a', name: 'Bracket redesign' }]);
+    try {
+      const view = renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+      const answer = read?.(projectA, { includeDeleted: true });
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      expect(getChatRecordsForResource).not.toHaveBeenCalled();
+
+      listedCopies.projects = [copy];
+      listedCopies.isListed = true;
+      view.rerender(page());
+
+      await expect(answer).resolves.toEqual([{ id: 'chat-a', name: 'Bracket redesign' }]);
+      expect(getChatRecordsForResource).toHaveBeenCalledWith(copy.id, { includeDeleted: true });
+    } finally {
+      listedCopies.projects = [];
+      listedCopies.isListed = true;
+      getChatRecordsForResource.mockReset();
+    }
+  });
+
+  it('answers no copy once the listing has failed, rather than waiting for ever', async () => {
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    listedCopies.error = new Error('listing failed');
+    try {
+      renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+
+      await expect(read?.('proj_a00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+    } finally {
+      listedCopies.isListed = true;
+      listedCopies.error = undefined;
     }
   });
 

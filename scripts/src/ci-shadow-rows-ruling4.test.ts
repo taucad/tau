@@ -2,21 +2,24 @@
 import { describe, expect, it } from 'vitest';
 
 import { emptyState, ingestRun, parseState, serializeState } from '#ci-flake-ledger-state.js';
-import type { IngestRun, LedgerState } from '#ci-flake-ledger-state.js';
+import type { IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
 import { runsToTime } from '#ci-flake-ledger-ingest-cli.js';
 import type { WorkflowJob } from '#ci-queue-health.js';
 import { applyRuling4, promotionBody, proposalsOf } from '#ci-shadow-rows-promote-cli.js';
 import type { ReadyRow } from '#ci-shadow-rows-promote-cli.js';
 import {
+  countShadowRun,
+  dropFailedShadowTimings,
   maximumTimedRuns,
   maximumTimings,
   measureRuling4,
   percentile90,
   recordShadowTimings,
   ruling4,
+  shadowRunPassed,
   shadowTimingsOf,
 } from '#ci-shadow-rows.js';
-import type { ShadowRow, ShadowRowState, ShadowTiming } from '#ci-shadow-rows.js';
+import type { ShadowRow, ShadowRowState, ShadowRunRecord, ShadowTiming } from '#ci-shadow-rows.js';
 
 /*
  * Ruling 4 of the CI decomposition global review (an e2e row's job takes at most 12 min and ends by +14 min), as the
@@ -63,7 +66,7 @@ const job = (
   completed_at: at(minutes.completed),
 });
 
-const rowState = (row: ShadowRow, timings: ShadowTiming[] = []): ShadowRowState => ({
+const rowState = (row: ShadowRow, timings: ShadowTiming[] = [], history: ShadowRunRecord[] = []): ShadowRowState => ({
   project: row.project,
   target: row.target,
   firstSeen: at(0),
@@ -71,8 +74,38 @@ const rowState = (row: ShadowRow, timings: ShadowTiming[] = []): ShadowRowState 
   runs: 120,
   streak: 110,
   streakRetried: 0,
-  history: [],
+  history,
   timings,
+});
+
+/** The row's count of run `id`: passed, unless `failed`. */
+const record = (id: number, passed = true, attempt = 1): ShadowRunRecord => ({
+  run: id,
+  attempt,
+  at: run(id).updated_at,
+  passed,
+  tests: 1,
+  retried: 0,
+  failed: passed ? [] : ['desktop-e2e › src/onboarding.spec.ts > onboarding > should sign in'],
+});
+
+/** One outcome row of the onboarding row's test in run `id`, as the shadow job's artifact carries it. */
+const outcome = (id: number, state: 'passed' | 'failed', flaky = false): OutcomeRow => ({
+  kind: 'test',
+  id: 'desktop-e2e › src/onboarding.spec.ts > onboarding > should sign in',
+  project: onboarding.project,
+  target: onboarding.target,
+  targetKey: onboarding.target,
+  variant: { vitestProject: 'electron', os: 'linux', arch: 'x64' },
+  state,
+  retryCount: flaky || state === 'failed' ? 1 : 0,
+  flaky,
+  durationMs: 60_000,
+  errors: [],
+  run: id,
+  attempt: 1,
+  job: 'e2e-shadow',
+  shadow: true,
 });
 
 const timings = (ends: readonly number[], job = 6): ShadowTiming[] =>
@@ -99,9 +132,10 @@ describe("the ledger's shadow-row timings (ruling 4)", () => {
   });
 
   it('should record a run once per row, keep the newest timings and runs, and skip a row with no count yet', () => {
+    const counted = Array.from({ length: maximumTimings + 20 }, (_, index) => record(index + 1));
     const state: LedgerState = {
       ...emptyState(new Date(at(0))),
-      shadowRows: { 'desktop-e2e:test:e2e:onboarding': rowState(onboarding) },
+      shadowRows: { 'desktop-e2e:test:e2e:onboarding': rowState(onboarding, [], counted) },
     };
     const timing = (id: number): ShadowTiming => ({ run: id, attempt: 1, at: run(id).updated_at, end: 10, job: 6 });
     const recorded = recordShadowTimings(state, {
@@ -129,6 +163,71 @@ describe("the ledger's shadow-row timings (ruling 4)", () => {
     }
     expect(state.shadowTimedRuns).toHaveLength(maximumTimedRuns);
     expect(state.shadowTimedRuns?.[0]).toBe(110);
+  });
+
+  it("should take no timing from a green job whose suite failed, as the row's count decides it", () => {
+    // The job and its suite step continue on error, so a failing suite's job concludes green, after each failing test
+    // ran to its timeout on each attempt (desktop chat: about 25 min failing against 8.6 passing).
+    const state = emptyState(new Date(at(0)));
+    const jobs = [
+      job('Plan affected lanes', { created: 0, started: 0.2, completed: 1.6 }),
+      job('Shadow end-to-end (desktop-e2e test:e2e:onboarding)', { created: 1.7, started: 4.5, completed: 30 }),
+    ];
+    const runs = [
+      { id: 1, rows: [outcome(1, 'passed')] },
+      { id: 2, rows: [outcome(2, 'failed'), outcome(2, 'failed')] },
+      // A test that passed on its recorded retry passes the count, so its run is timed too.
+      { id: 3, rows: [outcome(3, 'passed', true)] },
+    ];
+    for (const { id, rows } of runs) {
+      countShadowRun(state, { run: run(id), rows, registry: [onboarding] });
+      ingestRun(state, { run: run(id), rows, artifacts: 1, rejected: 0 });
+      expect(shadowTimingsOf(run(id), { jobs, registry: [onboarding] }).size).toBe(1);
+      recordShadowTimings(state, { run: run(id), timings: shadowTimingsOf(run(id), { jobs, registry: [onboarding] }) });
+    }
+    const row = state.shadowRows?.['desktop-e2e:test:e2e:onboarding'];
+    expect(row?.history.map((entry) => [entry.run, entry.passed])).toEqual([
+      [1, true],
+      [2, false],
+      [3, true],
+    ]);
+    expect(row?.timings?.map((entry) => entry.run)).toEqual([1, 3]);
+    // Every run is measured once, the failed one included, so it is not read again.
+    expect(state.shadowTimedRuns).toEqual([1, 2, 3]);
+  });
+
+  it("should read the count of a timing's run at its attempt, else the run's newest attempt", () => {
+    const row = { history: [record(1, false, 1), record(1, true, 2), record(2)], lastFailure: record(9, false) };
+    expect(shadowRunPassed(row, { run: 1, attempt: 1 })).toBe(false);
+    expect(shadowRunPassed(row, { run: 1, attempt: 2 })).toBe(true);
+    // The run was re-run at attempt 3 without the row's job: its job, and count, are attempt 2's.
+    expect(shadowRunPassed(row, { run: 1, attempt: 3 })).toBe(true);
+    expect(shadowRunPassed(row, { run: 2, attempt: 1 })).toBe(true);
+    // The newest failure is read even once the history no longer holds it.
+    expect(shadowRunPassed(row, { run: 9, attempt: 1 })).toBe(false);
+    expect(shadowRunPassed(row, { run: 7, attempt: 1 })).toBeUndefined();
+  });
+
+  it('should drop the timings recorded from runs the count failed, once, and keep the ones it has no record of', () => {
+    const polluted = [
+      { run: 1, attempt: 1, at: at(1), end: 10, job: 8.6 },
+      { run: 2, attempt: 1, at: at(2), end: 26, job: 25 },
+      { run: 3, attempt: 1, at: at(3), end: 10, job: 8.6 },
+      { run: 4, attempt: 1, at: at(4), end: 11, job: 9 },
+    ];
+    const state: LedgerState = {
+      ...emptyState(new Date(at(0))),
+      shadowRows: {
+        'desktop-e2e:test:e2e:onboarding': rowState(onboarding, polluted, [record(1), record(2, false), record(3)]),
+        'ui-e2e:test:e2e:journey-chat-4': { ...rowState(journey), timings: undefined },
+      },
+    };
+    expect(dropFailedShadowTimings(state)).toBe(1);
+    expect(state.shadowRows?.['desktop-e2e:test:e2e:onboarding']?.timings?.map((entry) => entry.run)).toEqual([
+      1, 3, 4,
+    ]);
+    expect(state.shadowRows?.['ui-e2e:test:e2e:journey-chat-4']?.timings).toBeUndefined();
+    expect(dropFailedShadowTimings(state)).toBe(0);
   });
 
   it('should round-trip the timings, and read a state written before them', () => {

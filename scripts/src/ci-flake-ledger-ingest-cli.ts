@@ -17,6 +17,8 @@
  * merge-group runs it has ingested and not measured yet, newest first, at most `--max-timed-runs` an invocation. The
  * runs of the lookback ingested before the timings existed are measured that way too, so the first invocations after
  * this landed backfill them with the workflow's own `actions: read`; the promotion CLI reads the p90s from the state.
+ * A row is timed only in a run its count passed (its job concludes green whatever its suite did), and each invocation
+ * drops the timings of runs the count failed (`dropFailedShadowTimings`), recorded before that rule.
  *
  * The commit's parent is the state it read and the ref moves only fast-forward, so a concurrent writer makes this
  * one fail instead of losing its update. `flake-ledger.yml` runs it; it posts nothing.
@@ -72,6 +74,7 @@ import {
 import type { WorkflowJob } from '#ci-queue-health.js';
 import {
   countShadowRun,
+  dropFailedShadowTimings,
   readShadowRegistry,
   recordShadowTimings,
   renderShadowMarkdown,
@@ -505,6 +508,12 @@ const main = async (args: readonly string[]): Promise<number> => {
   if (timedRuns.length > 0) {
     console.error(`Measured the shadow rows' jobs of ${timedRuns.length} runs (ruling 4)`);
   }
+  // A timing of a run whose suite the count failed is no sample (`recordShadowTimings`); this drops the ones recorded
+  // before that, and is a no-op once they are gone.
+  const droppedTimings = dropFailedShadowTimings(state);
+  if (droppedTimings > 0) {
+    console.error(`Dropped ${droppedTimings} shadow-row timings of runs whose suite failed (ruling 4)`);
+  }
 
   // After the runs, so an event a `--runs` backfill records again from before a retraction's cut-off is dropped too.
   const retractions = applyRetractions(state, ledger.retractions ?? [], { now, aliases });
@@ -516,6 +525,7 @@ const main = async (args: readonly string[]): Promise<number> => {
     !existing ||
     ingested.length > 0 ||
     timedRuns.length > 0 ||
+    droppedTimings > 0 ||
     folded.length > 0 ||
     retracted.length > 0 ||
     droppedTracks.length > 0 ||
@@ -527,6 +537,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       '',
       ...(ingested.length > 0 ? [`Runs: ${ingested.join(', ')}.`] : []),
       ...(timedRuns.length > 0 ? [`Shadow-row timings (ruling 4) of runs: ${timedRuns.join(', ')}.`] : []),
+      ...(droppedTimings > 0 ? [`Dropped ${droppedTimings} shadow-row timings of runs whose suite failed.`] : []),
       ...(folded.length > 0 ? [`Folded by alias: ${folded.join('; ')}.`] : []),
       ...retracted.map(
         (result) =>

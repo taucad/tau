@@ -2543,3 +2543,44 @@ describe('reviewer red tests (E1a-R3 fix round 4)', () => {
     },
   );
 });
+
+describe('reviewer red tests (E1a-R3 fix round 5)', () => {
+  it('two sweeps of one dead owner never name a copy the other flagged and kept as removable', async () => {
+    const { root, provider, table } = await mountBound();
+    await write(await root.getDirectoryHandle('proj', { create: true }), 'doc.bin', new Uint8Array(0));
+    /* The dead writer's copy is short: recovery flags doc and keeps the copy. */
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', fill(100, 2));
+    const id = await deadMark(table, provider, { note: await replaceNote(grown) });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    /* Sweep A (one tab) reads the owner's flags, then is overtaken by sweep B (another tab). */
+    const gate = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    let first = true;
+    const realKeptBy = table.keptBy.bind(table);
+    vi.spyOn(table, 'keptBy').mockImplementation(async (owner) => {
+      const rows = await realKeptBy(owner);
+      if (first) {
+        first = false;
+        stalled.resolve();
+        await gate.promise;
+      }
+      return rows;
+    });
+    const sweepA = recoverOwner(provider, 'dead-realm', new Set(['sibling']));
+    await stalled.promise;
+    const sweepB = await recoverOwner(provider, 'dead-realm', new Set(['sibling']));
+    expect(sweepB?.removable).toEqual([]);
+    const row = await table.row(id, 'proj/doc.bin');
+    expect(row?.flag).toEqual({
+      reason: 'possibly-incomplete',
+      owner: 'dead-realm',
+      staged: 'sibling',
+    });
+    gate.resolve();
+
+    /* The flag names the copy: neither sweep may remove it. */
+    const sweptA = await sweepA;
+    expect(sweptA?.removable).toEqual([]);
+  });
+});

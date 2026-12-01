@@ -867,14 +867,13 @@ const recoverMark = async (
     const settled: string[] = [...current.prefixes];
     const undecided = new Set<string>();
     const kept = new Set(reader.kept);
-    /* This realm's own flags are read again under the tokens: another pass of its own may have flagged a path and kept
-     * its copy since the reader was made, and that copy must not be removed with the rest of the mark. */
-    if (reader.own === true) {
-      const flagged = await withinTrustDeadline(async () => table.keptBy(bound.realm));
-      for (const { flag } of flagged) {
-        if (flag?.staged !== undefined) {
-          kept.add(flag.staged);
-        }
+    /* The mark's owner's flags are read again under the tokens: another pass (this realm's, or another tab's sweep of
+     * the same dead owner) may have flagged a path and kept its copy since the reader was made, and that copy must not
+     * be removed with the rest of the mark. */
+    const flagged = await withinTrustDeadline(async () => table.keptBy(current.realm));
+    for (const { flag } of flagged) {
+      if (flag?.staged !== undefined) {
+        kept.add(flag.staged);
       }
     }
     let keep = false;

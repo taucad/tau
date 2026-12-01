@@ -788,21 +788,26 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     chats.set(id, chat);
     return chat;
   };
-  const resourceOf = (chatId: string): string => chatId.replace(/^chat_/u, '');
   const chatStore = {
-    createChat: async (resourceId: string, chat: Readonly<{ id?: string; name?: string }>) =>
-      chatOf(resourceId, chat.id ?? `chat_new_${String(chats.size)}`),
-    getChat: async (chatId: string) => chats.get(chatId) ?? chatOf(resourceOf(chatId), chatId),
-    getChatsForResource: async (resourceId: string) => [chatOf(resourceId)],
-    softDeleteChat: async (chatId: string) => ({ ...chatOf(resourceOf(chatId), chatId), deletedAt: Date.now() }),
-    deleteChat: async (chatId: string) => {
+    createChat: async (
+      workingCopyId: WorkingCopyId,
+      _projectId: ProjectId,
+      chat: Readonly<{ id?: string; name?: string }>,
+    ) => chatOf(workingCopyId, chat.id ?? `chat_new_${String(chats.size)}`),
+    getChat: async (workingCopyId: WorkingCopyId, chatId: string) => chats.get(chatId) ?? chatOf(workingCopyId, chatId),
+    getChatsForResource: async (workingCopyId: WorkingCopyId) => [chatOf(workingCopyId)],
+    softDeleteChat: async (workingCopyId: WorkingCopyId, chatId: string) => ({
+      ...chatOf(workingCopyId, chatId),
+      deletedAt: Date.now(),
+    }),
+    deleteChat: async (_workingCopyId: WorkingCopyId, chatId: string) => {
       chats.delete(chatId);
     },
-    purgeChat: async (chatId: string) => {
+    purgeChat: async (_workingCopyId: WorkingCopyId, chatId: string) => {
       chats.delete(chatId);
     },
-    touchChatRecency: async (chatId: string, requestedAt: number) => ({
-      ...chatOf(resourceOf(chatId), chatId),
+    touchChatRecency: async (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => ({
+      ...chatOf(workingCopyId, chatId),
       recencyAt: requestedAt,
     }),
     putChatRecord: async () => undefined,

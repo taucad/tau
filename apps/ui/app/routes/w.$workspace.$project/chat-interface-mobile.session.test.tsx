@@ -19,10 +19,12 @@ const harness = vi.hoisted(() => {
   return {
     projectManager: {
       getChat: async (): Promise<undefined> => undefined,
-      patchChat: async (): Promise<undefined> => undefined,
-      touchChatRecency: async (): Promise<undefined> => undefined,
-      consumeChatStartupRequest: async (): Promise<undefined> => undefined,
-      commitCancelledDraftRestore: async (): Promise<undefined> => undefined,
+      chatRecordsOf: () => ({
+        patchChat: async (): Promise<undefined> => undefined,
+        touchChatRecency: async (): Promise<undefined> => undefined,
+        consumeChatStartupRequest: async (): Promise<undefined> => undefined,
+        commitCancelledDraftRestore: async (): Promise<undefined> => undefined,
+      }),
     },
     editorRef: {
       send: (): void => undefined,

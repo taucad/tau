@@ -7,7 +7,9 @@ import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { describe, expect, it } from 'vitest';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 import type { FileSystemProvider } from '@taucad/filesystem';
-import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
 
@@ -154,8 +156,8 @@ const createStoreWithFiles = (
     client,
     calls,
     absent,
-    reopen: (projectIds: () => Promise<readonly string[]>): ChatStorage =>
-      createChatFileStore({ client, projectIds, queueLock: mutex.run.bind(mutex) }),
+    reopen: (workingCopies: () => Promise<readonly ChatWorkingCopy[]>): ChatStorage =>
+      createChatFileStore({ client, workingCopies, queueLock: mutex.run.bind(mutex) }),
     /* Seed the checkout the way a fetch's projection does: files appear, and nothing the store wrote put them there. */
     write: async (path: string, content: string): Promise<void> => {
       const provided = await provider();
@@ -165,8 +167,14 @@ const createStoreWithFiles = (
 };
 
 describe('chat file store — one bridge call per project', () => {
-  const projectId = 'proj_000000000000000batch';
-  const otherProjectId = 'proj_000000000000000other';
+  const projectId = projectIdSchema.parse('proj_0000000000000000batch');
+  const otherProjectId = projectIdSchema.parse('proj_0000000000000000other');
+  /* Each project's one working copy, keyed as a migrated row is (project identity OQ3): its route is its key's. */
+  const copyOf = (project: ProjectId): WorkingCopyId => migratedWorkingCopyId(project);
+  const listedCopies =
+    (...projects: readonly ProjectId[]) =>
+    async (): Promise<ChatWorkingCopy[]> =>
+      projects.map((project) => ({ workingCopyId: copyOf(project), projectId: project }));
   const chatFile = (project: string, chatId: string, path: string): string =>
     `/projects/${project}/.tau/chats/${chatId}/${path}`;
   const recordText = (chatId: string, project: string, extra: Record<string, unknown> = {}): string =>
@@ -175,12 +183,15 @@ describe('chat file store — one bridge call per project', () => {
     rows.toSorted((left, right) => left.id.localeCompare(right.id));
 
   /** Every listing a reader asks of one project, in id order. */
-  const listings = async (store: ChatStorage, project: string) => ({
-    chats: byId(await store.getChatsForResource(project)),
-    allChats: byId(await store.getChatsForResource(project, { includeDeleted: true })),
-    records: byId(await store.getChatRecordsForResource(project)),
-    allRecords: byId(await store.getChatRecordsForResource(project, { includeDeleted: true })),
+  const listings = async (store: ChatStorage, project: ProjectId) => ({
+    chats: byId(await store.getChatsForResource(copyOf(project))),
+    allChats: byId(await store.getChatsForResource(copyOf(project), { includeDeleted: true })),
+    records: byId(await store.getChatRecordsForResource(copyOf(project))),
+    allRecords: byId(await store.getChatRecordsForResource(copyOf(project), { includeDeleted: true })),
   });
+  /** An all-chats read's rows, in id order, each with its copy. */
+  const byChatId = <Row extends Readonly<{ chat: { id: string } }>>(rows: readonly Row[]): Row[] =>
+    rows.toSorted((left, right) => left.chat.id.localeCompare(right.chat.id));
 
   /**
    * A chat with a record, a log-only chat, a foreign-log-only chat, a directory with neither and the registration
@@ -206,20 +217,20 @@ describe('chat file store — one bridge call per project', () => {
   /** The same files read file by file, as a peer without `readChildren` reads them. */
   const perFileStore = (files: ReturnType<typeof createStoreWithFiles>): ChatStorage => {
     const { readChildren: _batched, ...client } = files.client;
-    return createChatFileStore({ client, projectIds: async () => [projectId, otherProjectId] });
+    return createChatFileStore({ client, workingCopies: listedCopies(projectId, otherProjectId) });
   };
 
   it("should list a project's chats, records and logs alike, with one bridge call", async () => {
     const files = createStoreWithFiles({ readChildren: 'served' });
     await seed(files, projectId, 'readable-only');
-    const store = files.reopen(async () => [projectId]);
+    const store = files.reopen(listedCopies(projectId));
 
     files.calls.length = 0;
-    await store.getChatRecordsForResource(projectId);
+    await store.getChatRecordsForResource(copyOf(projectId));
     expect(files.calls).toEqual([`readChildren /projects/${projectId}/.tau/chats`]);
 
     files.calls.length = 0;
-    const chats = await store.getChatsForResource(projectId);
+    const chats = await store.getChatsForResource(copyOf(projectId));
     expect(files.calls).toEqual([`readChildren /projects/${projectId}/.tau/chats`]);
     expect(chats.map((chat) => chat.id).toSorted()).toEqual(['chat_foreign_only', 'chat_log_only', 'chat_record']);
   });
@@ -229,7 +240,7 @@ describe('chat file store — one bridge call per project', () => {
     await files.write(chatFile(projectId, 'chat_a', 'chat.json'), recordText('chat_a', projectId));
     await files.write(chatFile(otherProjectId, 'chat_b', 'chat.json'), recordText('chat_b', otherProjectId));
     await files.write(chatFile(otherProjectId, 'chat_c', 'chat.json'), recordText('chat_c', otherProjectId));
-    const store = files.reopen(async () => [projectId, otherProjectId]);
+    const store = files.reopen(listedCopies(projectId, otherProjectId));
 
     files.calls.length = 0;
     const records = await store.getAllChatRecords();
@@ -238,16 +249,22 @@ describe('chat file store — one bridge call per project', () => {
       `readChildren /projects/${projectId}/.tau/chats`,
       `readChildren /projects/${otherProjectId}/.tau/chats`,
     ]);
-    expect(records.map((record) => record.id).toSorted()).toEqual(['chat_a', 'chat_b', 'chat_c']);
+    expect(records.map(({ chat }) => chat.id).toSorted()).toEqual(['chat_a', 'chat_b', 'chat_c']);
+    /* Each chat is listed with the working copy that holds it. */
+    expect(byChatId(records).map(({ workingCopyId }) => workingCopyId)).toEqual([
+      copyOf(projectId),
+      copyOf(otherProjectId),
+      copyOf(otherProjectId),
+    ]);
   });
 
   it('should list a project with no chats without a call that rejects ENOENT', async () => {
     const files = createStoreWithFiles({ readChildren: 'served' });
     await files.write(`/projects/${projectId}/tau.json`, '{}');
-    const store = files.reopen(async () => [projectId]);
+    const store = files.reopen(listedCopies(projectId));
 
-    expect(await store.getChatsForResource(projectId)).toEqual([]);
-    expect(await store.getChatRecordsForResource(projectId)).toEqual([]);
+    expect(await store.getChatsForResource(copyOf(projectId))).toEqual([]);
+    expect(await store.getChatRecordsForResource(copyOf(projectId))).toEqual([]);
     expect(await store.getAllChats()).toEqual([]);
 
     expect(files.absent).toEqual([]);
@@ -257,25 +274,25 @@ describe('chat file store — one bridge call per project', () => {
   it('should answer what the file-by-file reads answer through create, rename, soft delete, restore and purge', async () => {
     const files = createStoreWithFiles({ readChildren: 'served' });
     await seed(files, projectId);
-    const store = files.reopen(async () => [projectId, otherProjectId]);
+    const store = files.reopen(listedCopies(projectId, otherProjectId));
     const expectSame = async (): Promise<void> => {
       expect(await listings(store, projectId)).toEqual(await listings(perFileStore(files), projectId));
-      expect(byId(await store.getAllChatRecords({ includeDeleted: true }))).toEqual(
-        byId(await perFileStore(files).getAllChatRecords({ includeDeleted: true })),
+      expect(byChatId(await store.getAllChatRecords({ includeDeleted: true }))).toEqual(
+        byChatId(await perFileStore(files).getAllChatRecords({ includeDeleted: true })),
       );
     };
 
     await expectSame();
-    const created = await store.createChat(projectId, { name: 'Created', messages: [] });
+    const created = await store.createChat(copyOf(projectId), projectId, { name: 'Created', messages: [] });
     await expectSame();
-    await store.patchChat(created.id, 'name', 'Renamed');
+    await store.patchChat(copyOf(projectId), created.id, 'name', 'Renamed');
     await expectSame();
-    await store.softDeleteChat(created.id);
+    await store.softDeleteChat(copyOf(projectId), created.id);
     await expectSame();
-    await store.patchChat(created.id, 'deletedAt', undefined);
+    await store.patchChat(copyOf(projectId), created.id, 'deletedAt', undefined);
     await expectSame();
-    await store.softDeleteChat(created.id);
-    await store.purgeChat(created.id);
+    await store.softDeleteChat(copyOf(projectId), created.id);
+    await store.purgeChat(copyOf(projectId), created.id);
     await expectSame();
     const { allRecords } = await listings(store, projectId);
     expect(allRecords.map((record) => record.id)).not.toContain(created.id);
@@ -284,7 +301,7 @@ describe('chat file store — one bridge call per project', () => {
   it.each(['fails', undefined] as const)('should read file by file when readChildren %s', async (readChildren) => {
     const files = createStoreWithFiles(readChildren === undefined ? {} : { readChildren });
     await seed(files, projectId);
-    const store = files.reopen(async () => [projectId]);
+    const store = files.reopen(listedCopies(projectId));
 
     expect(await listings(store, projectId)).toEqual(await listings(perFileStore(files), projectId));
     expect(files.calls).toContain(`readdir /projects/${projectId}/.tau/chats`);
@@ -293,23 +310,28 @@ describe('chat file store — one bridge call per project', () => {
   it('should leave an unreadable record to the per-file read, which finds its log', async () => {
     const files = createStoreWithFiles({ readChildren: 'served' });
     await seed(files, projectId);
-    const store = files.reopen(async () => [projectId]);
+    const store = files.reopen(listedCopies(projectId));
 
-    const chats = await store.getChatsForResource(projectId);
+    const chats = await store.getChatsForResource(copyOf(projectId));
 
     expect(chats.find((chat) => chat.id === 'chat_unreadable')).toMatchObject({ name: 'New chat', createdAt: 0 });
     expect(files.calls).toContain(`exists ${chatFile(projectId, 'chat_unreadable', 'events.jsonl')}`);
   });
 
-  it('should know which project holds each listed chat, so a mutation searches no project', async () => {
+  it('should write a chat through the working copy the call names, so a mutation searches no project', async () => {
     const files = createStoreWithFiles({ readChildren: 'served' });
     await seed(files, projectId);
-    /* No inventory: a chat the listing did not place could not be found. */
-    const store = files.reopen(async () => []);
-    await store.getChatRecordsForResource(projectId);
+    /* No inventory, and no listing first: the call names the copy, and only that copy's directory is read. */
+    const store = files.reopen(listedCopies());
 
-    await expect(store.patchChat('chat_record', 'name', 'Renamed')).resolves.toMatchObject({ name: 'Renamed' });
-    await expect(store.getChat('chat_log_only')).resolves.toMatchObject({ id: 'chat_log_only' });
+    files.calls.length = 0;
+    await expect(store.patchChat(copyOf(projectId), 'chat_record', 'name', 'Renamed')).resolves.toMatchObject({
+      name: 'Renamed',
+    });
+    await expect(store.getChat(copyOf(projectId), 'chat_log_only')).resolves.toMatchObject({ id: 'chat_log_only' });
+    expect(files.calls.every((entry) => entry.includes(`/projects/${copyOf(projectId)}/`))).toBe(true);
+    /* The same chat id in another copy is another document, which holds nothing. */
+    await expect(store.getChat(copyOf(otherProjectId), 'chat_record')).resolves.toBeUndefined();
   });
 
   it('should answer a legacy host from the listing, with no read of its own', async () => {
@@ -318,11 +340,13 @@ describe('chat file store — one bridge call per project', () => {
       chatFile(projectId, 'chat_pinned', 'chat.json'),
       recordText('chat_pinned', projectId, { activeExecution: { kind: 'tau', model: 'model_test', hostId: 'origin' } }),
     );
-    const store = files.reopen(async () => [projectId]);
-    const [listed] = await store.getChatsForResource(projectId);
+    const store = files.reopen(listedCopies(projectId));
+    const [listed] = await store.getChatsForResource(copyOf(projectId));
     files.calls.length = 0;
 
-    await expect(store.adoptLegacyChatPlacement?.('chat_pinned', projectId, async () => true)).resolves.toBe('origin');
+    await expect(store.adoptLegacyChatPlacement?.(copyOf(projectId), 'chat_pinned', async () => true)).resolves.toBe(
+      'origin',
+    );
 
     expect(listed?.activeExecution).toEqual({ kind: 'tau', model: 'model_test' });
     expect(files.calls).toEqual([]);
@@ -338,20 +362,22 @@ describe('chat file store — one bridge call per project', () => {
       recordText('chat_pinned', projectId, { activeExecution: { kind: 'tau', model: 'model_test', hostId: 'origin' } }),
     );
     await files.write(chatFile(projectId, 'chat_pinned', kept), 'kept');
-    const store = files.reopen(async () => [projectId]);
-    await store.getChatsForResource(projectId);
+    const store = files.reopen(listedCopies(projectId));
+    await store.getChatsForResource(copyOf(projectId));
 
     await files.client.unlink(chatFile(projectId, 'chat_pinned', 'chat.json'));
-    await store.getChatsForResource(projectId);
+    await store.getChatsForResource(copyOf(projectId));
 
     /* The record is gone, so no host is answered from what the first listing read. */
-    await expect(store.adoptLegacyChatPlacement?.('chat_pinned', projectId, async () => true)).resolves.toBeUndefined();
+    await expect(
+      store.adoptLegacyChatPlacement?.(copyOf(projectId), 'chat_pinned', async () => true),
+    ).resolves.toBeUndefined();
   });
 
   it('should ask a host that does not know readChildren once, then read file by file', async () => {
     const files = createStoreWithFiles({ readChildren: 'unknown' });
     await seed(files, projectId, 'readable-only');
-    const store = files.reopen(async () => [projectId, otherProjectId]);
+    const store = files.reopen(listedCopies(projectId, otherProjectId));
     const batchedCalls = () => files.calls.filter((entry) => entry.startsWith('readChildren '));
 
     const first = await listings(store, projectId);
@@ -366,10 +392,10 @@ describe('chat file store — one bridge call per project', () => {
   it.each(['fails', 'relayed-unknown'] as const)('should ask again after a call that %s', async (readChildren) => {
     const files = createStoreWithFiles({ readChildren });
     await seed(files, projectId, 'readable-only');
-    const store = files.reopen(async () => [projectId]);
+    const store = files.reopen(listedCopies(projectId));
 
-    await store.getChatRecordsForResource(projectId);
-    await store.getChatRecordsForResource(projectId);
+    await store.getChatRecordsForResource(copyOf(projectId));
+    await store.getChatRecordsForResource(copyOf(projectId));
 
     expect(files.calls.filter((entry) => entry.startsWith('readChildren '))).toHaveLength(2);
   });

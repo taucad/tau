@@ -1,6 +1,6 @@
 import { useDeploymentMode, useRetryDeploymentMode } from '#cloud/use-deployment-mode.js';
 import { PageNotFound } from '#components/page-not-found.js';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageHeader } from '#components/layout/page-header.js';
 import { PageContent } from '#components/layout/page-content.js';
@@ -33,6 +33,8 @@ import {
 } from '@taucad/billing-ui/components/usage/use-usage-filters';
 import { useCloudProjects } from '#hooks/use-cloud-projects.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
+import { projectLibraryEntryToListItem } from '@taucad/project-library/types/project-library.types';
+import type { ChatRecordsReader } from '@taucad/billing-ui/components/usage/use-chat-name';
 import type { ProjectNames } from '@taucad/billing-ui/components/usage/activity-names';
 import {
   useBillingRevisionMinimum,
@@ -197,8 +199,23 @@ function UsageContent(): React.JSX.Element {
     return asking && !isFailed ? 'asking' : 'unavailable';
   }, [projects, isSettled, isFailed, asking]);
   const options = usageFilterOptions(snapshot, filters, projectNames);
-  /* Passed down, not called: the table reads a project's chats only for the row a reader opens. */
-  const { getChatRecordsForResource } = useProjectManager();
+  /*
+   * Passed down, not called: the table reads a project's chats only for the row a reader opens. A receipt names the
+   * project, never a working copy (usage is the project's, audit row 26), so it reads every copy of that project this
+   * device lists: a lookup by project id over the rows, not a search for a chat id.
+   */
+  const { getChatRecordsForResource, getProjects } = useProjectManager();
+  const readProjectChatRecords = useCallback<ChatRecordsReader>(
+    async (projectId, readOptions) => {
+      const entries = await getProjects({ includeDeleted: true });
+      const copies = entries
+        .filter((entry) => entry.projectId === projectId)
+        .map((entry) => projectLibraryEntryToListItem(entry).id);
+      const perCopy = await Promise.all(copies.map(async (copy) => getChatRecordsForResource(copy, readOptions)));
+      return perCopy.flat();
+    },
+    [getChatRecordsForResource, getProjects],
+  );
 
   return (
     <PageContent className='space-y-6'>
@@ -280,7 +297,7 @@ function UsageContent(): React.JSX.Element {
             description='Select an action to see its credit explanation'
             openEventId={openEventId}
             onOpenEventChange={setOpenEventId}
-            getChatRecordsForResource={getChatRecordsForResource}
+            getChatRecordsForResource={readProjectChatRecords}
           />
         </>
       ) : undefined}

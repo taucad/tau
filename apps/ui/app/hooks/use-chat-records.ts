@@ -1,11 +1,13 @@
 import { filesystemSourceIdentity } from '@taucad/ui-core/services/filesystem-source-identity';
 import { useQuery } from '@tanstack/react-query';
 import type { ChatRecord } from '@taucad/chat/schemas';
+import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import { useProjectManager } from '#hooks/use-project-manager.js';
+import { chatQueryKeyOf, chatWorkingCopyOf } from '#lib/chat-working-copy.js';
 
-/** Chat metadata for navigation surfaces that do not display transcripts. */
+/** Chat metadata of one working copy (a listed row's keys, or a project route's key), for navigation surfaces. */
 export function useChatRecords(
-  resourceId: string,
+  project: string | ChatWorkingCopy,
   options?: { includeDeleted?: boolean; enabled?: boolean },
 ): {
   readonly chats: ChatRecord[];
@@ -20,6 +22,7 @@ export function useChatRecords(
     refreshFilesystemObservations,
   } = useProjectManager();
   const includeDeleted = options?.includeDeleted ?? false;
+  const resourceId = chatQueryKeyOf(project);
   const {
     data: chats = [],
     isLoading,
@@ -28,7 +31,7 @@ export function useChatRecords(
   } = useQuery({
     queryKey: ['chats', resourceId, 'records', filesystemSourceIdentity(getChatRecordsForResource), { includeDeleted }],
     queryFn: async ({ signal }) => {
-      const records = await getChatRecordsForResource(resourceId, { includeDeleted });
+      const records = await getChatRecordsForResource(chatWorkingCopyOf(project).workingCopyId, { includeDeleted });
       signal.throwIfAborted();
       return records;
     },

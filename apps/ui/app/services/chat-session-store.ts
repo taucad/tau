@@ -215,8 +215,12 @@ const logStop = (command: HostCommand, origin: StopOrigin | undefined): void => 
   });
 };
 
-export type ChatSessionDeps = {
-  getChat: (chatId: string, projectId?: string) => Promise<ChatEntity | undefined>;
+/**
+ * The chat-record writes of one working copy: what {@link ChatSessionDeps.chatRecordsOf} returns for a project route.
+ *
+ * @public
+ */
+export type ChatRecordWrites = {
   patchChat: <K extends keyof ChatEntity>(
     chatId: string,
     key: K,
@@ -228,6 +232,17 @@ export type ChatSessionDeps = {
     chatId: string,
     input: CommitCancelledDraftRestoreInput,
   ) => Promise<ChatEntity | undefined>;
+};
+
+/*
+ * Every chat-record port names the project route its chat's session was opened under: the working copy that holds the
+ * chat (project identity blueprint, audit row 24). A chat is never looked up by its id alone, so a read that names no
+ * project reads nothing.
+ */
+export type ChatSessionDeps = {
+  getChat: (chatId: string, projectId?: string) => Promise<ChatEntity | undefined>;
+  /** The record writes of the working copy a project route names. */
+  chatRecordsOf: (projectId: string) => ChatRecordWrites;
   /**
    * The worker filesystem client. It reaches the Home workspace's
    * `/.tau/composers` records and each project's `.tau/chats` attachments from
@@ -1345,17 +1360,8 @@ export class ChatSessionStore {
     async getChat() {
       throw new Error('ChatSessionStore: getChat not provided');
     },
-    async patchChat() {
-      throw new Error('ChatSessionStore: patchChat not provided');
-    },
-    async touchChatRecency() {
-      throw new Error('ChatSessionStore: touchChatRecency not provided');
-    },
-    async consumeChatStartupRequest() {
-      throw new Error('ChatSessionStore: consumeChatStartupRequest not provided');
-    },
-    async commitCancelledDraftRestore() {
-      throw new Error('ChatSessionStore: commitCancelledDraftRestore not provided');
+    chatRecordsOf() {
+      throw new Error('ChatSessionStore: chatRecordsOf not provided');
     },
     client: {
       readFile: missingClient,
@@ -1650,6 +1656,7 @@ export class ChatSessionStore {
     /* HA-I5's stale-run `attach` goes to this build's own host, whatever the records say. */
     const inPage = route?.inPage === true;
     const session = this.#sessions.get(chatId);
+    /* The project it is open or observed in names the chat's working copy; with neither, nothing is read. */
     const projectId = session?.projectId ?? this.#observed.get(chatId)?.projectId;
     const chat = await this.#deps.getChat(chatId, projectId);
     if (chat === undefined) {
@@ -1941,7 +1948,11 @@ export class ChatSessionStore {
 
   /** Record one accepted user action independently of transcript persistence. */
   public async touchChatRecency(chatId: string, requestedAt: number): Promise<ChatEntity | undefined> {
-    return this.#deps.touchChatRecency(chatId, requestedAt);
+    /* The recency of the chat in the working copy it is open or observed in; with neither, there is none to touch. */
+    const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
+    return projectId === undefined
+      ? undefined
+      : this.#deps.chatRecordsOf(projectId).touchChatRecency(chatId, requestedAt);
   }
 
   /**
@@ -2683,7 +2694,7 @@ export class ChatSessionStore {
       session.seedRequestId = undefined;
       session.seedMessage = undefined;
       if (seedRequestId !== undefined) {
-        void this.#clearAcceptedSeed(chatId, seedRequestId);
+        void this.#clearAcceptedSeed(chatId, session.projectId, seedRequestId);
       }
       this.#presentTranscript(session, projection);
       return;
@@ -5904,7 +5915,7 @@ export class ChatSessionStore {
           session.seedMessage = undefined;
           this.#presentTranscript(session, this.#projectionContext(session.chatId));
         }
-        void this.#clearAcceptedSeed(session.chatId, seedRequestId);
+        void this.#clearAcceptedSeed(session.chatId, session.projectId, seedRequestId);
       }
       // The Stop callback can flip this while the command awaits its host answer.
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Stop mutates from another callback during the awaited command.
@@ -6453,9 +6464,9 @@ export class ChatSessionStore {
     this.#chatTopics.get(session.chatId)?.emit();
   }
 
-  async #clearAcceptedSeed(chatId: string, requestId: string): Promise<void> {
+  async #clearAcceptedSeed(chatId: string, projectId: string, requestId: string): Promise<void> {
     try {
-      await this.#deps.consumeChatStartupRequest(chatId, requestId);
+      await this.#deps.chatRecordsOf(projectId).consumeChatStartupRequest(chatId, requestId);
     } catch (error) {
       console.warn('[ChatSessionStore] accepted seed intent could not be cleared', chatId, error);
     }
@@ -6925,12 +6936,12 @@ export class ChatSessionStore {
           }),
           persistErrorActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'error', input.error);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'error', input.error);
             },
           }),
           clearErrorActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'error', undefined);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'error', undefined);
             },
           }),
           /* The chat owns intent; the device owns placement (XD2). `chat.json` takes the portable execution, and a
@@ -6952,7 +6963,9 @@ export class ChatSessionStore {
                     await writeChatPlacement({ client: depsRef().client, projectId, chatId: input.chatId, placement });
                   }
                   /* The chat store writes it portable: a device-relative host never reaches the synced record. */
-                  await depsRef().patchChat(input.chatId, 'activeExecution', input.activeExecution);
+                  await depsRef()
+                    .chatRecordsOf(projectId)
+                    .patchChat(input.chatId, 'activeExecution', input.activeExecution);
                 }
                 signal.throwIfAborted();
                 if (this.#sessions.get(input.chatId) !== session) {
@@ -7039,12 +7052,14 @@ export class ChatSessionStore {
           }),
           persistActiveKernelActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'activeKernel', input.activeKernel);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'activeKernel', input.activeKernel);
             },
           }),
           persistKernelPreferenceActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'kernelPreference', input.kernelPreference);
+              await depsRef()
+                .chatRecordsOf(projectId)
+                .patchChat(input.chatId, 'kernelPreference', input.kernelPreference);
             },
           }),
         } satisfies Partial<MachineActors<typeof chatPersistenceMachine>>,

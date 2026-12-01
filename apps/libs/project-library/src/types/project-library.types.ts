@@ -1,8 +1,9 @@
-import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
+import type { ChatWorkingCopy } from '#types/chat-storage.types.js';
 
 /** Local library state that cannot be reconstructed from portable project files. */
 export type ProjectLibraryState = {
@@ -73,6 +74,36 @@ export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): Proje
     ...(entry.issue === undefined ? {} : { manifestIssue: entry.issue }),
     ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
   };
+};
+
+/**
+ * The route keys of a route row, which is keyed by its project id (project identity blueprint W2): the route is that
+ * id's migrated key until the working-copies store mints its own (W7), and its directory is verified against the id.
+ *
+ * @param projectId - The row's project id.
+ * @returns The route id and the project id, each as its kind.
+ * @throws {z.ZodError} When the id is not a project id, which the bridge would refuse as well.
+ *
+ * W5/W7 obligation: callers pass the slot that holds a row's key and its project id at once, which is right only while
+ * every row's key is its project id's migrated key. Once keys are minted, a route's keys come from its row. The app's
+ * string-keyed callers (its project route, its chat sessions) name a chat's working copy through it until W5 keys them.
+ */
+export const routeKeysOf = (projectId: string): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
+
+/**
+ * The working copy a project route's string key names, as the chat surfaces take it: {@link routeKeysOf}'s keys under
+ * the chat store's names, with the same W5/W7 obligation.
+ *
+ * @param projectId - The route's key, which is still its project id.
+ * @returns The working copy's key and the project it holds.
+ * @throws {z.ZodError} When the key is not a project id.
+ */
+export const routeChatWorkingCopy = (projectId: string): ChatWorkingCopy => {
+  const keys = routeKeysOf(projectId);
+  return { workingCopyId: keys.routeId, projectId: keys.projectId };
 };
 
 /*

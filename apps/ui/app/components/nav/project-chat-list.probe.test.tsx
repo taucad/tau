@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { useChats } from '#hooks/use-chats.js';
 import type { useChatRecords } from '#hooks/use-chat-records.js';
+import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 
@@ -84,8 +85,9 @@ describe('ProjectChatList registration probe', () => {
   it('should keep both project sidebars mounted when each lists the registration probe', () => {
     const store = new Store();
     holder.store = store;
-    mockUseChatRecords.mockImplementation((projectId: string) => ({
-      chats: [record(projectId, probeChatId, 0), record(projectId, `chat_${projectId}`, 2)],
+    /* Each row lists its own working copy's chats (project identity W3). */
+    mockUseChatRecords.mockImplementation(({ workingCopyId, projectId }: ChatWorkingCopy) => ({
+      chats: [record(projectId, probeChatId, 0), record(projectId, `chat_${workingCopyId}`, 2)],
       isLoading: false,
       error: undefined,
       retry: vi.fn(),

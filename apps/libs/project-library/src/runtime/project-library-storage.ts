@@ -14,8 +14,7 @@
  * @module
  */
 import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
-import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -66,6 +65,7 @@ import type {
 } from '#types/pending-project-operation.types.js';
 import { permanentDeleteRouteKeys } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
+import { routeKeysOf } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
 import type { RecoveryRowInput, ReplayOutcome } from '#machines/library-recovery.machine.js';
@@ -100,22 +100,6 @@ export type ProjectListing = {
  * (FW4), which admits their provider calls a few at a time, so this bounds only the reads queued.
  */
 const libraryRecoveryConcurrency = 16;
-
-/**
- * The route keys of a route row, which is keyed by its project id (project identity blueprint W2): the route is that
- * id's migrated key until the working-copies store mints its own (W7), and its directory is verified against the id.
- *
- * @param projectId - The row's project id.
- * @returns The route id and the project id, each as its kind.
- * @throws {z.ZodError} When the id is not a project id, which the bridge would refuse as well.
- *
- * W5/W7 obligation: callers pass the slot that holds a row's key and its project id at once, which is right only while
- * every row's key is its project id's migrated key. Once keys are minted, a route's keys come from its row.
- */
-export const routeKeysOf = (projectId: string): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
-  const parsed = projectIdSchema.parse(projectId);
-  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
-};
 
 export const pendingStorageToConfig = (projectId: string, storage: PendingProjectStorage): ProjectFileSystemConfig => {
   if (storage.backend === 'webaccess') {
@@ -752,7 +736,9 @@ export const commitPendingProjectOperation = async (
     const chats = await worker.resumePendingProjectOperationResources(operation.operationId);
     // The bytes land before the record that makes the startup request runnable.
     await promoteDraftAttachments(fileManager.recordFiles, operation, chats);
-    await Promise.all(chats.map(async (chat) => chatStore.putChatRecord(chat)));
+    /* Into the route the config above mounted: the migrated key of the operation's project id (W7 mints its own). */
+    const { routeId } = routeKeysOf(operation.projectId);
+    await Promise.all(chats.map(async (chat) => chatStore.putChatRecord(routeId, chat)));
     await worker.completePendingProjectOperation(operation.operationId);
   } catch (error) {
     throw new PendingProjectRecoveryError('local-state-error', { cause: error });

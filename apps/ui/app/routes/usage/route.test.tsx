@@ -20,8 +20,11 @@ const usePersistSavedUsage = vi.hoisted(() => vi.fn());
 const useCloudProjects = vi.hoisted(() => vi.fn());
 const useChatName = vi.hoisted(() => vi.fn());
 const getChatRecordsForResource = vi.hoisted(() => vi.fn());
+const getProjects = vi.hoisted(() => vi.fn());
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useCloudProjects }));
-vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({ getChatRecordsForResource }) }));
+vi.mock('#hooks/use-project-manager.js', () => ({
+  useProjectManager: () => ({ getChatRecordsForResource, getProjects }),
+}));
 vi.mock('@taucad/billing-ui/components/usage/use-chat-name', () => ({ useChatName }));
 vi.mock('@taucad/billing/hooks/use-usage-snapshot', () => ({ useUsageSnapshot }));
 vi.mock('@taucad/billing/hooks/use-entitlements', () => ({
@@ -256,7 +259,34 @@ describe('UsagePage', () => {
     const detail = screen.getByTestId('usage-event-detail');
     expect(detail).toHaveTextContent('Bracket redesign');
     expect(detail).not.toHaveTextContent('chat-a');
-    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', getChatRecordsForResource);
+    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', expect.any(Function));
+  });
+
+  /* Project identity W3: a receipt names a project, never a working copy, so its chat is read in every copy of it. */
+  it("reads a receipt's chats in each working copy this device lists of its project, and no other", async () => {
+    const entry = (projectId: string, providerBasePath: string) => ({
+      projectId,
+      manifest: {},
+      library: { projectId, lastActivityAt: 0 },
+      locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: providerBasePath },
+    });
+    const projectA = 'proj_a00000000000000000000';
+    getProjects.mockResolvedValue([entry(projectA, '/a'), entry('proj_b00000000000000000000', '/b')]);
+    getChatRecordsForResource.mockResolvedValue([{ id: 'chat-a', name: 'Bracket redesign' }]);
+    renderPage();
+    await userEvent.click(screen.getByText('agent'));
+    const read = useChatName.mock.calls.at(-1)?.[2] as
+      | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+      | undefined;
+
+    await expect(read?.(projectA, { includeDeleted: true })).resolves.toEqual([
+      { id: 'chat-a', name: 'Bracket redesign' },
+    ]);
+    expect(getProjects).toHaveBeenCalledWith({ includeDeleted: true });
+    expect(getChatRecordsForResource.mock.calls).toEqual([[projectA, { includeDeleted: true }]]);
+    getChatRecordsForResource.mockClear();
+    await expect(read?.('proj_c00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+    expect(getChatRecordsForResource).not.toHaveBeenCalled();
   });
 
   it('reads no local storage until a row is opened', () => {

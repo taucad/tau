@@ -66,6 +66,7 @@ import {
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import type { ProjectKernelSelection } from '#hooks/use-project-kernel-options.js';
 import { localKernelOptions } from '#constants/local-kernel-options.js';
+import { chatWorkingCopyOf } from '#lib/chat-working-copy.js';
 import { projectMachine } from '#machines/project.machine.js';
 import type {
   ProjectContext,
@@ -1160,7 +1161,8 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
           return { type: 'focusedChatEnsured', focusedChatId: `shared:${input.projectId}` };
         }
         return ensureFocusedChatForProject({
-          projectId: input.projectId,
+          /* The route's key names the working copy whose chats these are (audit row 24). */
+          copy: chatWorkingCopyOf(input.projectId),
           requestedChatId: input.requestedChatId,
           persistedChatId: input.persistedChatId,
           worker: library,

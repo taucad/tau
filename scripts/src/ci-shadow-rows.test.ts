@@ -33,12 +33,14 @@ import {
   meetsShadowBar,
   promoteProjectJson,
   queueTarget,
+  recordShadowTimings,
   renderShadowMarkdown,
   retainShadowRows,
   shadowBar,
   shadowRowKey,
   shadowRowsOf,
   shadowTarget,
+  shadowTimingsOf,
   streakFromHistory,
 } from '#ci-shadow-rows.js';
 import type { ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
@@ -223,6 +225,38 @@ describe('shadow rows in the flake ledger', () => {
     expect(parseState(serializeState(state)).shadowRows).toEqual(state.shadowRows);
     // A state with no shadow rows serializes as it did before FQ-13.
     expect(serializeState(emptyState(new Date('2026-11-01T00:00:00Z')))).not.toContain('shadowRows');
+  });
+
+  it('should time a row only in the runs its count passed, though every shadow job concluded green', () => {
+    const state = ingestFixture();
+    // Both rows' jobs concluded green in every run (`continue-on-error`), whatever their suites did.
+    const jobs = [
+      {
+        id: 1,
+        name: 'Plan affected lanes',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-01T00:00:00Z',
+        started_at: '2026-11-01T00:00:10Z',
+        completed_at: '2026-11-01T00:01:00Z',
+      },
+      ...registry.map((row, index) => ({
+        id: 10 + index,
+        name: `Shadow end-to-end (${row.project} ${row.target})`,
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-01T00:01:00Z',
+        started_at: '2026-11-01T00:02:00Z',
+        completed_at: '2026-11-01T00:11:00Z',
+      })),
+    ];
+    // 2062 at attempt 2 (its re-run passed journey-a; journey-b did not run), 2150 (journey-b failed), 2152 (both passed).
+    for (const ingest of [run(2062, 2), run(2150), run(2152)]) {
+      recordShadowTimings(state, { run: ingest, timings: shadowTimingsOf(ingest, { jobs, registry }) });
+    }
+    const timed = (key: string): number[] => (rowState(state, key).timings ?? []).map((timing) => timing.run);
+    expect(timed('ui-e2e:test:e2e:journey-a')).toEqual([2062, 2150, 2152]);
+    expect(timed('react-e2e:test:e2e:journey-b')).toEqual([2152]);
   });
 
   it('should drop the count of a row that is no longer a shadow row', () => {

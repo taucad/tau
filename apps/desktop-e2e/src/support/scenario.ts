@@ -171,11 +171,14 @@ const openAddMenuView = async (page: Page, name: 'Kernel' | 'Location', timeout 
  */
 export const readComposerSetting = async (page: Page, name: 'Kernel' | 'Location'): Promise<string> => {
   await composerAddButton(page).click();
-  const row = addMenuSettingRow(page, name).first();
-  await expectVisible(row);
-  const text = (await row.textContent()) ?? '';
-  await closeAddMenu(page);
-  return text.replace(new RegExp(`^${name}`, 'u'), '').trim();
+  try {
+    const row = addMenuSettingRow(page, name).first();
+    await expectVisible(row);
+    const text = (await row.textContent()) ?? '';
+    return text.replace(new RegExp(`^${name}`, 'u'), '').trim();
+  } finally {
+    await closeAddMenu(page);
+  }
 };
 
 /**

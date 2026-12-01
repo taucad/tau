@@ -139,7 +139,7 @@ describe('ChatTextareaAttachmentRail', () => {
     });
     const renderedImages = screen.getAllByRole('img');
     expect(renderedImages).toHaveLength(images.length);
-    expect(renderedImages[0]?.parentElement?.className).toContain('size-20');
+    expect(renderedImages[0]?.parentElement?.className).toContain('size-30');
     for (const image of renderedImages) {
       expect(image).toHaveAttribute('loading', 'lazy');
     }
@@ -186,7 +186,7 @@ describe('ChatTextareaAttachmentRail', () => {
     render(<ChatTextareaAttachmentRail attachments={images} directory={directory} size='mobile' onRemove={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('img')[0]?.parentElement?.className).toContain('size-14');
+      expect(screen.getAllByRole('img')[0]?.parentElement?.className).toContain('size-21');
     });
   });
 
@@ -334,8 +334,8 @@ describe('ChatTextareaAttachmentRail', () => {
       });
       const thumbnail = screen.getByRole('button', { name: 'Open uploaded image 1' });
       expect(thumbnail.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(placeholder).toHaveClass('size-20', 'rounded-md', 'border');
-      expect(thumbnail).toHaveClass('size-20', 'rounded-md', 'border');
+      expect(placeholder).toHaveClass('size-30', 'rounded-md', 'border');
+      expect(thumbnail).toHaveClass('size-30', 'rounded-md', 'border');
     });
 
     it("should draw the skeleton as the thumbnail's own shape, hidden from assistive technology", () => {
@@ -350,7 +350,7 @@ describe('ChatTextareaAttachmentRail', () => {
       );
 
       const placeholder = screen.getByRole('status');
-      expect(placeholder).toHaveClass('size-14');
+      expect(placeholder).toHaveClass('size-21');
       const skeleton = placeholder.querySelector('[data-slot=skeleton]');
       expect(skeleton).toHaveAttribute('aria-hidden', 'true');
       expect(skeleton).toHaveClass('size-full', 'motion-reduce:animate-none');

@@ -44,8 +44,8 @@ type ChatTextareaAttachmentRailProperties = {
 };
 
 const thumbnailSize: Record<ChatTextareaAttachmentRailSize, string> = {
-  desktop: 'size-20',
-  mobile: 'size-14',
+  desktop: 'size-30',
+  mobile: 'size-21',
 };
 
 /* The tile's corner actions: an outline icon button, round, muted until hovered. */
@@ -150,7 +150,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       mediaType: entry.attachment.mediaType,
                       filename: entry.attachment.filename,
                     }}
-                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-20' : 'h-14 p-2')}
+                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30' : 'h-21 p-2')}
                   />
                   <Button
                     variant='outline'

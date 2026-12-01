@@ -59,7 +59,7 @@ const reproduced = evidence(1, [row('repeat', 80, 2), row('suite', 20)], { ref: 
 const pull = (extra: Partial<Pull> = {}): Pull => ({
   number: 3200,
   state: 'open',
-  body: 'Fixes #2980.',
+  body: 'Refs #2980.',
   head: { ref: 'flake/2980', sha: head },
   labels: [],
   ...extra,
@@ -242,6 +242,8 @@ describe('evidenceProblems', () => {
   });
 
   it('should find the commit-like words of a body', () => {
+    // A run id is all decimal, so it never crowds out the commit.
+    expect(commitCandidates(`Run 46538590194 (id=46538590195); fixed by 9f4f1e55 (#3018).`)).toEqual(['9f4f1e55']);
     expect(commitCandidates(`Fixed by 9f4f1e55 (#3018); see ${head} and abc and deadbeefcafe/x.`)).toEqual([
       '9f4f1e55',
       head,
@@ -281,7 +283,13 @@ const fakeGitHub = (
 const readReport = async (zip: Uint8Array<ArrayBuffer>): Promise<unknown> => JSON.parse(new TextDecoder().decode(zip));
 
 describe('attest', () => {
+  const claim = (session: string, extra = ''): Comment => ({
+    body: `<!-- flake-claim: session=${session} at=2026-11-30T10:00:00Z attempt=1${extra} -->\nPlan.`,
+    user: { login: 'rifont' },
+  });
   const routes = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    '/issues/2980/comments': [claim(fixer)],
+    '/issues/2999/comments': [],
     '/pulls/3200/commits': [commit('1', fixer)],
     '/pulls/3200': pull(),
     '/actions/runs/1/artifacts': { artifacts: [{ id: 11, name: 'flake-repro-1' }] },
@@ -317,8 +325,23 @@ describe('attest', () => {
   it('should refuse the fixing session and write nothing', async () => {
     const { github, posts } = fakeGitHub(routes());
     const result = await attest({ github, readReport }, { ...input, session: fixer });
-    expect(result.problems).toEqual(['this session wrote commit 1: a session never reviews its own fix']);
+    expect(result.problems).toEqual([
+      'this session wrote commit 1: a session never reviews its own fix',
+      'this session claimed #2980 (a `flake-claim` marker names it): a session never reviews its own fix',
+    ]);
     expect(posts).toEqual([]);
+  });
+
+  it('should refuse a session that claimed the owner issue, even one whose claim was taken over', async () => {
+    for (const comments of [[claim(reviewer)], [claim(fixer, ` replaces=${reviewer}`)]]) {
+      const { github, posts } = fakeGitHub(routes({ '/issues/2980/comments': comments }));
+      // oxlint-disable-next-line no-await-in-loop -- one case at a time
+      const result = await attest({ github, readReport }, input);
+      expect(result.problems).toEqual([
+        'this session claimed #2980 (a `flake-claim` marker names it): a session never reviews its own fix',
+      ]);
+      expect(posts).toEqual([]);
+    }
   });
 
   it('should refuse a stale head and an after-run with missing attempts', async () => {
@@ -350,7 +373,10 @@ describe('attest', () => {
   });
 
   it('should attest a retraction that names its fixing commit on main without a run', async () => {
-    const retraction = pull({ head: { ref: 'flake-retraction/2999', sha: head }, body: 'Fixed by 9f4f1e55 (#3018).' });
+    const retraction = pull({
+      head: { ref: 'flake-retraction/2999', sha: head },
+      body: 'Refs #2999. Fixed by 9f4f1e55 (#3018).',
+    });
     const { github, posts } = fakeGitHub(
       routes({
         '/pulls/3200/commits': [commit('1', fixer)],

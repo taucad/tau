@@ -243,8 +243,9 @@ export const applyChangesetToProvider = async (
             ...(signal?.aborted === true ? { error: signal.reason } : {}),
           };
         }
-        /* Never run, so known not applied: a tree write's one scope records none of their paths (E1b-1 review). */
-        for (const batch of indexes.map((index) => batches[index]!)) {
+        /* Never run, so known not applied: a tree write's one scope records none of their paths (E1b-1 review). An edit's
+         * phases open a scope each, so a skipped one has none, and another writer's scope must not be told (T2). */
+        for (const batch of origin === undefined ? [] : indexes.map((index) => batches[index]!)) {
           unsettledWrite(provider, batch.op === 'move' ? [batch.from, batch.to] : [batch.path], { outcome: 'skipped' });
         }
         continue;

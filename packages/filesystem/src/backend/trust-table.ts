@@ -839,12 +839,12 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         );
         for (const [index, row] of rows.entries()) {
           const replaced = existing[index];
-          if (row.directory !== true || (replaced !== undefined && !isTombstone(replaced))) {
-            putRow(
-              rowStore,
-              { root: row.root, path: row.path, ...(row.directory === true ? {} : row) },
-              stamp(row.root),
-            );
+          if (row.directory !== true) {
+            putRow(rowStore, row, stamp(row.root));
+          } else if (replaced !== undefined && !isTombstone(replaced)) {
+            /* Stamped at the replaced row's own version, not a raised one: it clears the stale file, and no mark the
+             * stale row did not already settle sees anything newer above it (E1b-1 review T1). */
+            putRow(rowStore, { root: row.root, path: row.path }, { ...stamp(row.root), version: replaced.version });
           }
         }
         const mine = new Set(own.map((mark) => markId(mark).join('\0')));

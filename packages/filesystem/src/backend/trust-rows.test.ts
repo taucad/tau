@@ -881,9 +881,10 @@ describe('E1b-1 review: skipped entries and a file made a directory', () => {
       await provider.mkdir('d');
     });
 
+    /* The file's row is gone (its removal, at the file row's own version, is compacted at once: no mark is older). */
     const row = await table.row(root, 'd');
-    expect(row).toMatchObject({ size: -1, version: 2 });
-    expect(isTombstone(row!)).toBe(true);
+    expect(row === undefined || (isTombstone(row) && row.version === 1)).toBe(true);
+    expect(liveRows(await table.rows(root)).map(({ path }) => path)).not.toContain('d');
   });
 
   it('writes nothing at a directory whose row is a tombstone already, so a prefix removal’s tombstone stays', async () => {
@@ -902,5 +903,56 @@ describe('E1b-1 review: skipped entries and a file made a directory', () => {
 
     expect(removed).toMatchObject({ size: -1 });
     expect(await table.row(root, 'd')).toEqual(removed);
+  });
+});
+
+/** The re-review of round 6 (E1b-1 T1, T2). */
+describe('E1b-1 review T1 and T2', () => {
+  it('T1: a mkdir over a directory whose path still has a stale file row never hides an older dead mark under it', async () => {
+    const { provider, table } = boundProject('realm-live');
+    await write(provider, 'd', 'file');
+    const root = await rootIdOf(provider);
+    /* Realm A marks d, deletes the file, makes a directory there and dies before it records. */
+    await table.mark({ realm: 'realm-a', requests: [{ root, paths: ['d'], prefixes: [] }], origin: 'edit' });
+    await provider.unlink('d');
+    await provider.mkdir('d');
+    /* Its recovery leaves d undecided (F4(a)): the live file row at d stays. */
+    await recoverOwner(provider, 'realm-a', new Set());
+    expect(await table.row(root, 'd')).toMatchObject({ size: 4 });
+    /* Realm B writes d/x, then dies inside a write that emptied it. */
+    await write(provider, 'd/x.ts', 'old');
+    await table.mark({ realm: 'realm-b', requests: [{ root, paths: ['d/x.ts'], prefixes: [] }], origin: 'edit' });
+    await provider.writeFile('d/x.ts', '');
+    /* The person makes d (it exists): the record finds a live file row at a directory and writes its removal. */
+    const entries: BatchEntry[] = [{ op: 'mkdir', path: 'd', recursive: true }];
+    const [receipt] = await withWriteScope(provider, batchWriteScope(entries), async () =>
+      noteUnsettledEntries(provider, entries, await applyBatchWithPrimitives(provider, entries)),
+    );
+
+    expect(receipt?.outcome).toBe('applied');
+    /* The stale file row is cleared, and nothing newer than it lands at d. */
+    const cleared = await table.row(root, 'd');
+    expect(cleared === undefined || (isTombstone(cleared) && cleared.version === 1)).toBe(true);
+    await recoverOwner(provider, 'realm-b', new Set());
+    expect(await flagOf(table, root, 'd/x.ts')).toEqual({ reason: 'possibly-incomplete' });
+  });
+
+  it('T2: an edit changeset whose later phase is skipped never tells another writer’s open scope', async () => {
+    const { provider } = boundProject();
+    await write(provider, 'taken.ts', 'mine');
+    await write(provider, 'd/x.ts', 'x');
+
+    const unsettled = await withWriteScope(provider, { paths: [], prefixes: ['d'] }, async (open) => {
+      const receipt = await applyChangesetToProvider(provider, {
+        entries: [
+          { op: 'write', path: 'taken.ts', data: 'theirs', create: true },
+          { op: 'delete', path: 'd', recursive: true, phase: 1 },
+        ],
+      });
+      expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['failed', 'skipped']);
+      return open.unsettled;
+    });
+
+    expect(unsettled).toBeUndefined();
   });
 });

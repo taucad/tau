@@ -38,15 +38,19 @@ import {
 } from '#backend/trust-table.js';
 import type {
   MarkNote,
+  MarkOperation,
   MarkRequest,
   PathKey,
   RowChange,
   RowFlag,
+  RowIds,
   TrustMark,
   TrustRow,
   TrustTable,
   WriteOrigin,
 } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
 import { withCrossTabLocks, withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
@@ -65,7 +69,19 @@ export type WriteScope = Readonly<{
   unscoped?: boolean;
   /** Where the write came from; an edit when absent. A tree write's is read from its changeset (`tree-write.ts`). */
   origin?: WriteOrigin;
-}>;
+  /**
+   * By provider path, what the write does to it, written with its mark (E1b): recovery records a dead realm's finished
+   * delete as a removal. A path with none is recovered conservatively.
+   */
+  operations?: Readonly<Record<string, MarkOperation>>;
+  /**
+   * A checked write's destination (E1b): its result's `sha256`, of the bytes that are on the path once it applied or
+   * found them unchanged, goes into the path's row.
+   */
+  digestOf?: string;
+}> &
+  /** By provider path, the raw ids of what the write leaves on each path (a tree write's entries, a placement). */
+  EntryIdsCarrier;
 
 /**
  * The slot a provider carries its open scopes in. A registry hands out views that proxy the instance, so a scope
@@ -108,6 +124,10 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
   kept?: boolean;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
+  /** By provider path, the ids the write's result names (a checked write's `sha256`). */
+  written?: Readonly<Record<string, RowIds>>;
+  /** By root id, the version the scope's record committed, once it committed before its deadline (E1b's notice). */
+  committed?: ReadonlyMap<string, number>;
 };
 
 type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
@@ -478,10 +498,16 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
       const entry = named.get(root)!;
       withIds.set(root, { ...entry, ...(id === undefined ? {} : { id }) });
       if (id !== undefined) {
+        /* What each path's write does, written with the mark (E1b), so recovery can tell a finished delete. */
+        const operations = entry.paths.flatMap((path) => {
+          const operation = open.scope.operations?.[path];
+          return operation === undefined ? [] : [[keyedPath(bound.key, path), operation] as const];
+        });
         requests.push({
           root: id,
           paths: entry.paths.map((path) => keyedPath(bound.key, path)),
           prefixes: entry.prefixes.map((prefix) => keyedPath(bound.key, prefix)),
+          ...(operations.length === 0 ? {} : { operations: Object.fromEntries(operations) }),
         });
       }
     }
@@ -516,7 +542,7 @@ const markScope = async (open: OpenWriteScope): Promise<void> => {
 };
 
 /** A record that missed its deadline is debt only if it did not commit after all: counted once, when it settles. */
-const countUnlessCommitted = async (recording: Promise<void>, owed: () => void): Promise<void> => {
+const countUnlessCommitted = async (recording: Promise<unknown>, owed: () => void): Promise<void> => {
   try {
     await recording;
   } catch (error) {
@@ -532,10 +558,10 @@ const countUnlessCommitted = async (recording: Promise<void>, owed: () => void):
  * @returns Whether it committed before the deadline.
  */
 const recordWithinDeadline = async (
-  record: (signal: AbortSignal) => Promise<void>,
+  record: (signal: AbortSignal) => Promise<unknown>,
   owed: () => void,
 ): Promise<boolean> => {
-  let recording: Promise<void> | undefined;
+  let recording: Promise<unknown> | undefined;
   try {
     await withinTrustDeadline(async (signal) => {
       recording = record(signal);
@@ -811,6 +837,11 @@ const recoverPath = async (
   if (note === undefined && emptied && (row === undefined || row.size > 0 || stat === undefined)) {
     if (unnamed) {
       return { decided: false, keep: true };
+    }
+    /* A delete its mark names, whose path holds no file: it finished, so the path is recorded removed (E1b). Not while
+     * another open mark names the path, whose write may be what emptied it: that path stays flagged below. */
+    if (stat === undefined && mark.operations?.[path] === 'delete' && !(await overtakenBy(table, mark, path))) {
+      return { row: measured(), decided: true, keep: false };
     }
     /* A write with nothing noted that left its path emptied may have lost the old version (a Firefox kill inside
      * createWritable empties its target) or kept a copy no note names: flagged, never recorded as whole. Not where
@@ -1114,6 +1145,19 @@ export const intendedReplace = async (
   });
 
 /**
+ * The ids a writer handed the seam for what its write left on a path (E1b): its result's, or its scope's entry ids.
+ * Never neither id (ruling 20).
+ *
+ * @param open - The scope.
+ * @param path - One of its paths, trimmed, that holds a file.
+ * @returns The row's `ids`, or nothing.
+ */
+const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds }> => {
+  const ids = open.written?.[path] ?? open.scope[entryIdsKey]?.[path];
+  return (ids?.blobOid ?? ids?.sha256) === undefined ? {} : { ids: ids! };
+};
+
+/**
  * Record a scope's rows once its write succeeded: stat each path it named and write its row, or a tombstone for a
  * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
  * whole root's removal drops the root's rows and marks. The table's deadline cancels a record not yet committed, so
@@ -1164,17 +1208,23 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
       for (const [index, path] of paths.entries()) {
         const stat = stats[index];
         if (!unsettled.has(trimmed(path))) {
-          rows.push({ root: id, path: keyedPath(bound.key, path), ...(stat === undefined ? {} : { stat }) });
+          rows.push({
+            root: id,
+            path: keyedPath(bound.key, path),
+            ...(stat === undefined ? {} : { stat, ...handedIds(open, path) }),
+          });
         }
       }
     }
     /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
      * as out of any other mark, and what is left stays as unresolved debt. */
     if (
-      await recordWithinDeadline(
-        async (signal) => table.record({ own: whole ? marked.marks : [], rows, prefixes, signal }),
-        owed,
-      )
+      await recordWithinDeadline(async (signal) => {
+        const committed = await table.record({ own: whole ? marked.marks : [], rows, prefixes, signal });
+        if (committed !== undefined) {
+          open.committed = committed;
+        }
+      }, owed)
     ) {
       if (!whole) {
         owed();
@@ -1367,6 +1417,18 @@ export const withWriteScopes = async <Result>(
     try {
       const result = await write(opened);
       succeeded = true;
+      for (const handle of opened) {
+        const { digestOf } = handle.scope;
+        const checked = result as Readonly<{ status?: unknown; sha256?: unknown }> | undefined;
+        /* A checked write's digest of what is on its destination now: it applied, or found it so (E1b). */
+        if (
+          digestOf !== undefined &&
+          typeof checked?.sha256 === 'string' &&
+          (checked.status === 'applied' || checked.status === 'unchanged')
+        ) {
+          handle.written = { [trimmed(digestOf)]: { sha256: checked.sha256 } };
+        }
+      }
       return result;
     } catch (error) {
       kept = keptStagedCopy(error);
@@ -1419,6 +1481,8 @@ export const openWriteScopes = (provider: WriteTarget): readonly WriteScope[] =>
 export const batchWriteScope = (entries: readonly BatchEntry[]): WriteScope => {
   const paths: string[] = [];
   const prefixes: string[] = [];
+  /* What each path's entry does (E1b); a path two entries name differently has none, so recovery is conservative. */
+  const operations = new Map<string, MarkOperation | undefined>();
   for (const entry of entries) {
     if (entry.op === 'move') {
       prefixes.push(entry.from, entry.to);
@@ -1426,7 +1490,11 @@ export const batchWriteScope = (entries: readonly BatchEntry[]): WriteScope => {
       prefixes.push(entry.path);
     } else {
       paths.push(entry.path);
+      const operation = entry.op === 'mkdir' ? undefined : entry.op;
+      const path = trimmed(entry.path);
+      operations.set(path, operations.has(path) && operations.get(path) !== operation ? undefined : operation);
     }
   }
-  return { paths, prefixes };
+  const named = [...operations].filter((pair): pair is [string, MarkOperation] => pair[1] !== undefined);
+  return { paths, prefixes, ...(named.length === 0 ? {} : { operations: Object.fromEntries(named) }) };
 };

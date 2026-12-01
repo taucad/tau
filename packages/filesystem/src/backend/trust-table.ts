@@ -23,7 +23,9 @@
  *
  * @module
  */
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import { revisionId } from '@taucad/project-core/revision-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 import { randomUuid } from '@taucad/utils/id';
 import { joinRelativePath } from '@taucad/utils/path';
@@ -300,9 +302,10 @@ export type TrustTable = Readonly<{
   ) => Promise<TrustMark[]>;
   /**
    * In one transaction: raise each root's version, write and remove rows, remove the rows under each prefix, remove
-   * the writer's marks, and remove the recorded paths from every other mark of those roots. Once `signal` aborts
-   * (the deadline passed, and the writer's locks may be gone) the transaction is not opened, and one still open is
-   * aborted; one that committed before the abort stays committed.
+   * the writer's marks, and remove the recorded paths from every other mark of those roots. A record that removes
+   * (a tombstone or a prefix) also compacts its root's older tombstones that no open mark is older than. Once `signal`
+   * aborts (the deadline passed, and the writer's locks may be gone) the transaction is not opened, and one still open
+   * is aborted; one that committed before the abort stays committed. Resolves each raised root's committed version.
    */
   record: (
     input: Readonly<{
@@ -311,7 +314,7 @@ export type TrustTable = Readonly<{
       prefixes: ReadonlyArray<Readonly<{ root: string; prefix: string }>>;
       signal?: AbortSignal;
     }>,
-  ) => Promise<void>;
+  ) => Promise<ReadonlyMap<string, number> | undefined>;
   /** Remove a root's rows, marks and version; not opened, and aborted while still open, once `signal` aborts. */
   dropRoot: (root: string, signal?: AbortSignal) => Promise<void>;
   /**
@@ -350,21 +353,21 @@ export type TrustTable = Readonly<{
    * token's, the path's row version is unchanged and no open mark names the path or an ancestor. Resolves, in order,
    * whether each was recorded. A measured record does not raise the root version: the rows it writes are stamped at
    * the root's current version, and it only adds ids or a stat for content that has not changed, so an answered row's
-   * tree id computed at that version stays valid. Optional until E1b-1 builds it; this build's table refuses every
-   * record.
+   * tree id computed at that version stays valid. A flagged row is never measured over: only a write or the person
+   * clears a flag.
    */
   recordMeasured?: (
     input: Readonly<{ records: readonly MeasuredRecord[]; signal?: AbortSignal }>,
   ) => Promise<boolean[]>;
   /**
-   * A checkout's answered row on a root, or `undefined` when it has none (E1b). The stored row is untyped storage:
-   * E1b-1 parses its `checkoutId`, `treeId` and `head` with `checkoutIdSchema`, `treeIdSchema` and the revision id's
-   * check, and a row that fails to parse reads as no answered row. This build's table has none.
+   * A checkout's answered row on a root, or `undefined` when it has none (E1b). The stored row is untyped storage: its
+   * `checkoutId`, `treeId` and `head` are parsed with `checkoutIdSchema`, `treeIdSchema` and the revision id's check
+   * (ruling 18), and a row that fails to parse reads as no answered row.
    */
   answered?: (root: string, checkoutId: CheckoutId) => Promise<AnsweredRow | undefined>;
   /**
    * Keep a checkout's answered row on a root, only while the root's version is still the row's (E1b). Resolves whether
-   * it was kept; this build's table keeps none.
+   * it was kept.
    */
   keepAnswered?: (input: Readonly<{ root: string; row: AnsweredRow; signal?: AbortSignal }>) => Promise<boolean>;
 }>;
@@ -410,11 +413,12 @@ const markId = (mark: Pick<TrustMark, 'root' | 'realm' | 'sequence'>): [string, 
 type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
 
 /**
- * Write one row change: its stat as a row, with its flag if recovery set one. A path that holds no file keeps a row
- * at size and mtime -1, which no file's stat equals: a tombstone stamped with the version that removed it, so a dead
- * writer's older mark is never recovered over a later removal; or, with a flag, the flag, so it lasts.
+ * Write one row change: its stat as a row, with its flag if recovery set one and its ids if the writer knew them. A
+ * path that holds no file keeps a row at size and mtime -1, which no file's stat equals: a tombstone stamped with the
+ * version that removed it, so a dead writer's older mark is never recovered over a later removal; or, with a flag, the
+ * flag, so it lasts. A change without ids drops the old row's: they described the old content (E1b).
  */
-const putRow = (store: IDBObjectStore, { root, path, stat, flag }: RowChange, stamp: RowStamp): void => {
+const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChange, stamp: RowStamp): void => {
   store.put({
     root,
     path,
@@ -422,6 +426,7 @@ const putRow = (store: IDBObjectStore, { root, path, stat, flag }: RowChange, st
     mtimeMs: stat?.mtimeMs ?? -1,
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
+    ...(ids === undefined || stat === undefined ? {} : { ids }),
   } satisfies TrustRow);
 };
 
@@ -433,6 +438,75 @@ const putRow = (store: IDBObjectStore, { root, path, stat, flag }: RowChange, st
  * @returns Whether it records a removal.
  */
 export const isTombstone = (row: TrustRow): boolean => row.size === -1 && row.flag === undefined;
+
+/**
+ * A root's rows as every reader of {@link TrustTable.rows} takes them (E1b): a tombstone is no file, so it is left out.
+ * A flagged row stays, so it is never trusted.
+ *
+ * @internal
+ * @param rows - Rows of one root.
+ * @returns Those that record a file, or a flag.
+ */
+export const liveRows = (rows: readonly TrustRow[]): TrustRow[] => rows.filter((row) => !isTombstone(row));
+
+/**
+ * Whether a mark names a keyed path or an ancestor of it, by a path or a prefix (`''` names the whole root).
+ *
+ * @internal
+ * @param mark - An open mark.
+ * @param path - A keyed path of its root.
+ * @returns Whether a write under the mark may change the path.
+ */
+export const marksPath = (mark: TrustMark, path: string): boolean =>
+  [...mark.paths, ...mark.prefixes].some((named) => named === '' || path === named || path.startsWith(`${named}/`));
+
+/**
+ * An answered row as storage holds it, parsed (ruling 18).
+ *
+ * @param stored - What the `roots` record holds under the checkout's id.
+ * @param checkoutId - The checkout asked for.
+ * @returns The row, or `undefined` unless it is the checkout's and every field is well formed.
+ */
+const parseAnswered = (stored: unknown, checkoutId: string): AnsweredRow | undefined => {
+  const row = (stored ?? {}) as Readonly<Record<keyof AnsweredRow, unknown>>;
+  const { epoch, version, head, rules, ignores } = row;
+  try {
+    return row.checkoutId === checkoutId &&
+      Number.isInteger(epoch) &&
+      Number.isInteger(version) &&
+      (head === undefined || typeof head === 'string') &&
+      typeof rules === 'string' &&
+      typeof ignores === 'string'
+      ? {
+          checkoutId: checkoutIdSchema.parse(checkoutId),
+          treeId: treeIdSchema.parse(row.treeId),
+          epoch: epoch as number,
+          version: version as number,
+          head: head === undefined ? undefined : revisionId(head),
+          rules,
+          ignores,
+        }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Compact a root's tombstones (E1b): one at or below `floor`, the oldest open mark's version, can no longer stop a
+ * recovery, so it reads as no row does.
+ *
+ * @param store - The `rows` store, in a write transaction.
+ * @param under - The root's rows.
+ * @param floor - The highest version that goes.
+ */
+const compact = async (store: IDBObjectStore, under: IDBKeyRange, floor: number): Promise<void> => {
+  for (const row of (await settle(store.getAll(under))) as TrustRow[]) {
+    if (isTombstone(row) && row.version <= floor) {
+      store.delete([row.root, row.path]);
+    }
+  }
+};
 
 /**
  * Remove a directory operation's rows: every row under `prefix` goes, and the prefix itself keeps one tombstone stamped
@@ -671,9 +745,22 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           const recorded = new Set(rows.filter((row) => row.root === root).map(({ path }) => path));
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const open = (await settle(markStore.index('root').getAll(root))) as TrustMark[];
-          for (const mark of open) {
+          const others = open.filter((mark) => !mine.has(markId(mark).join('\0')));
+          /* Only a record that removes pays the scan; the tombstones it writes now are kept. */
+          if (
+            prefixes.some((prefix) => prefix.root === root) ||
+            rows.some((row) => row.root === root && row.stat === undefined)
+          ) {
+            // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+            await compact(
+              rowStore,
+              rowsUnder(root),
+              Math.min(versions.get(root)! - 1, ...others.map(({ version }) => version)),
+            );
+          }
+          for (const mark of others) {
             const paths = mark.paths.filter((path) => !recorded.has(path));
-            if (mine.has(markId(mark).join('\0')) || paths.length === mark.paths.length) {
+            if (paths.length === mark.paths.length) {
               continue;
             }
             /* An older mark keeps its other paths; a prefix mark is not removed by a record of one path under it; a mark
@@ -689,6 +776,7 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
             }
           }
         }
+        return versions;
       }),
     note: async ({ mark, path, note, signal }) =>
       run(['origin', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
@@ -782,10 +870,58 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       run(['marks'], { mode: 'readonly' }, async (transaction) =>
         settle(transaction.objectStore('marks').index('root').getAll(root)),
       ) as Promise<TrustMark[]>,
-    /* E1b contract stubs: nothing calls them yet, and each refuses until E1b-1 builds it. */
-    recordMeasured: async ({ records }) => records.map(() => false),
-    answered: async () => undefined,
-    keepAnswered: async () => false,
+    recordMeasured: async ({ records, signal }) =>
+      run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;
+        const rowStore = transaction.objectStore('rows');
+        const recorded: boolean[] = [];
+        for (const { token, stat, ids } of records) {
+          const { root, path } = token;
+          /* oxlint-disable no-await-in-loop -- one transaction, read in order. */
+          const existing = (await settle(rowStore.get([root, path]))) as TrustRow | undefined;
+          const marks = (await settle(transaction.objectStore('marks').index('root').getAll(root))) as TrustMark[];
+          const current = (await settle(transaction.objectStore('roots').get(root))) as RootRecord | undefined;
+          /* oxlint-enable no-await-in-loop */
+          /* The reader protocol: the epoch and the row as the reader noted them, no mark over the path, never over a
+           * flag, and some id (ruling 20). Stamped at the root's version, which a measure does not raise (ruling 19). */
+          const fresh =
+            stored?.epoch === token.epoch &&
+            existing?.version === token.version &&
+            existing?.flag === undefined &&
+            (ids.blobOid ?? ids.sha256) !== undefined &&
+            !marks.some((mark) => marksPath(mark, path));
+          if (fresh) {
+            putRow(
+              rowStore,
+              { root, path, stat, ids },
+              { version: current?.version ?? 0, epoch: token.epoch, origin: existing?.origin ?? 'measure' },
+            );
+          }
+          recorded.push(fresh);
+        }
+        return recorded;
+      }),
+    answered: async (root, checkoutId) =>
+      run(['roots'], { mode: 'readonly' }, async (transaction) => {
+        const stored = (await settle(transaction.objectStore('roots').get(root))) as RootRecord | undefined;
+        return parseAnswered(stored?.answered?.[checkoutId], checkoutId);
+      }),
+    keepAnswered: async ({ root, row, signal }) =>
+      run(['roots'], { mode: 'readwrite', signal }, async (transaction) => {
+        const store = transaction.objectStore('roots');
+        const current = (await settle(store.get(root))) as RootRecord | undefined;
+        /* Only while no record raised the version since the row was answered. */
+        if ((current?.version ?? 0) !== row.version || parseAnswered(row, row.checkoutId) === undefined) {
+          return false;
+        }
+        store.put({
+          ...current,
+          root,
+          version: row.version,
+          answered: { ...current?.answered, [row.checkoutId]: row },
+        } satisfies RootRecord);
+        return true;
+      }),
   };
 };
 

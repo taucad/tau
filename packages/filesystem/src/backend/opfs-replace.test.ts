@@ -1101,6 +1101,26 @@ describe('a replace whose move throws after emptying its target, its writer aliv
       },
     );
 
+    it.each(engines.filter(({ killInMove }) => killInMove !== 'atomic'))(
+      'fails a large create whose move fails with a defined errno, leaving no staged copy: $name (E1b-1)',
+      async (engine) => {
+        const { root, provider } = await mountBound();
+        await scopedWrite(provider, 'proj/doc.bin', before);
+        const create = [{ op: 'write', path: 'proj/new.bin', data: large }] as const;
+        injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine });
+
+        const [receipt] = await withWriteScope(provider, batchWriteScope([...create]), async () =>
+          noteUnsettledEntries(provider, [...create], await provider.applyBatch([...create])),
+        );
+        vi.restoreAllMocks();
+
+        expect(receipt).toMatchObject({ outcome: 'failed', error: { code: 'EIO' } });
+        expect(receipt?.error).toHaveProperty('cause.name', 'NotReadableError');
+        expect(await read(await root.getDirectoryHandle('proj'), 'new.bin')).toBeUndefined();
+        expect(await stagedCount(root)).toBe(0);
+      },
+    );
+
     it('flags, never records, an own debt that left its path emptied with no note', async () => {
       const { root, provider, table } = await mountBound();
       await scopedWrite(provider, 'proj/doc.bin', before);
@@ -2326,6 +2346,39 @@ describe('the review of E1a-R3 (fix round 4)', () => {
     await vi.waitFor(async () => {
       expect(await stagedCount(root)).toBe(0);
     });
+  });
+
+  it('records a dead realm’s finished delete as a removal at the next start, never flagged (E1b-1)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', new Uint8Array(0));
+    await scopedWrite(provider, 'proj/kept.bin', before);
+    const id = await rootIdOf(provider);
+    await table.mark({
+      realm: 'dead-realm',
+      requests: [
+        {
+          root: id,
+          paths: ['proj/doc.bin', 'proj/kept.bin'],
+          prefixes: [],
+          operations: { 'proj/doc.bin': 'delete', 'proj/kept.bin': 'delete' },
+        },
+      ],
+      origin: 'edit',
+    });
+    /* It removed one file and died before it removed the other. */
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await ownerDirectory(root, 'dead-realm', true);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    const removed = await table.row(id, 'proj/doc.bin');
+    expect(removed).toEqual(expect.objectContaining({ size: -1 }));
+    expect(removed?.flag).toBeUndefined();
+    const kept = await table.row(id, 'proj/kept.bin');
+    expect(kept).toEqual(expect.objectContaining({ size: before.byteLength }));
+    expect(kept?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
   });
 
   it('flags a dead realm’s unnoted write that left a recorded empty file absent (2)', async () => {

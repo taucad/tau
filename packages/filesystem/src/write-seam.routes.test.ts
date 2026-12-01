@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { sha256Bytes } from '@taucad/utils/hash';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
@@ -19,7 +20,7 @@ import { createWorkspaceFileService, encoder } from '#testing/workspace-service-
 import type { WorkspaceHarness } from '#testing/workspace-service-harness.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { FileSystemProvider } from '#types.js';
-import { exactPathKey, isTombstone, openTrustTable } from '#backend/trust-table.js';
+import { exactPathKey, liveRows, openTrustTable } from '#backend/trust-table.js';
 import type { TrustTable } from '#backend/trust-table.js';
 import { batchWriteScope, bindTrust, isVersionedPath, isVersionedRootPath, withWriteScope } from '#write-seam.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
@@ -89,7 +90,7 @@ describe('writer routes through the write seam', () => {
     const root = await context.provider.readFile('.tau/index/root-id', 'utf8');
     const rows = await table.rows(root.trim());
     expect(await table.marks(root.trim())).toEqual([]);
-    expect(rows.filter((row) => !isTombstone(row)).map(({ path }) => path)).toEqual(['log.txt']);
+    expect(liveRows(rows).map(({ path }) => path)).toEqual(['log.txt']);
   });
 
   it('should leave an entry the provider batch did not apply out of the record (fix round 4)', async () => {
@@ -154,6 +155,32 @@ describe('writer routes through the write seam', () => {
     });
 
     expect(writes.unmarked()).toEqual([]);
+  });
+
+  it('should put a checked save’s digest, and only that, in its row; a byte precondition puts none (E1b-1)', async () => {
+    const { service, provider } = context;
+    await service.writeFile('/part.ts', 'one');
+    const root = await provider.readFile('.tau/index/root-id', 'utf8').then((id) => id.trim());
+
+    const saved = await service.writeFileChecked({
+      path: '/part.ts',
+      data: encoder.encode('two'),
+      preconditions: [{ path: '/part.ts', expectedSha256: await sha256Bytes(encoder.encode('one')) }],
+    });
+
+    expect(saved).toMatchObject({ status: 'applied', sha256: await sha256Bytes(encoder.encode('two')) });
+    expect(await table.row(root, 'part.ts')).toMatchObject({
+      ids: { sha256: await sha256Bytes(encoder.encode('two')) },
+    });
+    expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids.blobOid');
+
+    await service.writeFileChecked({
+      path: '/part.ts',
+      data: encoder.encode('three'),
+      preconditions: [{ path: '/part.ts', expected: encoder.encode('two') }],
+    });
+
+    expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids');
   });
 
   it('should scope a rooted view: apply, conveniences, copy and file mode', async () => {
@@ -289,7 +316,7 @@ describe('writer routes through the write seam', () => {
       const rows = await rootTable.rows(root);
       return {
         marks: await rootTable.marks(root),
-        origins: Object.fromEntries(rows.filter((row) => !isTombstone(row)).map(({ path, origin }) => [path, origin])),
+        origins: Object.fromEntries(liveRows(rows).map(({ path, origin }) => [path, origin])),
       };
     };
 

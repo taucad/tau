@@ -1122,7 +1122,7 @@ export class MutationPipeline {
     };
     const run = async (): Promise<CheckedFileWriteResult> =>
       this._resourceQueue.queueForClaims(toQueueClaims(locks), async () =>
-        withWriteScope(resolution.provider, { paths: [resolution.path] }, async () => {
+        withWriteScope(resolution.provider, { paths: [resolution.path], digestOf: resolution.path }, async () => {
           await this._refreshScoped(operations.map(({ resolution }) => resolution));
           throwIfAborted();
           /* Each digest is checked here, under the locks, from one read of the file it names:

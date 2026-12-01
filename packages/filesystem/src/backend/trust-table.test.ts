@@ -858,12 +858,13 @@ describe('fix round 1', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async ({ signal }): Promise<void> => {
+      record: async ({ signal }): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         signal?.throwIfAborted();
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -1046,11 +1047,12 @@ describe('fix round 2', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async (): Promise<void> => {
+      record: async (): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');

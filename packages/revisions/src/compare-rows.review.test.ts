@@ -9,7 +9,7 @@ import { assertRootedPath } from '@taucad/utils/path';
 import { describe, expect, it } from 'vitest';
 
 import { answeredEntriesDigest, answeredHolds, treeIdFromEntries } from '#compare-rows.js';
-import type { AnsweredNow, AnsweredRowWithEntries } from '#compare-rows.js';
+import type { AnsweredNow } from '#compare-rows.js';
 import { blobOid } from '#tree-id-memo.js';
 
 const textEncoder = new TextEncoder();
@@ -69,9 +69,9 @@ describe('review: stock git over names that need quoting, Unicode and both norma
 describe('review: answeredHolds', () => {
   const checkoutId = checkoutIdSchema.parse('live');
   const head = revisionId('a'.repeat(40));
-  const answeredOver = (trusted: readonly TrustedEntry[]): AnsweredRowWithEntries => ({
+  const answeredOver = (trusted: readonly TrustedEntry[]): AnsweredRow => ({
     ...row,
-    entries: answeredEntriesDigest(trusted),
+    entries: answeredEntriesDigest({ trusted, untrusted: [] }),
   });
   const row: AnsweredRow = {
     checkoutId,
@@ -81,6 +81,7 @@ describe('review: answeredHolds', () => {
     head,
     rules: 'rules-1',
     ignores: 'ignores-1',
+    entries: '',
   };
   const now = (trusted: readonly TrustedEntry[], extra: Partial<AnsweredNow> = {}): AnsweredNow => ({
     checkoutId,

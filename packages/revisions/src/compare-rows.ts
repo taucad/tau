@@ -203,6 +203,10 @@ const filesOf = (input: EntryTreeInput, rules: EntryTreeRules, needs: Needs): Ma
     if (!measured.has(path) && !excluded(path)) {
       needs.measure.add(path);
       files.delete(path);
+      /* Every verdict reads the attributes: an untrusted attributes file is read with its measure, in the same answer. */
+      if (rules.largeObjects !== undefined && isAttributesPath(path) && input.held?.has(path) !== true) {
+        needs.read.add(path);
+      }
     }
   }
   /* A file and a directory of one name: no disk holds both, so the rows are stale there and the paths are measured. */
@@ -522,35 +526,66 @@ export type AnsweredNow = Readonly<{
 }>;
 
 /**
- * An answered row with the digest of the entries its tree id was computed from (ruling 25). Until `AnsweredRow`
- * declares `entries` (E1b-1), it is typed here; a row without it never holds.
+ * The digest of the entries a tree id was computed from (ruling 25): SHA-256 over each trusted entry's path, size,
+ * mtime and ids, and each untrusted `no-ids` path with its reason, sorted by path. A measure can record new content at
+ * the same root version (ruling 19 stands, its premise does not), so the version alone cannot say an answered row's
+ * entries are the current ones; this can. A `no-ids` path is in it too, so a row that gains ids, or one that loses
+ * them, moves it without relying on how the rule orders its reasons.
  *
- * @internal
- */
-export type AnsweredRowWithEntries = AnsweredRow & Readonly<{ entries: string }>;
-
-/**
- * The digest of the trusted entries a tree id was computed from (ruling 25): SHA-256 over each entry's path, size,
- * mtime and ids, sorted by path. A measure can record new content at the same root version (ruling 19 stands, its
- * premise does not), so the version alone cannot say an answered row's entries are the current ones; this can.
- *
- * @param entries - The trusted entries, as the trust rule reports them.
+ * @param answer - The trust answer, as the rule reports it or as {@link answerAfterMeasures} completes it.
  * @returns Lowercase hexadecimal SHA-256.
  * @internal
  */
-export const answeredEntriesDigest = (entries: readonly TrustedEntry[]): string =>
+export const answeredEntriesDigest = (answer: Pick<TrustAnswer, 'trusted' | 'untrusted'>): string =>
   digestHex(
     'sha256',
     textEncoder.encode(
       JSON.stringify(
-        entries
-          .map(
-            ({ path, size, mtimeMs, ids }) => [path, size, mtimeMs, ids.blobOid ?? null, ids.sha256 ?? null] as const,
-          )
-          .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+        [
+          ...answer.trusted.map(({ path, size, mtimeMs, ids }): readonly unknown[] => [
+            path,
+            size,
+            mtimeMs,
+            ids.blobOid ?? null,
+            ids.sha256 ?? null,
+          ]),
+          ...answer.untrusted.flatMap(
+            ({ path, reason }): Array<readonly unknown[]> => (reason === 'no-ids' ? [[path, reason]] : []),
+          ),
+        ].toSorted(([left], [right]) => (String(left) < String(right) ? -1 : String(left) > String(right) ? 1 : 0)),
       ),
     ),
   );
+
+/**
+ * The trust answer as it stands once its measures are recorded, which is what a later answer reports when nothing
+ * moved: each recorded measure of a file a trusted entry at the answer's version (ruling 19), each measured path out of
+ * the untrusted list. `undefined` when a measure was refused or found no file, or a path is still distrusted for a
+ * reason other than `no-ids`: then no answered row can be kept from it.
+ *
+ * @param answer - The trust rule's answer the comparison started from.
+ * @param measured - The measures it took.
+ * @returns The completed answer, or `undefined`.
+ * @internal
+ */
+export const answerAfterMeasures = (
+  answer: TrustAnswer,
+  measured: readonly MeasuredFile[],
+): TrustAnswer | undefined => {
+  const byPath = new Map(measured.map((file) => [file.path, file]));
+  const trusted: TrustedEntry[] = answer.trusted.filter(({ path }) => !byPath.has(path));
+  for (const file of measured) {
+    if (!file.recorded || file.stat === undefined) {
+      return undefined;
+    }
+    trusted.push({ path: file.path, ...file.stat, version: answer.version, ids: file.ids });
+  }
+  const untrusted = answer.untrusted.filter(({ path }) => !byPath.has(path));
+  if (untrusted.some(({ reason }) => reason !== 'no-ids')) {
+    return undefined;
+  }
+  return { ...answer, trusted, untrusted };
+};
 
 /* A tree id a comparison answered: a git tree object id, never the empty sentinel a stopped comparison returns. */
 const answeredTreeId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
@@ -567,11 +602,7 @@ const answeredTreeId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
  * @returns Whether the row's tree id is the comparison's answer.
  * @internal
  */
-export const answeredHolds = (
-  row: (AnsweredRow & Readonly<{ entries?: unknown }>) | undefined,
-  now: AnsweredNow,
-): row is AnsweredRowWithEntries => {
-  /* A row with no `entries` digest (one kept before ruling 25) never equals one. */
+export const answeredHolds = (row: AnsweredRow | undefined, now: AnsweredNow): row is AnsweredRow => {
   if (row === undefined || !answeredTreeId.test(row.treeId)) {
     return false;
   }
@@ -586,6 +617,6 @@ export const answeredHolds = (
     answer.version === row.version &&
     answer.trusted.every((entry) => entry.version <= row.version) &&
     answer.untrusted.every(({ reason }) => reason === 'no-ids') &&
-    row.entries === answeredEntriesDigest(answer.trusted)
+    row.entries === answeredEntriesDigest(answer)
   );
 };

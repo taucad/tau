@@ -2,7 +2,7 @@
  * STO-25 E1b-3, the pure part: a tree id from the rows' ids, equal to the capture's with no read, the paths it
  * names instead of guessing (ruling 20), and when a checkout's answered row holds (rulings 9, 18, 19).
  */
-import type { AnsweredRow, FileMode, TrustAnswer, TrustedEntry } from '@taucad/filesystem';
+import type { AnsweredRow, FileMode, MeasuredFile, TrustAnswer, TrustedEntry } from '@taucad/filesystem';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import { revisionId } from '@taucad/project-core/revision-id';
@@ -11,8 +11,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { captureRevisionTree } from '#algorithms/revision-capture.js';
 import type { ImmutableRevisionTree } from '#algorithms/revision-tree.js';
 import { revisionTreeFiles } from '#algorithms/revision-tree.js';
-import { answeredEntriesDigest, answeredHolds, lfsPointerBytesOf, treeIdFromEntries } from '#compare-rows.js';
-import type { AnsweredNow, AnsweredRowWithEntries } from '#compare-rows.js';
+import {
+  answerAfterMeasures,
+  answeredEntriesDigest,
+  answeredHolds,
+  lfsPointerBytesOf,
+  treeIdFromEntries,
+} from '#compare-rows.js';
+import type { AnsweredNow } from '#compare-rows.js';
 import { cleanLargeObjects, largeObjectBasisOf, lfsPointerFor } from '#lfs.js';
 import { digestHex } from '#object-hash.js';
 import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
@@ -318,6 +324,21 @@ describe('treeIdFromEntries', () => {
     ).toEqual({ treeId: expected });
   });
 
+  it('should name an untrusted attributes file to read with its measure, in a store that pointerises', () => {
+    expect(
+      treeIdFromEntries(
+        { answer: answerOf([], { untrusted: [{ path: '.gitattributes', reason: 'no-ids' }] }) },
+        { format: 'sha1', largeObjects: {} },
+      ),
+    ).toEqual({ mustMeasure: ['.gitattributes'], mustRead: ['.gitattributes'] });
+    expect(
+      treeIdFromEntries(
+        { answer: answerOf([], { untrusted: [{ path: '.gitattributes', reason: 'no-ids' }] }) },
+        { format: 'sha1' },
+      ),
+    ).toEqual({ mustMeasure: ['.gitattributes'], mustRead: [] });
+  });
+
   it('should measure a path whose row holds an id of the wrong form', () => {
     expect(
       treeIdFromEntries(
@@ -441,7 +462,7 @@ describe('answeredHolds', () => {
     version: 5,
     ids: { blobOid: 'c'.repeat(40) },
   };
-  const row: AnsweredRowWithEntries = {
+  const row: AnsweredRow = {
     checkoutId,
     treeId: treeIdSchema.parse('b'.repeat(40)),
     epoch: 3,
@@ -449,9 +470,10 @@ describe('answeredHolds', () => {
     head,
     rules: 'rules-1',
     ignores: 'ignores-1',
-    entries: answeredEntriesDigest([trusted]),
+    entries: answeredEntriesDigest({ trusted: [trusted], untrusted: [{ path: 'b.ts', reason: 'no-ids' }] }),
   };
-  const { entries: _entries, ...withoutEntries } = row;
+  /* A row an older build kept, before ruling 25: the table reads it as none, and it never holds here either. */
+  const withoutEntries = { ...row, entries: undefined } as unknown as AnsweredRow;
   const now: AnsweredNow = {
     checkoutId,
     head,
@@ -512,6 +534,20 @@ describe('answeredHolds', () => {
       },
     ],
     [
+      'a stat mismatch beside the paths it was answered over',
+      row,
+      {
+        ...now,
+        answer: {
+          ...now.answer,
+          untrusted: [
+            { path: 'b.ts', reason: 'no-ids' },
+            { path: 'c.ts', reason: 'stat' },
+          ],
+        },
+      },
+    ],
+    [
       'a file with no row',
       row,
       {
@@ -537,5 +573,54 @@ describe('answeredHolds', () => {
     ['a tree id that is no git id', { ...row, treeId: treeIdSchema.parse('live') }, now],
   ])('should not hold for %s', (_label, answered, at) => {
     expect(answeredHolds(answered, at)).toBe(false);
+  });
+});
+
+describe('answeredEntriesDigest and answerAfterMeasures', () => {
+  const entry: TrustedEntry = { path: 'a.ts', size: 1, mtimeMs: 0, version: 2, ids: { blobOid: 'c'.repeat(40) } };
+  const both = { blobOid: 'd'.repeat(40), sha256: 'e'.repeat(64) };
+
+  it('should move when a no-ids path appears or goes, and not with the order of paths', () => {
+    const plain = answeredEntriesDigest({ trusted: [entry], untrusted: [] });
+
+    expect(answeredEntriesDigest({ trusted: [entry], untrusted: [{ path: 'b.ts', reason: 'no-ids' }] })).not.toBe(
+      plain,
+    );
+    expect(answeredEntriesDigest({ trusted: [entry], untrusted: [{ path: 'b.ts', reason: 'stat' }] })).toBe(plain);
+    expect(answeredEntriesDigest({ trusted: [{ ...entry, path: 'z.ts' }, entry], untrusted: [] })).toBe(
+      answeredEntriesDigest({ trusted: [entry, { ...entry, path: 'z.ts' }], untrusted: [] }),
+    );
+  });
+
+  it('should complete an answer with its recorded measures, at its version', () => {
+    const answer: TrustAnswer = {
+      epoch: 1,
+      version: 4,
+      trusted: [entry],
+      untrusted: [
+        { path: 'b.ts', reason: 'stat' },
+        { path: 'c.ts', reason: 'no-ids' },
+      ],
+    };
+
+    expect(
+      answerAfterMeasures(answer, [{ path: 'b.ts', stat: { size: 3, mtimeMs: 9 }, ids: both, recorded: true }]),
+    ).toEqual({
+      ...answer,
+      trusted: [entry, { path: 'b.ts', size: 3, mtimeMs: 9, version: 4, ids: both }],
+      untrusted: [{ path: 'c.ts', reason: 'no-ids' }],
+    });
+  });
+
+  it.each<[string, TrustAnswer['untrusted'], MeasuredFile[]]>([
+    [
+      'a refused measure',
+      [{ path: 'b.ts', reason: 'stat' }],
+      [{ path: 'b.ts', stat: { size: 3, mtimeMs: 9 }, ids: both, recorded: false }],
+    ],
+    ['a measure that found no file', [{ path: 'b.ts', reason: 'stat' }], [{ path: 'b.ts', recorded: true }]],
+    ['a path still distrusted', [{ path: 'b.ts', reason: 'marked' }], []],
+  ])('should keep nothing after %s', (_label, untrusted, measured) => {
+    expect(answerAfterMeasures({ epoch: 1, version: 4, trusted: [entry], untrusted }, measured)).toBeUndefined();
   });
 });

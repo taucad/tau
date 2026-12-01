@@ -66,7 +66,9 @@ export type RunnerName =
   | 'stat-probes'
   | 'replace-seed'
   | 'replace-killable'
-  | 'replace-recover';
+  | 'replace-recover'
+  | 'cold-fill'
+  | 'reopen-compare';
 
 /** The figures a second authority's read probe gathered. */
 export type ProbeReport = Readonly<{

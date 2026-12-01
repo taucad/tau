@@ -2,8 +2,18 @@
 revisions: minor
 ---
 
-Derive a checkout's comparison from the trust table's rows (STO-25 E1b-3, the pure part), with no behaviour change: nothing calls it until the comparison is wired.
+A checkout's comparison is answered from the trust table's rows wherever trust is on (STO-25 E1b-3). With trust off, which is still the default, nothing changes.
 
-- The tree-id memo answers a tree id from each file's mode and blob id alone (`treeIdOfEntries`), through the same directory slots as a captured tree, and refuses an id that is not in the store's format.
-- `treeIdFromEntries` (internal) gives the tree id a capture and the clean step would reach for the same files, from their rows' ids and without reading a byte: a small path's entry is its blob id, a large one's the blob of the LFS pointer built from its SHA-256 and size, with the same paths left out, the head's modes (else `100644`) and the head's representation of unchanged content kept. Where the ids cannot decide, it names the paths to measure or to read instead of guessing. A random-checkout property test holds it equal to the full walk.
-- `answeredHolds` (internal) says whether a checkout's answered row still answers: the same checkout, epoch, head, rules fingerprint and ignore context, the root's version still the row's, and every path trusted. The empty tree id a stopped comparison returns never holds.
+- **Row path.** `captureTree` takes the row path only when the view has the trust rule (`trustedEntries`) and the provider reports no file modes (OPFS). Every other view runs today's comparison unchanged.
+- **Answered row.** When a checkout's answered row still holds, the comparison reads nothing and builds no tree. It holds only for the same checkout, epoch, head, rules fingerprint, ignore context and root version, with every path trusted, and with the digest of the entries it was answered over unchanged.
+- **Tree from ids.** Otherwise the tree id is derived from the rows' ids, with no file read:
+  - a small file's entry is its blob id;
+  - a large file's entry is the blob of the LFS pointer built from its SHA-256 and size;
+  - the same paths are left out as a capture leaves out, and the head's modes are used.
+- **Measures and reads.** Paths whose rows lack the ids they need are measured once. An attributes file, or a pointer-sized tracked file, is read from the object store when its row's id is the head's, and from disk otherwise. If one round of measures and reads cannot answer, the comparison captures as today, and it never loops.
+- **Keeping the answer.** The answer is kept as the checkout's answered row once every path in it is trusted.
+- **Old record.** The first measured pass in each epoch removes the old `.git/tau-compare-<checkout>.json` record. The row path never reads it.
+- **Failed writes.** Paths a failed tree write could not verify are measured before their rows are trusted again.
+- **Counters.** `compare.trusted` and `compare.measured` are now counted.
+- **Ignore rules.** Only paths the head does not track are asked about by name, since a tracked path is never ignored.
+- **Tree-id memo.** The memo answers a tree id from each file's mode and blob id alone (`treeIdOfEntries`), through the same directory slots as a captured tree.

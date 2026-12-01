@@ -15,6 +15,10 @@ export default defineConfig({
   build: {
     target: 'es2022',
   },
+  // Every dev server start is cold, as it always is on a fresh CI checkout.
+  optimizeDeps: {
+    force: true,
+  },
   server: {
     allowedHosts: true,
     host: '127.0.0.1',

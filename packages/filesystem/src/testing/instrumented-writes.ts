@@ -20,13 +20,23 @@
  * - With a nesting, calls chained inside an instrumented call (a batch's own primitives, a move's copy) are not looked
  *   at, so a provider that wrote outside the paths its call named would not be caught.
  * - A `''` prefix covers the whole provider: a scope over the root covers every path on it.
- * - A `mkdir` of a bare `.tau` directory is not looked at: the trust table makes it before a root's `root-id`.
+ * - A `mkdir` of a root's own `.tau` directory (a project directory's, a root that is one project's, or a linked
+ *   checkout tree's) is not looked at: the trust table makes it before the root's `root-id`. A `.tau` anywhere else is.
+ *   Which layout a provider has is not known here, so on a root that is one project a top-level folder's `.tau`
+ *   (`src/.tau`) is exempt too.
+ * - Recovery's own writes (a replace completed from its staged sibling, an unfinished append cut back) are looked at,
+ *   but the recovery an OPFS realm runs at `initialize()` happens before a caller can instrument the provider, so the
+ *   harness never sees it. A recovery write later on is counted unmarked: the dead owner's mark names the path, but
+ *   no scope of this realm does.
  *
  * @module
  */
 import type { BatchEntry } from '#changeset.js';
 import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isVersionedRootPath, marksCover, openWriteScopes, scopeCovers } from '#write-seam.js';
+
+/** A root's own `.tau` directory: a root that is one project's, a project directory's, or a linked checkout tree's. */
+const rootTau = /^(?:[^/]+\/|\.tau\/checkouts\/[^/]+\/[^/]+\/)?\.tau$/u;
 
 /** The paths each mutating provider method names, from its arguments. */
 const writtenPaths: Readonly<Record<string, (arguments_: readonly unknown[]) => readonly string[]>> = {
@@ -40,6 +50,8 @@ const writtenPaths: Readonly<Record<string, (arguments_: readonly unknown[]) => 
   rmdir: ([path]) => [String(path)],
   setFileMode: ([path]) => [String(path)],
   rename: ([from, to]) => [String(from), String(to)],
+  completeReplaceFromSibling: ([replace]) => [String((replace as { path: unknown }).path)],
+  truncateUnfinishedAppend: ([append]) => [String((append as { path: unknown }).path)],
   applyBatch: ([entries]) =>
     (entries as readonly BatchEntry[]).flatMap((entry) =>
       entry.op === 'move' ? [entry.from, entry.to] : [entry.path],
@@ -54,6 +66,8 @@ export type InstrumentedWrites = Readonly<{
   unmarked: () => readonly string[];
   /** Versioned paths written only under a scope the seam opened for an unscoped write. */
   unscoped: () => readonly string[];
+  /** Every versioned path written, covered or not: a gate of zero above is vacuous when this is empty too. */
+  observed: () => readonly string[];
   /** Forget what was seen. */
   reset: () => void;
   /** Put the provider's own methods back. */
@@ -84,6 +98,7 @@ export const instrumentWrites = (
 ): InstrumentedWrites => {
   const unmarked: string[] = [];
   const unscoped: string[] = [];
+  const observed: string[] = [];
   const own = new Map<string, PropertyDescriptor | undefined>();
   for (const [name, pathsOf] of Object.entries(writtenPaths)) {
     const method: unknown = Reflect.get(provider, name);
@@ -99,11 +114,12 @@ export const instrumentWrites = (
         if (nesting?.inside() !== true) {
           const scopes = openWriteScopes(provider);
           for (const path of pathsOf(arguments_).map((path) => trimmed(path))) {
-            /* A bare `.tau` directory is the trust table's `root-id` bookkeeping, made a level at a time: it holds no
-               versioned bytes, and every write into it is still looked at. */
-            if (!versioned(path) || (name === 'mkdir' && (path === '.tau' || path.endsWith('/.tau')))) {
+            /* A root's own `.tau` directory is the trust table's `root-id` bookkeeping, made a level at a time: it holds
+               no versioned bytes, and every write into it is still looked at. */
+            if (!versioned(path) || (name === 'mkdir' && rootTau.test(path))) {
               continue;
             }
+            observed.push(path);
             const covering = scopes.filter((scope) => scopeCovers(scope, path));
             if (covering.length === 0 || marksCover(provider, path) === false) {
               unmarked.push(path);
@@ -120,9 +136,11 @@ export const instrumentWrites = (
   return {
     unmarked: () => [...unmarked],
     unscoped: () => [...unscoped],
+    observed: () => [...observed],
     reset: () => {
       unmarked.length = 0;
       unscoped.length = 0;
+      observed.length = 0;
     },
     restore: () => {
       for (const [name, descriptor] of own) {

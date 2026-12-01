@@ -64,6 +64,45 @@ describe('write seam', () => {
     expect(writes.unmarked()).toEqual([]);
   });
 
+  it("should exempt only a root's own .tau directory, never a .tau deeper in a project (fix round 1)", async () => {
+    const provider = new MemoryProvider();
+    const writes = instrumentWrites(provider, (path) => isVersionedRootPath(tauPathPolicy, path));
+
+    await provider.mkdir('proj/src/deep', { recursive: true });
+    writes.reset();
+    await provider.mkdir('proj/.tau');
+    await provider.mkdir('proj/src/deep/.tau');
+
+    expect(writes.unmarked()).toContain('proj/src/deep/.tau');
+    expect(writes.unmarked()).not.toContain('proj/.tau');
+  });
+
+  it('should report every versioned path it saw, covered or not, so a zero gate is never read from nothing', async () => {
+    const provider = new MemoryProvider();
+    const writes = instrumentWrites(provider, versioned);
+
+    await withWriteScope(provider, { paths: ['main.ts'] }, async () => provider.writeFile('main.ts', 'a'));
+    await provider.writeFile('.tau/index/root-id', 'root');
+
+    expect(writes.unmarked()).toEqual([]);
+    expect(writes.observed()).toEqual(['main.ts']);
+    writes.reset();
+    expect(writes.observed()).toEqual([]);
+  });
+
+  it("should look at recovery's own writes: a replace completed from its sibling and an append cut back", async () => {
+    const provider = Object.assign(new MemoryProvider(), {
+      completeReplaceFromSibling: async (): Promise<string> => 'completed',
+      truncateUnfinishedAppend: async (): Promise<void> => undefined,
+    });
+    const writes = instrumentWrites(provider, versioned);
+
+    await provider.completeReplaceFromSibling({ owner: 'o', stagedName: 's', path: 'a.ts', size: 1, sha256: '' });
+    await provider.truncateUnfinishedAppend({ owner: 'o', path: 'log.txt', prior: 0, size: 1 });
+
+    expect(writes.unmarked()).toEqual(['a.ts', 'log.txt']);
+  });
+
   it('should count a write the seam scoped for want of a caller scope as unscoped, not unmarked', async () => {
     const provider = new MemoryProvider();
     const writes = instrumentWrites(provider, versioned);

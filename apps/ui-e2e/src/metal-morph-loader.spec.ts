@@ -5,7 +5,8 @@ import * as target from '#support/external-target.js';
 /**
  * Metal morph loader backend evidence (`shader-policy.ts` site `metal-morph-loader`).
  *
- * The `/loader` route exposes `__TAU_METAL_MORPH__` under `TAU_DEBUG`; the spec drives both node-renderer
+ * The `/loader` route, which only a debug-routes build serves (`TAU_DEBUG_ROUTES=1`, set by this spec's tiers;
+ * `apps/ui/app/lib/debug-routes-gate.ts`), exposes `__TAU_METAL_MORPH__` under `TAU_DEBUG`; the spec drives both node-renderer
  * backends through the `?graphicsBackend=` override, reads the generated shader stages, reads a frame back
  * through each backend for a chrome signature (independent of canvas presentation, which headless WebGPU
  * adapters may not provide), samples the presented WebGL canvas, and checks the loop keeps advancing without

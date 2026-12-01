@@ -320,6 +320,7 @@ describe('the shadow-row registry', () => {
       'test:e2e:project-quit',
       'test:e2e:project-recovery',
       'test:e2e:project-workbench',
+      'test:e2e:reattach',
       'test:e2e:sync-refusals',
       'test:e2e:two-client-browser',
       'test:e2e:two-client-continue',

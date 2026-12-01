@@ -506,7 +506,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         ledger: state({}),
         quarantines: [],
         issues: [],
-        usage: { runs: 4, runnerMinutes: 120, invalid: { runs: 1, runnerMinutes: 30 } },
+        usage: { runs: 4, runnerMinutes: 120 },
         inbox: { issues: [], reviews: [], refused: 0, automation },
       });
       expect(rows.map((row) => row.metric)).toEqual([
@@ -544,7 +544,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         '0',
         '0 / 0 / 0',
         'none in the window',
-        '1; 30 min',
+        '0; 0 min',
       ]);
       const markdown = renderMetricsMarkdown(rows, window);
       expect(markdown).toContain('## Flake quarantine metrics (D9)');
@@ -576,7 +576,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         'Claim markers',
         '`flake-review` markers',
         'Escalation markers',
-        'Workflow usage',
+        'Run markers',
       ]);
       expect(unmeasured[0]?.value).toContain('weekly `ci-queue-health` report');
     });
@@ -633,14 +633,15 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
       expect(rows.find((row) => row.metric.startsWith('Issue opened'))?.value).toBe('1.0 / 5.0 h (2 issues)');
     });
 
-    it('should count a claim of another session after the one before it expired as a takeover, not a new attempt', () => {
+    it('should count a claim that names the session it replaces as a takeover, and no other claim', () => {
       const claims = [
         claimAt('2026-11-20T00:00:00Z', 'a'),
-        // Another session, same attempt, seven hours later: a takeover.
-        claimAt('2026-11-20T07:00:00Z', 'b'),
+        {
+          ...claimAt('2026-11-20T07:00:00Z', 'b'),
+          body: '<!-- flake-claim: session=https://claude.ai/code/session_b at=2026-11-20T07:00:00Z attempt=1 replaces=https://claude.ai/code/session_a -->',
+        },
         // A new attempt by another session is not one.
         claimAt('2026-11-21T00:00:00Z', 'c', 2),
-        // Naming the session it replaces is one, however soon.
         {
           ...claimAt('2026-11-21T01:00:00Z', 'd', 2),
           body: '<!-- flake-claim: session=https://claude.ai/code/session_d at=2026-11-21T01:00:00Z attempt=2 replaces=https://claude.ai/code/session_c -->',
@@ -650,6 +651,29 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
       expect(takeoversIn([issue], window)).toBe(2);
       expect(takeoversIn([issue], { from: '2026-11-21T00:30:00Z', to: window.to })).toBe(1);
       expect(takeovers([])).toEqual([]);
+    });
+
+    it('should count the invalid repro runs the fixer recorded in the window, once each, with their minutes', () => {
+      const run = ([id, minutes, valid]: [number, number, boolean], at: string): InboxComment => ({
+        body: `Dispatched.\n<!-- flake-run: id=${id} minutes=${minutes} ref=abc purpose=before valid=${valid} -->`,
+        author: 'rifont',
+        at,
+      });
+      const issues = [
+        inboxIssue(1, {
+          comments: [
+            run([101, 40, false], '2026-11-20T00:00:00Z'),
+            run([102, 60, true], '2026-11-20T01:00:00Z'),
+            // Recorded again: still one run.
+            run([101, 40, false], '2026-11-20T02:00:00Z'),
+          ],
+        }),
+        inboxIssue(2, {
+          comments: [run([103, 25, false], '2026-11-22T00:00:00Z'), run([104, 9, false], '2026-11-01T00:00:00Z')],
+        }),
+      ];
+      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      expect(rows.find((row) => row.metric.startsWith('Invalid repro runs'))?.value).toBe('2; 65 min');
     });
 
     it('should count the reviewer verdicts of the window from the workflow account only, and the refusals', () => {

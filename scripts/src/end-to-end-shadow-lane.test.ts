@@ -328,6 +328,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const ownRows: Record<string, string> = {
     'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',
     'test:e2e:sync-refusals': 'src/sync-refusals.spec.ts',
+    'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
   };
 
   it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {

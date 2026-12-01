@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T00:32:01.861Z",
+  "updatedAt": "2026-12-01T00:33:36.538Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -12325,6 +12325,32 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46544399279,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3186",
+      "sha": "8cbd45aa332c47b37926c8eff1da0480e21f94a0",
+      "at": "2026-12-01T00:33:17Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1744,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46544402080,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3196",
+      "sha": "e23977b3954b63b8bb2cd0a0202fb69bd35e1ce1",
+      "at": "2026-12-01T00:33:13Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1744,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -13862,25 +13888,25 @@
       }
     },
     "scripts:test": {
-      "executions": 425,
-      "tests": 637704,
+      "executions": 427,
+      "tests": 641076,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:27:55Z",
+      "lastSeen": "2026-12-01T00:33:17Z",
       "targets": {
-        "test linux-x64": 379
+        "test linux-x64": 381
       }
     },
     "scripts:test:e2e": {
-      "executions": 453,
-      "tests": 26274,
+      "executions": 455,
+      "tests": 26390,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:30:57Z",
+      "lastSeen": "2026-12-01T00:33:17Z",
       "targets": {
-        "test:e2e linux-x64": 408
+        "test:e2e linux-x64": 410
       }
     },
     "settings-ui:test": {
@@ -21296,18 +21322,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-01T00:27:55Z",
+      "lastSeen": "2026-12-01T00:33:17Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 385,
+      "executions": 387,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 380,
+      "passStreak": 382,
       "variants": {
         "linux-x64": {
-          "executions": 385,
+          "executions": 387,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-01T00:27:55Z"
+          "lastSeen": "2026-12-01T00:33:17Z"
         }
       },
       "events": [],
@@ -21350,14 +21376,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 14828451223742718026",
-        "linux-x64 10040549538469400435",
         "linux-x64 3458089813982661836",
         "linux-x64 4102453447265831015",
         "linux-x64 7406544351766053964",
         "linux-x64 7480810175784485722",
         "linux-x64 9639441439139025392",
-        "linux-x64 4089539630264458376"
+        "linux-x64 4089539630264458376",
+        "linux-x64 8336973868457406022",
+        "linux-x64 14523755958284125097"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -117939,7 +117965,9 @@
     46540989785,
     46541403938,
     46542437495,
-    46543021664
+    46543021664,
+    46544399279,
+    46544402080
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #2788 2026-11-25": {

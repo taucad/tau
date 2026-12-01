@@ -265,6 +265,16 @@ const collidingNames = async (): Promise<readonly [string, string] | undefined> 
   return undefined;
 };
 
+/** Whether this host's temporary disk folds letter case (Windows, macOS), probed with two spellings of one name. */
+const diskFoldsCase = async (): Promise<boolean> => {
+  const probe = await mkdtemp(join(tmpdir(), 'tau-apply-case-probe-'));
+  roots.push(probe);
+  await fs.writeFile(join(probe, 'probe'), 'lower');
+  await fs.writeFile(join(probe, 'PROBE'), 'upper');
+  const names = await fs.readdir(probe);
+  return names.length === 1;
+};
+
 describe('an edit to another path during a tree write', () => {
   /*
    * The host's capture refuses a checkout holding two paths that differ only by letter case or Unicode form
@@ -569,9 +579,10 @@ describe('a case-only rename on a case-insensitive checkout', () => {
   });
 
   /*
-   * The disk state this models: a case-sensitive store (Linux) read through a folding view, where a provider reported
-   * the delete of `readme.md` applied and left it, and also landed `README.md` beside it, which a folding disk would
-   * have refused. Both spellings stand; only the exact listing tells them apart.
+   * The provider reports the delete of `readme.md` applied and leaves it, then writes `README.md`. On a case-sensitive
+   * disk (Linux) both spellings stand, read through a folding view, and only the exact listing tells them apart:
+   * `README.md` is listed and verifies, `readme.md` still stands. On a disk that folds case (Windows, macOS) the write
+   * lands on the stored `readme.md`, so `README.md` is listed under no name of its own and fails too.
    */
   it('should still fail a write against a provider that misreports a delete and a create', async () => {
     const tree = await treeOf({ 'readme.md': 'docs\n', 'main.ts': 'main\n' });
@@ -603,8 +614,7 @@ describe('a case-only rename on a case-insensitive checkout', () => {
         },
       ),
     ).rejects.toThrow(
-      /* Both spellings standing is a state no folding disk can hold, so the fold-blind rollback cannot finish either. */
-      'did not keep the paths this change wrote: readme.md',
+      `did not keep the paths this change wrote: ${(await diskFoldsCase()) ? 'README.md, readme.md' : 'readme.md'}`,
     );
   });
 });

@@ -62,7 +62,10 @@
       "options": {
         "cwd": "{projectRoot}"
       },
-      "cache": false
+      "cache": false,
+      "metadata": {
+        "queueBuild": false
+      }
     }
   }
 }

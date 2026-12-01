@@ -207,6 +207,9 @@ export const homeRootUnavailableCode = 'HOME_ROOT_UNAVAILABLE';
 /** The code of a root that missed its admission deadline. @public */
 export const rootDeadlineCode = 'ROOT_DEADLINE';
 
+/** The code of a root whose host went away after it was admitted: a re-check admits it from the next host. @public */
+export const rootHostGoneCode = 'ROOT_HOST_GONE';
+
 const rootStateByCode: ReadonlyMap<string, RootState> = new Map<string, RootState>([
   ['ENOENT', 'notFound'],
   ['ENOTDIR', 'notFound'],

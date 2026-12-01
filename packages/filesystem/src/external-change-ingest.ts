@@ -20,7 +20,7 @@ import { assertRootedPath, parentDirectory, resolveAuthorityPath } from '@taucad
 import type { ExternalChangeFact, FileSystemProvider, PathPolicy } from '#types.js';
 import { isChromiumSwapArtifactName } from '#backend/fs-access-provider.js';
 import { mapConcurrent } from '#concurrency.js';
-import { rootDeadlineCode, rootStateForError } from '#mount-table.js';
+import { rootDeadlineCode, rootHostGoneCode, rootStateForError } from '#mount-table.js';
 import type {
   MountResolution,
   MountTable,
@@ -310,6 +310,26 @@ export class ExternalChangeIngest {
     state?.unobserve?.();
     if (state !== undefined) {
       state.pollSnapshots.clear();
+    }
+  }
+
+  /**
+   * Take a root out of service because the host that served it is gone: its observation is released and a staged
+   * root is published `unreachable`, which a re-check probes again (blueprint D1). Its provider is already disposed
+   * by the registry that lost the host. Home is left as it is: it is the one required root, and the authority that
+   * lost it is rebuilt with its host (desktop B7).
+   *
+   * @param storageRootKey - Canonical physical storage-root identity.
+   */
+  public loseRoot(storageRootKey: string): void {
+    const index = this._stagedRoots.findIndex((root) => root.storageRootKey === storageRootKey);
+    if (index === 0) {
+      return;
+    }
+    this.disconnectRoot(storageRootKey);
+    const staged = this._stagedRoots[index];
+    if (staged !== undefined && this._pendingProbes.get(storageRootKey) === undefined) {
+      this._setRootStatus(staged, { state: 'unreachable', code: rootHostGoneCode });
     }
   }
 

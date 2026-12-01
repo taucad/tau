@@ -36,6 +36,9 @@
  *   of every other issue, so it pages only when its owner issue is escalated (`flake:needs-operator`), or still
  *   unclaimed two hours after it became claimable (autonomous flake blueprint W9), or has no owner issue two hours
  *   after the event.
+ * - **The flake inbox** (W10), one row per stuck owner issue: claimable and unclaimed for more than 6 hours (the fixer
+ *   runs hourly); `flake:awaiting-review` for more than 6 hours (so does the reviewer); `flake:in-progress` under a
+ *   claim that expired more than 12 hours ago (a dead session nobody took over).
  *
  * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
@@ -53,7 +56,17 @@ import { load } from 'js-yaml';
 import { neverQuarantineArea, parseQuarantine, quarantineBounds } from '@taucad/vitest-ci/quarantine';
 
 import { client } from '#ci-github-client.js';
-import { hoursSince, inboxLabel, inboxState, readInbox, stateLabels, unclaimedSince } from '#ci-flake-metrics-inbox.js';
+import {
+  claimExpiryHours,
+  claimLive,
+  hoursSince,
+  inboxLabel,
+  inboxState,
+  parseClaims,
+  readInbox,
+  stateLabels,
+  unclaimedSince,
+} from '#ci-flake-metrics-inbox.js';
 import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
@@ -375,6 +388,90 @@ export const judgeNeverQuarantine = (
       ];
 };
 
+/** The limits of the inbox rows (W10), in hours. */
+export const inboxLimits = { unclaimed: 6, awaitingReview: 6, expiredClaim: 12 } as const;
+
+/** The names the inbox rows are reported under. */
+export const inboxWorkflows = {
+  unclaimed: { file: 'flake inbox', name: 'Flake issue unclaimed', crons: [] },
+  awaitingReview: { file: 'flake inbox', name: 'Flake fix awaiting review', crons: [] },
+  expiredClaim: { file: 'flake inbox', name: 'Flake claim expired', crons: [] },
+} as const satisfies Record<string, ScheduledWorkflow>;
+
+/**
+ * The inbox rows (W10): one problem row per open owner issue that is claimable and unclaimed for more than 6 hours,
+ * labelled `flake:awaiting-review` for more than 6 hours (since the label was added, else since it opened), or
+ * `flake:in-progress` under a claim that expired more than 12 hours ago; one healthy row per kind with none. Without
+ * an inbox (it could not be read) each kind is one problem row.
+ */
+export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date): Verdict[] => {
+  if (issues === undefined) {
+    return Object.values(inboxWorkflows).map((workflow) => ({
+      workflow,
+      state: 'failed',
+      detail: 'the open flake issues could not be read',
+    }));
+  }
+  const open = issues.filter((issue) => issue.state === 'open' && issue.labels.includes(inboxLabel));
+  const link = (issue: InboxIssue): { url?: string } => (issue.url ? { url: issue.url } : {});
+  const unclaimed = open.flatMap((issue): Verdict[] => {
+    const since = unclaimedSince(issue, now);
+    const hours = since === undefined ? 0 : hoursSince(since, now);
+    return hours > inboxLimits.unclaimed
+      ? [
+          {
+            workflow: inboxWorkflows.unclaimed,
+            state: 'failed',
+            detail: `#${issue.number} has waited ${hours.toFixed(1)} h for a claim: the fixer task is not running or not claiming`,
+            ...link(issue),
+          },
+        ]
+      : [];
+  });
+  const awaiting = open.flatMap((issue): Verdict[] => {
+    const hours = hoursSince(issue.stateSince ?? issue.createdAt, now);
+    return inboxState(issue) === 'awaitingReview' && hours > inboxLimits.awaitingReview
+      ? [
+          {
+            workflow: inboxWorkflows.awaitingReview,
+            state: 'failed',
+            detail: `#${issue.number} has waited ${hours.toFixed(1)} h for the reviewer: the reviewer task is not running or not reviewing`,
+            ...link(issue),
+          },
+        ]
+      : [];
+  });
+  const expired = open.flatMap((issue): Verdict[] => {
+    const claim = parseClaims(issue.comments).at(-1);
+    if (inboxState(issue) !== 'inProgress' || claim === undefined || claimLive(claim, now)) {
+      return [];
+    }
+    const hours = hoursSince(claim.at, now) - claimExpiryHours;
+    return hours > inboxLimits.expiredClaim
+      ? [
+          {
+            workflow: inboxWorkflows.expiredClaim,
+            state: 'failed',
+            detail: `#${issue.number}'s claim by ${claim.session} expired ${hours.toFixed(1)} h ago and nobody took it over`,
+            ...link(issue),
+          },
+        ]
+      : [];
+  });
+  const healthy = (workflow: ScheduledWorkflow, detail: string): Verdict[] => [{ workflow, state: 'ok', detail }];
+  return [
+    ...(unclaimed.length > 0
+      ? unclaimed
+      : healthy(inboxWorkflows.unclaimed, `no issue unclaimed for more than ${inboxLimits.unclaimed} h`)),
+    ...(awaiting.length > 0
+      ? awaiting
+      : healthy(inboxWorkflows.awaitingReview, `no fix awaiting review for more than ${inboxLimits.awaitingReview} h`)),
+    ...(expired.length > 0
+      ? expired
+      : healthy(inboxWorkflows.expiredClaim, `no claim expired for more than ${inboxLimits.expiredClaim} h`)),
+  ];
+};
+
 /** Every tracked `quarantine.json` under `root`. */
 export const readQuarantineFiles = async (root: string): Promise<QuarantineFile[]> => {
   const paths = execFileSync('git', ['ls-files', '-z', '--', ':(glob)**/quarantine.json'], {
@@ -633,8 +730,9 @@ const neverQuarantineVerdicts = async (options: {
   readonly token: string;
   readonly root: string;
   readonly now: Date;
+  readonly issues: readonly InboxIssue[] | undefined;
 }): Promise<Verdict[]> => {
-  const { repository, token, root, now } = options;
+  const { repository, token, root, now, issues } = options;
   let state: LedgerState | undefined;
   try {
     const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 10 });
@@ -649,14 +747,17 @@ const neverQuarantineVerdicts = async (options: {
     ];
   }
   const { projects } = await readWorkspace(root);
-  let issues: InboxIssue[] | undefined;
-  try {
-    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 200 });
-    issues = await readInbox(github, { state: 'open', label: inboxLabel });
-  } catch {
-    issues = undefined;
-  }
   return judgeNeverQuarantine(state, projects, { now, issues });
+};
+
+/** The open owner issues with their comments and state times, or `undefined` when they cannot be read. */
+const openInbox = async (repository: string, token: string): Promise<InboxIssue[] | undefined> => {
+  try {
+    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 300 });
+    return await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
+  } catch {
+    return undefined;
+  }
 };
 
 const main = async (args: readonly string[]): Promise<number> => {
@@ -681,6 +782,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   const root = resolve(import.meta.dirname, '../..');
   const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
   const quarantineFiles = await readQuarantineFiles(root);
+  const inbox = await openInbox(repository, token);
   const verdicts = [
     ...(await Promise.all(
       workflows.map(async (workflow) =>
@@ -691,7 +793,8 @@ const main = async (args: readonly string[]): Promise<number> => {
     ...judgeQuarantine(quarantineFiles, now.toISOString().slice(0, 10), repository),
     await ledgerJobVerdict(async () => recentLedgerRuns(repository, token, now), now),
     judgeDebt(quarantineFiles),
-    ...(await neverQuarantineVerdicts({ repository, token, root, now })),
+    ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
+    ...judgeInbox(inbox, now),
   ];
   const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
 

@@ -133,6 +133,184 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     expect(check.indexOf(rule)).toBeGreaterThan(check.indexOf('if [ -n "$REUSED" ]; then'));
   });
 
+  describe('rows that restore no queue build start when the plan ends', () => {
+    const early = ci.jobs['e2e-queue-early'];
+    type Dependency =
+      | string
+      | {
+          readonly projects?: string | readonly string[];
+          readonly dependencies?: boolean;
+          readonly target?: string;
+        };
+    type Target = {
+      readonly command?: string;
+      readonly options?: {
+        readonly command?: string;
+        readonly commands?: ReadonlyArray<string | { readonly command?: string }>;
+      };
+      readonly dependsOn?: readonly Dependency[];
+      readonly metadata?: { readonly queueBuild?: boolean };
+    };
+    const projects = new Map(
+      globSync('**/project.json', {
+        cwd: root,
+        exclude: (name) => name === 'node_modules' || name === '.nx' || name === 'out' || name === 'repos',
+      }).map((path) => {
+        const project = JSON.parse(read(path)) as { readonly name: string; readonly targets?: Record<string, Target> };
+        return [project.name, project.targets ?? {}] as const;
+      }),
+    );
+    const queueSuites = [...projects].flatMap(([project, targets]) =>
+      // Every entry is a target name of the project (the plan fails otherwise, and a test above pins it).
+      (targets['test:e2e:queue']?.dependsOn ?? [])
+        .filter((suite): suite is string => typeof suite === 'string')
+        .map((suite) => `${project}:${suite}`),
+    );
+    const earlySuites = queueSuites.filter((suite) => {
+      const [project = '', ...target] = suite.split(':');
+      return projects.get(project)?.[target.join(':')]?.metadata?.queueBuild === false;
+    });
+
+    it('should name the suites that start early, every one a ratcheted suite', () => {
+      // Rows that run neither `ui:build` nor `ui:build:serve`, read from their task graphs on 2026-12-01.
+      expect(earlySuites.toSorted()).toEqual([
+        'agent-host:test:e2e',
+        'agent-observability:test:e2e',
+        'agent-plugin:test:e2e',
+        'react-e2e:test:e2e',
+        'react-e2e:test:e2e:development',
+        'runtime-e2e:test:e2e',
+        'scripts:test:e2e',
+        'ui-e2e:test:e2e:development',
+        'ui-e2e:test:e2e:filesystem-scenarios',
+        'ui:test:e2e',
+        'ui:test:e2e:attachment-image-engines',
+      ]);
+      // A shadow row restores a bundle (every one runs `nx run ui:build`), and no suite outside the ratchet is marked.
+      for (const [project, targets] of projects) {
+        for (const [name, target] of Object.entries(targets)) {
+          if (target.metadata?.queueBuild !== undefined) {
+            expect(queueSuites, `${project}:${name}`).toContain(`${project}:${name}`);
+            expect(target.metadata.queueBuild, `${project}:${name}`).toBe(false);
+          }
+        }
+      }
+    });
+
+    it(
+      'should mark no suite early whose tasks build a bundle queue-builds writes (global review ruling 6)',
+      { timeout: 60_000 },
+      async () => {
+        const { createProjectGraphAsync, readCachedProjectGraph } = await import('@nx/devkit');
+        const graph = await (async () => {
+          try {
+            return readCachedProjectGraph();
+          } catch {
+            return createProjectGraphAsync();
+          }
+        })();
+        const targetsOf = (project: string): Record<string, Target> =>
+          (graph.nodes[project]?.data.targets ?? {}) as Record<string, Target>;
+        const dependenciesOf = (project: string): string[] =>
+          (graph.dependencies[project] ?? []).map((edge) => edge.target).filter((name) => name in graph.nodes);
+        /** Every task a task's `dependsOn` reaches (the graph's merged targets, `^` through project dependencies). */
+        const closure = (project: string, target: string): Set<string> => {
+          const seen = new Set<string>();
+          const pending: Array<readonly [string, string]> = [[project, target]];
+          while (pending.length > 0) {
+            const [owner = '', name = ''] = pending.pop() ?? [];
+            const key = `${owner}:${name}`;
+            const config = targetsOf(owner)[name];
+            if (seen.has(key) || config === undefined) {
+              continue;
+            }
+            seen.add(key);
+            for (const dependency of config.dependsOn ?? []) {
+              if (typeof dependency === 'string') {
+                if (dependency.startsWith('^')) {
+                  pending.push(...dependenciesOf(owner).map((other) => [other, dependency.slice(1)] as const));
+                } else {
+                  pending.push([owner, dependency]);
+                }
+              } else if (dependency.target !== undefined) {
+                const named = [dependency.projects ?? []].flat();
+                const others = dependency.dependencies === true ? dependenciesOf(owner) : named;
+                const owners = others.length > 0 ? others : [owner];
+                pending.push(...owners.map((other) => [other, dependency.target ?? ''] as const));
+              }
+            }
+          }
+          return seen;
+        };
+        const commandsOf = (key: string): string[] => {
+          const [owner = '', ...rest] = key.split(':');
+          const config = targetsOf(owner)[rest.join(':')] ?? {};
+          return [
+            config.command,
+            config.options?.command,
+            ...(config.options?.commands ?? []).map((entry) => (typeof entry === 'string' ? entry : entry.command)),
+          ].filter((command): command is string => command !== undefined);
+        };
+        const bundles = new Set(['ui:build', 'ui:build:serve']);
+        for (const suite of earlySuites) {
+          const [project = '', ...rest] = suite.split(':');
+          for (const task of closure(project, rest.join(':'))) {
+            expect(bundles.has(task), `${suite} reaches ${task}`).toBe(false);
+            for (const command of commandsOf(task)) {
+              expect(command, `${suite} > ${task}`).not.toMatch(/\bui:build\b/u);
+            }
+          }
+        }
+        // The check sees a bundle where one is: every ui-e2e suite that waits for queue-builds reaches one.
+        for (const suite of [
+          'test:e2e:daemon-host',
+          'test:e2e:deploy-skew',
+          'test:e2e:non-isolated',
+          'test:e2e:adaptive',
+        ]) {
+          const tasks = [...closure('ui-e2e', suite)];
+          expect(
+            tasks.some(
+              (task) => bundles.has(task) || commandsOf(task).some((command) => /\bui:build\b/u.test(command)),
+            ),
+            suite,
+          ).toBe(true);
+        }
+      },
+    );
+
+    it('should run an early row as an e2e-queue row, under its name, after the plan alone', () => {
+      expect(early?.name).toBe(lane?.name);
+      expect(early?.needs).toEqual(['plan']);
+      expect(early?.if).toBe(
+        expression("!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.e2e-queue-early == 'true'"),
+      );
+      expect(early?.strategy?.matrix?.['suite']).toBe(
+        expression('fromJSON(needs.plan.outputs.e2e-queue-early-suites)'),
+      );
+      expect(early?.steps).toEqual(lane?.steps);
+      expect(early?.env).toEqual(lane?.env);
+      expect(early?.['timeout-minutes']).toBe(lane?.['timeout-minutes']);
+      expect(ci.jobs['plan']?.outputs?.['e2e-queue-early-suites']).toBe(
+        expression('steps.plan.outputs.e2e-queue-early-suites'),
+      );
+      expect(planScript).toContain(
+        `e2e_queue_early=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_early_suites")`,
+      );
+    });
+
+    it('should require every early row in the required check when the plan selected one', () => {
+      expect(ci.jobs['affected']?.needs).toContain('e2e-queue-early');
+      const gate = ci.jobs['affected']?.steps?.[0];
+      expect(gate?.env?.['E2E_QUEUE_EARLY_REQUIRED']).toBe(expression('needs.plan.outputs.e2e-queue-early'));
+      expect(gate?.env?.['E2E_QUEUE_EARLY_RESULT']).toBe(expression('needs.e2e-queue-early.result'));
+      const check = gate?.run ?? '';
+      const rule = 'if [ "$E2E_QUEUE_EARLY_REQUIRED" = true ]; then test "$E2E_QUEUE_EARLY_RESULT" = success; fi';
+      expect(check).toContain(rule);
+      expect(check.indexOf(rule)).toBeGreaterThan(check.indexOf('if [ -n "$REUSED" ]; then'));
+    });
+  });
+
   it("should run each row as the nightly runs that suite, within the nightly's bounds", () => {
     for (const name of [
       'Install browsers for Vitest Browser',

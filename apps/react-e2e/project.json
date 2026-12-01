@@ -30,7 +30,7 @@
       }
     },
     "test:e2e": {
-      "metadata": { "browsers": ["chromium"] },
+      "metadata": { "browsers": ["chromium"], "queueBuild": false },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -68,7 +68,7 @@
       ]
     },
     "test:e2e:development": {
-      "metadata": { "browsers": ["chromium"] },
+      "metadata": { "browsers": ["chromium"], "queueBuild": false },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",

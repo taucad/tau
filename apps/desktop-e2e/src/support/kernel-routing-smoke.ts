@@ -15,6 +15,7 @@ import {
   expectSignedIn,
   expectVisible,
   parkPointer,
+  readComposerSetting,
   selectKernel,
   sendPrompt,
   submitPrompt,
@@ -239,16 +240,16 @@ const judge = ({
   return { entryPath, kernel, files, pass, reason };
 };
 
-const kernelPill = (page: Page) => page.getByRole('button', { name: /^Kernel: /u }).first();
+/** What the + menu's Kernel row says the chat's kernel is, e.g. `Auto`, `Auto · OpenSCAD` or `Replicad` (#2902). */
+const kernelReading = async (page: Page): Promise<string> => readComposerSetting(page, 'Kernel');
 
 /** Leave the kernel selector on Auto, choosing it when the device remembers a concrete kernel. */
 const ensureAuto = async (page: Page): Promise<void> => {
-  await expectVisible(kernelPill(page));
-  const label = await kernelPill(page).getAttribute('aria-label');
-  if (!label?.startsWith('Kernel: Auto')) {
+  const reading = await kernelReading(page);
+  if (!reading.startsWith('Auto')) {
     await selectKernel(page, 'Auto');
   }
-  await expect.poll(async () => kernelPill(page).getAttribute('aria-label')).toMatch(/^Kernel: Auto/u);
+  await expect.poll(async () => kernelReading(page)).toMatch(/^Auto/u);
 };
 
 /** An OpenSCAD L-bracket: the existing model an existing-project case starts from. */
@@ -334,13 +335,13 @@ export const runRoutingCase = async (
     } else {
       const picked = await kernelName(routingCase.preference);
       await selectKernel(page, picked);
-      await expect.poll(async () => kernelPill(page).getAttribute('aria-label')).toBe(`Kernel: ${picked}`);
+      await expect.poll(async () => kernelReading(page)).toBe(picked);
     }
     await connectPickedFolder(session);
     agent = await chooseAgent(page);
   }
 
-  const pillBefore = (await kernelPill(page).getAttribute('aria-label')) ?? undefined;
+  const pillBefore = await kernelReading(page);
   if (routingCase.fixture.kind === 'existing') {
     await sendPrompt(page, routingCase.prompt);
     await expect.poll(() => currentRun(eventsOf(activeChatId(page)))?.runId, { timeout: 120_000 }).toBeTruthy();
@@ -436,10 +437,7 @@ export const runRoutingCase = async (
         ? `${reason}${asked ? ': asked a question' : ''} (run ${lifecycle ?? 'unknown'})`
         : reason,
     pillBefore,
-    pillAfter:
-      (await kernelPill(page)
-        .getAttribute('aria-label')
-        .catch(() => undefined)) ?? undefined,
+    pillAfter: await kernelReading(page).catch(() => undefined),
     lifecycle,
     tools: calls.map(({ title, kind }) => (kind === undefined ? title : `${title} [${kind}]`)),
   };

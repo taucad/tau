@@ -119,7 +119,7 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
                   // oxlint-disable-next-line react/no-array-index-key -- image URLs can repeat across message attachments
                   key={`${part.url}-${imageIndex}`}
                   aria-label={`Open image ${part.filename ?? imageIndex + 1}`}
-                  className='size-12 shrink-0 overflow-hidden rounded-lg border bg-background'
+                  className='size-18 shrink-0 overflow-hidden rounded-lg border bg-background'
                   onMouseDown={(event) => {
                     event.preventDefault();
                   }}

@@ -2,6 +2,7 @@ import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, u
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
+import { modelSupportsInput } from '@taucad/chat';
 import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotationCamera,
@@ -34,6 +35,7 @@ import {
 } from '#components/comments/draft-comments.js';
 import type { PinPlacement } from '#components/comments/draft-comments.js';
 import { useShownComments } from '#components/comments/shown-comments.js';
+import { beginPinPicture } from '#components/comments/pin-pictures-in-flight.js';
 import { useRegisterViewerSurface } from '#hooks/viewer-surfaces.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
@@ -188,6 +190,34 @@ export const withoutFailedRetake = (
   return { ...current, comments, images };
 };
 
+/**
+ * The record after a new pin's picture failed: the picture entry gone, and its pins kept without one.
+ *
+ * @param current - The draft's record now.
+ * @param imageId - The picture entry that failed.
+ * @returns The record to set, or `current` when the entry is gone or has its picture.
+ */
+export const withoutFailedPicture = (
+  current: MessageAnnotations | undefined,
+  imageId: string,
+): MessageAnnotations | undefined => {
+  const failed = current?.images.find((image) => image.id === imageId);
+  if (current === undefined || failed === undefined || failed.attachment !== undefined) {
+    return current;
+  }
+  return {
+    ...current,
+    comments: current.comments.map((comment) => {
+      if (comment.image !== imageId) {
+        return comment;
+      }
+      const { image: _image, ...unpictured } = comment;
+      return unpictured;
+    }),
+    images: current.images.filter((image) => image.id !== imageId),
+  };
+};
+
 /** The camera as the annotations record keeps it: plain JSON. */
 const cameraRecord = (pick: CommentSurfacePick): AnnotationCamera => structuredClone(pick.camera) as AnnotationCamera;
 
@@ -240,6 +270,8 @@ type ViewerCommentsProps = ViewerScope &
     isOffered: boolean;
     /** The pane's own rendering, as the capture control takes it. */
     captureRendering?: () => Promise<Rendering>;
+    /** The rendering this pane sent to the viewer under a geometry key, if it still holds it. */
+    heldRendering?: (geometryKey: string) => Rendering | undefined;
     children: React.ReactNode;
   }>;
 
@@ -256,6 +288,7 @@ export function ViewerComments({
   instance,
   isOffered,
   captureRendering,
+  heldRendering,
   children,
 }: ViewerCommentsProps): React.JSX.Element {
   const isFlagOn = useFeatureState('commentPins') === 'on';
@@ -369,8 +402,19 @@ export function ViewerComments({
       if (!cadRef || !graphicsRef || !imageService || !draftRef || !model) {
         return;
       }
+      // A model that reads no images gets the comment's words and point without a picture (operator ruling,
+      // 2026-12-01): none is taken, so none is refused.
+      if (!modelSupportsInput(model.support, 'image')) {
+        const current = selectDraftNow(draftRef).draftAnnotations;
+        const next = withoutFailedPicture(current, imageId);
+        if (next !== current) {
+          draftRef.send({ type: 'setDraftAnnotations', annotations: next });
+        }
+        return;
+      }
       const claimId = randomUuid();
       projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath });
+      const endInFlight = beginPinPicture(draftRef);
       try {
         const { files } = await captureCadImages({
           cadRef,
@@ -379,6 +423,8 @@ export function ViewerComments({
           recipe: { purpose: 'pin', mode: 'current' },
           cameraState: pick.camera,
           captureRendering,
+          // The GLB the pin was placed on, drawn as it is: a newer build, failed or not, never moves the picture.
+          heldRendering: heldRendering?.(pick.geometryKey),
         });
         draftRef.send({
           type: 'addDraftAttachment',
@@ -396,13 +442,32 @@ export function ViewerComments({
           // Only the retake's own change goes back: words typed and pins moved meanwhile stay.
           const current = selectDraftNow(draftRef).draftAnnotations;
           draftRef.send({ type: 'setDraftAnnotations', annotations: withoutFailedRetake(current, retake, imageId) });
+        } else {
+          // The pins keep their words without a picture; a later pin or a move takes a new one, never this dead entry.
+          const current = selectDraftNow(draftRef).draftAnnotations;
+          const next = withoutFailedPicture(current, imageId);
+          if (next !== current) {
+            draftRef.send({ type: 'setDraftAnnotations', annotations: next });
+          }
         }
         toast.error(error instanceof Error ? error.message : "Couldn't take the comment's picture");
       } finally {
+        endInFlight();
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
     },
-    [cadRef, captureRendering, draftRef, dropTiles, entryPath, graphicsRef, imageService, model, projectRef],
+    [
+      cadRef,
+      captureRendering,
+      draftRef,
+      dropTiles,
+      entryPath,
+      graphicsRef,
+      heldRendering,
+      imageService,
+      model,
+      projectRef,
+    ],
   );
 
   const move = useCallback(

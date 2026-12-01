@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T00:21:21.150Z",
+  "updatedAt": "2026-12-01T00:23:29.839Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -12249,12 +12249,38 @@
       "rejected": 0
     },
     {
+      "run": 46543556257,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3189",
+      "sha": "60b7a4ba67c37abad68f015dea51ca915dc27355",
+      "at": "2026-12-01T00:21:43Z",
+      "conclusion": "cancelled",
+      "artifacts": 8,
+      "counted": 13473,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46544138434,
       "attempt": 1,
       "event": "merge_group",
       "lineage": "pr-3198",
       "sha": "8908c80cf2ae14c35e667f369088e7dd73a3e25d",
       "at": "2026-12-01T00:21:10Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46544199795,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3176",
+      "sha": "24d02c9f4a5d187bae3ecc2c890638e03fe52380",
+      "at": "2026-12-01T00:21:26Z",
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
@@ -12396,14 +12422,14 @@
       }
     },
     "api-contracts:test": {
-      "executions": 223,
-      "tests": 446,
+      "executions": 224,
+      "tests": 448,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 211
+        "test linux-x64": 212
       }
     },
     "api-core:test": {
@@ -12649,14 +12675,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 355,
-      "tests": 18105,
+      "executions": 356,
+      "tests": 18156,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 326
+        "test linux-x64": 327
       }
     },
     "billing-ui:test": {
@@ -12827,14 +12853,14 @@
       }
     },
     "cli:test": {
-      "executions": 195,
-      "tests": 88316,
+      "executions": 196,
+      "tests": 88771,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 184
+        "test linux-x64": 185
       }
     },
     "consent:test": {
@@ -12992,14 +13018,14 @@
       }
     },
     "desktop-services-host:test": {
-      "executions": 200,
-      "tests": 46595,
+      "executions": 201,
+      "tests": 46830,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 190
+        "test linux-x64": 191
       }
     },
     "desktop-services-host:test:terminal-conformance": {
@@ -13036,14 +13062,14 @@
       }
     },
     "desktop:test": {
-      "executions": 220,
-      "tests": 247976,
+      "executions": 221,
+      "tests": 249114,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 205
+        "test linux-x64": 206
       }
     },
     "docs:test": {
@@ -13234,25 +13260,25 @@
       }
     },
     "host:test": {
-      "executions": 170,
-      "tests": 239393,
+      "executions": 171,
+      "tests": 240858,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 160
+        "test linux-x64": 161
       }
     },
     "host:test:shell-conformance": {
-      "executions": 86,
-      "tests": 258,
+      "executions": 87,
+      "tests": 261,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 81
+        "test:shell-conformance darwin-arm64": 82
       }
     },
     "host:test:shell-qualification": {
@@ -13797,14 +13823,14 @@
       }
     },
     "scripts:test": {
-      "executions": 423,
-      "tests": 634393,
+      "executions": 424,
+      "tests": 636079,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 377
+        "test linux-x64": 378
       }
     },
     "scripts:test:e2e": {
@@ -13995,14 +14021,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 427,
-      "tests": 42273,
+      "executions": 428,
+      "tests": 42372,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 427
+        "test linux-x64": 428
       }
     },
     "ui-e2e:test:e2e:adaptive": {
@@ -14424,18 +14450,18 @@
       }
     },
     "ui:test": {
-      "executions": 2097,
-      "tests": 4382156,
+      "executions": 2101,
+      "tests": 4390352,
       "failures": 10,
       "otherFailures": 1,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
         "test:shard-6 linux-x64": 320,
-        "test:shard-2 linux-x64": 318,
-        "test:shard-4 linux-x64": 325,
-        "test:shard-3 linux-x64": 316,
-        "test:shard-1 linux-x64": 327,
+        "test:shard-2 linux-x64": 319,
+        "test:shard-4 linux-x64": 326,
+        "test:shard-3 linux-x64": 317,
+        "test:shard-1 linux-x64": 328,
         "test:shard-5 linux-x64": 316
       }
     },
@@ -14552,14 +14578,14 @@
       }
     },
     "ui:verify-browser": {
-      "executions": 429,
-      "tests": 56783,
+      "executions": 430,
+      "tests": 56916,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "verify-browser linux-x64 browser=chromium": 392
+        "verify-browser linux-x64 browser=chromium": 393
       }
     },
     "units:test": {
@@ -14618,14 +14644,14 @@
       }
     },
     "warehouse:test": {
-      "executions": 197,
-      "tests": 1970,
+      "executions": 198,
+      "tests": 1980,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "targets": {
-        "test linux-x64": 185
+        "test linux-x64": 186
       }
     },
     "workbench-panes:test": {
@@ -20454,18 +20480,18 @@
       "targetKey": "test",
       "file": "src/acp/run.interrupts.integration.test.ts",
       "firstSeen": "2026-11-27T00:00:35Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "lastFailure": "2026-11-27T16:59:34Z",
-      "executions": 144,
+      "executions": 145,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 86,
+      "passStreak": 87,
       "variants": {
         "linux-x64": {
-          "executions": 144,
+          "executions": 145,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-12-01T00:19:02Z",
+          "lastSeen": "2026-12-01T00:21:43Z",
           "stableBefore": 16
         }
       },
@@ -20525,14 +20551,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 3905084807003763664",
         "linux-x64 10366467258396528648",
         "linux-x64 14367207696826926154",
         "linux-x64 16447645710794277060",
         "linux-x64 3126563206457859272",
         "linux-x64 11505239400888833453",
         "linux-x64 17078079176624353621",
-        "linux-x64 2039913205578216025"
+        "linux-x64 2039913205578216025",
+        "linux-x64 5732889118057327117"
       ],
       "failureShas": [],
       "aliases": [],
@@ -20849,18 +20875,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-01T00:19:02Z",
+      "lastSeen": "2026-12-01T00:21:43Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 383,
+      "executions": 384,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 378,
+      "passStreak": 379,
       "variants": {
         "linux-x64": {
-          "executions": 383,
+          "executions": 384,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-01T00:19:02Z"
+          "lastSeen": "2026-12-01T00:21:43Z"
         }
       },
       "events": [],
@@ -20903,14 +20929,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 12190350769023743624",
         "linux-x64 17822518538038272022",
         "linux-x64 14828451223742718026",
         "linux-x64 10040549538469400435",
         "linux-x64 3458089813982661836",
         "linux-x64 4102453447265831015",
         "linux-x64 7406544351766053964",
-        "linux-x64 7480810175784485722"
+        "linux-x64 7480810175784485722",
+        "linux-x64 9639441439139025392"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -117453,9 +117479,9 @@
       "path": "packages/host/quarantine.json",
       "id": "host › src/acp/run.interrupts.integration.test.ts > an approval nobody answers > settles the interrupt an external run left outstanding when it died",
       "since": "2026-11-29T22:23:47.522Z",
-      "executions": 56,
+      "executions": 57,
       "failures": 0,
-      "streak": 56,
+      "streak": 57,
       "streakRuns": [
         {
           "run": 46320828292,
@@ -117792,6 +117818,12 @@
           "attempt": 1,
           "at": "2026-12-01T00:03:10Z",
           "passes": 1
+        },
+        {
+          "run": 46543556257,
+          "attempt": 1,
+          "at": "2026-12-01T00:14:36Z",
+          "passes": 1
         }
       ]
     }
@@ -117951,9 +117983,9 @@
     },
     "host › src/acp/run.interrupts.integration.test.ts > an approval nobody answers > settles the interrupt an external run left outstanding when it died": {
       "since": "2026-11-30T23:43:52Z",
-      "executions": 2,
+      "executions": 3,
       "failures": 0,
-      "streak": 2,
+      "streak": 3,
       "streakRuns": [
         {
           "run": 46539180179,
@@ -117965,6 +117997,12 @@
           "run": 46541925405,
           "attempt": 1,
           "at": "2026-12-01T00:03:10Z",
+          "passes": 1
+        },
+        {
+          "run": 46543556257,
+          "attempt": 1,
+          "at": "2026-12-01T00:14:36Z",
           "passes": 1
         }
       ]

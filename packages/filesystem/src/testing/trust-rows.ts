@@ -2,17 +2,17 @@
  * Test support for the trust rule (E1b-2): providers bound to a trust table that the rule can find, rows that carry
  * ids, and an engine the switch allows.
  *
- * Rows carry ids only once E1b-1's record writes them, and the seam exports a provider's binding only once E1b-1 adds
- * `trustBindingOf`; until then these stand in for both, so the rule is tested against seeded rows (the lane's brief).
- * Test-only: reachable through the package's internal `#*` imports and absent from `exports`.
+ * A plain scoped write records no ids (only a tree write's entry ids, a checked write's digest and a placement carry
+ * them), so `recordingIds` stands in for a writer that hands its ids to the seam, and the rule is tested against rows
+ * that carry them. Test-only: reachable through the package's internal `#*` imports and absent from `exports`.
  *
  * @module
  */
 import { sha256Bytes } from '@taucad/utils/hash';
 import { bindTrust } from '#write-seam.js';
 import type { TrustBinding } from '#write-seam.js';
-import { gitBlobOid, overrideTrustReader, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
-import type { SeamBinding, TrustAnswer, TrustContext, TrustEnvironment, TrustStore } from '#backend/trust-rule.js';
+import { gitBlobOid, overrideTrustEnvironment, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
+import type { TrustAnswer, TrustContext, TrustEnvironment, TrustStore } from '#backend/trust-rule.js';
 import { exactPathKey, openTrustTable } from '#backend/trust-table.js';
 import type { PathKey, RowIds, TrustRow, TrustTable } from '#backend/trust-table.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
@@ -29,10 +29,8 @@ import type { TrustMode } from '#backend/trust-switch.js';
 export const chromiumUserAgent =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-const bindings = new WeakMap<TrustStore, SeamBinding>();
-
 /**
- * Bind a provider to the trust table, as `bindTrust` does, and let the rule find the binding.
+ * Bind a provider to the trust table (`bindTrust`); the rule finds the binding through the seam's `trustBindingOf`.
  *
  * @param provider - The provider, or a view of one.
  * @param binding - The binding.
@@ -40,22 +38,18 @@ const bindings = new WeakMap<TrustStore, SeamBinding>();
  */
 export const bindSeeded = <Provider extends TrustStore>(provider: Provider, binding: TrustBinding): Provider => {
   bindTrust(provider, binding);
-  bindings.set(provider, { ...binding, provider });
   return provider;
 };
 
 /**
- * Read bindings from {@link bindSeeded}, in a realm whose engine and Web Locks the switch allows (or as given).
+ * Read the switch's environment as a realm whose engine and Web Locks it allows (or as given).
  *
  * @param environment - The engine and Web Locks; Chromium with Web Locks by default.
- * @returns What restores the realm's own reader.
+ * @returns What restores the realm's own environment.
  */
 export const seedTrustReader = (environment?: TrustEnvironment): (() => void) => {
   const realm = environment ?? { userAgent: chromiumUserAgent, webLocks: true };
-  return overrideTrustReader({
-    binding: (provider) => bindings.get(provider as TrustStore),
-    environment: () => realm,
-  });
+  return overrideTrustEnvironment(() => realm);
 };
 
 let databaseSequence = 0;

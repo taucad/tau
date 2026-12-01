@@ -6,7 +6,7 @@ import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
 import { exactPathKey } from '#backend/trust-table.js';
-import type { TrustMark, TrustRow, TrustTable } from '#backend/trust-table.js';
+import type { TrustMark, TrustRow, TrustSnapshot, TrustTable } from '#backend/trust-table.js';
 import {
   canaryDirectories,
   committedCanary,
@@ -17,14 +17,12 @@ import {
 import {
   flaggedPaths,
   gitBlobOid,
-  highestVersion,
   indexMarks,
   markNames,
   measureFiles,
   ruleFiles,
   trustAnswer,
   trustContextOf,
-  trustRootOf,
 } from '#backend/trust-rule.js';
 import type { RuleFile, TrustContext } from '#backend/trust-rule.js';
 import { withWriteScope } from '#write-seam.js';
@@ -343,10 +341,10 @@ describe('the trust rule', () => {
   it('lets go of a table read that does not answer when the caller aborts', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
-    const never = new Promise<TrustRow[]>(() => {
+    const never = new Promise<TrustSnapshot>(() => {
       /* A read that never answers. */
     });
-    vi.spyOn(world.table, 'rows').mockReturnValue(never);
+    vi.spyOn(world.table, 'snapshot').mockReturnValue(never);
     const controller = new AbortController();
 
     const answering = trustAnswer({
@@ -364,7 +362,7 @@ describe('the trust rule', () => {
     await expect(answering).rejects.toThrow('closed');
   });
 
-  it('judges 20,000 files against a mark naming 20,000 paths, and 250,000 rows, well within a second', () => {
+  it('judges 20,000 files against a mark naming 20,000 paths well within a second', () => {
     const paths = Array.from({ length: 20_000 }, (_, index) => `proj/src/d${String(index % 100)}/f${String(index)}.ts`);
     const mark: TrustMark = {
       root: 'r',
@@ -382,11 +380,6 @@ describe('the trust rule', () => {
     expect(markNames(indexMarks([{ ...mark, prefixes: [''] }]), 'proj/a.ts')).toBe(true);
     expect(markNames(indexMarks([{ ...mark, paths: ['proj/src'] }]), 'proj/src/d7/f7.ts')).toBe(true);
     expect(performance.now() - started).toBeLessThan(1000);
-
-    const row: TrustRow = { root: 'r', path: 'p', size: 1, mtimeMs: 1, version: 0, epoch: 1, origin: 'edit' };
-    const rows: TrustRow[] = Array.from({ length: 250_000 }, (_, version) => ({ ...row, version }));
-    expect(highestVersion(rows)).toBe(249_999);
-    expect(highestVersion([])).toBe(0);
   });
 
   it('trusts nothing of a root with no id (rule 1), nor once its id changed between the reads', async () => {
@@ -417,11 +410,12 @@ describe('the trust rule', () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const rows = world.table.rows.bind(world.table);
+    const snapshot = world.table.snapshot.bind(world.table);
     let release: (() => Promise<void>) | undefined;
-    vi.spyOn(world.table, 'rows').mockImplementationOnce(async (root) => {
+    vi.spyOn(world.table, 'snapshot').mockImplementationOnce(async (root) => {
+      const read = await snapshot(root);
       release = await holdLock(unmarkedLockName, 'shared');
-      return rows(root);
+      return read;
     });
 
     const result = await trustAnswer({ context: world.context, root: 'proj', files: statPass(world, ['a.ts']) });
@@ -436,28 +430,20 @@ describe('the trust rule', () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const rows = world.table.rows.bind(world.table);
-    const origin = world.table.origin.bind(world.table);
-    let snapshotRead = false;
+    const snapshot = world.table.snapshot.bind(world.table);
     let struck = false;
-    vi.spyOn(world.table, 'rows').mockImplementation(async (root) => {
-      snapshotRead = true;
-      return rows(root);
-    });
-    vi.spyOn(world.table, 'origin').mockImplementation(async () => {
-      const read = await origin();
-      if (snapshotRead && !struck) {
-        struck = true;
-        /* Once the snapshot has its epoch: a realm with no table rewrites the file at the same size and mtime, ends,
-         * and a reset plants a new canary, so rule 2 holds again at a newer epoch. */
-        const unmarked = bindRealm({ storage: world.storage, policy: tauPathPolicy }, 'realm-unmarked');
-        await withWriteScope(unmarked, { paths: ['proj/a.ts'] }, async () => unmarked.writeFile('proj/a.ts', 'bbbb'));
-        releaseUnmarkedHolds();
-        await vi.waitFor(async () => {
-          expect(await unmarkedHeld()).toBe(false);
-        });
-        expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(true);
-      }
+    vi.spyOn(world.table, 'snapshot').mockImplementationOnce(async (root) => {
+      const read = await snapshot(root);
+      struck = true;
+      /* Once the snapshot has its epoch: a realm with no table rewrites the file at the same size and mtime, ends,
+       * and a reset plants a new canary, so rule 2 holds again at a newer epoch. */
+      const unmarked = bindRealm({ storage: world.storage, policy: tauPathPolicy }, 'realm-unmarked');
+      await withWriteScope(unmarked, { paths: ['proj/a.ts'] }, async () => unmarked.writeFile('proj/a.ts', 'bbbb'));
+      releaseUnmarkedHolds();
+      await vi.waitFor(async () => {
+        expect(await unmarkedHeld()).toBe(false);
+      });
+      expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(true);
       return read;
     });
 
@@ -472,25 +458,14 @@ describe('the trust rule', () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.spyOn(world.table, 'rows').mockRejectedValue(new Error('blocked'));
+    vi.spyOn(world.table, 'snapshot').mockRejectedValue(new Error('blocked'));
 
     expect(await untrustedOf(answer(world))).toEqual([{ path: 'a.ts', reason: 'unmarked-writer' }]);
   });
 });
 
-describe('the root a path is in', () => {
-  it('keys a checkout’s tree, a project directory, or the provider, as the write seam does', () => {
-    expect(trustRootOf('project-directories', 'proj/src/a.ts')).toBe('proj');
-    expect(trustRootOf('project-directories', '.tau/checkouts/p/c/src/a.ts')).toBe('.tau/checkouts/p/c');
-    expect(trustRootOf('project-directories', '')).toBeUndefined();
-    expect(trustRootOf('project-directories', '.tau-staging/x')).toBeUndefined();
-    expect(trustRootOf('project-directories', 'tau-node-modules/x')).toBeUndefined();
-    expect(trustRootOf('project', 'src/a.ts')).toBe('');
-  });
-});
-
 describe('a measure (the reader protocol)', () => {
-  it('reads both ids, and passes the table’s refusal through, counted', async () => {
+  it('reads both ids and records them, and passes the table’s refusal through, counted', async () => {
     const world = await newWorld();
     await save(world, 'proj/a.ts', 'aaaa');
     const refusals = (): number => workerTimings.summarize(0).counters['trust.measure-refused']?.total ?? 0;
@@ -512,10 +487,21 @@ describe('a measure (the reader protocol)', () => {
         path: 'a.ts',
         stat: { size: 4, mtimeMs: stat.mtimeMs },
         ids: await idsOf(encoder.encode('aaaa')),
-        recorded: false,
+        recorded: true,
       },
       { path: 'gone.ts', recorded: false },
     ]);
+    expect(refusals() - before).toBe(0);
+
+    /* A record the table refuses (its epoch, row version or marks moved) is passed through, and counted. */
+    vi.spyOn(world.table, 'recordMeasured').mockResolvedValueOnce([false]);
+    const [refused] = await measureFiles({
+      context: world.context,
+      root: 'proj',
+      read: world.storage,
+      files: [{ path: 'a.ts', providerPath: 'proj/a.ts' }],
+    });
+    expect(refused?.recorded).toBe(false);
     expect(refusals() - before).toBe(1);
   });
 
@@ -618,7 +604,7 @@ describe('the blob id', () => {
 });
 
 describe('the rooted view with trust on', () => {
-  it('answers its root’s trusted entries after the stat compare, and passes the table’s refusals through', async () => {
+  it('answers its root’s trusted entries after the stat compare, at the root’s version, and keeps an answered row', async () => {
     const world = await newTrustWorld({ policy: tauPathPolicy });
     await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
     await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
@@ -648,21 +634,24 @@ describe('the rooted view with trust on', () => {
         expect.objectContaining({
           path: 'a.ts',
           ids: await idsOf(encoder.encode('aaaa')),
-          recorded: false,
+          recorded: true,
         }),
       ]);
       await expect(view.answered!(checkoutIdSchema.parse('live'))).resolves.toBeUndefined();
-      await expect(
-        view.keepAnswered!({
-          checkoutId: checkoutIdSchema.parse('live'),
-          treeId: treeIdSchema.parse('a'.repeat(40)),
-          epoch: answer.epoch,
-          version: answer.version,
-          head: undefined,
-          rules: 'rules',
-          ignores: 'ignores',
-        }),
-      ).resolves.toBe(false);
+      const row = {
+        checkoutId: checkoutIdSchema.parse('live'),
+        treeId: treeIdSchema.parse('a'.repeat(40)),
+        epoch: answer.epoch,
+        version: answer.version,
+        head: undefined,
+        rules: 'rules',
+        ignores: 'ignores',
+        entries: 'entries',
+      };
+      /* At the answer's version, which is the root's, the table keeps it; at another it does not. */
+      await expect(view.keepAnswered!({ ...row, version: answer.version + 1 })).resolves.toBe(false);
+      await expect(view.keepAnswered!(row)).resolves.toBe(true);
+      await expect(view.answered!(checkoutIdSchema.parse('live'))).resolves.toMatchObject({ version: answer.version });
     } finally {
       service.dispose();
     }

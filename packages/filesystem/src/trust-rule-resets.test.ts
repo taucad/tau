@@ -58,15 +58,13 @@ describe('a reset that lands mid-rule', () => {
   it('trustAnswer: a reset after the epoch re-read does not let the final rule-2 read alone trust the stale row', async () => {
     const world = await staleRow();
     const origin = world.table.origin.bind(world.table);
-    const rows = world.table.rows.bind(world.table);
-    let rowReads = 0;
+    const snapshot = world.table.snapshot.bind(world.table);
     let originsAfter = -1;
-    vi.spyOn(world.table, 'rows').mockImplementation(async (root) => {
-      rowReads += 1;
-      if (rowReads === 1) {
-        originsAfter = 0;
-      }
-      return rows(root);
+    /* The snapshot holds the epoch it read, so the reset lands at the first origin read after it: rule 2's own. */
+    vi.spyOn(world.table, 'snapshot').mockImplementationOnce(async (root) => {
+      const read = await snapshot(root);
+      originsAfter = 1;
+      return read;
     });
     vi.spyOn(world.table, 'origin').mockImplementation(async () => {
       if (originsAfter >= 0) {

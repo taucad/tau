@@ -11,12 +11,12 @@
  *    recorded while the rule read, not flagged, not a tombstone, and no ancestor's tombstone is newer.
  * 4. **Stat identical:** the provider's size and mtime equal the row's.
  *
- * Rules 1 and 2 are read after the stat pass and again before every answer. The rows are read before the stat pass and
- * after the marks: a record that lands between moves the row, so a path whose row moved is not trusted, and a mark that
- * opens between is read. That pair stands for the design's one transaction over rows, marks and version, which the
- * table does not offer as one call. Every small read is under the table's deadline, and a table that misses it trusts
- * nothing; a root's rows are not, since a table that answered in time is only slow on a large root (one read of
- * 20,000 rows took 0.8 to 1.2 s in Chromium on a loaded host, measured), never stuck.
+ * Rules 1 and 2 are read after the stat pass and again before every answer, each time at the epoch the rows are
+ * judged at. The rows, open marks, version and epoch are one snapshot, read in one transaction after the stat pass; a
+ * path that a mark open before the stat pass names, and that no mark names at the snapshot, was recorded while the
+ * rule read (`newer-row`). Every small read is under the table's deadline, and a table that misses it trusts nothing;
+ * the snapshot is not, since a table that answered in time is only slow on a large root (a snapshot of 20,000 rows took
+ * 0.66 to 0.86 s in Chromium, measured), never stuck. The caller's signal lets go of any of them.
  *
  * Trusted means the row is current, not that it holds every id (ruling 20): a caller that needs an id the row lacks
  * measures. Nothing here is reached unless the trust switch is on for the provider's realm ({@link trustContextOf}).
@@ -28,11 +28,10 @@ import { joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
-import * as seam from '#write-seam.js';
-import type { TrustBinding } from '#write-seam.js';
+import { rootOf, trustBindingOf } from '#write-seam.js';
+import type { BoundProvider, TrustLayout } from '#write-seam.js';
 import type { ExpectedFileCheck, RowAnswers } from '#tree-write.js';
 import { noUnmarkedWriter } from '#backend/canary.js';
-import type { CanaryStore } from '#backend/canary.js';
 import { isTombstone, keyedPath, readRootId, withinTrustDeadline } from '#backend/trust-table.js';
 import type {
   MeasuredRecord,
@@ -41,6 +40,7 @@ import type {
   RowIds,
   TrustMark,
   TrustRow,
+  TrustSnapshot,
   TrustTable,
 } from '#backend/trust-table.js';
 import { engineOf, trustEnabled } from '#backend/trust-switch.js';
@@ -132,56 +132,30 @@ export type MeasuredFile = Readonly<
 >;
 
 /** What the rule reads files and canaries through: a bound provider, whose paths start at the storage root. @internal */
-export type TrustStore = CanaryStore & Pick<FileSystemProvider, 'stat' | 'readFile'>;
-
-/** A provider's binding to the trust table, as the write seam holds it. @internal */
-export type SeamBinding = TrustBinding & Readonly<{ provider: TrustStore }>;
+export type TrustStore = BoundProvider;
 
 /** What the rule reads a realm's environment from: the worker's user agent, and whether it has Web Locks. @internal */
 export type TrustEnvironment = Readonly<{ userAgent: string | undefined; webLocks: boolean }>;
-
-type BindingReader = (provider: unknown) => SeamBinding | undefined;
-
-/** E1b-1's `trustBindingOf` (`write-seam.ts`, 5c2ad798f4), typed as that commit exports it. */
-type TrustBindingOf = (
-  provider: Pick<FileSystemProvider, 'writeFile'>,
-) => (TrustBinding & Readonly<{ provider: Pick<FileSystemProvider, 'readFile' | 'stat'> }>) | undefined;
-
-/**
- * The one read of a provider's binding. Until E1b-1's `trustBindingOf` is on this branch every provider reads as
- * unbound, so trust stays off. At the rebase this becomes `trustBindingOf(provider)`, imported from the seam. The seam
- * binds a provider whose paths start at the storage root, a canary store, which its export types more narrowly.
- */
-const seamBinding: BindingReader = (provider) =>
-  (seam as { trustBindingOf?: TrustBindingOf }).trustBindingOf?.(provider as Pick<FileSystemProvider, 'writeFile'>) as
-    | SeamBinding
-    | undefined;
 
 const realmEnvironment = (): TrustEnvironment => {
   const { navigator } = globalThis as { navigator?: { userAgent?: string; locks?: unknown } };
   return { userAgent: navigator?.userAgent, webLocks: navigator?.locks !== undefined };
 };
 
-let reader: Readonly<{ binding: BindingReader; environment: () => TrustEnvironment }> = {
-  binding: seamBinding,
-  environment: realmEnvironment,
-};
+let environment: () => TrustEnvironment = realmEnvironment;
 
 /**
- * Read bindings and the environment another way (a test's seeded binding, or its engine), until the returned
- * function puts them back.
+ * Read the realm's engine and Web Locks another way (a test's engine), until the returned function puts them back.
  *
  * @internal
- * @param override - The binding reader, the environment, or both.
+ * @param override - The environment.
  * @returns What restores the realm's own.
  */
-export const overrideTrustReader = (
-  override: Readonly<{ binding?: BindingReader; environment?: () => TrustEnvironment }>,
-): (() => void) => {
-  const previous = reader;
-  reader = { ...previous, ...override };
+export const overrideTrustEnvironment = (override: () => TrustEnvironment): (() => void) => {
+  const previous = environment;
+  environment = override;
   return () => {
-    reader = previous;
+    environment = previous;
   };
 };
 
@@ -190,7 +164,7 @@ export type TrustContext = Readonly<{
   table: TrustTable;
   store: TrustStore;
   key: PathKey;
-  layout: TrustBinding['layout'];
+  layout: TrustLayout;
   storageRootKey: string;
 }>;
 
@@ -203,12 +177,15 @@ export type TrustContext = Readonly<{
  * @param mode - The `trust` option.
  * @returns The context, or `undefined` while trust is off.
  */
-export const trustContextOf = (provider: unknown, mode: TrustMode): TrustContext | undefined => {
+export const trustContextOf = (
+  provider: Parameters<typeof trustBindingOf>[0],
+  mode: TrustMode,
+): TrustContext | undefined => {
   if (mode !== 'on') {
     return undefined;
   }
-  const bound = reader.binding(provider);
-  const { userAgent, webLocks } = reader.environment();
+  const bound = trustBindingOf(provider);
+  const { userAgent, webLocks } = environment();
   /* A realm whose registration was not trusted is bound without the table (`OPFSProvider._register`). */
   const table = bound?.table;
   if (
@@ -222,32 +199,6 @@ export const trustContextOf = (provider: unknown, mode: TrustMode): TrustContext
 };
 
 const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
-
-/** A linked checkout's tree, `.tau/checkouts/<projectId>/<id>/<rest>`; the write seam's own spelling of a root. */
-const checkoutPath = /^(?<root>\.tau\/checkouts\/[^/]+\/[^/]+)(?:\/.*)?$/u;
-
-/**
- * The root a provider path is in, as the write seam keys rows: a linked checkout's tree; else the provider for a root
- * that is one project, or the project directory for a root of project directories. At the rebase, the seam's own
- * `rootOf` (5c2ad798f4) replaces this copy.
- *
- * @internal
- * @param layout - How the provider's paths fall into roots.
- * @param path - A provider path.
- * @returns The root's provider path, or `undefined` where no root is.
- */
-export const trustRootOf = (layout: TrustBinding['layout'], path: string): string | undefined => {
-  const relative = trimmed(path);
-  const checkout = checkoutPath.exec(relative)?.groups?.['root'];
-  if (checkout !== undefined) {
-    return checkout;
-  }
-  if (layout === 'project') {
-    return '';
-  }
-  const head = relative.split('/', 1)[0]!;
-  return head === '' || head === '.tau' || head === '.tau-staging' || head === 'tau-node-modules' ? undefined : head;
-};
 
 /** One file the stat pass found: its view path, its keyed provider path, and its size and mtime. @internal */
 export type RuleFile = Readonly<{ path: string; keyed: string; size: number; mtimeMs: number }>;
@@ -317,21 +268,6 @@ const ancestorRemoved = (rows: ReadonlyMap<string, TrustRow>, keyed: string, row
 
 /** Whether a row carries an id; one that does not (an E1a row, ruling 6) means "measure". */
 const hasIds = (row: TrustRow): boolean => row.ids?.blobOid !== undefined || row.ids?.sha256 !== undefined;
-
-/**
- * The highest version among rows: a reduce, since a spread of 200,000 arguments overflows the stack (finding 5).
- *
- * @internal
- * @param rows - Rows.
- * @returns Their highest version, or 0 with none.
- */
-export const highestVersion = (rows: Iterable<TrustRow>): number => {
-  let highest = 0;
-  for (const { version } of rows) {
-    highest = Math.max(highest, version);
-  }
-  return highest;
-};
 
 /** One path's verdict: its row when trusted, else why not. */
 type Verdict = Readonly<{ row: TrustRow; reason?: undefined } | { row?: undefined; reason: UntrustReason }>;
@@ -404,42 +340,6 @@ const epochOf = async (table: TrustTable, signal?: AbortSignal): Promise<number 
     const origin = await abortable(table.origin(), signal);
     return origin?.epoch;
   });
-
-/**
- * A root's rows (tombstones included), its open marks, its version and the table's epoch, as E1b-1's
- * `TrustTable.snapshot` (5c2ad798f4) answers them.
- *
- * @internal
- */
-export type RootSnapshot = Readonly<{
-  rows: TrustRow[];
-  marks: TrustMark[];
-  version: number;
-  epoch: number | undefined;
-}>;
-
-/**
- * A root's snapshot: E1b-1's one transaction where the table has it. At the rebase this becomes
- * `table.snapshot(root)`. Until then it is read in three: the marks, then the rows, then the epoch. A record that
- * lands between removes its mark and leaves a row of what is on disk, so the rows are never older than the marks say;
- * the version is the highest row's.
- *
- * @internal
- * @param table - The table.
- * @param root - The root id.
- * @returns The snapshot.
- */
-export const readSnapshot = async (table: TrustTable, root: string): Promise<RootSnapshot> => {
-  const { snapshot } = table as TrustTable & { snapshot?: (root: string) => Promise<RootSnapshot> };
-  if (snapshot !== undefined) {
-    return snapshot(root);
-  }
-  /* The marks before the rows: a record that lands between removes its mark and leaves a row of what is on disk. */
-  const marks = await table.marks(root);
-  const rows = await table.rows(root);
-  const origin = await table.origin();
-  return { rows, marks, version: highestVersion(rows), epoch: origin?.epoch };
-};
 
 /**
  * A root's id, read without making one, under the table's deadline: what its rows are keyed by.
@@ -541,10 +441,10 @@ export const trustAnswer = async ({
   if (epoch === undefined || !(await rulesHold(context, at))) {
     return allUntrusted(listed, 'unmarked-writer', { epoch: epoch ?? 0, version: 0 });
   }
-  let snapshot: RootSnapshot;
+  let snapshot: TrustSnapshot;
   try {
     /* Not under the deadline: the table answered in time, so a large root's rows are slow, not stuck. */
-    snapshot = await abortable(readSnapshot(table, id), signal);
+    snapshot = await abortable(table.snapshot(id), signal);
   } catch (error) {
     signal?.throwIfAborted();
     console.warn('[filesystem] The trust table could not be read; nothing is trusted.', error);
@@ -855,7 +755,7 @@ export const rowAnswers = (mode: TrustMode): RowAnswers | undefined => {
           contexts.set(check.provider, trustContextOf(check.provider, mode));
         }
         const context = contexts.get(check.provider);
-        const root = context === undefined ? undefined : trustRootOf(context.layout, check.path);
+        const root = context === undefined ? undefined : rootOf(context.layout, check.path);
         if (context === undefined || root === undefined) {
           continue;
         }

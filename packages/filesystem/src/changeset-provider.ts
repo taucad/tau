@@ -33,6 +33,11 @@ import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
 import { batchWriteScope, unsettledWrite, withWriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
+
+/** A provider path as the seam keys it: no leading or trailing slash. */
+const trimmed = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
 
 const encoder = new TextEncoder();
 
@@ -228,9 +233,15 @@ export const applyChangesetToProvider = async (
   }
   const options = signal === undefined ? undefined : { signal };
   const origin = treeWriteOrigin(changeset);
+  /* The ids the entries write, already keyed by provider path, trimmed as the seam looks them up (E1b-1 review, F2). */
+  const given = (changeset as EntryIdsCarrier)[entryIdsKey];
+  const ids: EntryIdsCarrier =
+    given === undefined
+      ? {}
+      : { [entryIdsKey]: Object.fromEntries(Object.entries(given).map(([path, value]) => [trimmed(path), value])) };
   /* An edit's phases are a scope each; a tree write's are one scope, so its origin is checked once (E1a). */
   const inScope = async (phaseEntries: readonly BatchEntry[], write: () => Promise<BatchReceipt[]>) =>
-    origin === undefined ? withWriteScope(provider, batchWriteScope(phaseEntries), write) : write();
+    origin === undefined ? withWriteScope(provider, { ...batchWriteScope(phaseEntries), ...ids }, write) : write();
   const runPhases = async (): Promise<void> => {
     let halted = false;
     for (const phase of [...phases.keys()].sort((left, right) => left - right)) {
@@ -295,7 +306,7 @@ export const applyChangesetToProvider = async (
     return changesetReceipt(receipts);
   }
   try {
-    await withWriteScope(provider, { ...batchWriteScope(batches), origin }, runPhases);
+    await withWriteScope(provider, { ...batchWriteScope(batches), origin, ...ids }, runPhases);
   } catch (error) {
     /* The scope throws only from its mark, before any phase ran: a tree write the realm does not own, refused. */
     return changesetReceipt(entries.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));

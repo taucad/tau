@@ -71,7 +71,8 @@ const sameBytes = (left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>
 
 /** One expected file to measure: where it is, through what, and what it must be. @internal */
 export type ExpectedFileCheck = Readonly<{
-  provider: Pick<FileSystemProvider, 'readFile' | 'stat'> & Partial<Pick<FileSystemProvider, 'getFileMode'>>;
+  provider: Pick<FileSystemProvider, 'readFile' | 'stat' | 'writeFile'> &
+    Partial<Pick<FileSystemProvider, 'getFileMode'>>;
   path: string;
   expected: TreeWriteExpected;
 }>;

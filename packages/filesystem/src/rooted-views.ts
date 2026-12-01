@@ -61,23 +61,17 @@ import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
-import type { AnsweredRow } from '#backend/trust-table.js';
+import type { AnsweredRow, RowIds } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
 import type { FlaggedPath, MeasuredFile, TrustAnswer } from '#backend/trust-rule.js';
-import {
-  flaggedPaths,
-  measureFiles,
-  rootIdOf,
-  ruleFiles,
-  trustAnswer,
-  trustContextOf,
-  trustRootOf,
-} from '#backend/trust-rule.js';
+import { flaggedPaths, measureFiles, rootIdOf, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
 import type { TrustMode } from '#backend/trust-switch.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
-import { withWriteScope } from '#write-seam.js';
+import { rootOf, withWriteScope } from '#write-seam.js';
 import { treeWriteOrigin, treeWriteOriginKey } from '#tree-write.js';
 import {
   PendingContentError,
@@ -968,6 +962,23 @@ export class RootedViews {
       }
       return { moved: result.moved, failed: edits.flatMap((edit) => failures.get(edit) ?? []) };
     };
+    /* The ids a changeset's entries write (`entryIdsKey`), rekeyed from this root's paths to authority paths. A key
+     * that names no path of this root is dropped: an id lost means a measure, never an id on the wrong file. */
+    const authorityIds = (changeset: Changeset): EntryIdsCarrier => {
+      const ids = (changeset as EntryIdsCarrier)[entryIdsKey];
+      if (ids === undefined) {
+        return {};
+      }
+      const rekeyed: Record<string, RowIds> = {};
+      for (const [path, value] of Object.entries(ids)) {
+        try {
+          rekeyed[resolveLocal(path).authorityPath] = value;
+        } catch {
+          /* Not a path of this root. */
+        }
+      }
+      return { [entryIdsKey]: rekeyed };
+    };
     const apply = async (changeset: Changeset): Promise<ChangesetReceipt> =>
       this._pipeline.apply(
         {
@@ -991,6 +1002,8 @@ export class RootedViews {
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
           /* A tree write's origin passes through as it came (`tree-write.ts`). */
           ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
+          /* Its entries' ids too, keyed by authority path as the entries are (E1b-1 review, F2). */
+          ...authorityIds(changeset),
         },
         mutationContext,
       );
@@ -1457,7 +1470,7 @@ export class RootedViews {
      * one root. Every path is a view path; the rows key it under the captured mount's provider base.
      */
     const trust = trustContextOf(captured.provider, this._trust);
-    const trustRoot = trust === undefined ? undefined : trustRootOf(trust.layout, captured.providerBasePath);
+    const trustRoot = trust === undefined ? undefined : rootOf(trust.layout, captured.providerBasePath);
     const trustMethods =
       trust === undefined || trustRoot === undefined
         ? {}

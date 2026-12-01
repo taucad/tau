@@ -4159,7 +4159,7 @@ describe('ChatSessionStore', () => {
 
     expect(deps.chatRecordsOf).not.toHaveBeenCalled();
     expect(deps.touchChatRecency).not.toHaveBeenCalled();
-    expect(deps.getChat).toHaveBeenCalledWith('chat_elsewhere', undefined);
+    expect(deps.getChat).not.toHaveBeenCalled();
   });
 
   it('acknowledges foreign watches before reading and fences a held read across a burst and final release', async () => {
@@ -9642,6 +9642,29 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     store.release(chatId);
   });
 
+  /*
+   * Project identity W3 (I3): this device's placement is the working copy's composer record, read by the route the
+   * chat is observed under, never by the project its record names, which another copy shares.
+   */
+  it.each([
+    ['names another project', 'proj_another'],
+    ['holds only a log', ''],
+  ])('should read the placement of a chat whose record %s from its route', async (_label, resourceId) => {
+    const chatId = 'chat_routed_pin';
+    const deps = createStubDeps();
+    seedPlacement(deps, chatId, 'origin');
+    deps.getChat.mockResolvedValue(chatRow(chatId, resourceId, { activeExecution: { kind: 'tau', model } }));
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    const unobserve = store.observe(chatId, projectId);
+
+    await expect(store.getChatHostSettings(chatId)).resolves.toMatchObject({
+      activeExecution: { kind: 'tau', model, hostId: 'origin' },
+    });
+    expect(deps.getChat).toHaveBeenCalledWith(chatId, projectId);
+    unobserve();
+  });
+
   /* Another tab can change this chat's composer record; a choice made here is written, never skipped as unchanged. */
   it('should write a placement change even when this session last saw the same placement', async () => {
     const chatId = 'chat_cross_tab';
@@ -10151,11 +10174,14 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    /* A listed chat is observed in its project: that names the working copy its records are read from (W3). */
+    const unobserve = store.observe(chatId, projectId);
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model });
 
     await writeChatPlacement({ client: deps.client, projectId, chatId, placement: 'origin' });
 
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: 'origin' });
+    unobserve();
   });
 
   /* One read path: a chat opened right after a listing read its project's placements reads them no second time. */
@@ -10166,6 +10192,8 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    /* The listing observes the chat in its project, which names the working copy it reads (W3). */
+    const unobserve = store.observe(chatId, projectId);
     await store.getChatHostSettings(chatId);
     const reads = vi.spyOn(deps.client, 'readFile');
 
@@ -10181,6 +10209,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     });
     expect(reads.mock.calls.filter(([path]) => path === placementsPath)).toHaveLength(0);
     store.release(chatId);
+    unobserve();
   });
 
   /* A reach change heard while the chat loads is not lost: the held placement is checked again once it is held. */

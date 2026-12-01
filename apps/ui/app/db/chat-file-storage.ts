@@ -115,6 +115,9 @@ const placeholderRecord = (projectId: ProjectId | undefined, chatId: string): Ch
   updatedAt: 0,
 });
 
+/** One chat of one working copy: the store's key for it (audit row 24). */
+type ChatKey = Readonly<{ workingCopyId: WorkingCopyId; chatId: string }>;
+
 /** A chat record without a device's placement: see the module header. */
 const withPortableExecution = <Row extends Pick<Chat, 'activeExecution'>>(record: Row): Row => {
   const activeExecution = portableExecutionOf(record.activeExecution);
@@ -476,10 +479,8 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * which is what keeps a no-op clear from bumping `updatedAt` — the same
    * contract the object store's `writeChatAtomic` had.
    */
-  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24).
   const write = async (
-    workingCopyId: WorkingCopyId,
-    chatId: string,
+    { workingCopyId, chatId }: ChatKey,
     mutate: (chat: Chat) => Chat | undefined,
     writeOptions: Readonly<{ supersedeLegacyPlacement?: boolean }> = {},
   ): Promise<Chat | undefined> =>
@@ -520,16 +521,13 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     });
 
   /** As {@link write}, but `false` from the mutator means "nothing changed". */
-  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24).
   const patch = async (
-    workingCopyId: WorkingCopyId,
-    chatId: string,
+    key: ChatKey,
     mutate: (chat: Chat) => boolean,
-    writeOptions: Parameters<typeof write>[3] = {},
+    writeOptions: Parameters<typeof write>[2] = {},
   ): Promise<Chat | undefined> =>
     write(
-      workingCopyId,
-      chatId,
+      key,
       (chat) => {
         const draft = { ...chat };
         if (!mutate(draft)) {
@@ -652,7 +650,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * because this device's record travels nowhere and nothing else removes it.
    */
   const tombstone = async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
-    const deleted = await patch(workingCopyId, chatId, (chat) => {
+    const deleted = await patch({ workingCopyId, chatId }, (chat) => {
       if (isDeleted(chat)) {
         return false;
       }
@@ -670,7 +668,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       create(workingCopyId, projectId, { name: defaultNavigationChatName, messages: [] }),
 
     updateChat: async (workingCopyId, chatId, update: PartialDeep<Chat>) =>
-      write(workingCopyId, chatId, (chat) => {
+      write({ workingCopyId, chatId }, (chat) => {
         const isFullChat = 'id' in update && update.id === chatId;
         // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the caller's own contract: a full row replaces, a partial merges.
         const candidate = {
@@ -691,7 +689,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       if (trimmed.length === 0) {
         return undefined;
       }
-      return write(workingCopyId, chatId, (chat) =>
+      return write({ workingCopyId, chatId }, (chat) =>
         isDeleted(chat) || chat.name !== defaultNavigationChatName || chat.name === trimmed
           ? undefined
           : { ...chat, name: trimmed },
@@ -714,8 +712,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
     patchChat: async (workingCopyId, chatId, key, value) =>
       patch(
-        workingCopyId,
-        chatId,
+        { workingCopyId, chatId },
         (chat) => {
           if (key === 'messages') {
             throw new Error('Chat transcript messages are host-log-owned and cannot be patched in chat.json.');
@@ -730,13 +727,13 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       ),
 
     touchChatRecency: async (workingCopyId, chatId, requestedAt) =>
-      patch(workingCopyId, chatId, (chat) => {
+      patch({ workingCopyId, chatId }, (chat) => {
         chat.recencyAt = Math.max(requestedAt, getChatRecencyAt(chat) + 1);
         return true;
       }),
 
     consumeChatStartupRequest: async (workingCopyId, chatId, requestId) =>
-      patch(workingCopyId, chatId, (chat) => {
+      patch({ workingCopyId, chatId }, (chat) => {
         if (chat.startupRequest?.id !== requestId) {
           return false;
         }
@@ -745,7 +742,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       }),
 
     commitCancelledDraftRestore: async (workingCopyId, chatId, input: CommitCancelledDraftRestoreInput) =>
-      patch(workingCopyId, chatId, (chat) => {
+      patch({ workingCopyId, chatId }, (chat) => {
         if (input.clearStartupRequestId !== undefined && chat.startupRequest?.id === input.clearStartupRequestId) {
           delete chat.startupRequest;
           return true;

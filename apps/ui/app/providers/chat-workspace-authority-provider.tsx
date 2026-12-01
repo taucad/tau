@@ -4,7 +4,7 @@ import type { ProviderCapabilities } from '@taucad/filesystem';
 import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useProject } from '#hooks/use-project.js';
-import { chatWorkingCopyOf } from '#lib/chat-working-copy.js';
+import { chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';

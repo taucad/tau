@@ -33,7 +33,7 @@ import {
 } from '@taucad/billing-ui/components/usage/use-usage-filters';
 import { useCloudProjects } from '#hooks/use-cloud-projects.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
-import { projectLibraryEntryToListItem } from '@taucad/project-library/types/project-library.types';
+import { useProjects } from '#hooks/use-projects.js';
 import type { ChatRecordsReader } from '@taucad/billing-ui/components/usage/use-chat-name';
 import type { ProjectNames } from '@taucad/billing-ui/components/usage/activity-names';
 import {
@@ -204,17 +204,16 @@ function UsageContent(): React.JSX.Element {
    * project, never a working copy (usage is the project's, audit row 26), so it reads every copy of that project this
    * device lists: a lookup by project id over the rows, not a search for a chat id.
    */
-  const { getChatRecordsForResource, getProjects } = useProjectManager();
+  const { getChatRecordsForResource } = useProjectManager();
+  /* The listing the library already holds (its one cached query, every scope): opening a row runs no discovery pass. */
+  const { projects: listedCopies } = useProjects({ scope: 'all' });
   const readProjectChatRecords = useCallback<ChatRecordsReader>(
     async (projectId, readOptions) => {
-      const entries = await getProjects({ includeDeleted: true });
-      const copies = entries
-        .filter((entry) => entry.projectId === projectId)
-        .map((entry) => projectLibraryEntryToListItem(entry).id);
-      const perCopy = await Promise.all(copies.map(async (copy) => getChatRecordsForResource(copy, readOptions)));
+      const copies = listedCopies.filter((copy) => copy.projectId === projectId);
+      const perCopy = await Promise.all(copies.map(async (copy) => getChatRecordsForResource(copy.id, readOptions)));
       return perCopy.flat();
     },
-    [getChatRecordsForResource, getProjects],
+    [getChatRecordsForResource, listedCopies],
   );
 
   return (

@@ -106,6 +106,25 @@ export const routeChatWorkingCopy = (projectId: string): ChatWorkingCopy => {
   return { workingCopyId: keys.routeId, projectId: keys.projectId };
 };
 
+/**
+ * The working copy a chat surface names: a listed row's keys, or a project route's string key, which
+ * {@link routeChatWorkingCopy} parses only when a chat call is made (W5 keys the route by working copy).
+ *
+ * @param copy - The row's keys, or the route's key.
+ * @returns The working copy's key and the project it holds.
+ */
+export const chatWorkingCopyOf = (copy: string | ChatWorkingCopy): ChatWorkingCopy =>
+  typeof copy === 'string' ? routeChatWorkingCopy(copy) : copy;
+
+/**
+ * The key a working copy's chat queries are listed under, which the library invalidates by the copy's key.
+ *
+ * @param copy - The row's keys, or the route's key.
+ * @returns The copy's key as the query key names it.
+ */
+export const chatQueryKeyOf = (copy: string | ChatWorkingCopy): string =>
+  typeof copy === 'string' ? copy : copy.workingCopyId;
+
 /*
  * A project's lifecycle (W30): three axes, each answered by one owner and never inferred from another. A trashed
  * project is still on this device; a project with no cloud copy is not a network fault; storage that was revoked is

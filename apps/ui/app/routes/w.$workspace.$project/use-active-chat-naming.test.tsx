@@ -57,6 +57,43 @@ describe('useActiveChatNaming', () => {
     expect(generate).toHaveBeenCalledOnce();
   });
 
+  /* Project identity W3 (I12): the cloud is told the chat's project, never the route's working-copy key. */
+  it("names the chat's project to the name API, not the route key", async () => {
+    const applyGeneratedChatName = vi.fn().mockResolvedValue(undefined);
+    generate.mockResolvedValue('Bracket design');
+    renderHook(() =>
+      useActiveChatNaming({
+        activeChat: makeChat({ resourceId: 'proj_record00000000000000' }),
+        firstMessage: makeChat().messages[0],
+        isProjectLoading: false,
+        isChatsLoading: false,
+        applyGeneratedChatName,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(generate).toHaveBeenCalledWith({ projectId: 'proj_record00000000000000', text: 'design a bracket' });
+    });
+  });
+
+  it('asks no name for a chat whose record names no project yet', async () => {
+    const applyGeneratedChatName = vi.fn().mockResolvedValue(undefined);
+    renderHook(() =>
+      useActiveChatNaming({
+        activeChat: makeChat({ resourceId: '' }),
+        firstMessage: makeChat().messages[0],
+        isProjectLoading: false,
+        isChatsLoading: false,
+        applyGeneratedChatName,
+      }),
+    );
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   /* Chat performance WP-05 (server audit S-09): naming must not contend with the chat's first model step. */
   it('waits for the first model step to answer before it names the chat', async () => {
     const applyGeneratedChatName = vi.fn().mockResolvedValue(undefined);

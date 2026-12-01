@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import { useProjectManager } from '#hooks/use-project-manager.js';
-import { chatQueryKeyOf, chatWorkingCopyOf } from '#lib/chat-working-copy.js';
+import { chatQueryKeyOf, chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 
 /** Chat metadata of one working copy (a listed row's keys, or a project route's key), for navigation surfaces. */
 export function useChatRecords(

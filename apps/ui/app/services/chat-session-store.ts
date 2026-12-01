@@ -1258,6 +1258,11 @@ const spendAutoResume = (plan: AutoResumePlan, now: number): boolean => {
 };
 
 export class ChatSessionStore {
+  /*
+   * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
+   * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
+   * by (workingCopyId, chatId) (project identity blueprint, audit row 22).
+   */
   readonly #sessions = new Map<string, InternalSession>();
   readonly #observed = new Map<string, ObservedChat>();
   readonly #projectHostConnectors = new Map<string, ProjectHostConnector>();
@@ -1658,6 +1663,9 @@ export class ChatSessionStore {
     const session = this.#sessions.get(chatId);
     /* The project it is open or observed in names the chat's working copy; with neither, nothing is read. */
     const projectId = session?.projectId ?? this.#observed.get(chatId)?.projectId;
+    if (projectId === undefined) {
+      return undefined;
+    }
     const chat = await this.#deps.getChat(chatId, projectId);
     if (chat === undefined) {
       return undefined;
@@ -1672,7 +1680,8 @@ export class ChatSessionStore {
           live.loadError === undefined &&
           !this.#ownRunUnsettled(chatId)
         ? chatPlacementOf(live.activeExecution)
-        : await this.#storedPlacement(chat.resourceId, chatId);
+        : /* This device's placement is its working copy's composer record: the route, never the record's project (I3). */
+          await this.#storedPlacement(projectId, chatId);
     return {
       activeExecution: withChatPlacement(chat.activeExecution, placement),
       activeKernel: chat.activeKernel,

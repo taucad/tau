@@ -66,7 +66,7 @@ import {
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import type { ProjectKernelSelection } from '#hooks/use-project-kernel-options.js';
 import { localKernelOptions } from '#constants/local-kernel-options.js';
-import { chatWorkingCopyOf } from '#lib/chat-working-copy.js';
+import { chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import { projectMachine } from '#machines/project.machine.js';
 import type {
   ProjectContext,

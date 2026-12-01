@@ -7,7 +7,7 @@ import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { isUnownedChatObservation } from '@taucad/ui-core/lib/chat-observation-guard';
 import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
-import { chatQueryKeyOf, chatWorkingCopyOf } from '#lib/chat-working-copy.js';
+import { chatQueryKeyOf, chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import type { ChatHistoricalUsage, ChatSessionStore } from '#services/chat-session-store.js';
 
 /** Keep an observation slot until its host read settles, without holding every project log open. */

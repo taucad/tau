@@ -2623,6 +2623,41 @@ describe('a streamed write whose move fails part way (E1a-F2)', () => {
       expect(await stagedCount(root)).toBe(0);
     });
 
+    /* Nothing holds the path's token across writeFileStream's existence check and its move: another writer creates the
+     * target while the stream is read. The move empties or removes that file and fails; the staged copy must not be
+     * removed as a created target's would be, or neither writer's bytes survive anywhere. */
+    it('keeps a whole copy when another writer created the target after the existence check', async () => {
+      const { root, provider, table } = await mountBound();
+      await scopedWrite(provider, 'proj/seed.bin', before);
+      const id = await rootIdOf(provider);
+      injectAtStaged('move', moveFailed, { kill: false, engine });
+      let raced = false;
+      const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        async pull(controller) {
+          if (!raced) {
+            raced = true;
+            /* Another writer, acknowledged and recorded, creates the path while this stream stages. */
+            await scopedWrite(provider, 'proj/race.bin', before);
+            controller.enqueue(grown);
+            return;
+          }
+          controller.close();
+        },
+      });
+
+      await expect(provider.writeFileStream('proj/race.bin', source)).rejects.toThrow();
+      vi.restoreAllMocks();
+
+      const target = await read(await root.getDirectoryHandle('proj'), 'race.bin');
+      const copies = await staged(root);
+      const row = await table.row(id, 'proj/race.bin');
+      const whole =
+        (target !== undefined && (equal(target, before) || equal(target, grown))) ||
+        [...copies.values()].some((copy) => equal(copy, grown));
+      /* Either a whole version survives, or the path is at least flagged rather than recorded as `before`. */
+      expect(whole || row?.flag !== undefined).toBe(true);
+    });
+
     it('to a new file under a write scope, removes its staged copy and never records an empty target unflagged', async () => {
       const { root, provider, table } = await mountBound();
       await scopedWrite(provider, 'proj/seed.bin', before);
@@ -2708,8 +2743,8 @@ describe('a streamed write whose move fails part way (E1a-F2)', () => {
     });
   });
 
-  it('reads its staged copy back for a note only when a mark names the path, so an unmarked write pays nothing', async () => {
-    const { provider } = await mountBound();
+  it('reads its staged copy back for a note only when a mark names an existing path, so other writes pay nothing', async () => {
+    const { provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);
     await provider.mkdir('proj/.git', { recursive: true });
     await provider.writeFile('proj/.git/index', before);
@@ -2721,11 +2756,19 @@ describe('a streamed write whose move fails part way (E1a-F2)', () => {
         return directory.name === realmOwnerId && (call[1] as { create?: boolean } | undefined)?.create !== true;
       }).length;
 
+    const noted = vi.spyOn(table, 'note');
+
     await provider.writeFileStream('proj/.git/index', streamOf(grown));
     expect(readsBack()).toBe(0);
 
+    /* A new file has no old version to lose: even under a mark, it builds no note and reads nothing back. */
+    await scopedStream(provider, 'proj/fresh.bin', grown);
+    expect(readsBack()).toBe(0);
+    expect(noted).not.toHaveBeenCalled();
+
     await scopedStream(provider, 'proj/doc.bin', grown);
     expect(readsBack()).toBe(1);
+    expect(noted).toHaveBeenCalledTimes(1);
   });
 
   it('keeps and counts a dead realm’s unnamed staged copy at each start, never removing it', async () => {

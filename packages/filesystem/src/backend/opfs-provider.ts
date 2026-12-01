@@ -1186,7 +1186,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
       /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
        * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
        * only when the target is provably as the move found it. */
-      if (destination.created === true || (found !== undefined && found === (await targetState(destination)))) {
+      /* A target created for this write counts only while it was measured empty or absent: another writer may have
+       * made it whole since the caller looked, and the move may have emptied that version. */
+      if (
+        (destination.created === true && (found === 'absent' || found?.startsWith('0:') === true)) ||
+        (found !== undefined && found === (await targetState(destination)))
+      ) {
         await staging.removeEntry(stagedName).catch(() => undefined);
         throw this._moveError(error, path, path);
       }

@@ -264,6 +264,14 @@ export type KeyChoice = Readonly<{
   trusted: boolean;
 }>;
 
+/** One root as one transaction read it. @internal */
+export type TrustSnapshot = Readonly<{
+  rows: TrustRow[];
+  marks: TrustMark[];
+  version: number;
+  epoch: number | undefined;
+}>;
+
 /** The table's transactions. @internal */
 export type TrustTable = Readonly<{
   /** Write the realm's `realms` row. */
@@ -348,6 +356,12 @@ export type TrustTable = Readonly<{
   rows: (root: string) => Promise<TrustRow[]>;
   /** Every open mark of a root. */
   marks: (root: string) => Promise<TrustMark[]>;
+  /**
+   * A root's rows (tombstones included: read them through {@link liveRows}), its open marks, its version and the
+   * table's epoch (`undefined` with no `origin` record), read in one transaction, so no record lands between them
+   * (E1b's trust rule).
+   */
+  snapshot: (root: string) => Promise<TrustSnapshot>;
   /**
    * Record what measures found (E1b), in one transaction: each record commits only while the table's epoch is its
    * token's, the path's row version is unchanged and no open mark names the path or an ancestor. Resolves, in order,
@@ -870,6 +884,16 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
       run(['marks'], { mode: 'readonly' }, async (transaction) =>
         settle(transaction.objectStore('marks').index('root').getAll(root)),
       ) as Promise<TrustMark[]>,
+    snapshot: async (root) =>
+      run(['origin', 'roots', 'rows', 'marks'], { mode: 'readonly' }, async (transaction) => {
+        const [rows, marks, current, stored] = await Promise.all([
+          settle(transaction.objectStore('rows').getAll(rowsUnder(root))) as Promise<TrustRow[]>,
+          settle(transaction.objectStore('marks').index('root').getAll(root)) as Promise<TrustMark[]>,
+          settle(transaction.objectStore('roots').get(root)) as Promise<RootRecord | undefined>,
+          settle(transaction.objectStore('origin').get('origin')) as Promise<OriginRecord | undefined>,
+        ]);
+        return { rows, marks, version: current?.version ?? 0, epoch: stored?.epoch };
+      }),
     recordMeasured: async ({ records, signal }) =>
       run(['origin', 'roots', 'rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const stored = (await settle(transaction.objectStore('origin').get('origin'))) as OriginRecord | undefined;

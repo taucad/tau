@@ -6,7 +6,7 @@ import { tauPathPolicy } from '#path-registry.js';
 import { exactPathKey, isTombstone, liveRows, openTrustTable } from '#backend/trust-table.js';
 import type { MarkRequest, RowFlag, RowIds, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { entryIdsKey } from '#entry-ids.js';
-import { batchWriteScope, bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
+import { batchWriteScope, bindTrust, recoverOwner, rootOf, trustBindingOf, withWriteScope } from '#write-seam.js';
 import type { OpenWriteScope } from '#write-seam.js';
 
 /*
@@ -364,5 +364,58 @@ describe('E1b-1: ids into rows', () => {
     });
 
     expect(open?.committed).toEqual(new Map([[root, 2]]));
+  });
+});
+
+/** STO-25 E1b-1, for E1b-2's trust rule: the seam's binding and roots, and one root read in one transaction. */
+describe('E1b-1: what the trust rule reads', () => {
+  it('hands out a bound provider’s binding, and none for a provider not bound', () => {
+    const { provider, table } = boundProject();
+
+    expect(trustBindingOf(provider)).toMatchObject({
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project',
+      storageRootKey: 'memory:rows',
+      provider,
+    });
+    expect(trustBindingOf(new MemoryProvider())).toBeUndefined();
+  });
+
+  it.each([
+    ['project', 'src/a.ts', ''],
+    ['project-directories', 'proj/src/a.ts', 'proj'],
+    ['project-directories', '.tau/staging/x', undefined],
+    ['project-directories', 'tau-node-modules/x.d.ts', undefined],
+    ['project', '.tau/checkouts/p/c/src/a.ts', '.tau/checkouts/p/c'],
+  ] as const)('puts a %s path %s in root %s', (layout, path, root) => {
+    expect(rootOf(layout, path)).toBe(root);
+  });
+
+  it('reads a root’s rows, tombstones included, its marks, its version and the epoch in one snapshot', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.ts', 'a');
+    await write(provider, 'gone.ts', 'g');
+    await withWriteScope(provider, { paths: ['gone.ts'] }, async () => provider.unlink('gone.ts'));
+    const root = await rootIdOf(provider);
+    const [dead] = await deadMark(table, { root, paths: ['b.ts'], prefixes: [] });
+
+    const snapshot = await table.snapshot(root);
+
+    expect(snapshot).toEqual({
+      rows: await table.rows(root),
+      marks: [dead],
+      version: 3,
+      epoch: 0,
+    });
+    expect(liveRows(snapshot.rows).map(({ path }) => path)).toEqual(['a.ts']);
+    await expect(table.snapshot('no-root')).resolves.toEqual({ rows: [], marks: [], version: 0, epoch: 0 });
+  });
+
+  it('answers no epoch for a table with no origin record', async () => {
+    const table = openTrustTable(`tau-fs-trust-rows-${databaseSequence++}`)!;
+
+    await expect(table.snapshot('r')).resolves.toEqual({ rows: [], marks: [], version: 0, epoch: undefined });
   });
 });

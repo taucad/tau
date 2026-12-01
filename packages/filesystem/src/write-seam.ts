@@ -132,8 +132,12 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
 
 type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
 
-/** How a bound provider's paths fall into roots: a root that is one project, or a root of project directories. */
-type TrustLayout = 'project' | 'project-directories';
+/**
+ * How a bound provider's paths fall into roots: a root that is one project, or a root of project directories.
+ *
+ * @internal
+ */
+export type TrustLayout = 'project' | 'project-directories';
 
 /**
  * What binds a provider to the trust table.
@@ -251,8 +255,13 @@ export const isVersionedRootPath = (policy: PathPolicy, path: string): boolean =
 /**
  * The root a provider path is in: a linked checkout's tree, else the provider itself for a root that is one project,
  * or the project directory for a root of project directories.
+ *
+ * @internal
+ * @param layout - How the bound provider's paths fall into roots.
+ * @param path - A provider path.
+ * @returns The root's provider path, or `undefined` for a path in no root.
  */
-const rootOf = (layout: TrustLayout, path: string): string | undefined => {
+export const rootOf = (layout: TrustLayout, path: string): string | undefined => {
   const relative = trimmed(path);
   const checkout = checkoutPath.exec(relative)?.groups?.['root'];
   if (checkout !== undefined) {
@@ -333,6 +342,19 @@ export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void 
     refused: new Map(),
   };
 };
+
+/**
+ * The binding a provider is bound to the trust table with, and the provider it binds (E1b's trust rule reads its
+ * table, key and layout), or `undefined` for a provider not bound.
+ *
+ * @internal
+ * @param provider - Where writes land: the provider or a registry view of it.
+ * @returns The binding.
+ */
+export const trustBindingOf = (
+  provider: WriteTarget,
+): (TrustBinding & Readonly<{ provider: Pick<FileSystemProvider, 'readFile' | 'stat'> }>) | undefined =>
+  (provider as ScopeSlot)[trustSlot];
 
 /**
  * Whether a provider is bound to the trust table, and if so whether an open scope's mark names a path now.

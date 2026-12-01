@@ -92,6 +92,29 @@ describe('writer routes through the write seam', () => {
     expect(rows.filter((row) => !isTombstone(row)).map(({ path }) => path)).toEqual(['log.txt']);
   });
 
+  it('should leave an entry the provider batch did not apply out of the record (fix round 4)', async () => {
+    const { service, provider } = context;
+    const applyBatch = provider.applyBatch!.bind(provider);
+    vi.spyOn(provider, 'applyBatch').mockImplementation(async (entries, options) => {
+      const receipts = await applyBatch(entries, options);
+      /* The provider's own route reports its last entry uncertain, as a native write that failed to commit does. */
+      return receipts.map((receipt, index) =>
+        index === entries.length - 1 ? { outcome: 'uncertain', error: new Error('not committed') } : receipt,
+      );
+    });
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await service.writeFiles({ '/src/a.ts': { content: 'a' }, '/src/b.ts': { content: 'b' } }).catch(() => undefined);
+
+    const root = await context.provider.readFile('.tau/index/root-id', 'utf8');
+    const rows = await table.rows(root.trim());
+    expect(rows.map(({ path }) => path)).toContain('src/a.ts');
+    expect(rows.map(({ path }) => path)).not.toContain('src/b.ts');
+    const debts = await table.marks(root.trim());
+    expect(debts.flatMap(({ paths }) => paths)).toEqual(['src/b.ts']);
+  });
+
   it('should scope a checked write and delete, with and without the provider check', async () => {
     const { service, provider } = context;
     await service.writeFile('/part.ts', 'one');

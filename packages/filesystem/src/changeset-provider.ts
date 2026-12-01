@@ -28,7 +28,7 @@ import {
 } from '#changeset.js';
 import { PhaseAdmission } from '#changeset-admission.js';
 import type { Occupancy } from '#changeset-admission.js';
-import { applyBatchWithPrimitives } from '#backend/batch.js';
+import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.js';
 import type { BatchPrimitives } from '#backend/batch.js';
 import type { FileSystemProvider } from '#types.js';
 import { batchWriteScope, withWriteScope } from '#write-seam.js';
@@ -251,8 +251,14 @@ export const applyChangesetToProvider = async (
         // oxlint-disable-next-line no-await-in-loop -- a later phase starts only once the earlier one applied.
         results = await inScope(
           phaseEntries,
+          /* Inside the scope, so an entry that did not apply is left out of the record it closes with. */
           async () =>
-            provider.applyBatch?.(phaseEntries, options) ?? applyBatchWithPrimitives(provider, phaseEntries, options),
+            noteUnsettledEntries(
+              provider,
+              phaseEntries,
+              await (provider.applyBatch?.(phaseEntries, options) ??
+                applyBatchWithPrimitives(provider, phaseEntries, options)),
+            ),
         );
       } catch (error) {
         results = phaseEntries.map(() => ({ outcome: 'uncertain', error }));

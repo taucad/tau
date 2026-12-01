@@ -9,6 +9,7 @@ import { exactPathKey, openTrustTable, readRootId } from '#backend/trust-table.j
 import type { MarkNote, TrustTable } from '#backend/trust-table.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { applyChangesetToProvider } from '#changeset-provider.js';
 import { bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
 import { workerTimings } from '#worker-timings.js';
 
@@ -524,6 +525,50 @@ describe('a replace whose staged write finds no space', () => {
     injectAtStaged('write', quota, { kill: false });
 
     await expect(provider.writeFile('nested/doc.bin', grown)).rejects.toThrow("'nested/doc.bin'");
+  });
+});
+
+describe('a native batch write that does not apply (fix round 4)', () => {
+  it('leaves the path out of the record, as debt, whatever route produced the receipt', async () => {
+    const { provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const id = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* Recovery cannot settle the debt here, so a path left out of the record stays named by its mark. */
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    /* A batch file below the large-write bound goes through `createWritable`, which fails as it closes. */
+    vi.spyOn(directoryProto, 'getFileHandle').mockImplementation(async function (
+      this: Directory,
+      name: string,
+      open?: { create?: boolean },
+    ) {
+      const handle = await originalGetFileHandle.call(this, name, open);
+      if (this.name === 'proj' && name === 'doc.bin') {
+        const create = handle.createWritable.bind(handle);
+        handle.createWritable = async (...arguments_) => {
+          const writable = await create(...arguments_);
+          Object.defineProperty(writable, 'close', {
+            value: async (): Promise<never> => {
+              throw new DOMException('The write could not be committed.', 'InvalidStateError');
+            },
+          });
+          return writable;
+        };
+      }
+      return handle;
+    });
+
+    const receipt = await applyChangesetToProvider(provider, {
+      entries: [
+        { op: 'write', path: 'proj/other.bin', data: grown },
+        { op: 'write', path: 'proj/doc.bin', data: grown },
+      ],
+    });
+
+    expect(receipt.entries[1]?.outcome).not.toBe('applied');
+    expect(await table.row(id, 'proj/other.bin')).toBeDefined();
+    const debts = await table.marks(id);
+    expect(debts.map(({ paths }) => paths)).toEqual([['proj/doc.bin']]);
   });
 });
 

@@ -71,37 +71,73 @@ const sameBytes = (left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>
 
 /** One expected file to measure: where it is, through what, and what it must be. @internal */
 export type ExpectedFileCheck = Readonly<{
-  provider: Pick<FileSystemProvider, 'readFile'> & Partial<Pick<FileSystemProvider, 'getFileMode'>>;
+  provider: Pick<FileSystemProvider, 'readFile' | 'stat'> & Partial<Pick<FileSystemProvider, 'getFileMode'>>;
   path: string;
   expected: TreeWriteExpected;
 }>;
 
 /**
  * Measure each expected path, under the caller's tokens, and name the first that is not what its tree write expects.
- * No trusted row answers yet (E1b), so every path is read, {@link statConcurrency} at a time. A path that holds no
- * file (absent, a directory, or under a file) is not an expected file. A path expected absent must be absent, or hold
- * exactly the file its create names; a directory there, or a file on its parent path, is not absent. A provider that
- * keeps no mode has none to compare: its capture reads a mode the checkout cannot hold as the tree's, so only the
- * bytes are compared there.
+ * No trusted row answers yet (E1b), so every path is measured, {@link statConcurrency} at a time.
+ *
+ * - A path expected to hold a file is read: one that holds no file (absent, a directory, or under a file) is not it.
+ *   A provider that keeps no mode has none to compare: its capture reads a mode the checkout cannot hold as the tree's,
+ *   so only the bytes are compared there.
+ * - A path expected absent must hold nothing, and no parent path may be a file: some providers answer a path under a
+ *   file as absent, so each missing path's parents are stated up to the first one that exists, once per changeset. A
+ *   create that names its file also passes when the path holds exactly it (a resumed tree write's own landing), so
+ *   only such a path is read; any other is stated.
  *
  * @internal
  * @param checks - Each path and what it must hold.
  * @returns The position of the first changed path, or `-1` when every path is as expected.
  */
 export const firstChangedFile = async (checks: readonly ExpectedFileCheck[]): Promise<number> => {
+  /* Whether a parent path is a file, by provider and path: each parent stated once per changeset. */
+  const parents = new Map<unknown, Map<string, Promise<boolean>>>();
+  const isFile = async (provider: ExpectedFileCheck['provider'], parent: string): Promise<boolean> => {
+    try {
+      const stat = await provider.stat(parent);
+      return stat.type === 'file';
+    } catch (error) {
+      if (!isNotFoundError(error)) {
+        throw error;
+      }
+      return (error as { code?: unknown }).code === 'ENOTDIR' || underFile(provider, parent);
+    }
+  };
+  const underFile = async (provider: ExpectedFileCheck['provider'], path: string): Promise<boolean> => {
+    const separator = path.lastIndexOf('/');
+    if (separator <= 0) {
+      return false;
+    }
+    const parent = path.slice(0, separator);
+    let known = parents.get(provider);
+    if (known === undefined) {
+      known = new Map();
+      parents.set(provider, known);
+    }
+    let answer = known.get(parent);
+    if (answer === undefined) {
+      answer = isFile(provider, parent);
+      known.set(parent, answer);
+    }
+    return answer;
+  };
   const unchanged = await mapConcurrent(checks, statConcurrency, async ({ provider, path, expected }) => {
     const file = 'absent' in expected ? expected.creating : expected;
     try {
-      const content = await provider.readFile(path);
       if (file === undefined) {
+        await provider.stat(path);
         return false;
       }
+      const content = await provider.readFile(path);
       const mode = provider.getFileMode === undefined ? file.mode : await provider.getFileMode(path);
       return mode === file.mode && sameBytes(content, file.content);
     } catch (error) {
       const { code } = error as { code?: unknown };
       if (isNotFoundError(error) || code === 'EISDIR') {
-        return 'absent' in expected && code !== 'ENOTDIR' && code !== 'EISDIR';
+        return 'absent' in expected && code !== 'ENOTDIR' && code !== 'EISDIR' && !(await underFile(provider, path));
       }
       throw error;
     }

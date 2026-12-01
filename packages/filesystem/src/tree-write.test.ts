@@ -3,6 +3,15 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { MemoryProvider } from '#backend/memory-provider.js';
+import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
+import { OPFSProvider } from '#backend/opfs-provider.js';
+import { ChangeEventBus } from '#change-event-bus.js';
+import { MountTable } from '#mount-table.js';
+import { ProviderRegistry } from '#provider-registry.js';
+import { ResourceQueue } from '#resource-queue.js';
+import { WorkspaceFileService } from '#workspace-file-service.js';
+import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import type { FileSystemProvider } from '#types.js';
 import { tauPathPolicy } from '#path-registry.js';
 import {
   exactPathKey,
@@ -210,6 +219,114 @@ describe('a tree write’s precondition at a path it creates', () => {
     expect(stopped.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
     await expect(provider.exists('absent.ts')).resolves.toBe(false);
     await expect(provider.readFile('other.ts', 'utf8')).resolves.toBe('someone else');
+  });
+});
+
+/* Fix round 1, fix 2: IndexedDB and Memory answer a path under a file as absent, not ENOTDIR. */
+describe('a tree write’s create under a file another origin made', () => {
+  let parentSequence = 0;
+  const backends: ReadonlyArray<readonly [string, () => Promise<FileSystemProvider>]> = [
+    ['Memory', async () => new MemoryProvider()],
+    [
+      'IndexedDB',
+      async () => {
+        const provider = new DirectIdbProvider(`tau-fs-tree-write-parent-${String(parentSequence++)}`);
+        await provider.initialize();
+        return provider;
+      },
+    ],
+    [
+      'OPFS',
+      async () => {
+        const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
+        vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+        const provider = new OPFSProvider();
+        await provider.initialize();
+        return provider;
+      },
+    ],
+  ];
+  const creates = (): ChangesetEntry[] => [
+    expectingAbsent({ op: 'write', path: 'first.ts', data: 'first', create: true }, 'first'),
+    expectingAbsent({ op: 'write', path: 'a/b', data: 'b', create: true }, 'b'),
+  ];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(backends)('should write nothing of the changeset on %s, through the bare provider', async (_, create) => {
+    const provider = await create();
+    await provider.writeFile('a', 'another origin');
+
+    const receipt = await applyChangesetToProvider(provider, { entries: creates() });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    expect(receipt.entries[1]?.error).toMatchObject({ code: 'ECHANGED' });
+    await expect(provider.exists('first.ts')).resolves.toBe(false);
+    await expect(provider.readFile('a', 'utf8')).resolves.toBe('another origin');
+  });
+
+  it.each(backends)('should write nothing of the changeset on %s, through the authority', async (_, create) => {
+    const provider = await create();
+    await provider.writeFile('a', 'another origin');
+    const mountTable = new MountTable();
+    mountTable.mount('/', provider, { class: 'authored', backend: 'memory', storageRootKey: 'parent:0' });
+    const service = new WorkspaceFileService({
+      providerRegistry: new ProviderRegistry({
+        databasePrefix: `tau-fs-tree-write-parent-${String(parentSequence++)}`,
+      }),
+      resourceQueue: new ResourceQueue(),
+      eventBus: new ChangeEventBus(),
+      mountTable,
+    });
+    try {
+      const rooted = service.createRootedFileSystem('/');
+
+      const receipt = await applyOf(rooted)({ entries: creates() });
+
+      expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+      await expect(rooted.exists('first.ts')).resolves.toBe(false);
+      await expect(rooted.readFile('a', 'utf8')).resolves.toBe('another origin');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('should state, not read, a present path whose create names no file (fix 5)', async () => {
+    const provider = new MemoryProvider();
+    await provider.writeFile('large.bin', 'a large object');
+    const read = vi.fn(async (path: string) => provider.readFile(path));
+    const counted = Object.assign(Object.create(provider) as MemoryProvider, { readFile: read });
+
+    const changed = await firstChangedFile([{ provider: counted, path: 'large.bin', expected: { absent: true } }]);
+
+    expect(changed).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('should state each parent once per changeset, up to the first that exists', async () => {
+    const provider = new MemoryProvider();
+    await provider.mkdir('src');
+    const stated: string[] = [];
+    const counted = Object.assign(Object.create(provider) as MemoryProvider, {
+      stat: async (path: string) => {
+        stated.push(path);
+        return provider.stat(path);
+      },
+    });
+
+    const changed = await firstChangedFile(
+      ['src/deep/one.ts', 'src/deep/two.ts', 'src/deep/three.ts'].map((path) => ({
+        provider: counted,
+        path,
+        expected: { absent: true },
+      })),
+    );
+
+    expect(changed).toBe(-1);
+    expect(stated.filter((path) => path === 'src/deep')).toHaveLength(1);
+    expect(stated.filter((path) => path === 'src')).toHaveLength(1);
   });
 });
 

@@ -213,6 +213,8 @@ describe('a file another origin creates at a path the tree write owes, on a chec
 
     await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
       code: 'CHECKOUT_CONFLICT',
+      message:
+        'owed.ts was created while these files were being updated. 2 more files were refused: added.ts, zz-added.ts.',
     });
 
     await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('another origin’s file\n');
@@ -236,6 +238,43 @@ describe('a file another origin creates at a path the tree write owes, on a chec
     expect(calls).toEqual({ writeFile: 1, rename: 0 });
     await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('landed\n');
     await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('owed\n');
+  });
+
+  it('should resume past its own landing in the first of several changesets (fix 1)', async () => {
+    const paths = Array.from(
+      { length: maximumChangesetEntries + 20 },
+      (_, index) => `src/f-${String(index).padStart(4, '0')}.ts`,
+    );
+    /* The stopped tree write landed the first file of its first changeset. */
+    const tree = await treeOf({ [paths[0]!]: 'new\n' });
+    const { checkout, calls } = browserLike(tree);
+    const target = new ImmutableRevisionTree(paths.map((path) => [path, 'new\n']));
+
+    const result = await materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) });
+
+    expect(result.paths).toHaveLength(paths.length);
+    expect(calls.writeFile).toBe(paths.length - 1);
+    await expect(tree.readFile(paths.at(-1)!, 'utf8')).resolves.toBe('new\n');
+  });
+
+  it('should keep a file another origin created with the target’s bytes when a later conflict rolls back (fix 3)', async () => {
+    const tree = await treeOf({ 'r.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    const before = new ImmutableRevisionTree([['r.ts', 'old\n']]);
+    /* After the capture, another origin creates `same.ts` with the target's bytes, and a save lands on `r.ts`. */
+    await tree.writeFile('same.ts', 'same\n');
+    await tree.writeFile('r.ts', 'saved\n');
+    const target = new ImmutableRevisionTree([
+      ['r.ts', 'new\n'],
+      ['same.ts', 'same\n'],
+    ]);
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
+
+    await expect(tree.readFile('same.ts', 'utf8')).resolves.toBe('same\n');
+    await expect(tree.readFile('r.ts', 'utf8')).resolves.toBe('saved\n');
   });
 
   it('should refuse anything else at a path it creates when it resumes, and write none of its changeset', async () => {

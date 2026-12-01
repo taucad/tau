@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T08:23:22.207Z",
+  "updatedAt": "2026-12-01T08:25:31.493Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -13198,6 +13198,19 @@
       "rejected": 0
     },
     {
+      "run": 46604529473,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3227",
+      "sha": "47d992792cfc1f78da41c6d1611174b2ec519f9f",
+      "at": "2026-12-01T08:25:15Z",
+      "conclusion": "success",
+      "artifacts": 5,
+      "counted": 1813,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46605665422,
       "attempt": 1,
       "event": "push",
@@ -13655,14 +13668,14 @@
       }
     },
     "build123d:test:native-darwin": {
-      "executions": 201,
-      "tests": 2814,
+      "executions": 202,
+      "tests": 2828,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "targets": {
-        "test:native-darwin darwin-arm64": 189
+        "test:native-darwin darwin-arm64": 190
       }
     },
     "bundler-core:test": {
@@ -13755,14 +13768,14 @@
       }
     },
     "cli-e2e:test:native-darwin": {
-      "executions": 243,
-      "tests": 2430,
+      "executions": 244,
+      "tests": 2440,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "targets": {
-        "test:native-darwin darwin-arm64": 226
+        "test:native-darwin darwin-arm64": 227
       }
     },
     "cli-e2e:test:scenarios": {
@@ -14485,14 +14498,14 @@
       }
     },
     "picogk:test:native-darwin": {
-      "executions": 138,
-      "tests": 3174,
+      "executions": 139,
+      "tests": 3197,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "targets": {
-        "test:native-darwin darwin-arm64": 129
+        "test:native-darwin darwin-arm64": 130
       }
     },
     "picogk:test:native-linux": {
@@ -14765,25 +14778,25 @@
       }
     },
     "scripts:test": {
-      "executions": 460,
-      "tests": 697074,
+      "executions": 461,
+      "tests": 698782,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "targets": {
-        "test linux-x64": 414
+        "test linux-x64": 415
       }
     },
     "scripts:test:e2e": {
-      "executions": 487,
-      "tests": 28246,
+      "executions": 488,
+      "tests": 28304,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "targets": {
-        "test:e2e linux-x64": 442
+        "test:e2e linux-x64": 443
       }
     },
     "settings-ui:test": {
@@ -16895,18 +16908,18 @@
       "targetKey": "test:native-darwin",
       "file": "src/commands/serve.integration.test.ts",
       "firstSeen": "2026-11-25T18:53:36Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "lastFailure": "2026-11-27T18:09:01Z",
-      "executions": 239,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 144,
+      "passStreak": 145,
       "variants": {
         "darwin-arm64": {
-          "executions": 239,
+          "executions": 240,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-12-01T08:01:11Z"
+          "lastSeen": "2026-12-01T08:25:15Z"
         }
       },
       "events": [
@@ -16938,14 +16951,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 15365158808859191662",
         "darwin-arm64 15403638044258389353",
         "darwin-arm64 4888674145371672194",
         "darwin-arm64 15194511839260246449",
         "darwin-arm64 3000345709213914175",
         "darwin-arm64 11779458402808183355",
         "darwin-arm64 12305924530738582803",
-        "darwin-arm64 9230259611740697247"
+        "darwin-arm64 9230259611740697247",
+        "darwin-arm64 6223290923960382435"
       ],
       "failureShas": [
         "2d3d44bb0966bbbd1ecddf20c9e65a58a12c165d"
@@ -26662,21 +26675,21 @@
     },
     "picogk › src/picogk.native.integration.test.ts > PicoGK native C# kernel > runs the pinned ShapeKernel HeatX program and captures only its final viewer scene": {
       "project": "picogk",
-      "targetKey": "test:native-linux",
+      "targetKey": "test:native-darwin",
       "file": "src/picogk.native.integration.test.ts",
       "firstSeen": "2026-11-30T20:54:22Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "lastFailure": "2026-11-30T20:54:22Z",
-      "executions": 54,
+      "executions": 55,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 53,
+      "passStreak": 54,
       "variants": {
         "darwin-arm64": {
-          "executions": 27,
+          "executions": 28,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-01T08:01:11Z",
+          "lastSeen": "2026-12-01T08:25:15Z",
           "stableBefore": 102
         },
         "linux-x64": {
@@ -26704,14 +26717,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 12846034866404273534",
         "linux-x64 1954806443357962435",
         "darwin-arm64 12889514858505210437",
         "linux-x64 15550390870687341186",
         "linux-x64 14358745855325062654",
         "darwin-arm64 598118350909581756",
         "darwin-arm64 10132014310033743751",
-        "linux-x64 775031364998312875"
+        "linux-x64 775031364998312875",
+        "darwin-arm64 12538474036460154559"
       ],
       "failureShas": [
         "ea3b807a323d4b42cc716c30f8e71667313aaf8b"
@@ -26886,18 +26899,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-01T08:01:11Z",
+      "lastSeen": "2026-12-01T08:25:15Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 420,
+      "executions": 421,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 415,
+      "passStreak": 416,
       "variants": {
         "linux-x64": {
-          "executions": 420,
+          "executions": 421,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-01T08:01:11Z"
+          "lastSeen": "2026-12-01T08:25:15Z"
         }
       },
       "events": [],
@@ -26940,14 +26953,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 11231564081543877204",
         "linux-x64 10576257646424939836",
         "linux-x64 1568042304394537852",
         "linux-x64 7210631181220325072",
         "linux-x64 7410354596354802285",
         "linux-x64 4828511098349438004",
         "linux-x64 16863370613241320880",
-        "linux-x64 10619023553579273606"
+        "linux-x64 10619023553579273606",
+        "linux-x64 8156987940333371093"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -134885,7 +134898,8 @@
     46595080960,
     46598065138,
     46598984485,
-    46600728579
+    46600728579,
+    46604529473
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #3113 2026-12-01": {
@@ -136709,9 +136723,9 @@
     },
     "cli-e2e › src/commands/serve.integration.test.ts > tau serve native kernels on darwin-arm64 (W11 tier 4b, native-darwin) > should refuse .py and .cs from an empty store, prepare each kernel once over the daemon, then evaluate and export both models with no egress": {
       "since": "2026-11-30T23:43:50Z",
-      "executions": 23,
+      "executions": 24,
       "failures": 0,
-      "streak": 23,
+      "streak": 24,
       "streakRuns": [
         {
           "run": 46539174763,
@@ -136849,6 +136863,12 @@
           "run": 46598984485,
           "attempt": 1,
           "at": "2026-12-01T07:30:58Z",
+          "passes": 1
+        },
+        {
+          "run": 46604529473,
+          "attempt": 1,
+          "at": "2026-12-01T08:10:23Z",
           "passes": 1
         }
       ]
@@ -136993,9 +137013,9 @@
     },
     "picogk › src/picogk.native.integration.test.ts > PicoGK native C# kernel > runs the pinned ShapeKernel HeatX program and captures only its final viewer scene": {
       "since": "2026-11-30T23:43:52Z",
-      "executions": 26,
+      "executions": 27,
       "failures": 0,
-      "streak": 26,
+      "streak": 27,
       "streakRuns": [
         {
           "run": 46539180179,
@@ -137074,6 +137094,12 @@
           "attempt": 1,
           "at": "2026-12-01T07:30:58Z",
           "passes": 2
+        },
+        {
+          "run": 46604529473,
+          "attempt": 1,
+          "at": "2026-12-01T08:10:23Z",
+          "passes": 1
         }
       ]
     },

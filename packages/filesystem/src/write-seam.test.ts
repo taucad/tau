@@ -92,8 +92,8 @@ describe('write seam', () => {
 
   it("should look at recovery's own writes: a replace completed from its sibling and an append cut back", async () => {
     const provider = Object.assign(new MemoryProvider(), {
-      completeReplaceFromSibling: async (): Promise<string> => 'completed',
-      truncateUnfinishedAppend: async (): Promise<void> => undefined,
+      completeReplaceFromSibling: async (_replace: Readonly<Record<string, unknown>>): Promise<string> => 'completed',
+      truncateUnfinishedAppend: async (_append: Readonly<Record<string, unknown>>): Promise<void> => undefined,
     });
     const writes = instrumentWrites(provider, versioned);
 

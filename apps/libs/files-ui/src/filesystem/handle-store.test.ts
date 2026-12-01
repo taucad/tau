@@ -2533,7 +2533,7 @@ describe('node roots from the daemon that served the page', () => {
     return fetchMock;
   };
   const workspaceAnswer = (): Response =>
-    Response.json({ v: 1, root: servedRoot, directory: 'lamp', projectId: 'prj_K3d9Qm2Lx7Vb4Np8Rt1Zs' });
+    Response.json({ v: 1, root: servedRoot, directory: 'lamp', projectId: 'proj_K3d9Qm2Lx7Vb4Np8Rt1Zs' });
 
   afterEach(() => {
     // oxlint-disable-next-line unicorn/no-document-cookie -- expires the marker set above.

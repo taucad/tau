@@ -24,7 +24,7 @@ let asked: string | undefined;
 export const prewarmExternalAgent = async (
   input: Readonly<{ projectId: string; chatId: string; execution: CadAgentExecution }>,
   dial: typeof dialExecutionHost = dialExecutionHost,
-  servesProject: (projectId: string) => Promise<void> = assertOriginServesProject,
+  servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {
   const { execution, chatId, projectId } = input;
   if (execution.kind !== 'acp') {

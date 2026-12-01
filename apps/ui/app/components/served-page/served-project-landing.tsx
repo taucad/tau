@@ -43,7 +43,7 @@ export type ServedProjectState =
 export const servedProjectState = (input: {
   readonly workspace: ServedWorkspace | undefined;
   readonly projects: ReadonlyArray<{
-    readonly id: string;
+    readonly id: ServedWorkspace['projectId'];
     readonly locator: ProjectLocator;
     readonly slugs?: ProjectSlugs | undefined;
   }>;

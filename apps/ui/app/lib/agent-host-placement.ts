@@ -1087,7 +1087,7 @@ export const servedFolderRefusal = (input: {
  * @public
  */
 export const assertOriginServesProject = async (
-  projectId: string,
+  projectId: Parameters<typeof getProjectFileSystemConfig>[0],
   options: {
     readonly discoverOrigin?: typeof discoverOriginAgentHost | undefined;
     readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
@@ -1404,7 +1404,7 @@ export const openAgentHostChannel = async (
  */
 export const openProjectAgentHostChannel = async (
   hostId: TauAgentHostId,
-  projectId: string,
+  projectId: Parameters<typeof getProjectFileSystemConfig>[0],
   options: Omit<OpenAgentHostChannelOptions, 'workspaceRoot' | 'projectId'> & {
     readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
   } = {},

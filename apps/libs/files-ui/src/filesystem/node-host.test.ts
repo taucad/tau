@@ -14,7 +14,7 @@ vi.mock('#filesystem/desktop-bridge.js', () => ({ desktopBridge: () => bridge.cu
 
 const host = '127.0.0.1:4455';
 const served = { cookie: `theme=dark; tau_host_served=${host}`, host };
-const workspace = { v: 1, root: '/Users/x/parts', directory: 'lamp', projectId: 'prj_lamp' };
+const workspace = { v: 1, root: '/Users/x/parts', directory: 'lamp', projectId: 'proj_lampLampLampLampLampL' };
 const answering = (body: unknown, status = 200) =>
   vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
 
@@ -53,7 +53,7 @@ describe('servedWorkspace', () => {
     const first = await servedWorkspace({ fetch: fetchMock, environment: served });
     const second = await servedWorkspace({ fetch: fetchMock, environment: served });
 
-    expect(first).toEqual({ root: '/Users/x/parts', directory: 'lamp', projectId: 'prj_lamp' });
+    expect(first).toEqual({ root: '/Users/x/parts', directory: 'lamp', projectId: 'proj_lampLampLampLampLampL' });
     expect(second).toBe(first);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -72,7 +72,7 @@ describe('servedWorkspace', () => {
   it.each([
     ['a refusal', answering({}, 401)],
     ['a body of another version', answering({ ...workspace, v: 2 })],
-    ['a body with no directory', answering({ v: 1, root: '/Users/x/parts', projectId: 'prj_lamp' })],
+    ['a body with no directory', answering({ v: 1, root: '/Users/x/parts', projectId: 'proj_lampLampLampLampLampL' })],
   ])('should reject %s and ask again next time', async (_, fetchMock) => {
     await expect(servedWorkspace({ fetch: fetchMock, environment: served })).rejects.toThrow();
 

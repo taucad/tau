@@ -12,6 +12,7 @@
  */
 
 import { z } from 'zod';
+import { projectIdSchema } from '@taucad/types';
 import { desktopBridge } from '#filesystem/desktop-bridge.js';
 import { connectNodeHostSocket } from '#filesystem/node-host-socket.js';
 
@@ -36,7 +37,7 @@ const servedWorkspaceSchema = z.object({
   v: z.literal(1),
   root: z.string().min(1),
   directory: z.string().min(1),
-  projectId: z.string().min(1),
+  projectId: projectIdSchema,
 });
 
 /** The served folder: its parent as the node root, its name as the project directory, and its project id. @public */

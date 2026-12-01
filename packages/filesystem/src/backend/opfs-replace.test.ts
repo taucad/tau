@@ -945,6 +945,51 @@ describe('a replace whose move throws after emptying its target, its writer aliv
     });
   });
 
+  describe('the refusal of a move that changed its target (E1a-R3 round 1)', () => {
+    const quota = (): Error => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+    /** The in-place write the full-disk fallback makes. */
+    const inPlace = () =>
+      vi.spyOn(
+        OPFSProvider.prototype as unknown as { _writeBytes: (...args: unknown[]) => Promise<void> },
+        '_writeBytes',
+      );
+
+    it('rejects an edit EIO, never ENOSPC or refused, and never writes it in place', async () => {
+      const { root, provider } = await mount();
+      await write(root, 'doc.bin', before);
+      injectAtStaged('move', quota, { kill: false, engine: emptied });
+      const written = inPlace();
+
+      const refusal = await provider.writeFile('doc.bin', shrunk).catch((error: unknown) => error);
+
+      expect(refusal).toMatchObject({ code: 'EIO' });
+      expect((refusal as { refused?: boolean }).refused).toBeUndefined();
+      expect(written).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+      expect(await read(root, 'doc.bin')).toEqual(new Uint8Array(0));
+      const siblings = await staged(root);
+      expect(equal([...siblings.values()][0], shrunk)).toBe(true);
+    });
+
+    it('answers a large batch write uncertain with EIO, its staged copy kept', async () => {
+      const { root, provider } = await mount();
+      const larger = fill(opfsLargeWriteBytes + 1, 1);
+      await write(root, 'doc.bin', larger);
+      injectAtStaged('move', quota, { kill: false, engine: emptied });
+      const written = inPlace();
+
+      const [receipt] = await provider.applyBatch([{ op: 'write', path: 'doc.bin', data: large }]);
+
+      expect(receipt).toMatchObject({ outcome: 'uncertain', error: { code: 'EIO' } });
+      expect(written).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+      expect(await read(root, 'doc.bin')).toEqual(new Uint8Array(0));
+      const siblings = await staged(root);
+      expect(equal([...siblings.values()][0], large)).toBe(true);
+    });
+  });
+
   it('removes the sibling when the move threw with the target as it found it', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

@@ -237,7 +237,8 @@ describe('flake ledger workflow', () => {
   it('should write the D9 metrics table to its summary last, on every run that ingested (FQ-11)', () => {
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
     const metrics = steps.at(-1) as (Step & { if?: string; env?: Record<string, string> }) | undefined;
-    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts');
+    // With the silent dashboard issue (W12): the workflow token's `issues: write` rewrites its body.
+    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts --dashboard');
     expect(metrics?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
     expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN']);
     expect(metrics?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);

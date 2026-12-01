@@ -76,10 +76,12 @@ function createCommandPaletteRegistry(): CommandPaletteRegistry {
 
   return {
     registerItems(id, items) {
+      // Defensive: `useCommandPaletteItems` unregisters an id before it registers it again, so it never repeats one.
       if (itemsById.get(id) === items) {
         return;
       }
-      // A registration id that is already present keeps its place, as a `Map` keeps a key's.
+      /* A bare call keeps a present id in place, as a `Map` keeps a key. Through `useCommandPaletteItems`, a change
+       * unregisters then registers, so the id moves to the end of its depth, as it did before this was a store. */
       itemsById.set(id, items);
       publish();
     },

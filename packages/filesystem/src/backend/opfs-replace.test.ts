@@ -1312,6 +1312,32 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     await expect(ownerDirectory(root, 'dead-realm')).rejects.toThrow();
   });
 
+  it('never cuts back or flags a live realm’s append, whatever its file holds (P6, the reader’s side)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    /* The live realm is inside an append: half its bytes are on disk, the rest still to come. */
+    const midway = new Uint8Array([...before, ...fill(1024, 5)]);
+    await write(await root.getDirectoryHandle('proj'), 'doc.bin', midway);
+    await write(await ownerDirectory(root, 'live-realm', true), 'earlier', grown);
+    const id = await deadMark(table, provider, {
+      note: { prior: before.byteLength, size: before.byteLength + 2048 },
+      realm: 'live-realm',
+    });
+    await table.register('live-realm');
+    const rowBefore = await table.row(id, 'proj/doc.bin');
+    const release = await hold(`${realmOwnerLockPrefix}live-realm`);
+
+    try {
+      await mountBound({ root, table, locks: realLocks });
+
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'doc.bin'), midway)).toBe(true);
+      expect(await table.row(id, 'proj/doc.bin')).toEqual(rowBefore);
+      expect(await table.marks(id)).toHaveLength(1);
+    } finally {
+      release();
+    }
+  });
+
   it('never touches a live realm’s staged files or marks', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

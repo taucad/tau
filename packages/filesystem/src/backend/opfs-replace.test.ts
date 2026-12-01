@@ -17,7 +17,10 @@ import { workerTimings } from '#worker-timings.js';
 /** Node's Web Locks, kept before any test stubs `navigator`. */
 const realLocks = navigator.locks;
 
-/** A path's write token held as another writer would hold it, released by the returned function. */
+/** Releases of the tokens a test holds: each is released after the test, whatever it asserted. */
+const heldTokens: Array<() => void> = [];
+
+/** A path's write token held as another writer would hold it, released by the returned function or after the test. */
 const holdToken = async (path: string): Promise<() => void> => {
   const granted = Promise.withResolvers<void>();
   const held = Promise.withResolvers<void>();
@@ -26,6 +29,7 @@ const holdToken = async (path: string): Promise<() => void> => {
     await held.promise;
   });
   await granted.promise;
+  heldTokens.push(held.resolve);
   return held.resolve;
 };
 
@@ -317,6 +321,9 @@ const equal = (left: Uint8Array<ArrayBuffer> | undefined, right: Uint8Array<Arra
   left !== undefined && left.byteLength === right.byteLength && left.every((byte, index) => byte === right[index]);
 
 afterEach(() => {
+  for (const release of heldTokens.splice(0)) {
+    release();
+  }
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -2218,5 +2225,144 @@ describe('a replace whose primitives fail for a reason other than space', () => 
 
     expect(equal(await read(nested, 'doc.bin'), before)).toBe(true);
     expect(await stagedCount(root)).toBe(0);
+  });
+});
+
+describe('the review of E1a-R3 (fix round 4)', () => {
+  const emptied = engines.find(({ killInMove }) => killInMove === 'empty')!;
+  const moveFails = (): void => {
+    injectAtStaged('move', () => new DOMException('move failed', 'NotReadableError'), { kill: false, engine: emptied });
+  };
+
+  it.each(['an empty save', 'a delete'] as const)(
+    'never moves an older kept copy over %s that overtook it and whose record failed (7)',
+    async (overtaking) => {
+      const { root, provider, table } = await mountBound({ locks: realLocks });
+      await scopedWrite(provider, 'proj/doc.bin', before);
+      const id = await rootIdOf(provider);
+      moveFails();
+      const release = await holdToken('proj/doc.bin');
+      await expect(scopedWrite(provider, 'proj/doc.bin', grown)).rejects.toMatchObject({ code: 'EIO' });
+      vi.restoreAllMocks();
+      /* The person's next write lands and is acknowledged; only its record fails. */
+      vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await (overtaking === 'an empty save'
+        ? scopedWrite(provider, 'proj/doc.bin', new Uint8Array(0))
+        : withWriteScope(provider, { paths: ['proj/doc.bin'] }, async () => provider.unlink('proj/doc.bin')));
+
+      release();
+      await vi.waitFor(async () => {
+        const row = await table.row(id, 'proj/doc.bin');
+        expect(row?.flag).toEqual(expect.objectContaining({ reason: 'possibly-incomplete' }));
+      });
+
+      const left = await read(await root.getDirectoryHandle('proj'), 'doc.bin');
+      expect(overtaking === 'an empty save' ? left : left === undefined).toEqual(
+        overtaking === 'an empty save' ? new Uint8Array(0) : true,
+      );
+      const stagedFiles = await staged(root);
+      expect(equal([...stagedFiles.values()][0], grown)).toBe(true);
+    },
+  );
+
+  it('never removes a kept copy a flag names when a later pass settles the rest of its mark (8)', async () => {
+    const { root, provider, table } = await mountBound({ locks: realLocks });
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    await scopedWrite(provider, 'proj/q.bin', before);
+    const id = await rootIdOf(provider);
+    const project = await root.getDirectoryHandle('proj');
+    const release = await holdToken('proj/q.bin');
+    /* One write of two paths: q lands staged and noted, then doc's move fails part way and keeps its copy. */
+    await expect(
+      withWriteScope(provider, { paths: ['proj/doc.bin', 'proj/q.bin'] }, async () => {
+        await provider.writeFile('proj/q.bin', shrunk);
+        moveFails();
+        await provider.writeFile('proj/doc.bin', grown);
+      }),
+    ).rejects.toMatchObject({ code: 'EIO' });
+    vi.restoreAllMocks();
+    /* The doc copy is found short (flagged and kept); q holds bytes that are neither version (undecided). */
+    const owner = await ownerDirectory(root, realmOwnerId);
+    const stagedFiles = await staged(root);
+    const [name] = stagedFiles.keys();
+    await write(owner, name!, fill(100, 2));
+    await write(project, 'q.bin', fill(3000, 5));
+
+    release();
+    await vi.waitFor(async () => {
+      const row = await table.row(id, 'proj/doc.bin');
+      expect(row?.flag).toEqual({ reason: 'possibly-incomplete', owner: realmOwnerId, staged: name });
+    });
+    /* With q back to its noted bytes, the next record settles the rest of the mark. */
+    await write(project, 'q.bin', shrunk);
+    await scopedWrite(provider, 'proj/other.bin', fill(10, 4));
+
+    expect(await table.row(id, 'proj/doc.bin')).toEqual(
+      expect.objectContaining({ flag: { reason: 'possibly-incomplete', owner: realmOwnerId, staged: name } }),
+    );
+    expect(await read(owner, name!)).toEqual(fill(100, 2));
+  });
+
+  it('completes an uncertain large batch replace once the writer releases its token (9)', async () => {
+    const { root, provider } = await mountBound({ locks: realLocks });
+    const larger = fill(opfsLargeWriteBytes + 1, 1);
+    await scopedWrite(provider, 'proj/big.bin', larger);
+    const entries = [{ op: 'write', path: 'proj/big.bin', data: large }] as const;
+    moveFails();
+    const release = await holdToken('proj/big.bin');
+
+    const [receipt] = await withWriteScope(provider, batchWriteScope([...entries]), async () =>
+      noteUnsettledEntries(provider, [...entries], await provider.applyBatch([...entries])),
+    );
+    vi.restoreAllMocks();
+    expect(receipt).toMatchObject({ outcome: 'uncertain' });
+    expect(await read(await root.getDirectoryHandle('proj'), 'big.bin')).toEqual(new Uint8Array(0));
+
+    release();
+    await vi.waitFor(async () => {
+      expect(equal(await read(await root.getDirectoryHandle('proj'), 'big.bin'), large)).toBe(true);
+    });
+    await vi.waitFor(async () => {
+      expect(await stagedCount(root)).toBe(0);
+    });
+  });
+
+  it('flags a dead realm’s unnoted write that left a recorded empty file absent (2)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', new Uint8Array(0));
+    const id = await deadMark(table, provider, {});
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await ownerDirectory(root, 'dead-realm', true);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', flag: { reason: 'possibly-incomplete' } }),
+    ]);
+  });
+
+  it('completes a replace and tells every listener though one throws (4)', async () => {
+    const { root, provider, table } = await mountBound();
+    await write(await root.getDirectoryHandle('proj', { create: true }), 'doc.bin', new Uint8Array(0));
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    await deadMark(table, provider, { note: await replaceNote(grown) });
+    const told: unknown[] = [];
+    provider.observeRecovery(() => {
+      throw new Error('a listener that throws');
+    });
+    provider.observeRecovery((facts) => told.push(...facts));
+
+    await expect(
+      provider.completeReplaceFromSibling({
+        owner: 'dead-realm',
+        stagedName: 'sibling',
+        path: 'proj/doc.bin',
+        size: grown.byteLength,
+        sha256: await sha256Bytes(grown),
+      }),
+    ).resolves.toBe('completed');
+    expect(told).toEqual([{ kind: 'modified', path: 'proj/doc.bin', entry: 'file' }]);
   });
 });

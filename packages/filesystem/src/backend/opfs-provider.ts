@@ -376,7 +376,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
     for (const listener of this._recoveryListeners) {
-      listener([{ kind: 'modified', path: replace.path, entry: 'file' }]);
+      /* The move has landed: a listener that throws neither undoes it nor keeps the fact from the others. */
+      try {
+        listener([{ kind: 'modified', path: replace.path, entry: 'file' }]);
+      } catch (error) {
+        console.warn('[filesystem] A recovery listener threw; the replace stands.', error);
+      }
     }
     return 'completed';
   }

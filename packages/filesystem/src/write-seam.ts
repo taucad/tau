@@ -719,12 +719,14 @@ const recoverPath = async (
     stat = await fileStat(bound.provider, path);
     /* A note is staged only over a file that existed, so no row and no file here is a file never recorded, not no
      * file: only a whole old version its row records is recorded as it is, and never while its sibling failed its
-     * check or was not checked. Bytes written since recovery found the target empty are recorded only when they are the
+     * check or was not checked. An empty target with no sibling left is whole when the noted new content is empty:
+     * the move landed it. Bytes written since recovery found the target empty are recorded only when they are the
      * noted new ones: rows keep no digest of the old version, and its size and mtime alone do not prove its bytes. */
     const whole =
       outcome === 'completed' ||
       outcome === 'parent-gone' ||
-      (outcome === 'absent' && row !== undefined && unchanged(row, stat)) ||
+      (outcome === 'absent' &&
+        ((row !== undefined && unchanged(row, stat)) || (note.size === 0 && stat?.size === 0))) ||
       (outcome === 'target-written' &&
         stat?.size === note.size &&
         (await sha256Bytes(await bound.provider.readFile(path))) === note.sha256);

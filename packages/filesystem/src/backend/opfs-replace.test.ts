@@ -1672,6 +1672,37 @@ describe('the next start’s sweep recovers a dead realm before it removes its s
     expect(equal(await read(await ownerDirectory(root, 'dead-realm'), 'sibling'), grown)).toBe(true);
   });
 
+  it('records unflagged a whole replace with empty new content that left an empty target and no sibling (E1a-R3)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    /* The move landed the empty new content and took the sibling with it; the writer died before its record. */
+    await write(await root.getDirectoryHandle('proj'), 'doc.bin', new Uint8Array(0));
+    await ownerDirectory(root, 'dead-realm', true);
+    const id = await deadMark(table, provider, { note: await replaceNote(new Uint8Array(0)) });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    const [row] = await table.rows(id);
+    expect(row).toEqual(expect.objectContaining({ path: 'proj/doc.bin', size: 0 }));
+    expect(row?.flag).toBeUndefined();
+    expect(await table.marks(id)).toEqual([]);
+  });
+
+  it('flags a replace with empty new content whose target is absent and sibling gone (E1a-R3)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/doc.bin', before);
+    const project = await root.getDirectoryHandle('proj');
+    await project.removeEntry('doc.bin');
+    await ownerDirectory(root, 'dead-realm', true);
+    const id = await deadMark(table, provider, { note: await replaceNote(new Uint8Array(0)) });
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await table.rows(id)).toEqual([
+      expect.objectContaining({ path: 'proj/doc.bin', flag: { reason: 'possibly-incomplete' } }),
+    ]);
+  });
+
   it('never cuts back or flags a live realm’s append, whatever its file holds (P6, the reader’s side)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', before);

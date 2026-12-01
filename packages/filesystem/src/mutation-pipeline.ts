@@ -616,6 +616,8 @@ export class MutationPipeline {
         end += 1;
       }
       const chunk = entries.slice(start, end);
+      /* Runs inside the scope that records this chunk: its own, or with `scoped` the caller's, which must be open
+       * around this call for an entry that did not apply to stay out of its record. */
       const apply = async (): Promise<BatchReceipt[]> =>
         noteUnsettledEntries(
           provider,

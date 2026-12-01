@@ -28,7 +28,7 @@ const chromiumDisabledArguments = webGpuLaunchArguments('disabled');
  * software profile, flake-repro runs 46503368734, 46503112513, 46517416618 and 46517596619. 5 s is about 1.85x the max
  * and 2.4x the p99: room for a busier merge-queue runner, and still half the helpers' 10 s.
  */
-const softwarePollTimeout = 5_000;
+const softwarePollTimeout = 5000;
 /** The opt-in specs that spend real provider credit; excluded from every default run. */
 const liveProviderSpecs = ['src/gemini-browser-agent-host.live.spec.ts', 'src/provider-switch.live.spec.ts'];
 const liveProvidersEnabled = process.env['TAU_E2E_LIVE_GEMINI'] === 'true';

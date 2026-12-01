@@ -463,7 +463,10 @@ const readConfined = async (input: {
 };
 
 /**
- * Strict all-or-nothing candidate validation; callers may bypass invalid disposable preload.
+ * Strict candidate validation, then a ranked partial selection: every record must be well formed, and the
+ * records that fit the byte budgets are delivered in order of native time replaced instead of refusing the whole
+ * result. A record's `nativeBytes` is its resident native charge, bounded by its envelope's decode allowance.
+ * Callers may bypass invalid disposable preload.
  * @internal
  * @param input - Private codec or lifecycle input.
  * @returns The validated result or owned lifecycle receipt.
@@ -524,24 +527,12 @@ export const readComputeManifest = async (input: {
     environmentCanonical: manifest.environmentCanonical,
   });
   const seen = new Set<string>();
-  let encoded = 0;
-  let native = 0;
   for (const record of manifest.records) {
     validateComputeAction(record.action);
     if (seen.has(record.actionDigest)) {
       throw new TypeError('Duplicate/colliding compute action.');
     }
     seen.add(record.actionDigest);
-    encoded += record.size;
-    native += record.nativeBytes;
-    if (
-      !Number.isSafeInteger(encoded) ||
-      !Number.isSafeInteger(native) ||
-      encoded > context.maxEncodedBytes ||
-      native > context.maxNativeBytes
-    ) {
-      throw new TypeError('Compute manifest exceeds byte budget.');
-    }
     const family = operationCodecs[record.action.operation];
     if (
       !sameValue(record.action.producer, context.producer) ||
@@ -560,8 +551,20 @@ export const readComputeManifest = async (input: {
       throw new TypeError('Compute action digest mismatch.');
     }
   }
+  // Rank by native time replaced (stable on ties) and keep each record that still fits both budgets, so the
+  // records a budget drops are the cheapest to recompute; only the kept records are read.
+  let encoded = 0;
+  let native = 0;
+  const selected = [];
+  for (const record of manifest.records.toSorted((left, right) => right.computeDuration - left.computeDuration)) {
+    if (record.size <= context.maxEncodedBytes - encoded && record.nativeBytes <= context.maxNativeBytes - native) {
+      encoded += record.size;
+      native += record.nativeBytes;
+      selected.push(record);
+    }
+  }
   const result: Array<ComputeStoreEntry & { nativeBytes: number; computeDuration: number }> = [];
-  for (const record of manifest.records) {
+  for (const record of selected) {
     // oxlint-disable-next-line no-await-in-loop -- Read one bounded record at a time to preserve the preflight allocation budget.
     const bytes = await readConfined({
       root,
@@ -579,8 +582,8 @@ export const readComputeManifest = async (input: {
       maximumEncoded: context.maxEncodedBytes,
       maximumNative: context.maxNativeBytes,
     });
-    if (nativeAllowance !== record.nativeBytes) {
-      throw new TypeError('Compute native allowance mismatch.');
+    if (record.nativeBytes > nativeAllowance) {
+      throw new TypeError('Compute native charge exceeds its allowance.');
     }
     if (family === 'mesh') {
       validateMeshBytes(body);

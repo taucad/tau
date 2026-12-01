@@ -72,10 +72,13 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             maximumEncoded: options.maxEncodedBytes,
             maximumNative: options.maxNativeBytes,
           });
-          if (framed.nativeAllowance > options.maxNativeBytes - preloadNative) {
+          // The resident budget is charged actual native bytes where the worker reported them; a store import
+          // carries only its decode allowance. The worker still checks each decode against the allowance.
+          const nativeBytes = Math.min(entry.nativeBytes ?? framed.nativeAllowance, framed.nativeAllowance);
+          if (nativeBytes > options.maxNativeBytes - preloadNative) {
             continue;
           }
-          preloadNative += framed.nativeAllowance;
+          preloadNative += nativeBytes;
           const filename = `${entry.contentDigest.slice(7)}.${family}`;
           if (!written.has(filename)) {
             // oxlint-disable-next-line no-await-in-loop -- Write preloads sequentially with bounded ownership and cancellation.
@@ -94,7 +97,7 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             contentDigest: entry.contentDigest,
             filename,
             size: entry.bytes.byteLength,
-            nativeBytes: framed.nativeAllowance,
+            nativeBytes,
             computeDuration: 0,
             mediaType: entry.mediaType,
             determinism: entry.determinism,

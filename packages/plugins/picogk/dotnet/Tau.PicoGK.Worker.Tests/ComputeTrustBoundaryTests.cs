@@ -125,7 +125,8 @@ public sealed partial class WorkerTests
         RejectManifest(manifest=>First(manifest)["action"]!["schemaVersion"]=2);RejectManifest(manifest=>First(manifest)["action"]!["namespace"]="foreign");
         RejectManifest(manifest=>First(manifest)["action"]!["producer"]!["version"]="foreign");RejectManifest(manifest=>First(manifest)["action"]!["environment"]!["foreign"]=true);
         RejectManifest(manifest=>First(manifest)["filename"]="../foreign.vdb");RejectManifest(manifest=>First(manifest)["mediaType"]="wrong");RejectManifest(manifest=>First(manifest)["determinism"]="wrong");RejectManifest(manifest=>First(manifest)["computeDuration"]=-1);
-        RejectManifest(manifest=>First(manifest)["nativeBytes"]=First(manifest)["nativeBytes"]!.GetValue<ulong>()+1);
+        // A charge may sit below its envelope's decode allowance, never above it.
+        RejectManifest(manifest=>First(manifest)["nativeBytes"]=System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(File.ReadAllBytes(Path.Combine(fixture.Directory,First(manifest)["filename"]!.GetValue<string>())).AsSpan(24))+1);
         File.WriteAllText(preload,fixture.Manifest.ToJsonString());
         var low=(JsonObject)fixture.Request.DeepClone();low["maxEntries"]=1;var overflow=(JsonObject)fixture.Manifest.DeepClone();overflow["records"]!.AsArray().Add(overflow["records"]![0]!.DeepClone());File.WriteAllText(preload,overflow.ToJsonString());Assert.Throws<ArgumentException>(()=>new ComputeWorkerSession(JsonSerializer.SerializeToElement(low),root,default));File.WriteAllText(preload,fixture.Manifest.ToJsonString());
         var first=fixture.Manifest["records"]![0]!.AsObject();var path=Path.Combine(fixture.Directory,first["filename"]!.GetValue<string>());var bytes=File.ReadAllBytes(path);

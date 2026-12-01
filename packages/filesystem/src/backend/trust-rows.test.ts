@@ -719,7 +719,7 @@ describe('E1b-1 review P1: a prefix this realm saw applied', () => {
   });
 });
 
-/** The re-review of round 4 (E1b-1 R1, R3): a refused entry settles, and a recovered prefix keeps later rows. */
+/** The re-review of round 4 (E1b-1 R1, R3): a refused entry settles; a recovered prefix's removal stays whole. */
 describe('E1b-1 review R1 and R3', () => {
   it('R1: closes the mark of a refused, non-recursive rmdir of a non-empty directory, writing no tombstone', async () => {
     const { provider, table } = boundProject();
@@ -783,7 +783,7 @@ describe('E1b-1 review R1 and R3', () => {
     expect(await table.row(root, 'd')).toBeUndefined();
   });
 
-  it('R3: a resolved debt’s prefix keeps rows newer than its mark and writes no tombstone over them', async () => {
+  it('R3 (accepted limitation, E1b-1F): a resolved debt’s prefix removal hides a dead mark opened under it after the move', async () => {
     const { provider, table } = boundProject();
     await write(provider, 'a/x.ts', 'x');
     const root = await rootIdOf(provider);
@@ -804,12 +804,15 @@ describe('E1b-1 review R1 and R3', () => {
     await deadMark(table, { root, paths: ['b/z.ts'], prefixes: [] });
     await provider.writeFile('b/z.ts', '');
 
-    /* This realm's next record clears its debt: `b` is settled, but b/z.ts's newer row stays and no tombstone covers it. */
+    /* This realm's next record clears its debt: `b` is removed whole at a raised version, the later row with it, as
+     * round 4 does (review round 6), which keeps a moved-away file from coming back (S1). The dead mark opened under `b`
+     * after the move is then settled without recovery: the accepted limitation E1b-1F's subtree measure lifts. */
     await write(provider, 'other.ts', 'o');
-    expect(await table.row(root, 'b')).toBeUndefined();
-    expect(await table.row(root, 'b/z.ts')).toMatchObject({ size: 3 });
+    expect(await table.row(root, 'b')).toMatchObject({ size: -1 });
+    expect(await table.row(root, 'b/z.ts')).toBeUndefined();
 
     await recoverOwner(provider, 'realm-dead', new Set());
-    expect(await flagOf(table, root, 'b/z.ts')).toEqual({ reason: 'possibly-incomplete' });
+    expect(await flagOf(table, root, 'b/z.ts')).toBeUndefined();
+    expect(await table.marks(root)).toEqual([]);
   });
 });

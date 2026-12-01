@@ -979,8 +979,10 @@ const recoverMark = async (
       ) {
         removed.push(prefix);
       } else {
-        /* Follow-up E1b-1F: measure the subtree under the prefix's tokens and write its rows, so a dead realm's
-         * completed move (its `to` prefix holds files) settles; until then it stays undecided. */
+        /* Follow-up E1b-1F: measure the subtree under the prefix's tokens and write its rows. That settles a dead realm's
+         * completed move (its `to` prefix holds files) and a dead realm's refused entry, which its mark cannot tell from
+         * one that never ran; until then such a prefix stays undecided. It also replaces the decided prefix's blanket
+         * removal (`table.recover`), which hides a dead mark opened under the prefix after it (review R3). */
         keep = true;
       }
     }

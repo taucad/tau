@@ -2466,6 +2466,28 @@ describe('the review of E1a-R3 (fix round 4)', () => {
     expect(await table.marks(id)).toEqual([expect.objectContaining({ prefixes: ['proj/d'] })]);
   });
 
+  it('never brings back a moved-away file: an older dead replace under a prefix whose own move debt cleared over a later write (E1b-1 review S1)', async () => {
+    const { root, provider, table } = await mountBound();
+    await scopedWrite(provider, 'proj/a/y.bin', before);
+    /* A Firefox realm died inside its replace of a/y.bin: target emptied, the whole new version in its sibling. */
+    await write(await ownerDirectory(root, 'dead-realm', true), 'sibling', grown);
+    await deadMark(table, provider, { path: 'proj/a/y.bin', note: await replaceNote(grown) });
+    const project = await root.getDirectoryHandle('proj');
+    await write(await project.getDirectoryHandle('a'), 'y.bin', new Uint8Array(0));
+    /* This realm moves a to b; the move resolves but its record fails: a resolved debt. */
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await withWriteScope(provider, batchWriteScope([{ op: 'move', from: 'proj/a', to: 'proj/b' }]), async () =>
+      provider.rename('proj/a', 'proj/b'),
+    );
+    /* The next save makes a again; its record commits and clears the move's debt. */
+    await scopedWrite(provider, 'proj/a/x.bin', before);
+
+    await mountBound({ root, table, locks: realLocks });
+
+    expect(await read(await project.getDirectoryHandle('a'), 'y.bin')).toBeUndefined();
+  });
+
   it('records a dead realm’s finished delete as a removal at the next start, never flagged (E1b-1)', async () => {
     const { root, provider, table } = await mountBound();
     await scopedWrite(provider, 'proj/doc.bin', new Uint8Array(0));

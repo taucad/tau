@@ -41,6 +41,7 @@
     "./runtime/project-library.fixture": "./src/runtime/project-library.fixture.ts",
     "./runtime/project-library": "./src/runtime/project-library.ts",
     "./types/chat-storage.types": "./src/types/chat-storage.types.ts",
+    "./types/library-discovery.types": "./src/types/library-discovery.types.ts",
     "./types/pending-project-operation.types": "./src/types/pending-project-operation.types.ts",
     "./types/project-library-io.types": "./src/types/project-library-io.types.ts",
     "./types/project-library.types": "./src/types/project-library.types.ts",

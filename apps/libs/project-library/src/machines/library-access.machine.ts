@@ -40,9 +40,10 @@
  *
  * @module
  */
+import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, createAsyncLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
-import type { ProjectDiscoveryEntry, ProjectDiscoveryResult } from '@taucad/filesystem';
+
 import type { Project } from '@taucad/types';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type { ProjectOpenOutcome } from '@taucad/ui-core/lib/project-open-performance';
@@ -66,7 +67,7 @@ export type RouteVerification =
   | Readonly<{ status: 'superseded' | 'unavailable' | 'discovery-required' }>;
 
 /** What a discovery pass answers: its listing, the epoch it was taken at, and whether a current listing served it. */
-export type AccessPass = Readonly<{ epoch: number; result: ProjectDiscoveryResult; cached: boolean }>;
+export type AccessPass = Readonly<{ epoch: number; result: LibraryDiscoveryResult; cached: boolean }>;
 
 /** The journal as route access waits for it. */
 export type AccessJournal =
@@ -270,7 +271,7 @@ export type AccessQueryContext = Readonly<{
   started: boolean;
   /** What the turn's reads found, carried to the next read. */
   project: Project | undefined;
-  discovery: ProjectDiscoveryResult | undefined;
+  discovery: LibraryDiscoveryResult | undefined;
   /** Passes a current listing served, for the access span. */
   cacheHits: number;
 }>;
@@ -358,7 +359,7 @@ const top = (context: QueryContext, io: QueryIo): QueryStep => {
 const fencedAnswer = (context: QueryContext, io: QueryIo, result: AccessAnswer): QueryStep =>
   fenced(context) ? answer(context, io, result) : top(context, io);
 
-const projectOf = (entry: Extract<ProjectDiscoveryEntry, { status: 'valid' }>): Project => ({
+const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>): Project => ({
   ...entry.manifest,
   id: entry.projectId,
 });
@@ -387,7 +388,7 @@ const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string;
 });
 const getProjectFileSystemConfig = createAsyncLogic<
   'unavailable' | 'conflict' | 'missing',
-  Readonly<{ projectId: string; discovery: ProjectDiscoveryResult }>
+  Readonly<{ projectId: string; discovery: LibraryDiscoveryResult }>
 >({
   run: async () => {
     throw new Error(
@@ -624,7 +625,7 @@ export const libraryAccessQueryMachine = setup({
                 (entry) => 'projectId' in entry && entry.projectId === context.projectId,
               );
               const valid = ofProject.find(
-                (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+                (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
               );
               const patch: QueryPatch = { readEpoch: pass.epoch, cacheHits: read.cacheHits, discovery: pass.result };
               if (valid !== undefined) {
@@ -869,7 +870,7 @@ export type LibraryAccessPorts = Readonly<{
    * when its root was inaccessible or its identity could not be read, `conflict` for a foreign identity, else `missing`.
    */
   getProjectFileSystemConfig: (
-    input: Readonly<{ projectId: string; discovery: ProjectDiscoveryResult; signal: AbortSignal }>,
+    input: Readonly<{ projectId: string; discovery: LibraryDiscoveryResult; signal: AbortSignal }>,
   ) => Promise<'unavailable' | 'conflict' | 'missing'>;
   /** Begin one question's `access.check` span (`readLocalProjectOpenPerformance()?.begin('access.check')`). */
   beginAccessSpan?: () => AccessSpan | undefined;
@@ -899,7 +900,7 @@ export const createLibraryAccess = (
       }),
       getProjectFileSystemConfig: createAsyncLogic<
         'unavailable' | 'conflict' | 'missing',
-        Readonly<{ projectId: string; discovery: ProjectDiscoveryResult }>
+        Readonly<{ projectId: string; discovery: LibraryDiscoveryResult }>
       >({
         run: async ({ input: { projectId, discovery }, signal }) =>
           ports.getProjectFileSystemConfig({ projectId, discovery, signal }),

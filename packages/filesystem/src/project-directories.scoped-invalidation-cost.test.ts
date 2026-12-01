@@ -2,11 +2,12 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { WatchRegistry } from '#watch-registry.js';
 import { workerTimings } from '#worker-timings.js';
 import { createDiscoveryProfile, discoveryProfileHomeId } from '#testing/discovery-profile.js';
 import type { DiscoveryProfile } from '#testing/discovery-profile.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * What one create or delete costs the watch plane on the 386-directory profile (project-library fast-path FW5, Accept):
@@ -57,7 +58,7 @@ const deliveriesOf = async (operation: () => Promise<unknown>): Promise<Deliveri
 
 /** A new Home project, written as a create writes it, then routed as the library routes it. */
 const create = async (profile: DiscoveryProfile): Promise<void> => {
-  const projectId = 'proj_hnew00000000000000000';
+  const projectId = projectIdSchema.parse('proj_hnew00000000000000000');
   const manifest = projectToManifest({
     name: 'New',
     description: '',
@@ -72,7 +73,10 @@ const create = async (profile: DiscoveryProfile): Promise<void> => {
   );
   await profile.service.configureProjectRoots({
     ...profile.configuration,
-    projects: [...profile.configuration.projects, { backend: 'opfs', projectId, providerBasePath: 'home-new' }],
+    projects: [
+      ...profile.configuration.projects,
+      { backend: 'opfs', ...migratedRouteKeys(projectId), providerBasePath: 'home-new' },
+    ],
   });
 };
 
@@ -80,7 +84,7 @@ const create = async (profile: DiscoveryProfile): Promise<void> => {
 const remove = async (profile: DiscoveryProfile): Promise<void> => {
   await expect(
     profile.service.permanentlyDeleteProjectDirectory({
-      projectId: discoveryProfileHomeId(10),
+      ...migratedRouteKeys(discoveryProfileHomeId(10)),
       providerBasePath: 'home-010',
       scope: { backend: 'opfs' },
     }),

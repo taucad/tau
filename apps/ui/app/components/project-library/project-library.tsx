@@ -638,12 +638,11 @@ export function ProjectLibrary({
 
   /* FW3, "cancel and say so": a delete that removed nothing because no other copy holds the project says so where the
    * person is looking, with the Trash as the way on. */
-  /* `SoleCopyCancellation` (and the `PendingProjectOperation` it comes from) holds one slot for both the route and the
-   * project: a permanent delete fills it with the row's route id, a copy delete with a project id. Until it carries a
-   * route id beside the project id (W2), the row path passes its row and only a copy delete or a replay looks one up. */
+  /* A cancellation names the route its delete addressed beside the project id (project identity W2), and a row is keyed
+   * by its route: the row path passes its row, and a copy delete or a replay finds the row by the cancellation's route. */
   const moveCancelledToTrash = useCallback(
     async (cancellation: SoleCopyCancellation, row?: ProjectListItem): Promise<void> => {
-      const project = row ?? heldProjects.find((candidate) => candidate.projectId === cancellation.projectId);
+      const project = row ?? heldProjects.find((candidate) => candidate.id === cancellation.routeId);
       projectManager.dismissCancelledDelete(cancellation.operationId);
       if (project !== undefined) {
         await trashProject(project);
@@ -1036,8 +1035,7 @@ export function ProjectLibrary({
       {projectManager.cancelledDeletes.length > 0 && (
         <div role='group' className='mb-6 space-y-2' aria-label='Deletes not finished'>
           {projectManager.cancelledDeletes.map((cancellation) => {
-            const name =
-              heldProjects.find((project) => project.projectId === cancellation.projectId)?.name ?? 'this project';
+            const name = heldProjects.find((project) => project.id === cancellation.routeId)?.name ?? 'this project';
             const notice = soleCopyNotice(name, cancellation.reason, unavailableFolderOf(cancellation));
             return (
               <div key={cancellation.operationId} className='flex items-center gap-3 rounded-md border p-3'>

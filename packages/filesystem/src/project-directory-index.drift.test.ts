@@ -1,8 +1,9 @@
 /**
  * The drift manifest of `specs/discovery-index/DiscoveryIndex.tla` (formal verification policy rule 12): the module,
- * its configurations and `expected.json`, and the index and the sources that feed it evidence. A change to any of them
- * fails here until the manifest is re-pinned with a dated note in the module and its README
- * (`FORMAL_UPDATE=1 npx vitest run src/project-directory-index.drift.test.ts`). Its conformance adapter is
+ * its configurations and `expected.json`, and the index and the sources that feed it evidence. A change to a source
+ * adds its own review, `DiscoveryIndex/reviews/<yyyy-mm-dd>-<slug>.md`, whose `sha256` block
+ * `FORMAL_UPDATE=1 npx vitest run src/project-directory-index.drift.test.ts` fills; a change to the module or its
+ * configurations re-pins the manifest the same way. Its conformance adapter is
  * `project-directory-index.differential.test.ts`.
  */
 import path from 'node:path';
@@ -22,7 +23,8 @@ describe('DiscoveryIndex.tla implementation correspondence', () => {
       driftManifestProblems(path.join(specs, 'DiscoveryIndex/drift.json'), {
         alphabet: [],
         tables: hashFiles(specs, ['expected.json', ...configs]),
-        sources: hashFiles(sources, [
+        // Acknowledged by a new file in reviews/ per change, so independent changes merge (FM-R13).
+        reviewed: hashFiles(sources, [
           'project-directory-index.ts',
           'project-directories.ts',
           'provider-registry.ts',

@@ -20,8 +20,10 @@ import { NodeFsProvider } from '#backend/node/provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import type { ProjectRootConfiguration } from '#mount-table.js';
 import type { WatchEvent } from '#types.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 
 /** Names of the project's immediate children, as the tree currently reports them. */
 const listProjectNames = async (service: WorkspaceFileService): Promise<string[]> => {
@@ -82,7 +84,7 @@ const createNodeService = async (options?: {
   });
 
   const configuration: ProjectRootConfiguration = {
-    projects: [{ backend: 'node', path: root, projectId, providerBasePath: physicalRoot }],
+    projects: [{ backend: 'node', path: root, ...migratedRouteKeys(projectId), providerBasePath: physicalRoot }],
     roots: [{ backend: 'node', path: root }],
   };
   const configured = service.configureProjectRoots(configuration);
@@ -130,7 +132,7 @@ describe('WorkspaceFileService node root observation', () => {
     const { service, root, configured } = await createNodeService({ awaitConfigure: false });
     await expect(configured).rejects.toThrow('native admission refused');
     await service.configureProjectRoots({
-      projects: [{ backend: 'node', path: root, projectId, providerBasePath: physicalRoot }],
+      projects: [{ backend: 'node', path: root, ...migratedRouteKeys(projectId), providerBasePath: physicalRoot }],
       roots: [{ backend: 'node', path: root }],
     });
     expect(watch).toHaveBeenCalledTimes(2);
@@ -171,7 +173,7 @@ describe('WorkspaceFileService node root observation', () => {
       expect(await service.pollExternalChanges(`/projects/${projectId}`)).toBe(false);
     });
     await service.configureProjectRoots({
-      projects: [{ backend: 'node', path: root, projectId, providerBasePath: physicalRoot }],
+      projects: [{ backend: 'node', path: root, ...migratedRouteKeys(projectId), providerBasePath: physicalRoot }],
       roots: [{ backend: 'node', path: root }],
     });
     expect(watch).toHaveBeenCalledTimes(2);

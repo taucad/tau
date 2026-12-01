@@ -19,6 +19,7 @@ export {
   checkProjectManifestReplacement,
   convertLegacyProjectManifestBytes,
   describeProjectManifestIssue,
+  migratedWorkingCopyId,
   parseProjectManifestBytes,
   projectIdSchema,
   projectManifestMaxBytes,

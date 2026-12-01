@@ -166,6 +166,8 @@ export const createCheckoutRoutes = (options: {
     projectId,
     root: (id) => {
       const prefix = `/checkouts/${id}`;
+      /* W4 obligation: the project's route is found at its project id, which is its route id only while every route id
+       * is its project id's migrated key. W4 starts the revision worker with the working-copy key and looks it up here. */
       const project = mountTable.getExactMount(`/projects/${projectId}`);
       if (project === undefined) {
         throw new Error(`Project ${projectId} has no route, so its checkouts have nowhere to live.`);

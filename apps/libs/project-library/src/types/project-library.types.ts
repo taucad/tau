@@ -1,4 +1,4 @@
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
@@ -19,7 +19,8 @@ export type ProjectLibraryState = {
  * is absent only when the owning workspace row has vanished mid-listing.
  */
 export type ProjectLibraryEntry = {
-  readonly projectId: string;
+  /* Branded at the identity read, where discovery parses the directory's identity record (project identity W2). */
+  readonly projectId: ProjectId;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
   readonly locator: ProjectLocator;
@@ -57,11 +58,9 @@ export type ProjectListItem = Omit<Project, 'id'> & {
  *
  * @param entry - A discovered project with its library state.
  * @returns The row.
- * @throws {z.ZodError} When the entry's project id is not one, which discovery never yields.
  */
 export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): ProjectListItem => {
-  /* Discovery's entry carries a plain string; W2 brands it at its source and removes this parse. */
-  const projectId = projectIdSchema.parse(entry.projectId);
+  const { projectId } = entry;
   return {
     ...entry.manifest,
     id: migratedWorkingCopyId(projectId),

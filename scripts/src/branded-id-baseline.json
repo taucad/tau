@@ -25,7 +25,6 @@
     "apps/libs/desktop-services-host": "ID9",
     "apps/libs/editor-ui": "ID5",
     "apps/libs/files-ui": "ID5",
-    "apps/libs/fs-client": "ID5",
     "apps/libs/lsp-fs": "ID5",
     "apps/libs/preferences": "ID9",
     "apps/libs/project-library": "ID1",
@@ -562,10 +561,6 @@
       "branded-id-signature:sourceWorkspaceId": 1,
       "branded-id-signature:workspaceId": 20
     },
-    "apps/libs/fs-client": {
-      "branded-id-signature:id": 1,
-      "branded-id-signature:projectId": 2
-    },
     "apps/libs/lsp-fs": {
       "branded-id-field:requestId": 1
     },
@@ -944,7 +939,6 @@
     },
     "libs/fs-bridge": {
       "branded-id-field:operationId": 1,
-      "branded-id-field:projectId": 6,
       "branded-id-field:workspaceId": 4,
       "id-declaration:machineSettingsTypeIdSchema": 1
     },
@@ -1132,10 +1126,6 @@
       "branded-id-signature:requestId": 2
     },
     "packages/core/project": {
-      "branded-id-signature:actualProjectId": 1,
-      "branded-id-signature:expectedProjectId": 1,
-      "branded-id-signature:preferredProjectId": 1,
-      "branded-id-signature:projectId": 3,
       "branded-id-signature:providerId": 1,
       "id-declaration:RevisionId": 2
     },
@@ -1149,16 +1139,11 @@
       "branded-id-field:operationId": 1,
       "branded-id-field:tabId": 1,
       "branded-id-field:workspaceId": 1,
-      "branded-id-signature:actualProjectId": 3,
       "branded-id-signature:changesetId": 1,
       "branded-id-signature:checkoutId": 2,
-      "branded-id-signature:expectedProjectId": 1,
-      "branded-id-signature:id": 16,
+      "branded-id-signature:id": 14,
       "branded-id-signature:operationId": 14,
       "branded-id-signature:originClientId": 2,
-      "branded-id-signature:preferredProjectId": 1,
-      "branded-id-signature:projectId": 23,
-      "branded-id-signature:routeId": 1,
       "branded-id-signature:tabId": 4,
       "branded-id-signature:workspaceId": 8
     },

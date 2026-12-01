@@ -8,6 +8,7 @@ import { setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { knownProjectIdentityResult, projectIdentityMachine } from '#identity.machine.js';
 import type { ProjectIdentityInput, ProjectIdentityResult } from '#identity.machine.js';
+import type { ProjectId } from '#project-id-schema.js';
 
 /** Resolver request; fresh bypasses cached identity for ownership-sensitive work. @public */
 export type ResolveProjectIdentityInput = ProjectIdentityInput & Readonly<{ fresh?: boolean }>;
@@ -21,7 +22,7 @@ export type PendingProjectIdentity = Readonly<{
 /** Bounded cached state, rehydrated only through injected durable reads. @public */
 export type ProjectIdentityResolverContext = Readonly<{
   capacity: number;
-  cache: Readonly<Record<string, string>>;
+  cache: Readonly<Record<string, ProjectId>>;
   order: readonly string[];
   pending: Readonly<Record<string, PendingProjectIdentity>>;
   sequence: number;

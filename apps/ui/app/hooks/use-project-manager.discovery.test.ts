@@ -25,15 +25,17 @@ import type {
   WatchRequest,
   ProjectAbsence,
 } from '@taucad/filesystem';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { ProjectListing } from '@taucad/project-library/runtime/project-library-storage';
 
+/* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
+const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: fakeProjectId,
   name: 'Test Project',
   description: '',
   tags: [],
@@ -49,14 +51,14 @@ const completeRoots: ProjectDiscoveryResult['roots'] = [{ status: 'complete', ro
 const validProjectDiscovery: ProjectDiscoveryResult = {
   roots: completeRoots,
   entries: [
-    { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+    { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
   ],
 };
 const emptyDiscovery: ProjectDiscoveryResult = { roots: completeRoots, entries: [] };
 /** A route config whose directory no pass discovers: an orphan the newest pass prunes. */
 const orphanConfig: ProjectFileSystemConfig = { projectId: orphanProjectId, backend: 'opfs', providerBasePath: 'gone' };
 const projectConfig: ProjectFileSystemConfig = {
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   backend: 'opfs',
   providerBasePath: fakeLocator.relativeDirectory,
 };
@@ -379,7 +381,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
       stale.release();
 
       await act(async () => {
-        await expect(listing).resolves.toMatchObject({ projects: [{ projectId: fakeProject.id }] });
+        await expect(listing).resolves.toMatchObject({ projects: [{ projectId: fakeProjectId }] });
       });
       expect(mockListProjectManifests).toHaveBeenCalledTimes(3);
       expect(mockDeleteProjectResources).not.toHaveBeenCalled();
@@ -445,7 +447,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
 
       await act(async () => {
         await expect(result.current.getProjectListing()).resolves.toMatchObject({
-          projects: [{ projectId: fakeProject.id }],
+          projects: [{ projectId: fakeProjectId }],
         });
       });
       expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
@@ -524,7 +526,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
 
       await act(async () => {
         await expect(result.current.getProjectListing()).resolves.toMatchObject({
-          projects: [{ projectId: fakeProject.id, library: { lastActivityAt: 1_700_000_000_000 } }],
+          projects: [{ projectId: fakeProjectId, library: { lastActivityAt: 1_700_000_000_000 } }],
         });
       });
       expect(mockDeleteProjectResources).not.toHaveBeenCalled();
@@ -534,7 +536,7 @@ describe('useProjectManager discovery (I7, I9)', () => {
     it('should open a project the file service verifies', async () => {
       mockVerifyProjectRoute.mockResolvedValue({
         status: 'verified',
-        project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+        project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
       });
       const { result } = createHarness();
 
@@ -710,7 +712,10 @@ describe('useProjectManager discovery (I7, I9)', () => {
       mockVerifyProjectRoute.mockResolvedValue({ status: 'unavailable' });
 
       await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
-      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: fakeProject.id });
+      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
+        routeId: fakeProjectId,
+        projectId: fakeProjectId,
+      });
       expect(mockSyncProjectRoots).toHaveBeenCalledOnce();
     });
   });

@@ -12,6 +12,8 @@ import { ResourceQueue } from '#resource-queue.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
 import { composeView } from '#composed-view.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * One conformance suite for the `FileSystemProvider` port (charter D1, D16).
@@ -30,7 +32,7 @@ import { tauPathPolicy } from '#path-registry.js';
  * identically for all three.
  */
 
-const projectId = 'proj_ccccccccccccccccccccc';
+const projectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
 const projectRoute = `/projects/${projectId}`;
 let databaseSequence = 0;
 
@@ -98,7 +100,7 @@ const seededProject = async (backend: 'memory' | 'indexeddb'): Promise<Workspace
   });
   openServices.push(service);
   await service.configureProjectRoots({
-    projects: [{ projectId, ...scope, providerBasePath: 'gear-system' }],
+    projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'gear-system' }],
     roots: [],
   });
   for (const [path, content] of Object.entries(seeded)) {

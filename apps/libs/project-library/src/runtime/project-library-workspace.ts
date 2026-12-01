@@ -6,7 +6,9 @@
  * driven through the library's `workspaceConnection` actor, one at a time, with its telemetry, and settles from the
  * actor's snapshots. Nothing here is mounted, so a provider remount never cancels a connection in flight.
  */
-import type { ProjectDiscoveryResult, ProjectLocator } from '@taucad/filesystem';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type { ProjectLocator } from '@taucad/filesystem';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { selectWorkspaceConnectionState } from '@taucad/files-ui/machines/workspace-connection.machine';
@@ -232,7 +234,7 @@ export type WorkspaceCommandsHost = Readonly<{
   /** The object-store worker, ready; the commands only read its pending-operation journal. */
   readiedWorker: () => Promise<WorkspaceJournal>;
   whenDiscoveryReady: () => Promise<void>;
-  discover: () => Promise<ProjectDiscoveryResult>;
+  discover: () => Promise<LibraryDiscoveryResult>;
   prepareCurrentWorkspaceCatalog: (selected?: Workspace, signal?: AbortSignal) => Promise<PreparedWorkspaceCatalog>;
   invalidateListing: () => void;
   /** One project's own queries changed. */
@@ -398,7 +400,7 @@ export class WorkspaceCommands {
     let chosen: Readonly<{ locator: ProjectLocator }> | undefined;
     try {
       const { locations } = await fileManager.client.probeProjectDirectories({
-        projectId,
+        projectId: projectIdSchema.parse(projectId),
         locators: [locator],
         ...(exclude.length === 0 ? {} : { exclude }),
       });

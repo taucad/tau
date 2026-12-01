@@ -10,6 +10,13 @@ import { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { fileManagerMachine } from '#machines/file-manager.machine.js';
 import { rootHash } from '#lib/file-service-reports.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+
+/** A route at its project id's migrated key, as every route is until working copies are minted (project identity W2). */
+const routeKeysFor = (projectId: string) => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
 
 const uiReports = vi.hoisted(() => ({ calls: [] as Array<{ error: unknown; details: unknown }> }));
 vi.mock('#lib/error-reporting.js', async (importOriginal) => ({
@@ -1040,11 +1047,7 @@ describe('fileManagerMachine', () => {
     it('should configure the complete persisted route set before services initialize', async () => {
       const configuration: ProjectRootConfiguration = {
         projects: [
-          {
-            projectId: 'test-id',
-            backend: 'indexeddb',
-            providerBasePath: 'test-id',
-          },
+          { ...routeKeysFor('proj_test00000000000000000'), backend: 'indexeddb', providerBasePath: 'test-id' },
         ],
         roots: [{ backend: 'indexeddb' }],
       };
@@ -2555,8 +2558,13 @@ describe('fileManagerMachine', () => {
       mockGetProjectRootConfigs.mockResolvedValue({
         roots: [{ backend: 'indexeddb' }, { backend: 'webaccess', workspaceId: 'wsp_1', directoryHandle: handle }],
         projects: [
-          { projectId: 'proj_home', backend: 'indexeddb', providerBasePath: 'home-project' },
-          { projectId: 'proj_ws', backend: 'webaccess', workspaceId: 'wsp_1', providerBasePath: 'ws-project' },
+          { ...routeKeysFor('proj_home00000000000000000'), backend: 'indexeddb', providerBasePath: 'home-project' },
+          {
+            ...routeKeysFor('proj_ws0000000000000000000'),
+            backend: 'webaccess',
+            workspaceId: 'wsp_1',
+            providerBasePath: 'ws-project',
+          },
         ],
       });
       const actor = createActor(fileManagerMachine, {
@@ -2569,7 +2577,9 @@ describe('fileManagerMachine', () => {
 
       expect(mockConfigureProjectRoots).toHaveBeenCalledWith({
         roots: [{ backend: 'indexeddb' }],
-        projects: [{ projectId: 'proj_home', backend: 'indexeddb', providerBasePath: 'home-project' }],
+        projects: [
+          { ...routeKeysFor('proj_home00000000000000000'), backend: 'indexeddb', providerBasePath: 'home-project' },
+        ],
       });
       actor.stop();
     });

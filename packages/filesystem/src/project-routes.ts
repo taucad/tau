@@ -12,6 +12,7 @@
  * @module
  */
 
+import type { WorkingCopyId } from '@taucad/types';
 import type { PathPolicy } from '#types.js';
 
 /**
@@ -35,6 +36,8 @@ export type ParsedRoute = {
   readonly id?: string;
   /** Path below the route head, `''` when the path is the route itself. */
   readonly rest: string;
+  /** The route head as the path spells it (`/projects/<id>`), for an id-carrying route. */
+  readonly head?: string;
 };
 
 /** First segment to the kind of the id-carrying routes. */
@@ -48,13 +51,14 @@ const idRouteKinds: Readonly<Record<string, RouteKind | undefined>> = Object.fre
 export const nodeModulesRoute = '/node_modules';
 
 /**
- * The logical route of one project.
+ * The logical route of one working copy of a project: `/projects/<routeId>`. A route is addressed by its route id and
+ * its directory verified against its project id (project identity blueprint W2).
  *
- * @param projectId - Logical project identity.
+ * @param routeId - The route's working-copy key.
  * @returns Absolute virtual route prefix.
  * @public
  */
-export const projectRoute = (projectId: string): string => `/projects/${projectId}`;
+export const projectRoute = (routeId: WorkingCopyId): string => `/projects/${routeId}`;
 
 /**
  * The logical route of one linked checkout.
@@ -87,7 +91,7 @@ export const parseRoute = (canonicalPath: string): ParsedRoute => {
   const kind = idRouteKinds[head];
   return kind === undefined || id === undefined
     ? { kind: 'other', rest: '' }
-    : { kind, id, rest: segments.slice(2).join('/') };
+    : { kind, id, rest: segments.slice(2).join('/'), head: `/${head}/${id}` };
 };
 
 /**

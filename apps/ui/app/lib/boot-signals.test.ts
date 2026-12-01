@@ -13,6 +13,7 @@ import {
   resetBootSignals,
 } from '#lib/boot-signals.js';
 import type { BootStage } from '#lib/boot-signals.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 
 type DesktopHolder = { tau?: { boot?: { report: (stage: BootStage) => void } } };
 type BootHolder = { __tauBoot?: { shellMounted?: boolean; homeReady?: boolean } };
@@ -22,6 +23,12 @@ const rootFilesMachine = setup({ schemas: { events: eventSchemas<{ type: 'ready'
   initial: 'connecting',
   states: { connecting: { on: { ready: { target: 'ready' } } }, ready: {} },
 });
+
+/** A route at its project id's migrated key, as every route is until working copies are minted (project identity W2). */
+const keysOf = (id: string) => {
+  const projectId = projectIdSchema.parse(id);
+  return { routeId: migratedWorkingCopyId(projectId), projectId };
+};
 
 describe('boot signals', () => {
   const reports: BootStage[] = [];
@@ -91,19 +98,27 @@ describe('boot signals', () => {
 
   it('should narrow a configuration to Home, its projects and no checkouts', () => {
     const handle = Object.create(null) as FileSystemDirectoryHandle;
-    const home = { projectId: 'p1', backend: 'opfs', providerBasePath: 'one' } as const;
+    const home = { ...keysOf('proj_p10000000000000000000'), backend: 'opfs', providerBasePath: 'one' } as const;
     expect(
       homeOnlyConfiguration({
         roots: [{ backend: 'opfs' }, { backend: 'webaccess', directoryHandle: handle, workspaceId: 'w1' }],
-        projects: [home, { projectId: 'p2', backend: 'webaccess', workspaceId: 'w1', providerBasePath: 'two' }],
+        projects: [
+          home,
+          { ...keysOf('proj_p20000000000000000000'), backend: 'webaccess', workspaceId: 'w1', providerBasePath: 'two' },
+        ],
         checkouts: [{ ...home, checkoutId: 'c1' }],
       }),
     ).toEqual({ roots: [{ backend: 'opfs' }], projects: [home] });
   });
 
   it('should keep the served folder’s root beside Home on a page `tau serve` served, and its project', () => {
-    const home = { projectId: 'p1', backend: 'opfs', providerBasePath: 'one' } as const;
-    const served = { projectId: 'p2', backend: 'node', path: '/srv/parts', providerBasePath: 'lamp' } as const;
+    const home = { ...keysOf('proj_p10000000000000000000'), backend: 'opfs', providerBasePath: 'one' } as const;
+    const served = {
+      ...keysOf('proj_p20000000000000000000'),
+      backend: 'node',
+      path: '/srv/parts',
+      providerBasePath: 'lamp',
+    } as const;
     const configuration = {
       roots: [{ backend: 'opfs' }, { backend: 'node', path: '/srv/parts' }],
       projects: [home, served],

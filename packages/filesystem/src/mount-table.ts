@@ -8,7 +8,7 @@
  * @public
  */
 
-import type { FileSystemBackend } from '@taucad/types';
+import type { FileSystemBackend, ProjectId, WorkingCopyId } from '@taucad/types';
 import type { FileSystemProvider } from '#types.js';
 import { assertRootedPath, joinRelativePath, resolveAuthorityPath } from '@taucad/utils/path';
 import type { RouteKind } from '#project-routes.js';
@@ -75,38 +75,50 @@ export type MountConfig =
     });
 
 /**
- * Cloneable persisted route from a virtual project id to a physical root directory.
+ * The two keys of one project route (project identity blueprint, Data model and Route resolution): the route is
+ * addressed by its own key and its directory is verified against the project id it holds. Every route id is the
+ * migrated key of its project id (`migratedWorkingCopyId`) until the working-copies store mints its own (W7), so no
+ * route, lock or stored entry moves; no code may branch on which shape a route id has.
+ * @public
+ */
+export type ProjectRouteKeys = {
+  /** The working copy this route serves: it mounts at `/projects/<routeId>` and its writes lock `project:<routeId>`. */
+  readonly routeId: WorkingCopyId;
+  /** The project the route's directory must hold: what its `.tau/project.json` names. */
+  readonly projectId: ProjectId;
+};
+
+/**
+ * Cloneable persisted route from a virtual project route to a physical root directory.
  * WebAccess handles live once in {@link ProjectRootConfiguration.roots}; project
  * routes reference that root by `workspaceId` instead of cloning the same native
  * handle once per project.
  * @public
  */
-export type ProjectRootConfig =
-  | {
-      readonly projectId: string;
-      readonly backend: 'webaccess';
-      readonly workspaceId: string;
-      /** Physical project directory: an immediate, non-dot-prefixed child of the workspace root (`<slug>`). */
-      readonly providerBasePath: string;
-    }
-  | {
-      readonly projectId: string;
-      readonly backend: 'indexeddb' | 'opfs';
-      readonly providerBasePath: string;
-    }
-  | {
-      readonly projectId: string;
-      readonly backend: 'memory';
-      readonly storageRootKey: string;
-      readonly providerBasePath: string;
-    }
-  | {
-      readonly projectId: string;
-      readonly backend: 'node';
-      /** Absolute host directory of the node root this project lives in. */
-      readonly path: string;
-      readonly providerBasePath: string;
-    };
+export type ProjectRootConfig = ProjectRouteKeys &
+  (
+    | {
+        readonly backend: 'webaccess';
+        readonly workspaceId: string;
+        /** Physical project directory: an immediate, non-dot-prefixed child of the workspace root (`<slug>`). */
+        readonly providerBasePath: string;
+      }
+    | {
+        readonly backend: 'indexeddb' | 'opfs';
+        readonly providerBasePath: string;
+      }
+    | {
+        readonly backend: 'memory';
+        readonly storageRootKey: string;
+        readonly providerBasePath: string;
+      }
+    | {
+        readonly backend: 'node';
+        /** Absolute host directory of the node root this project lives in. */
+        readonly path: string;
+        readonly providerBasePath: string;
+      }
+  );
 
 /**
  * Physical root scanned for project manifests, independent of existing project routes.
@@ -187,7 +199,12 @@ export type SkippedConfigurationEntry = {
     | 'duplicate-physical-route'
     | 'root-unavailable'
     | 'provider-unavailable';
+  /* The keys as the entry sent them, which an `invalid-project-id` entry's are not: a report, not a parsed route. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- the id the entry sent, which may not be a project id.
   readonly projectId?: string;
+  /** The route the entry asked for (project identity W2). */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- the route id the entry sent, which may not be one.
+  readonly routeId?: string;
   readonly storageRootKey?: string;
 };
 
@@ -262,9 +279,13 @@ export type ProjectLocator =
       readonly path: string;
     };
 
-/** Exact scoped request for permanently removing one project directory. @public */
-export type PermanentDeleteProjectDirectoryInput = {
-  readonly projectId: string;
+/**
+ * Exact scoped request for permanently removing one project directory. The directory's identity is verified against
+ * `projectId`; the route revoked, while it is mounted on this directory, is `routeId`'s, so deleting one copy never
+ * revokes another's.
+ * @public
+ */
+export type PermanentDeleteProjectDirectoryInput = ProjectRouteKeys & {
   readonly providerBasePath: string;
   readonly scope: StorageRootConfig;
   /**
@@ -298,7 +319,7 @@ export type PermanentDeleteRemaining = {
 /** Identity-safe outcome of permanent project-directory deletion. @public */
 export type PermanentDeleteProjectDirectoryResult =
   | ({ readonly status: 'deleted' | 'absent' } & PermanentDeleteRemaining)
-  | { readonly status: 'identity-mismatch'; readonly actualProjectId: string }
+  | { readonly status: 'identity-mismatch'; readonly actualProjectId: ProjectId }
   | { readonly status: 'unidentifiable' }
   /** `copy` was set and no other directory holds the id now (`absent`), or one could not be read (`unknown`). */
   | {
@@ -310,7 +331,7 @@ export type PermanentDeleteProjectDirectoryResult =
 
 /** Exact scoped request for committing one journal-backed project directory. @public */
 export type CommitPendingProjectDirectoryInput = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly providerBasePath: string;
   readonly scope: StorageRootConfig;
   readonly files: Readonly<
@@ -329,7 +350,7 @@ export type CommitPendingProjectDirectoryInput = {
 /** Identity-safe outcome of committing one journal-backed project directory. @public */
 export type CommitPendingProjectDirectoryResult =
   | { readonly status: 'committed' | 'already-committed' }
-  | { readonly status: 'identity-mismatch'; readonly actualProjectId: string }
+  | { readonly status: 'identity-mismatch'; readonly actualProjectId: ProjectId }
   | { readonly status: 'unidentifiable-manifest' };
 
 /**
@@ -389,7 +410,12 @@ export type MountEntry = {
    * of re-parsing the prefix (charter D10).
    */
   readonly kind: RouteKind;
-  /** Route identity carried by the prefix: project id, checkout id or preview instance. */
+  /**
+   * Route identity carried by the prefix: a project route's id, a checkout id or a preview instance. A project route's
+   * id is a working-copy key that only its pair with the route's project id parses (`workingCopyKeysSchema`), and
+   * checkout and preview ids have no kind yet, so the prefix's segment is kept as it reads.
+   */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- one of three route kinds, read from the prefix.
   readonly routeId?: string;
 };
 

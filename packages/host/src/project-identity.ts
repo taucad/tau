@@ -9,6 +9,7 @@ import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend'
 import { NodeFsAuthorityHost, serveNodeFsProvider, toNodeFsPort } from '@taucad/filesystem/backend/node';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
+  projectIdSchema,
   convertLegacyProjectManifestBytes,
   parseProjectManifestBytes,
   projectManifestMaxBytes,
@@ -230,7 +231,13 @@ export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput
   if (legacy?.success === true && input.projectId !== undefined && legacy.data.projectId !== input.projectId) {
     throw new Error(`Project identity conflict: expected ${input.projectId}, found ${legacy.data.projectId}.`);
   }
-  const preferredProjectId = input.projectId ?? (legacy?.success === true ? legacy.data.projectId : undefined);
+  const preferredInput = input.projectId ?? (legacy?.success === true ? legacy.data.projectId : undefined);
+  /* The identity machine takes a parsed project id; one that does not parse fails as the machine's own check would. */
+  const preferred = preferredInput === undefined ? undefined : projectIdSchema.safeParse(preferredInput);
+  if (preferred?.success === false) {
+    throw new Error('The supplied project identity is invalid.');
+  }
+  const preferredProjectId = preferred?.data;
   const identity = createProjectIdentityActor({
     input: {
       locationKey: root,

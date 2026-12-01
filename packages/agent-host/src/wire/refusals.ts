@@ -287,6 +287,8 @@ export const refusals = {
   BRANCH_RENAME_LINKED: { owner: 'revisions', retry: 'never' },
   BRANCH_RENAME_PUSHED: { owner: 'revisions', retry: 'never' },
   CHECKOUT_CONFLICT: { owner: 'revisions', retry: 'never' },
+  /** A copy made outside Tau is held from the cloud until the person chooses (project identity OQ19). */
+  CLOUD_HELD: { owner: 'revisions', retry: 'never' },
   ENGINE_FAILED: { owner: 'revisions', retry: 'never' },
   ENGINE_UNAVAILABLE: { owner: 'revisions', retry: 'never' },
   INVALID_REPOSITORY: { owner: 'revisions', retry: 'never' },
@@ -295,6 +297,8 @@ export const refusals = {
   FETCH_LIMIT_EXCEEDED: { owner: 'revisions', retry: 'never' },
   LFS_REMOTE_UNSUPPORTED: { owner: 'revisions', retry: 'never' },
   MISSING_LARGE_OBJECT: { owner: 'revisions', retry: 'never' },
+  /** The directory holds another project than the session was opened for (project identity R6). */
+  PROJECT_CHANGED: { owner: 'revisions', retry: 'never' },
   /** The remote's copy is damaged: terminal after one attempt (D22). */
   REMOTE_DAMAGED: { owner: 'revisions', retry: 'never' },
   REMOTE_FORBIDDEN: { owner: 'revisions', retry: 'never' },

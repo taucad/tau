@@ -3,8 +3,9 @@ title: 'Revisions Policy'
 description: 'Rules for revision identity, checkouts, RevisionPort parity, actor composition, sync, records, remotes, refusal classification, latency budgets, conflicts, publication, and project liveness.'
 status: active
 created: '2026-09-14'
-updated: '2026-11-26'
+updated: '2026-12-01'
 related:
+  - docs/research/project-identity-working-copies-blueprint.md
   - docs/research/revisions-always-on-sync-charter.md
   - docs/research/git-storage-substrate-charter.md
   - docs/research/project-git-index-always-empty.md
@@ -62,9 +63,11 @@ Reserve **revision** and **Rev A, B, C** for a release workflow (blueprint M11).
 
 Carry a refusal across the worker boundary as a `RevisionPortErrorCode`, never as a sentence: the page owns the words (`apps/libs/ui-core/src/lib/revision-failure-copy.ts`) and a port or machine message is a diagnostic for logs and tests. `tau-lint/no-engineering-vocabulary-in-copy` enforces the banned vocabulary in toast copy, and `tau-lint/no-save-revision-in-copy` flags "revision" and `Rev` followed by a digit in JSX text, toast copy and the two copy modules (`revision-vocabulary.ts`, `revision-failure-copy.ts`).
 
-### 2. Keep one immutable graph per project
+### 2. Keep one immutable graph per working copy
 
-Store exactly one repository per project. Treat the workspace as the binding and authority unit and the project as the history and portability unit.
+Store exactly one repository per working copy: one project directory on one device, keyed on that device by its working-copy id. A project is the set of repositories that carry its project id and, when backed up, one remote; its copies converge only through that remote. Treat the workspace as the binding and authority unit and the project as the history and portability unit.
+
+Name every cloud call (remote URL, registration, usage, revision stream) by the project id the directory carries, and every route, lock and liveness mark by the working copy's key; a working-copy key never reaches the cloud. Re-read the directory's project id before a push and refuse it (`PROJECT_CHANGED`) when it no longer names the project the session was opened for. A copy the device detected as a byte copy of a sibling is held from the cloud: before its first write, one step retires its current record devices, records the hold in its own `.git/tau-cloud-hold.json` with the cloud remote it removes, and removes that remote; while the hold record exists every call to the cloud remote is refused (`CLOUD_HELD`), on every host. Only the person's choice to keep it in sync or make it a separate project releases it.
 
 A revision id is its commit id. Its `treeId` is the content identity of exactly the paths whose registry answer is `versioned: true`; its parents encode graph topology. Hosts mint revisions and advance refs by compare-and-swap. Agents edit checkout files and never call `RevisionPort`.
 
@@ -80,7 +83,9 @@ Show the workbench checkout in one always-visible header chip. Make it the only 
 
 Issue every file-bearing pane, chat link, tool, editor, viewer, parameter surface, and revision action from `composeView(selectedCheckout)`. A write observed in an agent view must reach every user view of the same checkout through the rooted watch plane.
 
-Keep the live checkout at the project directory. Place linked checkouts outside it: use persistent `/checkouts/<id>` routes over the same storage root in browser authorities and the host data directory on disk hosts. Never place a linked checkout inside a served project, expose it in project discovery, or exclude it by an ignore rule. Keep at most one checkout per branch.
+Keep the live checkout at the project directory. Place linked checkouts outside it: use persistent `/checkouts/<working-copy key>/<id>` routes over the same storage root in browser authorities and the host data directory on disk hosts. Never place a linked checkout inside a served project, expose it in project discovery, or exclude it by an ignore rule. Keep at most one checkout per branch in each working copy.
+
+Record where each linked tree is in the working copy's own registry, at a name allocated unused under `.tau/checkouts/<projectId>/` (git's worktree registry on disk hosts), and mark each tree with the directory that owns it (`<tree>.owner.json`; a worktree's `.git` file on disk hosts). A record whose tree is missing, or whose tree another live copy owns and lists, is void: drop the record and keep its branch's head. Never read a record as an empty tree. A tree recorded before this rule keeps its derived path and is claimed by the first copy that opens it.
 
 Attach chats and workbenches by checkout id. A linked checkout's id derives from its branch, so a chat record synced from another device can name a checkout this device never opened: place its turn on the checkout holding that branch (the live checkout included) or open a linked checkout of it when the branch is local. A replayed admission is answered from the attempt the root holds before any placement work (TS-R2). An admission waits at most `checkoutOpenMilliseconds` (thirty seconds) for that checkout to open, then refuses `REVISIONS_UNAVAILABLE`; a concurrent admission that opened the branch first is joined, not refused. When no local branch derives the id, or it derives an unborn branch no checkout holds, refuse retryably (`BRANCH_UNAVAILABLE`) only while the project syncs with a remote that may still bring the branch; otherwise refuse for good (`CHECKOUT_UNKNOWN`). A device that cannot read its branches refuses retryably (`REVISIONS_UNAVAILABLE`): a read failure is never taken for a removal. Never open again a checkout this device removed, or one of a branch this device saw removed: such an id is refused for good (`CHECKOUT_UNKNOWN`) until the branch is opened here again, by the device-local record of removed checkouts (`.git/tau-removed-checkouts.json`, never versioned, replaced whole by a rename). Every branch deletion records its checkout removed, a pull's deletion of a branch the remote dropped included. Every branch creation clears it, a pull's re-creation of a branch the remote made again included, and a placement reads the record only after the head moves before it have settled their records. A record whose read fails refuses retryably (`REVISIONS_UNAVAILABLE`). A record that reads but does not parse as a list of ids is moved aside whole (`.corrupt-<time>`, never written over), reported, and read as empty: losing a removal marker only lets that checkout's id open its branch again or wait on it. Default every chat and concurrent chat to the live checkout's current branch; that is `main` for a new project and may be another branch for an imported project. Create a branch only for an explicit user branch action, from the selected checkout's recorded tree: cut a dirty selected checkout (`switch`) first, then branch from the resulting head, and refuse a branch of a checkout that has no revision and nothing to record. Make the chat workspace authority the one writer of a chat's checkout id; a turn admitted while that id is still settling waits for it or is refused with the same reason. Make subagents inherit the parent chat's checkout.
 
@@ -131,9 +136,9 @@ Treat a repository at the project path whose ignore and attributes files carry n
 
 Keep remote transport to `listRemoteRefs`, `fetch`, and `push`; do not add bundle or import-bundle wires.
 
-### 6. Compose one revision actor system per project
+### 6. Compose one revision actor system per working copy
 
-Run one `project-revisions.machine` actor system per live project. Run the revision tree in the file-manager worker beside filesystem authority and hashing, and publish one coalesced `RevisionStatus` projection per project.
+Run one `project-revisions.machine` actor system per live working copy, so two copies of one project can be live at once. Run the revision tree in the file-manager worker beside filesystem authority and hashing, and publish one coalesced `RevisionStatus` projection per project.
 
 | Machine                                          | Cardinality and ownership                                                  |
 | ------------------------------------------------ | -------------------------------------------------------------------------- |

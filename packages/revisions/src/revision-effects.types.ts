@@ -1,4 +1,6 @@
 import type { PathPolicy, RootedFileSystem } from '@taucad/filesystem';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyOpened } from '#cloud-hold.js';
 import type { ParameterRecordCodec } from '#algorithms/index.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import type { PublishPublicationActorInput, PublishPublicationActorOutput } from '#publish.types.js';
@@ -121,7 +123,34 @@ export type RevisionActorsOptions = Readonly<{
   filesystem: CheckoutFileSystems;
   /** Optional host-owned admission wrapper around checkout tree reads and writes. */
   useFileSystem?: UseCheckoutFileSystem;
+  /**
+   * The project this directory is a copy of: what its `.tau/project.json` names (project identity blueprint). Every
+   * cloud call is made with it (the remote URL, registration, usage and the revision stream; audit row 26, I5), and a
+   * push is refused when the directory no longer names it (R6).
+   */
   projectId: string;
+  /**
+   * The device's key for this working copy (project identity blueprint, audit rows 22 and 23): the live checkout's
+   * route is `/projects/<workingCopyId>`, and this root's liveness marks and lease sections are named by it, so two
+   * copies of one project are two roots that never share one (I7). It never reaches the cloud (I12). A host with no
+   * device store of working copies (the command-line host) omits it, and the project id names its one copy.
+   */
+  workingCopyId?: WorkingCopyId;
+  /**
+   * The device found this copy to be a byte copy of a sibling, and its first-open step is owed (OQ1, OQ12, OQ19).
+   *
+   * Before the copy's first write the step retires every current record device, records the hold in the copy's own
+   * `.git` with the cloud remote it removes, and removes that remote. It runs only while no hold record is on disk: a
+   * held copy is held whatever this says, and a copy whose hold was released (W9) is not held again by it. A host
+   * passes it until `onOpened` reports `held` for the copy, and never after.
+   */
+  cloudHeld?: boolean;
+  /**
+   * Told once per open, after the copy's opening step: its own record devices, current and retired, and whether it is
+   * held (OQ19, OQ20). The device stores both on the copy's row, so a sibling in a folder that is away can still be
+   * compared with a new directory.
+   */
+  onOpened?: (opened: WorkingCopyOpened) => void;
   /**
    * Timers and time for the whole tree (MC-R4): the actors' timers run on it, and
    * its `now()` (milliseconds since the Unix epoch) stamps what this host mints,

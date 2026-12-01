@@ -1304,8 +1304,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       projectId,
       /* Desktop projects are immediate children of their connected workspace.
        * Keep linked worktrees in that workspace's private area, which is the
-       * physical location `/checkouts/<id>` already mounts. */
+       * physical location a `/checkouts/<key>/<id>` route mounts. */
       checkoutsDirectory: join(dirname(workspaceRoot), '.tau', 'checkouts', projectId),
+      /* Where the page mounts each linked checkout's route from: the tree a worktree's registry records (OQ6). */
+      checkoutsInRoot: `.tau/checkouts/${projectId}`,
       ...(gitExecutable === undefined ? {} : { gitExecutable }),
       fileSystem: {
         open: providerForAgentRoot,

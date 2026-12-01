@@ -122,6 +122,11 @@ export type NativeGitCheckoutOptions = Readonly<{
    */
   directory: string;
   /**
+   * The checkouts directory's place in the storage root a page mounts it from (`.tau/checkouts/<projectId>` on
+   * desktop), so a linked checkout reports its tree there (project identity OQ6). Absent where no page mounts it.
+   */
+  treesInRoot?: string;
+  /**
    * Hold the host's existing writer authority around one native worktree
    * mutation. The target is derived here, beside the Git command: for an add,
    * `parentRoot` already exists while `targetRoot` does not yet.
@@ -1864,13 +1869,68 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     return checkouts;
   };
 
+  /* This repository's own administrative directory, resolved once. */
+  let ownGitDirectory: Promise<string> | undefined;
+  const gitDirectoryOf = async (): Promise<string> => {
+    ownGitDirectory ??= (async () => {
+      try {
+        return await realpath(join(repositoryPath, '.git'));
+      } catch {
+        return join(repositoryPath, '.git');
+      }
+    })();
+    return ownGitDirectory;
+  };
+
+  /**
+   * Whether a linked worktree's tree is this repository's: it exists, and its `.git` file points back into this
+   * repository's own `.git/worktrees/` (git's own owner marker).
+   *
+   * @param root - The worktree's root.
+   * @returns `false` for a missing tree or another repository's.
+   */
+  const ownsWorktree = async (root: string): Promise<boolean> => {
+    let pointer: string;
+    try {
+      pointer = await readFile(join(root, '.git'), 'utf8');
+    } catch {
+      return false;
+    }
+    const named = /^gitdir:\s*(.+?)\s*$/mu.exec(pointer)?.[1];
+    if (named === undefined) {
+      return false;
+    }
+    const administrative = resolvePath(root, named);
+    const owner = await realpath(dirname(dirname(administrative))).catch(() => dirname(dirname(administrative)));
+    return owner === (await gitDirectoryOf());
+  };
+
+  /**
+   * Drop this repository's record of a worktree that is not its own: the administrative directory whose `gitdir`
+   * names the worktree. The tree itself is never touched; it is another copy's, or gone.
+   *
+   * @param root - The worktree's root, as Git listed it.
+   */
+  const dropWorktreeRecord = async (root: string): Promise<void> => {
+    const administrative = join(await gitDirectoryOf(), 'worktrees');
+    const names = await readdir(administrative).catch(() => [] as string[]);
+    for (const name of names) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of worktrees, in order.
+      const gitdir = await readFile(join(administrative, name, 'gitdir'), 'utf8').catch(() => undefined);
+      if (gitdir !== undefined && normalize(dirname(gitdir.trim())) === normalize(root)) {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await rm(join(administrative, name), { recursive: true, force: true });
+      }
+    }
+  };
+
   /**
    * Every worktree this repository has, as Git itself reports them.
    *
    * @returns The live checkout first, then every linked one.
    */
   const listWorktrees = async (): Promise<readonly Checkout[]> => {
-    const { projectId, directory } = requireCheckouts();
+    const { projectId, directory, treesInRoot } = requireCheckouts();
     const zero = await zeroObjectId();
     const checkoutsRoot = await realpath(directory).catch(() => directory);
     const listing = await text(['worktree', 'list', '--porcelain']);
@@ -1896,16 +1956,28 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (linked && dirname(await realpath(root).catch(() => root)) !== checkoutsRoot) {
         continue;
       }
+      /* OQ6, I14: a worktree whose tree is missing, or whose tree names another repository (a byte copy inherited its
+       * source's registry), is not this copy's: its record is dropped and its branch keeps its head. */
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      if (linked && !(await ownsWorktree(root))) {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await dropWorktreeRecord(root);
+        continue;
+      }
+      const branchName = branch?.startsWith(`${branchRefPrefix}/`)
+        ? branch.slice(branchRefPrefix.length + 1)
+        : undefined;
       collected.push(
         Object.freeze({
-          /* The id is the directory name this port created, not a slice of the
-           * configured prefix: Git reports a resolved path, and on macOS that is
-           * `/private/var/…` where the caller said `/var/…`. */
-          id: linked ? basename(root) : liveCheckoutId,
+          /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
+           * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name. */
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          id: linked ? (branchName === undefined ? basename(root) : await checkoutIdOf(branchName)) : liveCheckoutId,
           projectId,
           root,
+          ...(linked && treesInRoot !== undefined ? { tree: `${treesInRoot}/${basename(root)}` } : {}),
           kind: linked ? 'linked' : 'live',
-          branch: branch?.startsWith(`${branchRefPrefix}/`) ? branch.slice(branchRefPrefix.length + 1) : undefined,
+          branch: branchName,
           baseRevisionId: head === undefined || head === zero ? undefined : revisionId(head),
         }),
       );
@@ -3487,7 +3559,21 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       assertMaterializableRevisionTree(tree);
       const id = await checkoutIdOf(input.branch);
       await mkdir(directory, { recursive: true });
-      const root = join(directory, id);
+      /* OQ6: another working copy of the project may already hold a tree of this branch in the shared directory, so a
+       * taken name gets a suffix; git's own registry records where the tree is. */
+      const taken = async (path: string): Promise<boolean> => {
+        try {
+          await access(path);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      let root = join(directory, id);
+      // oxlint-disable-next-line no-await-in-loop -- a collision is rare; asked again only then.
+      while (await taken(root)) {
+        root = join(directory, `${id}-${randomUUID().slice(0, 8)}`);
+      }
       /* Large files are written as their pointers. Git-lfs's download filter
        * would fetch any object that has not arrived without this port's
        * credentials, and a refused download aborts the whole checkout; the
@@ -3515,12 +3601,21 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
           operation: 'add',
           repositoryRoot: repositoryPath,
           parentRoot: directory,
-          targetPath: id,
+          targetPath: basename(root),
           targetRoot: root,
         },
         add,
       ) ?? add());
-      return Object.freeze({ id, projectId, root, kind: 'linked', branch: input.branch, baseRevisionId: base });
+      const { treesInRoot } = requireCheckouts();
+      return Object.freeze({
+        id,
+        projectId,
+        root,
+        ...(treesInRoot === undefined ? {} : { tree: `${treesInRoot}/${basename(root)}` }),
+        kind: 'linked',
+        branch: input.branch,
+        baseRevisionId: base,
+      });
     },
 
     removeCheckout: async (id: string): Promise<void> => {

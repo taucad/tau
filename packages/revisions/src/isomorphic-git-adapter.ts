@@ -33,6 +33,7 @@ import {
 } from 'isomorphic-git';
 import { ResourceQueue, workerTimings } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode, FileSystemProvider, PrivateStore } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
@@ -147,18 +148,51 @@ import { generatedIgnoreContent, generatedIgnorePath } from '#workspace-config.j
 installBufferGlobal();
 
 /**
+ * The storage root's area of linked trees, as one working copy sees it (project identity OQ6).
+ *
+ * Trees live under `.tau/checkouts/<projectId>/` in the storage root that holds the project directory, shared by every
+ * working copy of the project in that root. Each tree carries a marker beside it, `<tree>.owner.json`, naming the
+ * directory whose registry it belongs to, so a byte copy's inherited records, which name its source's trees, are told
+ * apart from its own.
+ *
+ * @public
+ */
+export type CheckoutTreeArea = Readonly<{
+  /** The storage root's files, at root-relative paths. Markers and registries are read and written here. */
+  files: FileSystemProvider;
+  /** This working copy's directory in the root, which a marker names. */
+  owner: string;
+}>;
+
+/**
  * Where one linked checkout's files are, and which project they belong to.
  *
  * `root` is supplied rather than derived because the adapter never joins a path
- * above the project: the browser leg routes `/checkouts/<id>` to its own
- * provider (S4) and hands that provider back here.
+ * above the project: the browser leg routes a checkout to its own provider (S4)
+ * and hands that provider back here.
  *
  * @public
  */
 export type IsomorphicGitCheckoutOptions = Readonly<{
   projectId: string;
-  /** The provider one checkout's tree is materialized into. */
-  root: (id: string) => FileSystemProvider | Promise<FileSystemProvider>;
+  /** The working copy's key: its live checkout is `/projects/<workingCopyId>`. The project id when absent. */
+  workingCopyId?: WorkingCopyId;
+  /**
+   * The provider one checkout's tree is materialized into, given its id and the tree's place in the storage root
+   * (`.tau/checkouts/<projectId>/<name>`).
+   */
+  root: (id: string, tree: string) => FileSystemProvider | Promise<FileSystemProvider>;
+  /**
+   * The prefix a checkout's route is under, `/checkouts` when absent: the browser leg's is `/checkouts/<working-copy
+   * key>`, so two copies of one project never share a checkout's route (OQ6).
+   */
+  routePrefix?: string;
+  /**
+   * The storage root's area of linked trees (OQ6). With it, a new checkout's tree is allocated an unused name and its
+   * record names it, every tree carries its owner's marker, and a record whose tree is missing or another live copy's
+   * is dropped at the listing. Without it, a tree is at the path its id derives, as before.
+   */
+  trees?: CheckoutTreeArea;
 }>;
 
 /** Configuration for one provider-backed Git repository. @public */
@@ -467,6 +501,12 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   });
   options.onObjectStore?.(objects);
   const checkoutsDirectory = `${gitdir}/checkouts`;
+  /*
+   * Where a record that names its tree is kept (OQ6). An older client lists every `*.json` directly in
+   * `.git/checkouts/` and derives `.tau/checkouts/<projectId>/<id>` for it, so it would read a tree at any other place as
+   * empty; it does not look here, and a record written here never reaches it.
+   */
+  const placedCheckoutsDirectory = `${gitdir}/tau-checkouts`;
   /* A branch name is spelled short and everything else is spelled in full: the
    * record set the design pushes lives outside `refs/heads` (`refs/tau/chats/*`,
    * W17), so a port that could only name branches could not address half of what
@@ -647,7 +687,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       throw new RevisionPortError('CHECKOUT_CONFLICT', 'Those files are not open in this project.');
     }
     return {
-      files: await requireCheckouts().root(record.id),
+      files: await requireCheckouts().root(record.id, record.tree ?? derivedTree(record.projectId, record.id)),
       head: record.baseRevisionId ?? (record.branch === undefined ? undefined : await port.readRef(record.branch)),
     };
   };
@@ -943,17 +983,40 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     return writeTreeObject(objects, node);
   };
 
-  const readCheckoutRecord = async (id: string): Promise<Checkout | undefined> => {
-    const path = `${checkoutsDirectory}/${id}.json`;
-    if (checkouts === undefined || !(await gitFiles.exists(path))) {
+  /* Where a record written before OQ6 has its tree: the path its id derives. */
+  const derivedTree = (projectId: string, id: string): string => `.tau/checkouts/${projectId}/${id}`;
+  const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
+  const markerOf = (tree: string): string => `${tree}.owner.json`;
+
+  type CheckoutRecord = Readonly<{ id: string; branch: string; tree: string; path: string }>;
+
+  /* One record: a placed one (OQ6) when there is one, else one written before it, at its derived path. */
+  const readRecordFile = async (id: string): Promise<CheckoutRecord | undefined> => {
+    if (checkouts === undefined) {
       return undefined;
     }
-    const stored: unknown = JSON.parse(await gitFiles.readFile(path, 'utf8'));
-    const record = stored as Readonly<{ id: string; branch: string }>;
-    return Object.freeze({
+    for (const path of [`${placedCheckoutsDirectory}/${id}.json`, `${checkoutsDirectory}/${id}.json`]) {
+      // oxlint-disable-next-line no-await-in-loop -- the placed record first, then the older one.
+      if (await gitFiles.exists(path)) {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        const stored = JSON.parse(await gitFiles.readFile(path, 'utf8')) as Readonly<{
+          id: string;
+          branch: string;
+          tree?: unknown;
+        }>;
+        const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, stored.id);
+        return { id: stored.id, branch: stored.branch, tree, path };
+      }
+    }
+    return undefined;
+  };
+
+  const checkoutOf = async (record: CheckoutRecord): Promise<Checkout> =>
+    Object.freeze({
       id: record.id,
-      projectId: checkouts.projectId,
-      root: `/checkouts/${record.id}`,
+      projectId: checkouts?.projectId ?? '',
+      root: routeOf(record.id),
+      tree: record.tree,
       kind: 'linked',
       branch: record.branch,
       /* The branch's head, read now — as a native worktree's `HEAD` follows
@@ -961,13 +1024,100 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
        * merge moved the branch, and hid the conflict it moved it onto (S7). */
       baseRevisionId: await port.readRef(record.branch),
     });
+
+  /*
+   * Whether another directory's registry lists a tree: a placed record naming it, or an older record whose derived path
+   * it is.
+   */
+  const listsTree = async (area: CheckoutTreeArea, directory: string, tree: string): Promise<boolean> => {
+    const placed = `${directory}/${placedCheckoutsDirectory}`;
+    const names = (await area.files.exists(placed)) ? await area.files.readdir(placed) : [];
+    for (const name of names.filter((entry) => entry.endsWith('.json'))) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- a handful of records, in order.
+        const stored: unknown = JSON.parse(await area.files.readFile(`${placed}/${name}`, 'utf8'));
+        if (typeof stored === 'object' && stored !== null && Reflect.get(stored, 'tree') === tree) {
+          return true;
+        }
+      } catch {
+        /* A record that cannot be read lists nothing. */
+      }
+    }
+    const derivedId = checkouts === undefined ? undefined : /^\.tau\/checkouts\/[^/]+\/([^/]+)$/u.exec(tree)?.[1];
+    return (
+      derivedId !== undefined &&
+      tree === derivedTree(checkouts?.projectId ?? '', derivedId) &&
+      area.files.exists(`${directory}/${checkoutsDirectory}/${derivedId}.json`)
+    );
+  };
+
+  const claim = async (area: CheckoutTreeArea, tree: string): Promise<void> => {
+    await area.files.writeFile(markerOf(tree), `${JSON.stringify({ version: 1, owner: area.owner })}\n`);
+  };
+
+  /**
+   * Whether a record's tree is this working copy's (OQ6, I14).
+   *
+   * A record whose tree is missing, or whose tree's marker names another directory that still exists and lists the
+   * same tree, is void: it came with a byte copy, or its tree is gone. A tree with no marker (one written before OQ6)
+   * is claimed by the first copy to open it, and one whose owner is vacant (renamed) by the copy that holds it now.
+   *
+   * @param area - The storage root's trees.
+   * @param record - The record.
+   * @returns `false` when the record is void.
+   */
+  const ownsTree = async (area: CheckoutTreeArea, record: CheckoutRecord): Promise<boolean> => {
+    if (!(await area.files.exists(record.tree))) {
+      return false;
+    }
+    let owner: unknown;
+    try {
+      const marker: unknown = JSON.parse(await area.files.readFile(markerOf(record.tree), 'utf8'));
+      owner = typeof marker === 'object' && marker !== null ? Reflect.get(marker, 'owner') : undefined;
+    } catch {
+      owner = undefined;
+    }
+    if (owner === area.owner) {
+      return true;
+    }
+    if (
+      typeof owner === 'string' &&
+      owner !== '' &&
+      (await area.files.exists(`${owner}/${gitdir}`)) &&
+      (await listsTree(area, owner, record.tree))
+    ) {
+      return false;
+    }
+    await claim(area, record.tree);
+    return true;
   };
 
   const listCheckoutRecords = async (): Promise<readonly Checkout[]> => {
-    const stored = (await gitFiles.exists(checkoutsDirectory)) ? await gitFiles.readdir(checkoutsDirectory) : [];
-    const ids = stored.filter((name) => name.endsWith('.json'));
-    const linked = await Promise.all(ids.toSorted().map(async (name) => readCheckoutRecord(name.slice(0, -5))));
-    return Object.freeze(linked.filter((checkout) => checkout !== undefined));
+    const listed = async (directory: string): Promise<readonly string[]> => {
+      if (!(await gitFiles.exists(directory))) {
+        return [];
+      }
+      const names = await gitFiles.readdir(directory);
+      return names.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
+    };
+    const ids = [...new Set([...(await listed(placedCheckoutsDirectory)), ...(await listed(checkoutsDirectory))])];
+    const records = await Promise.all(ids.toSorted().map(async (id) => readRecordFile(id)));
+    const area = checkouts?.trees;
+    const kept: CheckoutRecord[] = [];
+    for (const record of records) {
+      if (record === undefined) {
+        continue;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- a claim is a write; one record at a time.
+      if (area !== undefined && !(await ownsTree(area, record))) {
+        /* Void: the record goes and its branch keeps its head. A record is never read as an empty tree. */
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await gitFiles.unlink(record.path);
+        continue;
+      }
+      kept.push(record);
+    }
+    return Object.freeze(await Promise.all(kept.map(async (record) => checkoutOf(record))));
   };
 
   /**
@@ -2895,7 +3045,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     },
 
     listCheckouts: async (): Promise<readonly Checkout[]> => {
-      const { projectId } = requireCheckouts();
+      const { projectId, workingCopyId } = requireCheckouts();
       const head = await port.readHead();
       const live: Checkout = Object.freeze({
         id: liveCheckoutId,
@@ -2903,7 +3053,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         /* The page's route for the live project, as the architecture's L3 row
          * spells it (architecture:448) — the same kind of value the linked
          * checkouts report, so one consumer opens either by its root. */
-        root: `/projects/${projectId}`,
+        root: `/projects/${workingCopyId ?? projectId}`,
         kind: 'live',
         branch: head?.branch,
         baseRevisionId: head?.head,
@@ -2946,18 +3096,31 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           throw new RevisionPortError('CHECKOUT_CONFLICT', `Branch ${input.branch} was created elsewhere.`);
         }
       }
-      const provider = await root(id);
+      const area = checkouts?.trees;
+      /* OQ6: a name nothing in the root uses, so two copies of one project never share a tree, and never the path an
+       * older client derives for this id. Its marker goes first, so the tree is never unowned. */
+      let place = derivedTree(projectId, id);
+      if (area !== undefined) {
+        do {
+          place = `${derivedTree(projectId, id)}-${randomUuid().slice(0, 8)}`;
+          // oxlint-disable-next-line no-await-in-loop -- a collision is one in four billion; asked again only then.
+        } while (await area.files.exists(place));
+        await claim(area, place);
+      }
+      const provider = await root(id, place);
       await Promise.all(tree.entries().map(async (entry) => provider.writeFile(entry.path, entry.content)));
       /* The registry is the store's own record: written off the pipeline, like every byte of `.git` (I6). */
-      await gitFiles.mkdir(checkoutsDirectory, { recursive: true });
+      const registry = area === undefined ? checkoutsDirectory : placedCheckoutsDirectory;
+      await gitFiles.mkdir(registry, { recursive: true });
       await gitFiles.writeFile(
-        `${checkoutsDirectory}/${id}.json`,
-        `${JSON.stringify({ version: 1, id, branch: input.branch })}\n`,
+        `${registry}/${id}.json`,
+        `${JSON.stringify({ version: 1, id, branch: input.branch, ...(area === undefined ? {} : { tree: place }) })}\n`,
       );
       return Object.freeze({
         id,
         projectId,
-        root: `/checkouts/${id}`,
+        root: routeOf(id),
+        ...(area === undefined ? {} : { tree: place }),
         kind: 'linked',
         branch: input.branch,
         baseRevisionId: base,
@@ -2974,14 +3137,18 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           'The project itself cannot be removed. Switch to another branch first.',
         );
       }
-      const record = await readCheckoutRecord(id);
+      const record = await readRecordFile(id);
       if (record === undefined) {
         throw new RevisionPortError('CHECKOUT_CONFLICT', `No checkout is registered as ${id}.`);
       }
       // The files go before the record: a crash between the two leaves a route
       // that is empty, never one that is unregistered and still full.
-      await clearProvider(await root(id));
-      await gitFiles.unlink(`${checkoutsDirectory}/${id}.json`);
+      await clearProvider(await root(id, record.tree));
+      await gitFiles.unlink(record.path);
+      const area = checkouts?.trees;
+      if (area !== undefined && (await area.files.exists(markerOf(record.tree)))) {
+        await area.files.unlink(markerOf(record.tree));
+      }
     },
   });
 

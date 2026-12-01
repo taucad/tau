@@ -101,7 +101,9 @@ export type ChatObservationSources = Readonly<{
 export type ProjectHostOptions = Pick<
   ProjectRevisionsOptions,
   | 'projectId'
+  | 'workingCopyId'
   | 'checkoutsDirectory'
+  | 'checkoutsInRoot'
   | 'gitExecutable'
   | 'apiBaseUrl'
   | 'safeMode'
@@ -473,7 +475,9 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
     actor: hostRevisionActor(options.revisionActor),
     via: options.via,
     projectId: options.projectId,
+    ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
     ...(options.checkoutsDirectory === undefined ? {} : { checkoutsDirectory: options.checkoutsDirectory }),
+    ...(options.checkoutsInRoot === undefined ? {} : { checkoutsInRoot: options.checkoutsInRoot }),
     ...(options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable }),
     ...(options.apiBaseUrl === undefined ? {} : { apiBaseUrl: options.apiBaseUrl }),
     ...(options.safeMode === true ? { safeMode: true } : {}),

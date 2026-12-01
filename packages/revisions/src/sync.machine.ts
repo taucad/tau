@@ -598,6 +598,10 @@ const terminalFailureCodes: ReadonlySet<string> = new Set([
   'LFS_REMOTE_UNSUPPORTED',
   /* W9 R5: safe mode refuses Tau Cloud before any request; only a normal restart ends it. */
   'REMOTE_SAFE_MODE',
+  /* Project identity OQ19: a held copy is refused before any request until the person chooses. */
+  'CLOUD_HELD',
+  /* Project identity R6: the directory holds another project now; only reopening it ends that. */
+  'PROJECT_CHANGED',
 ]);
 
 const codeOf = (error: unknown): string | undefined => {

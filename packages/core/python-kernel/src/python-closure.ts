@@ -235,7 +235,9 @@ export const windowsDenialPaths = (root: string, output: string): readonly strin
 const describeScript = [
   "$ErrorActionPreference = 'Stop'",
   String.raw`$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"`,
-  '$described = foreach ($path in @($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
+  // Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object: `@(…)` around it would make every path
+  // one entry holding them all. A parenthesised pipeline is enumerated by `foreach` on 5.1 and 7 alike.
+  '$described = foreach ($path in ($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
   '  try {',
   '    $item = Get-Item -LiteralPath $path -Force',
   '    $acl = Get-Acl -LiteralPath $path',
@@ -284,7 +286,9 @@ export const describeWindowsPaths = async (paths: readonly string[]): Promise<st
           ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
           TAU_DENIAL_PATHS: JSON.stringify(paths),
         },
-        timeout: 20_000,
+        // A cold Windows PowerShell with this environment took 26.4 s to read one descriptor on a hosted windows-2025
+        // runner (probe run 46878824314); 20 s answered nothing but the timeout.
+        timeout: 60_000,
         windowsHide: true,
         maxBuffer: 1024 * 1024,
       },

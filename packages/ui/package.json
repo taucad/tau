@@ -83,6 +83,7 @@
     "./components/menu-slider-item": "./src/components/menu-slider-item.tsx",
     "./components/menu.variants": "./src/components/menu.variants.ts",
     "./components/modified-indicator": "./src/components/modified-indicator.tsx",
+    "./components/more-icon": "./src/components/more-icon.tsx",
     "./components/navigation-menu": "./src/components/navigation-menu.tsx",
     "./components/nested-action.variants": "./src/components/nested-action.variants.ts",
     "./components/pane-spacing.variants": "./src/components/pane-spacing.variants.ts",
@@ -359,6 +360,11 @@
         "types": "./dist/components/modified-indicator.d.mts",
         "import": "./dist/components/modified-indicator.mjs",
         "default": "./dist/components/modified-indicator.mjs"
+      },
+      "./components/more-icon": {
+        "types": "./dist/components/more-icon.d.mts",
+        "import": "./dist/components/more-icon.mjs",
+        "default": "./dist/components/more-icon.mjs"
       },
       "./components/navigation-menu": {
         "types": "./dist/components/navigation-menu.d.mts",

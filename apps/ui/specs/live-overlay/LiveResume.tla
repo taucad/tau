@@ -40,12 +40,22 @@
 (*   StartOnly       an entry is created only by its block's start         *)
 (*   OneAsk          a relaying worker asks each holder once; FALSE: it    *)
 (*                   asks again on every live frame it relays (witness)    *)
+(*   CheckpointUnanchors  the page's fold of a checkpoint row un-anchors   *)
+(*                   its block (programme control, 2026-12-02): it shows   *)
+(*                   the row's content, withholds the block's live deltas, *)
+(*                   and a live-anchored block takes its one               *)
+(*                   resubscription (D6), so the tail (D5) re-anchors it   *)
+(*                   from offset 0 and replaces what the page shows with   *)
+(*                   the entry's content; until then a live start does not *)
+(*                   anchor it. FALSE: the fold anchors the block, as the  *)
+(*                   spec plan had it (`checkpoint-fold-ShownIsPrefix`)    *)
 (* Environment switches: Relay (the subscriber is on a worker that only    *)
 (* relays), AllowHandover (fences and new generations happen), TailCap     *)
 (* (below NBlocks * MaxLen the tail overflows), FoldCheckpoint (the page   *)
-(* folds a block's checkpoint row, as built and as the charter has it; the *)
-(* targets turn it off, see `checkpoint-fold-ShownIsPrefix`), Labelled     *)
-(* (`act` names each step, for the graph export).                          *)
+(* folds a block's checkpoint row, as built and as the charter has it; on  *)
+(* in every target but the relaying `target`, see                          *)
+(* `relay-checkpoint-NoGivingUpWithATail`), Labelled (`act` names each     *)
+(* step, for the graph export).                                            *)
 (*                                                                         *)
 (* Left out: tool parts (a late subscriber gets a call's start, no input    *)
 (* deltas and the whole input on its end, all idempotent); ACP deltas      *)
@@ -55,8 +65,9 @@
 (* is known from the start). W2 and W4 cover those with rows.              *)
 (*                                                                         *)
 (* Bounds: the `pr` configurations hold one block on a relaying worker and *)
-(* two on the writer's own, two units of content and two subscriptions;    *)
-(* `target-direct-wide` checks safety at three units in the nightly tier.  *)
+(* up to two on the writer's own, one or two units of content and two      *)
+(* subscriptions; `target-direct-wide` and `target-handover-wide` check    *)
+(* safety at two blocks in the nightly tier.                               *)
 (*                                                                         *)
 (* Correspondence:                                                         *)
 (*   Start/Produce/EndBlock  `onLiveEvent` -> `createFanOut` `publish`      *)
@@ -77,12 +88,12 @@ CONSTANTS NBlocks,        \* blocks of the step's one message
           MaxSubs,        \* subscriptions the environment makes
           MaxGens,        \* changes of writer generation or holder
           TailCap,        \* the tail's cap, in content units
-          KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk,
+          KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk, CheckpointUnanchors,
           Relay, AllowHandover, FoldCheckpoint, Labelled
 
 ASSUME /\ NBlocks \in Nat \ {0} /\ MaxLen \in Nat \ {0} /\ MaxSubs \in Nat /\ MaxGens \in Nat /\ TailCap \in Nat
        /\ \A k \in {KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk,
-                    Relay, AllowHandover, FoldCheckpoint, Labelled} : k \in BOOLEAN
+                    CheckpointUnanchors, Relay, AllowHandover, FoldCheckpoint, Labelled} : k \in BOOLEAN
 
 Blocks == 1..NBlocks
 NoOffset == -1
@@ -390,10 +401,17 @@ Cleared(f, b) == [f EXCEPT ![b] = FALSE]
 \* when the offset is within what the page holds and dropped otherwise; offset 0 anchors. An offset-less delta is
 \* appended when its block is anchored, or always without Anchored (as built); with Anchored it is otherwise withheld
 \* and owes the block's one resubscription, or, that spent, waits for the block's end. An end sets the whole content.
-\* Anything for a block whose final row is folded is ignored.
+\* Anything for a block whose final row is folded is ignored. With CheckpointUnanchors a block whose checkpoint row is
+\* folded and which no delta stating offset 0 has anchored since is in the durable view: a start does not anchor it
+\* (it may be the live start of a block the row already holds); a tail entry's delta at 0 anchors it and replaces what
+\* the page shows with the entry's content, so nothing the row holds is applied again; so does the block's end.
+DurableView(b) == CheckpointUnanchors /\ cpFolded[b] /\ ~anchored[b]
+
 Apply(e) ==
   LET b == e.b IN
   IF folded[b] THEN UNCHANGED <<shown, anchored, gap, waitEnd, misplaced, over>>
+  ELSE IF e.k = "start" /\ DurableView(b)
+  THEN UNCHANGED <<shown, anchored, gap, waitEnd, misplaced, over>>
   ELSE IF e.k = "start"
   THEN /\ anchored' = [anchored EXCEPT ![b] = TRUE]
        /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
@@ -403,6 +421,12 @@ Apply(e) ==
        /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
        /\ over' = (over \/ e.len > produced[b])
        /\ UNCHANGED <<anchored, misplaced>>
+  ELSE IF e.from = 0 /\ DurableView(b)
+  THEN /\ shown' = [shown EXCEPT ![b] = e.len]
+       /\ misplaced' = (misplaced \/ e.at # e.from)
+       /\ over' = (over \/ e.len > produced[b])
+       /\ anchored' = [anchored EXCEPT ![b] = TRUE]
+       /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
   ELSE IF e.from # NoOffset
   THEN IF e.from <= shown[b]
        THEN /\ shown' = [shown EXCEPT ![b] = Max(shown[b], e.from + e.len)]
@@ -434,20 +458,31 @@ Deliver ==
   /\ UNCHANGED <<sub, subs, resubs, folded, cpFolded>>
 
 \* The page folds a block's durable row, whatever its subscription. A checkpoint row raises what the page shows to at
-\* least the row's content and keeps the block open, and the block counts as anchored until a subscription replaces
-\* the one that fed it (spec plan section 1; the projection raises the streamed content to the checkpoint's text,
-\* `agent-host-event-projection.ts`). A final row closes the block at its whole content.
+\* least the row's content and keeps the block open (the projection raises the streamed content to the checkpoint's
+\* text, `agent-host-event-projection.ts`). Without CheckpointUnanchors the block then counts as anchored until a
+\* subscription replaces the one that fed it (the spec plan's section 1 before the ruling). With it (programme control,
+\* 2026-12-02) the fold un-anchors the block: the page shows the durable view, withholds the block's live deltas, and a
+\* block that was live-anchored on the open subscription takes its one resubscription (D6) now, or, that spent, waits
+\* for its end; the new subscription's tail (D5) re-anchors it from offset 0. A block no live frame anchored stays
+\* unanchored until a tail entry or its end; a live delta of it that arrives later is withheld under D6. A final row
+\* closes the block at its whole content.
 FoldDurable(b) ==
   /\ \/ /\ FoldCheckpoint /\ durable[b] = "checkpoint" /\ ~cpFolded[b] /\ ~folded[b]
         /\ cpFolded' = [cpFolded EXCEPT ![b] = TRUE]
         /\ shown' = [shown EXCEPT ![b] = Max(shown[b], durableLen[b])]
-        /\ anchored' = [anchored EXCEPT ![b] = TRUE]
         /\ UNCHANGED folded
+        /\ IF CheckpointUnanchors
+           THEN LET owes == sub /\ anchored[b] IN
+                /\ anchored' = [anchored EXCEPT ![b] = FALSE]
+                /\ gap' = IF owes /\ resubs[b] < 1 THEN [gap EXCEPT ![b] = TRUE] ELSE gap
+                /\ waitEnd' = IF owes /\ resubs[b] >= 1 THEN [waitEnd EXCEPT ![b] = TRUE] ELSE waitEnd
+           ELSE /\ anchored' = [anchored EXCEPT ![b] = TRUE]
+                /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
      \/ /\ durable[b] = "final" /\ ~folded[b]
         /\ folded' = [folded EXCEPT ![b] = TRUE]
         /\ shown' = [shown EXCEPT ![b] = produced[b]]
         /\ UNCHANGED <<anchored, cpFolded>>
-  /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
+        /\ gap' = Cleared(gap, b) /\ waitEnd' = Cleared(waitEnd, b)
   /\ act' = Label("FoldDurable")
   /\ UNCHANGED hostVars
   /\ UNCHANGED relayVars

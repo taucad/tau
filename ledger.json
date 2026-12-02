@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02T10:17:07.461Z",
+  "updatedAt": "2026-12-02T10:19:24.858Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -14340,6 +14340,19 @@
       "counted": 1777,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46858710853,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3281",
+      "sha": "74c0822e77af8e508772c5863fd51c4b749678a9",
+      "at": "2026-12-02T10:17:37Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 1721,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -15896,14 +15909,14 @@
       }
     },
     "scripts:test": {
-      "executions": 503,
-      "tests": 770727,
+      "executions": 504,
+      "tests": 772448,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-02T10:16:44Z",
+      "lastSeen": "2026-12-02T10:17:37Z",
       "targets": {
-        "test linux-x64": 457
+        "test linux-x64": 458
       }
     },
     "scripts:test:e2e": {
@@ -31419,18 +31432,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-02T10:16:44Z",
+      "lastSeen": "2026-12-02T10:17:37Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 463,
+      "executions": 464,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 458,
+      "passStreak": 459,
       "variants": {
         "linux-x64": {
-          "executions": 463,
+          "executions": 464,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-02T10:16:44Z"
+          "lastSeen": "2026-12-02T10:17:37Z"
         }
       },
       "events": [],
@@ -31473,14 +31486,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 2906686014091160656",
         "linux-x64 10668330521570947723",
         "linux-x64 8285622193899091526",
         "linux-x64 12141796756075205062",
         "linux-x64 15633993740167262350",
         "linux-x64 13146576067592142056",
         "linux-x64 697225046755668368",
-        "linux-x64 8592711309804074895"
+        "linux-x64 8592711309804074895",
+        "linux-x64 692870782322017440"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",

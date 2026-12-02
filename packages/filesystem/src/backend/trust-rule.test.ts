@@ -785,6 +785,72 @@ describe('the rooted view with trust on', () => {
       service.dispose();
     }
   });
+
+  it('never answers from an index walk that began before the rule read its marks (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
+      world.live.writeFile('proj/src/b.ts', 'bbbb'),
+    );
+    const service = trustService(world);
+    const steps: string[] = [];
+    /* The open's walk lists `proj` (a.ts as it is now), then waits in `proj/src` until the gate opens. */
+    const gate = Promise.withResolvers<void>();
+    const gated = Promise.withResolvers<void>();
+    const list = world.storage.readdirWithStats.bind(world.storage);
+    let held = false;
+    vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+      const listed = await list(path);
+      if (path === 'proj/src' && !held) {
+        held = true;
+        steps.push('walk listed a.ts, waits');
+        gated.resolve();
+        await gate.promise;
+      }
+      return listed;
+    });
+    /* The second answer's read of the open marks: the point its stat pass must come after. */
+    const marks = world.table.marks.bind(world.table);
+    const secondMarks = Promise.withResolvers<void>();
+    let markReads = 0;
+    vi.spyOn(world.table, 'marks').mockImplementation(async (root) => {
+      const read = await marks(root);
+      markReads += 1;
+      if (markReads === 2) {
+        steps.push('second answer read its marks');
+        secondMarks.resolve();
+      }
+      return read;
+    });
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      /* The first answer starts the index's open, whose walk the second joins. */
+      const first = view.trustedEntries!({ admits });
+      await gated.promise;
+      /* A rewrite the index never hears of, of another size, after the walk listed it and before the second answer
+       * read its marks: only a stat pass after those reads sees it. */
+      await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
+      steps.push('a.ts rewritten');
+      const second = view.trustedEntries!({ admits });
+      await secondMarks.promise;
+      gate.resolve();
+      steps.push('walk released');
+      const [, answer] = await Promise.all([first, second]);
+
+      expect(steps).toEqual([
+        'walk listed a.ts, waits',
+        'a.ts rewritten',
+        'second answer read its marks',
+        'walk released',
+      ]);
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      gate.resolve();
+      service.dispose();
+    }
+  });
 });
 
 describe('the recording table (test support)', () => {

@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import type * as AttachmentSource from '@taucad/chat-ui/hooks/use-attachment-source';
+import type * as UseMobile from '@taucad/ui/hooks/use-mobile';
 import { ImageMarkupDialog } from '#components/comments/image-markup-dialog.js';
 
 const url = `attachments/${'a'.repeat(64)}.png`;
@@ -26,11 +28,15 @@ const store = vi.hoisted(() => {
   };
 });
 
-vi.mock('@taucad/chat-ui/hooks/use-attachment-source', () => ({
+vi.mock('@taucad/chat-ui/hooks/use-attachment-source', async (importOriginal) => ({
+  ...(await importOriginal<typeof AttachmentSource>()),
   useAttachmentSource: () => ({ status: 'ready', src: 'data:image/png;base64,AAAA' }),
 }));
 const phone = vi.hoisted(() => ({ isPhone: false }));
-vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => phone.isPhone }));
+vi.mock('@taucad/ui/hooks/use-mobile', async (importOriginal) => ({
+  ...(await importOriginal<typeof UseMobile>()),
+  useIsMobile: () => phone.isPhone,
+}));
 vi.mock('#components/dictation/use-dictation.js', () => ({
   useDictation: () => ({ available: false, phase: 'idle', transcript: '', waveform: [] }),
 }));
@@ -124,7 +130,12 @@ describe('ImageMarkupDialog', () => {
   it('should draw a pen stroke, and undo and redo it', async () => {
     const user = userEvent.setup();
     const surface = renderDialog();
-    await user.click(screen.getByRole('button', { name: 'Pen (P)' }));
+    expect(screen.getByRole('radio', { name: 'Comment (C)' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Pen (P)' }));
+    // The chosen tool shows as chosen, and the pointer over the picture is the pen's own.
+    expect(screen.getByRole('radio', { name: 'Pen (P)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Comment (C)' })).not.toBeChecked();
+    expect(surface.style.cursor).toMatch(/^url\("data:image\/svg\+xml,.+\) 3 23, crosshair$/u);
     drag(surface, [0.1, 0.1], [0.4, 0.3]);
     expect(marks()).toEqual([
       {
@@ -145,7 +156,7 @@ describe('ImageMarkupDialog', () => {
   it('should draw an arrow by click and click as well as by a drag', async () => {
     const user = userEvent.setup();
     const surface = renderDialog();
-    await user.click(screen.getByRole('button', { name: 'Arrow (A)' }));
+    await user.click(screen.getByRole('radio', { name: 'Arrow (A)' }));
     click(surface, [0.1, 0.5]);
     expect(marks()).toEqual([]);
     act(() => {
@@ -203,16 +214,34 @@ describe('ImageMarkupDialog', () => {
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     click(surface, [0.75, 0.5]);
-    // The first card had no words: the second pin took its place.
-    expect(store.state.annotations?.comments.map(({ number }) => number)).toEqual([2]);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 2' }), { target: { value: 'Keep' } });
+    // The first card had no words: the second pin took its place, and its number.
+    expect(store.state.annotations?.comments.map(({ number }) => number)).toEqual([1]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Keep' } });
     click(surface, [0.5, 0.2]);
     act(() => {
       closeDialog();
     });
     expect(store.state.annotations?.comments.map(({ number, text }) => ({ number, text }))).toEqual([
-      { number: 2, text: 'Keep' },
+      { number: 1, text: 'Keep' },
     ]);
+  });
+
+  it('should open the card asked for when an empty card before it goes and the numbers close up', () => {
+    store.set({
+      ...blank(),
+      comments: [
+        { number: 1, text: '', image: 'img-1', at: [0.2, 0.2] },
+        { number: 2, text: 'Keep', image: 'img-1', at: [0.6, 0.6] },
+      ],
+    });
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Comment 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Comment 2: Keep' }));
+
+    expect(store.state.annotations?.comments.map(({ number, text }) => ({ number, text }))).toEqual([
+      { number: 1, text: 'Keep' },
+    ]);
+    expect(screen.getByRole('textbox', { name: 'Comment 1' })).toHaveValue('Keep');
   });
 
   it('should hold undo while a pin is being dragged', () => {
@@ -241,7 +270,7 @@ describe('ImageMarkupDialog', () => {
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Here' } });
-    await user.click(screen.getByRole('button', { name: 'Arrow (A)' }));
+    await user.click(screen.getByRole('radio', { name: 'Arrow (A)' }));
     click(surface, [0.6, 0.6]);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Comment 1' })).not.toBeInTheDocument();
@@ -276,14 +305,17 @@ describe('ImageMarkupDialog', () => {
     expect(at?.[1]).toBeCloseTo(0.55);
   });
 
-  it('should dock the open card under the picture on a phone, with its own Done', async () => {
+  it('should dock the open card under the picture on a phone, which Add to chat finishes', async () => {
     phone.isPhone = true;
     const user = userEvent.setup();
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     const card = screen.getByRole('group', { name: 'Comment 1' });
     expect(card).toContainElement(screen.getByRole('textbox', { name: 'Comment 1' }));
-    await user.click(within(card).getByRole('button', { name: 'Done' }));
+    // An empty comment has nothing to add yet.
+    expect(within(card).getByRole('button', { name: 'Add to chat' })).toBeDisabled();
+    await user.type(within(card).getByRole('textbox', { name: 'Comment 1' }), 'Here');
+    await user.click(within(card).getByRole('button', { name: 'Add to chat' }));
     expect(screen.queryByRole('group', { name: 'Comment 1' })).not.toBeInTheDocument();
   });
 

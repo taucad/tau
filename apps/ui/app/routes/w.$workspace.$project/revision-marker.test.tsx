@@ -191,7 +191,7 @@ describe('RevisionRow', () => {
     renderRow({ revision: card({ tags: ['Fit check'], versions: [{ name: 'Fit check', number: 3 }] }) });
     const item = screen.getByRole('listitem');
     expect(item.querySelector('[data-slot="row-when"]')).toHaveTextContent('V3');
-    expect(item.querySelector('[data-slot="row-meta"]')).toHaveTextContent(/^Version/u);
+    expect(item.querySelector('[data-slot="row-meta"]')).toMatchTextContent(/^Version/u);
     expect(screen.getByRole('button', { name: /^V3 · Fit check$/u })).toBeInTheDocument();
   });
 
@@ -199,7 +199,7 @@ describe('RevisionRow', () => {
   it('keeps the Start row’s time after its fact at 22rem and wider', () => {
     renderRow({ revision: card({ start: 'created', capture: 'create', actor: '', turnId: undefined }) });
     const meta = screen.getByRole('listitem').querySelector('[data-slot="row-meta"]')!;
-    expect(meta).toHaveTextContent(/^Version · project created/u);
+    expect(meta).toMatchTextContent(/^Version · project created/u);
     expect(meta.querySelector(String.raw`.\@\[22rem\]\:inline`)).not.toBeNull();
   });
 
@@ -262,7 +262,7 @@ describe('RevisionRow', () => {
     renderRow({ revision: card({ revisionId: id, actor: '', isYours: true, capture: 'save', turnId: undefined }) });
     await openRow(user);
     const facts = openBlock().querySelector<HTMLElement>('[data-slot="row-facts"]')!;
-    expect(facts).toHaveTextContent(/^Saved by you/u);
+    expect(facts).toMatchTextContent(/^Saved by you/u);
     expect(facts).toHaveTextContent(`ID ${'a'.repeat(7)}`);
     expect(document.body.textContent).not.toMatch(/[\da-f]{40}/u);
     await user.click(within(facts).getByRole('button', { name: 'Copy ID' }));
@@ -275,7 +275,7 @@ describe('RevisionRow', () => {
     const user = userEvent.setup();
     renderRow({ revision: card({ summary: 'Autosave', turnCut: 'base', actor: '' }) });
     await openRow(user, /^Autosave · /u);
-    expect(openBlock().querySelector('[data-slot="row-facts"]')).toHaveTextContent(
+    expect(openBlock().querySelector('[data-slot="row-facts"]')).toMatchTextContent(
       /^Your edits, saved before the agent started/u,
     );
   });
@@ -535,9 +535,9 @@ describe('RevisionRow', () => {
       renderRow({ revision: card({ parent: 'rev-1', treeId: 'a'.repeat(40), trailer }) });
       await openRow(user);
       const diagnostics = document.querySelector('dl[aria-label="Diagnostics"]');
-      expect(diagnostics).toHaveTextContent(/ID\s*rev-2/u);
-      expect(diagnostics).toHaveTextContent(/Parent\s*rev-1/u);
-      expect(diagnostics).toHaveTextContent(new RegExp(`Tree\\s*${'a'.repeat(40)}`, 'u'));
+      expect(diagnostics).toMatchTextContent(/ID\s*rev-2/u);
+      expect(diagnostics).toMatchTextContent(/Parent\s*rev-1/u);
+      expect(diagnostics).toMatchTextContent(new RegExp(`Tree\\s*${'a'.repeat(40)}`, 'u'));
       const recorded = screen.getByText('Recorded trailer').nextElementSibling?.querySelector('code');
       expect(recorded?.textContent).toBe(trailer);
     });
@@ -546,7 +546,7 @@ describe('RevisionRow', () => {
       const user = userEvent.setup();
       renderRow({ revision: card({ revisionId: 'rev-1', n: 1 }) });
       await openRow(user);
-      expect(document.querySelector('dl[aria-label="Diagnostics"]')).toHaveTextContent(
+      expect(document.querySelector('dl[aria-label="Diagnostics"]')).toMatchTextContent(
         /Parent\s*None \(first entry\)/u,
       );
     });

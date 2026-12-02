@@ -141,12 +141,21 @@ describe('desktop share links', () => {
   it('should open an admitted tau:// invitation and leave a foreign link alone', async () => {
     const { page } = live();
     const token = 'tauE2EDeepLinkToken';
-    const opened = `app://tau/invitations/${token}`;
+    /* #2452: the shell's `/invitations/<token>` holds the token in session
+     * storage and replaces the address with `/invitations`, where the accept
+     * lives, so the token never stays in the address bar. */
+    const opened = 'app://tau/invitations';
+    expect(page.url(), 'R4: the window starts away from the invitation').not.toBe(opened);
 
     await deliverDesktopDeepLink(live(), `tau://invitations/${token}`);
     await expect
       .poll(() => page.url(), { message: 'R4: an admitted deep link must navigate the window', timeout: 60_000 })
       .toBe(opened);
+    /* Main opens a link with `loadURL`, a new document: a mark on this one
+     * survives only while no link moves the window. */
+    await page.evaluate(() => {
+      (globalThis as { r4Landed?: boolean }).r4Landed = true;
+    });
 
     for (const foreign of ['tau://evil/x', 'tau://invitations/a/b']) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one link at a time, exactly as the OS delivers them
@@ -156,6 +165,10 @@ describe('desktop share links', () => {
      * link needs to navigate in, then read the URL back. */
     await wait(3000);
     expect(page.url(), 'R4: a link outside the four the app publishes must not move the window').toBe(opened);
+    expect(
+      await page.evaluate(() => (globalThis as { r4Landed?: boolean }).r4Landed === true),
+      'R4: a link outside the four the app publishes must not reload the window',
+    ).toBe(true);
   }, 300_000);
 
   /* A builtin slug carries a dot, and the shell once read `.birdhouse` as a

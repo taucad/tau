@@ -25,7 +25,11 @@ const openWatch = (): ObservationWatch => ({
 /** A listing of these projects, each last active at `activityAt`; only the ids matter to the watch. */
 const listingOf = (projectIds: readonly string[], activityAt = 0): ProjectListing =>
   mock<ProjectListing>({
-    projects: projectIds.map((projectId) => ({ projectId, library: { projectId, lastActivityAt: activityAt } })),
+    /* Only the ids matter to the watch; these tests name projects by stand-ins, not parsed project ids. */
+    projects: projectIds.map((projectId) => ({
+      projectId,
+      library: { projectId, lastActivityAt: activityAt },
+    })) as unknown as ProjectListing['projects'],
     conflicts: [],
     recoveries: [],
     workspaceBindingRepairs: [],

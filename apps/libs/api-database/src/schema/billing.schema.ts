@@ -1062,9 +1062,16 @@ export const billingStripeSource = billing.table(
       .notNull()
       .default(sql`0`),
     leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    /** `attention` is a stop without settling: never claimed, revived by a new event or an operator requeue. */
     state: text('state').notNull().default('pending'),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
     errorCode: text('error_code'),
+    /** Tau's verdict at the last claim; `done` with `idle`, `foreign` or `gone` finished without moving money. */
+    outcome: text('outcome'),
+    /** The Stripe object's `status` exactly as Stripe returned it at the last claim; `deleted` once Stripe has none. */
+    stripeStatus: text('stripe_status'),
+    /** The rule that decided the outcome and the raw Stripe fields it read. */
+    outcomeEvidence: jsonb('outcome_evidence').$type<Record<string, unknown>>(),
   },
   (table) => [
     unique('billing_stripe_source_identity').on(
@@ -1079,7 +1086,7 @@ export const billingStripeSource = billing.table(
       .where(sql`${table.state} <> 'done'`),
     check(
       'billing_stripe_source_state',
-      sql`${table.state} IN ('pending','processing','done') AND ${table.generation} >= 0`,
+      sql`${table.state} IN ('pending','processing','done','attention') AND ${table.generation} >= 0 AND (${table.outcome} IS NULL OR ${table.outcome} IN ('settled','idle','foreign','gone','waiting','attention','error'))`,
     ),
   ],
 );

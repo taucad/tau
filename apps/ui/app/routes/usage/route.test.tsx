@@ -1,4 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,8 +22,16 @@ const usePersistSavedUsage = vi.hoisted(() => vi.fn());
 const useCloudProjects = vi.hoisted(() => vi.fn());
 const useChatName = vi.hoisted(() => vi.fn());
 const getChatRecordsForResource = vi.hoisted(() => vi.fn());
+const listedCopies = vi.hoisted(() => ({
+  projects: [] as unknown[],
+  isListed: true,
+  error: undefined as Error | undefined,
+}));
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useCloudProjects }));
-vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({ getChatRecordsForResource }) }));
+vi.mock('#hooks/use-project-manager.js', () => ({
+  useProjectManager: () => ({ getChatRecordsForResource }),
+}));
+vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => listedCopies }));
 vi.mock('@taucad/billing-ui/components/usage/use-chat-name', () => ({ useChatName }));
 vi.mock('@taucad/billing/hooks/use-usage-snapshot', () => ({ useUsageSnapshot }));
 vi.mock('@taucad/billing/hooks/use-entitlements', () => ({
@@ -155,15 +165,14 @@ const detailRow = (label: string): HTMLElement => {
   return term.parentElement;
 };
 
-const renderPage = (): void => {
-  render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <UsagePage />
-      </TooltipProvider>
-    </MemoryRouter>,
-  );
-};
+const page = (): React.JSX.Element => (
+  <MemoryRouter>
+    <TooltipProvider>
+      <UsagePage />
+    </TooltipProvider>
+  </MemoryRouter>
+);
+const renderPage = (): ReturnType<typeof render> => render(page());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -256,7 +265,93 @@ describe('UsagePage', () => {
     const detail = screen.getByTestId('usage-event-detail');
     expect(detail).toHaveTextContent('Bracket redesign');
     expect(detail).not.toHaveTextContent('chat-a');
-    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', getChatRecordsForResource);
+    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', expect.any(Function));
+  });
+
+  /* Project identity W3: a receipt names a project, never a working copy, so its chat is read in every copy of it. */
+  it("reads a receipt's chats in every working copy this device lists of its project, and no other", async () => {
+    const projectA = projectIdSchema.parse('proj_a00000000000000000000');
+    const first = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    const second = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    const other = createProjectListItemFixture({
+      projectId: projectIdSchema.parse('proj_b00000000000000000000'),
+      name: 'Other',
+    });
+    listedCopies.projects = [first, other, second];
+    getChatRecordsForResource.mockImplementation(async (copy: string) =>
+      copy === second.id ? [{ id: 'chat-a', name: 'Bracket redesign' }] : [],
+    );
+    try {
+      renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+
+      await expect(read?.(projectA, { includeDeleted: true })).resolves.toEqual([
+        { id: 'chat-a', name: 'Bracket redesign' },
+      ]);
+      expect(getChatRecordsForResource.mock.calls).toEqual([
+        [first.id, { includeDeleted: true }],
+        [second.id, { includeDeleted: true }],
+      ]);
+      getChatRecordsForResource.mockClear();
+      await expect(read?.('proj_c00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+      expect(getChatRecordsForResource).not.toHaveBeenCalled();
+    } finally {
+      listedCopies.projects = [];
+      getChatRecordsForResource.mockReset();
+    }
+  });
+
+  /* A row opened before the listing has answered waits for it, rather than reading no copy and caching that. */
+  it('waits for the listing before reading the copies of a receipt’s project', async () => {
+    const projectA = projectIdSchema.parse('proj_a00000000000000000000');
+    const copy = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    getChatRecordsForResource.mockResolvedValue([{ id: 'chat-a', name: 'Bracket redesign' }]);
+    try {
+      const view = renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+      const answer = read?.(projectA, { includeDeleted: true });
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      expect(getChatRecordsForResource).not.toHaveBeenCalled();
+
+      listedCopies.projects = [copy];
+      listedCopies.isListed = true;
+      view.rerender(page());
+
+      await expect(answer).resolves.toEqual([{ id: 'chat-a', name: 'Bracket redesign' }]);
+      expect(getChatRecordsForResource).toHaveBeenCalledWith(copy.id, { includeDeleted: true });
+    } finally {
+      listedCopies.projects = [];
+      listedCopies.isListed = true;
+      getChatRecordsForResource.mockReset();
+    }
+  });
+
+  it('answers no copy once the listing has failed, rather than waiting for ever', async () => {
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    listedCopies.error = new Error('listing failed');
+    try {
+      renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+
+      await expect(read?.('proj_a00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+    } finally {
+      listedCopies.isListed = true;
+      listedCopies.error = undefined;
+    }
   });
 
   it('reads no local storage until a row is opened', () => {
@@ -405,7 +500,7 @@ describe('UsagePage', () => {
     useUsageSnapshot.mockReturnValue({ status: 'saved', snapshot, retry: vi.fn() });
     renderPage();
 
-    expect(screen.getByTestId('usage-freshness')).toHaveTextContent(
+    expect(screen.getByTestId('usage-freshness')).toMatchTextContent(
       /Offline — saved usage for a@example.test, last updated .+\. Go online for the latest usage\./u,
     );
     expect(screen.getByTestId('credits-used')).toHaveTextContent('1 credit used');

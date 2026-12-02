@@ -17,12 +17,20 @@
  *
  * Nothing here owns run lifetime. A socket close tears down one channel and
  * leaves every run executing; a later client re-attaches with a cursor.
+ *
+ * `${pathPrefix}/files` is the fourth concern, and it runs the other way from
+ * the runtime child's `/fs`: there the browser serves its files to the host,
+ * here the daemon serves its own folder to the page it served. It carries the
+ * node filesystem protocol, one frame per binary message, and it is admitted
+ * more narrowly than the agent channel: this server's own origin, present, and
+ * the session cookie. No listed origin, no hand-off session and no bearer.
  */
 
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
+import { join, resolve } from 'node:path';
 import process from 'node:process';
 import type { Duplex } from 'node:stream';
 
@@ -38,6 +46,8 @@ import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type { HostSessionHandle } from '@taucad/runtime/host';
 import type { NodeMachineChannelHandle, NodeMachineHost } from '@taucad/runtime/host/node';
 import type { ComputeStoreControl } from '@taucad/runtime/types';
+import type { NodeFsPort } from '@taucad/filesystem/backend/node';
+import { nodeFsPortOfSocket } from '#files-socket.js';
 import { agentSubprotocol, createLoopbackHandOff, sessionOfSubprotocols } from '#hand-off.js';
 import { isolationHeaders, serveStaticUi } from '#static-ui.js';
 import type { StaticUiHandler, StaticUiWasmMount } from '#static-ui.js';
@@ -72,6 +82,77 @@ export const handOffMintPath = `${hostDescriptorPath}/hand-off`;
  */
 export const handOffSessionPath = `${hostDescriptorPath}/session`;
 
+/**
+ * Where the daemon's own page learns the folder it was served (served-folder project, TS-1). Beside the
+ * descriptor, which stays as it is: its schema is strict, so a new key there would hide the host from an older
+ * page. Answered only by a daemon that serves its files, and only to its own origin with the session cookie.
+ *
+ * @public
+ */
+export const hostWorkspacePath = `${hostDescriptorPath}/workspace`;
+
+/**
+ * Script-readable cookie the SPA shell sets beside the `HttpOnly` session cookie, so the page knows at boot,
+ * without a fetch, that this daemon served it. Its value is the `Host` the shell was requested on, which the page
+ * compares with `location.host`: cookies are shared by every port of a host name, so a bare flag would also be
+ * seen by another page on `localhost`. It carries no secret and admits nothing.
+ *
+ * @public
+ */
+export const hostMarkerCookieName = 'tau_host_served';
+
+/**
+ * Query parameters an `agent` upgrade names its project with (served-folder project, TS-4; topology research N8).
+ * The page a daemon served names the project's absolute root and id on every dial, as Tau Desktop's dial names them
+ * to its launcher, and the daemon refuses a root it does not serve before any frame. A dial that names none is
+ * admitted as before: the other placements (relayed, loopback) name their workspace on the wire.
+ *
+ * @public
+ */
+export const agentUpgradeProjectParameters = { root: 'root', projectId: 'project' } as const;
+
+/**
+ * One absolute path as two spellings of the same directory compare equal.
+ *
+ * @param path - An absolute path, as a dial or the daemon's options spell it.
+ * @returns The path resolved, with no trailing separator.
+ */
+const comparablePath = (path: string): string => resolve(path);
+
+/**
+ * Largest frame the `files` route accepts, in bytes. A write crosses as one frame, as it does on desktop's
+ * message port, so this bounds the largest file a page can save in one request; a larger frame closes the
+ * socket with 1009.
+ */
+const filesMaxPayload = 256 * 1024 * 1024;
+
+/**
+ * The folder a daemon serves to its own page, as the page's storage model names it: a project is a directory
+ * under a storage root, so the root is the folder's parent and the directory is the folder's own name.
+ *
+ * @public
+ */
+export type HostWorkspace = {
+  /** Absolute canonical path of the served folder's parent: the root the page names on every `files` request. */
+  readonly root: string;
+  /** The served folder's name under `root`: the only child of `root` the `files` route serves. */
+  readonly directory: string;
+  /** The served folder's project id, from its `.tau/project.json`. */
+  readonly projectId: string;
+};
+
+/** The daemon's folder served to its own page. @public */
+export type AgentServerFiles = {
+  /** Published on {@link hostWorkspacePath}. */
+  readonly workspace: HostWorkspace;
+  /**
+   * Serve the node filesystem protocol on one admitted socket's port. The owner admits `workspace.root` alone
+   * and confines it to `workspace.directory`; `close` is awaited when the socket closes and before this server
+   * reports itself closed.
+   */
+  serve(port: NodeFsPort): { close(): Promise<void> };
+};
+
 /** Longest hand-off redemption body read, in bytes: `{"code":"<43 characters>"}` with room to spare. */
 const redemptionBodyLimit = 1024;
 
@@ -82,6 +163,9 @@ const refuseUpgrade = (socket: Duplex, status: string): void => {
   socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   socket.destroy();
 };
+
+/** A `Host` header as a loopback name and an optional port; a browser lower-cases neither for us. */
+const loopbackHostHeader = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::(?<port>\d{1,5}))?$/iu;
 
 const constantTimeEquals = (supplied: string, expected: string): boolean => {
   const suppliedBytes = Buffer.from(supplied);
@@ -175,6 +259,11 @@ export type AgentServerOptions = {
   readonly externalAgents?: readonly ExternalAgentDescriptor[] | undefined;
   /** Bounded host-authority controls; absent when this host has no durable store. */
   readonly computeControl?: ComputeStoreControl;
+  /**
+   * The folder this daemon serves to its own page: the `${pathPrefix}/files` route and {@link hostWorkspacePath}.
+   * Absent, both answer 404. The route admits this server's own origins only, never {@link allowedOrigins}.
+   */
+  readonly files?: AgentServerFiles | undefined;
 };
 
 /** Handle returned by {@link startAgentServer}. @public */
@@ -230,14 +319,18 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
   });
   const handOff = createLoopbackHandOff();
   const machineSocketServer = new WebSocketServer({ noServer: true, maxPayload: 1_048_576 });
+  const filesSocketServer = new WebSocketServer({ noServer: true, maxPayload: filesMaxPayload });
   const channels = new Set<ReturnType<typeof serveAgentChannel>>();
   const sockets = new Set<WebSocket>();
+  /** Every `files` server's close, settled: the shared filesystem authority is released only after these. */
+  const filesClosures = new Set<Promise<void>>();
   const staticUi: StaticUiHandler | undefined = options.uiRoot
     ? serveStaticUi({
         root: options.uiRoot,
         cookieName: hostSessionCookieName,
         cookieValue: options.token,
         wasmMounts: options.uiWasmMounts,
+        markerCookieName: hostMarkerCookieName,
       })
     : undefined;
 
@@ -248,6 +341,27 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     }
     const port = String(bound.port);
     return [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`];
+  };
+
+  /**
+   * Whether a request was addressed to this server by one of its own names: a loopback name and, on a loopback
+   * interface, the bound port. A page whose own name was rebound to loopback (DNS rebinding) is same-origin to
+   * its browser, so it sends the session cookie and no `Origin`; its `Host` is still its own name, and this is
+   * the one place that sees it. Asked first on every request and every upgrade, so no route, the shell that hands
+   * out the cookie included, answers such a page. On another interface (`TAU_HOST_AGENT_BIND`, a container whose
+   * port is published under another number) the port a client dials is not this server's to know: the name is
+   * still held to loopback.
+   * @param request - The request whose `Host` is checked.
+   * @returns `true` when the request may be routed.
+   */
+  const isOwnHost = (request: IncomingMessage): boolean => {
+    const bound = httpServer.address();
+    const match = loopbackHostHeader.exec(request.headers.host ?? '');
+    if (bound === null || typeof bound === 'string' || match === null) {
+      return false;
+    }
+    const loopbackBound = bound.address === '::1' || bound.address.startsWith('127.');
+    return !loopbackBound || Number(match.groups?.['port'] ?? 80) === bound.port;
   };
 
   /* Listed cross-origin pages (rung 5, behind Local Network Access): exact strings, as `isOriginAllowed` matches. */
@@ -272,6 +386,81 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
   const isAdmitted = (request: IncomingMessage): boolean => {
     const supplied = bearerOf(request.headers.authorization) || cookieOf(request.headers.cookie, hostSessionCookieName);
     return supplied !== '' && constantTimeEquals(supplied, options.token);
+  };
+
+  /**
+   * Whether a request is this daemon's own page: an `Origin` that is present and is one of this server's own, and
+   * the session cookie the shell handed that page. A missing `Origin` is refused, unlike on the agent route: no
+   * Node client has business here, and a browser always sends one on an upgrade. A bearer is not looked at.
+   * @param request - The upgrade or fetch.
+   * @returns `'origin'` or `'session'` for what refused it, or `undefined` when it is admitted.
+   */
+  const ownPageRefusal = (request: IncomingMessage): 'origin' | 'session' | undefined => {
+    const { origin } = request.headers;
+    if (origin === undefined || !ownOrigins().includes(origin)) {
+      return 'origin';
+    }
+    const supplied = cookieOf(request.headers.cookie, hostSessionCookieName);
+    return supplied !== '' && constantTimeEquals(supplied, options.token) ? undefined : 'session';
+  };
+
+  /** The folder this daemon works in: the one it serves to its own page, or its workspace root. */
+  const servedFolder = comparablePath(
+    options.files === undefined
+      ? options.workspaceRoot
+      : join(options.files.workspace.root, options.files.workspace.directory),
+  );
+
+  /**
+   * Whether an `agent` upgrade's named project is this daemon's (N8, minimum form). The root must be the folder the
+   * daemon works in and, where the daemon serves its folder to its page, the id must be that folder's project id.
+   * @param parameters - The upgrade's query.
+   * @returns `true` when the dial names nothing, or names this daemon's project.
+   */
+  const servesNamedProject = (parameters: URLSearchParams): boolean => {
+    const root = parameters.get(agentUpgradeProjectParameters.root);
+    const projectId = parameters.get(agentUpgradeProjectParameters.projectId);
+    if (root === null) {
+      return projectId === null;
+    }
+    if (root === '' || comparablePath(root) !== servedFolder) {
+      return false;
+    }
+    return projectId === null || options.files === undefined || projectId === options.files.workspace.projectId;
+  };
+
+  const serveFilesSocket = (socket: WebSocket, files: AgentServerFiles): void => {
+    sockets.add(socket);
+    socket.on('error', () => {
+      socket.terminate();
+    });
+    let server: ReturnType<AgentServerFiles['serve']>;
+    try {
+      server = files.serve(nodeFsPortOfSocket(socket));
+    } catch {
+      sockets.delete(socket);
+      socket.close(1011, 'files channel unavailable');
+      return;
+    }
+    socket.on('close', () => {
+      sockets.delete(socket);
+      /* Accepted work settles and the socket's watches end; a failed release is the authority owner's to report. */
+      const settle = async (): Promise<void> => {
+        try {
+          await server.close();
+        } catch {
+          /* Nothing here can act on it, and the stop must still wait for the rest. */
+        }
+      };
+      const closure = settle();
+      filesClosures.add(closure);
+      const forget = async (): Promise<void> => {
+        await closure;
+        filesClosures.delete(closure);
+      };
+      // async-iife: bootstrap -- the closure is retained in `filesClosures` and awaited by `close`.
+      void forget();
+    });
   };
 
   const serveAgentSocket = (socket: WebSocket): void => {
@@ -350,8 +539,28 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     socket: Duplex,
     head: Parameters<WebSocketServer['handleUpgrade']>[2],
   ): void => {
+    if (!isOwnHost(request)) {
+      refuseUpgrade(socket, '421 Misdirected Request');
+      return;
+    }
     const url = new URL(request.url ?? '/', 'http://localhost');
     const route = routeOfPath(url.pathname, pathPrefix);
+    if (route === 'files') {
+      const { files } = options;
+      if (!files) {
+        refuseUpgrade(socket, '404 Not Found');
+        return;
+      }
+      const refusal = ownPageRefusal(request);
+      if (refusal !== undefined) {
+        refuseUpgrade(socket, refusal === 'origin' ? '403 Forbidden' : '401 Unauthorized');
+        return;
+      }
+      filesSocketServer.handleUpgrade(request, socket, head, (accepted) => {
+        serveFilesSocket(accepted, files);
+      });
+      return;
+    }
     if (route !== 'agent' && (route !== 'machines' || !options.machines)) {
       refuseUpgrade(socket, '404 Not Found');
       return;
@@ -365,6 +574,11 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
       handOff.admits(sessionOfSubprotocols(request.headers['sec-websocket-protocol']), request.headers.origin);
     if (!redeemed && !isAdmitted(request)) {
       refuseUpgrade(socket, '401 Unauthorized');
+      return;
+    }
+    if (route === 'agent' && !servesNamedProject(url.searchParams)) {
+      /* A page that names a project this daemon does not work in would run its turns in another folder (PERF-3). */
+      refuseUpgrade(socket, '403 Forbidden');
       return;
     }
     if (route === 'machines') {
@@ -419,6 +633,48 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
       ...cors,
       'content-type': 'application/json',
       'cache-control': 'no-store',
+      'content-length': String(Buffer.byteLength(body)),
+    });
+    response.end(request.method === 'HEAD' ? undefined : body);
+  };
+
+  /**
+   * `GET` {@link hostWorkspacePath}: the folder this daemon serves, for its own page. No CORS grant and no
+   * preflight answer: a listed cross-origin page has no `files` route to use it on. A same-origin `GET` carries
+   * no `Origin`, so the session cookie is what admits it, and an `Origin` that is present must be this server's.
+   * @param request - The fetch.
+   * @param response - Its answer.
+   */
+  const serveWorkspace = (request: IncomingMessage, response: ServerResponse): void => {
+    const headers = { ...isolationHeaders, 'cache-control': 'no-store' };
+    const { files } = options;
+    if (!files) {
+      response.writeHead(404, headers).end();
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { ...headers, allow: 'GET, HEAD' }).end();
+      return;
+    }
+    const { origin } = request.headers;
+    if (origin !== undefined && !ownOrigins().includes(origin)) {
+      response.writeHead(403, headers).end();
+      return;
+    }
+    const supplied = cookieOf(request.headers.cookie, hostSessionCookieName);
+    if (supplied === '' || !constantTimeEquals(supplied, options.token)) {
+      response.writeHead(401, headers).end();
+      return;
+    }
+    const body = JSON.stringify({
+      v: 1,
+      root: files.workspace.root,
+      directory: files.workspace.directory,
+      projectId: files.workspace.projectId,
+    });
+    response.writeHead(200, {
+      ...headers,
+      'content-type': 'application/json',
       'content-length': String(Buffer.byteLength(body)),
     });
     response.end(request.method === 'HEAD' ? undefined : body);
@@ -517,6 +773,11 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
   };
 
   const onRequest = (request: IncomingMessage, response: ServerResponse): void => {
+    if (!isOwnHost(request)) {
+      /* No header and no body: nothing of this server is told to a name that is not its own. */
+      response.writeHead(421).end();
+      return;
+    }
     /* Ahead of the static UI: the SPA fallback answers every extension-less path
      * with the shell, which would turn discovery into an HTML parse error, and
      * an MCP POST into a 200 nobody can parse. */
@@ -549,6 +810,10 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     }
     if (pathname === hostDescriptorPath) {
       serveDescriptor(request, response);
+      return;
+    }
+    if (pathname === hostWorkspacePath) {
+      serveWorkspace(request, response);
       return;
     }
     if (pathname === handOffMintPath) {
@@ -698,8 +963,10 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
         httpServer.off('upgrade', onUpgrade);
         httpServer.off('request', onRequest);
         await Promise.all([...sockets].map(async (socket) => closeSocket(socket)));
+        /* Each closed `files` socket is still settling its server: wait, so the caller may release the authority. */
+        await Promise.all(filesClosures);
         await Promise.all(
-          [agentSocketServer, machineSocketServer].map(
+          [agentSocketServer, machineSocketServer, filesSocketServer].map(
             async (socketServer) =>
               new Promise<void>((resolve) => {
                 socketServer.close(() => {

@@ -1,7 +1,13 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { CornerDownLeft, Move, Trash2 } from 'lucide-react';
 import { annotationLimits } from '@taucad/chat/annotations';
 import type { AnnotationComment } from '@taucad/chat/annotations';
 import { Button } from '@taucad/ui/components/button';
+import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
+import { Textarea } from '@taucad/ui/components/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { chatComposerActionButtonClassName } from '#components/chat/chat-textarea-submit-button.js';
+import { CommentNumber } from '#components/comments/comment-number.js';
 import { partLabelOf } from '#components/comments/draft-comments.js';
 import { DictationControl, DictationFeedback } from '#components/dictation/dictation-controls.js';
 import { useDictation } from '#components/dictation/use-dictation.js';
@@ -13,6 +19,23 @@ import { useDictation } from '#components/dictation/use-dictation.js';
 const outdatedNote = 'The model has changed since this comment.';
 
 /**
+ * The note under a pin on a section cap whose cut is not showing, with the action that shows it again.
+ *
+ * @param props - What turning the section on does.
+ * @returns The note.
+ */
+function SectionOffNote({ onShowSection }: { readonly onShowSection: () => void }): React.JSX.Element {
+  return (
+    <div className='flex items-center gap-2'>
+      <p className='min-w-0 flex-1 text-xs text-muted-foreground'>This pin is on a section cut that is not showing.</p>
+      <Button variant='outline' size='xs' onClick={onShowSection}>
+        Turn section on
+      </Button>
+    </div>
+  );
+}
+
+/**
  * A sent or edited comment's card: its words, to read.
  *
  * @param props - The comment, and whether its model has changed since.
@@ -21,28 +44,53 @@ const outdatedNote = 'The model has changed since this comment.';
 export function ReadOnlyCommentCard({
   comment,
   isOutdated,
+  onShowSection,
 }: {
   readonly comment: AnnotationComment;
   readonly isOutdated: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
 }): React.JSX.Element {
   return (
     <div className='flex flex-col gap-2' data-comment-ui=''>
       <div className='flex items-center gap-2'>
-        <span className='flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-markup-ink text-xs font-semibold text-markup-ink'>
-          {comment.number}
-        </span>
+        <CommentNumber number={comment.number} />
         <span className='min-w-0 flex-1 truncate text-xs text-muted-foreground'>
           {partLabelOf(comment) ?? 'Comment'}
         </span>
       </div>
       <p className='text-sm break-words whitespace-pre-wrap'>{comment.text}</p>
       {isOutdated ? <p className='text-xs text-muted-foreground'>{outdatedNote}</p> : null}
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
     </div>
   );
 }
 
+/** A header action of the draft card: a 24px nested icon button, named by its tooltip. */
+function CardAction({
+  label,
+  icon: Icon,
+  onClick,
+}: {
+  readonly label: string;
+  readonly icon: typeof Move;
+  readonly onClick: () => void;
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant='nested' size='icon-xs' aria-label={label} onClick={onClick}>
+          <Icon aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /**
- * A draft comment's card: its words, with the composer's microphone (charter D15), Move and Remove.
+ * A draft comment's card: its words, with Move and Remove above them and, below, the composer's microphone (charter
+ * D15) beside Add to chat, which finishes the comment into the draft as Enter does.
  *
  * @param props - The comment, and what its controls do.
  * @returns The card.
@@ -54,7 +102,7 @@ export function CommentCard({
   onDone,
   onMove,
   isOutdated,
-  hasDoneButton = false,
+  onShowSection,
 }: {
   readonly comment: AnnotationComment;
   readonly onText: (text: string) => void;
@@ -63,8 +111,8 @@ export function CommentCard({
   /** Starts a move without a drag; a pin that cannot move has none. */
   readonly onMove?: () => void;
   readonly isOutdated: boolean;
-  /** A Done button beside the microphone, for a phone, whose keyboard's return key is not always Enter. */
-  readonly hasDoneButton?: boolean;
+  /** Shows the pin's section cut again, when the pin is on a cap the viewer is not showing. */
+  readonly onShowSection?: () => void;
 }): React.JSX.Element {
   // The composer's microphone, here for the comment's words (charter D15). Final text joins what is typed.
   const latestText = useRef(comment.text);
@@ -90,25 +138,20 @@ export function CommentCard({
     }
     onDone();
   };
+  // An empty comment is discarded on finish, so it has nothing to add until it has words or is being dictated.
+  const canAdd = comment.text.trim() !== '' || dictation.phase !== 'idle';
   return (
     <div className='flex flex-col gap-2' data-comment-ui=''>
-      <div className='flex items-center gap-2'>
-        <span className='flex size-5 shrink-0 items-center justify-center rounded-full bg-markup-ink text-xs font-semibold text-white'>
-          {comment.number}
-        </span>
+      {/* 24px, the height of its actions, so the card's 12px inset reads the same on all four sides. */}
+      <div className='flex h-6 items-center gap-2'>
+        <CommentNumber number={comment.number} />
         <span className='min-w-0 flex-1 truncate text-xs text-muted-foreground'>
           {partLabelOf(comment) ?? 'Comment'}
         </span>
-        {onMove === undefined ? null : (
-          <Button variant='ghost' size='sm' onClick={onMove}>
-            Move
-          </Button>
-        )}
-        <Button variant='ghost' size='sm' onClick={onRemove}>
-          Remove
-        </Button>
+        {onMove === undefined ? null : <CardAction label='Move' icon={Move} onClick={onMove} />}
+        <CardAction label='Remove' icon={Trash2} onClick={onRemove} />
       </div>
-      <textarea
+      <Textarea
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the card opens from the person's own click, to be typed in.
         autoFocus
         rows={3}
@@ -116,7 +159,7 @@ export function CommentCard({
         value={comment.text}
         aria-label={`Comment ${comment.number}`}
         placeholder='What should change here?'
-        className='w-full resize-none rounded-md border border-border bg-background p-2 text-sm outline-none focus-visible:focus-outline'
+        className='min-h-0 resize-none p-2'
         onChange={(event) => {
           onText(event.target.value);
         }}
@@ -128,10 +171,10 @@ export function CommentCard({
         }}
       />
       <DictationFeedback transcript={dictation.transcript} />
-      <div className='flex items-center gap-2'>
-        <p className='min-w-0 flex-1 text-xs text-muted-foreground'>
-          {isOutdated ? `${outdatedNote} ` : ''}Sent with your next message. Enter to finish.
-        </p>
+      {isOutdated ? <p className='text-xs text-muted-foreground'>{outdatedNote}</p> : null}
+      {onShowSection === undefined ? null : <SectionOffNote onShowSection={onShowSection} />}
+      {/* The composer's own pair, in its order: the microphone, then the action that puts the words in the chat. */}
+      <div className='flex items-center justify-end gap-1'>
         {dictation.available === true ? (
           <DictationControl
             phase={dictation.phase}
@@ -141,17 +184,30 @@ export function CommentCard({
             onCancel={dictation.cancel}
           />
         ) : null}
-        {hasDoneButton ? (
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={() => {
-              void finish();
-            }}
-          >
-            Done
-          </Button>
-        ) : null}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* Send's own face: the composer's round action button. */}
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              aria-label='Add to chat'
+              aria-keyshortcuts='Enter'
+              disabled={!canAdd}
+              className={chatComposerActionButtonClassName}
+              onClick={() => {
+                void finish();
+              }}
+            >
+              <CornerDownLeft aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <span className='flex items-center gap-1.5'>
+              Add to chat
+              <KeyShortcut variant='tooltip'>Enter</KeyShortcut>
+            </span>
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );

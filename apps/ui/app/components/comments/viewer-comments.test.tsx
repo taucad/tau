@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event';
 import type { AnnotationCamera, MessageAnnotations } from '@taucad/chat/annotations';
 import { useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import type { CommentSurfacePick } from '@taucad/viewer/cad/comment-pins';
-import { ViewerCommentHeads, ViewerComments, withoutFailedRetake } from '#components/comments/viewer-comments.js';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import {
+  ViewerCommentHeads,
+  ViewerComments,
+  withoutFailedPicture,
+  withoutFailedRetake,
+} from '#components/comments/viewer-comments.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
 
 const camera: AnnotationCamera = {
@@ -89,7 +95,7 @@ vi.mock('#components/dictation/dictation-controls.js', () => ({
 }));
 vi.mock('@taucad/viewer/hooks/use-graphics', () => ({
   useOptionalGraphics: () => graphics.actor,
-  useOptionalGraphicsSelector: () => 'r1',
+  useOptionalGraphicsSelector: (_selector: unknown, fallback: unknown) => (Array.isArray(fallback) ? fallback : 'r1'),
 }));
 vi.mock('@taucad/viewer/graphics/graphics-camera', () => ({ getGraphicsCameraState: () => camera }));
 
@@ -132,14 +138,17 @@ function ShowSent(): React.JSX.Element {
 }
 
 const renderViewer = (pick?: CommentSurfacePick): void => {
+  // The app's root layout holds the tooltip provider the card's actions need.
   render(
-    <ShownCommentsProvider chatId='chat-1'>
-      <ShowSent />
-      <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
-        <Surface pick={pick} />
-        <ViewerCommentHeads />
-      </ViewerComments>
-    </ShownCommentsProvider>,
+    <TooltipProvider>
+      <ShownCommentsProvider chatId='chat-1'>
+        <ShowSent />
+        <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
+          <Surface pick={pick} />
+          <ViewerCommentHeads />
+        </ViewerComments>
+      </ShownCommentsProvider>
+    </TooltipProvider>,
   );
 };
 
@@ -182,6 +191,53 @@ describe('withoutFailedRetake', () => {
     ]);
     expect(restored?.images.map(({ id }) => id)).toEqual(['old']);
   });
+
+  it('should undo the moved pin, not its neighbour, after another removal closed the numbers up', () => {
+    const movedSecond: MessageAnnotations = {
+      ...previous,
+      comments: [previous.comments[0]!, { ...previous.comments[1]!, image: 'new', model: { point: [5, 5, 5] } }],
+      images: [...previous.images, { id: 'new', width: 10, height: 10, forPin: true, marks: [] }],
+    };
+    // Comment 1 was removed meanwhile, so the moved pin is comment 1 now.
+    const closedUp: MessageAnnotations = { ...movedSecond, comments: [{ ...movedSecond.comments[1]!, number: 1 }] };
+    const restored = withoutFailedRetake(
+      closedUp,
+      { attachment: 'a-old', number: 2, previous, applied: movedSecond },
+      'new',
+    );
+    expect(restored?.comments).toEqual([{ ...previous.comments[1]!, number: 1 }]);
+  });
+});
+
+describe('withoutFailedPicture', () => {
+  const pending: MessageAnnotations = {
+    version: 1,
+    comments: [
+      { number: 1, text: 'Taller', image: 'new', model: { point: [0, 0, 0] } },
+      // Placed from the same camera while the picture was being taken, so it shares it.
+      { number: 2, text: 'Here', image: 'new', model: { point: [1, 0, 0] } },
+      { number: 3, text: 'Elsewhere', image: 'kept', model: { point: [2, 0, 0] } },
+    ],
+    images: [
+      { id: 'new', width: 10, height: 10, forPin: true, marks: [] },
+      { id: 'kept', width: 10, height: 10, attachment: 'a-kept', forPin: true, marks: [] },
+    ],
+  };
+
+  it('should drop the dead picture and keep its pins and their words without one', () => {
+    const next = withoutFailedPicture(pending, 'new');
+    expect(next?.images.map(({ id }) => id)).toEqual(['kept']);
+    expect(next?.comments).toEqual([
+      { number: 1, text: 'Taller', model: { point: [0, 0, 0] } },
+      { number: 2, text: 'Here', model: { point: [1, 0, 0] } },
+      pending.comments[2],
+    ]);
+  });
+
+  it('should leave a picture that landed, or one already gone, as it is', () => {
+    expect(withoutFailedPicture(pending, 'kept')).toBe(pending);
+    expect(withoutFailedPicture(pending, 'missing')).toBe(pending);
+  });
 });
 
 describe('ViewerComments', () => {
@@ -205,18 +261,52 @@ describe('ViewerComments', () => {
     expect(graphics.actor.send).toHaveBeenCalledWith({ type: 'setCommentActive', payload: true });
   });
 
-  it("should open a pin's card as a sheet on a phone, which Done and Escape close", async () => {
+  it("should open a pin's card as a sheet on a phone, which Add to chat and Escape close", async () => {
     phone.isPhone = true;
     const user = userEvent.setup();
     renderViewer();
     await user.click(await screen.findByRole('button', { name: 'Comment 1: Taller' }));
     const sheet = screen.getByRole('dialog', { name: 'Comment 1' });
     expect(sheet.parentElement).toBe(document.body);
-    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Add to chat' }));
     expect(screen.queryByRole('dialog', { name: 'Comment 1' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Comment 1: Taller' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Comment 1' })).not.toBeInTheDocument();
+  });
+
+  it('should offer to turn the section on for a pin placed on a cut that is off, and turn it on', async () => {
+    const cut = {
+      kind: 'plane',
+      plane: 'xy',
+      offset: 0,
+      isFlipped: false,
+    } as const;
+    const [comment] = annotations.comments;
+    const onCap: MessageAnnotations = {
+      ...annotations,
+      comments: [
+        {
+          ...comment!,
+          model: {
+            ...comment!.model!,
+            section: { normal: [0, 0, 1], offset: 0, cut },
+          },
+        },
+      ],
+    };
+    draft.state.snapshot = {
+      context: { draftAnnotations: onCap, draftAttachments: [] },
+    };
+    const user = userEvent.setup();
+    renderViewer();
+    await user.click(await screen.findByRole('button', { name: 'Comment 1: Taller' }));
+    expect(screen.getByText('This pin is on a section cut that is not showing.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Turn section on' }));
+    expect(graphics.actor.send).toHaveBeenCalledWith({
+      type: 'adoptSectionView',
+      section: { active: true, cuts: [cut] },
+    });
   });
 
   it('should move a draft pin when its head is dragged onto the model', async () => {

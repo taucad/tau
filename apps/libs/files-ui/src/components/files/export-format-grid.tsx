@@ -4,11 +4,10 @@ import type { FileExtension } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { menuItemVariants } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { groupExportFormatsByFidelity } from '@taucad/workbench-panes/export/export-source';
 import type { FormatEntry } from '#utils/export-formats.utils.js';
 import { getFormatInfo } from '#utils/export-formats.utils.js';
-import { cn } from '@taucad/ui/utils/cn';
 
 const formatGridCols = 'grid grid-cols-1 gap-1.5 @[10rem]:grid-cols-2 @[16rem]:grid-cols-3';
 
@@ -86,16 +85,11 @@ function ExportFormatListItem({
   }, [format, onSelectFormat]);
 
   const row = (
-    <button
-      type='button'
-      disabled={isExporting}
-      className={cn(menuItemVariants({ highlight: 'selected' }), 'h-auto w-full uppercase')}
-      onClick={handleClick}
-    >
+    <MenuItemButton disabled={isExporting} className='uppercase' onClick={handleClick}>
       <FileExtensionIcon filename={`file.${format}`} className='size-3.5 shrink-0' />
       <span className='flex-1 text-left'>{format}</span>
       {isSelected ? <Check className='size-3.5 shrink-0' /> : null}
-    </button>
+    </MenuItemButton>
   );
 
   if (!info) {

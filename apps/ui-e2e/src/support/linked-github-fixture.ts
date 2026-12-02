@@ -107,7 +107,8 @@ const run = async (args: readonly string[], cwd: string): Promise<{ code: number
     });
   });
 
-const requireGit = async (args: readonly string[], cwd: string): Promise<string> => {
+/** Run git in `cwd`; throws on a non-zero exit. Also used by the cloud repository stand-in. */
+export const requireGit = async (args: readonly string[], cwd: string): Promise<string> => {
   const result = await run(args, cwd);
   if (result.code !== 0) {
     throw new Error(`git ${args.join(' ')} exited with ${String(result.code)}.`);
@@ -126,7 +127,7 @@ const headerEnd = (payload: Uint8Array<ArrayBuffer>): number => {
 };
 
 /** `git http-backend` answers as a CGI program: headers, a blank line, then the body. */
-type CgiAnswer = { status: number; headers: Record<string, string>; body: Uint8Array<ArrayBuffer> };
+export type CgiAnswer = { status: number; headers: Record<string, string>; body: Uint8Array<ArrayBuffer> };
 
 const parseCgi = (payload: Uint8Array<ArrayBuffer>): CgiAnswer => {
   const separator = headerEnd(payload);
@@ -150,7 +151,8 @@ const parseCgi = (payload: Uint8Array<ArrayBuffer>): CgiAnswer => {
   return { status, headers, body };
 };
 
-const gitBackend = async (
+/** Answer one smart-HTTP request with `git http-backend` over the bare repositories under `root`. */
+export const gitBackend = async (
   root: string,
   input: Readonly<{
     method: string;

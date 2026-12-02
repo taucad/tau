@@ -26,10 +26,15 @@ import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 
 const hookState = vi.hoisted(() => ({
-  projectId: 'project_test',
+  /* A project id as discovery parses one: the route's key is its migrated working-copy key. */
+  projectId: 'proj_test00000000000000000',
   invalidateProjectedChats: vi.fn(),
   refreshFromStorage: vi.fn(async () => undefined),
-  patchChat: vi.fn(async (_chatId: string, _key: string, _value: unknown): Promise<undefined> => undefined),
+  patchChat: vi.fn(
+    async (
+      ..._call: readonly [workingCopyId: string, chatId: string, key: string, value: unknown]
+    ): Promise<undefined> => undefined,
+  ),
 }));
 const revisionRoot = vi.hoisted(() => ({
   commands: [] as WorkerRevisionCommand[],
@@ -100,7 +105,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     await act(async () => result.current.placeChat('chat_1', 'checkout-branch'));
 
-    expect(hookState.patchChat.mock.calls).toEqual([['chat_1', 'checkoutId', 'checkout-branch']]);
+    expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
 
   /* Lane x1 §1: the seeded chat's checkout lived only in the in-memory
@@ -118,7 +123,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     });
 
     await waitFor(() => {
-      expect(hookState.patchChat.mock.calls).toEqual([['chat_fix', 'checkoutId', 'checkout-fillet']]);
+      expect(hookState.patchChat.mock.calls).toEqual([
+        [hookState.projectId, 'chat_fix', 'checkoutId', 'checkout-fillet'],
+      ]);
     });
   });
 
@@ -137,7 +144,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     });
 
     await waitFor(() => {
-      expect(hookState.patchChat.mock.calls).toEqual([['chat_fix', 'checkoutId', 'checkout-fillet']]);
+      expect(hookState.patchChat.mock.calls).toEqual([
+        [hookState.projectId, 'chat_fix', 'checkoutId', 'checkout-fillet'],
+      ]);
     });
   });
 });

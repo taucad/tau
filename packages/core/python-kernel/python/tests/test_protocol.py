@@ -39,13 +39,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(waits, [0.25, 0.25])
         self.assertEqual(terminations, [temporary_root])
 
-        with patch("tau_kernel.protocol.os.kill") as kill:
-            self.assertTrue(protocol._parent_is_alive(42))
-            kill.assert_called_once_with(42, 0)
-        with patch("tau_kernel.protocol.os.kill", side_effect=PermissionError):
-            self.assertTrue(protocol._parent_is_alive(42))
-        with patch("tau_kernel.protocol.os.kill", side_effect=ProcessLookupError):
-            self.assertFalse(protocol._parent_is_alive(42))
+        with patch.object(protocol.os, "name", "posix"):
+            with patch("tau_kernel.protocol.os.kill") as kill:
+                self.assertTrue(protocol._parent_is_alive(42))
+                kill.assert_called_once_with(42, 0)
+            with patch("tau_kernel.protocol.os.kill", side_effect=PermissionError):
+                self.assertTrue(protocol._parent_is_alive(42))
+            with patch("tau_kernel.protocol.os.kill", side_effect=ProcessLookupError):
+                self.assertFalse(protocol._parent_is_alive(42))
 
         with (
             patch("tau_kernel.protocol.os.name", "posix"),
@@ -100,6 +101,70 @@ class ProtocolTest(unittest.TestCase):
             daemon=True,
         )
         thread.start.assert_called_once()
+
+    def test_windows_parent_probe_opens_a_handle_instead_of_signalling(self) -> None:
+        # Signal 0 is CTRL_C_EVENT on Windows: `os.kill(pid, 0)` raised WinError 87 and killed every Windows worker
+        # at start (route qualification run 46349391727, windows-nsis-x64 stage A).
+        probe = MagicMock(return_value=True)
+        with (
+            patch.object(protocol.os, "name", "nt"),
+            patch("tau_kernel.protocol.os.kill") as kill,
+            patch("tau_kernel.protocol._windows_process_is_alive", probe),
+        ):
+            self.assertTrue(protocol._parent_is_alive(42))
+        kill.assert_not_called()
+        probe.assert_called_once_with(42)
+
+        def kernel32(handle: int, wait: int = 0x102) -> MagicMock:
+            fake = MagicMock()
+            fake.OpenProcess.return_value = handle
+            fake.WaitForSingleObject.return_value = wait
+            return fake
+
+        running = kernel32(7)
+        self.assertTrue(protocol._windows_process_is_alive(42, running, lambda: 0))
+        running.OpenProcess.assert_called_once_with(0x0010_0000, False, 42)
+        running.WaitForSingleObject.assert_called_once_with(7, 0)
+        running.CloseHandle.assert_called_once_with(7)
+
+        exited = kernel32(7, wait=0)
+        self.assertFalse(protocol._windows_process_is_alive(42, exited, lambda: 0))
+        exited.CloseHandle.assert_called_once_with(7)
+
+        # A failed wait proves nothing, so the supervisor stays presumed alive.
+        self.assertTrue(protocol._windows_process_is_alive(42, kernel32(7, wait=0xFFFF_FFFF), lambda: 6))
+
+        gone = kernel32(0)
+        self.assertFalse(protocol._windows_process_is_alive(42, gone, lambda: 87))
+        gone.WaitForSingleObject.assert_not_called()
+        gone.CloseHandle.assert_not_called()
+        self.assertTrue(protocol._windows_process_is_alive(42, kernel32(0), lambda: 5))
+
+        # The default binding declares handle-sized signatures, so a 64-bit HANDLE is never truncated to an int.
+        import ctypes
+        from ctypes import wintypes
+
+        library = kernel32(9, wait=0)
+        with (
+            patch("ctypes.WinDLL", return_value=library, create=True) as load,
+            patch("ctypes.get_last_error", return_value=0, create=True),
+        ):
+            self.assertFalse(protocol._windows_process_is_alive(42))
+        load.assert_called_once_with("kernel32", use_last_error=True)
+        self.assertEqual(library.OpenProcess.restype, wintypes.HANDLE)
+        self.assertEqual(library.WaitForSingleObject.argtypes, (wintypes.HANDLE, wintypes.DWORD))
+        self.assertEqual(library.CloseHandle.argtypes, (wintypes.HANDLE,))
+        library.CloseHandle.assert_called_once_with(9)
+
+    @unittest.skipUnless(os.name == "nt", "probes real Windows processes")
+    def test_windows_parent_probe_against_real_processes(self) -> None:
+        import subprocess
+
+        self.assertTrue(protocol._parent_is_alive(os.getpid()))
+        self.assertTrue(protocol._parent_is_alive(os.getppid()))
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertFalse(protocol._parent_is_alive(child.pid))
 
     def test_protocol_output_and_stdout_isolation(self) -> None:
         output = io.StringIO()

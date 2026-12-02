@@ -46,7 +46,7 @@ on:
         type: string
         required: true
       test:
-        description: Vitest full name (describe titles and test title, joined by spaces)
+        description: "Vitest test name: describe titles and test title joined by ' > ', not spaces. A name the file does not run fails the run with verdict invalid"
         type: string
         required: true
       modes:
@@ -81,7 +81,9 @@ jobs:
     # The only kill-switch gate: unset is enabled (no setup needed); `false` skips the job.
     if: vars.FLAKE_AGENT_ENABLED != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.minutes <= 120 && inputs.minutes || 120 }}
+    # A dispatched input reaches expressions as a string, and `timeout-minutes` refuses a string before any job
+    # starts (the run fails with no jobs), so the input is parsed to a number first.
+    timeout-minutes: ${{ fromJSON(inputs.minutes) <= 120 && fromJSON(inputs.minutes) || 120 }}
     steps:
       - name: Set the attempt deadline
         env:

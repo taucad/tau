@@ -32,8 +32,8 @@ import { sessionFileCheckMachine } from '#machines/session-file-check.machine.js
  * request's native kernel id selects the kernel, and its chat reaches the editor, as does every later `chatRequested`,
  * which the session forwards to it beside each `fileManagerChanged`. The child reports the runtime region from the
  * runtime's facts, tells the session the runtime's root (`runtimeChanged`), which the session keeps for the subtree's
- * provider, and reports that the chat session is ready (`chatReady`, M2) and each chat the editor focused
- * (`chatFocused`), which the session passes to the registry for focus.
+ * provider, and reports each chat the editor focused (`chatFocused`), which the session passes to the registry for
+ * focus.
  *
  * A6e: a change of the device's choices that selects another kernel is the session event `replaceRuntime` (D8, B4). The
  * `project` child reports it and the session hands it back while it opens, is live, has failed or asks to close: the
@@ -60,9 +60,9 @@ import { sessionFileCheckMachine } from '#machines/session-file-check.machine.js
  * moment it starts a `revisions` child, whose revision client has published nothing yet, until that child reports the
  * check settled (`fileCheckChanged`): a status is published and the model is not checking its files. The `fileCheck`
  * child counts each check's patience on the clock and reports `fileCheckSlow`, which makes it `slow`, for the
- * "Preparing model" view's "Try again". Focus's `opening` waits for `settled` up to its open bound, and that wait is
- * for the first check of a revision client only (I20, B6): a later check leaves the session `settled` until it turns
- * `slow`, so a return to a live project mid-check shows its editor at once. A session with no `revisions` child has no
+ * "Preparing model" view's "Try again". Focus's `opening` does not wait for it: the check is the viewer stage's lane
+ * (T9), and `pending` only gives the stage's wait the open's words. A later check leaves the session `settled` until
+ * it turns `slow`. A session with no `revisions` child has no
  * file check, and its availability stays `settled`.
  */
 
@@ -139,12 +139,7 @@ export type ProjectSessionMachineContext = Readonly<{
   projectId: string;
   /** The request this session was opened with; `chatRequested` moves its chat fields. */
   request: ProjectSessionOpenRequest | undefined;
-  /**
-   * The chat session is ready, for focus's `opening` join (D25, I20; M2): the editor has left `ensuringFocusedChat`, as
-   * the `project` child reports it. It stays ready once it is.
-   */
-  chatReady: boolean;
-  /** The file check, for the same join and for the "Preparing model" view's "Try again" (A14). */
+  /** The file check, for the viewer stage's wait and the "Preparing model" view's "Try again" (A14). */
   availability: ProjectSessionAvailability;
   /** The id of the last check the `fileCheck` child was told started, which its report echoes (MC-R18). */
   fileCheckId: number;
@@ -237,8 +232,6 @@ export type ProjectSessionMachineEvent =
   | { readonly type: 'childFailed'; readonly region: ProjectSessionRegion; readonly reason: string }
   /** The `project` child built and started the project runtime, or stopped it to build another (A6d). */
   | { readonly type: 'runtimeChanged'; readonly runtimeRef: AnyActorRef | undefined }
-  /** The editor left `ensuringFocusedChat`: the chat session is ready (M2). */
-  | { readonly type: 'chatReady' }
   /** The editor focused `chatId` for the chat this session was asked for (`requestedChatId`). */
   | { readonly type: 'chatFocused'; readonly requestedChatId?: string; readonly chatId: string }
   | {
@@ -321,7 +314,6 @@ export const projectSessionEventTypes = [
   'fileManagerChanged',
   'childFailed',
   'runtimeChanged',
-  'chatReady',
   'chatFocused',
   'projectedRunsChanged',
   'activity',
@@ -485,7 +477,6 @@ const reportState = (
       dirty: context.dirty,
       pushed: context.pushed,
       pending: context.pending,
-      chatReady: context.chatReady,
       availability: context.availability,
     });
   }
@@ -506,7 +497,6 @@ const reportFacts = (context: ProjectSessionMachineContext, enq: ProjectSessionE
     dirty: context.dirty,
     pushed: context.pushed,
     pending: context.pending,
-    chatReady: context.chatReady,
     availability: context.availability,
   });
 };
@@ -826,7 +816,6 @@ export const projectSessionMachine = setup({
   context: ({ input }) => ({
     projectId: input.projectId,
     request: input.request,
-    chatReady: false,
     /* No `revisions` child yet, so no check runs; the first one makes it `pending`. */
     availability: 'settled',
     fileCheckId: 0,
@@ -950,14 +939,6 @@ export const projectSessionMachine = setup({
     /* The `project` child reports each runtime it builds, and `undefined` while it rebuilds one (A6d); as for the file
      * manager, a stopped child tells nothing more and `stopChildren` clears the ref. */
     runtimeChanged: ({ event }) => ({ context: { runtimeRef: event.runtimeRef } }),
-    /* M2: once ready, the chat session stays ready for focus's join; the registry hears it with the other facts. */
-    chatReady: ({ context }, enq) => {
-      if (context.chatReady) {
-        return {};
-      }
-      reportFacts({ ...context, chatReady: true }, enq);
-      return { context: { chatReady: true } };
-    },
     /* Focus shows the chat the editor focused (I18); the registry carries it to focus. */
     chatFocused: ({ context, event }, enq) => {
       if (context.parentRef !== undefined) {

@@ -60,7 +60,9 @@ describe('ProjectSyncStatus', () => {
     expect(projectSyncIndicator({ ...healthy, pullPhase: 'records', chats: 'loading' }, false)?.label).toBe(
       'Loading chats…',
     );
-    expect(projectSyncIndicator({ ...healthy, state: 'pending' }, false)?.label).toBe('Backing up changes…');
+    // D21: routine backup work is not shown on the row; the Revisions sync row owns it.
+    expect(projectSyncIndicator({ ...healthy, state: 'pending', pendingCount: 3 }, false)).toBeUndefined();
+    expect(projectSyncIndicator({ ...healthy, state: 'checking' }, false)).toBeUndefined();
     expect(projectSyncIndicator({ ...healthy, online: false }, false)?.kind).toBe('offline');
     expect(projectSyncIndicator({ ...healthy, state: 'conflicted' }, false)?.kind).toBe('attention');
     expect(projectSyncIndicator({ ...healthy, state: 'failed', reason: 'unauthorized' }, true)?.label).toBe(

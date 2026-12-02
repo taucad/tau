@@ -618,7 +618,12 @@ const sessionRuntimeOpener = (client: QueryClient): SessionRuntimeOpener => ({
   open: async (input) =>
     openSessionProjectRuntime(input, {
       library: mock(),
-      chatSessions: { noteCreatedEmpty: () => undefined },
+      chatSessions: {
+        noteCreatedEmpty: () => undefined,
+        get: () => undefined,
+        subscribeChat: () => () => undefined,
+        subscribeMembership: () => () => undefined,
+      },
       queryClient: client,
       choices: () => ({
         computePlacement: { state: 'local' },

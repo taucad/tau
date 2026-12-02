@@ -6,7 +6,7 @@
  * waits for the watcher first. A watcher that loses track makes the next save
  * read everything.
  */
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import type * as nodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +33,9 @@ const watched = vi.hoisted((): WatchListener[] => []);
 const watchedPaths = vi.hoisted((): string[] => []);
 /* What the platform reported, in order, so a failed row names what the watcher saw. */
 const reported = vi.hoisted((): string[] => []);
+/* While set, the platform delivers nothing, as macOS's FSEvents stream does until it has started; what it drops, by name. */
+const notLive = vi.hoisted(() => ({ value: false }));
+const dropped = vi.hoisted((): string[] => []);
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof nodeFs>();
@@ -44,6 +47,10 @@ vi.mock('node:fs', async (importOriginal) => {
     }
     watched.push(listener as WatchListener);
     const report: WatchListener = (event, filename) => {
+      if (notLive.value) {
+        dropped.push(String(filename));
+        return;
+      }
       reported.push(`${event}:${String(filename)}`);
       (listener as WatchListener)(event, filename);
     };
@@ -63,6 +70,8 @@ afterEach(async () => {
   watched.length = 0;
   watchedPaths.length = 0;
   reported.length = 0;
+  notLive.value = false;
+  dropped.length = 0;
 });
 
 const fileCount = 40;
@@ -114,7 +123,7 @@ const open = async () => {
     const bytes = tree?.get(path);
     return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
   };
-  return { workspaceRoot, reads, save, contentAt };
+  return { workspaceRoot, reads, save, contentAt, revisions };
 };
 
 describe('the disk host’s change feed (E1)', () => {
@@ -151,6 +160,21 @@ describe('the disk host’s change feed (E1)', () => {
     expect(await host.contentAt(head, 'f3.txt')).toBe('edited\n');
   }, 60_000);
 
+  it('should read everything once a watch that started late goes live, so writes from before it are recorded', async () => {
+    notLive.value = true;
+    const host = await open();
+    /* The cookie does not come back, so this save reads everything. */
+    await host.save();
+    await writeFile(join(host.workspaceRoot, 'f7.txt'), 'edited\n');
+    await expect.poll(() => dropped, { timeout: 10_000 }).toContain('f7.txt');
+    notLive.value = false;
+    /* Live now: this write's event and the next cookie arrive, but the write above never will. */
+    await writeFile(join(host.workspaceRoot, 'f8.txt'), 'edited\n');
+    const head = await host.save();
+
+    expect(await host.contentAt(head, 'f7.txt'), reported.join(' ')).toBe('edited\n');
+  }, 60_000);
+
   it('should read everything after the watcher loses track', async () => {
     const host = await open();
     await host.save();
@@ -165,5 +189,23 @@ describe('the disk host’s change feed (E1)', () => {
     await host.save();
 
     expect(host.reads.length).toBeGreaterThanOrEqual(fileCount);
+  }, 60_000);
+
+  /* #2285: Node's own recursive `fs.watch` on Linux before 24.22 (Electron 43's 24.21 among them) kept a watch per
+   * file, and a file replaced by rename kept the old inode's, so the next in-place write to it never made the checkout
+   * dirty. `watchTree` watches directories, which report a write to any entry by its name. */
+  it('should call an in-place write dirty after the file was replaced by rename', async () => {
+    const host = await open();
+    await host.save();
+
+    const temporary = join(host.workspaceRoot, '.f7.txt.1.00000000-0000-4000-8000-000000000000.tmp');
+    await writeFile(temporary, 'replaced\n');
+    await rename(temporary, join(host.workspaceRoot, 'f7.txt'));
+    await host.save();
+    expect(host.revisions.status().dirty).toBe(false);
+
+    await writeFile(join(host.workspaceRoot, 'f7.txt'), 'edited in place\n');
+
+    await expect.poll(() => host.revisions.status().dirty, { timeout: 1000 }).toBe(true);
   }, 60_000);
 });

@@ -6,7 +6,13 @@ import type {
 } from '@earendil-works/pi-agent-core';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { util as zodUtility } from 'zod';
-import type { HostToolApproval, HostToolInvocation, HostToolResult, ToolRegistry } from '#waist/ports.js';
+import type {
+  HostToolApproval,
+  HostToolExecutionMode,
+  HostToolInvocation,
+  HostToolResult,
+  ToolRegistry,
+} from '#waist/ports.js';
 import type { JsonValue } from '#log/event-types.js';
 
 const bracketArrayAlias = /^(files|include|exclude)\[(0|[1-9][0-9]*)\]$/u;
@@ -228,7 +234,12 @@ export const toPiToolContent = (content: JsonValue): Array<TextContent | ImageCo
 /** Original host result retained behind pi's model-visible tool content. @public */
 export type HostToolExecutionDetails = HostToolResult & { readonly substituted: boolean };
 
-type HostAgentTool = Omit<AgentTool, 'execute'> & {
+type HostAgentTool = Omit<AgentTool, 'execute' | 'executionMode'> & {
+  /**
+   * How a call runs beside the other calls of its response; the session's gate schedules by it. It is not pi's
+   * `executionMode`, which stays unset: pi runs every batch in its parallel mode and order comes from the gate.
+   */
+  readonly gateMode: HostToolExecutionMode;
   // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
   readonly execute: (
     toolCallId: string,
@@ -259,7 +270,7 @@ export const createAgentTools = (options: CreateAgentToolsOptions): HostAgentToo
     label: definition.name,
     description: definition.description,
     parameters: definition.inputSchema,
-    ...(definition.executionMode === undefined ? {} : { executionMode: definition.executionMode }),
+    gateMode: definition.executionMode ?? 'sequential',
     prepareArguments: (input) => normalizeToolInput(definition.name, input),
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
     execute: async (toolCallId, input, signal, onUpdate): Promise<AgentToolResult<HostToolExecutionDetails>> => {

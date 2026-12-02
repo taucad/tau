@@ -17,8 +17,9 @@ import {
   encoder,
   waitFor,
 } from '#testing/workspace-service-harness.js';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { tauPathPolicy } from '#path-registry.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 describe('WorkspaceFileService', () => {
   let service: WorkspaceFileService;
@@ -35,7 +36,7 @@ describe('WorkspaceFileService', () => {
   });
 
   describe('checkout routes', () => {
-    const projectId = 'proj_kkkkkkkkkkkkkkkkkkkkk';
+    const projectId = projectIdSchema.parse('proj_kkkkkkkkkkkkkkkkkkkkk');
     const checkoutId = 'chk_bracket_fillet';
     const checkoutBasePath = `.tau/checkouts/${projectId}/${checkoutId}`;
 
@@ -67,8 +68,10 @@ describe('WorkspaceFileService', () => {
         serializeProjectIdentity({ version: 1, projectId }),
       );
       const configuration = {
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
-        checkouts: [{ checkoutId, projectId, backend: 'indexeddb', providerBasePath: checkoutBasePath }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
+        checkouts: [
+          { checkoutId, ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: checkoutBasePath },
+        ],
         roots: [{ backend: 'indexeddb' }],
       } as const;
       await service.configureProjectRoots(configuration);
@@ -92,8 +95,10 @@ describe('WorkspaceFileService', () => {
     it('should list a checkout from its entry kinds without a stat per file', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
-        checkouts: [{ checkoutId, projectId, backend: 'indexeddb', providerBasePath: checkoutBasePath }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
+        checkouts: [
+          { checkoutId, ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: checkoutBasePath },
+        ],
         roots: [{ backend: 'indexeddb' }],
       } as const);
       const view = service.createRootedFileSystem(`/checkouts/${checkoutId}`);
@@ -124,11 +129,11 @@ describe('WorkspaceFileService', () => {
        id would install a route nested under another checkout's prefix. */
     it('should refuse a checkout id that is more than one path segment', async () => {
       const result = await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
         checkouts: [
           {
             checkoutId: `${checkoutId}/nested`,
-            projectId,
+            ...migratedRouteKeys(projectId),
             backend: 'indexeddb',
             providerBasePath: `${checkoutBasePath}/nested`,
           },

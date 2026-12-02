@@ -41,13 +41,43 @@ const partSchema = z.object({
 
 const anchorSchema = z.object({ point: vec3Schema, normal: vec3Schema.optional() });
 
+/** A section cut as the viewer stores it, without its session id: `SectionCutValues` of `@taucad/viewer`. */
+const sectionCutSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('plane'),
+    plane: z.enum(['xy', 'xz', 'yz']),
+    offset: finite,
+    isFlipped: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('revolution'),
+    axis: z.enum(['x', 'y', 'z']),
+    origin: vec3Schema,
+    start: finite,
+    sweep: finite,
+  }),
+]);
+
+/**
+ * The cut face a pin sits on, when it was placed on a section cap: the point is inside a solid this cut opened.
+ * `normal` points into the cut-away side and the face is where `normal · p = offset`, `tau:root` metres.
+ */
+const pinSectionSchema = z.object({
+  normal: vec3Schema,
+  offset: finite,
+  cut: sectionCutSchema,
+});
+
 /**
  * One numbered comment. With `model` it is a pin on the model, shown in the viewer and projected onto its image;
  * with only `at` it is a pin on a picture.
  * @public
  */
 export const annotationCommentSchema = z.object({
-  /** Stable and unique in the message, gaps allowed: the comment's identity. */
+  /**
+   * The comment's place in the message, unique in it: comments run 1 to n and close up after a delete, like a numbered
+   * list. Messages sent before 2026-12 may have gaps.
+   */
   number: z.number().int().min(1).max(9999),
   /** The person's words; never empty in a sent message. */
   text: z.string().max(annotationLimits.commentCharacters),
@@ -58,6 +88,8 @@ export const annotationCommentSchema = z.object({
       part: partSchema.optional(),
       /** The anchor in the part's own frame, kept only for a file with a mechanism so the pin can ride its part. */
       local: anchorSchema.optional(),
+      /** Set when the pin is on a section cap. */
+      section: pinSectionSchema.optional(),
     })
     .optional(),
   /** Where a picture pin sits; a model pin's place on its image is projected instead. */
@@ -148,7 +180,7 @@ export const messageAnnotationsSchema = z.object({
   version: z.literal(1),
   comments: z.array(annotationCommentSchema).max(annotationLimits.comments),
   images: z.array(annotatedImageSchema).max(annotationLimits.images),
-  /** Draft only: the next number to give, so a number is never given twice. */
+  /** Legacy, read and ignored: drafts once kept a never-reused counter here. Comments now number 1 to n. */
   nextNumber: z.number().int().min(1).optional(),
 });
 
@@ -160,6 +192,10 @@ export type AnnotationVec2 = z.infer<typeof vec2Schema>;
 export type AnnotationPart = z.infer<typeof partSchema>;
 /** @public */
 export type AnnotationComment = z.infer<typeof annotationCommentSchema>;
+/** @public */
+export type AnnotationSectionCut = z.infer<typeof sectionCutSchema>;
+/** @public */
+export type AnnotationPinSection = z.infer<typeof pinSectionSchema>;
 /** @public */
 export type AnnotationMarkEnd = z.infer<typeof markEndSchema>;
 /** @public */

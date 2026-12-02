@@ -180,7 +180,7 @@ try {
   await serial(
     [
       // A Mac has no archive fallback: without a qualified catalog its direct link keeps pointing at the list.
-      { platform: 'MacIntel', label: 'Mac', direct: 'Choose your download', href: '#downloads' },
+      { platform: 'MacIntel', label: 'Mac', direct: 'Choose your platform', href: '#downloads' },
       {
         platform: 'Win32',
         label: 'Windows',
@@ -233,8 +233,8 @@ try {
       const primaryDownload = downloadPage.locator('[data-host-download="direct"]');
       await primaryDownload.filter({ hasText: direct }).waitFor();
       assert.equal(await primaryDownload.getAttribute('href'), href);
-      // Mac entries are unlisted until a qualified catalog publishes their DMG.
-      assert.equal(await downloadPage.locator('[data-mac-route]:visible').count(), 0);
+      // A Mac has no file link until a qualified catalog publishes its DMG.
+      assert.equal(await downloadPage.locator('a[data-download-platform="mac"]').count(), 0);
       await assertDownloadIcons();
       await primaryDownload.hover();
       await primaryDownload.focus();
@@ -279,7 +279,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await nojsPage.locator('[data-mac-route]:visible').count(), 0);
+  assert.equal(await nojsPage.locator('a[data-download-platform="mac"]').count(), 0);
   await nojsPage.goto(origin + '/privacy/');
   assert.equal(await nojsPage.getByRole('button', { name: 'Reset analytics preference' }).isDisabled(), true);
   await nojs.close();

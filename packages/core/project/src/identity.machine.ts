@@ -7,7 +7,8 @@ import { createAsyncLogic, setup, types } from 'xstate';
 import type { AsyncActorLogic, AnyActorRef } from 'xstate';
 import { projectIdentitySchema } from '#identity-record.js';
 import type { ProjectIdentityRecord } from '#identity-record.js';
-import { projectIdSchema } from '#project-manifest.js';
+import { projectIdSchema } from '#project-id-schema.js';
+import type { ProjectId } from '#project-id-schema.js';
 
 /** One physical storage location; hosts canonicalize it before requesting identity. @public */
 export type ProjectIdentityLocation = Readonly<{ locationKey: string }>;
@@ -15,19 +16,19 @@ export type ProjectIdentityLocation = Readonly<{ locationKey: string }>;
 export type ProjectIdentityInput = ProjectIdentityLocation &
   Readonly<{
     mode: 'read' | 'ensure';
-    preferredProjectId?: string;
+    preferredProjectId?: ProjectId;
     initialIdentity?: Readonly<{ record: ProjectIdentityRecord | undefined }>;
     /** Internal coordinator response port, supplied only when spawned by the shared resolver. */
     parent?: Readonly<{ ref: AnyActorRef; key: string; token: number }>;
   }>;
 /** Terminal outcome; a race never silently changes an established identity. @public */
 export type ProjectIdentityResult =
-  | Readonly<{ status: 'resolved'; projectId: string }>
+  | Readonly<{ status: 'resolved'; projectId: ProjectId }>
   | Readonly<{ status: 'missing' }>
-  | Readonly<{ status: 'conflict'; expectedProjectId: string; actualProjectId: string }>
+  | Readonly<{ status: 'conflict'; expectedProjectId: ProjectId; actualProjectId: ProjectId }>
   | Readonly<{ status: 'failed'; message: string }>;
 /** Atomic initialization input. Return the winning record instead of overwriting one. @public */
-export type InitializeProjectIdentityInput = ProjectIdentityLocation & Readonly<{ projectId: string }>;
+export type InitializeProjectIdentityInput = ProjectIdentityLocation & Readonly<{ projectId: ProjectId }>;
 /** Host-supplied persistence and random generation actors. @public */
 export type ProjectIdentityActors = Readonly<{
   readIdentity: AsyncActorLogic<ProjectIdentityRecord | undefined, ProjectIdentityLocation>;
@@ -37,7 +38,7 @@ export type ProjectIdentityActors = Readonly<{
 /** Serializable state for a single resolution operation. @public */
 export type ProjectIdentityContext = Readonly<{
   input: ProjectIdentityInput;
-  candidate: string | undefined;
+  candidate: ProjectId | undefined;
   result: ProjectIdentityResult;
 }>;
 
@@ -45,7 +46,7 @@ const failure = (error: unknown): ProjectIdentityResult => ({
   status: 'failed',
   message: error instanceof Error ? error.message : String(error),
 });
-const resultFor = (record: ProjectIdentityRecord, preferred: string | undefined): ProjectIdentityResult => {
+const resultFor = (record: ProjectIdentityRecord, preferred: ProjectId | undefined): ProjectIdentityResult => {
   const parsed = projectIdentitySchema.safeParse(record);
   if (!parsed.success) {
     return { status: 'failed', message: 'The persisted project identity is invalid.' };
@@ -162,7 +163,13 @@ const identityDefinition = setup({
     initializing: {
       invoke: {
         src: 'initializeIdentity',
-        input: ({ context }) => ({ locationKey: context.input.locationKey, projectId: context.candidate ?? '' }),
+        input: ({ context }) => {
+          /* Both ways in set the candidate: a preferred id, or a mint that parsed. */
+          if (context.candidate === undefined) {
+            throw new Error('projectIdentityMachine: no candidate project id to initialize.');
+          }
+          return { locationKey: context.input.locationKey, projectId: context.candidate };
+        },
         onDone: ({ context, event }) => ({
           target: 'done',
           context: { result: resultFor(event.output, context.input.preferredProjectId) },

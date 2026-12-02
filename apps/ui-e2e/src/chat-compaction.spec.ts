@@ -166,7 +166,18 @@ test('compacts a turn in flight, is summarized over the same gateway, and finish
   ]);
   // The evicted messages left the provider's view, not the transcript.
   await target.expectVisible(selectors.getByText('Write the three specification notes.', { exact: false }), 30_000);
-  await target.expectVisible(selectors.getByText(firstTurnText, { exact: true }), 30_000);
+  /* The finished turn rests folded behind its "Worked …" line (#2860): the answer stays in view, and the commentary
+   * written before the three `create_file` calls is the working narrative inside the fold. Opened, it is still there. */
+  const workedFold = selectors.getByRole('button', { name: /^Worked\b/u }).last();
+  await target.expectVisible(workedFold, 30_000);
+  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('false');
+  await target.expectCount(selectors.getByText(firstTurnText, { exact: true }), 0);
+  await target.click(workedFold);
+  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('true');
+  const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true }).last();
+  await target.expectVisible(narrative.getByText(firstTurnText, { exact: true }), 30_000);
+  await target.expectCount(selectors.getByText(firstTurnText, { exact: true }), 1);
+  await target.expectVisible(selectors.getByText(finalText, { exact: true }));
   await expectNoErrorCard();
 });
 

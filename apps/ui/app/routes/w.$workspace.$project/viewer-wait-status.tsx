@@ -7,10 +7,9 @@ import { cn } from '@taucad/ui/utils/cn';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { useFileCheckSlow, useLargeObjects } from '#hooks/use-project-availability.js';
 import type { ModelAvailability } from '#hooks/use-project-availability.js';
-import { useRevisionStatus } from '#hooks/use-revision-status.js';
+import { useRevisionStatusFacet } from '#hooks/use-revision-status.js';
 import { projectFilesCopy, projectOpenCopy } from '#lib/project-open-copy.js';
 import {
-  isModelFilesWait,
   isProjectFilesFailure,
   largeObjectsProgressText,
   ModelFilesRetry,
@@ -284,7 +283,7 @@ function useViewerWaitModel(wait: ViewerWait | undefined): ViewerWaitModel {
   const retryOpen = useProjectOpenRetry();
   const isActive = isRunningViewerWait(wait);
   /* A project open starts its wait on the stage; only a wait for the model's files can be one the open already bore. */
-  const startedAt = useStageWaitStart(isActive, wait === undefined || isModelFilesWait(wait));
+  const startedAt = useStageWaitStart(isActive);
   /* A shown indicator keeps its words while it holds its minimum after the wait. */
   const [heldWait, setHeldWait] = useState<RunningViewerWait | undefined>(isActive ? wait : undefined);
   if (isActive && wait !== heldWait) {
@@ -418,13 +417,19 @@ export function ViewerWaitInline({ wait }: { readonly wait: ViewerWait | undefin
  * @returns The failed status, or `undefined` while nothing failed.
  */
 export function useViewerWaitFailure(wait: ViewerWait | undefined): ViewerStageStatus | undefined {
-  const status = useRevisionStatus();
+  const failure = wait !== undefined && isProjectFilesFailure(wait) ? wait : undefined;
+  /* Facets (U2): the stage re-renders when the failure's words change, not on every frame. */
+  const summary = useRevisionStatusFacet((status) =>
+    failure === undefined ? undefined : projectFilesCopy(failure, status)[0],
+  );
+  const message = useRevisionStatusFacet((status) =>
+    failure === undefined ? undefined : projectFilesCopy(failure, status)[1],
+  );
   if (wait === 'filesFailed') {
     return modelFilesFailure;
   }
-  if (wait === undefined || !isProjectFilesFailure(wait)) {
+  if (failure === undefined || summary === undefined || message === undefined) {
     return undefined;
   }
-  const [summary, message] = projectFilesCopy(wait, status);
-  return { kind: 'failed', summary, message, action: <ProjectFilesAction state={wait} />, live: false };
+  return { kind: 'failed', summary, message, action: <ProjectFilesAction state={failure} />, live: false };
 }

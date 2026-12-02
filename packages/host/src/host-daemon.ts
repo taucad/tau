@@ -3,6 +3,7 @@ import { mkdir, readdir, realpath } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { MessageChannel } from 'node:worker_threads';
 
 import { WebSocket } from 'ws';
@@ -19,13 +20,15 @@ import {
   serveNodeFsProvider,
   toNodeFsPort,
 } from '@taucad/filesystem/backend/node';
+import type { NodeFsPort } from '@taucad/filesystem/backend/node';
 import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createRuntimeClient } from '@taucad/runtime';
 import { MachineHostStartInFlightError } from '@taucad/runtime/host/node';
 import type { CreateNodeMachineHostInput } from '@taucad/runtime/host/node';
-import { createFileSystemBridgePort, fromFileSystemBridge } from '@taucad/runtime/filesystem';
+import { createFileSystemBridgePort, fromFileSystemBridge, fromMemoryFs } from '@taucad/runtime/filesystem';
 import { nodeGrepMatcherWorker } from '@taucad/runtime/filesystem/node';
+import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
 import { webSocketTransport } from '@taucad/runtime/transport/websocket';
 import type { RevisionUserActor } from '@taucad/revisions';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
@@ -65,6 +68,7 @@ import type { FrameSpliceCloseResult, FrameSpliceHandle } from '#frame-splice.js
 import type { HostJobWorkerFactory, HostJobWorkerHandle } from '#job-worker.js';
 import { keyedResource } from '#keyed-resource.js';
 import { resolveNodeProjectIdentity } from '#project-identity.js';
+import { servedFolderOf } from '#served-folder.js';
 import { createProjectHost } from '#project-host.js';
 import type { ProjectHost, ProjectHostOptions } from '#project-host.js';
 import { daemonRevisionVia } from '#revision-actor.js';
@@ -300,6 +304,16 @@ export type HostDaemonOptions = {
      */
     readonly native?: RuntimeChildNativeKernels;
   };
+  /**
+   * The image-only runtime `screenshot` renders on: a Node worker module that serves Tau's image transcoders and
+   * nothing else, started in this process on first use and closed with it.
+   *
+   * Rendering is a host capability, not a project one (as the browser renders on its image worker): it transcodes
+   * bytes the runtime child already produced and runs no project code, while the raster backend is a native addon,
+   * which the built runtime child may not load (it runs under Node's permission model without `--allow-addons`).
+   * Absent, images render on the runtime child, which only a development (TypeScript) child can do.
+   */
+  readonly imageRuntime?: { readonly modulePath: string };
   /**
    * The runtime child's Zoo proxy. With a session token, the daemon sends the
    * child a Zoo-scoped token (never the session) and keeps it current.
@@ -774,6 +788,27 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
    * own realm. A client that a wire failure or its child's exit terminated is replaced, with a new child, on its next
    * use; closing a root's client closes its child.
    */
+  /**
+   * The one image-only runtime every root's `screenshot` renders on ({@link HostDaemonOptions.imageRuntime}). A worker
+   * that exited is replaced on the next capture.
+   */
+  const { imageRuntime } = options;
+  const imageRuntimes =
+    imageRuntime === undefined
+      ? undefined
+      : keyedResource<'images', RuntimeClient>(
+          async () =>
+            createRuntimeClient({
+              /* It reads no project file: its input travels as bytes with each transcode. */
+              transport: nodeWorkerTransport({
+                url: pathToFileURL(imageRuntime.modulePath),
+                fileSystem: fromMemoryFs(),
+              }),
+            }),
+          async (client) => client.shutdown(),
+          (client) => client.lifecycleState !== 'terminated',
+        );
+
   const agentRuntimes = keyedResource<string, { readonly child: RuntimeChildHandle; readonly client: RuntimeClient }>(
     async (workspaceRoot) => {
       let child: RuntimeChildHandle;
@@ -1064,6 +1099,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
         const { client } = await agentRuntimes.get(root);
         return client;
       },
+      ...(imageRuntimes === undefined ? {} : { imageClient: async () => imageRuntimes.get('images') }),
       /* Agent media the chat cannot store as sent is converted by the served root's runtime child, started only when
        * such an image arrives, from the formats that child's runtime reports converting to JPEG (WP6). */
       mediaTranscoder: async () => {
@@ -1211,11 +1247,34 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       await machines?.host.close();
       throw error;
     }
+    /*
+     * The served folder, for the page this daemon serves (served-folder project, TS-1). The page's storage model
+     * names a project as a directory under a root, so its root is the folder's parent, admitted for the page's
+     * servers alone and confined to the folder's name: the person served one folder, not its siblings. Every
+     * socket gets a server of its own on the daemon's one authority, so the page and the agent's tools queue
+     * behind the same claims and the same OS writer (one mutation authority per storage root). Only a daemon
+     * that serves a UI has a page, and a folder with no such spelling is served to none.
+     */
+    const served = servedFolderOf(canonicalWorkspaceRoot);
+    const files =
+      agent.uiRoot === undefined || 'refused' in served
+        ? undefined
+        : {
+            workspace: { root: served.root, directory: served.directory, projectId },
+            serve: (port: NodeFsPort) =>
+              serveNodeFsProvider(port, {
+                authority,
+                policy: tauPathPolicy,
+                allowRoot: (root) => root === served.root,
+                confineRoot: (root) => (root === served.root ? served.directory : undefined),
+              }),
+          };
     const server = startAgentServer({
       launcher,
       revisions: project.revisions.channel,
       token: agent.token,
       workspaceRoot: agent.workspaceRoot,
+      ...(files ? { files } : {}),
       ...(machines ? { machines } : {}),
       ...(agent.label ? { label: agent.label } : {}),
       ...(agent.port === undefined ? {} : { port: agent.port }),
@@ -1331,6 +1390,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       agentProject = undefined;
     });
     await settle(agentRuntimes.closeAll(), () => undefined);
+    await settle(imageRuntimes?.closeAll(), () => undefined);
     failures.push(...agentRuntimeCloseFailures.splice(0));
     /* Only once the project host itself is retired: a close cut the store refused
      * is re-attempted by the next `close()`, and that attempt still has to read

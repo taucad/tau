@@ -20,7 +20,9 @@
  * - **Trust has a racy guard.** An oid offered to a cut must come from facts
  *   measured more than {@link timestampGranularityMilliseconds} after the bytes'
  *   own modification time; a younger stat cannot prove the bytes it describes
- *   are the bytes that were read (git's racy rule; closeout EQ7, C3).
+ *   are the bytes that were read (git's racy rule; closeout EQ7, C3). On a
+ *   root whose trust switch is on, a trusted row that vouches for the facts
+ *   decides instead, with no clock (E1b, ruling 5).
  *
  * @module
  */
@@ -32,6 +34,48 @@ import type { ContentFacts, FileStatEntry } from '#types.js';
 
 /** The coarsest modification time a filesystem we index reports: FAT's two seconds. @public */
 export const timestampGranularityMilliseconds = 2000;
+
+/**
+ * What the trust rule answers for a file it trusts (E1b, its `TrustedEntry`): the row's size, mtime and raw ids.
+ *
+ * @public
+ */
+export type VouchingRow = Readonly<{
+  size: number;
+  mtimeMs: number;
+  ids: Readonly<{ blobOid?: string; sha256?: string }>;
+}>;
+
+/** A digest a cut may take from held facts. @public */
+export type IndexDigest = 'blobOid' | 'sha256';
+
+/**
+ * What a trusted row vouches for (E1b): the row, and the digests the caller takes from the held facts. @public
+ */
+export type Vouch = Readonly<{ row: VouchingRow; digests: readonly IndexDigest[] }>;
+
+/**
+ * Whether a trusted row vouches for the digests asked of an entry's facts: the same size and mtime, every id both hold
+ * equal, and every digest asked held by the row and equal to the facts'. A digest the row does not hold is never
+ * vouched for by another it does: facts may be merged from reads of different bytes. No clock.
+ */
+const rowVouches = (
+  { row, digests }: Vouch,
+  at: Readonly<{ size: number; mtimeMs: number }>,
+  facts?: ContentFacts,
+): boolean => {
+  if (facts === undefined || digests.length === 0 || row.size !== at.size || row.mtimeMs !== at.mtimeMs) {
+    return false;
+  }
+  for (const id of ['blobOid', 'sha256'] as const) {
+    const held = row.ids[id];
+    const measured = facts[id];
+    if (held !== undefined && measured !== undefined && held !== measured) {
+      return false;
+    }
+  }
+  return digests.every((digest) => row.ids[digest] !== undefined && row.ids[digest] === facts[digest]);
+};
 
 /** What kind of entry a path is. @public */
 export type IndexEntryKind = 'file' | 'dir';
@@ -876,16 +920,27 @@ export class ProjectIndex {
 
   /**
    * True when a file's facts may be offered to a cut: they match its current
-   * `(size, mtimeMs)`, no external fact left it unknown, and they were measured
-   * more than {@link timestampGranularityMilliseconds} after the bytes changed.
+   * `(size, mtimeMs)`, no external fact left it unknown, and either they were
+   * measured more than {@link timestampGranularityMilliseconds} after the bytes
+   * changed (the racy guard) or, on a root whose trust switch is on, the trust
+   * rule's row for the path vouches for them (E1b, ruling 5).
+   *
+   * A row decides alone, with no clock: it vouches only at the entry's exact
+   * size and mtime, only when every id both it and the facts hold is equal,
+   * and only for the digests the caller takes, each of which the row must hold
+   * and equal. A row that disagrees, or lacks a digest asked, trusts nothing.
    *
    * @param path - Root-relative file path.
+   * @param vouch - The trust rule's trusted row for the path and the digests taken, on a trusted root only.
    * @returns Whether the facts are trusted.
    */
-  public trusted(path: string): boolean {
+  public trusted(path: string, vouch?: Vouch): boolean {
     const entry = this.entry(path);
     if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this._isStale(path)) {
       return false;
+    }
+    if (vouch !== undefined) {
+      return rowVouches(vouch, entry, entry.facts);
     }
     return entry.factsAt.observedAt - entry.factsAt.mtimeMs > timestampGranularityMilliseconds;
   }
@@ -920,6 +975,17 @@ export class ProjectIndex {
     if (node?.kind !== 'file') {
       return;
     }
+    /* What the facts held before were read from the bytes at this stat only when the path was not left unknown, they
+     * were keyed on a known mtime (a write's own facts wait for the provider's, and a same-size rewrite may land
+     * first), the read was outside the racy window (a same-size rewrite at the same mtime is otherwise possible), and
+     * it is not newer than this one; otherwise they are replaced, never merged, so no facts mix reads of two bytes. */
+    const previous = node.factsAt;
+    const mergeable =
+      previous !== undefined &&
+      !this._isStale(path) &&
+      at.observedAt >= previous.observedAt &&
+      previous.mtimeMs !== undefined &&
+      previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds;
     if (node.size !== at.size || node.mtimeMs !== at.mtimeMs || node.pendingMtime === true) {
       if (node.size !== at.size) {
         delete node.pending;
@@ -929,7 +995,7 @@ export class ProjectIndex {
       delete node.pendingMtime;
       node.generation = this._bump(path);
     }
-    const merged = node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
+    const merged = mergeable && node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
     node.facts = merged ? { ...node.facts, ...facts } : facts;
     node.factsAt = { size: at.size, mtimeMs: at.mtimeMs, observedAt: at.observedAt };
     this._stale.delete(path);

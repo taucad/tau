@@ -63,7 +63,10 @@ vi.mock('@taucad/fs-client/react/use-directory-listing', () => ({
 vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Enter' }),
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({ useRevisionStatus: () => undefined }));
+vi.mock('#hooks/use-revision-status.js', () => ({
+  useRevisionStatus: () => undefined,
+  useRevisionStatusFacet: <Facet,>(select: (status: undefined) => Facet): Facet => select(undefined),
+}));
 vi.mock('#workbench-records/view-actions.js', () => ({
   useWorkbenchViewCommands: () => ({
     edit: async () => true,

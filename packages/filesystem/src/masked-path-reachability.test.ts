@@ -16,6 +16,8 @@ import { contents } from '#content-ops/contents.js';
 import { withReadContentOps } from '#content-ops/read-ops.js';
 import { classify, tauPathPolicy } from '#path-registry.js';
 import { serveNodeFsProvider } from '#backend/node/host.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * Reachability pins for the filesystem north star (W0).
@@ -34,11 +36,11 @@ import { serveNodeFsProvider } from '#backend/node/host.js';
  * work package.
  */
 
-const projectId = 'proj_mmmmmmmmmmmmmmmmmmmmm';
+const projectId = projectIdSchema.parse('proj_mmmmmmmmmmmmmmmmmmmmm');
 const projectRoute = `/projects/${projectId}`;
 /* A second configured project, so the fixture still has a cross-root target the
  * authority could have copied into — and no method left that would. */
-const duplicateId = 'proj_nnnnnnnnnnnnnnnnnnnnn';
+const duplicateId = projectIdSchema.parse('proj_nnnnnnnnnnnnnnnnnnnnn');
 
 /**
  * One seed per registry answer that matters: three hidden rows, one records row,
@@ -112,8 +114,18 @@ describe('masked path reachability through the authority-global surface', () => 
     service = await createService();
     await service.configureProjectRoots({
       projects: [
-        { projectId, backend: 'memory', storageRootKey: 'memory:masked-pins', providerBasePath: 'gear-system' },
-        { projectId: duplicateId, backend: 'memory', storageRootKey: 'memory:masked-pins', providerBasePath: 'copy' },
+        {
+          ...migratedRouteKeys(projectId),
+          backend: 'memory',
+          storageRootKey: 'memory:masked-pins',
+          providerBasePath: 'gear-system',
+        },
+        {
+          ...migratedRouteKeys(duplicateId),
+          backend: 'memory',
+          storageRootKey: 'memory:masked-pins',
+          providerBasePath: 'copy',
+        },
       ],
       roots: [],
     });
@@ -332,7 +344,7 @@ describe('masked path reachability through the authority-global surface', () => 
  * project is.
  */
 describe('what project duplication reads from a disk-backed project', () => {
-  const diskProjectId = 'proj_ddddddddddddddddddddd';
+  const diskProjectId = projectIdSchema.parse('proj_ddddddddddddddddddddd');
   const physicalDirectory = 'gear-system';
   const diskCleanups: Array<() => Promise<void>> = [];
 
@@ -377,7 +389,9 @@ describe('what project duplication reads from a disk-backed project', () => {
       rmSync(root, { recursive: true, force: true });
     });
     await service.configureProjectRoots({
-      projects: [{ backend: 'node', path: root, projectId: diskProjectId, providerBasePath: physicalDirectory }],
+      projects: [
+        { backend: 'node', path: root, ...migratedRouteKeys(diskProjectId), providerBasePath: physicalDirectory },
+      ],
       roots: [{ backend: 'node', path: root }],
     });
     return service;

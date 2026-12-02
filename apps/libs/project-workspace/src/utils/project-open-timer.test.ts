@@ -66,33 +66,41 @@ const harness = (): Readonly<{
 };
 
 describe('createProjectOpenTimer', () => {
-  it('should send first view on its own at the checkout, and fully fetched when every object is local', () => {
+  /* WP9 red-first: the person clicked Open before the project's root opened, and the page measured from the click. */
+  it('should send the first view the page measured from the click, though the click came before the root opened', () => {
     const { marks, advance, timer } = harness();
     advance(1200);
     timer.fetchedFromNetwork();
     advance(800);
-    timer.firstView();
-    expect(marks).toEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 2000 }]);
-    advance(3000);
-    timer.fetchedFromNetwork();
+    timer.firstView(3400);
+
+    expect(marks).toEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 3400 }]);
+  });
+
+  it('should send the model rendered the page measured, and fully fetched from the root opening', () => {
+    const { marks, advance, timer } = harness();
+    timer.fetchedFromNetwork('files');
+    timer.firstView(2000);
+    timer.modelRendered(6100);
+    advance(9000);
     timer.fullyFetched();
 
     expect(marks).toEqual([
-      { phase: 'first_view', cache: 'cold', durationMilliseconds: 2000 },
-      { phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 5000 },
+      { phase: 'first_view', cache: 'cold', transport: 'files', durationMilliseconds: 2000 },
+      { phase: 'model_rendered', cache: 'cold', transport: 'files', durationMilliseconds: 6100 },
+      { phase: 'fully_fetched', cache: 'cold', transport: 'files', durationMilliseconds: 9000 },
     ]);
   });
 
   it('should label a cold mark with the transport of the latest fetch, and a warm one with none', () => {
     const { marks, advance, timer } = harness();
-    advance(500);
-    timer.firstView();
     timer.cacheKnown();
+    timer.firstView(500);
     timer.fetchedFromNetwork('r2_presigned');
     timer.fetchedFromNetwork('files');
     /* A status-only signal names no transport and keeps the one already known. */
     timer.fetchedFromNetwork();
-    advance(500);
+    advance(1000);
     timer.fullyFetched();
 
     expect(marks).toEqual([
@@ -101,75 +109,62 @@ describe('createProjectOpenTimer', () => {
     ]);
   });
 
-  it('should hold a first view until its cache is known, timed from when it was shown', () => {
+  it('should hold the page marks until the cache is known, with the times they were reached and how long held', () => {
     const { marks, advance, timer } = harness();
-    advance(800);
-    timer.firstView();
+    timer.firstView(800);
+    advance(300);
+    timer.modelRendered(1900);
     expect(marks).toEqual([]);
-    advance(9000);
+    advance(200);
     timer.fetchedFromNetwork('files');
 
-    expect(marks).toEqual([{ phase: 'first_view', cache: 'cold', transport: 'files', durationMilliseconds: 800 }]);
-    advance(400);
-    timer.fullyFetched();
-    expect(marks.at(-1)).toEqual({
-      phase: 'fully_fetched',
-      cache: 'cold',
-      transport: 'files',
-      durationMilliseconds: 10_200,
-    });
+    /* The span window of each starts at the open's start: its duration plus the time it was held. */
+    expect(marks).toEqual([
+      { phase: 'first_view', cache: 'cold', transport: 'files', durationMilliseconds: 800, heldMilliseconds: 500 },
+      { phase: 'model_rendered', cache: 'cold', transport: 'files', durationMilliseconds: 1900, heldMilliseconds: 200 },
+    ]);
   });
 
-  it('should send a held first view as warm once the cache is known with nothing fetched', () => {
-    const { marks, advance, timer } = harness();
-    advance(800);
-    timer.firstView();
-    advance(9000);
+  it('should send a held first view as warm once the cache is known with nothing fetched, once', () => {
+    const { marks, timer } = harness();
+    timer.firstView(800);
     timer.cacheKnown();
     timer.cacheKnown();
 
     expect(marks).toEqual([{ phase: 'first_view', cache: 'warm', durationMilliseconds: 800 }]);
   });
 
-  it('should send nothing for a cache known before any first view', () => {
-    const { marks, timer } = harness();
-    timer.cacheKnown();
+  it('should send a first view reached after everything was fetched at once', () => {
+    const { marks, advance, timer } = harness();
+    advance(300);
+    timer.fullyFetched();
+    timer.firstView(2100);
 
-    expect(marks).toEqual([]);
+    expect(marks).toEqual([
+      { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 300 },
+      { phase: 'first_view', cache: 'warm', durationMilliseconds: 2100 },
+    ]);
   });
 
-  it('should never send fully fetched before first view', () => {
+  it('should mark only the first open, so a later pull, fetch or page word changes nothing', () => {
     const { marks, advance, timer } = harness();
-    timer.fetchedFromNetwork();
-    advance(4000);
-    timer.fullyFetched();
-    advance(500);
-    timer.firstView();
-
-    expect(marks).toEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 4500 }]);
-    timer.fullyFetched();
-    expect(marks.at(-1)).toEqual({ phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 4500 });
-  });
-
-  it('should mark only the first open, so a later pull or fetch changes nothing', () => {
-    const { marks, advance, timer } = harness();
-    timer.firstView();
+    timer.firstView(0);
     timer.fullyFetched();
     timer.fetchedFromNetwork();
     advance(60_000);
-    timer.firstView();
+    timer.firstView(60_000);
     timer.fullyFetched();
 
     expect(marks).toHaveLength(2);
     expect(marks.every((mark) => mark.cache === 'warm' && mark.durationMilliseconds === 0)).toBe(true);
   });
 
-  it('should send no fully fetched while objects are still downloading, or ever when the root closes first', () => {
+  it('should send no page mark for an open whose cache is never known', () => {
     const { marks, timer } = harness();
-    timer.fetchedFromNetwork();
-    timer.firstView();
+    timer.firstView(800);
+    timer.modelRendered(900);
 
-    expect(marks.map(({ phase }) => phase)).toEqual(['first_view']);
+    expect(marks).toEqual([]);
   });
 });
 
@@ -194,22 +189,20 @@ describe('markProjectOpen', () => {
     totalBytes: 9,
   } as const;
 
-  it('marks first view at the checkout and fully fetched only once the large objects are filled', () => {
+  it('marks no first view at the checkout, and fully fetched only once the large objects are filled', () => {
     const { marks, advance, timer } = harness();
     markProjectOpen(timer, status({ hasAppliedRemote: false }));
     advance(200);
     markProjectOpen(timer, { ...status({ hasAppliedRemote: true }), largeObjects: downloading });
-    expect(marks).toStrictEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 200 }]);
+    expect(marks).toStrictEqual([]);
     advance(5000);
     markProjectOpen(timer, status({ hasAppliedRemote: true }));
-    expect(marks).toStrictEqual([
-      { phase: 'first_view', cache: 'cold', durationMilliseconds: 200 },
-      { phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 5200 },
-    ]);
+    expect(marks).toStrictEqual([{ phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 5200 }]);
   });
 
   it('counts objects another reader was already downloading as cold, though no read of its own reported them', () => {
     const { marks, timer } = harness();
+    timer.firstView(400);
     markProjectOpen(timer, { ...status({ hasAppliedRemote: false }), largeObjects: downloading });
     markProjectOpen(timer, status({ hasAppliedRemote: true }));
     expect(marks.map(({ cache }) => cache)).toStrictEqual(['cold', 'cold']);
@@ -217,6 +210,7 @@ describe('markProjectOpen', () => {
 
   it('sends no fully fetched while the fill has failed', () => {
     const { marks, timer } = harness();
+    timer.firstView(400);
     markProjectOpen(timer, {
       ...status({ hasAppliedRemote: true }),
       largeObjects: { ...downloading, phase: 'failed', error: 'offline' },
@@ -224,61 +218,38 @@ describe('markProjectOpen', () => {
     expect(marks.map(({ phase }) => phase)).toStrictEqual(['first_view']);
   });
 
-  it('marks both at once for a checkout with nothing left to fetch', () => {
+  it('sends a page-measured first view as warm at the applied checkout when nothing was fetched', () => {
     const { marks, advance, timer } = harness();
-    advance(300);
-    markProjectOpen(timer, status({ hasAppliedRemote: true }));
+    timer.firstView(300);
+    advance(1000);
+    markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
     expect(marks).toStrictEqual([
-      { phase: 'first_view', cache: 'warm', durationMilliseconds: 300 },
-      { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 300 },
+      { phase: 'first_view', cache: 'warm', durationMilliseconds: 300, heldMilliseconds: 1000 },
+      { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 1000 },
     ]);
   });
 
-  /* STO-25 SP6: during a Tau Cloud open the page says when its route shows the first view; the root's own word
-   * that its entry closure landed is not that, since the route may not have rendered a pane yet. */
-  it('marks first view when the page shows it, sent once the cache of the open is known', () => {
+  it('sends a held first view once a Tau Cloud open fetches, and fully fetched once it fills', () => {
     const { marks, advance, timer } = harness();
     markProjectOpen(timer, status({ hasAppliedRemote: false, readiness: 'entryReady', chats: 'ready' }));
-    advance(300);
-    timer.firstView();
+    timer.firstView(300);
     expect(marks).toStrictEqual([]);
     advance(11_000);
     markProjectOpen(timer, {
       ...status({ hasAppliedRemote: true, readiness: 'entryReady' }),
       largeObjects: downloading,
     });
-    expect(marks).toStrictEqual([{ phase: 'first_view', cache: 'cold', durationMilliseconds: 300 }]);
+    expect(marks).toStrictEqual([
+      { phase: 'first_view', cache: 'cold', durationMilliseconds: 300, heldMilliseconds: 11_000 },
+    ]);
     advance(20_000);
     markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
-    expect(marks.at(-1)).toStrictEqual({ phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 31_300 });
-  });
-
-  it('never marks first view from the root alone before its checkout is applied', () => {
-    const { marks, advance, timer } = harness();
-    markProjectOpen(timer, status({ hasAppliedRemote: false, readiness: 'entryReady', chats: 'ready' }));
-    advance(700);
-    markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
-    expect(marks).toStrictEqual([
-      { phase: 'first_view', cache: 'warm', durationMilliseconds: 700 },
-      { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 700 },
-    ]);
-  });
-
-  it('sends a page-shown first view as warm at the applied checkout when nothing was fetched', () => {
-    const { marks, advance, timer } = harness();
-    advance(300);
-    timer.firstView();
-    advance(700);
-    markProjectOpen(timer, status({ hasAppliedRemote: true, readiness: 'filled' }));
-    expect(marks).toStrictEqual([
-      { phase: 'first_view', cache: 'warm', durationMilliseconds: 300 },
-      { phase: 'fully_fetched', cache: 'warm', durationMilliseconds: 1000 },
-    ]);
+    expect(marks.at(-1)).toStrictEqual({ phase: 'fully_fetched', cache: 'cold', durationMilliseconds: 31_000 });
   });
 
   it('sends no first view for an open that fails before its cache is known', () => {
     const { marks, timer } = harness();
-    timer.firstView();
+    timer.firstView(300);
     markProjectOpen(timer, status({ hasAppliedRemote: false, state: 'failed' }));
     expect(marks).toStrictEqual([]);
   });

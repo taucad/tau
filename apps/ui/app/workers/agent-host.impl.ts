@@ -74,6 +74,7 @@ import type { HostEvidence, RunRating } from '@taucad/agent-observability/host-e
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
 import type { ForwardEntry, WorkerTelemetry } from '#telemetry/worker-forwarding.js';
+import type { ForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
 import type { IdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { systemSkillsOverlay } from '@taucad/agent-host-ui/workers/system-skills-overlay';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
@@ -714,13 +715,18 @@ const createRuntimeRpcClients = (options: {
   });
 };
 
-/** The project's own OPFS directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). */
-const opfsProjectDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
+/**
+ * The project's OPFS `.tau/chats` directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). The agent
+ * host is handed this directory, not the project's, so it writes only chat records outside the write seam (STO-25 E1a).
+ */
+const opfsChatsDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
   try {
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
+    const project = await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
       create: false,
     });
+    const state = await project.getDirectoryHandle('.tau', { create: true });
+    return await state.getDirectoryHandle('chats', { create: true });
   } catch (error) {
     throw Object.assign(new Error('Project event storage is not writable.'), {
       code: 'STORAGE_NOT_WRITABLE',
@@ -1125,7 +1131,7 @@ const composeProjectHost = async (
   let cachedSkills: Awaited<ReturnType<SkillResolver['getPromptSkillListing']>> = [];
   const opfs =
     storageBackend === 'opfs' && durability === 'exclusive-append'
-      ? await opfsProjectDirectory(provide.projectStorage.providerBasePath)
+      ? await opfsChatsDirectory(provide.projectStorage.providerBasePath)
       : undefined;
   const gatewayOptions = {
     baseUrl: provide.gatewayBaseUrl,
@@ -1143,14 +1149,31 @@ const composeProjectHost = async (
   let evidence: HostEvidence | undefined;
   const launcher: AgentLauncher = createAgentLauncher({
     admitting: () => {
-      /* A turn being admitted warms the runtime its first tool call uses (WP-12 step 7). */
+      /* A turn being admitted warms the runtime its first tool call uses (WP-12 step 7), and the GeoSpec runner, whose
+       * start (its own worker, runtime client and engine) otherwise sits inside the turn's first `test_model` and has
+       * run past its bound there (GS-1). The registry lists `test_model` whatever the chat's testing switch says, so
+       * every admitted turn may call it; a runner no test uses is released after its idle window. */
       if (!draining) {
         warmRuntime();
+        geoSpecClient.warm();
       }
       return !draining;
     },
     onChatQuiescent: (chatId, quiescent) => {
       evidence?.onChatQuiescent(chatId, quiescent);
+    },
+    /* HA4 (HA0's `claim.refused`): kept as local lifecycle evidence, and reported by the page's chat-read sink. */
+    onClaimRefused: (chatId, code) => {
+      recordChannelDiagnostic({
+        event: 'claim.refused',
+        tabId: worker.tabId,
+        hostId: provide.hostId,
+        projectId: provide.projectId,
+        visible: worker.visibility.visible(),
+        code,
+      });
+      const refusal: ForwardedClaimRefusal = { kind: 'claim.refused', chatId, code };
+      worker.forwardTelemetry?.(refusal as unknown as Parameters<ForwardEntry>[0]);
     },
     chats: createBrowserChatStore({
       projectId: provide.authority.projectId,
@@ -1178,7 +1201,7 @@ const composeProjectHost = async (
               },
               durability,
             }
-          : { kind: 'opfs', directory: opfs },
+          : { kind: 'opfs', chats: opfs },
       /* A peer's append storm on this log arrives once per committed changeset (D6, D23). */
       observeLog: createRootedLogObserver(projectRoot),
       visibility: worker.visibility,

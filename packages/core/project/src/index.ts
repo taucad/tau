@@ -2,7 +2,6 @@ export {
   convertLegacyProjectManifestBytes,
   mainEntryPath,
   parseProjectManifestBytes,
-  projectIdSchema,
   projectManifestMaxBytes,
   projectManifestSchema,
   projectManifestSchemaUrl,
@@ -10,6 +9,8 @@ export {
   projectToManifest,
   serializeProjectManifest,
 } from '#project-manifest.js';
+export { projectIdSchema } from '#project-id-schema.js';
+export type { ProjectId } from '#project-id-schema.js';
 export type {
   LegacyProjectManifestConversionResult,
   ProjectManifest,

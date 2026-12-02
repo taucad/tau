@@ -67,6 +67,8 @@ const harness = vi.hoisted(() => {
       ensureModelCatalog: async () => ({ status: 'loaded', models: [] }),
     },
     patchChat: vi.fn(async () => undefined),
+    /* The project route each chat write names: the working copy that holds the chat (project identity W3). */
+    recordsOf: vi.fn((_projectId: string) => undefined),
     actions: { sendMessage: vi.fn(), regenerate: vi.fn(), stop: vi.fn() },
     /** Durable worker filesystem: prepared commands must survive the pre-send read. */
     client: {
@@ -186,10 +188,15 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   harness.store = store;
   store.setDependencies({
     getChat: async () => row,
-    patchChat: harness.patchChat,
-    touchChatRecency: async () => undefined,
-    consumeChatStartupRequest: async () => ({ ...row, startupRequest: undefined }),
-    commitCancelledDraftRestore: async () => undefined,
+    chatRecordsOf: (projectId) => {
+      harness.recordsOf(projectId);
+      return {
+        patchChat: harness.patchChat,
+        touchChatRecency: async () => undefined,
+        consumeChatStartupRequest: async () => ({ ...row, startupRequest: undefined }),
+        commitCancelledDraftRestore: async () => undefined,
+      };
+    },
     client: harness.client,
     queueLock: mutex.run.bind(mutex),
   });
@@ -301,6 +308,7 @@ describe('seeded first turn execution', () => {
 
     await waitFor(() => {
       expect(harness.patchChat).toHaveBeenCalledWith(chatId, 'activeExecution', { kind: 'tau', model: cookieModelId });
+      expect(harness.recordsOf).toHaveBeenCalledWith('proj_seeded');
     });
   });
 

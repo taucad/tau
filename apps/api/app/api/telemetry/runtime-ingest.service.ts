@@ -807,6 +807,7 @@ export class RuntimeIngestService implements OnModuleInit, OnModuleDestroy {
     this.runtimeMetrics.count('runtimeViewerEvents', 1, {
       'tau.runtime.viewer_event': detail.event,
       'tau.runtime.backend': detail.backend,
+      ...(detail.rasterizer === undefined ? {} : { 'tau.runtime.rasterizer': detail.rasterizer }),
       'tau.runtime.route': detail.route,
       ...(detail.device === undefined ? {} : { 'tau.runtime.device': detail.device }),
       ...(detail.format === undefined ? {} : { 'tau.runtime.format': detail.format }),

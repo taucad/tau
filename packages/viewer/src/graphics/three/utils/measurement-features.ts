@@ -1093,6 +1093,8 @@ export function findMeasurementTargets(
     filter?: 'auto' | 'point' | 'edge' | 'face' | 'circle' | 'body';
     surfaceHit?: THREE.Vector3;
     faceIndex?: number;
+    /** A triangle of the body a section cap fills, when `surfaceHit` is on a cap and has no face of its own. */
+    capBodyFaceIndex?: number;
     isKept?: (world: THREE.Vector3) => boolean;
     isVisible?: (world: THREE.Vector3, feature: MeshFeature, kind: MeasurementTarget['kind']) => boolean;
     maxResults?: number;
@@ -1110,6 +1112,7 @@ export function findMeasurementTargets(
     isVisible,
     surfaceHit,
     faceIndex,
+    capBodyFaceIndex,
     maxResults = 5,
   } = options;
   if (!mesh.visible || graph.features.length === 0) {
@@ -1176,7 +1179,10 @@ export function findMeasurementTargets(
   if (surfaceHit && finite(surfaceHit)) {
     const localHit = mesh.worldToLocal(surfaceHit.clone());
     const featureId = faceIndex === undefined ? '' : (graph.triangleFeatureId[faceIndex] ?? '');
-    const body = faceIndex === undefined ? -1 : (graph.triangleBody[faceIndex] ?? -1);
+    /* A point on a section cap belongs to the body the cap fills; it is on no face of the mesh. */
+    const bodyFace = faceIndex ?? capBodyFaceIndex;
+    const body = bodyFace === undefined ? -1 : (graph.triangleBody[bodyFace] ?? -1);
+    const isOnCap = faceIndex === undefined && capBodyFaceIndex !== undefined;
     for (const feature of graph.features) {
       if (feature.kind === 'face' && feature.id === featureId && (filter === 'auto' || filter === 'face')) {
         add(feature, 'face', localHit, 0, feature.id.startsWith('topology:') ? 'CAD face tessellation' : 'Mesh face');
@@ -1185,7 +1191,11 @@ export function findMeasurementTargets(
         add(feature, 'body', localHit, 0, 'Mesh body');
       }
       if (feature.kind === 'body' && feature.id === `body:${body}` && (filter === 'auto' || filter === 'point')) {
-        add(feature, 'surface', localHit, 0, 'Mesh surface point', `:${faceIndex ?? ''}`);
+        if (isOnCap) {
+          add(feature, 'surface', localHit, 0, 'Section cap point', ':cap');
+        } else {
+          add(feature, 'surface', localHit, 0, 'Mesh surface point', `:${faceIndex ?? ''}`);
+        }
       }
     }
   }

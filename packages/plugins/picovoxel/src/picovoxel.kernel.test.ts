@@ -195,6 +195,7 @@ const evaluate = async (input: {
 }) => {
   const runtime = createRuntime(input.module);
   const context = await initialize({ wasm: input.wasm ?? 'serial' }, runtime);
+  lastContext = context;
   const result = await definition.evaluate(
     {
       entryPath: 'main.ts',
@@ -209,6 +210,29 @@ const evaluate = async (input: {
     context,
   );
   return { runtime, context, result };
+};
+
+type Context = Awaited<ReturnType<typeof initialize>>;
+
+/** The context of the latest `evaluate` helper call, for a failing build whose context the caller cannot hold. */
+let lastContext: Context | undefined;
+
+/**
+ * Assert the residency rule a build leaves behind (BP-4): a session the operation tier holds keeps exactly its
+ * entries, as voxels, and nothing else; a session it does not hold was disposed with the build.
+ *
+ * @param context - The kernel context the build ran in.
+ * @param pico - The build's session, as recorded.
+ */
+const expectReleased = (context: Context, pico: Pico): void => {
+  const row = context.tier?.sessions().find(({ key }) => context.tier!.session(key) === pico);
+  if (row === undefined) {
+    expect(() => pico.allocated).toThrow(expect.objectContaining({ code: 'PICO_DISPOSED' }));
+    return;
+  }
+  const { voxels, ...others } = pico.allocated;
+  expect(voxels).toBe(row.entries);
+  expect(Object.values(others).every((count) => count === 0)).toBe(true);
 };
 
 const buildIssues = async (promise: Promise<unknown>): Promise<readonly KernelIssue[]> => {
@@ -271,6 +295,18 @@ describe('picovoxel kernel', () => {
       expect(definition.version).toMatch(
         /^1\.5\.0\+picovoxel\.[\w.-]+\.serial-[\da-f]{12}\.multi-[\da-f]{12}\.scripts-[\da-f]{12}$/,
       );
+    });
+
+    it('should key an exact build by no initialization option and a fast build by its artifact alone (BP-1b)', () => {
+      const identity = definition.identityOptions!;
+      const options = definition.optionsSchema!.parse({
+        wasm: 'multi',
+        recycleHeapBytes: 2 ** 29,
+        computeReuse: false,
+      });
+      expect(identity(options, { ...uniformMesh, lane: 'exact' })).toEqual({});
+      expect(identity(options, { ...uniformMesh, lane: 'fast' })).toEqual({ wasm: 'multi' });
+      expect(identity(options, undefined)).toEqual({ wasm: 'multi' });
     });
 
     it('should expose neither the session factories nor three to author code', () => {
@@ -414,17 +450,32 @@ describe('picovoxel kernel', () => {
       expect(sessions.runtimes.filter(({ artifact }) => artifact === 'serial').map(({ disposed }) => disposed)).toEqual(
         [true, true],
       );
-      expect(sessions.created.map(({ artifact }) => artifact)).toEqual(['serial', 'multi', 'serial', 'multi']);
-      const handles = (artifact: 'serial' | 'multi') =>
-        new Set(sessions.created.filter((session) => session.artifact === artifact).map(({ pico }) => pico.handle));
-      // Each render on the warm multi runtime opens its own Library instance on the shared module; handles are never
-      // reused. Each exact render ran on a fresh serial runtime.
-      expect(handles('multi').size).toBe(2);
+      // The fast lane keeps one resident session on the warm multi runtime (BP-4); each exact render ran on a fresh
+      // serial runtime, whose session went with it.
+      expect(sessions.created.map(({ artifact }) => artifact)).toEqual(['serial', 'multi', 'serial']);
+      expect(context.tier!.sessions().map(({ key }) => key)).toEqual(['multi|fast|0.5']);
       await definition.onDispose!(context);
     }, 60_000);
   });
 
   describe('results', () => {
+    it('should report its handle snapshot size, the vertex and triangle bytes of every part, to the publication guard', async () => {
+      const { result } = await evaluate({
+        module: {
+          default: (pico: Pico) => [
+            { shape: pico.createVoxels({ shape: 'sphere', radius: 3 }), name: 'Ball' },
+            { shape: helloCube(pico), name: 'Cube' },
+          ],
+        },
+      });
+      const { shapes } = result.handle;
+      expect(shapes).toHaveLength(2);
+      expect(result.nativeHandleBytes).toBe(
+        shapes.reduce((bytes, shape) => bytes + shape.vertices.byteLength + shape.triangles.byteLength, 0),
+      );
+      expect(result.nativeHandleBytes).toBeGreaterThan(0);
+    });
+
     it.each([
       // eslint-disable-next-line @typescript-eslint/naming-convention -- JSON.stringify invokes this standardized hook name.
       { toJSON: () => null },
@@ -608,7 +659,7 @@ describe('picovoxel kernel', () => {
       ]);
       expect(result.handle.shapes[0]!.vertices).toEqual(result.handle.shapes[2]!.vertices);
       expect(result.handle.shapes[0]!.triangles).toEqual(result.handle.shapes[2]!.triangles);
-      expect(() => sessions.created[0]!.pico.memory).toThrow('disposed');
+      expectReleased(lastContext!, sessions.created[0]!.pico);
     });
 
     it('should keep a returned mesh and flat arrays of meshes and voxels as numbered shapes', async () => {
@@ -643,7 +694,7 @@ describe('picovoxel kernel', () => {
         }),
       );
       expect(issues[0]).toMatchObject({ code: 'RUNTIME', message: expect.stringContaining(`result 2 ${message}`) });
-      expect(() => sessions.created[0]!.pico.allocated).toThrow(expect.objectContaining({ code: 'PICO_DISPOSED' }));
+      expectReleased(lastContext!, sessions.created[0]!.pico);
     });
 
     it.each([
@@ -1130,9 +1181,9 @@ describe('picovoxel kernel', () => {
   });
 
   describe('runtime lifetime', () => {
-    const renderTwice = async (module: MainModule) => {
+    const renderTwice = async (module: MainModule, options: PicovoxelOptionsInput = {}) => {
       const runtime = createRuntime(module);
-      const context = await initialize({ wasm: 'serial' }, runtime);
+      const context = await initialize({ wasm: 'serial', ...options }, runtime);
       const render = async () =>
         definition.evaluate(
           { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'exact' } },
@@ -1152,7 +1203,8 @@ describe('picovoxel kernel', () => {
 
         expect(instantiate.mock.calls.length + instantiateStreaming.mock.calls.length).toBe(1);
         expect(sessions.runtimes).toHaveLength(1);
-        expect(sessions.created).toHaveLength(2);
+        // The second render runs on the first one's resident session (BP-4).
+        expect(sessions.created).toHaveLength(1);
         await definition.onDispose!(context);
       } finally {
         instantiate.mockRestore();
@@ -1278,7 +1330,8 @@ describe('picovoxel kernel', () => {
     });
 
     it('should recycle the runtime when a session cannot be disposed', async () => {
-      const { runtime, context, render } = await renderTwice(sphere());
+      // Only a session the operation tier does not hold is disposed with its build.
+      const { runtime, context, render } = await renderTwice(sphere(), { computeReuse: false });
       sessions.disposeThrows = true;
       const result = await render();
 
@@ -1512,6 +1565,61 @@ describe('picovoxel kernel', () => {
   });
 
   describe('cooperative cancellation (D21)', () => {
+    /**
+     * A model whose build aborts after its first call, so the build's interrupt epoch is cancelled and the offset after
+     * it stops natively (BP-8). `checks` lets the offset's own pre-call check pass.
+     */
+    const abortedBeforeOffset = (controller: AbortController, checks: number) => ({
+      default: (pico: Pico): Voxels => {
+        const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });
+        controller.abort();
+        abort.after = abort.checks + checks;
+        return sphere.offset({ distance: 1 });
+      },
+    });
+
+    it('should report a call its interrupt epoch stopped as superseded and reuse what the build finished', async () => {
+      const controller = new AbortController();
+      const runtime = Object.assign(createRuntime(abortedBeforeOffset(controller, 1)), { signal: controller.signal });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const render = async (signal: AbortSignal) =>
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          Object.assign(runtime, { signal }),
+          context,
+        );
+
+      const aborted = await render(controller.signal).catch((error: unknown) => error);
+      expect(aborted).toMatchObject({ name: 'RenderAbortedError' });
+      expect(runtime.logger.debug).toHaveBeenCalledWith('PicoVoxel stopped a superseded build after 2 PicoVoxel calls');
+      expectReleased(context, sessions.created[0]!.pico);
+
+      // The next build opens its own epoch: the sphere the stopped build finished is reused, the offset runs.
+      abort.after = Infinity;
+      runtime.execute.mockResolvedValue({ success: true, value: abortedBeforeOffset(new AbortController(), Infinity) });
+      const result = await render(new AbortController().signal);
+      expect(result.handle.shapes).toHaveLength(1);
+      expect(result.build?.operations).toEqual({ reused: 1, computed: 1 });
+      await definition.onDispose!(context);
+    });
+
+    it('should fail a build whose call was interrupted while the framework names no superseding render', async () => {
+      const controller = new AbortController();
+      const runtime = Object.assign(createRuntime(abortedBeforeOffset(controller, Infinity)), {
+        signal: controller.signal,
+      });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const issues = await buildIssues(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      );
+      expect(issues).toEqual([expect.objectContaining({ message: expect.stringContaining('was interrupted') })]);
+      await definition.onDispose!(context);
+    });
+
     const sphereMinusBeam = {
       default: (pico: Pico): Voxels => {
         const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });
@@ -1547,7 +1655,7 @@ describe('picovoxel kernel', () => {
       expect(abort.checks).toBe(2);
       // The evidence DP15 reads: where the cooperative check caught the build.
       expect(runtime.logger.debug).toHaveBeenCalledWith('PicoVoxel stopped a superseded build after 1 PicoVoxel calls');
-      expect(() => sessions.created[0]!.pico.allocated).toThrow(expect.objectContaining({ code: 'PICO_DISPOSED' }));
+      expectReleased(context, sessions.created[0]!.pico);
 
       abort.after = Infinity;
       const next = await render();
@@ -1645,8 +1753,8 @@ describe('picovoxel kernel', () => {
         .evaluate({ entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } }, runtime, context)
         .catch(() => undefined);
 
-      // The session is gone, so everything it allocated is freed with its Library instance.
-      expect(() => sessions.created[0]!.pico.allocated).toThrow(expect.objectContaining({ code: 'PICO_DISPOSED' }));
+      // Nothing but the tier's entries survives the build; a session the tier does not hold went with it.
+      expectReleased(context, sessions.created[0]!.pico);
       // A fresh session on the same runtime starts from zero native objects.
       const serialRuntime = await loadRuntimeFor(context);
       const fresh = await serialRuntime.createPico();
@@ -1855,6 +1963,281 @@ describe('picovoxel kernel', () => {
   });
 
   describe('cost reporting', () => {
+    /** Every span the kernel started with this name: its start and end attributes merged, and how often it ended. */
+    const spansNamed = (runtime: ReturnType<typeof createRuntime>, name: string): Array<Record<string, unknown>> => {
+      const started = runtime.tracer.startSpan.mock.calls as Array<[string, Record<string, unknown>?]>;
+      const handles = runtime.tracer.startSpan.mock.results as Array<{
+        value: { end: { mock: { calls: Array<[Record<string, unknown>?]> } } };
+      }>;
+      return started.flatMap(([spanName, attributes], index) => {
+        if (spanName !== name) {
+          return [];
+        }
+        const ends = handles[index]!.value.end.mock.calls;
+        return [{ ...attributes, ...ends[0]?.[0], ends: ends.length }];
+      });
+    };
+
+    const latticeModel = {
+      default: (pico: Pico): Voxels[] => {
+        const lattice = pico.createLattice();
+        lattice.addBeam({ start: [0, 0, 0], end: [4, 0, 0], radius: 1 });
+        lattice.addBeam({ start: [0, 0, 0], end: [0, 4, 0], radius: 1 });
+        return [
+          pico.createVoxels({ shape: 'sphere', radius: 3 }).union(lattice.toVoxels()),
+          helloCube(pico).toVoxels(),
+        ];
+      },
+    };
+
+    it('should report every PicoVoxel call a build made by facade method and phase, identically on a repeat build', async () => {
+      const first = await evaluate({ module: latticeModel, parameters: { voxelSize: 1 } });
+      const second = await evaluate({ module: latticeModel, parameters: { voxelSize: 1 } });
+
+      const expected = {
+        stage: 'voxels',
+        lane: 'fast',
+        artifact: 'serial',
+        outcome: 'delivered',
+        parts: 2,
+        'main.calls': 8,
+        'kernel.calls': 4,
+        'main.Pico.createLattice.calls': 1,
+        'main.Lattice.addBeam.calls': 2,
+        'main.Pico.createVoxels.calls': 1,
+        'main.Lattice.toVoxels.calls': 1,
+        'main.Voxels.union.calls': 1,
+        'main.Pico.createMesh.calls': 1,
+        'main.Mesh.toVoxels.calls': 1,
+        'kernel.Voxels.streamMesh.calls': 2,
+        'kernel.Voxels.gridHash.calls': 2,
+        // Each client's tier starts empty: the four voxel-producing calls miss and stay resident.
+        'tier.hits': 0,
+        'tier.misses': 4,
+        'tier.missesSeenBefore': 0,
+        'tier.opaque': 0,
+        // A fast build serves nothing: sharing runs from fast sessions to exact builds.
+        'tier.served': 0,
+        'tier.declined': 0,
+        'tier.copied': 0,
+        'tier.copiedBytes': 0,
+        'tier.refusedTainted': 0,
+        'tier.entries': 4,
+        'tier.residentBytes': 5_084_480,
+        'tier.evictions': 0,
+        ends: 1,
+      };
+      expect(spansNamed(first.runtime, 'picovoxel.run-main')).toEqual([expected]);
+      expect(spansNamed(second.runtime, 'picovoxel.run-main')).toEqual([expected]);
+      // The model's calls are the build's operations; with nothing resident yet, every one was computed.
+      expect(first.result.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      expect(second.result.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      await definition.onDispose!(first.context);
+      await definition.onDispose!(second.context);
+    });
+
+    it('should answer a repeat build in one worker from the resident session and report what it reused', async () => {
+      const runtime = createRuntime(latticeModel);
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const render = async () =>
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: { voxelSize: 1 }, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        );
+      const first = await render();
+      const second = await render();
+      const [, repeat] = spansNamed(runtime, 'picovoxel.run-main');
+
+      expect(first.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      // The four voxel-producing calls hit; the lattice and mesh builders ran again to name their operands.
+      expect(second.build).toEqual({ operations: { reused: 4, computed: 4 } });
+      expect(repeat).toMatchObject({ 'main.calls': 8, 'tier.hits': 4, 'tier.misses': 0, 'tier.entries': 4 });
+      expect(sessions.created).toHaveLength(1);
+      expectReleased(context, sessions.created[0]!.pico);
+      await definition.onDispose!(context);
+      expect(() => sessions.created[0]!.pico.allocated).toThrow(expect.objectContaining({ code: 'PICO_DISPOSED' }));
+    });
+
+    it('should answer a voxel-size edit with a full miss on a session of its own (gate Q13)', async () => {
+      const runtime = createRuntime(latticeModel);
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      const render = async (voxelSize: number) =>
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: { voxelSize }, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        );
+      await render(1);
+      const edited = await render(0.5);
+      const [, resized] = spansNamed(runtime, 'picovoxel.run-main');
+
+      // A session's grids are at one voxel size: none answers another, so every operation runs again.
+      expect(edited.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      expect(resized).toMatchObject({ 'tier.hits': 0, 'tier.misses': 4, 'tier.missesSeenBefore': 0 });
+      expect(context.tier!.sessions().map(({ key }) => key)).toEqual(['serial|fast|1', 'serial|fast|0.5']);
+      await definition.onDispose!(context);
+    });
+
+    it('should open no resident session and key nothing when the host turns compute reuse off', async () => {
+      const runtime = createRuntime(latticeModel);
+      const context = await initialize({ wasm: 'serial', computeReuse: false }, runtime);
+      const render = async () =>
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: { voxelSize: 1 }, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        );
+      await render();
+      const second = await render();
+
+      expect(context.tier).toBeUndefined();
+      expect(second.build).toEqual({ operations: { reused: 0, computed: 8 } });
+      expect(spansNamed(runtime, 'picovoxel.run-main')[1]).not.toHaveProperty('tier.hits');
+      expect(sessions.created).toHaveLength(2);
+      expectReleased(context, sessions.created[1]!.pico);
+      await definition.onDispose!(context);
+    });
+
+    it('should leave the tier idle while the runtime runs with compute reuse off', async () => {
+      const runtime = createRuntime(latticeModel);
+      Object.assign(runtime.compute, { status: 'off' });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      await definition.evaluate(
+        { entryPath: 'main.ts', parameters: { voxelSize: 1 }, options: { ...uniformMesh, lane: 'fast' } },
+        runtime,
+        context,
+      );
+
+      expect(context.tier!.sessions()).toEqual([]);
+      expectReleased(context, sessions.created[0]!.pico);
+      await definition.onDispose!(context);
+    });
+
+    it("should keep the ending build's entries even over the host's computeReuseBytes", async () => {
+      const runtime = createRuntime(latticeModel);
+      const capped = await initialize({ wasm: 'serial', computeReuseBytes: 1 }, runtime);
+      await definition.evaluate(
+        { entryPath: 'main.ts', parameters: { voxelSize: 1 }, options: { ...uniformMesh, lane: 'fast' } },
+        runtime,
+        capped,
+      );
+      // Entries the ending build used stay even over the cap; the next build's end releases them.
+      expect(capped.tier!.sessions()[0]).toMatchObject({ entries: 4 });
+      await definition.onDispose!(capped);
+    });
+
+    it('should report the parts a build meshed, and no mesh for an authored one, on its render-output span', async () => {
+      const { runtime, context } = await evaluate({
+        module: { default: (pico: Pico) => [pico.createVoxels({ shape: 'sphere', radius: 3 }), helloCube(pico)] },
+        lane: 'exact',
+        parameters: { voxelSize: 1 },
+      });
+
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([
+        {
+          stage: 'render-output',
+          lane: 'exact',
+          outcome: 'delivered',
+          parts: 2,
+          partsMeshed: 1,
+          partsReused: 0,
+          ends: 1,
+        },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        expect.objectContaining({ lane: 'exact', 'main.calls': 2, 'kernel.calls': 2, parts: 2 }),
+      ]);
+      await definition.onDispose!(context);
+    });
+
+    it('should end a superseded build with its outcome and no counts', async () => {
+      const runtime = createRuntime(latticeModel);
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      abort.after = 3;
+
+      const aborted = await definition
+        .evaluate({ entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } }, runtime, context)
+        .catch((error: unknown) => error);
+
+      expect(aborted).toMatchObject({ name: 'RenderAbortedError' });
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'superseded', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([]);
+      expect(runtime.logger.debug).toHaveBeenCalledWith('PicoVoxel stopped a superseded build after 3 PicoVoxel calls');
+      await definition.onDispose!(context);
+    });
+
+    it('should end a failed build and a failed normalization with outcome failed and no counts', async () => {
+      const runtime = createRuntime({ default: () => 42 });
+      const context = await initialize({ wasm: 'serial' }, runtime);
+
+      const issues = await buildIssues(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      );
+
+      expect(issues[0]!.message).toContain('must be Mesh, Voxels');
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([
+        { stage: 'render-output', lane: 'fast', outcome: 'failed', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'failed', ends: 1 },
+      ]);
+      await definition.onDispose!(context);
+    });
+
+    it('should report only the serial retry calls when the multi build failed', async () => {
+      const picovoxelModule = await import('picovoxel');
+      const runtime = createRuntime({
+        default: (pico: Pico): Voxels => {
+          const sphere = pico.createVoxels({ shape: 'sphere', radius: 4 });
+          if (pico.module.PThread) {
+            throw new picovoxelModule.PicoError('PICO_OUT_OF_MEMORY', 'Voxels_hOffset aborted inside WebAssembly.');
+          }
+          return sphere.subtract(pico.createVoxels({ shape: 'sphere', radius: 1 }));
+        },
+      });
+      const context = await initialize({ wasm: 'multi' }, runtime);
+
+      const result = await definition.evaluate(
+        { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+        runtime,
+        context,
+      );
+
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'multi', outcome: 'failed', ends: 1 },
+        expect.objectContaining({ artifact: 'serial', outcome: 'delivered', 'main.calls': 3, 'kernel.calls': 2 }),
+      ]);
+      expect(result.build).toEqual({ operations: { reused: 0, computed: 3 } });
+      await definition.onDispose!(context);
+    }, 60_000);
+
+    it('should end a run-main span as failed when the attempt cannot start its runtime', async () => {
+      const runtime = createRuntime(sphere());
+      const context = await initialize({ wasm: 'serial' }, runtime);
+      sessions.failStart = 'serial';
+      sessions.failStartCode = 'PICO_OUT_OF_MEMORY';
+
+      await expect(
+        definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        ),
+      ).rejects.toMatchObject({ issues: [{ details: { picoCode: 'PICO_OUT_OF_MEMORY' } }] });
+      expect(spansNamed(runtime, 'picovoxel.run-main')).toEqual([
+        { stage: 'voxels', lane: 'fast', artifact: 'serial', outcome: 'failed', ends: 1 },
+      ]);
+      expect(spansNamed(runtime, 'picovoxel.render-output')).toEqual([]);
+      await definition.onDispose!(context);
+    });
+
     it('reports triangles, vertices, meshing time and the grid with a rendered voxel field', async () => {
       const { runtime, context, result } = await evaluate({ module: sphere(), parameters: { voxelSize: 1 } });
       try {
@@ -2363,7 +2746,7 @@ it('should recycle a mechanism trap and propagate mechanism cancellation after f
         context,
       ),
     ).rejects.toMatchObject({ name: 'RenderAbortedError' });
-    expect(() => sessions.created[1]!.pico.memory).toThrow(/already been disposed/);
+    expectReleased(context, sessions.created[1]!.pico);
   } finally {
     await definition.onDispose!(context);
   }

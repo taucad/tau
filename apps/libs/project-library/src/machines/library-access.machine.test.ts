@@ -5,12 +5,13 @@
  * the route-config read), two questions in flight answered to their own ids, and the generation rules. Every port is
  * held by the test, and the fence inputs are sent as the library service will relay them.
  */
+import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { describe, expect, it } from 'vitest';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { AnyActorRef, AnyMachineSnapshot } from 'xstate';
-import type { ProjectDiscoveryEntry, ProjectDiscoveryResult } from '@taucad/filesystem';
+
 import type { Project } from '@taucad/types';
 import {
   accessOutcomeOf,
@@ -46,20 +47,20 @@ const heldPort = <I, O>() => {
 
 const project = (id: string): Project => ({ id, name: id }) as unknown as Project;
 
-const valid = (projectId: string): ProjectDiscoveryEntry =>
+const valid = (projectId: string): LibraryDiscoveryEntry =>
   ({
     status: 'valid',
     projectId,
     manifest: { name: projectId },
     locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: projectId },
-  }) as unknown as ProjectDiscoveryEntry;
+  }) as unknown as LibraryDiscoveryEntry;
 
-const entry = (status: 'route-blocked' | 'duplicate-id', projectId: string): ProjectDiscoveryEntry =>
-  ({ status, projectId }) as unknown as ProjectDiscoveryEntry;
+const entry = (status: 'route-blocked' | 'duplicate-id', projectId: string): LibraryDiscoveryEntry =>
+  ({ status, projectId }) as unknown as LibraryDiscoveryEntry;
 
-const pass = (epoch: number, entries: readonly ProjectDiscoveryEntry[] = [], cached = false): AccessPass => ({
+const pass = (epoch: number, entries: readonly LibraryDiscoveryEntry[] = [], cached = false): AccessPass => ({
   epoch,
-  result: { entries, roots: [] } as unknown as ProjectDiscoveryResult,
+  result: { entries, roots: [] } as unknown as LibraryDiscoveryResult,
   cached,
 });
 
@@ -83,7 +84,7 @@ const start = () => {
   const ensure = heldPort<{ projectId: string }, { deletedAt?: number }>();
   const discovery = heldPort<{ requestId: string; gen: number }, AccessPass>();
   const config = heldPort<
-    { projectId: string; discovery: ProjectDiscoveryResult },
+    { projectId: string; discovery: LibraryDiscoveryResult },
     'unavailable' | 'conflict' | 'missing'
   >();
   const spans: Array<{ outcome: string; cacheHits: number }> = [];

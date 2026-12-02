@@ -4,7 +4,6 @@ import type { ParameterManifest } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Input } from '@taucad/ui/components/input';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type { ParameterGroupOperations } from '#parameters/parameters-source.js';
 
@@ -318,17 +317,16 @@ export function ParameterGroupSelector({
         onSelect={handleSelect}
       >
         <TooltipTrigger asChild>
-          <button
+          <Button
             type='button'
+            variant='nested'
+            size='xs'
             aria-label='Parameter groups'
-            className={nestedActionVariants({
-              className:
-                'flex h-6 max-w-28 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground duration-150 outline-none focus-visible:focus-outline motion-reduce:transition-none',
-            })}
+            className='max-w-28 gap-1 font-normal duration-150 motion-reduce:transition-none'
           >
             <span className='truncate'>{activeGroup}</span>
             <ChevronDown className='size-2.5 shrink-0 opacity-60' />
-          </button>
+          </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
       <TooltipContent side='top'>Parameter groups</TooltipContent>

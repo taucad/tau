@@ -23,9 +23,9 @@ import {
 import type { ImportStagingPort } from '#importer/staging.js';
 import { importFactsPath } from '#importer/facts.js';
 import type { ImportFactsRecord } from '#importer/facts.js';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 
-const projectId = 'proj_iiiiiiiiiiiiiiiiiiiii';
+const projectId = projectIdSchema.parse('proj_iiiiiiiiiiiiiiiiiiiii');
 const operationId = 'req_import';
 const directory = 'imported-project';
 const scope: StorageRootConfig = { backend: 'indexeddb' };

@@ -335,6 +335,87 @@ describe('lineage pairs', () => {
     expect(isInherited(state, candidateOf(state))).toBe(true);
   });
 
+  it('should leave a failure to a group further ahead that failed it when the groups between did not', () => {
+    const state = emptyState(now);
+    // The group at sha(8) is two places ahead of the failing group's base sha(1): sha(8) <- sha(9) <- sha(1).
+    ingestRun(state, {
+      run: queueRun({ id: 0, pr: 7, base: sha(0), head: sha(8), at: '2026-11-24T00:10:00Z' }),
+      rows: [row({ id: A, run: 0, state: 'failed', hash: 'h0' })],
+      artifacts: 1,
+      rejected: 0,
+    });
+    const candidate = candidateOf(state);
+    expect(isInherited(state, candidate)).toBe(false);
+    expect(isInherited(state, candidate, [sha(8), sha(9), sha(1)])).toBe(true);
+    expect(isInherited(state, candidate, [sha(9)])).toBe(false);
+    expect(isInherited(state, { ...candidate, id: B }, [sha(8), sha(9), sha(1)])).toBe(false);
+  });
+
+  it('should leave both #2944 failures to the evicted #2922 entry their bases were stacked on', () => {
+    // The shape of taucad/tau#3083: the events of 45915867593 and 45918773256 failed on bases whose direct parents
+    // (#2924, #2926) never failed the test, behind #2909 and the evicted #2922 entry, which did.
+    const commit = (prefix: string): string => prefix.padEnd(40, '0');
+    const main = commit('f20a7047');
+    const entry2922 = commit('c35ddc73');
+    const entry2909 = commit('883e39c9');
+    const entry2924 = commit('9d41db0d');
+    const failed2869 = commit('4ae99cac');
+    const entry2921 = commit('ea1c4b91');
+    const entry2926 = commit('4c7fd955');
+    const failed2869Again = commit('7421c5e0');
+    const state = emptyState(now);
+    ingestRun(state, {
+      run: queueRun({ id: 100, pr: 2922, base: main, head: entry2922, at: '2026-11-27T00:20:00Z' }),
+      rows: [row({ id: A, run: 100, state: 'failed', hash: 'h2922' })],
+      artifacts: 1,
+      rejected: 0,
+    });
+    ingestRun(state, {
+      run: queueRun({ id: 101, pr: 2909, base: entry2922, head: entry2909, at: '2026-11-27T00:25:00Z' }),
+      rows: [row({ id: A, run: 101, state: 'failed', hash: 'h2909' })],
+      artifacts: 1,
+      rejected: 0,
+    });
+    // #2924's group was cancelled behind #2922's failure: no row, so `entry2924` never reaches `failureShas`.
+    ingestRun(state, {
+      run: queueRun({ id: 102, pr: 2869, base: entry2924, head: failed2869, at: '2026-11-27T00:40:00Z' }),
+      rows: [row({ id: A, run: 102, state: 'failed', hash: 'h2869a' })],
+      artifacts: 1,
+      rejected: 0,
+    });
+    const first = ingestRun(state, {
+      run: queueRun({ id: 103, pr: 2869, base: sha(20), head: sha(21), at: '2026-11-27T01:07:45Z' }),
+      rows: [row({ id: A, run: 103, hash: 'h2869b' })],
+      artifacts: 1,
+      rejected: 0,
+    }).candidates[0];
+    expect(first?.failure).toMatchObject({ run: 102, base: entry2924 });
+    if (!first) {
+      return;
+    }
+    expect(isInherited(state, first)).toBe(false);
+    expect(isInherited(state, first, [entry2922, entry2909, entry2924])).toBe(true);
+
+    ingestRun(state, {
+      run: queueRun({ id: 104, pr: 2869, base: entry2926, head: failed2869Again, at: '2026-11-27T01:50:00Z' }),
+      rows: [row({ id: A, run: 104, state: 'failed', hash: 'h2869c' })],
+      artifacts: 1,
+      rejected: 0,
+    });
+    const second = ingestRun(state, {
+      run: queueRun({ id: 105, pr: 2869, base: sha(22), head: sha(23), at: '2026-11-27T02:13:22Z' }),
+      rows: [row({ id: A, run: 105, hash: 'h2869d' })],
+      artifacts: 1,
+      rejected: 0,
+    }).candidates[0];
+    expect(second?.failure).toMatchObject({ run: 104, base: entry2926 });
+    if (!second) {
+      return;
+    }
+    expect(isInherited(state, second)).toBe(false);
+    expect(isInherited(state, second, [entry2922, entry2909, entry2924, failed2869, entry2921, entry2926])).toBe(true);
+  });
+
   it('should confirm a push pair only when the commits between leave the test file alone', () => {
     const state = emptyState(now);
     ingestRun(state, {

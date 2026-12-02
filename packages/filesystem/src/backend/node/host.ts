@@ -333,6 +333,18 @@ export type NodeFsHostOptions = {
    */
   allowRoot(root: string): boolean;
   /**
+   * The one child directory an admitted root is served as, or `undefined` for a root served whole. Asked per
+   * request, as admission is. A confined root answers a stat and lists that child alone; every other path under
+   * it is absent to a read and refused to a mutation; the child itself cannot be removed, renamed or replaced;
+   * a link that leaves the child is refused even when it stays inside the root; and a watch reports the child
+   * only. The shared authority is claimed on the child, which is the authored content, so the root's other
+   * children, the authority's own directory among them, are never part of a claim. A confined root takes no
+   * in-process {@link NodeFsServer.run} claim. This is how a host serves one folder to a client whose storage
+   * model names a project as a directory under a root: it admits the folder's parent and confines it to the
+   * folder's name.
+   */
+  confineRoot?(root: string): string | undefined;
+  /**
    * The repository LFS object directory an admitted root's large objects are
    * cloned from (EQ13), asked per write, or `undefined` when it has none. A
    * batch write that names a large object by its id is resolved here, by the
@@ -1014,13 +1026,52 @@ const refuseFileMode = async (path: string): Promise<never> => {
   });
 };
 
+/**
+ * What one mutation claims on the shared authority. A root served whole claims its own paths. A confined root
+ * claims on its one child, the authored content, with each path respelled under it, so the claim is the same
+ * one a server rooted at that child makes; a path outside the child is refused before anything is claimed.
+ *
+ * @param root - The root the request named.
+ * @param paths - The rooted paths the mutation touches.
+ * @param confined - The child the root is confined to, when it is.
+ * @returns The authority root and the paths under it.
+ */
+const authorityClaim = (
+  root: string,
+  paths: readonly string[],
+  confined: string | undefined,
+): NodeFsAuthorityOperationInput => {
+  if (confined === undefined) {
+    return { root, paths };
+  }
+  return {
+    root: path.join(root, confined),
+    paths: paths.map((rootedPath) => {
+      const canonical = assertRootedPath(rootedPath);
+      if (canonical !== confined && !canonical.startsWith(`${confined}/`)) {
+        throw Object.assign(
+          codedError(`EACCES: refusing to change a path outside the served folder '${rootedPath}'`, 'EACCES'),
+          { applicationState: 'known-not-applied' },
+        );
+      }
+      return canonical.slice(confined.length + 1);
+    }),
+  };
+};
+
 const runOperation = async (
   provider: NodeFsProvider,
   request: NodeFsRequest,
-  { authority, importSource }: Pick<NodeFsHostOptions, 'authority' | 'importSource'> = {},
+  {
+    authority,
+    importSource,
+    confined,
+  }: Pick<NodeFsHostOptions, 'authority' | 'importSource'> & { readonly confined?: string | undefined } = {},
 ): Promise<unknown> => {
   const mutate = async <T>(root: string, paths: readonly string[], operation: () => Promise<T>): Promise<T> =>
-    authority === undefined ? operation() : authority.run({ root, paths }, async () => operation());
+    authority === undefined
+      ? operation()
+      : authority.run(authorityClaim(root, paths, confined), async () => operation());
   switch (request.op) {
     case 'readFile': {
       return provider.readFile(request.path);
@@ -1078,7 +1129,11 @@ const runOperation = async (
       const state = { providerInvoked: false };
       try {
         return await authority.run(
-          { root: request.root, paths: input.preconditions.map(({ path }) => path) },
+          authorityClaim(
+            request.root,
+            input.preconditions.map(({ path: conditionPath }) => conditionPath),
+            confined,
+          ),
           async (writer) => {
             state.providerInvoked = true;
             return writeNodeFileCheckedWithAuthority(provider, input, writer);
@@ -1113,7 +1168,11 @@ const runOperation = async (
       const state = { providerInvoked: false };
       try {
         return await authority.run(
-          { root: request.root, paths: input.preconditions.map(({ path }) => path) },
+          authorityClaim(
+            request.root,
+            input.preconditions.map(({ path: conditionPath }) => conditionPath),
+            confined,
+          ),
           async (writer) => {
             state.providerInvoked = true;
             return deleteNodeFileCheckedWithAuthority(provider, input, writer);
@@ -1197,15 +1256,20 @@ export function serveNodeFsProvider(port: NodeFsPort, options: NodeFsHostOptions
     }
   };
 
-  const providerFor = async (root: string): Promise<NodeFsProvider> => {
+  const providerFor = async (
+    root: string,
+  ): Promise<{ readonly provider: NodeFsProvider; readonly confined: string | undefined }> => {
     // Admission is re-decided per request, before the cache: caching it would
     // make a narrowed allowlist (a workspace disconnected while the port stays
     // open) invisible for the life of the connection. One predicate call.
     if (!options.allowRoot(root)) {
       throw Object.assign(new Error(`Refusing to serve an unadmitted filesystem root: ${root}`), { code: 'EACCES' });
     }
+    /* Asked per request, beside admission: the confinement is part of what the root is admitted as. */
+    const confined = options.confineRoot?.(root);
     if (options.authority !== undefined) {
-      await resolveAuthorityRoot(options.authority, root, () => {
+      /* A confined root's authored content is its one child: the root's other children are outside every claim. */
+      await resolveAuthorityRoot(options.authority, confined === undefined ? root : path.join(root, confined), () => {
         if (disposed) {
           throw Object.assign(new Error('Node filesystem server is no longer accepting requests.'), {
             code: 'AUTHORITY_HOST_INACTIVE',
@@ -1213,17 +1277,20 @@ export function serveNodeFsProvider(port: NodeFsPort, options: NodeFsHostOptions
         }
       });
     }
-    const existing = providers.get(root);
+    /* `/` never occurs in a confinement, so the key of a confined root is no other root's. */
+    const key = confined === undefined ? root : `${root}//${confined}`;
+    const existing = providers.get(key);
     if (existing) {
-      return existing;
+      return { provider: existing, confined };
     }
     const { largeObjectStore } = options;
     const provider = new NodeFsProvider(root, {
       policy: options.policy,
       ...(largeObjectStore === undefined ? {} : { largeObjectStore: () => largeObjectStore(root) }),
+      ...(confined === undefined ? {} : { confineTo: confined }),
     });
-    providers.set(root, provider);
-    return provider;
+    providers.set(key, provider);
+    return { provider, confined };
   };
 
   const listener = (event: { data: unknown }): void => {
@@ -1299,7 +1366,7 @@ export function serveNodeFsProvider(port: NodeFsPort, options: NodeFsHostOptions
       const operation = (async () => {
         let response: NodeFsResponse;
         try {
-          const provider = await providerFor(request.root);
+          const { provider } = await providerFor(request.root);
           if (!pending.cancelled && pendingSubscriptions.get(request.id) === pending) {
             const active = { unsubscribe: undefined as (() => void) | undefined };
             const isCurrent = (): boolean =>
@@ -1364,11 +1431,12 @@ export function serveNodeFsProvider(port: NodeFsPort, options: NodeFsHostOptions
     const operation = (async () => {
       let response: NodeFsResponse;
       try {
+        const { provider, confined } = await providerFor(request.root);
         response = {
           v: nodeFsProtocolVersion,
           id: request.id,
           type: 'result',
-          value: await runOperation(await providerFor(request.root), request, options),
+          value: await runOperation(provider, request, { ...options, confined }),
         };
       } catch (error) {
         if (
@@ -1553,7 +1621,13 @@ export function serveNodeFsProvider(port: NodeFsPort, options: NodeFsHostOptions
           'AUTHORITY_ROOT_NOT_CANONICAL',
         );
       }
-      const provider = await providerFor(root);
+      if (options.confineRoot?.(root) !== undefined) {
+        throw codedError(
+          'A confined filesystem root takes no in-process claim. Claim the served folder through the server that roots it.',
+          'AUTHORITY_CLAIM_UNSUPPORTED',
+        );
+      }
+      const { provider } = await providerFor(root);
       return authorityClaimRunners.get(authority)!(
         { root, paths: [''] },
         async (writer) => {

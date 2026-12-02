@@ -273,6 +273,6 @@ describe('AccountClosureSettings', () => {
       expect(iconBox?.querySelector('svg')).not.toBeNull();
       expect(iconBox?.parentElement).toHaveClass('items-start');
     }
-    expect(dialog).not.toHaveTextContent(/cancelled|forfeited|top-up/iu);
+    expect(dialog).not.toMatchTextContent(/cancelled|forfeited|top-up/iu);
   });
 });

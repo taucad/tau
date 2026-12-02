@@ -14,6 +14,7 @@ import { Check, ChevronDown, CircleAlert, GitBranch, GitMerge, History, Info, Pa
 import type { LucideIcon } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   Drawer,
   DrawerAction,
@@ -494,7 +495,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
           <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
         </SidebarTrigger>
       )}
-      <button
+      <ButtonBase
         ref={titleRef}
         type='button'
         data-slot='project-title-button'
@@ -520,7 +521,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
           <ChevronDown aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
         </span>
         <ProjectStatusLineView line={status.line} />
-      </button>
+      </ButtonBase>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

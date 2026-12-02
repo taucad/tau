@@ -14,7 +14,7 @@ config({ path: path.resolve(__dirname, '.env') });
 config({ path: path.resolve(__dirname, '.env.test') });
 
 // Forward every value loaded from `.env` (and any inherited from the shell)
-// into the test worker. Vitest 4 isolates `test.env` and does NOT inherit
+// into the test worker. Vitest isolates `test.env` and does NOT inherit
 // `process.env` automatically, which would otherwise leave `ConfigModule.forRoot`
 // without DATABASE_URL/AUTH_SECRET/etc. and crash before `describe.skipIf` runs.
 const forwardedEnv: Record<string, string> = {};

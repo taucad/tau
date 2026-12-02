@@ -22,7 +22,8 @@ import type {
   RelinkTarget,
   WorkspaceBindingRepairResult,
 } from '@taucad/files-ui/filesystem/handle-store';
-import type { CommitCancelledDraftRestoreInput } from '#types/chat-storage.types.js';
+import type { CommitCancelledDraftRestoreInput, WorkingCopyChat } from '#types/chat-storage.types.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PendingProjectRecovery, SoleCopyCancellation } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
 import type { AppUiPreferences } from '#types/project-library-io.types.js';
@@ -119,35 +120,56 @@ export type ProjectManagerContextType = {
   readFolderEvidence: (target: RelinkTarget) => Promise<FolderEvidence>;
   getAppUiPreferences: () => Promise<AppUiPreferences>;
   setProjectDisclosure: (projectId: string, expanded: boolean | undefined) => Promise<AppUiPreferences | undefined>;
-  // Chat methods
+  // Chat methods: each names the working copy that holds the chat (project identity blueprint, audit row 24).
+  /** Create a chat in a working copy; its record names `projectId`, the project that copy holds. */
   createChat: (
-    resourceId: string,
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
       id?: string;
     },
   ) => Promise<Chat>;
-  createNavigationRepairChat: (resourceId: string) => Promise<Chat>;
-  updateChat: (chatId: string, update: PartialDeep<Chat>) => Promise<Chat | undefined>;
-  applyGeneratedChatName: (chatId: string, name: string) => Promise<Chat | undefined>;
-  patchChat: <K extends keyof Chat>(chatId: string, key: K, value: Chat[K]) => Promise<Chat | undefined>;
-  touchChatRecency: (chatId: string, requestedAt: number) => Promise<Chat | undefined>;
-  consumeChatStartupRequest: (chatId: string, requestId: string) => Promise<Chat | undefined>;
-  commitCancelledDraftRestore: (chatId: string, input: CommitCancelledDraftRestoreInput) => Promise<Chat | undefined>;
-  softDeleteChat: (chatId: string) => Promise<Chat | undefined>;
-  getAllChats: (options?: { includeDeleted?: boolean }) => Promise<Chat[]>;
-  getChatsForResource: (resourceId: string, options?: { includeDeleted?: boolean }) => Promise<Chat[]>;
-  getAllChatRecords: (options?: { includeDeleted?: boolean }) => Promise<ChatRecord[]>;
-  getChatRecordsForResource: (resourceId: string, options?: { includeDeleted?: boolean }) => Promise<ChatRecord[]>;
-  getChat: (chatId: string, projectId?: string) => Promise<Chat | undefined>;
+  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<Chat>;
+  updateChat: (workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>) => Promise<Chat | undefined>;
+  applyGeneratedChatName: (workingCopyId: WorkingCopyId, chatId: string, name: string) => Promise<Chat | undefined>;
+  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+  patchChat: <K extends keyof Chat>(
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    key: K,
+    value: Chat[K],
+  ) => Promise<Chat | undefined>;
+  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => Promise<Chat | undefined>;
+  consumeChatStartupRequest: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    requestId: string,
+  ) => Promise<Chat | undefined>;
+  commitCancelledDraftRestore: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    input: CommitCancelledDraftRestoreInput,
+  ) => Promise<Chat | undefined>;
+  softDeleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  /** Every working copy's chats, each with the copy that holds it. */
+  getAllChats: (options?: { includeDeleted?: boolean }) => Promise<WorkingCopyChat[]>;
+  getChatsForResource: (workingCopyId: WorkingCopyId, options?: { includeDeleted?: boolean }) => Promise<Chat[]>;
+  /** Every working copy's chat records, each with the copy that holds it. */
+  getAllChatRecords: (options?: { includeDeleted?: boolean }) => Promise<Array<WorkingCopyChat<ChatRecord>>>;
+  getChatRecordsForResource: (
+    workingCopyId: WorkingCopyId,
+    options?: { includeDeleted?: boolean },
+  ) => Promise<ChatRecord[]>;
+  getChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
   /** Adopt a pre-XD2 record's device-relative placement once, on a session's open (`ChatStorage.adoptLegacyChatPlacement`). */
   adoptLegacyChatPlacement: (
+    workingCopyId: WorkingCopyId,
     chatId: string,
-    projectId: string | undefined,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
   invalidateProjectedChats: (resourceId: string, chatIds: readonly string[]) => void;
-  deleteChat: (chatId: string) => Promise<void>;
-  purgeChat: (chatId: string) => Promise<void>;
+  deleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
+  purgeChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
 };
 
 /** The project manager's one context; `undefined` outside a provider. @internal */

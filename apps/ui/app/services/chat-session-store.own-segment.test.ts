@@ -114,13 +114,18 @@ const createStore = (
     projectSessions: projectSessionsStandIn(),
     chatSession: chatSessionMachine.provide({ actors: { admitTurn: chatTurnAdmission } }),
   });
+  const patchChat = vi.fn<(chatId: string, field: string, value: unknown) => Promise<undefined>>(async () => undefined);
   const deps = {
     getChat: vi.fn(async () => chat),
     isPlacementOnThisDevice: vi.fn(async () => true),
-    patchChat: vi.fn<(chatId: string, field: string, value: unknown) => Promise<undefined>>(async () => undefined),
-    touchChatRecency: vi.fn(async () => undefined),
-    consumeChatStartupRequest: vi.fn(async () => undefined),
-    commitCancelledDraftRestore: vi.fn(async () => undefined),
+    patchChat,
+    /* Every write names the chat's project route: its working copy (project identity W3). */
+    chatRecordsOf: vi.fn((_projectId: string) => ({
+      patchChat,
+      touchChatRecency: vi.fn(async () => undefined),
+      consumeChatStartupRequest: vi.fn(async () => undefined),
+      commitCancelledDraftRestore: vi.fn(async () => undefined),
+    })),
     client: disk,
     ...(watchRecordFile === undefined ? {} : { watchRecordFile }),
   };
@@ -264,6 +269,7 @@ describe('the whole pick deferred while an own run is unsettled (HA-I7)', () => 
       disk.set(ownLog, settledLog);
       await vi.waitFor(() => {
         expect(deps.patchChat).toHaveBeenCalledWith(chatId, 'activeExecution', expect.anything());
+        expect(deps.chatRecordsOf).toHaveBeenCalledWith(projectId);
       }, bound);
       await vi.waitFor(() => {
         expect(connect.mock.calls.length).toBeGreaterThan(connectsBefore);

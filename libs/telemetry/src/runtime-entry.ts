@@ -173,14 +173,18 @@ export const runtimeLateEntrySchema = z.object({
   detail: z.strictObject({ operation: v.operation, settledAs: v.settledAs, route: v.route, caller: v.caller }),
 });
 
-/** `runtime.viewer`: a closed viewer event and backend; counts only. @public */
+/**
+ * `runtime.viewer`: a closed viewer event and backend; counts only. The detail strips keys it does not know rather
+ * than refusing the entry, so a field a newer viewer adds never drops the stream at an older API. @public
+ */
 export const runtimeViewerEntrySchema = z
   .object({
     name: z.literal(RuntimeEntryName.VIEWER),
     duration: milliseconds,
-    detail: z.strictObject({
+    detail: z.object({
       event: v.viewerEvent,
       backend: v.viewerBackend,
+      rasterizer: v.viewerRasterizer.optional(),
       route: v.route,
       release,
       device: v.device.optional(),

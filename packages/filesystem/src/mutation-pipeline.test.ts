@@ -15,6 +15,8 @@ import {
 import type { ProjectRootConfig } from '#mount-table.js';
 import type { ChangeEvent, FileSystemProvider, WatchEvent } from '#types.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * `mutation-pipeline.ts` owns every write: lock sets, commit, cache and index
@@ -1018,13 +1020,20 @@ describe('WorkspaceFileService', () => {
 });
 
 describe('flat workspace layout locks', () => {
-  const projectId = 'proj_lllllllllllllllllllll';
+  const projectId = projectIdSchema.parse('proj_lllllllllllllllllllll');
 
   const configureFlatProject = async (
     context: Awaited<ReturnType<typeof createWorkspaceFileService>>,
   ): Promise<void> => {
     await context.service.configureProjectRoots({
-      projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:0', providerBasePath: 'cube-design' }],
+      projects: [
+        {
+          ...migratedRouteKeys(projectId),
+          backend: 'memory',
+          storageRootKey: 'memory:0',
+          providerBasePath: 'cube-design',
+        },
+      ],
       roots: [],
     });
   };
@@ -1065,8 +1074,8 @@ describe('flat workspace layout locks', () => {
  * visibility had to widen.
  */
 describe('lockClaims', () => {
-  const alpha = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-  const beta = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+  const alpha = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+  const beta = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 
   /** The lock claims the pipeline held for one write. */
   const locksForWrite = async (
@@ -1085,7 +1094,7 @@ describe('lockClaims', () => {
   };
 
   const flatProject = (projectId: string, providerBasePath: string): ProjectRootConfig => ({
-    projectId,
+    ...migratedRouteKeys(projectId),
     backend: 'memory',
     storageRootKey: 'memory:0',
     providerBasePath,

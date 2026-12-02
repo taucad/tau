@@ -327,7 +327,9 @@ const checkedWriteResultSchema = z.discriminatedUnion('status', [
 ]) as z.ZodType<CheckedFileWriteResult>;
 
 export const nodeFsResponseSchema = z.discriminatedUnion('type', [
-  z.object({ ...versioned, type: z.literal('result'), value: z.unknown() }),
+  /* A void result carries `undefined`, and may carry no `value` key at all: a message port clones the key with
+   * its `undefined`, while a byte codec that keeps `undefined` apart from `null` can only leave the key out. */
+  z.object({ ...versioned, type: z.literal('result'), value: z.unknown().optional() }),
   z.object({
     ...versioned,
     type: z.literal('error'),

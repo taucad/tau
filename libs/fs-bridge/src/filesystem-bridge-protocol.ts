@@ -15,6 +15,7 @@ import type {
   ProjectDiscoveryEntry,
   ProjectLocator,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfigurationResult,
   ProjectRootDiscoveryStatus,
   RootedFileSystem,
@@ -48,6 +49,7 @@ import type {
   MachineSettingsValue,
 } from '@taucad/types';
 import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl } from '@taucad/types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { filesystemBackends } from '@taucad/types/constants';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
 import type { WireValidator } from '@taucad/rpc';
@@ -159,6 +161,31 @@ export type ReadManyResult = ReadonlyMap<string, Uint8Array<ArrayBuffer> | 'miss
  * map does not survive every transport the bridge rides; rows do.
  */
 export type ReadManyWireRows = Array<[string, Uint8Array<ArrayBuffer> | 'missing']>;
+
+/**
+ * What `readChildren` asks of each child of one directory (project-library fast path FW6): the bytes of `read`, and,
+ * only of a child where every one of those is missing, which of `probe` are there.
+ *
+ * Each name is relative to the child. A `probe` whose last segment is `*` followed by a suffix (`events/*.jsonl`)
+ * is there when its directory lists an entry with that suffix; any other `probe` is there when it exists.
+ *
+ * @public
+ */
+export type ReadChildrenOptions = Readonly<{
+  read: readonly string[];
+  probe?: readonly string[];
+}>;
+
+/**
+ * One child `readChildren` answers: its name, each `read` file's bytes or `'missing'` in request order, and the
+ * `probe` names found there. A child where every `read` file is missing and no `probe` is found is left out.
+ *
+ * @public
+ */
+export type ReadChildrenRow = [name: string, files: Array<Uint8Array<ArrayBuffer> | 'missing'>, present: string[]];
+
+/** Most names one `readChildren` asks of each child, in `read` and in `probe` each. @public */
+export const maxReadChildrenNames = 16;
 
 /**
  * One changeset entry as the wire carries it: a write's bytes are in hand or a
@@ -492,6 +519,8 @@ export type FileSystemBridgeRuntimeService = FileSystemProvider &
      * `readFileStream` for ranges) on the host's side of the wire.
      */
     readMany?: (paths: readonly string[], options?: LongCall) => Promise<ReadManyWireRows>;
+    /* One directory's children and a few named files in each (FW6); derived from `readdir`, `readFile` and `exists`. */
+    readChildren?: (path: string, options: ReadChildrenOptions & LongCall) => Promise<ReadChildrenRow[]>;
     readRange?: (path: string, offset: number, length: number) => Promise<Uint8Array<ArrayBuffer>>;
     /* A file and its digest from one read (D17); derived from `readFile` where a host brings none. */
     readFileWithDigest?: (path: string) => Promise<FileWithDigest>;
@@ -648,6 +677,13 @@ export type FileSystemBridgeRootedCalls = MachineSettingsService &
      */
     readMany(paths: readonly string[], options?: LongCall): Promise<ReadManyResult>;
     /**
+     * One directory's children and the named files in each, in one call (project-library fast path FW6): each
+     * child's `read` files, or `'missing'`, and, where all of those are missing, which `probe` names are there. A
+     * missing `path` answers no rows rather than `ENOENT`. A long call, refused with `EFBIG` past
+     * {@link maxReadManyPaths} files or {@link maxReadManyBytes} bytes.
+     */
+    readChildren(path: string, options: ReadChildrenOptions & LongCall): Promise<ReadChildrenRow[]>;
+    /**
      * Bytes `[offset, offset + length)` of one file, clamped to its end; at most
      * {@link maxReadRangeBytes} per call.
      */
@@ -740,6 +776,13 @@ const rootedPathSchema = z.string().refine((value) => {
     return false;
   }
 });
+/* A name below one child of a `readChildren` directory: a non-empty rooted path. */
+const childNameSchema = rootedPathSchema.refine((value) => value !== '');
+/* A `readChildren` name list: bounded and without repeats, so each answer lines up with one name. */
+const childNamesSchema = z
+  .array(childNameSchema)
+  .max(maxReadChildrenNames)
+  .refine((names) => new Set(names).size === names.length);
 const projectDirectoryPathSchema = rootedPathSchema.refine(
   (value) => value !== '' && !value.includes('/') && !value.startsWith('.'),
 );
@@ -845,40 +888,73 @@ const storageRootConfigSchema: z.ZodType<StorageRootConfig> = z.discriminatedUni
   z.looseObject({ backend: z.literal('opfs') }),
   z.looseObject({ backend: z.literal('node'), path: z.string() }),
 ]);
-/* A configuration entry's id and directory are validated by the authority,
- * which skips and reports an invalid entry instead of failing the whole
- * configuration (blueprint B3); the wire checks only the shape. */
-const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z.discriminatedUnion('backend', [
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('webaccess'),
-    workspaceId: z.string(),
-    providerBasePath: z.string(),
-    directoryHandle: z.undefined().optional(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('indexeddb'),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('opfs'),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('memory'),
-    storageRootKey: z.string(),
-    providerBasePath: z.string(),
-  }),
-  z.looseObject({
-    projectId: z.string(),
-    backend: z.literal('node'),
-    path: z.string(),
-    providerBasePath: z.string(),
-  }),
-]);
+/*
+ * A route's two keys on the wire (project identity blueprint W2, Branded ids from schemas). `routeId` is additive: a
+ * page from before it sends none, and its route is its project id's migrated key, the one every route has until the
+ * working-copies store mints its own. The pair is read by `workingCopyKeysSchema`, so a route id is a minted key or the
+ * project id's own and nothing else, and both come out as their kinds.
+ */
+// oxlint-disable-next-line tau-lint/branded-id-field -- read as strings: `withRouteKeys` parses the pair into its kinds.
+const routeKeysShape = { routeId: z.string().optional(), projectId: z.string() };
+const withRouteKeys = <Value extends Readonly<{ routeId?: string | undefined; projectId: string }>>(
+  value: Value,
+  context: Readonly<{ issues: z.core.$ZodRawIssue[] }>,
+): Value & ProjectRouteKeys => {
+  const keys = workingCopyKeysSchema.safeParse({
+    workingCopyId: value.routeId ?? value.projectId,
+    projectId: value.projectId,
+  });
+  if (!keys.success) {
+    const [issue] = keys.error.issues;
+    context.issues.push({
+      code: 'custom',
+      input: value,
+      path: issue?.path[0] === 'projectId' ? ['projectId'] : ['routeId'],
+      message: issue?.message ?? 'Invalid route keys',
+    });
+    return z.NEVER;
+  }
+  return { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
+};
+/*
+ * A configuration entry is validated by the authority, which skips and reports an invalid entry instead of failing the
+ * whole configuration (blueprint B3). Its two keys are parsed here; an entry whose keys do not parse crosses as the
+ * strings it was sent, its route id defaulting to its project id, so the authority's own check of the pair skips it and
+ * names it in `skipped` (`invalid-project-id`). The type cannot say that one entry is unparsed without widening every
+ * reader of a configuration, so the authority holds the brand to its check, not to this cast.
+ */
+const routeEntry = <Value extends Readonly<{ routeId?: string | undefined; projectId: string }>>(
+  value: Value,
+): Value & ProjectRouteKeys => {
+  const keys = workingCopyKeysSchema.safeParse({
+    workingCopyId: value.routeId ?? value.projectId,
+    projectId: value.projectId,
+  });
+  return keys.success
+    ? { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId }
+    : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
+      ({ ...value, routeId: value.routeId ?? value.projectId } as unknown as Value & ProjectRouteKeys);
+};
+const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z
+  .discriminatedUnion('backend', [
+    z.looseObject({
+      ...routeKeysShape,
+      backend: z.literal('webaccess'),
+      workspaceId: z.string(),
+      providerBasePath: z.string(),
+      directoryHandle: z.undefined().optional(),
+    }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('indexeddb'), providerBasePath: z.string() }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('opfs'), providerBasePath: z.string() }),
+    z.looseObject({
+      ...routeKeysShape,
+      backend: z.literal('memory'),
+      storageRootKey: z.string(),
+      providerBasePath: z.string(),
+    }),
+    z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
+  ])
+  .transform((value) => routeEntry(value));
 const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('backend', [
   z.looseObject({
     backend: z.literal('webaccess'),
@@ -942,30 +1018,38 @@ const identifiedEntryShape = {
   locator: projectLocatorSchema,
   issue: manifestIssueSchema.optional(),
 };
-const projectDiscoveryEntrySchema: z.ZodType<ProjectDiscoveryEntry> = z.discriminatedUnion('status', [
-  z.looseObject({ status: z.literal('valid'), ...identifiedEntryShape }),
-  z.looseObject({ status: z.literal('duplicate-id'), ...identifiedEntryShape }),
-  z.looseObject({ status: z.literal('route-blocked'), ...identifiedEntryShape }),
-  z.looseObject({
-    status: z.literal('adoption-required'),
-    manifest: projectManifestSchema,
-    locator: projectLocatorSchema,
-    issue: manifestIssueSchema,
-  }),
-  z.looseObject({
-    status: z.literal('invalid'),
-    locator: projectLocatorSchema,
-    issue: z.union([
-      manifestIssueSchema,
-      z.object({ code: z.enum(['identity-invalid', 'identity-unavailable']), message: z.string() }),
-      z.object({
-        code: z.literal('identity-conflict'),
-        expectedProjectId: projectIdSchema,
-        actualProjectId: projectIdSchema,
-      }),
-    ]),
-  }),
-]);
+/* No discovery status depends on another directory (project identity blueprint I1, W2): an authority from before that
+ * still marks a copy of a shared id `duplicate-id`, which reads as the `valid` entry it now is. */
+const fromSharedIdStatus = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'status' in value && value.status === 'duplicate-id'
+    ? { ...value, status: 'valid' }
+    : value;
+const projectDiscoveryEntrySchema: z.ZodType<ProjectDiscoveryEntry> = z.preprocess(
+  fromSharedIdStatus,
+  z.discriminatedUnion('status', [
+    z.looseObject({ status: z.literal('valid'), ...identifiedEntryShape }),
+    z.looseObject({ status: z.literal('route-blocked'), ...identifiedEntryShape }),
+    z.looseObject({
+      status: z.literal('adoption-required'),
+      manifest: projectManifestSchema,
+      locator: projectLocatorSchema,
+      issue: manifestIssueSchema,
+    }),
+    z.looseObject({
+      status: z.literal('invalid'),
+      locator: projectLocatorSchema,
+      issue: z.union([
+        manifestIssueSchema,
+        z.object({ code: z.enum(['identity-invalid', 'identity-unavailable']), message: z.string() }),
+        z.object({
+          code: z.literal('identity-conflict'),
+          expectedProjectId: projectIdSchema,
+          actualProjectId: projectIdSchema,
+        }),
+      ]),
+    }),
+  ]),
+);
 const projectRootDiscoveryStatusSchema: z.ZodType<ProjectRootDiscoveryStatus> = z.discriminatedUnion('status', [
   z.looseObject({ status: z.literal('complete'), root: storageRootConfigSchema }),
   z.looseObject({ status: z.literal('inaccessible'), root: storageRootConfigSchema, reason: z.string() }),
@@ -1278,7 +1362,11 @@ const projectRootConfigurationResultSchema: z.ZodType<ProjectRootConfigurationRe
         'root-unavailable',
         'provider-unavailable',
       ]),
+      /* The keys as the entry sent them: an `invalid-project-id` entry's are not ids, so a report holds strings. */
+      /* oxlint-disable tau-lint/branded-id-field -- a report of the keys an entry sent, which may not parse. */
+      routeId: z.string().optional(),
       projectId: z.string().optional(),
+      /* oxlint-enable tau-lint/branded-id-field */
       storageRootKey: z.string().optional(),
     }),
   ),
@@ -1293,14 +1381,16 @@ const pendingProjectCommitResultSchema = discriminatedResultUnion('status', [
 ]);
 /* `copy` and `locations` are optional on the wire (fast-path FW3): an authority from before them ignores both, and a
  * page only sets `copy` from a probe, a call such an authority refuses. */
-const permanentDeleteInputSchema = z.looseObject({
-  projectId: projectIdSchema,
-  providerBasePath: projectDirectoryPathSchema,
-  scope: storageRootConfigSchema,
-  copy: z.boolean().optional(),
-  locations: z.array(projectLocatorSchema).optional(),
-  exclude: z.array(z.looseObject({ storageRootKey: z.string(), relativeDirectory: z.string() })).optional(),
-});
+const permanentDeleteInputSchema = z
+  .looseObject({
+    ...routeKeysShape,
+    providerBasePath: projectDirectoryPathSchema,
+    scope: storageRootConfigSchema,
+    copy: z.boolean().optional(),
+    locations: z.array(projectLocatorSchema).optional(),
+    exclude: z.array(z.looseObject({ storageRootKey: z.string(), relativeDirectory: z.string() })).optional(),
+  })
+  .transform((value, context) => withRouteKeys(value, context));
 /* `remaining` and `absence` are optional on the wire: an authority from before them answers without, and the caller
  * reads their absence as no proof (fast-path FW3). */
 const permanentDeleteResultSchema = discriminatedResultUnion('status', [
@@ -1617,7 +1707,7 @@ const callSchemas = {
   recheckRoots: { args: z.tuple([z.array(z.string()).optional()]), result: rootStatusesSchema },
   listProjectManifests: { args: noArgs, result: projectDiscoveryResultSchema },
   verifyProjectRoute: {
-    args: z.tuple([z.object({ projectId: projectIdSchema })]),
+    args: z.tuple([z.object(routeKeysShape).transform((value, context) => withRouteKeys(value, context))]),
     result: z.discriminatedUnion('status', [
       z.object({
         status: z.literal('verified'),
@@ -1696,6 +1786,18 @@ const callSchemas = {
           rows.reduce((total, [, data]) => total + (data === 'missing' ? 0 : data.byteLength), 0) <= maxReadManyBytes,
         { message: `readMany answered more than ${String(maxReadManyBytes)} bytes` },
       ),
+  },
+  /* Fast-path FW6: additive. A peer that predates it refuses the call, and its caller reads file by file. */
+  readChildren: {
+    args: z.tuple([
+      rootedPathSchema,
+      z.looseObject({
+        read: childNamesSchema.min(1),
+        probe: childNamesSchema.optional(),
+      }),
+    ]),
+    /* The host bounds the bytes as `readMany` does: the files are one `readMany`. */
+    result: z.array(z.tuple([z.string(), z.array(z.union([bytesSchema, z.literal('missing')])), z.array(z.string())])),
   },
   readFileWithDigest: {
     args: z.tuple([rootedPathSchema]),
@@ -1799,6 +1901,7 @@ export const createFileSystemBridgeHello = (input: HelloInput): FileSystemBridge
  */
 export const fileSystemLongCalls: Readonly<Record<string, number | undefined>> = {
   readMany: 1,
+  readChildren: 1,
   hashFiles: 1,
   statTree: 1,
   search: 1,

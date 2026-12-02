@@ -93,7 +93,11 @@ vi.doMock('#chat-clients/use-cad-chat-client.js', () => ({
 }));
 vi.doMock('#hooks/use-chat-records.js', () => ({ useChatRecords: () => ({ chats: [] }) }));
 vi.doMock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project_tray' }) }));
-vi.doMock('#hooks/use-skills-catalog.js', () => ({ useSkillsCatalog: () => [] }));
+vi.doMock('#hooks/use-skills-catalog.js', () => ({
+  useSkillsCatalog: () => [],
+  skillMetadataToSlashCommand: (skill: unknown) => skill,
+  useSkillsCatalogState: () => ({ commands: [], prompt: [], status: 'ready', retry: () => undefined }),
+}));
 vi.doMock('#routes/w.$workspace.$project/archived-chats.js', () => ({ ArchivedChats: () => null }));
 vi.doMock('#routes/w.$workspace.$project/chat-title-bar.js', () => ({
   ChatTitleBar: ({ closeButton }: { readonly closeButton?: React.ReactNode }) => <span>{closeButton}</span>,

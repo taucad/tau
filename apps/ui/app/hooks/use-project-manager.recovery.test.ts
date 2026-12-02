@@ -28,7 +28,7 @@ import type {
   WatchRequest,
   ProjectAbsence,
 } from '@taucad/filesystem';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
@@ -36,8 +36,10 @@ import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 
+/* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
+const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: fakeProjectId,
   name: 'Test Project',
   description: '',
   tags: [],
@@ -52,7 +54,7 @@ const completeRoots: ProjectDiscoveryResult['roots'] = [{ status: 'complete', ro
 const validProjectDiscovery: ProjectDiscoveryResult = {
   roots: completeRoots,
   entries: [
-    { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+    { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
   ],
 };
 const emptyDiscovery: ProjectDiscoveryResult = { roots: completeRoots, entries: [] };
@@ -64,12 +66,12 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   kind: 'create',
   backend: 'opfs',
   providerBasePath: fakeLocator.relativeDirectory,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProject.id, lastActivityAt: 10 },
+  library: { projectId: fakeProjectId, lastActivityAt: 10 },
   files: {},
   editorState: {
-    projectId: fakeProject.id,
+    projectId: fakeProjectId,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: undefined,
@@ -121,7 +123,7 @@ const discoverWorkspaceWhileConnected = (): void => {
       entries: [
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: {
             ...fakeLocator,
@@ -138,7 +140,7 @@ const discoverWorkspaceWhileConnected = (): void => {
 let journal: PendingProjectOperation[] = [];
 const failedRecovery = (reason: string) => ({
   operationId,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   kind: 'create',
   status: 'failed',
   reason,
@@ -596,7 +598,7 @@ describe('useProjectManager recovery (I8)', () => {
       useWorkspaceRow();
       discoverWorkspaceWhileConnected();
       const { result } = await bootstrap();
-      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProject.id })]);
+      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProjectId })]);
 
       /* Five changes announced for other reasons while the folder is still disconnected: more than any attempt
        * budget a counting scheme could spend on them and still replay the row below. */
@@ -741,7 +743,7 @@ describe('useProjectManager recovery (I8)', () => {
         const held = replay;
         await act(async () => held.reached);
         expect(result.current.recoveries).toEqual([
-          expect.objectContaining({ operationId, projectId: fakeProject.id, status: 'recovering' }),
+          expect.objectContaining({ operationId, projectId: fakeProjectId, status: 'recovering' }),
         ]);
 
         // Its outcome is not this row's question: only when it journals is.

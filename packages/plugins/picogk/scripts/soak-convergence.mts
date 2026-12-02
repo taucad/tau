@@ -35,12 +35,30 @@ type SoakResolutions = {
 };
 
 /**
+ * The Theil–Sen slope of a series: the median of the slopes between every pair of samples.
+ * @param values - One sample per edit, oldest first.
+ * @returns The robust growth per edit.
+ */
+const theilSenSlope = (values: readonly number[]): number =>
+  median(
+    values.flatMap((value, index) => values.slice(index + 1).map((next, offset) => (next - value) / (offset + 1))),
+  );
+
+/**
  * Whether the final 100 samples converged at `resolution` (the same unit as the samples).
  *
- * The window is split into five 20-sample blocks. A resource fails when the median pairwise block slope is positive
- * and the block-median spread exceeds the resolution, or when the last block rose above runs 40–80 by more than the
- * resolution. A steady per-edit growth `g` gives a spread of `80g` and a last-block rise of `30g`, so the gate detects
- * growth above `resolution / 80` per edit.
+ * Retained growth is judged by the Theil–Sen slope over all 100 samples. A bounded oscillation of the measured 1.9 MB
+ * amplitude biases it by at most about 2 KB per edit for any cycle up to 40 edits and any phase (11 KB for cycles up to
+ * 80 edits), below the 22 KB detection floor. Block medians cannot do that: the .NET heap
+ * snapshot changes only at a collection, about every 14 edits and alternating ephemeral generations, so its 28-edit
+ * cycle aliases against 20-edit blocks and the block medians swing by the full cycle amplitude with phase (staging
+ * runs 1957 and 1986, recorded in `soak-convergence.test.mts`).
+ *
+ * A resource fails when the slope is positive, `80 × slope` exceeds the resolution and the block-median spread
+ * exceeds the resolution, so the gate still detects steady growth above `resolution / 80` per edit. It also fails
+ * when the median of the last 20 samples rises more than the resolution above the highest sample of runs 40–80: a
+ * late step that the slope alone would miss. Exact resources (resolution 0) fail on any such rise; an oscillating
+ * resource must step past its own cycle peak.
  * @param values - One sample per edit, oldest first.
  * @param resolution - The smallest change that counts as growth.
  * @returns The block medians, the statistics and the verdict.
@@ -51,11 +69,8 @@ export const resourceConvergence = (values: readonly number[], resolution = 0): 
   // means nonconvergence in this observation window, not proof of a memory leak.
   const tail = values.slice(-100);
   const blockMedians = Array.from({ length: 5 }, (_, index) => median(tail.slice(index * 20, (index + 1) * 20)));
-  const slopes = blockMedians.flatMap((value, index) =>
-    blockMedians.slice(index + 1).map((next, offset) => (next - value) / ((offset + 1) * 20)),
-  );
-  const growthPerEdit = median(slopes);
-  const lastBlockGrowth = blockMedians[4]! - median(tail.slice(40, 80));
+  const growthPerEdit = theilSenSlope(tail);
+  const lastBlockGrowth = blockMedians[4]! - Math.max(...tail.slice(40, 80));
   const spread = Math.max(...blockMedians) - Math.min(...blockMedians);
   return {
     blockMedians,
@@ -63,7 +78,10 @@ export const resourceConvergence = (values: readonly number[], resolution = 0): 
     lastBlockGrowth,
     spread,
     resolution,
-    converged: !((growthPerEdit > 0 && spread > resolution) || lastBlockGrowth > resolution),
+    converged: !(
+      (growthPerEdit > 0 && growthPerEdit * 80 > resolution && spread > resolution) ||
+      lastBlockGrowth > resolution
+    ),
   };
 };
 

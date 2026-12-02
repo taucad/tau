@@ -233,10 +233,11 @@ export const runtimeMetrics = {
   runtimeViewerEvents: defineCounter({
     name: 'tau.runtime.viewer.events',
     unit: '{event}',
-    description: 'Viewer events by backend, route, device class and, for downloads, format',
+    description: 'Viewer events by backend, rasterizer, route, device class and, for downloads, format',
     attributes: z.object({
       'tau.runtime.viewer_event': v.viewerEvent,
       'tau.runtime.backend': v.viewerBackend,
+      'tau.runtime.rasterizer': v.viewerRasterizer.optional(),
       'tau.runtime.route': v.route,
       'tau.runtime.device': v.device.optional(),
       'tau.runtime.format': v.format.optional(),

@@ -210,7 +210,6 @@ const openerOn = (clock: StepClock): SessionRuntimeOpener => ({
       facts: () => ({
         loaded: true,
         kernelRefusal: undefined,
-        chatReady: true,
         chatDeferred: false,
         focusedChat: undefined,
       }),

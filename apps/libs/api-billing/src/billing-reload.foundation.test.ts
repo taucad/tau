@@ -624,6 +624,63 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     ).resolves.toMatchObject({ state: 'prepared' });
   });
 
+  it('finishes the expired setup Session source as idle, leaving the setup to provider-leg recovery', async () => {
+    const userId = await seedUser();
+    const prepared = await payments.prepareReloadConsent(userId, {
+      requestId: randomUUID(),
+      returnPath: '/settings/billing',
+    });
+    nextSetupOpenAndExpired = true;
+    await payments.confirmAction(userId, prepared.actionId);
+    const leg = await database.query.billingProviderLeg.findFirst({
+      where: eq(billingProviderLeg.reloadConsentId, prepared.actionId),
+    });
+    if (leg?.providerObjectId === null || leg?.providerObjectId === undefined) {
+      throw new Error('Setup leg missing');
+    }
+    const sessionId = leg.providerObjectId;
+    const sourceId = randomUUID();
+    const inboxId = randomUUID();
+    await database.insert(schema.billingStripeSource).values({
+      id: sourceId,
+      environment: 'development',
+      stripeAccountId,
+      livemode: false,
+      sourceType: 'checkout.session',
+      sourceId: sessionId,
+      // Due before anything else queued, so a one-source pass claims it alone.
+      nextAttemptAt: new Date('1970-01-01T00:00:00.000Z'),
+    });
+    await database.insert(schema.stripeEventInbox).values({
+      id: inboxId,
+      eventId: `evt_${inboxId}`,
+      environment: 'development',
+      stripeAccountId,
+      livemode: false,
+      apiVersion: '2026-07-29.dahlia',
+      eventType: 'checkout.session.expired',
+      sourceType: 'checkout.session',
+      sourceId: sessionId,
+      eventCreatedAt: new Date(),
+      payloadDigest: randomUUID().replaceAll('-', '').repeat(2),
+      evidence: {},
+    });
+
+    await expect(payments.recoverPayments({ environment: 'development', limit: 1 })).resolves.toEqual({
+      processed: [sourceId],
+      pending: [],
+      failed: [],
+    });
+    const source = await database.query.billingStripeSource.findFirst({
+      where: eq(schema.billingStripeSource.id, sourceId),
+    });
+    expect(source).toMatchObject({
+      state: 'done',
+      outcome: 'idle',
+      outcomeEvidence: expect.objectContaining({ reason: 'setup_owned_by_provider_leg', legKind: 'checkout_setup' }),
+    });
+  });
+
   it('never repeats the consent Tax Calculation after a lost response and recovers the known quote', async () => {
     const userId = await seedUser();
     const requestId = randomUUID();

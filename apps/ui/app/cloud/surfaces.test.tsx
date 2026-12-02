@@ -134,7 +134,7 @@ describe('/usage guarded by mode (T-BA19)', () => {
         <UsagePage />
       </MemoryRouter>,
     );
-    expect(view.container).toHaveTextContent(/not found/iu);
+    expect(view.container).toMatchTextContent(/not found/iu);
     setMode({ state: 'unknown', problem: 'pending' });
     expect(screen.getByRole('status')).toHaveTextContent('Checking this server');
     setMode({ state: 'unknown', problem: 'unreachable' });

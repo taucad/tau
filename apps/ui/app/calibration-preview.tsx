@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readAllocationLedgers } from '#routes/[__e2e].onshape-render-profile/allocation-ledger.js';
 import { createRoot } from 'react-dom/client';
 import { ViewerEnvironmentProvider, defaultViewerEnvironment } from '@taucad/viewer/environment/viewer-environment';
+import { Input } from '@taucad/ui/components/input';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { RenderingProfile } from '#routes/[__e2e].onshape-render-profile/route.js';
 import '#styles/global.css';
@@ -44,7 +45,7 @@ function CalibrationLifetime(): React.JSX.Element {
           >
             {mounted ? 'Unmount viewer' : 'Remount viewer'}
           </button>
-          <input
+          <Input
             aria-label='Ledger checkpoint name'
             value={name}
             onChange={(event) => {

@@ -30,6 +30,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import { PaymentMethod } from '@taucad/ui-kit/components/payment-method';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@taucad/ui/components/dialog';
 import { IconLine, SummaryList, SummaryRow, supportEmail } from '#components/billing/billing-primitives.js';
 import { useBillingLegalLinks } from '#providers/billing-legal-links-provider.js';
@@ -487,9 +488,9 @@ export function TopupModal({
                 </div>
                 {isOther ? (
                   <div className='flex flex-col gap-1'>
-                    <label htmlFor={amountFieldId} className='text-xs font-medium'>
+                    <Label htmlFor={amountFieldId} className='text-xs font-medium'>
                       Amount (USD)
-                    </label>
+                    </Label>
                     <div className='relative'>
                       <span
                         aria-hidden='true'

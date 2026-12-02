@@ -75,6 +75,10 @@ import type {
   AccessPass,
   AccessQueryContext,
 } from '@taucad/project-library/machines/library-access.machine';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+
+/** The route a cancelled delete names beside its project (project identity W2); the model's rows name no real id. */
+const cancelledRouteId = migratedWorkingCopyId(projectIdSchema.parse('proj_p00000000000000000000'));
 
 const specs = import.meta.dirname;
 const graph = readSpecGraph(path.join(specs, 'LibraryCatalog/graph.json'));
@@ -278,7 +282,10 @@ const outcomeOf = (next: SpecState, operationId: string): ReplayOutcome => {
   }
   if (row?.st === 'cancelled') {
     /* FW3: a delete the authority cancelled, nothing removed. */
-    return { status: 'cancelled', cancellation: { operationId, projectId: 'p', reason: 'absent', unavailable: [] } };
+    return {
+      status: 'cancelled',
+      cancellation: { operationId, routeId: cancelledRouteId, projectId: 'p', reason: 'absent', unavailable: [] },
+    };
   }
   if (row?.st === 'failed' && row.why === 'terminal') {
     return { status: 'failed', reason: 'identity-conflict' };

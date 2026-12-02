@@ -30,23 +30,11 @@ import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-cam
 import { resolveSectionViewRaycastClip } from '#graphics/three/use-section-view.js';
 import { getModelComponentIdInHierarchy } from '#graphics/three/utils/model-component-owner.js';
 import { hasSceneTagInHierarchy, sceneTag, sceneTagData } from '#graphics/three/utils/scene-tags.js';
+import { createPinResources, stemLength } from '#graphics/three/react/comment-pin-meshes.js';
+import type { PinResources } from '#graphics/three/react/comment-pin-meshes.js';
 import type { SceneTagKey } from '#graphics/three/utils/scene-tags.js';
 
 type GraphicsActorRef = ActorRefFrom<typeof graphicsMachine>;
-
-/** Screen-space pin geometry, in CSS pixels. */
-const stemLength = 26;
-const stemRadius = 1;
-const footRadius = 5;
-
-/**
- * The mark-up ink and its casing, as the `--markup-ink` token gives them to the DOM. A Three material takes a colour
- * value, and a pin must read the same on every theme and material, so the scene keeps them fixed.
- */
-// oxlint-disable-next-line tau-lint/no-hardcoded-color -- the scene's copy of the `--markup-ink` token (charter D10).
-const markupInk = '#d6249f';
-// oxlint-disable-next-line tau-lint/no-hardcoded-color -- the casing that keeps the ink legible on any material.
-const markupCasing = '#ffffff';
 
 /** What a click passes through: the tool's own marks, section helpers and presentation batches. */
 const unpickableTags = new Set<SceneTagKey>([
@@ -78,92 +66,31 @@ const worldPerPixel = (camera: THREE.Camera, point: THREE.Vector3, height: numbe
   return 1;
 };
 
-type PinResources = Readonly<{
-  foot: THREE.CylinderGeometry;
-  footInk: THREE.CylinderGeometry;
-  stemCasing: THREE.CylinderGeometry;
-  stem: THREE.CylinderGeometry;
-  /** Per pass: drawn through the model (faint), then against it (solid). */
-  passes: ReadonlyArray<Readonly<{ casing: THREE.MeshBasicMaterial; ink: THREE.MeshBasicMaterial; order: number }>>;
-  dispose: () => void;
-}>;
-
-const createPinResources = (opacity: number): PinResources => {
-  const material = (color: string, alpha: number, depthTest: boolean): THREE.MeshBasicMaterial =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: alpha, depthTest, depthWrite: false });
-  const foot = new THREE.CylinderGeometry(footRadius, footRadius, 0.8, 32);
-  const footInk = new THREE.CylinderGeometry(footRadius - 1.5, footRadius - 1.5, 0.8, 32);
-  const stemCasing = new THREE.CylinderGeometry(stemRadius + 1, stemRadius + 1, stemLength, 12);
-  const stem = new THREE.CylinderGeometry(stemRadius, stemRadius, stemLength, 12);
-  const passes = [
-    { alpha: 0.28 * opacity, depthTest: false, order: 20 },
-    { alpha: opacity, depthTest: true, order: 22 },
-  ].map(({ alpha, depthTest, order }) => ({
-    casing: material(markupCasing, alpha, depthTest),
-    ink: material(markupInk, alpha, depthTest),
-    order,
-  }));
-  return {
-    foot,
-    footInk,
-    stemCasing,
-    stem,
-    passes,
-    dispose() {
-      for (const geometry of [foot, footInk, stemCasing, stem]) {
-        geometry.dispose();
-      }
-      for (const pass of passes) {
-        pass.casing.dispose();
-        pass.ink.dispose();
-      }
-    },
-  };
-};
-
 /** One pin's meshes, in pixels along +Y: the group that holds them is scaled to the screen and turned to the normal. */
 function PinMeshes({ resources }: { readonly resources: PinResources }): React.JSX.Element {
   return (
     <>
-      {resources.passes.map((pass) => (
-        <group key={pass.order}>
-          {/* Foot: a disc lying in the surface, so the pin reads as planted and shows the surface's tilt. */}
-          <mesh
-            dispose={null}
-            geometry={resources.foot}
-            material={pass.casing}
-            position={[0, 0.4, 0]}
-            renderOrder={pass.order}
-          />
-          <mesh
-            dispose={null}
-            geometry={resources.footInk}
-            material={pass.ink}
-            position={[0, 0.9, 0]}
-            renderOrder={pass.order + 1}
-          />
-          {/* Stem: along the surface normal, cased so it stays legible on any material. */}
-          <mesh
-            dispose={null}
-            geometry={resources.stemCasing}
-            material={pass.casing}
-            position={[0, stemLength / 2, 0]}
-            renderOrder={pass.order}
-          />
-          <mesh
-            dispose={null}
-            geometry={resources.stem}
-            material={pass.ink}
-            position={[0, stemLength / 2, 0]}
-            renderOrder={pass.order + 1}
-          />
-        </group>
+      {resources.parts.map((part) => (
+        <mesh
+          key={part.key}
+          dispose={null}
+          geometry={part.geometry}
+          material={part.material}
+          position={[0, part.y, 0]}
+          renderOrder={part.renderOrder}
+        />
       ))}
     </>
   );
 }
 
-type SurfaceHit = Readonly<{ point: THREE.Vector3; normal: THREE.Vector3; componentId: string | undefined }>;
+type SurfaceHit = Readonly<{
+  point: THREE.Vector3;
+  normal: THREE.Vector3;
+  componentId: string | undefined;
+  /** The cut whose cap the point is on. */
+  sectionCutId?: string;
+}>;
 type PickResult = Readonly<{ hit?: SurfaceHit; whenReady?: Promise<void> }>;
 
 /**
@@ -261,10 +188,12 @@ export function CommentPins(): React.JSX.Element | undefined {
 
   /** The first visible surface along the raycaster's ray. */
   const pickAlong = (raycaster: THREE.Raycaster): PickResult => {
-    const { hit, pending, whenReady } = raycastFirstVisibleMeshHit({
+    const { hit, pending, whenReady, cap } = raycastFirstVisibleMeshHit({
       raycaster,
       meshes: pickable(),
       clipping: clipping(),
+      // A cap is drawn where a cut opens a solid: a tap there lands on it, not on what lies behind.
+      caps: true,
     });
     if (pending) {
       // A mesh's pick tree is still building: not known yet, never a miss.
@@ -278,7 +207,14 @@ export function CommentPins(): React.JSX.Element | undefined {
     if (normal.dot(raycaster.ray.direction) > 0) {
       normal.negate();
     }
-    return { hit: { point: hit.point.clone(), normal, componentId: getModelComponentIdInHierarchy(hit.object) } };
+    return {
+      hit: {
+        point: hit.point.clone(),
+        normal,
+        componentId: getModelComponentIdInHierarchy(hit.object),
+        ...(cap === undefined ? {} : { sectionCutId: cap.cutId }),
+      },
+    };
   };
 
   /** The first visible surface under a point of the page. */
@@ -299,7 +235,12 @@ export function CommentPins(): React.JSX.Element | undefined {
     }
     const point = fromThreeRenderPoint({ renderFrame, point: hit.point });
     const label = hit.componentId ? (manifest?.nodesById[hit.componentId]?.name ?? hit.componentId) : undefined;
+    const section =
+      hit.sectionCutId === undefined
+        ? undefined
+        : selectGraphicsContext(graphics).committedSectionCuts.find((cut) => cut.id === hit.sectionCutId);
     return {
+      ...(section === undefined ? {} : { section }),
       point: [point[0], point[1], point[2]],
       normal: [hit.normal.x, hit.normal.y, hit.normal.z],
       ...(hit.componentId === undefined ? {} : { componentId: hit.componentId }),
@@ -441,7 +382,7 @@ export function CommentPins(): React.JSX.Element | undefined {
         scratch.point.copy(position).project(camera);
         scratch.ndc.set(scratch.point.x, scratch.point.y);
         setRaycasterFromCamera(raycaster, scratch.ndc, camera);
-        const { hit } = raycastFirstVisibleMeshHit({ raycaster, meshes: list, clipping: clip });
+        const { hit } = raycastFirstVisibleMeshHit({ raycaster, meshes: list, clipping: clip, caps: true });
         const distance = raycaster.ray.origin.distanceTo(position);
         occluded.current.set(pin.id, hit !== undefined && hit.distance < distance - Math.max(1e-6, distance * 1e-3));
       }

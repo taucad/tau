@@ -18,6 +18,7 @@ import type { ProjectDirectoryReading, ProjectDiscoveryEntry } from '#project-di
 import { workerTimings } from '#worker-timings.js';
 import type { WorkerTimingCounter } from '#worker-timings.js';
 import type { FileSystemProvider } from '#types.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * Acceptance tests of the discovery index (project-library fast-path blueprint FW2) against the amendments of the
@@ -170,7 +171,7 @@ describe('A1: the index nominates and storage decides', () => {
 
             const targetDirectory = directories[target]!;
             const deleted = await profile.service.permanentlyDeleteProjectDirectory({
-              projectId: asked,
+              ...migratedRouteKeys(asked),
               providerBasePath: targetDirectory,
               scope: { backend: 'opfs' },
             });
@@ -388,7 +389,7 @@ describe('A2: evidence at the source, armed first, applied under a version', () 
     const stale = await profile.service.listProjectManifests();
     expect(listedIds(stale.entries).get('opfs:home-004')).toBe(discoveryProfileHomeId(4));
 
-    await expect(profile.service.verifyProjectRoute({ projectId: discoveryProfileHomeId(4) })).resolves.toEqual({
+    await expect(profile.service.verifyProjectRoute(migratedRouteKeys(discoveryProfileHomeId(4)))).resolves.toEqual({
       status: 'discovery-required',
     });
     const { result, cost } = await profile.measure(async () => profile.service.listProjectManifests());

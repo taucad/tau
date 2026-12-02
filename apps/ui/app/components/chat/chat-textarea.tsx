@@ -117,44 +117,31 @@ const DraftImageMarkup = lazyCode(async () => {
 });
 
 /**
- * Mark up of a composer image, offered while the comment pins flag is on.
+ * Mark up of a composer image, offered while the comment pins flag is on: the image viewer opened from a tile turns
+ * into it in place.
  *
  * @param options - The composer's mode, pin numbers by tile and attachment directory.
- * @returns The tile strip's mark up props and the open dialog, if any.
+ * @returns The tile strip's mark up props.
  */
 const useComposerMarkUp = ({
   mode,
-  owner,
   markupByAttachment,
   directory,
 }: Readonly<{
   mode: 'main' | 'edit';
-  /** The draft the composer edits now: a choice made for another draft is not this one's. */
-  owner: unknown;
   markupByAttachment: ReturnType<typeof useChatTextareaLogic>['markupByAttachment'];
   directory: ReturnType<typeof useChatTextareaLogic>['attachmentDirectory'];
 }>) => {
   const isOffered = useFeatureState('commentPins') === 'on';
-  const [chosen, setChosen] = useState<{ index: number; owner: unknown }>();
-  const close = useCallback((): void => {
-    setChosen(undefined);
-  }, []);
-  const markUpAttachment = useCallback(
-    (index: number): void => {
-      setChosen({ index, owner });
-    },
-    [owner],
+  const renderMarkUp = useCallback(
+    (index: number, onDone: () => void): React.ReactNode => (
+      <Suspense fallback={null}>
+        <DraftImageMarkup mode={mode} attachmentIndex={index} directory={directory} onDone={onDone} />
+      </Suspense>
+    ),
+    [directory, mode],
   );
-  const index = chosen !== undefined && chosen.owner === owner ? chosen.index : undefined;
-  return {
-    props: isOffered ? { markUpAttachment, markupByAttachment } : {},
-    dialog:
-      index === undefined ? null : (
-        <Suspense fallback={null}>
-          <DraftImageMarkup mode={mode} attachmentIndex={index} directory={directory} onClose={close} />
-        </Suspense>
-      ),
-  };
+  return isOffered ? { renderMarkUp, markupByAttachment } : {};
 };
 
 /* Loaded when the draft first holds a comment: most drafts never do. */
@@ -175,7 +162,7 @@ export const ChatTextarea = memo(function ({
   className,
   enableContextActions = true,
   enableKernelSelector = true,
-  creationLocationControl,
+  creationLocation,
   isSubmitDisabled = false,
   mode = 'main',
   enableMobileCollapse = false,
@@ -266,7 +253,14 @@ export const ChatTextarea = memo(function ({
   const handleHandOffAdopted = useCallback(
     (snapshot: HandOffSnapshot): void => {
       if (snapshot.edited) {
-        draftActorRef.send({ type: 'setDraftText', text: snapshot.text, adoptedEdit: true });
+        draftActorRef.send({
+          type: 'setDraftText',
+          text: snapshot.text,
+          adoptedEdit: true,
+          /* STO-25 E2d (`admissionOrder` flag): text the input lane owned is unbound, and keeps a different stored
+           * draft of the chat it binds to instead of overwriting it. */
+          ...(snapshot.unbound === true ? { keepStored: true } : {}),
+        });
         return;
       }
       if (snapshot.prefilled === true && snapshot.submitQueued) {
@@ -321,7 +315,6 @@ export const ChatTextarea = memo(function ({
   });
   const markUp = useComposerMarkUp({
     mode,
-    owner: draftActorRef,
     markupByAttachment: logic.markupByAttachment,
     directory: logic.attachmentDirectory,
   });
@@ -610,7 +603,7 @@ export const ChatTextarea = memo(function ({
         enableAutoFocus={enableAutoFocus}
         enableContextActions={enableContextActions}
         enableKernelSelector={enableKernelSelector}
-        creationLocationControl={creationLocationControl}
+        {...(creationLocation === undefined ? {} : { creationLocation })}
         isSubmitDisabled={logic.isSubmitDisabled}
         mode={mode}
         enableMobileCollapse={enableMobileCollapse}
@@ -620,6 +613,7 @@ export const ChatTextarea = memo(function ({
         isSubmitting={logic.isSubmitting}
         canResume={logic.canResume}
         isAttaching={logic.isAttaching}
+        hasCommentWords={logic.hasCommentWords}
         pendingImages={logic.pendingImages}
         inputText={logic.inputText}
         attachments={logic.attachments}
@@ -659,7 +653,7 @@ export const ChatTextarea = memo(function ({
         handleTextareaFocus={handleFocus}
         handleTextareaBlur={logic.handleTextareaBlur}
         removeAttachment={logic.removeAttachment}
-        {...markUp.props}
+        {...markUp}
         comments={
           logic.hasDraftComments ? (
             <Suspense fallback={null}>
@@ -668,7 +662,6 @@ export const ChatTextarea = memo(function ({
           ) : undefined
         }
       />
-      {markUp.dialog}
     </>
   );
   /* Three arrangements, and the host picks one. `adoptedEarlyInput` means a host above this

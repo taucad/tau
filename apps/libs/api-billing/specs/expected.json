@@ -140,6 +140,7 @@
     "GatewayInvocation.target-EventualResolution.cfg": {
       "tier": "nightly",
       "expect": "pass",
+      "heapGigabytes": 4,
       "ref": "EventualResolution under Spec"
     },
     "GatewayInvocation.target-safety-3.cfg": {

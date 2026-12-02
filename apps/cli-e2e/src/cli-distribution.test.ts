@@ -27,6 +27,7 @@ const cliBinPath = resolve(repoRoot, 'packages/cli/dist/bin/tau.mjs');
 const hostRuntimeChildPath = resolve(repoRoot, 'packages/cli/dist/bin/host-runtime-child.mjs');
 const computeStoreWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/compute-store-worker.mjs');
 const runtimeWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/runtime-worker.mjs');
+const imageRuntimeWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/image-runtime-worker.mjs');
 const birdhouse = resolve(repoRoot, 'libs/tau-examples/src/kernels/replicad/birdhouse/main.ts');
 const openrscadKitchenSink = resolve(repoRoot, 'libs/tau-examples/src/kernels/openscad/kitchen-sink/main.scad');
 const picovoxelHelloWorld = resolve(repoRoot, 'libs/tau-examples/src/kernels/picovoxel/hello-world/main.ts');
@@ -199,11 +200,14 @@ describe('tau CLI dist (real binary)', () => {
     const result = await runCli(['serve', '--help']);
     const childStat = await stat(hostRuntimeChildPath);
     const workerStat = await stat(computeStoreWorkerPath);
+    /* `screenshot` renders there: the sandboxed runtime child may not load the native raster addon. */
+    const imageWorkerStat = await stat(imageRuntimeWorkerPath);
 
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
     expect(result.stdout).toContain('Serve a project folder to the browser on this machine');
     expect(childStat.isFile()).toBe(true);
     expect(workerStat.isFile()).toBe(true);
+    expect(imageWorkerStat.isFile()).toBe(true);
   });
 
   it('should ship a runtime worker entry that hosts the CLI runtime from workerData', async () => {

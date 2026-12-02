@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- mocks keep the environment's `ENV`/`TAU_API_URL` and the AI SDK's own export names verbatim. */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startEnvironmentHost } from '#runtime/environment.fixture.js';
 import type { EnvironmentHostFixture } from '#runtime/environment.fixture.js';
@@ -198,12 +199,16 @@ const {
   useActiveChatSession,
   useChatAutoResume,
   useChatComposer,
+  useChatSessionInScope,
+  useOptionalChatComposer,
 } = await import('#hooks/active-chat-provider.js');
 const { useChatSessionStore } = await import('#hooks/chat-session-store-provider.js');
 const { useChatSelector } = await import('#hooks/use-chat.js');
 /* The pre-A2 mirror over the mocked project and file managers; production's store is the runtime's. */
-const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider } =
+const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider, fixtureWorkingCopyOf } =
   await import('#hooks/chat-session-store.fixture.js');
+/* The working copy the mirrored store names for the `'home'` project the sessions here are acquired under. */
+const home = fixtureWorkingCopyOf('home');
 const { UnloadProvider, useFlushOnClose } = await import('#hooks/use-flush-on-close.js');
 
 const testModel: DraftAttachmentModel = {
@@ -888,6 +893,86 @@ describe('HomeNewProjectComposerProvider', () => {
 // ActiveChatProvider — session-backed contract
 // ===========================================================================
 describe('ActiveChatProvider', () => {
+  /* The provider stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b): its children
+   * mount once, before the chat is known, and keep that mount when the chat id arrives and its session is acquired. */
+  it('should keep its children mounted from no chat to an acquired session', () => {
+    let mounts = 0;
+    let composer: ReturnType<typeof useOptionalChatComposer>;
+    function Pane(): ReactNode {
+      composer = useOptionalChatComposer();
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return null;
+    }
+    const tree = (chatId: string | undefined): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home'>
+          <Pane />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { rerender } = render(tree(undefined));
+    expect(mounts).toBe(1);
+    expect(composer).toBeUndefined();
+    expect(harness.getChat).not.toHaveBeenCalled();
+
+    rerender(tree('chat_first'));
+    expect(composer?.session?.activeChatId).toBe('chat_first');
+    expect(mounts).toBe(1);
+  });
+
+  /* A placeholder is not the children's render: children first shown with a chat id still wait for its session, so
+   * a warm open renders its panes once, with the session in scope. */
+  it('should render children first given with a chat id only once its session is in scope, after a placeholder', () => {
+    const seen: Array<string | undefined> = [];
+    function Pane(): ReactNode {
+      seen.push(useOptionalChatComposer()?.session?.activeChatId);
+      return null;
+    }
+    const tree = (chatId: string | undefined, isPlaceholder: boolean): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home' placeholder={isPlaceholder ? <span /> : undefined}>
+          <Pane />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { rerender } = render(tree(undefined, true));
+    expect(seen).toEqual([]);
+    rerender(tree('chat_first', false));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((chatId) => chatId === 'chat_first')).toBe(true);
+  });
+
+  /* For one pass after the chat id arrives the children render with it and no session in scope: a session consumer
+   * gated on the chat id throws there, so it gates on the session in scope (STO-25 E2b). */
+  it('should let a session consumer under a chat id wait for the session in scope, through the acquisition pass', () => {
+    const passes: Array<{ chatId: string | undefined; isInScope: boolean }> = [];
+    function Consumer(): ReactNode {
+      return useChatComposer().session?.activeChatId;
+    }
+    function Pane({ chatId }: { readonly chatId: string | undefined }): ReactNode {
+      const isInScope = useChatSessionInScope();
+      passes.push({ chatId, isInScope });
+      return chatId !== undefined && isInScope ? <Consumer /> : null;
+    }
+    const tree = (chatId: string | undefined): React.JSX.Element => (
+      <ChatSessionStoreProvider>
+        <ActiveChatProvider chatId={chatId} projectId='home'>
+          <Pane chatId={chatId} />
+        </ActiveChatProvider>
+      </ChatSessionStoreProvider>
+    );
+
+    const { container, rerender } = render(tree(undefined));
+    rerender(tree('chat'));
+
+    expect(passes).toContainEqual({ chatId: 'chat', isInScope: false });
+    expect(container).toHaveTextContent('chat');
+  });
+
   it('should expose a draftActorRef + session triple via useChatComposer', () => {
     const { result } = renderHook(() => useChatComposer(), {
       wrapper: createSessionWrapper('chat_active'),
@@ -1039,7 +1124,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.getChat).toHaveBeenCalledWith('chat_no_model', 'home');
+        expect(harness.getChat).toHaveBeenCalledWith(home, 'chat_no_model');
       });
       expect(result.current.model.modelId).toBe('cookie-model');
     });
@@ -1060,7 +1145,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_dual_write', 'activeExecution', {
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_dual_write', 'activeExecution', {
           kind: 'tau',
           model: 'new-model',
         });
@@ -1086,7 +1171,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_effort', 'activeExecution', {
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_effort', 'activeExecution', {
           kind: 'tau',
           model: 'old-model',
           hostId: 'dev_studio',
@@ -1118,7 +1203,7 @@ describe('ActiveChatProvider', () => {
       await waitFor(() => {
         // The browser host is the only Tau placement now: the pre-cutover
         // property still parses, and is dropped rather than propagated.
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_browser_model', 'activeExecution', {
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_browser_model', 'activeExecution', {
           kind: 'tau',
           model: 'new-model',
         });
@@ -1156,7 +1241,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.getChat).toHaveBeenCalledWith('chat_no_kernel', 'home');
+        expect(harness.getChat).toHaveBeenCalledWith(home, 'chat_no_kernel');
       });
       expect(result.current.kernel.kernelId).toBe('openscad');
       expect(result.current.kernel.preference).toBe('auto');
@@ -1189,7 +1274,12 @@ describe('ActiveChatProvider', () => {
         expect(result.current.kernel.unavailableKernel?.id).toBe('build123d');
       });
       expect(result.current.kernel.kernel.id).toBe('openscad');
-      expect(harness.patchChat).not.toHaveBeenCalledWith('chat_desktop_kernel', 'activeKernel', expect.anything());
+      expect(harness.patchChat).not.toHaveBeenCalledWith(
+        home,
+        'chat_desktop_kernel',
+        'activeKernel',
+        expect.anything(),
+      );
       expect(harness.setKernel).not.toHaveBeenCalled();
     });
 
@@ -1209,10 +1299,10 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_kernel_dual_write', 'activeKernel', 'manifold');
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_kernel_dual_write', 'activeKernel', 'manifold');
       });
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_kernel_dual_write', 'kernelPreference', 'manifold');
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_kernel_dual_write', 'kernelPreference', 'manifold');
       });
       expect(harness.setKernel).not.toHaveBeenCalled();
     });
@@ -1255,7 +1345,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_pick', 'kernelPreference', 'manifold');
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_pick', 'kernelPreference', 'manifold');
       });
       expect(result.current.kernel.preference).toBe('manifold');
       expect(harness.setKernel).not.toHaveBeenCalled();
@@ -1265,7 +1355,7 @@ describe('ActiveChatProvider', () => {
       });
 
       await waitFor(() => {
-        expect(harness.patchChat).toHaveBeenCalledWith('chat_pick', 'kernelPreference', 'auto');
+        expect(harness.patchChat).toHaveBeenCalledWith(home, 'chat_pick', 'kernelPreference', 'auto');
       });
       expect(harness.setKernel).not.toHaveBeenCalled();
     });
@@ -1301,7 +1391,12 @@ describe('ActiveChatProvider', () => {
         draft: { parts: [{ type: 'text', text: 'hello world' }] },
       });
     });
-    expect(harness.patchChat).not.toHaveBeenCalledWith('chat_persist', 'draft', expect.anything());
+    expect(harness.patchChat).not.toHaveBeenCalledWith(
+      fixtureWorkingCopyOf('proj_persist'),
+      'chat_persist',
+      'draft',
+      expect.anything(),
+    );
   });
 
   it.each([false, true])(
@@ -1384,7 +1479,9 @@ describe('ActiveChatProvider', () => {
 
   it('should keep the previous presentation until the destination transcript is hydrated', async () => {
     const metadata = Promise.withResolvers<Chat | undefined>();
-    harness.getChat.mockImplementation(async (id: string) => (id === 'chat_history' ? metadata.promise : undefined));
+    harness.getChat.mockImplementation(async (_workingCopyId: WorkingCopyId, id: string) =>
+      id === 'chat_history' ? metadata.promise : undefined,
+    );
     const seen: string[] = [];
     const stores: Array<ReturnType<typeof useChatSessionStore>> = [];
     function History(): ReactNode {
@@ -1436,7 +1533,7 @@ describe('ActiveChatProvider', () => {
     'should release superseded handoffs and publish a valid %s destination',
     async (outcome) => {
       const delayed = Promise.withResolvers<Chat | undefined>();
-      harness.getChat.mockImplementation(async (id: string) => {
+      harness.getChat.mockImplementation(async (_workingCopyId: WorkingCopyId, id: string) => {
         if (id === 'chat_slow') {
           return delayed.promise;
         }
@@ -1489,7 +1586,7 @@ describe('ActiveChatProvider', () => {
       </ChatSessionStoreProvider>,
     );
 
-    expect(harness.getChat).toHaveBeenCalledWith('chat_first', 'home');
+    expect(harness.getChat).toHaveBeenCalledWith(home, 'chat_first');
 
     rerender(
       <ChatSessionStoreProvider>
@@ -1500,7 +1597,7 @@ describe('ActiveChatProvider', () => {
     );
 
     await waitFor(() => {
-      expect(harness.getChat).toHaveBeenCalledWith('chat_second', 'home');
+      expect(harness.getChat).toHaveBeenCalledWith(home, 'chat_second');
     });
   });
 

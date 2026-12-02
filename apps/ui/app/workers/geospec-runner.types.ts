@@ -54,6 +54,22 @@ export type GeoSpecRunnerWorkerInitializedResponse = {
   sessionId: string;
 };
 
+/**
+ * The steps of a runner start, in the order a start reaches them. `entry`: the worker script evaluated and received
+ * the request. `implementation`: the implementation graph loaded. `filesystem`: the project filesystem bridge answered.
+ * `modules`: the GeoSpec engine, runner and config modules loaded. `runtime`: the runner's own runtime client
+ * connected, which starts its kernel worker. `engine`: the engine's WebAssembly initialized. `modules` and `runtime`
+ * run side by side, so either may come first.
+ */
+export type GeoSpecRunnerStartPhase = 'entry' | 'implementation' | 'filesystem' | 'modules' | 'runtime' | 'engine';
+
+/** One start step finished. Sent so a start that never finishes can say how far it got. */
+export type GeoSpecRunnerWorkerStartPhaseResponse = {
+  type: 'start-phase';
+  requestId: string;
+  phase: GeoSpecRunnerStartPhase;
+};
+
 export type GeoSpecRunnerWorkerResultResponse = {
   type: 'result';
   requestId: string;
@@ -91,6 +107,7 @@ export type GeoSpecRunnerWorkerClosedResponse = {
 
 export type GeoSpecRunnerWorkerResponse =
   | GeoSpecRunnerWorkerInitializedResponse
+  | GeoSpecRunnerWorkerStartPhaseResponse
   | GeoSpecRunnerWorkerResultResponse
   | GeoSpecRunnerWorkerProgressResponse
   | GeoSpecRunnerWorkerErrorResponse

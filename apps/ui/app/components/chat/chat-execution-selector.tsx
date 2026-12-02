@@ -5,7 +5,6 @@ import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Badge } from '@taucad/ui/components/badge';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import type { ChatAgentActivity } from '#hooks/active-chat-provider.js';
-import { isDesktopTarget } from '#lib/build-target.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { useAgentHostPlacements, useBrowserAgentHostProjectAvailability } from '#hooks/use-cad-agent-config.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
@@ -212,7 +211,7 @@ export const useChatAgentSelection = (): { readonly isOffered: boolean; readonly
   return {
     isOffered:
       canSelectExecution &&
-      ((!isDesktopTarget() && selectedTarget.key !== tauTarget.key) ||
+      ((localAgentHostId() === undefined && selectedTarget.key !== tauTarget.key) ||
         hostTargets.some((target) => target.key !== selectedTarget.key)),
     label: selectedTarget.label,
   };
@@ -240,8 +239,12 @@ export const ChatExecutionSelector = memo(function ({
 
   const groupedTargets = useMemo(
     () => [
-      /* D18: the desktop build never constructs the browser worker, so it never offers the row. */
-      { name: 'Agents', items: [...(isDesktopTarget() ? [] : [tauTarget]), ...hostTargets] as ExecutionTarget[] },
+      /* D18: a page whose local host is native never offers the browser worker's row: the desktop build never constructs
+       * the worker, and a page `tau serve` served runs its one project on the daemon (served-folder TS-4, N2). */
+      {
+        name: 'Agents',
+        items: [...(localAgentHostId() === undefined ? [tauTarget] : []), ...hostTargets] as ExecutionTarget[],
+      },
     ],
     [hostTargets],
   );
@@ -308,7 +311,11 @@ export const ChatExecutionSelector = memo(function ({
       }}
       value={selectedTarget}
       title='Select an agent'
-      description={`Choose Tau ${isDesktopTarget() ? 'on this computer' : 'in this browser'}, or a Tau Host workspace.`}
+      description={
+        localAgentHostId() === undefined
+          ? 'Choose Tau in this browser, or a Tau Host workspace.'
+          : 'Choose Tau on this computer, or a Tau Host workspace.'
+      }
       searchPlaceHolder='Search agents…'
       emptyListMessage='No agents discovered.'
       onClose={onClose}

@@ -40,6 +40,7 @@ import { uiRuntimeConfigSchema } from '#runtime/ui-runtime.schema.js';
 import type { AppRuntimeClient } from '#types/runtime-client.alias.js';
 import type {
   GeoSpecRunnerWorkerInitializeRequest,
+  GeoSpecRunnerStartPhase,
   GeoSpecRunnerWorkerRequest,
   GeoSpecRunnerWorkerResponse,
   GeoSpecRunnerWorkerRunRequest,
@@ -386,6 +387,13 @@ const initializeGeoSpecWorker = async (request: GeoSpecRunnerWorkerInitializeReq
     await disposeSession();
   }
 
+  /** Tell the client one start step finished, and leave a user-timing mark a performance trace shows. */
+  const reached = (phase: GeoSpecRunnerStartPhase): void => {
+    performance.mark(`tau.geospec.start.${phase}`);
+    workerScope.postMessage({ type: 'start-phase', requestId: request.requestId, phase });
+  };
+  reached('implementation');
+
   let fileSystem: ProjectFileSystemBridge | undefined;
   let runtimeClient: AppRuntimeClient | undefined;
   let runner: GeoSpecRunner | undefined;
@@ -407,6 +415,7 @@ const initializeGeoSpecWorker = async (request: GeoSpecRunnerWorkerInitializeReq
     }
 
     fileSystem = await createProjectFileSystemProxy(request.fileSystemPort);
+    reached('filesystem');
     const runtimeFileSystem = fromFsLike(createRuntimeFsLike(fileSystem));
     runtimeClient = createRuntimeClient<AnyRuntimeDefinition>(
       createDefaultKernelOptions({
@@ -421,14 +430,25 @@ const initializeGeoSpecWorker = async (request: GeoSpecRunnerWorkerInitializeReq
       forwardOperations(runtimeClient, 'geospec', telemetry);
     }
     {
-      const [native, { createNativeGeoSpecRunner }, { readGeoSpecConfig }, exporter] = await Promise.all([
+      const modules = Promise.all([
         loadCode(async () => import('geospec-engine')),
         loadCode(async () => import('geospec/runner/native')),
         loadCode(async () => import('geospec/config')),
-        // The session owns the client and terminates it on close; the exporter only borrows it.
-        tauClientExporter({ client: runtimeClient }),
+      ]);
+      const [[native, { createNativeGeoSpecRunner }, { readGeoSpecConfig }], exporter] = await Promise.all([
+        modules.then((loaded) => {
+          reached('modules');
+          return loaded;
+        }),
+        // The session owns the client and terminates it on close; the exporter only borrows it. Building the exporter
+        // connects the client, which starts this worker's own kernel worker: the longest step of a start.
+        tauClientExporter({ client: runtimeClient }).then((connected) => {
+          reached('runtime');
+          return connected;
+        }),
       ]);
       await native.initialize();
+      reached('engine');
       const engine = new native.Engine();
       closeEngine = () => {
         engine.close();

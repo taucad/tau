@@ -129,6 +129,47 @@ const submitPrompt = async (text = prompt): Promise<void> => {
   await expect.poll(gatewayRequestCount, { timeout: 30_000 }).toBeGreaterThan(before);
 };
 
+/**
+ * Opens the latest finished turn's "Worked …" line (#2860, design policy: a finished turn's working narrative folds to
+ * one line only the reader opens) and returns its narrative. A reload rests every finished turn folded again.
+ */
+const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRole>> => {
+  const workedFold = selectors.getByRole('button', { name: /^Worked\b/u }).last();
+  await target.expectVisible(workedFold, 60_000);
+  if ((await target.getAttribute(workedFold, 'aria-expanded')) !== 'true') {
+    await target.click(workedFold);
+  }
+  await target.expectAttribute(workedFold, 'aria-expanded', 'true');
+  const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true }).last();
+  await target.expectVisible(narrative);
+  return narrative;
+};
+
+/**
+ * The finished checks' turn shows its test_model row with the failed requirement, read the way a person reaches it.
+ *
+ * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
+ * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
+ * only test_model, and a group of one is that item's own line, opening straight to its detail (#2816).
+ *
+ * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
+ */
+const expectChecksRow = async (isRetry: boolean): Promise<void> => {
+  // One fold per finished turn: with a retry, the failed first attempt's turn and the retry's.
+  await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
+  const narrative = await openLastWorkedFold();
+  await (isRetry
+    ? target.expectCount(narrative.getByRole('button', { name: /ran tests$/iu }), 0)
+    : target.click(narrative.getByRole('button', { name: 'Edited files, ran tests', exact: true })));
+  const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
+  await target.expectCount(testRow, 1);
+  await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));
+  expect(await target.getAttribute(testRow, 'aria-expanded')).toBe('false');
+  await target.click(testRow);
+  await target.expectAttribute(testRow, 'aria-expanded', 'true');
+  await target.expectVisible(narrative.getByText('1. rejects the impossible fixed box volume', { exact: true }));
+};
+
 const gatewayRequestCount = async (): Promise<number> => {
   const requests = await target.readAgentHostGatewayRequests();
   return requests.length;
@@ -192,9 +233,15 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), 60_000);
 
   /* The activity disclosure names each tool family it holds ("Read files, …, rendered models, ran tests, …"); the
-   * "Explored …" summary went with the unified reasoning and activity disclosure (456f3875b6). */
-  await target.click(selectors.getByRole('button', { name: /rendered models.*ran tests/u }).last());
-  await target.click(selectors.getByRole('button', { name: 'Tested 1 requirement' }).last());
+   * "Explored …" summary went with the unified reasoning and activity disclosure (456f3875b6). The finished turn rests
+   * folded behind its "Worked …" line (#2860), which names the same families, so the group is read inside the opened
+   * narrative, and each row opens its own detail (#2816). */
+  const narrative = await openLastWorkedFold();
+  const activityGroup = narrative.getByRole('button', { name: /rendered models.*ran tests/u });
+  await target.expectCount(activityGroup, 1);
+  await target.click(activityGroup);
+  await target.expectAttribute(activityGroup, 'aria-expanded', 'true');
+  await target.click(narrative.getByRole('button', { name: 'Tested 1 requirement' }));
   const geospecResult = selectors.getByCss('[data-target-file]').last();
   await target.expectCount(geospecResult, 1);
   const geospecState = await target.read(geospecResult);
@@ -595,9 +642,7 @@ it('accepts the project Runtime mesh', async () => {
     expect(reportLoadIds.map((id) => loads.find((load) => load.loadId === id)!.evidence!.artifacts[0]!.sha256)).toEqual(
       measuredSubjects,
     );
-    await target.click(selectors.getByRole('button', { name: /^(?:Edited files, )?ran tests$/iu }));
-    await target.expectVisible(selectors.getByText('Tested 3 requirements', { exact: true }));
-    await target.expectVisible(selectors.getByText('1. rejects the impossible fixed box volume', { exact: true }));
+    await expectChecksRow(fault !== undefined);
     if (fault !== undefined) {
       const postRetry = await readProjectTree(storage.configs[0]!);
       layoutBeforeReload = postRetry['/.tau/workbench/layout.json'];

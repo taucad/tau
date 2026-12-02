@@ -47,4 +47,20 @@ describe('prewarmExternalAgent (WP-18)', () => {
       prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: claude }, unreachable),
     ).resolves.toBeUndefined();
   });
+
+  it('opens no session on the daemon that served the page when its folder is not the project’s', async () => {
+    const origin: CadAgentExecution = { ...claude, hostId: 'origin' };
+    const refused = fakeDial();
+    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: origin }, refused.dial, async () => {
+      throw new Error('This Tau host works in /served/lamp.');
+    });
+    expect(refused.dial).not.toHaveBeenCalled();
+
+    resetExternalAgentPrewarm();
+    const served = fakeDial();
+    const servesProject = vi.fn(async () => undefined);
+    await prewarmExternalAgent({ projectId: 'p', chatId: 'c', execution: origin }, served.dial, servesProject);
+    expect(servesProject).toHaveBeenCalledWith('p');
+    expect(served.prewarm).toHaveBeenCalledTimes(1);
+  });
 });

@@ -25,7 +25,7 @@ import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 
 import { createAcpExternalAgentPort } from '#acp/index.js';
 import type { AcpAdapter, AgentMediaTranscoder } from '#acp/index.js';
-import { createHostToolRegistry, createHostWebResearchClient } from '#agent-tools.js';
+import { createHostRootMutationQueues, createHostToolRegistry, createHostWebResearchClient } from '#agent-tools.js';
 import type { HostRuntimeClient, HostToolFileSystem, HostToolRegistryOptions } from '#agent-tools.js';
 import { projectHostMachine } from '#project-host.machine.js';
 import type { ProjectHostQueued } from '#project-host.schemas.js';
@@ -114,7 +114,7 @@ export type ProjectHostOptions = Pick<
   Pick<AgentLauncherOptions, 'systemPrompt' | 'model' | 'modelTransport' | 'credential'> &
   Pick<
     HostToolRegistryOptions,
-    'systemSkillBundles' | 'geospecRunner' | 'machines' | 'prepareKernel' | 'preparableKernels'
+    'systemSkillBundles' | 'geospecRunner' | 'machines' | 'prepareKernel' | 'preparableKernels' | 'imageClient'
   > &
   Readonly<{
     /** Absolute project root: the live checkout, and where `.tau/chats/` lives. */
@@ -490,11 +490,14 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
   const shellCheckouts = createShellCheckouts({ checkouts, executions: revisions.executions, workspaceRoot });
   const shell = options.shell?.(shellCheckouts.checkouts, chatOfEntered(entered));
   const registryOptions = {
+    /* One edit queue per physical root for every registry this host builds: its own and one per placement. */
+    mutations: createHostRootMutationQueues(),
     revisions: revisions.history,
     filesystem: (root: string) => fileSystem.open(root),
     /* Per root: a candidate turn's kernel reads the tree that turn writes. */
     runtimeClient: async (root: string) => options.runtimeClient(root),
     parameterActor: async (root: string, entry: string) => parameters.get(parameterKey(root, entry)),
+    ...(options.imageClient === undefined ? {} : { imageClient: options.imageClient }),
     ...(options.systemSkillBundles === undefined ? {} : { systemSkillBundles: options.systemSkillBundles }),
     ...(options.geospecRunner === undefined ? {} : { geospecRunner: options.geospecRunner }),
     /* The machine tools, over a facet this host already serves; a job names the project by its id. */

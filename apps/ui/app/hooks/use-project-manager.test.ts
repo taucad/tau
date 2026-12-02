@@ -25,7 +25,7 @@ import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceF
 import { rootedPathOf } from '@taucad/fs-client/rooted-content-client';
 import type { useFileManager } from '#hooks/use-file-manager.js';
 import { consumableBytes } from '@taucad/fs-bridge';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { migratedWorkingCopyId, projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { Project, ProjectManifest } from '@taucad/types';
 import { serializeStartRecord, startRecordPath } from '@taucad/revisions';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
@@ -36,6 +36,8 @@ import type {
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import type {
@@ -49,8 +51,13 @@ import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 
+/* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
+const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+const unrelatedProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
+/* The fake project's one working copy: a migrated row's key, its project id (project identity OQ3). */
+const fakeCopy = routeKeysOf(fakeProjectId).routeId;
 const fakeProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: fakeProjectId,
   name: 'Test Project',
   description: '',
   tags: [],
@@ -62,7 +69,7 @@ const fakeLocator: ProjectLocator = {
   relativeDirectory: 'test-project',
 };
 const unrelatedProject: Project = createProjectFixture({
-  id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+  id: unrelatedProjectId,
   name: 'Unrelated Project',
   description: '',
   tags: [],
@@ -78,7 +85,7 @@ const validProjectDiscovery: ProjectDiscoveryResult = {
   entries: [
     {
       status: 'valid',
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       manifest: projectToManifest(fakeProject),
       locator: fakeLocator,
     },
@@ -100,7 +107,7 @@ const liveWorkspaceDiscovery: ProjectDiscoveryResult = {
   entries: [
     {
       status: 'valid',
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       manifest: projectToManifest(fakeProject),
       locator: liveWorkspaceLocator,
     },
@@ -160,7 +167,7 @@ const mockCommitPendingProjectDirectory = vi.fn<FileManagerProxy['commitPendingP
 });
 const mockListProjectManifests = vi.fn<() => Promise<ProjectDiscoveryResult>>(async () => ({ roots: [], entries: [] }));
 const mockAdoptProjectDirectory = vi.fn<FileManagerProxy['adoptProjectDirectory']>(async () => ({
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
 }));
 
@@ -497,9 +504,9 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   kind: 'create',
   backend: 'opfs',
   providerBasePath: 'test-project',
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProject.id, lastActivityAt: 10 },
+  library: { projectId: fakeProjectId, lastActivityAt: 10 },
   files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
   chat: {
     id: 'cht_create',
@@ -510,7 +517,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
     updatedAt: 10,
   },
   editorState: {
-    projectId: fakeProject.id,
+    projectId: fakeProjectId,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: 'cht_create',
@@ -523,7 +530,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
 const pendingPermanentDelete: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
   operationId: 'req_bbbbbbbbbbbbbbbbbbbbb',
   kind: 'permanent-delete',
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   storage: {
     backend: 'opfs',
     providerBasePath: 'test-project',
@@ -605,7 +612,7 @@ const mockTouchProjectActivity = vi.fn(async (projectId: string, activityAt?: nu
 /* A chat is files, not an object-store row (W17): the chat half of the manager
  * talks to `createChatFileStore`, so the doubles that used to sit on the worker
  * sit on the store. */
-const mockPutChatRecord = vi.fn<(chat: Chat) => Promise<void>>(async () => undefined);
+const mockPutChatRecord = vi.fn<(workingCopyId: WorkingCopyId, chat: Chat) => Promise<void>>(async () => undefined);
 const mockInvalidateChatLog = vi.fn();
 const mockReadChatRecords = vi.fn<(resourceId: string) => Promise<ChatRecord[]>>(async () => []);
 vi.mock('#db/chat-file-storage.js', () => ({
@@ -740,6 +747,23 @@ const createCountingWrapper = () => {
     );
   };
   return { wrapper, projectsInvalidations, queryClient };
+};
+
+/**
+ * Mount a reader of each project's chats, as a chat list does, without reading through the library. A listed project's
+ * chat-metadata watch is open only while something reads its chats (fast-path blueprint FW6).
+ */
+const mountChatReaders = (queryClient: QueryClient, projectIds: readonly string[]): (() => void) => {
+  const unsubscribes = projectIds.map((projectId) =>
+    new QueryObserver(queryClient, { queryKey: ['chats', projectId, 'reader'], queryFn: async () => [] }).subscribe(
+      () => undefined,
+    ),
+  );
+  return () => {
+    for (const unsubscribe of unsubscribes) {
+      unsubscribe();
+    }
+  };
 };
 
 const createInspectableWrapper = () => {
@@ -968,22 +992,25 @@ describe('useProjectManager.createProject', () => {
     mockVerifyProjectRoute.mockResolvedValue({ status: 'unavailable' });
     emitWorkerChange('fileDeleted', '/test-project/tau.json');
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
-    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: fakeProject.id });
+    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
+      routeId: fakeProjectId,
+      projectId: fakeProjectId,
+    });
   });
 
   it('preserves a current discovery conflict even when exact verification would succeed', async () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [],
       entries: [fakeLocator, { ...fakeLocator, relativeDirectory: 'test-project-copy' }].map((locator) => ({
-        status: 'duplicate-id',
-        projectId: fakeProject.id,
+        status: 'valid',
+        projectId: fakeProjectId,
         manifest: projectToManifest(fakeProject),
         locator,
       })),
     });
     mockVerifyProjectRoute.mockResolvedValue({
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
@@ -994,14 +1021,14 @@ describe('useProjectManager.createProject', () => {
   it('admits an exact verified target without scanning the project catalog', async () => {
     mockVerifyProjectRoute.mockResolvedValue({
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
       status: 'ready',
       project: { id: fakeProject.id },
     });
-    expect(mockVerifyProjectRoute).toHaveBeenCalledWith({ projectId: fakeProject.id });
+    expect(mockVerifyProjectRoute).toHaveBeenCalledWith({ routeId: fakeProjectId, projectId: fakeProjectId });
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
 
@@ -1013,10 +1040,10 @@ describe('useProjectManager.createProject', () => {
     mockPermanentlyDeleteProjectDirectory.mockReturnValueOnce(deletion.promise);
     mockVerifyProjectRoute.mockResolvedValue({
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: pendingPermanentDelete.storage.providerBasePath,
     });
@@ -1039,7 +1066,7 @@ describe('useProjectManager.createProject', () => {
     await vi.waitFor(() => {
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalled();
     });
-    libraryRead.resolve({ projectId: fakeProject.id, lastActivityAt: 10 });
+    libraryRead.resolve({ projectId: fakeProjectId, lastActivityAt: 10 });
 
     await expect(access).resolves.toMatchObject({ status: 'recovering' });
     deletion.resolve({ status: 'deleted' });
@@ -1049,7 +1076,7 @@ describe('useProjectManager.createProject', () => {
   it('retries superseded target verification without publishing its old result', async () => {
     mockVerifyProjectRoute.mockResolvedValueOnce({ status: 'superseded' }).mockResolvedValueOnce({
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
@@ -1061,7 +1088,7 @@ describe('useProjectManager.createProject', () => {
     mockGetPendingProjectOperations.mockResolvedValue([pendingCreate]);
     mockVerifyProjectRoute.mockResolvedValue({
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectRouteAccess(fakeProject.id);
@@ -1096,7 +1123,7 @@ describe('useProjectManager.createProject', () => {
     });
     expect(queryClient.getQueryData<ProjectListing>(['projects'])?.projects).toEqual([
       expect.objectContaining({
-        projectId: fakeProject.id,
+        projectId: fakeProjectId,
         manifest: projectToManifest(fakeProject),
         slugs: { workspaceSlug: 'workshop', projectSlug: 'test-project' },
       }),
@@ -1140,7 +1167,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'node', path: nodeWorkspacePath } }],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: nodeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: nodeLocator },
       ],
     });
     mockListWorkspaces.mockResolvedValue([
@@ -1167,7 +1194,7 @@ describe('useProjectManager.createProject', () => {
       expect.objectContaining({
         upserts: [
           {
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             backend: 'node',
             path: nodeWorkspacePath,
             providerBasePath: 'test-project',
@@ -1182,10 +1209,10 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }, ...liveWorkspaceDiscovery.roots],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: liveWorkspaceLocator,
         },
@@ -1211,7 +1238,7 @@ describe('useProjectManager.createProject', () => {
   it('reports selected-workspace conflicts instead of a false Home-ready result', async () => {
     mockIsFileSystemAccessSupported = true;
     const staleConfig = {
-      projectId: unrelatedProject.id,
+      projectId: unrelatedProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_disconnected',
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
@@ -1227,10 +1254,10 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }, ...liveWorkspaceDiscovery.roots],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: liveWorkspaceLocator,
         },
@@ -1252,7 +1279,7 @@ describe('useProjectManager.createProject', () => {
 
   it('repairs only fresh unique blocked routes and refreshes roots once', async () => {
     const staleConfig = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_disconnected',
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
@@ -1278,7 +1305,7 @@ describe('useProjectManager.createProject', () => {
       canonicalWorkspaceId: 'wsp_live',
       repairs: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           sourceWorkspaceId: 'wsp_disconnected',
           providerBasePath: liveWorkspaceLocator.relativeDirectory,
         },
@@ -1359,7 +1386,7 @@ describe('useProjectManager.createProject', () => {
         await creation;
       });
       await expect(result.current.getProjectListing()).resolves.toMatchObject({
-        projects: [expect.objectContaining({ projectId: fakeProject.id })],
+        projects: [expect.objectContaining({ projectId: fakeProjectId })],
         conflicts: [],
         recoveries: [],
       });
@@ -1387,7 +1414,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProject.id, manifest: projectToManifest(fakeProject) }],
+      projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
     });
 
     expect(mockGetPendingProjectOperations).toHaveBeenCalledOnce();
@@ -1469,7 +1496,7 @@ describe('useProjectManager.createProject', () => {
 
     await expect(result.current.getProjectListing()).rejects.toThrow('journal unavailable');
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProject.id }],
+      projects: [{ projectId: fakeProjectId }],
     });
 
     expect(mockGetPendingProjectOperations).toHaveBeenCalledTimes(2);
@@ -1532,14 +1559,14 @@ describe('useProjectManager.createProject', () => {
       roots: [],
       entries: [
         {
-          status: 'duplicate-id',
-          projectId: fakeProject.id,
+          status: 'valid',
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: fakeLocator,
         },
         {
-          status: 'duplicate-id',
-          projectId: fakeProject.id,
+          status: 'valid',
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: duplicateLocator,
         },
@@ -1552,7 +1579,7 @@ describe('useProjectManager.createProject', () => {
 
   it('classifies a configured project on an inaccessible root as unavailable', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: 'test-project',
     });
@@ -1573,7 +1600,7 @@ describe('useProjectManager.createProject', () => {
 
   it('blocks an alternate occurrence when the configured root of a known workspace was omitted from discovery', async () => {
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_unavailable',
       providerBasePath: 'original',
@@ -1589,7 +1616,7 @@ describe('useProjectManager.createProject', () => {
       conflicts: [
         {
           status: 'route-blocked',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: fakeLocator,
         },
@@ -1601,7 +1628,7 @@ describe('useProjectManager.createProject', () => {
 
   it('blocks re-pointing a project whose known workspace root is inaccessible', async () => {
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_live',
       providerBasePath: 'original',
@@ -1620,7 +1647,7 @@ describe('useProjectManager.createProject', () => {
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
       projects: [],
-      conflicts: [{ status: 'route-blocked', projectId: fakeProject.id, manifest: projectToManifest(fakeProject) }],
+      conflicts: [{ status: 'route-blocked', projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
     });
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
@@ -1628,7 +1655,7 @@ describe('useProjectManager.createProject', () => {
 
   it('restores a library whose configs cite a workspace that no longer exists (eviction incident repro)', async () => {
     const dangling = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_evicted',
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
@@ -1640,11 +1667,11 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProject.id, manifest: projectToManifest(fakeProject) }],
+      projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
       conflicts: [],
     });
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_live',
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
@@ -1660,7 +1687,7 @@ describe('useProjectManager.createProject', () => {
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           workspaceName: 'Workshop',
           slugs: { workspaceSlug: 'workshop', projectSlug: 'test-project' },
@@ -1671,7 +1698,7 @@ describe('useProjectManager.createProject', () => {
 
   it('keeps duplicate-id for genuinely duplicated identities while a blocked route stays route-blocked', async () => {
     const configured = {
-      projectId: unrelatedProject.id,
+      projectId: unrelatedProjectId,
       backend: 'webaccess',
       workspaceId: 'wsp_unavailable',
       providerBasePath: 'original-1',
@@ -1684,16 +1711,16 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: { ...fakeLocator, relativeDirectory: 'copy' },
         },
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: unrelatedLocator,
         },
@@ -1712,7 +1739,7 @@ describe('useProjectManager.createProject', () => {
   describe('tau.json failure recovery', () => {
     const copyLocator: ProjectLocator = { ...fakeLocator, relativeDirectory: 'test-project-copy' };
     const boundToOriginal: ProjectFileSystemConfig = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     };
@@ -1725,14 +1752,14 @@ describe('useProjectManager.createProject', () => {
         roots: [{ status: 'complete', root: { backend: 'opfs' } }],
         entries: [
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: fakeLocator,
           },
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: copyLocator,
           },
@@ -1745,7 +1772,7 @@ describe('useProjectManager.createProject', () => {
       expect(listing.conflicts).toEqual([
         {
           status: 'duplicate-id',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: copyLocator,
         },
@@ -1758,14 +1785,14 @@ describe('useProjectManager.createProject', () => {
         roots: [{ status: 'complete', root: { backend: 'opfs' } }],
         entries: [
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: fakeLocator,
           },
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: copyLocator,
           },
@@ -1776,7 +1803,7 @@ describe('useProjectManager.createProject', () => {
       await result.current.chooseProjectDirectory(copyLocator, fakeProject.id);
 
       expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith({
-        projectId: fakeProject.id,
+        projectId: fakeProjectId,
         backend: 'opfs',
         providerBasePath: copyLocator.relativeDirectory,
       });
@@ -1806,14 +1833,14 @@ describe('useProjectManager.createProject', () => {
         roots: [{ status: 'complete', root: { backend: 'opfs' } }],
         entries: [
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: fakeLocator,
           },
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: copyLocator,
           },
@@ -1826,7 +1853,7 @@ describe('useProjectManager.createProject', () => {
       expect(mockDeleteProjectResources).toHaveBeenCalledWith(staleId);
       // One route per physical directory, which is what the workspace service admits.
       expect([...configs.values()]).toEqual([
-        { projectId: fakeProject.id, backend: 'opfs', providerBasePath: copyLocator.relativeDirectory },
+        { projectId: fakeProjectId, backend: 'opfs', providerBasePath: copyLocator.relativeDirectory },
       ]);
     });
 
@@ -1842,7 +1869,7 @@ describe('useProjectManager.createProject', () => {
         entries: [
           {
             status: 'valid',
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: fakeLocator,
           },
@@ -1905,7 +1932,7 @@ describe('useProjectManager.createProject', () => {
           },
           {
             status: 'valid',
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: copyLocator,
           },
@@ -1951,7 +1978,7 @@ describe('useProjectManager.createProject', () => {
 
   it('should refuse an established route when its generated identity conflicts', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     });
@@ -1961,7 +1988,7 @@ describe('useProjectManager.createProject', () => {
         {
           status: 'invalid',
           locator: fakeLocator,
-          issue: { code: 'identity-conflict', expectedProjectId: fakeProject.id, actualProjectId: unrelatedProject.id },
+          issue: { code: 'identity-conflict', expectedProjectId: fakeProjectId, actualProjectId: unrelatedProjectId },
         },
       ],
     });
@@ -1972,7 +1999,7 @@ describe('useProjectManager.createProject', () => {
 
   it('keeps a config whose directory is discovered but unreadable', async () => {
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     } as const;
@@ -2058,7 +2085,7 @@ describe('useProjectManager.createProject', () => {
 
   it('deletes a config with no discovered directory under a complete root', async () => {
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     } as const;
@@ -2092,11 +2119,11 @@ describe('useProjectManager.createProject', () => {
         active--;
       }
     });
-    const key = ['chats', 'p', 'records', 'held-owner'];
+    const key = ['chats', fakeCopy, 'records', 'held-owner'];
     const query = new QueryObserver(queryClient, {
       queryKey: key,
       queryFn: async ({ signal }) => {
-        const records = await result.current.getChatRecordsForResource('p');
+        const records = await result.current.getChatRecordsForResource(fakeCopy);
         signal.throwIfAborted();
         return records;
       },
@@ -2105,7 +2132,13 @@ describe('useProjectManager.createProject', () => {
     const unsubscribe = query.subscribe((snapshot) => {
       values.push(snapshot.data);
     });
-    const record = (name: string): ChatRecord => ({ id: 'c', resourceId: 'p', name, createdAt: 1, updatedAt: 2 });
+    const record = (name: string): ChatRecord => ({
+      id: 'c',
+      resourceId: fakeProjectId,
+      name,
+      createdAt: 1,
+      updatedAt: 2,
+    });
     try {
       await waitFor(() => {
         expect(replies).toHaveLength(1);
@@ -2117,7 +2150,7 @@ describe('useProjectManager.createProject', () => {
         expect(queryClient.getQueryData<ChatRecord[]>(key)?.[0]?.name).toBe('Seed');
       });
       act(() => {
-        emitWorkerChange('fileWritten', '/projects/p/.tau/chats/c/chat.json');
+        emitWorkerChange('fileWritten', `/projects/${fakeCopy}/.tau/chats/c/chat.json`);
       });
       await waitFor(() => {
         expect(replies).toHaveLength(2);
@@ -2125,7 +2158,7 @@ describe('useProjectManager.createProject', () => {
       for (let tick = 0; tick < 5; tick++) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Separate event turns reproduce cancellation before non-abortable metadata bytes settle.
         await act(async () => {
-          emitWorkerChange('fileWritten', '/projects/p/.tau/chats/c/chat.json');
+          emitWorkerChange('fileWritten', `/projects/${fakeCopy}/.tau/chats/c/chat.json`);
           await new Promise<void>((resolve) => {
             setTimeout(resolve, 0);
           });
@@ -2238,7 +2271,14 @@ describe('useProjectManager.createProject', () => {
       mountTable: mounts,
     });
     await service.configureProjectRoots({
-      projects: [{ projectId: fakeProject.id, ...scope, providerBasePath: 'physical-metadata-project' }],
+      projects: [
+        {
+          routeId: migratedWorkingCopyId(fakeProjectId),
+          projectId: fakeProjectId,
+          ...scope,
+          providerBasePath: 'physical-metadata-project',
+        },
+      ],
       roots: [],
     });
     const home = service.createRootedFileSystem('/');
@@ -2267,9 +2307,9 @@ describe('useProjectManager.createProject', () => {
     queryClient.setQueryData<ProjectListing>(['projects'], {
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProject.id, lastActivityAt: 1 },
+          library: { projectId: fakeProjectId, lastActivityAt: 1 },
           locator: fakeLocator,
         },
       ],
@@ -2279,7 +2319,11 @@ describe('useProjectManager.createProject', () => {
     });
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const view = renderHook(() => useProjectManager(), { wrapper });
+    const unmountReaders = mountChatReaders(queryClient, [fakeProject.id]);
     try {
+      await waitFor(() => {
+        expect(mockWatchRecordFile).toHaveBeenCalled();
+      });
       await act(async () => {
         await Promise.resolve();
       });
@@ -2298,6 +2342,7 @@ describe('useProjectManager.createProject', () => {
       });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['chats', fakeProject.id] }, { cancelRefetch: false });
     } finally {
+      unmountReaders();
       view.unmount();
       stopHome();
       stopProject();
@@ -2323,9 +2368,9 @@ describe('useProjectManager.createProject', () => {
       const listing: ProjectListing = {
         projects: [
           {
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
-            library: { projectId: fakeProject.id, lastActivityAt: 1 },
+            library: { projectId: fakeProjectId, lastActivityAt: 1 },
             locator: fakeLocator,
           },
         ],
@@ -2349,11 +2394,12 @@ describe('useProjectManager.createProject', () => {
             queryClient.setQueryData<ProjectListing>(['projects'], listing);
           });
         }
+        /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
+        act(() => {
+          pending = view.result.current.getChatRecordsForResource(fakeCopy);
+        });
         await waitFor(() => {
           expect(mockWatchRecordFile).toHaveBeenCalled();
-        });
-        act(() => {
-          pending = view.result.current.getChatRecordsForResource(fakeProject.id);
         });
         await act(async () => {
           await Promise.resolve();
@@ -2395,15 +2441,15 @@ describe('useProjectManager.createProject', () => {
       queryClient.setQueryData<ProjectListing>(['projects'], {
         projects: [
           {
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
-            library: { projectId: fakeProject.id, lastActivityAt: 1 },
+            library: { projectId: fakeProjectId, lastActivityAt: 1 },
             locator: fakeLocator,
           },
           {
-            projectId: unrelatedProject.id,
+            projectId: unrelatedProjectId,
             manifest: projectToManifest(unrelatedProject),
-            library: { projectId: unrelatedProject.id, lastActivityAt: 1 },
+            library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
             locator: unrelatedLocator,
           },
         ],
@@ -2412,6 +2458,7 @@ describe('useProjectManager.createProject', () => {
         workspaceBindingRepairs: [],
       });
       const view = renderHook(() => useProjectManager(), { wrapper });
+      const unmountReaders = mountChatReaders(queryClient, [fakeProject.id, unrelatedProject.id]);
       let pending: Promise<ChatRecord[]> | undefined;
       try {
         await waitFor(() => {
@@ -2423,7 +2470,7 @@ describe('useProjectManager.createProject', () => {
           });
         }
         act(() => {
-          pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+          pending = view.result.current.getChatRecordsForResource(fakeCopy);
         });
         const settled = Promise.allSettled(pending ? [pending] : []);
         await waitFor(() => {
@@ -2440,6 +2487,7 @@ describe('useProjectManager.createProject', () => {
         });
       } finally {
         siblingReady.resolve();
+        unmountReaders();
         view.unmount();
         await Promise.allSettled(pending ? [pending] : []);
         queryClient.clear();
@@ -2471,15 +2519,15 @@ describe('useProjectManager.createProject', () => {
     queryClient.setQueryData<ProjectListing>(['projects'], {
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProject.id, lastActivityAt: 1 },
+          library: { projectId: fakeProjectId, lastActivityAt: 1 },
           locator: fakeLocator,
         },
         {
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
-          library: { projectId: unrelatedProject.id, lastActivityAt: 1 },
+          library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
           locator: unrelatedLocator,
         },
       ],
@@ -2580,15 +2628,15 @@ describe('useProjectManager.createProject', () => {
     queryClient.setQueryData<ProjectListing>(['projects'], {
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProject.id, lastActivityAt: 1 },
+          library: { projectId: fakeProjectId, lastActivityAt: 1 },
           locator: fakeLocator,
         },
         {
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
-          library: { projectId: unrelatedProject.id, lastActivityAt: 1 },
+          library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
           locator: unrelatedLocator,
         },
       ],
@@ -2603,6 +2651,8 @@ describe('useProjectManager.createProject', () => {
       }),
       { wrapper },
     );
+    /* The sibling's watch is open, and can fail, only while something reads its chats (FW6). */
+    const unmountReaders = mountChatReaders(queryClient, [unrelatedProject.id]);
     let pendingRetry: Promise<unknown> | undefined;
     try {
       await waitFor(() => {
@@ -2641,6 +2691,7 @@ describe('useProjectManager.createProject', () => {
     } finally {
       siblingReady.resolve();
       retryReady.resolve();
+      unmountReaders();
       view.unmount();
       await Promise.allSettled(pendingRetry ? [pendingRetry] : []);
       queryClient.clear();
@@ -2663,7 +2714,7 @@ describe('useProjectManager.createProject', () => {
     let pending: Promise<ChatRecord[]> | undefined;
     try {
       act(() => {
-        pending = view.result.current.getChatRecordsForResource(fakeProject.id);
+        pending = view.result.current.getChatRecordsForResource(fakeCopy);
       });
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalledWith(
@@ -2700,9 +2751,9 @@ describe('useProjectManager.createProject', () => {
     queryClient.setQueryData<ProjectListing>(['projects'], {
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProject.id, lastActivityAt: 1 },
+          library: { projectId: fakeProjectId, lastActivityAt: 1 },
           locator: fakeLocator,
         },
       ],
@@ -2712,10 +2763,14 @@ describe('useProjectManager.createProject', () => {
     });
     const view = renderHook(() => useProjectManager(), { wrapper });
     try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      /* No reader is mounted, so the read itself opens the project's watch (FW6) and waits on its registration. */
+      const pending = view.result.current.getChatRecordsForResource(fakeCopy);
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalled();
       });
-      const pending = view.result.current.getChatRecordsForResource(fakeProject.id);
       const unsettled = Symbol('unsettled');
       const refused = expect(pending).rejects.toThrow('Chat observation was disposed.');
       /* The facade is the runtime's: a provider unmount releases nothing (B9). */
@@ -2749,9 +2804,9 @@ describe('useProjectManager.createProject', () => {
     queryClient.setQueryData<ProjectListing>(['projects'], {
       projects: [
         {
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProject.id, lastActivityAt: 1 },
+          library: { projectId: fakeProjectId, lastActivityAt: 1 },
           locator: fakeLocator,
         },
       ],
@@ -2760,6 +2815,7 @@ describe('useProjectManager.createProject', () => {
       workspaceBindingRepairs: [],
     });
     const view = renderHook(() => useProjectManager(), { wrapper });
+    const unmountReaders = mountChatReaders(queryClient, [fakeProject.id]);
     try {
       await waitFor(() => {
         expect(mockWatchRecordFile).toHaveBeenCalled();
@@ -2779,6 +2835,7 @@ describe('useProjectManager.createProject', () => {
       expect(view.result.current.metadataObservationError).toBeUndefined();
     } finally {
       ready.resolve();
+      unmountReaders();
       view.unmount();
       queryClient.clear();
       mockWatchRecordFile.mockImplementation(recordWatch);
@@ -2880,10 +2937,10 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: unrelatedLocator,
         },
@@ -2902,7 +2959,7 @@ describe('useProjectManager.createProject', () => {
     const entries: Array<Extract<ProjectDiscoveryEntry, { status: 'valid' }>> = Array.from(
       { length: 500 },
       (_, index) => {
-        const projectId = `proj_${String(index).padStart(21, '0')}`;
+        const projectId = projectIdSchema.parse(`proj_${String(index).padStart(21, '0')}`);
         return {
           status: 'valid',
           projectId,
@@ -2946,7 +3003,7 @@ describe('useProjectManager.createProject', () => {
     // The project moved from OPFS to a live workspace: the pass re-points the
     // config, and the sweep must judge the new route, not the pre-pass one.
     const configs = new Map<string, ProjectFileSystemConfig>([
-      [fakeProject.id, { projectId: fakeProject.id, backend: 'opfs', providerBasePath: fakeLocator.relativeDirectory }],
+      [fakeProject.id, { projectId: fakeProjectId, backend: 'opfs', providerBasePath: fakeLocator.relativeDirectory }],
     ]);
     mockGetAllProjectFileSystemConfigs.mockImplementation(async () => [...configs.values()]);
     mockSetProjectFileSystemConfig.mockImplementation(async (config: ProjectFileSystemConfig) => {
@@ -2961,7 +3018,7 @@ describe('useProjectManager.createProject', () => {
       entries: [
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: liveWorkspaceLocator,
         },
@@ -2972,7 +3029,7 @@ describe('useProjectManager.createProject', () => {
     await result.current.getProjectListing();
 
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: fakeProject.id, backend: 'webaccess', workspaceId: 'wsp_live' }),
+      expect.objectContaining({ projectId: fakeProjectId, backend: 'webaccess', workspaceId: 'wsp_live' }),
     );
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
@@ -3007,7 +3064,7 @@ describe('useProjectManager.createProject', () => {
 
   it('should skip orphan collection from a pass superseded by a durable route configuration change', async () => {
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     } as const;
@@ -3027,7 +3084,7 @@ describe('useProjectManager.createProject', () => {
 
     await act(async () => {
       await expect(result.current.getProjectListing()).resolves.toMatchObject({
-        projects: [{ projectId: fakeProject.id }],
+        projects: [{ projectId: fakeProjectId }],
       });
     });
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
@@ -3038,7 +3095,7 @@ describe('useProjectManager.createProject', () => {
 
   it('classifies discovered projects using library trash state', async () => {
     mockGetProjectLibraryState.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       lastActivityAt: 10,
       deletedAt: 11,
     });
@@ -3061,7 +3118,7 @@ describe('useProjectManager.createProject', () => {
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'trashed' });
     expect(mockReadFile).toHaveBeenCalledWith(libraryFilePath, 'utf8');
     expect(mockCreateProjectLibraryState).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: fakeProject.id, deletedAt: 55 }),
+      expect.objectContaining({ projectId: fakeProjectId, deletedAt: 55 }),
     );
   });
 
@@ -3072,10 +3129,10 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const listing = await result.current.getProjectListing();
-    expect(listing).toMatchObject({ projects: [{ library: { projectId: fakeProject.id } }], conflicts: [] });
+    expect(listing).toMatchObject({ projects: [{ library: { projectId: fakeProjectId } }], conflicts: [] });
     expect(listing.projects[0]?.library).not.toHaveProperty('deletedAt');
     expect(mockCreateProjectLibraryStates).toHaveBeenCalledWith([
-      expect.objectContaining({ projectId: fakeProject.id }),
+      expect.objectContaining({ projectId: fakeProjectId }),
     ]);
     expect(mockCreateProjectLibraryStates.mock.calls[0]?.[0][0]).not.toHaveProperty('deletedAt');
   });
@@ -3086,12 +3143,12 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ library: { projectId: fakeProject.id, lastActivityAt: 1_700_000_000_000 } }],
+      projects: [{ library: { projectId: fakeProjectId, lastActivityAt: 1_700_000_000_000 } }],
     });
     expect(mockStat).toHaveBeenCalledWith(`/projects/${fakeProject.id}/tau.json`);
     expect(mockCreateProjectLibraryStates).toHaveBeenCalledWith([
       {
-        projectId: fakeProject.id,
+        projectId: fakeProjectId,
         lastActivityAt: 1_700_000_000_000,
       },
     ]);
@@ -3145,7 +3202,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProject.id, manifest: projectToManifest(fakeProject) }],
+      projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
       conflicts: [],
     });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
@@ -3188,14 +3245,14 @@ describe('useProjectManager.createProject', () => {
         roots: validProjectDiscovery.roots,
         entries: [
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: fakeLocator,
           },
           {
-            status: 'duplicate-id',
-            projectId: fakeProject.id,
+            status: 'valid',
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: { ...fakeLocator, relativeDirectory: 'test-project-copy' },
           },
@@ -3264,7 +3321,7 @@ describe('useProjectManager.createProject', () => {
         ...validProjectDiscovery.entries,
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: unrelatedLocator,
         },
@@ -3281,9 +3338,9 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: unrelatedProject.id, manifest: projectToManifest(unrelatedProject) }],
+      projects: [{ projectId: unrelatedProjectId, manifest: projectToManifest(unrelatedProject) }],
       conflicts: [],
-      recoveries: [{ projectId: fakeProject.id, status: 'recovering' }],
+      recoveries: [{ projectId: fakeProjectId, status: 'recovering' }],
     });
     await expect(result.current.getProjectRouteAccess(unrelatedProject.id)).resolves.toMatchObject({
       status: 'ready',
@@ -3421,13 +3478,13 @@ describe('useProjectManager.createProject', () => {
       providerBasePath: pendingCreate.providerBasePath,
       scope: { backend: 'opfs' },
       files: pendingCreate.files,
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       manifest: serializeProjectManifest(projectToManifest(fakeProject)),
       /* The attempt hands its bytes over: the bridge transfers them instead of copying the import. */
       [consumableBytes]: true,
     });
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: pendingCreate.providerBasePath,
     });
@@ -3707,20 +3764,20 @@ describe('useProjectManager.createProject', () => {
       entries: [
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: { ...fakeLocator, relativeDirectory: 'Test-Project' },
         },
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: { ...fakeLocator, relativeDirectory: 'test-project-1' },
         },
         // A directory in another storage root cannot collide.
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: { ...liveWorkspaceLocator, relativeDirectory: 'test-project-2' },
         },
@@ -3896,7 +3953,7 @@ describe('useProjectManager.createProject', () => {
         expect(completed).toBe(true);
         expect(mockCompletePending).toHaveBeenCalledWith(operationId);
         expect(attachmentFiles.get(`${chatAttachments}/${image.hash}.png`)).toEqual(bytes);
-        expect(mockPutChatRecord.mock.calls.at(-1)?.[0]).toMatchObject({ startupRequest: startup });
+        expect(mockPutChatRecord.mock.calls.at(-1)?.[1]).toMatchObject({ startupRequest: startup });
       },
     );
 
@@ -3934,7 +3991,10 @@ describe('useProjectManager.createProject', () => {
       });
       expect(mockPrepareProjectCreation).toHaveBeenCalledOnce();
       expect(mockPutChatRecord).toHaveBeenCalledTimes(2);
-      expect(mockPutChatRecord.mock.calls.map(([chat]) => chat.startupRequest?.id)).toEqual([startup?.id, startup?.id]);
+      expect(mockPutChatRecord.mock.calls.map(([, chat]) => chat.startupRequest?.id)).toEqual([
+        startup?.id,
+        startup?.id,
+      ]);
     });
 
     it('copies every draft attachment into the new chat before its startup record is written', async () => {
@@ -4024,7 +4084,8 @@ describe('useProjectManager.createProject', () => {
         expect(mockCompletePending).toHaveBeenCalledWith(operationId);
       });
       expect(attachmentFiles.has(`${chatAttachments}/${image.hash}.png`)).toBe(true);
-      expect(mockPutChatRecord).toHaveBeenCalledWith(persisted.chat);
+      /* Into the route the commit mounted: the migrated key of the operation's project id (project identity W3). */
+      expect(mockPutChatRecord).toHaveBeenCalledWith(routeKeysOf(persisted.projectId).routeId, persisted.chat);
     });
 
     /* XD2: a creation replayed after a crash keeps its first chat's placement on this device, as the first try would. */
@@ -4261,7 +4322,7 @@ describe('useProjectManager.createProject', () => {
      project is gone from it, while the surviving route config refused the
      re-import as "already on this device" with nothing to open. */
   describe('an id whose Home folder lost every file', () => {
-    const orphanedId = 'proj_ccccccccccccccccccccc';
+    const orphanedId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
     const directory = (id: string): FileTreeNode => ({
       id,
       name: id.split('/').pop()!,
@@ -4663,12 +4724,12 @@ describe('useProjectManager.createProject', () => {
 
   it('journals permanent deletion before deleting the exact observed directory and local records', async () => {
     mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       lastActivityAt: 10,
       deletedAt: 11,
     });
     const configured = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: pendingPermanentDelete.storage.providerBasePath,
     } as const;
@@ -4684,10 +4745,13 @@ describe('useProjectManager.createProject', () => {
 
     await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
 
-    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, pendingPermanentDelete.storage);
+    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, pendingPermanentDelete.storage, {
+      routeId: fakeProjectId,
+    });
     expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledWith(
       expect.objectContaining({
-        projectId: fakeProject.id,
+        routeId: fakeProjectId,
+        projectId: fakeProjectId,
         providerBasePath: pendingPermanentDelete.storage.providerBasePath,
         scope: { backend: 'opfs' },
       }),
@@ -4706,12 +4770,12 @@ describe('useProjectManager.createProject', () => {
     seed(fakeProject.id, 'cht_deleted_too');
     seed(unrelatedProject.id, 'cht_kept');
     mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       lastActivityAt: 10,
       deletedAt: 11,
     });
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: pendingPermanentDelete.storage.providerBasePath,
     });
@@ -4735,12 +4799,12 @@ describe('useProjectManager.createProject', () => {
   it('permanently deletes a project that never held a composer record', async () => {
     composerFiles.clear();
     mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       lastActivityAt: 10,
       deletedAt: 11,
     });
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: pendingPermanentDelete.storage.providerBasePath,
     });
@@ -4772,14 +4836,14 @@ describe('useProjectManager.createProject', () => {
       storage: movedStorage,
     };
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: 'stale-location',
     });
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: movedLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: movedLocator },
       ],
     });
     mockGetPendingProjectOperations
@@ -4791,10 +4855,13 @@ describe('useProjectManager.createProject', () => {
 
     await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
 
-    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, movedStorage);
+    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, movedStorage, {
+      routeId: fakeProjectId,
+    });
     expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledWith(
       expect.objectContaining({
-        projectId: fakeProject.id,
+        routeId: fakeProjectId,
+        projectId: fakeProjectId,
         providerBasePath: movedLocator.relativeDirectory,
         scope: { backend: 'opfs' },
       }),
@@ -4803,7 +4870,7 @@ describe('useProjectManager.createProject', () => {
 
   it('refuses permanent-delete admission while discovery is incomplete', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     });
@@ -4823,17 +4890,17 @@ describe('useProjectManager.createProject', () => {
     const duplicateLocator: ProjectLocator = { ...fakeLocator, relativeDirectory: 'duplicate' };
     const duplicateStorage: PendingProjectStorage = { backend: 'opfs', providerBasePath: 'duplicate' };
     const boundConfig = {
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     } as const;
     const twoCopies: ProjectDiscoveryResult = {
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [
-        { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
         {
-          status: 'duplicate-id',
-          projectId: fakeProject.id,
+          status: 'valid',
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: duplicateLocator,
         },
@@ -4855,7 +4922,7 @@ describe('useProjectManager.createProject', () => {
       /* The route's copy reads as the project, so a delete of the other copy is proven to leave one (FW1). */
       mockVerifyProjectRoute.mockResolvedValue({
         status: 'verified',
-        project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+        project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
         storageRootKey: fakeLocator.storageRootKey,
         providerBasePath: fakeLocator.relativeDirectory,
       });
@@ -4888,10 +4955,14 @@ describe('useProjectManager.createProject', () => {
       await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator));
 
       // Not trashed: the project outlives the delete, so the journal row says so.
-      expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, { copy: true });
+      expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, {
+        routeId: fakeProjectId,
+        copy: true,
+      });
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          projectId: fakeProject.id,
+          routeId: fakeProjectId,
+          projectId: fakeProjectId,
           providerBasePath: 'duplicate',
           scope: { backend: 'opfs' },
         }),
@@ -4908,14 +4979,15 @@ describe('useProjectManager.createProject', () => {
 
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          projectId: fakeProject.id,
+          routeId: fakeProjectId,
+          projectId: fakeProjectId,
           providerBasePath: fakeLocator.relativeDirectory,
           scope: { backend: 'opfs' },
         }),
       );
       expectSharedStateKept();
       expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
-        projectId: fakeProject.id,
+        projectId: fakeProjectId,
         backend: 'opfs',
         providerBasePath: 'duplicate',
       });
@@ -4932,7 +5004,7 @@ describe('useProjectManager.createProject', () => {
       expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(
         fakeProject.id,
         { backend: 'opfs', providerBasePath: 'test-project' },
-        { copy: true },
+        { routeId: fakeProjectId, copy: true },
       );
       expectSharedStateKept();
     });
@@ -4985,7 +5057,10 @@ describe('useProjectManager.createProject', () => {
 
       await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator));
 
-      expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, { copy: true });
+      expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, {
+        routeId: fakeProjectId,
+        copy: true,
+      });
     });
 
     it('refuses a copy no probe proves while another root is not observed', async () => {
@@ -5016,7 +5091,7 @@ describe('useProjectManager.createProject', () => {
       relativeDirectory: 'reappeared',
     };
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: fakeProject.id,
+      projectId: fakeProjectId,
       backend: 'opfs',
       providerBasePath: fakeLocator.relativeDirectory,
     });
@@ -5028,7 +5103,7 @@ describe('useProjectManager.createProject', () => {
         entries: [
           {
             status: 'valid',
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
             locator: movedLocator,
           },
@@ -5061,7 +5136,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProject.id, manifest: projectToManifest(fakeProject) }],
+      projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
     });
 
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
@@ -5208,7 +5283,7 @@ describe('useProjectManager.createProject', () => {
       entries: [
         {
           status: 'valid',
-          projectId: unrelatedProject.id,
+          projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
           locator: { ...fakeLocator },
         },
@@ -5217,7 +5292,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: unrelatedProject.id, manifest: projectToManifest(unrelatedProject) }],
+      projects: [{ projectId: unrelatedProjectId, manifest: projectToManifest(unrelatedProject) }],
     });
   });
 
@@ -5333,9 +5408,9 @@ describe('useProjectManager.createProject', () => {
     invalidateQueries.mockClear();
     mockTouchChatRecency.mockResolvedValueOnce({ ...activityChat, recencyAt: 124 });
 
-    await act(async () => result.current.touchChatRecency(activityChat.id, 123));
+    await act(async () => result.current.touchChatRecency(fakeCopy, activityChat.id, 123));
 
-    expect(mockTouchChatRecency).toHaveBeenCalledWith(activityChat.id, 123);
+    expect(mockTouchChatRecency).toHaveBeenCalledWith(fakeCopy, activityChat.id, 123);
     expect(mockTouchProjectActivity).toHaveBeenCalledWith(fakeProject.id, 124);
     const invalidated = invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey);
     expect(invalidated).toEqual(
@@ -5362,7 +5437,7 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper });
     invalidateQueries.mockClear();
     mockTouchChatRecency.mockResolvedValueOnce(undefined);
-    await act(async () => result.current.touchChatRecency(activityChat.id, 2));
+    await act(async () => result.current.touchChatRecency(fakeCopy, activityChat.id, 2));
     expect(mockTouchProjectActivity).not.toHaveBeenCalled();
     expect(invalidateQueries).not.toHaveBeenCalled();
   });
@@ -5373,9 +5448,9 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper });
     invalidateQueries.mockClear();
 
-    await act(async () => result.current.patchChat(activityChat.id, 'name', 'Patched'));
+    await act(async () => result.current.patchChat(fakeCopy, activityChat.id, 'name', 'Patched'));
 
-    expect(mockPatchChat).toHaveBeenCalledWith(activityChat.id, 'name', 'Patched');
+    expect(mockPatchChat).toHaveBeenCalledWith(fakeCopy, activityChat.id, 'name', 'Patched');
     expect(mockTouchProjectActivity).not.toHaveBeenCalled();
     expect(invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['chats', fakeProject.id],
@@ -5394,7 +5469,7 @@ describe('useProjectManager.createProject', () => {
   describe('route access answers (L8)', () => {
     const verified: ProjectRouteVerification = {
       status: 'verified',
-      project: { projectId: fakeProject.id, manifest: projectToManifest(fakeProject) },
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
     };
     /** A mock call that reports when it is reached and settles only once released. */
     const held = <T>(value: T) => {
@@ -5424,7 +5499,7 @@ describe('useProjectManager.createProject', () => {
           status: 'recovering',
           recovery: {
             operationId,
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             kind: 'create',
             storage: { backend: 'opfs', providerBasePath: pendingCreate.providerBasePath },
             status: 'recovering',
@@ -5456,7 +5531,7 @@ describe('useProjectManager.createProject', () => {
           status: 'recovery-failed',
           recovery: {
             operationId,
-            projectId: fakeProject.id,
+            projectId: fakeProjectId,
             kind: 'create',
             storage: { backend: 'opfs', providerBasePath: pendingCreate.providerBasePath },
             status: 'failed',
@@ -5475,7 +5550,10 @@ describe('useProjectManager.createProject', () => {
       await act(async () => {
         await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
       });
-      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: fakeProject.id });
+      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
+        routeId: fakeProjectId,
+        projectId: fakeProjectId,
+      });
       expect(mockListProjectManifests).not.toHaveBeenCalled();
       expect(mockGetProjectLibraryState).not.toHaveBeenCalled();
     });
@@ -5495,7 +5573,7 @@ describe('useProjectManager.createProject', () => {
 
     it('L8: should answer trashed for a verified route whose library row is trashed', async () => {
       mockVerifyProjectRoute.mockResolvedValue(verified);
-      mockGetProjectLibraryState.mockResolvedValue({ projectId: fakeProject.id, lastActivityAt: 10, deletedAt: 11 });
+      mockGetProjectLibraryState.mockResolvedValue({ projectId: fakeProjectId, lastActivityAt: 10, deletedAt: 11 });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
@@ -5510,8 +5588,8 @@ describe('useProjectManager.createProject', () => {
       mockListProjectManifests.mockResolvedValue({
         roots: [{ status: 'complete', root: { backend: 'opfs' } }],
         entries: [fakeLocator, { ...fakeLocator, relativeDirectory: 'test-project-copy' }].map((locator) => ({
-          status: 'duplicate-id',
-          projectId: fakeProject.id,
+          status: 'valid',
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator,
         })),
@@ -5521,7 +5599,10 @@ describe('useProjectManager.createProject', () => {
       await act(async () => {
         await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'conflict' });
       });
-      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: fakeProject.id });
+      expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
+        routeId: fakeProjectId,
+        projectId: fakeProjectId,
+      });
       expect(mockGetProjectLibraryState).not.toHaveBeenCalled();
     });
 
@@ -5564,7 +5645,7 @@ describe('useProjectManager.createProject', () => {
         mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
         mockVerifyProjectRoute.mockResolvedValue(route === 'verified' ? verified : { status: 'discovery-required' });
         mockGetProjectFileSystemConfig.mockResolvedValue({
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           backend: 'opfs',
           providerBasePath: pendingPermanentDelete.storage.providerBasePath,
         });
@@ -5578,7 +5659,7 @@ describe('useProjectManager.createProject', () => {
             emitWorkerChange('fileDeleted', '/unrelated-project/tau.json');
           });
         }
-        const libraryRead = held<ProjectLibraryState | undefined>({ projectId: fakeProject.id, lastActivityAt: 10 });
+        const libraryRead = held<ProjectLibraryState | undefined>({ projectId: fakeProjectId, lastActivityAt: 10 });
         mockGetProjectLibraryState.mockImplementationOnce(libraryRead.call);
         const deletion = held({ status: 'deleted' } as const);
         mockPermanentlyDeleteProjectDirectory.mockImplementationOnce(deletion.call);

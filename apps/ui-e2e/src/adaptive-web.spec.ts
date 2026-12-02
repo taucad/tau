@@ -42,8 +42,9 @@ const home = async (path = '/'): Promise<void> => {
   await target.expectVisible(selectors.getByRole('main'), 60_000);
 };
 
-const cloudChunkRequested = async (paths: readonly string[]): Promise<boolean> => {
-  const requested = await commands.uiReadObservedRequests();
+/** `settle` waits for network idle first; pass `false` while a request is held, since the network cannot idle then. */
+const cloudChunkRequested = async (paths: readonly string[], settle = true): Promise<boolean> => {
+  const requested = await commands.uiReadObservedRequests(settle);
   return requested.some((path) => paths.includes(path));
 };
 
@@ -173,7 +174,7 @@ describe.skipIf(!adaptiveTier)('adaptive web build (W7)', () => {
     await commands.uiStartObservedRequests();
     await home();
     await target.expectVisible(selectors.getByCss('[aria-label="Ask Tau to build anything..."]').first(), 60_000);
-    await expect.poll(async () => cloudChunkRequested(chunks), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => cloudChunkRequested(chunks, false), { timeout: 30_000 }).toBe(true);
     await commands.uiReleaseTargetRequests();
     await target.expectVisible(selectors.getByCss('[aria-label="Ask Tau to build anything..."]').first(), 30_000);
   });

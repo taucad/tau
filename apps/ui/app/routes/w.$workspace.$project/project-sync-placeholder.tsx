@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useSelector } from '@xstate/react';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { Button } from '@taucad/ui/components/button';
 import { useWaitClockSource } from '@taucad/ui/hooks/use-wait-clock';
-import { indicatorDelayMilliseconds } from '@taucad/ui/utils/wait-timing';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { useProject } from '#hooks/use-project.js';
 import { useSessions } from '#hooks/use-sessions.js';
-import { useCloudOpenPending, useModelAvailability, useProjectAvailability } from '#hooks/use-project-availability.js';
+import { useModelAvailability, useProjectAvailability } from '#hooks/use-project-availability.js';
+import { projectOpenStartContext } from '#hooks/use-project-open-mark.js';
+import { observeProjectOpenMarks } from '@taucad/ui-core/lib/project-open-performance';
 import type { ModelAvailability, ProjectAvailability } from '#hooks/use-project-availability.js';
-import { useRevisionClient, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
+import { useRevisionClient, useRevisionCommands, useRevisionStatusFacet } from '#hooks/use-revision-status.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { createModelWaitReporter } from '#lib/model-wait-reporting.js';
 import { announcementOf, projectFilesCopy } from '#lib/project-open-copy.js';
@@ -44,8 +45,8 @@ export const isModelFilesWait = (state: ModelAvailability): state is ModelFilesW
   state === 'filesChecking' || state === 'files' || state === 'filesFailed';
 
 /**
- * Whether the session still reports the project's open as owed (`pending`, or `slow` past its bound, A14): a wait for
- * the model's files that starts now is one the open itself bore.
+ * Whether the session still reports the project's open as owed (`pending` or `slow`): a wait for the model's files that
+ * starts now is shown with the open's words.
  *
  * @returns `true` while the open is owed.
  */
@@ -64,19 +65,15 @@ type TrackedFilesWait = Readonly<{ active: boolean; startedAt: number }>;
  * When the stage's wait for the model's files started, on the wait clock, read in render when the wait starts (React's
  * "information from previous renders" pattern; no effect, no timer).
  *
- * A wait the open itself waited for (the session still reports the first check `pending` or `slow`) began with the
- * open, which has already waited the open bound for it (A14): the bound is the indicator delay, so its indicator shows
- * as the stage mounts. Every other wait, such as a later check or a download that begins on screen, starts now, and so
- * does a wait that began with the project's own open on the stage, whose pill keeps the open's start.
+ * Every wait starts now, with its full indicator delay: the open no longer waits for the model's files (T9), so a check
+ * that settles within the delay never shows the indicator.
  *
  * @param active - Whether the stage waits for the model's files now.
- * @param isOpenBound - Whether a wait that starts now may be one the open waited for; `false` for a project open.
  * @returns The current wait's start, in milliseconds on the wait clock.
  */
-export function useStageWaitStart(active: boolean, isOpenBound = true): number {
+export function useStageWaitStart(active: boolean): number {
   const clock = useWaitClockSource();
-  const isOpenWait = useIsOpenBoundWait();
-  const startNow = (): number => clock.now() - (isOpenBound && isOpenWait ? indicatorDelayMilliseconds : 0);
+  const startNow = (): number => clock.now();
   const [tracked, setTracked] = useState<TrackedFilesWait>(() => ({
     active,
     startedAt: startNow(),
@@ -124,7 +121,7 @@ export const modelFilesFailure: ViewerStageStatus = {
  */
 export function useProjectOpenRetry(): () => void {
   const { connectRemote, syncNow } = useRevisionCommands();
-  const remote = useRevisionStatus()?.remote;
+  const remote = useRevisionStatusFacet((status) => status?.remote);
   const client = useRevisionClient();
   return (): void => {
     if (remote?.phase === 'reconnectRequired') {
@@ -149,17 +146,20 @@ export function ProjectFilesAction({
 }: {
   readonly state: Extract<ProjectAvailability, 'offline' | 'failed' | 'account'>;
 }): React.JSX.Element {
-  const status = useRevisionStatus();
+  /* A facet (U2): the action re-renders when its choice changes, not on every frame. */
+  const needsDetails = useRevisionStatusFacet((status) => {
+    const reason = status?.remote.reason ?? status?.sync.reason;
+    return (
+      state === 'account' ||
+      status?.sync.state === 'conflicted' ||
+      (reason !== undefined && reason !== 'unknown' && reason !== 'offline')
+    );
+  });
   const retry = useProjectOpenRetry();
   const location = useLocation();
   const parameters = new URLSearchParams(location.search);
   parameters.set('workbench', 'revisions');
   const detailsUrl = `${location.pathname}?${parameters.toString()}`;
-  const reason = status?.remote.reason ?? status?.sync.reason;
-  const needsDetails =
-    state === 'account' ||
-    status?.sync.state === 'conflicted' ||
-    (reason !== undefined && reason !== 'unknown' && reason !== 'offline');
   return needsDetails ? (
     <Button asChild variant='outline' size='sm'>
       <Link to={detailsUrl}>Open History</Link>
@@ -185,7 +185,13 @@ export const isProjectFilesFailure = (
 /** The model surfaces' wait on the large objects, reported when it stalls or fails (R7); one watch per focused project. */
 function useModelWaitReporting(): void {
   const model = useModelAvailability();
-  const status = useRevisionStatus();
+  /* Facets (U2): the watch re-renders when what it reports changes, not on every frame. */
+  const projectId = useRevisionStatusFacet((status) => status?.projectId);
+  const checkoutId = useRevisionStatusFacet((status) => status?.checkoutId);
+  const readiness = useRevisionStatusFacet((status) => status?.readiness);
+  const facet = useRevisionStatusFacet((status) => status?.largeObjects);
+  const remote = useRevisionStatusFacet((status) => status?.remote);
+  const sync = useRevisionStatusFacet((status) => status?.sync);
   const reporter = useRef<ReturnType<typeof createModelWaitReporter> | undefined>(undefined);
   useEffect(() => {
     const created = createModelWaitReporter();
@@ -196,34 +202,86 @@ function useModelWaitReporting(): void {
     };
   }, []);
   const gated = model === 'files' || model === 'filesFailed' || model === 'filesChecking';
-  const facet = status?.largeObjects;
   /* The project's own gate failed: the open never reached the model's files, and the open's failure says so. */
   const isOpenFailed = model === 'failed';
-  const reason = status?.remote.reason ?? status?.sync.reason ?? 'unknown';
-  const remotePhase = status?.remote.phase;
-  const syncState = status?.sync.state;
-  const error = status?.remote.error ?? status?.sync.error;
+  const reason = remote?.reason ?? sync?.reason ?? 'unknown';
+  const remotePhase = remote?.phase;
+  const syncState = sync?.state;
+  const error = remote?.error ?? sync?.error;
   useEffect(() => {
     reporter.current?.observe({
       gated,
-      projectId: status?.projectId,
-      checkoutId: status?.checkoutId,
-      readiness: status?.readiness,
+      projectId,
+      checkoutId,
+      readiness,
       facet,
       openFailure: isOpenFailed ? { reason, remotePhase, syncState, error } : undefined,
     });
-  }, [
-    gated,
-    status?.projectId,
-    status?.checkoutId,
-    status?.readiness,
-    facet,
-    isOpenFailed,
-    reason,
-    remotePhase,
-    syncState,
-    error,
-  ]);
+  }, [gated, projectId, checkoutId, readiness, facet, isOpenFailed, reason, remotePhase, syncState, error]);
+}
+
+/** An open mark reached, as milliseconds from the open's start. */
+type OpenMark = Readonly<{ kind: 'firstView' | 'modelRendered'; milliseconds: number }>;
+
+/**
+ * Tell the revision host's client one open mark.
+ *
+ * @param client - The revision host's client.
+ * @param mark - The mark reached.
+ */
+const tellOpenMark = (client: NonNullable<ReturnType<typeof useRevisionClient>>, mark: OpenMark): void => {
+  if (mark.kind === 'firstView') {
+    client.firstViewShown?.(mark.milliseconds);
+  } else {
+    client.modelRendered?.(mark.milliseconds);
+  }
+};
+
+/**
+ * Tell the focused project's revision host the open's marks (STO-25 E0): its first view, the later of composer usable
+ * and canvas, and its model rendered, each from the open's start (the click, or navigation start) as the page's
+ * timeline measures them. Rendered in the focused project's view, whose open start it reads; a mark reached before the
+ * revision host's client is there waits for it, and a project with no revision host (a local one) is told nothing,
+ * though its first view is still measured.
+ *
+ * @returns Nothing visible.
+ */
+export function ProjectOpenMarks(): React.ReactNode {
+  const client = useRevisionClient();
+  const openStartedAt = useContext(projectOpenStartContext);
+  const clientRef = useRef(client);
+  /* The marks reached while no client was there, delivered when one arrives: a mark is never dropped for it. */
+  const pendingRef = useRef<OpenMark[]>([]);
+  useEffect(() => {
+    clientRef.current = client;
+    if (client !== undefined) {
+      for (const mark of pendingRef.current.splice(0)) {
+        tellOpenMark(client, mark);
+      }
+    }
+  }, [client]);
+  useEffect(() => {
+    if (openStartedAt === undefined) {
+      return undefined;
+    }
+    pendingRef.current = [];
+    const reach = (mark: OpenMark): void => {
+      if (clientRef.current === undefined) {
+        pendingRef.current.push(mark);
+      } else {
+        tellOpenMark(clientRef.current, mark);
+      }
+    };
+    return observeProjectOpenMarks(openStartedAt, {
+      firstView: (milliseconds) => {
+        reach({ kind: 'firstView', milliseconds });
+      },
+      modelRendered: (milliseconds) => {
+        reach({ kind: 'modelRendered', milliseconds });
+      },
+    });
+  }, [openStartedAt]);
+  return undefined;
 }
 
 /**
@@ -231,24 +289,18 @@ function useModelWaitReporting(): void {
  * pane: no pane, pill or failure card inside the open is live. It says the open's one label once, since every running
  * step reads the same words, and the failure if there is one; never a step, a percentage or a detail line. It speaks
  * for the first view the panes show (the tree, the editor and the chats open on readiness during a Tau Cloud open,
- * STO-25), so it goes quiet when they open rather than when the whole apply ends. That moment is also the open's
- * `first_view` (STO-25), which it tells the project's revision host.
+ * STO-25), so it goes quiet when they open rather than when the whole apply ends.
  */
 export function ProjectSyncAnnouncement(): React.JSX.Element {
   const state = useProjectAvailability('chats');
-  const status = useRevisionStatus();
-  const client = useRevisionClient();
-  const isCloudOpenPending = useCloudOpenPending();
+  /* A facet (U2): the announcement re-renders when its words change, not on every frame. */
+  const announcement = useRevisionStatusFacet((status) =>
+    state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status)),
+  );
   useModelWaitReporting();
-  /* STO-25: a Tau Cloud open's `first_view` is when this route shows its first view, which this tab alone knows. */
-  useEffect(() => {
-    if (isCloudOpenPending && state === 'ready') {
-      client?.firstViewShown?.();
-    }
-  }, [client, isCloudOpenPending, state]);
   return (
     <div className='sr-only' role='status' aria-live='polite' aria-atomic='true'>
-      {state === 'ready' ? '' : announcementOf(projectFilesCopy(state, status))}
+      {announcement}
     </div>
   );
 }

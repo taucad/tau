@@ -519,6 +519,68 @@ describe('headless capture adapter', () => {
     expect(exportImage).not.toHaveBeenCalled();
   });
 
+  it('should draw a pin from the rendering it was placed on, with no wait for a newer build that failed', async () => {
+    vi.mocked(awaitFreshRender).mockClear();
+    const latest = snapshot(gltf);
+    latest.context.latestRenderingOutcome = 'failure';
+    const cadRef = mock<Parameters<typeof captureCadImages>[0]['cadRef']>({ getSnapshot: () => latest });
+    const placedOn: Rendering = {
+      success: true,
+      artifact: gltf,
+      hash: 'placed-on',
+      view: 'model',
+      requestId: 'placed-request',
+      evaluationId: 'placed-evaluation',
+      // A preview frame the person clicked is drawn too: it is what the pin stands on.
+      transient: true,
+      issues: [],
+    };
+    const captureRendering = vi.fn(async (): Promise<Rendering> => {
+      throw new Error('The selected view has no committed successful rendering for capture.');
+    });
+    const exportImage = vi.fn<ExportImage>(async () => [webp(1568, 882)]);
+
+    await captureCadImages({
+      cadRef,
+      captureRendering,
+      heldRendering: placedOn,
+      cameraState,
+      imageService: { export: exportImage },
+      recipe: { purpose: 'pin', mode: 'current' },
+    });
+
+    expect(captureRendering).not.toHaveBeenCalled();
+    expect(awaitFreshRender).not.toHaveBeenCalled();
+    expect(exportImage.mock.calls[0]?.[0].identity).toContain('placed-on');
+  });
+
+  it('should take the entry from the rendering when the unit has none', async () => {
+    const unit = snapshot(gltf);
+    unit.context.entryPath = '';
+    const exportImage = vi.fn<ExportImage>(async () => [webp(1568, 882)]);
+    const held: Rendering = {
+      success: true,
+      artifact: gltf,
+      hash: 'held',
+      view: 'model',
+      requestId: 'held-request',
+      evaluationId: 'held-evaluation',
+      transient: false,
+      issues: [],
+      sourceRevision: { entry: 'parts/bracket.ts', files: { 'parts/bracket.ts': 'missing' } },
+    };
+
+    await captureSettledCadImages({
+      cadSnapshot: unit,
+      rendering: held,
+      cameraState,
+      imageService: { export: exportImage },
+      recipe: { purpose: 'pin', mode: 'current' },
+    });
+
+    expect(exportImage.mock.calls[0]?.[0]).toMatchObject({ sourcePath: 'parts/bracket.ts' });
+  });
+
   it('should send posed transparent capture bytes with a distinct cache identity', async () => {
     const content = writeGlb({
       nodes: [

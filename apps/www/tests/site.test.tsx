@@ -1,4 +1,10 @@
-import { betaDownloadHref, detectDesktopPlatform, desktopDownloadHref } from '#www/downloads.js';
+import {
+  bannedPageWords,
+  createDesktopDownloadCatalog,
+  detectDesktopPlatform,
+  desktopDownloadHref,
+} from '#www/downloads.js';
+import { projection } from '#www/download-catalog.fixture.js';
 import { test, expect, vi } from 'vitest';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
@@ -139,7 +145,10 @@ test('should fall back to the app origin and print a release line only when give
   expect(agentPage({ origin: '' })).toContain(
     '[Tau app](https://tau.new) and [Tau Desktop](https://tau.new/download/)',
   );
-  const released = agentPage({ origin: 'https://tau.new', release: 'Current release: 0.1.0-beta.7 (npm tag `beta`).' });
+  const released = agentPage({
+    origin: 'https://tau.new',
+    release: 'Current release: 0.1.0-beta.7 (npm tag `beta`).',
+  });
   expect(released).toContain('folder.\n\nCurrent release: 0.1.0-beta.7 (npm tag `beta`).\n\n## Install');
 });
 test('should serve the generated kernel digest without its markers', () => {
@@ -233,6 +242,14 @@ test('should render download CTAs and every archive before JavaScript', () => {
   expect(html).not.toContain('data-placement="hero-agent"');
   expect(html).toContain('class="agent-prompt-slot"');
   const downloads = renderToStaticMarkup(<MemoryRouter>{download()}</MemoryRouter>);
+  // The server cannot see the visitor's system: it renders the unknown visitor, and the page is complete without
+  // JavaScript.
+  expect(downloads.match(/<h1\b/gu)).toHaveLength(1);
+  const hero = /<a\b[^>]*data-host-download="direct"[^>]*>.*?<\/a>/u.exec(downloads)?.[0];
+  expect(hero).toContain('href="#downloads"');
+  expect(hero).toMatch(/<span>Choose your platform<\/span> <span aria-hidden="true">↓<\/span>/u);
+  expect(downloads).toContain('Mac · Windows · Linux');
+  expect(downloads).toContain('<h2>Tau Desktop runs on Mac, Windows and Linux</h2>');
   for (const platform of ['windows', 'linux'] as const) {
     expect(downloads).toContain(desktopDownloadHref(platform));
     // Windows and Linux are untested on real devices: each entry carries the Intel beta's badge on its title row.
@@ -246,49 +263,90 @@ test('should render download CTAs and every archive before JavaScript', () => {
     expect(entry?.[1]).toBeDefined();
     expect(entry?.[1]).toBe(intelBadge?.[1]);
   }
-  // Mac entries render hidden with no file URL until a qualified catalog publishes their DMG: no ZIP fallback.
-  expect(downloads).toContain('data-mac-route="macIntel" data-mac-hero="true" hidden=""');
-  expect(downloads).toContain('data-mac-route="mac" hidden=""');
-  expect(downloads).toContain('data-mac-route="macIntel" hidden=""');
-  // The only Mac file before JavaScript is the Intel beta DMG: one quiet line with its beta badge directly under the
-  // hidden Apple silicon entry, never a peer download and never a qualified route.
+  // No Mac file is linked until a qualified catalog publishes its DMG: the Mac entry holds only the Intel beta line,
+  // one quiet line with its badge, never a peer download and never a qualified route.
+  const macEntry = /<li data-platform-entry="mac">(.*?)<\/li>/u.exec(downloads)?.[1];
+  expect(macEntry).toMatch(/^<p class="fine download-variant" data-beta-route="macIntel">Intel Mac\? <a\b/u);
   expect(downloads.match(/Tau-macos[^"]*/gu)).toEqual(['Tau-macos-x64.dmg']);
   const intelBeta = /<p class="fine download-variant" data-beta-route="macIntel">.*?<\/p>/u.exec(downloads)?.[0];
-  expect(downloads).toMatch(
-    /<div><div data-mac-route="mac" hidden="">.*?<\/div><p class="fine download-variant" data-beta-route="macIntel">/u,
-  );
-  expect(intelBeta).toContain(`href="${betaDownloadHref('macIntel')}"`);
+  expect(intelBeta).toContain('href="https://downloads.tau.new/latest/Tau-macos-x64.dmg"');
   expect(intelBeta).toMatch(
-    /^<p [^>]*>Intel Mac\? <a\b[^>]*>Download the Intel beta DMG<\/a> <span data-slot="badge"/u,
+    /^<p [^>]*>Intel Mac\? <a\b[^>]*data-download-beta="macIntel"[^>]*>Download the Intel beta DMG<\/a> <span data-slot="badge"/u,
   );
   expect(intelBeta).not.toContain('<svg');
   expect(intelBeta).not.toContain('data-download-platform');
-  expect(intelBeta).toMatch(/<span data-slot="badge"[^>]*>Beta<\/span>/u);
-  expect(betaDownloadHref('macIntel')).toBe('https://downloads.tau.new/latest/Tau-macos-x64.dmg');
-  expect(betaDownloadHref('macIntel', 'fallback')).toBe('https://downloads.tau.new/latest/Tau-macos-x64.zip');
-  expect(downloads).not.toContain('ZIP for');
-  // The icon is the link's own child, as the client renders the Apple silicon button, so both get the same padding.
-  expect(downloads).toMatch(/<a\b[^>]*data-download-platform="macIntel"[^>]*><svg/u);
-  expect(downloads).toContain('Download for Windows');
-  // Windows and Linux are untested on real devices, so both are listed as beta.
+  // The icon is the link's own child, so each download link's icon padding applies.
+  expect(downloads).toMatch(/<a\b[^>]*data-download-platform="windows"[^>]*><svg/u);
   const badged = [...downloads.matchAll(/<div class="download-title">(.*?)<\/div>/gu)]
     .filter(([row]) => /data-slot="badge"[^>]*>Beta</u.test(row))
     .map(([row]) => /<span>(Download [^<]+)<\/span>/u.exec(row)?.[1]);
   expect(badged).toEqual(['Download for Windows', 'Download for Linux']);
-  expect(downloads).toContain('Download for Linux');
-  // Outside the Intel beta line no DMG is named until a qualified catalog publishes one.
-  expect(downloads.replace(intelBeta ?? '', '')).not.toContain('DMG');
-  expect(downloads).not.toContain('No installer is published');
+  expect(downloads).toContain('Windows 11, 64-bit · ZIP');
+  expect(downloads).toContain('x64 · tar.gz');
+  // Outside the Intel beta line no DMG is offered until a qualified catalog publishes one.
+  expect(downloads.replace(intelBeta ?? '', '')).not.toMatch(/Download[^<]*DMG|\.dmg/u);
+  // Three closed sections, one per platform. The fragment target is inside each, so `#linux` reveals it without script.
+  expect(
+    [
+      ...downloads.matchAll(
+        /<details data-platform-reference="([a-z]+)"( open="")?><summary>.*?<\/summary><div class="installer-guide-body" id="([a-z]+)">/gu,
+      ),
+    ].map((match) => [match[1], match[2], match[3]]),
+  ).toEqual([
+    ['mac', undefined, 'mac'],
+    ['windows', undefined, 'windows'],
+    ['linux', undefined, 'linux'],
+  ]);
+  expect(downloads).toContain('<h2>Install, update and uninstall</h2>');
+  for (const word of bannedPageWords) {
+    expect(downloads).not.toContain(word);
+  }
+  // With the catalog read by the server, the first paint already links each platform's own file.
+  const catalog = createDesktopDownloadCatalog({ enabled: true, channel: 'production', qualification: projection() })!;
+  const enabled = renderToStaticMarkup(
+    <MemoryRouter>
+      {download({ channel: 'production', catalog, hasIntelDmg: true, hasAptSources: false, aptFingerprint: undefined })}
+    </MemoryRouter>,
+  );
+  expect(enabled).toContain('href="https://downloads.tau.new/releases/desktop%400.2.0/Tau-macos-arm64.dmg"');
+  expect(enabled).toContain('href="https://downloads.tau.new/releases/desktop%400.2.0/Tau-win32-x64.exe"');
+  expect(enabled).toContain('Version 0.2.0 · macOS 13 or later');
+  expect(enabled).not.toContain('Couldn’t load');
+  // A failed server read renders the failure state, with its retry, on first paint.
+  const failed = renderToStaticMarkup(
+    <MemoryRouter>
+      {download({
+        channel: 'production',
+        catalog: 'failed',
+        hasIntelDmg: undefined,
+        hasAptSources: false,
+        aptFingerprint: undefined,
+      })}
+    </MemoryRouter>,
+  );
+  expect(failed).toContain('Couldn’t load the Mac download.');
 });
 
 test('should recommend supported desktop hosts and keep mobile or unknown hosts neutral', () => {
   const cases: Array<[Parameters<typeof detectDesktopPlatform>[0], ReturnType<typeof detectDesktopPlatform>]> = [
     [{ userAgentData: { platform: 'macOS' } }, 'mac'],
-    [{ platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' }, 'mac'],
+    [
+      {
+        platform: 'MacIntel',
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      },
+      'mac',
+    ],
     [{ userAgentData: { platform: 'Windows' } }, 'windows'],
     [{ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, 'windows'],
     [{ platform: 'Linux x86_64' }, 'linux'],
-    [{ userAgentData: { platform: 'Android', mobile: true }, platform: 'Linux armv8l' }, undefined],
+    [
+      {
+        userAgentData: { platform: 'Android', mobile: true },
+        platform: 'Linux armv8l',
+      },
+      undefined,
+    ],
     [{ platform: 'MacIntel', maxTouchPoints: 5 }, undefined],
     [{ userAgent: 'Mozilla/5.0 (X11; CrOS x86_64)' }, undefined],
     [{ platform: 'Linux aarch64' }, undefined],
@@ -307,8 +365,14 @@ test('should reject Linux ARM hints even when another hint only names Linux', ()
         platform: `Linux ${architecture}`,
         userAgent: 'Mozilla/5.0 (X11; Linux)',
       },
-      { userAgentData: { platform: `Linux ${architecture}` }, platform: 'Linux' },
-      { userAgentData: { platform: 'Linux' }, userAgent: `Mozilla/5.0 (X11; Linux ${architecture})` },
+      {
+        userAgentData: { platform: `Linux ${architecture}` },
+        platform: 'Linux',
+      },
+      {
+        userAgentData: { platform: 'Linux' },
+        userAgent: `Mozilla/5.0 (X11; Linux ${architecture})`,
+      },
     ]) {
       expect(detectDesktopPlatform(browser)).toBeUndefined();
     }

@@ -16,6 +16,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { projectToManifest } from '@taucad/types';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { ProjectLibrary } from '#runtime/project-library.js';
 import type { ProjectLibraryServices } from '#runtime/project-library.js';
 import {
@@ -242,6 +244,8 @@ const listedProjectIds = (harness: Pick<Harness, 'queryClient'>): string[] =>
 /** The mutations of the blueprint's scan table (Finding 2), each on the profile. */
 const homeId = libraryProfileHomeId;
 const chatId = `chat_${homeId(13)}`;
+/* The profile's rows are migrated: each copy's key is its project id's (OQ3). */
+const chatCopy = migratedWorkingCopyId(homeId(13));
 const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>> = {
   /* W0's Delete this copy: the folder copy of a project whose route binds its Home copy. */
   'delete-copy': async ({ library, profile }) =>
@@ -256,11 +260,11 @@ const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>
   rename: async ({ library }) => library.commands.updateProject(homeId(11), { name: 'Renamed' }),
   trash: async ({ library }) => library.commands.trashProject(homeId(12)),
   restore: async ({ library }) => library.commands.restoreProject(homeId(3)),
-  'chat-create': async ({ manager }) => manager().createChat(homeId(13), { name: 'Chat', messages: [] }),
-  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatId),
-  'chat-delete': async ({ manager }) => manager().deleteChat(chatId),
-  'chat-purge': async ({ manager }) => manager().purgeChat(chatId),
-  'chat-recency': async ({ library }) => library.touchChatRecency(chatId, Date.now()),
+  'chat-create': async ({ manager }) => manager().createChat(chatCopy, homeId(13), { name: 'Chat', messages: [] }),
+  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatCopy, chatId),
+  'chat-delete': async ({ manager }) => manager().deleteChat(chatCopy, chatId),
+  'chat-purge': async ({ manager }) => manager().purgeChat(chatCopy, chatId),
+  'chat-recency': async ({ library }) => library.touchChatRecency(chatCopy, chatId, Date.now()),
   /* The window regains focus once the listing is stale (`staleTime: 3000`). */
   'window-focus': async () => {
     vi.setSystemTime(Date.now() + 4000);
@@ -376,7 +380,7 @@ describe('mutations that change no disk fact', () => {
     const touchedAt = 1_800_000_000_000;
 
     await act(async () => {
-      await harness.library.touchChatRecency(chatId, touchedAt);
+      await harness.library.touchChatRecency(chatCopy, chatId, touchedAt);
       await settle(harness);
     });
 
@@ -450,7 +454,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ copy: true }]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0), copy: true }]);
   });
 
   /* Review B1, FW3: a copy no route binds is proven by a probe of it, never by the index, which may still list a gone copy. */
@@ -468,7 +472,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, sweeps: 0, probes: 1 });
   });
 
@@ -489,7 +493,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, verifications: 0, probes: 1 });
   });
 
@@ -521,7 +525,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
   });
 
   /* FW3, copy proof held through the journal: the proof the journal waived the Trash on is taken again by the
@@ -759,7 +763,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(second);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: projectId }]);
     await expect(profile.rootFiles.get().client.verifyAbsent(projectId)).resolves.toEqual({
       status: 'present',
       locators: [profile.locatorOf('home', 'home-000')],
@@ -845,9 +849,7 @@ describe('a copy delete proves the other copy from disk', () => {
     await profile.worker.beginPermanentDeleteProject(
       projectId,
       locatorToPendingStorage(profile.locatorOf('workspace', 'copy-001')),
-      {
-        copy: true,
-      },
+      { routeId: migratedWorkingCopyId(projectId), copy: true },
     );
 
     await expect(
@@ -933,7 +935,7 @@ describe('a permanent delete across a reload after each row of the crash table (
   type Row = Readonly<{
     name: string;
     /** The project and copy deleted; with no locator, the route's copy. */
-    projectId: string;
+    projectId: ProjectId;
     locator?: Readonly<{ root: 'home' | 'workspace'; relativeDirectory: string }>;
     /** Stop the first library at this row; resolves once it is there. */
     crashAt: (profile: LibraryProfile) => Promise<void>;
@@ -1083,7 +1085,7 @@ describe('a permanent delete across a reload after each row of the crash table (
 describe('the background lane in the library (FW4)', () => {
   it('should ask the authority for the orphan sweep in the background lane', async () => {
     const profile = createLibraryProfile();
-    const orphanId = 'proj_orphan00000000000000';
+    const orphanId = 'proj_orphan000000000000000';
     profile.routes.set(orphanId, { projectId: orphanId, backend: 'opfs', providerBasePath: 'gone' });
     const verifyAbsent = vi.spyOn(profile.rootFiles.get().client, 'verifyAbsent');
 

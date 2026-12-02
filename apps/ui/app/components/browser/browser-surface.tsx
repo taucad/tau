@@ -9,12 +9,12 @@ import {
   ArrowUp,
   ExternalLink,
   Globe,
-  EllipsisVertical,
   RotateCw,
   Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
 import {
@@ -209,7 +209,7 @@ export function BrowserSurface({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant='ghost' size='icon-sm' aria-label='Browser menu'>
-              <EllipsisVertical />
+              <MoreIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent

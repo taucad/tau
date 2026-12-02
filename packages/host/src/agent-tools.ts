@@ -174,6 +174,13 @@ export type HostGeoSpecRunner = GeoSpecRunner;
 export type HostExportFile = ExportFile;
 
 /**
+ * The part of a runtime client that renders `screenshot` images: `transcode` alone, so an image-only runtime serves it.
+ *
+ * @public
+ */
+export type HostImageClient = Pick<RuntimeClient, 'transcode'>;
+
+/**
  * The runtime surface the daemon's tools need.
  *
  * Projected from the public runtime contract so published declarations never
@@ -562,6 +569,57 @@ export type HostPrepareKernel = (
  */
 export type HostPreparableKernel = Readonly<{ kernel: string; extensions: readonly string[] }>;
 
+/**
+ * The mutation queue of each physical root: every file tool write to one root, from every registry and run over it,
+ * is ordered by that root's one queue.
+ *
+ * @param workspaceRoot - The absolute root the calling registry writes.
+ * @returns That root's queue, the same one for every caller while any of them still holds it.
+ * @public
+ */
+export type HostRootMutationQueues = (workspaceRoot: string) => ResourceQueue;
+
+/**
+ * Create the owner of one mutation queue per physical root.
+ *
+ * A host builds one registry per placement and rebuilds one when a root's project changes. A queue owned by a
+ * registry therefore does not order two runs on one root: each sees the other's commits as outside writes, and the
+ * compare-and-swap fence refuses the losers. The host creates one owner and passes it to every registry it builds.
+ *
+ * A queue is held weakly, so it lives exactly as long as a registry or a running operation still uses it and a
+ * finished checkout's queue is not kept for the life of the host.
+ *
+ * @returns The queue lookup to pass as {@link HostToolRegistryOptions.mutations}.
+ * @public
+ *
+ * @example <caption>Two registries over one root, one edit queue</caption>
+ * ```typescript
+ * import { createHostRootMutationQueues, createHostToolRegistry } from '@taucad/host';
+ *
+ * const mutations = createHostRootMutationQueues();
+ * const first = createHostToolRegistry({ workspaceRoot: process.cwd(), mutations });
+ * const second = createHostToolRegistry({ workspaceRoot: process.cwd(), mutations });
+ * ```
+ */
+export const createHostRootMutationQueues = (): HostRootMutationQueues => {
+  const queues = new Map<string, WeakRef<ResourceQueue>>();
+  return (workspaceRoot) => {
+    const existing = queues.get(workspaceRoot)?.deref();
+    if (existing !== undefined) {
+      return existing;
+    }
+    /* Swept where the map would grow, so a steady state costs nothing. */
+    for (const [root, reference] of queues) {
+      if (reference.deref() === undefined) {
+        queues.delete(root);
+      }
+    }
+    const created = new ResourceQueue();
+    queues.set(workspaceRoot, new WeakRef(created));
+    return created;
+  };
+};
+
 /** Options for {@link createHostToolRegistry}. @public */
 export type HostToolRegistryOptions = {
   /** Absolute workspace root every file tool is confined to. */
@@ -575,6 +633,12 @@ export type HostToolRegistryOptions = {
    */
   readonly filesystem?: ((workspaceRoot: string) => HostToolFileSystem) | undefined;
   /**
+   * The mutation queue of each physical root, from {@link createHostRootMutationQueues}. A host that builds more than
+   * one registry passes the same owner to each, so two runs on one root order their writes instead of refusing each
+   * other's. Defaults to an owner of this registry's own, which orders only the calls this registry serves.
+   */
+  readonly mutations?: HostRootMutationQueues | undefined;
+  /**
    * Resolves the loopback runtime client backing every geometry tool. A thunk,
    * because the daemon starts its runtime child on first use. Omit it and the
    * geometry tools are not offered rather than offered-and-failing.
@@ -585,6 +649,16 @@ export type HostToolRegistryOptions = {
    * answers with its own; the file tools are re-rooted either way.
    */
   readonly runtimeClient?: ((workspaceRoot: string) => Promise<HostRuntimeClient>) | undefined;
+  /**
+   * Resolves the client `screenshot` renders its images on: GLB or SVG bytes
+   * the runtime already produced, transcoded to WebP. Rendering runs no project
+   * code, and it loads the native raster addon, so a host whose runtime may not
+   * load addons (`tau serve`'s built runtime child runs under Node's permission
+   * model without `--allow-addons`) renders on an image-only runtime of its own,
+   * as the browser renders on its image worker. Defaults to the calling turn's
+   * `runtimeClient`, for a host whose runtime loads addons.
+   */
+  readonly imageClient?: (() => Promise<HostImageClient>) | undefined;
   /** Open the one host-owned semantic parameter client for a source target. */
   readonly parameterActor?:
     | ((workspaceRoot: string, targetFile: string) => ParameterActor | Promise<ParameterActor>)
@@ -845,7 +919,9 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
   const liveProvider =
     options.filesystem?.(options.workspaceRoot) ?? new NodeFsProvider(options.workspaceRoot, { policy: tauPathPolicy });
   const liveWorkbenchView = composeView({ filesystem: liveProvider }, { consumer: 'user', policy: tauPathPolicy });
-  const liveMutations = new ResourceQueue();
+  /* One queue per physical root, owned by whoever builds the registries (the project host), never by one registry. */
+  const mutationsFor = options.mutations ?? createHostRootMutationQueues();
+  const liveMutations = mutationsFor(options.workspaceRoot);
   const skillRegistry =
     options.systemSkillBundles === undefined ? undefined : createSkillBundleRegistry(options.systemSkillBundles);
   const systemSkills = skillRegistry?.bundles.map((bundle) => ({
@@ -895,7 +971,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
     );
     const recordView = composeView({ filesystem: provider }, { consumer: 'user', policy: tauPathPolicy });
     const settingsOwner = new MachineSettingsOwner({ filesystem: view, definitions: [] });
-    const mutations = workspaceRoot === options.workspaceRoot ? liveMutations : new ResourceQueue();
+    const mutations = workspaceRoot === options.workspaceRoot ? liveMutations : mutationsFor(workspaceRoot);
     const { runtimeClient } = options;
 
     const requireRuntime = async (input: { readonly signal?: AbortSignal } = {}): Promise<HostRuntimeClient> => {
@@ -919,7 +995,8 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
         return admission;
       },
       async exportImage(job) {
-        const client = await requireRuntime(job);
+        const client = options.imageClient === undefined ? await requireRuntime(job) : await options.imageClient();
+        job.signal?.throwIfAborted();
         const bytes = job.sourceFormat === 'svg' ? new TextEncoder().encode(job.content) : job.content;
         const result = await client.transcode({
           from: job.sourceFormat,
@@ -1191,7 +1268,8 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
               name: prepareKernelToolName,
               description: prepareKernelDescription(preparable()),
               inputSchema: prepareKernelInputSchema(preparable()),
-              /* It writes the shared store, outside every workspace. */
+              /* It writes the shared kernel store, outside every workspace. It runs alone, so a build written
+               * after it in the same response waits for the kernel. */
               executionMode: 'sequential',
             },
           ],

@@ -1,25 +1,21 @@
 // @vitest-environment jsdom
 /**
- * A14: the open waits for the first file check (plan § 4 A14; U13 and the race part of U20; I15, I20, D25).
+ * The first file check is not a fact focus joins on (STO-25 E2c, T9, amending A14's join; U13 and the race part of
+ * U20; I15, I20, D25).
  *
  * Focus and a real registry, composed as the runtime composes them, with each session's `revisions` child a stand-in
- * the row drives: its module loads when the row says so, and it reports the file check when the row says so. Both
- * bounds run on step clocks: focus's open bound (`openPatienceMilliseconds`) and the session's check patience
- * (`modelCheckPatienceMilliseconds`).
+ * the row drives: its module loads when the row says so, and it reports the file check when the row says so. The
+ * session's check patience (`modelCheckPatienceMilliseconds`) runs on a step clock; focus has no timer.
  *
- * - The session is `pending` from the moment it starts its `revisions` child, so a module that has not loaded yet
- *   cannot let focus join on a `settled` from before it.
- * - While it is `pending`, `opening` holds and the route state is `resolving`.
- * - Once it settles, focus settles and the route state is `editor`.
- * - A check that never settles holds the open only up to the open bound; it then goes on, and turns `slow` at its own
- *   patience, which the registry carries.
- * - A check that begins after the open moves no focus: the viewer's own swap handles it.
+ * - Focus shows the editor once the session is live, while its first check is still `pending`: the viewer stage shows
+ *   `filesChecking` while mounted (A15e), so no timer decides when a project shows.
+ * - The U13/U20 defect was the editor shown and then withdrawn for a first `filesChecking`. Nothing withdraws it now:
+ *   the route state stays `editor` through the check's `pending`, `slow` and `settled`, and through a later check.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
-import { openPatienceMilliseconds } from '#machines/focus.machine.js';
 import type { FocusAccessAnswer } from '#machines/focus.machine.js';
 import type { ProjectSessionMachineEvent } from '#machines/project-session.machine.js';
 import { selectProjectRouteState } from '#machines/focus.route-state.js';
@@ -161,75 +157,56 @@ const compose = () => {
   };
 };
 
-describe('the open waits for the first file check (A14)', () => {
-  it('should hold the open in resolving while the file check is pending, even before the revisions module loads, and show the editor once it settles', async () => {
-    const { host, revisions, route, routeState, status } = compose();
+describe("the first file check is the viewer stage's, not focus's (T9)", () => {
+  /** The route states seen after each step, deduplicated in order. */
+  const watch = (routeState: () => string | undefined) => {
+    const seen: Array<string | undefined> = [];
+    return {
+      step: () => {
+        const kind = routeState();
+        if (seen.at(-1) !== kind) {
+          seen.push(kind);
+        }
+      },
+      seen,
+    };
+  };
+
+  it('should show the editor once the session is live while its first check is pending, and never withdraw it', async () => {
+    const { focusClock, host, registryClock, revisions, route, routeState, status } = compose();
+    const states = watch(routeState);
     route();
     await flushTasks();
+    states.step();
 
-    /* Live, chat ready, module loaded: only the file check is out, and its child has not even started. */
-    expect(status()).toMatchObject({ state: 'live', chatReady: true, availability: 'pending' });
-    expect(revisions.children).toHaveLength(0);
-    expect(host.focus.getSnapshot().matches('opening')).toBe(true);
-    expect(routeState()).toBe('resolving');
-
-    revisions.load();
-    await flushTasks();
-    expect(revisions.children).toHaveLength(1);
-    expect(routeState()).toBe('resolving');
-
-    revisions.report(true);
-    await flushTasks();
-
-    expect(status()?.availability).toBe('settled');
+    /* Live and module loaded: only the file check is out, and its child has not even started. */
+    expect(status()).toMatchObject({ state: 'live', availability: 'pending' });
     expect(host.focus.getSnapshot().hasTag('focused')).toBe(true);
     expect(routeState()).toBe('editor');
-  });
+    expect(focusClock.nextDue()).toBeUndefined();
 
-  it('should hold the open only up to the open bound for a check that does not settle, then turn it slow at its own patience', async () => {
-    const { host, revisions, registryClock, focusClock, route, routeState, status } = compose();
-    route();
     revisions.load();
     await flushTasks();
+    states.step();
     revisions.report(false);
     await flushTasks();
-
-    focusClock.advance(openPatienceMilliseconds - 1);
-    await flushTasks();
-    expect(routeState()).toBe('resolving');
-
-    focusClock.advance(1);
-    await flushTasks();
-    expect(host.focus.getSnapshot().hasTag('focused')).toBe(true);
-    expect(routeState()).toBe('editor');
-    expect(status()?.availability).toBe('pending');
-
+    states.step();
     registryClock.advance(modelCheckPatienceMilliseconds);
     await flushTasks();
+    states.step();
     expect(status()?.availability).toBe('slow');
 
-    /* The slow check settles: the "Preparing model" view gives way to the viewer, and focus stays where it is. */
     revisions.report(true);
     await flushTasks();
+    states.step();
     expect(status()?.availability).toBe('settled');
-    expect(routeState()).toBe('editor');
-  });
 
-  it('should move no focus for a check that begins after the open', async () => {
-    const { host, revisions, route, routeState, status } = compose();
-    route();
-    revisions.load();
-    await flushTasks();
-    revisions.report(true);
-    await flushTasks();
-    expect(routeState()).toBe('editor');
-
+    /* A later check moves no focus either. */
     revisions.report(false);
     await flushTasks();
+    states.step();
 
-    expect(status()?.availability).toBe('settled');
-    expect(host.focus.getSnapshot().hasTag('focused')).toBe(true);
-    expect(routeState()).toBe('editor');
+    expect(states.seen).toEqual(['editor']);
   });
 
   /* Opens A, settles it, starts a later check on A, and moves to B, which settles. */
@@ -262,26 +239,23 @@ describe('the open waits for the first file check (A14)', () => {
     expect(routeState()).toBe('editor');
   });
 
-  /* D14: a later check stuck past its patience is `slow`, which focus reads as pending, so a return waits the bound. */
-  it('should wait at most the open bound on a return to a live project whose later check has turned slow', async () => {
-    const { focusClock, host, registryClock, route, routeState, status } = await leaveWhileChecking();
+  /* D14: a later check stuck past its patience is `slow`; a return no longer waits for it (T9). */
+  it('should show the editor at once on a return to a live project whose later check has turned slow', async () => {
+    const { host, registryClock, route, routeState, status } = await leaveWhileChecking();
     registryClock.advance(modelCheckPatienceMilliseconds);
     await flushTasks();
     expect(status()?.availability).toBe('slow');
 
     route(projectId);
     await flushTasks();
-    expect(routeState()).toBe('resolving');
 
-    focusClock.advance(openPatienceMilliseconds);
-    await flushTasks();
     expect(host.focus.getSnapshot().hasTag('focused')).toBe(true);
     expect(routeState()).toBe('editor');
   });
 });
 
 describe('a session with no revision client (A14)', () => {
-  it('should report its file check settled at once, so nothing waits out the open bound', async () => {
+  it('should report its file check settled at once', async () => {
     const registry = createActor(createSessionsRegistryLogic({ sharedWorker: () => undefined }), {
       input: { budget: 8 },
       clock: new StepClock(),

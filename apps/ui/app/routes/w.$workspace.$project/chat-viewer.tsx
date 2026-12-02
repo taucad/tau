@@ -1,4 +1,5 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
+import { useMainViewerOpenMarks } from '#hooks/use-project-open-mark.js';
 import {
   ViewerWaitStatus,
   isRunningViewerWait,
@@ -486,6 +487,25 @@ function useViewerWaitStage(
   };
 }
 
+/**
+ * Whether a viewer is the project's main viewer: the editor's view of the main entry, rendering it.
+ *
+ * @param viewer - The viewer's profile, why it renders no entry (if it renders none), the entry it renders and the
+ *   project's main entry.
+ * @returns `true` for the main viewer.
+ */
+const isMainViewer = ({
+  profile,
+  absence,
+  renderedPath,
+  mainEntryPath,
+}: Readonly<{
+  profile: 'editor' | 'shared';
+  absence: string | undefined;
+  renderedPath: string;
+  mainEntryPath: string | undefined;
+}>): boolean => profile === 'editor' && absence === undefined && renderedPath !== '' && renderedPath === mainEntryPath;
+
 const ChatViewerContent = memo(function ({
   viewId,
   entryPath,
@@ -563,6 +583,8 @@ const ChatViewerContent = memo(function ({
     isMissing,
     isFilesWait,
   });
+  /* STO-25 E0: the open's canvas and model marks come from the project's main viewer alone. */
+  useMainViewerOpenMarks(graphicsActor, isMainViewer({ profile, absence, renderedPath, mainEntryPath }));
 
   useEffect(() => {
     if (!graphicsActor || absence === undefined) {
@@ -915,6 +937,13 @@ const ViewerContent = memo(function ({
       ? undefined
       : (paneRendering ?? (selectedKernelView ? undefined : defaultRendering));
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
+  /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
+   * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */
+  const sentRenderings = useRef<ReadonlyArray<Extract<Rendering, { success: true }>>>([]);
+  const heldRendering = useCallback(
+    (geometryKey: string): Rendering | undefined => sentRenderings.current.find((held) => held.hash === geometryKey),
+    [],
+  );
   const emptyModel = useMemo(
     () =>
       (evaluation?.success === true && evaluation.views.length === 0) ||
@@ -972,6 +1001,9 @@ const ViewerContent = memo(function ({
         hash: rendering.hash,
         sourceFile: rendering.sourceRevision?.entry ?? entryPath,
       });
+      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+      const sent = rendering;
+      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
     }
   }, [rendering, emptyModel, entryPath, graphicsActor]);
 
@@ -1154,6 +1186,7 @@ const ViewerContent = memo(function ({
   return (
     <ViewerComments
       isOffered={profile === 'editor'}
+      heldRendering={heldRendering}
       entryPath={entryPath}
       kernelView={offeredViewId}
       instance={localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance}

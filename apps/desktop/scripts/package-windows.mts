@@ -243,7 +243,10 @@ const main = async (): Promise<void> => {
         allowElevation: false,
         packElevateHelper: false,
         deleteAppDataOnUninstall: false,
-        runAfterFinish: false,
+        // Opens Tau when an interactive install finishes. A silent install (`/S`, as qualification and the
+        // fixtures run it) still does not launch: electron-builder's one-click template starts the app only when
+        // not silent or when `--force-run` is passed, which the in-app updater passes (update-platform.ts).
+        runAfterFinish: true,
         createDesktopShortcut: false,
         createStartMenuShortcut: true,
         shortcutName: name,

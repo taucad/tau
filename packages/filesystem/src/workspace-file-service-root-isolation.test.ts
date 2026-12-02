@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
-import type { ProjectRootConfiguration, RootStatus } from '#mount-table.js';
+import type { ProjectRootConfig, ProjectRootConfiguration, RootStatus } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { ResourceQueue } from '#resource-queue.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
@@ -23,10 +23,12 @@ import { serveNodeFsProvider } from '#backend/node/host.js';
 import { NodeFsProvider } from '#backend/node/provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
-const homeProjectId = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-const lostProjectId = 'proj_lllllllllllllllllllll';
-const validProjectId = 'proj_vvvvvvvvvvvvvvvvvvvvv';
+const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
+const lostProjectId = projectIdSchema.parse('proj_lllllllllllllllllllll');
+const validProjectId = projectIdSchema.parse('proj_vvvvvvvvvvvvvvvvvvvvv');
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -78,6 +80,48 @@ const createNodeService = (allowed: readonly string[]) => {
     port2.close();
   });
   return { service, providerRegistry };
+};
+
+/**
+ * A node-backed authority whose host can die: each port the registry asks for reaches a fresh host, and `kill`
+ * closes the live one's end, as a services utility that crashes or a daemon that stops does.
+ */
+const createRestartableNodeService = (allowed: readonly string[]) => {
+  const hosts: Array<{ readonly port: MessagePort; readonly stop: () => Promise<void> }> = [];
+  const providerRegistry = new ProviderRegistry({
+    createNodeFsPort: async () => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = serveNodeFsProvider(port2, {
+        policy: tauPathPolicy,
+        allowRoot: (candidate) => allowed.includes(candidate),
+      }).close;
+      hosts.push({ port: port2, stop });
+      return port1;
+    },
+  });
+  const service = new WorkspaceFileService({
+    providerRegistry,
+    resourceQueue: new ResourceQueue(),
+    eventBus: new ChangeEventBus(),
+    mountTable: new MountTable(),
+  });
+  cleanups.push(async () => {
+    await service.close();
+    for (const host of hosts) {
+      // oxlint-disable-next-line no-await-in-loop -- Each host closes its own port.
+      await host.stop();
+      host.port.close();
+    }
+  });
+  return {
+    service,
+    hostsStarted: (): number => hosts.length,
+    kill: async (): Promise<void> => {
+      const host = hosts.at(-1)!;
+      await host.stop();
+      host.port.close();
+    },
+  };
 };
 
 const nodeKey = (path: string): string => `node:${path}`;
@@ -176,7 +220,11 @@ const stubAdmission = (
 };
 
 const nodeProject = (root: string, projectId: string, providerBasePath: string) =>
-  ({ backend: 'node', path: root, projectId, providerBasePath }) as const;
+  ({ backend: 'node', path: root, ...migratedRouteKeys(projectId), providerBasePath }) as const;
+
+/** A route an untyped caller sends with an id that is not one: the authority skips it rather than fail the call. */
+const untypedNodeProject = (root: string, id: string, providerBasePath: string): ProjectRootConfig =>
+  ({ backend: 'node', path: root, routeId: id, projectId: id, providerBasePath }) as unknown as ProjectRootConfig;
 
 describe('WorkspaceFileService root isolation', () => {
   it('should resolve with a notFound status and mount Home when another root is gone (T-B1.1)', async () => {
@@ -275,6 +323,36 @@ describe('WorkspaceFileService root isolation', () => {
     await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
   });
 
+  it('should take a dead node host’s roots other than Home out of service, then re-admit them on recheckRoots from a new host (served-folder TS-2)', async () => {
+    const home = createRoot('home', homeProjectId);
+    const served = createRoot('lost', lostProjectId);
+    const { service, hostsStarted, kill } = createRestartableNodeService([home, served]);
+    await service.configureProjectRoots({
+      projects: [nodeProject(home, homeProjectId, 'home'), nodeProject(served, lostProjectId, 'lost')],
+      roots: [
+        { backend: 'node', path: home },
+        { backend: 'node', path: served },
+      ],
+    });
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
+    const events: Array<readonly RootStatus[]> = [];
+    service.onRootStatusChange((roots) => events.push(roots));
+
+    await kill();
+    await untilResolved(async () => {
+      const statuses = await service.getRootStatuses();
+      return statuses.map(({ state }) => state).join(',') === 'available,unreachable';
+    });
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).rejects.toThrow();
+    expect(events.length).toBeGreaterThan(0);
+
+    const statuses = await service.recheckRoots();
+
+    expect(statuses.map(({ state }) => state)).toEqual(['available', 'available']);
+    expect(hostsStarted()).toBe(2);
+    await expect(service.readFile(`/projects/${lostProjectId}/main.ts`, 'utf8')).resolves.toBe('lost source');
+  });
+
   it('should skip each invalid configuration entry and mount the valid one (T-B3.1)', async () => {
     const home = createRoot('home', homeProjectId);
     mkdirSync(join(home, 'valid'));
@@ -283,7 +361,7 @@ describe('WorkspaceFileService root isolation', () => {
 
     const result = await service.configureProjectRoots({
       projects: [
-        nodeProject(home, 'not-a-project-id', 'invalid'),
+        untypedNodeProject(home, 'not-a-project-id', 'invalid'),
         nodeProject(home, homeProjectId, 'home'),
         nodeProject(home, homeProjectId, 'home-again'),
         nodeProject(home, 'proj_nnnnnnnnnnnnnnnnnnnnn', './valid/../valid'),
@@ -293,7 +371,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_one',
           providerBasePath: 'outside-checkouts',
         },
@@ -305,7 +383,13 @@ describe('WorkspaceFileService root isolation', () => {
     expect(result.skipped).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'project', reason: 'invalid-project-id', projectId: 'not-a-project-id' }),
-        expect.objectContaining({ kind: 'project', reason: 'duplicate-route', projectId: homeProjectId }),
+        /* The report names the route the second entry asked for, beside its project (project identity W2). */
+        expect.objectContaining({
+          kind: 'project',
+          reason: 'duplicate-route',
+          routeId: migratedWorkingCopyId(homeProjectId),
+          projectId: homeProjectId,
+        }),
         expect.objectContaining({ kind: 'project', reason: 'non-canonical-path' }),
         expect.objectContaining({ kind: 'checkout', reason: 'checkout-rule' }),
       ]),
@@ -475,7 +559,7 @@ describe('WorkspaceFileService root isolation', () => {
     const result = await service.configureProjectRoots({
       projects: [
         nodeProject(home, homeProjectId, 'home'),
-        { backend: 'webaccess', workspaceId, projectId: lostProjectId, providerBasePath: 'web-project' },
+        { backend: 'webaccess', workspaceId, ...migratedRouteKeys(lostProjectId), providerBasePath: 'web-project' },
       ],
       roots: [
         { backend: 'node', path: home },
@@ -622,7 +706,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_review',
           providerBasePath: '.tau/checkouts/review',
         },
@@ -673,7 +757,7 @@ describe('WorkspaceFileService root isolation', () => {
         {
           backend: 'node',
           path: home,
-          projectId: homeProjectId,
+          ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_bad\u0000id',
           providerBasePath: '.tau/checkouts/bad',
         },

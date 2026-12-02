@@ -220,6 +220,7 @@ export const nodeWorkerClient = (
   /* A worker that dies before its hello failed to start; one that dies after it
    * died mid-session. Readiness is the only thing that separates them. */
   let phase: 'boot' | 'session' = 'boot';
+  let shutdownPromise: Promise<void> | undefined;
 
   let resolveClosed: ((result: RuntimeTransportCloseResult) => void) | undefined;
   const closed = new Promise<RuntimeTransportCloseResult>((resolve) => {
@@ -370,7 +371,20 @@ export const nodeWorkerClient = (
       });
     },
     async close(): Promise<void> {
-      await finish({ cause: 'requested' });
+      /* Let the worker drain delivered publications (within its own drain budget) and clean up
+       * before the thread is terminated, as the Electron utility client does. */
+      shutdownPromise ??= (async () => {
+        try {
+          if (!isClosed && phase === 'session' && channel) {
+            await channel.call('dispose', null);
+          }
+        } catch {
+          // A dead or failing worker must still be terminated.
+        } finally {
+          await finish({ cause: 'requested' });
+        }
+      })();
+      await shutdownPromise;
     },
     closed,
   };

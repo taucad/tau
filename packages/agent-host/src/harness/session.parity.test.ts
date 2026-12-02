@@ -13,7 +13,13 @@ import type {
   ModelTransport,
   ToolRegistry,
 } from '#waist/ports.js';
-import { createMemoryEventLog, createMemoryEventLogFile, fundedFacet, stubModel } from '#harness/harness.fixture.js';
+import {
+  createMemoryEventLog,
+  createMemoryEventLogFile,
+  sharedRead,
+  fundedFacet,
+  stubModel,
+} from '#harness/harness.fixture.js';
 import type { InvocationResolution } from '#wire/gateway.js';
 import { MessageIdentities, piMessageToProvider, providerMessageToPi } from '#harness/session-record.js';
 import { createAgentSession, createTransportStreamFunction } from '#harness/session.js';
@@ -485,6 +491,7 @@ describe('pi full-turn parity fixture', () => {
             name: 'inspect',
             description: 'Inspect.',
             inputSchema: { type: 'object' },
+            ...sharedRead,
           },
         ],
         invoke: async () => ({ content: {}, isError: false }),
@@ -584,6 +591,7 @@ describe('pi full-turn parity fixture', () => {
               required: ['targetFile'],
               additionalProperties: false,
             },
+            ...sharedRead,
           },
         ],
         invoke,
@@ -656,6 +664,7 @@ describe('pi full-turn parity fixture', () => {
               required: ['targetFile'],
               additionalProperties: false,
             },
+            ...sharedRead,
           },
         ],
         invoke: async () => ({ content: 'source', isError: false }),
@@ -695,6 +704,7 @@ describe('pi full-turn parity fixture', () => {
         required: ['targetFile'],
         additionalProperties: false,
       },
+      ...sharedRead,
     } as const;
     const run = async (input: JsonObject, eventLog?: Awaited<ReturnType<typeof createMemoryEventLog>>) => {
       const invoke = vi.fn(async () => ({ content: 'source', isError: false }));
@@ -763,6 +773,7 @@ describe('pi full-turn parity fixture', () => {
             required: ['targetFile'],
             additionalProperties: false,
           },
+          ...sharedRead,
         },
       ],
       invoke,

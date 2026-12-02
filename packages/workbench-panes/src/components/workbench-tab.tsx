@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { cn } from '@taucad/ui/utils/cn';
@@ -98,16 +99,10 @@ export function WorkbenchTab({
       : isActive
         ? 'bg-accent text-foreground'
         : 'text-muted-foreground [--fade-scrim-into:var(--background)] hover:text-foreground';
-  const titleNode = (
-    <span
-      className={cn(
-        'fade-label flex-1 text-left',
-        isActive === true && hasClose && '[--fade-label-size:var(--fade-label-size-actions)]',
-        titleClassName,
-      )}
-    >
-      {title}
-    </span>
+  const titleClasses = cn(
+    'fade-label flex-1 text-left',
+    isActive === true && hasClose && '[--fade-label-size:var(--fade-label-size-actions)]',
+    titleClassName,
   );
   const closeGlyph = hasClose ? (
     <span
@@ -152,7 +147,7 @@ export function WorkbenchTab({
           >
             <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden', contentClassName)}>
               {icon}
-              {titleNode}
+              <span className={titleClasses}>{title}</span>
             </span>
             {closeGlyph}
           </div>
@@ -173,16 +168,12 @@ export function WorkbenchTab({
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
-            type='button'
+          <ButtonBase
             role='tab'
             aria-label={label === title ? undefined : label}
             aria-selected={isActive === true}
             aria-keyshortcuts={onClose === undefined ? undefined : 'Delete'}
-            className={cn(
-              'flex size-full min-w-0 items-center gap-1.5 pr-1 pl-2 outline-none focus-visible:focus-outline',
-              contentClassName,
-            )}
+            className={cn('flex size-full min-w-0 items-center gap-1.5 pr-1 pl-2', contentClassName)}
             onClick={onSelect}
             onKeyDown={(event) => {
               if (onClose !== undefined && (event.key === 'Delete' || event.key === 'Backspace')) {
@@ -192,8 +183,8 @@ export function WorkbenchTab({
             }}
           >
             {icon}
-            {titleNode}
-          </button>
+            <span className={titleClasses}>{title}</span>
+          </ButtonBase>
         </TooltipTrigger>
         <TooltipContent className='max-w-[min(42rem,calc(100vw-1rem))] text-left break-all'>{label}</TooltipContent>
       </Tooltip>

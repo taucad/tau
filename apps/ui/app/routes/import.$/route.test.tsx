@@ -323,7 +323,7 @@ describe('ImportRoute GitHub card', () => {
         'GitHub’s limit for public reads was reached. Try again in a few minutes, or choose a repository from your GitHub account.',
       ),
     ).toBeVisible();
-    expect(notice).not.toHaveTextContent(/repository address/u);
+    expect(notice).not.toMatchTextContent(/repository address/u);
   });
 
   it('should explain a branch list this server is not configured to provide', async () => {

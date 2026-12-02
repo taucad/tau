@@ -1,6 +1,7 @@
 import { describe, it, expectTypeOf } from 'vitest';
 import type { BulkMoveEdit, FileSystemClient, WorkspaceAuthorityClient } from '#file-system-client.js';
 import type { StorageRootConfig, WorkspaceScope } from '@taucad/filesystem';
+import type { ProjectId } from '@taucad/types';
 
 type AssertKeys<Expected extends keyof FileSystemClient> = Expected;
 
@@ -94,7 +95,7 @@ describe('FileSystemClient explicit-workspace contract', () => {
       files: Readonly<Record<string, { readonly content: Uint8Array<ArrayBuffer> }>>;
       manifest: Uint8Array<ArrayBuffer>;
     }>();
-    expectTypeOf<Input['projectId']>().toEqualTypeOf<string>();
+    expectTypeOf<Input['projectId']>().toEqualTypeOf<ProjectId>();
   });
 
   it('does not expose move overwrite or bulk rollback options', () => {

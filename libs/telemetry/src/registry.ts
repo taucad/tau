@@ -808,6 +808,22 @@ export const TauMetrics = {
     attributes: z.object({ kind: z.string(), attributed: z.enum(['true', 'false']) }),
   }),
 
+  billingStripeSourceAttention: defineGauge({
+    name: 'tau.billing.stripe_source_attention',
+    unit: '{source}',
+    description:
+      'Stripe webhook sources stopped in attention by source type and outcome (waiting or error past the 72 h bound, or attention at once), after each hourly reconciliation (alert on > 0)',
+    attributes: z.object({ source_type: z.string(), outcome: z.enum(['waiting', 'attention', 'error']) }),
+  }),
+
+  billingStripeSourceAttentionAge: defineGauge({
+    name: 'tau.billing.stripe_source_attention_age_seconds',
+    unit: 's',
+    description:
+      'Age of the oldest undelivered event behind a Stripe webhook source in attention, by source type and outcome, after each hourly reconciliation; 0 when none is parked',
+    attributes: z.object({ source_type: z.string(), outcome: z.enum(['waiting', 'attention', 'error']) }),
+  }),
+
   billingFundedOperationRecoveries: defineCounter({
     name: 'tau.billing.funded_operation.recoveries',
     unit: '{operation}',
@@ -1702,21 +1718,22 @@ export const TauMetrics = {
   }),
 
   /*
-   * STO-25: how long a hosted project takes to open in the browser, from its revision root opening.
-   * `first_view` is the first view on screen: during a Tau Cloud open, when the page's route shows the
-   * file tree, editor and composer (since SP6; before, and when the page never says, the repository
-   * checked out). It is sent once the open's cache is known, so an open that fails before then sends
-   * none. `fully_fetched` is every large object local, so the viewer can render. `cache` is cold when
-   * the open fetched at least one large object from the network.
+   * STO-25: how long a hosted project takes to open in the browser. `first_view` (the later of composer
+   * usable and canvas, the viewer's first presented frame) and `model_rendered` (the model's first
+   * rendering) run from the open's start on the page, the Open click or navigation start, as the page
+   * measures the open marks (E0, WP9); before E0 `first_view` ran from the revision root opening to the
+   * panes showing. Each is sent once the open's cache is known, so an open that fails before then sends
+   * none. `fully_fetched` is every large object local, from the root opening. `cache` is cold when the
+   * open fetched at least one large object from the network.
    */
   projectOpenDuration: defineHistogram({
     name: 'tau.project.open.duration',
     unit: 's',
     description:
-      'Client-reported time from a hosted project opening in the browser to its first usable view, and to every large object being local',
+      'Client-reported time from a hosted project open starting in the browser to its first view and to its model rendered, and from its root opening to every large object being local',
     buckets: [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60, 120, 300, 900],
     attributes: z.object({
-      phase: z.enum(['first_view', 'fully_fetched']),
+      phase: z.enum(['first_view', 'model_rendered', 'fully_fetched']),
       cache: z.enum(['cold', 'warm']),
       'tau.lfs.transport': z.enum(lfsTransports).optional(),
     }),
@@ -1729,7 +1746,7 @@ export const TauMetrics = {
       'Client-reported total time one file-manager worker span (an LFS store, a fence or queue wait, a fill flush, a capture, an apply, the record projection) took over a hosted open phase or large-object fetch. A total sums every run of the span in that window, so concurrent runs (24 LFS stores at once) can add up to more than the window itself; the recorder is per worker, so it covers the reporting tab’s file-manager worker only',
     buckets: [0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 900],
     attributes: z.object({
-      stage: z.enum(['first_view', 'fully_fetched', 'lfs_fetch']),
+      stage: z.enum(['first_view', 'model_rendered', 'fully_fetched', 'lfs_fetch']),
       span: z.enum(workerTimingSpanNames),
     }),
   }),

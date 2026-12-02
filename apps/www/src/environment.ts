@@ -49,6 +49,10 @@ export const environmentHref: (href: string, hostname: string) => string = (href
   return href;
 };
 
+/** The Mac Update note on the staging channel, where it replaces the production note. */
+export const stagingDesktopUpdateNote =
+  'This staging build connects to taucad.dev and updates automatically from the staging channel. Tau asks before restarting and saves your projects first.';
+
 /**
  * Keep the staging download channel visibly distinct from production. The note claims no signing or notarization
  * state: a staging release may be notarized or not, and neither the archive link nor the installer catalog says which.
@@ -56,6 +60,4 @@ export const environmentHref: (href: string, hostname: string) => string = (href
  * @returns Staging update guidance, or no override on production.
  */
 export const stagingDesktopNote = (hostname: string): string | undefined =>
-  stagingDocsOrigins.has(hostname)
-    ? 'This staging build connects to taucad.dev and updates automatically from the staging channel. Tau asks before restarting and saves your projects first.'
-    : undefined;
+  stagingDocsOrigins.has(hostname) ? stagingDesktopUpdateNote : undefined;

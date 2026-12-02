@@ -4,12 +4,15 @@ import { AccountClosureSettings } from '@taucad/billing-ui/components/billing/ac
 import type { AccountClosureServices } from '@taucad/billing-ui/components/billing/account-closure-settings';
 import { TopupModal } from '@taucad/billing-ui/components/billing/topup-modal';
 import { useBillingBinding } from '@taucad/billing-ui/components/billing/use-billing-binding';
-import { SettingsGroup } from '@taucad/settings-ui/components/settings/settings-item';
+import { SettingsGroup, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
+import { Button } from '@taucad/ui/components/button';
 import { EmailDeliverabilityBanner } from '#components/auth/settings/account/email-deliverability-banner.js';
 import { authClient } from '#lib/auth-client.js';
 import { WebHandOffRow } from '@taucad/settings-ui/components/settings/web-hand-off-row';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { cloudWebSettingsUrl } from '#cloud/cloud-web-settings-url.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
 
 /** Account closure's last step deletes the signed-in user through the app's Better Auth client. */
 const accountClosureServices: AccountClosureServices = {
@@ -29,6 +32,7 @@ export function CloudBillingSettings(): React.JSX.Element {
 export function CloudAccountClosure(): React.JSX.Element | undefined {
   const binding = useBillingBinding();
   const [isTopupOpen, setIsTopupOpen] = useState(false);
+  const isOnline = useNetworkConnectivity();
   if (isDesktopTarget()) {
     // Closing the account needs Tau on the web (desktop sign-in ruling D1=A).
     return (
@@ -44,6 +48,23 @@ export function CloudAccountClosure(): React.JSX.Element | undefined {
   }
   if (binding === undefined) {
     return undefined;
+  }
+  if (!isOnline) {
+    // Closing reads and writes the server: offline the row stays, disabled, and says so in place (as Improve Tau does).
+    return (
+      <SettingsGroup>
+        <SettingsRow
+          settingId='close-account'
+          title='Close account'
+          description={settingNeedsConnectionCopy.join('. ')}
+          control={
+            <Button variant='destructive' disabled>
+              Close account
+            </Button>
+          }
+        />
+      </SettingsGroup>
+    );
   }
   return (
     <>

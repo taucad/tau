@@ -10,6 +10,7 @@ node_modules
 # NX
 .nx/cache
 .nx/workspace-data
+.nx/migrate-runs
 .github/instructions/nx.instructions.md
 
 # Build

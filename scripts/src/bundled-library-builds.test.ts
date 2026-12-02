@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '../..');
 
-type TaskGraph = { readonly tasks: { readonly dependencies: Record<string, readonly string[]> } };
+type TaskGraph = { readonly tasks: { readonly dependencies: Record<string, ReadonlyArray<{ readonly id: string }>> } };
 
 /** The task graph of every project's build, as Nx computes it. */
 const buildTaskGraph = (): TaskGraph => {
@@ -44,7 +44,7 @@ const reachedTasks = (graph: TaskGraph, task: string): Set<string> => {
   const seen = new Set<string>();
   const pending = [task];
   for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
-    for (const next of graph.tasks.dependencies[current] ?? []) {
+    for (const { id: next } of graph.tasks.dependencies[current] ?? []) {
       if (!seen.has(next)) {
         seen.add(next);
         pending.push(next);

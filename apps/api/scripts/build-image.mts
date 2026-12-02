@@ -16,7 +16,7 @@ import process from 'node:process';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
 
-type TaskGraph = { tasks: { tasks: Record<string, unknown>; dependencies: Record<string, string[]> } };
+type TaskGraph = { tasks: { tasks: Record<string, unknown>; dependencies: Record<string, Array<{ id: string }>> } };
 
 const nxBin = join(repoRoot, 'node_modules/.bin/nx');
 const nxGuard = join(repoRoot, '.github/actions/setup-nx/nx-guard.ts');

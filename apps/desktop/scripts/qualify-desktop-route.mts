@@ -232,10 +232,17 @@ const snapshotObjects = async (root: string, prefix = ''): Promise<Map<string, Q
 };
 const main = async (): Promise<void> => {
   assertDisposableQualificationHost();
+  /* PROBE BRANCH ONLY (claude/windows-inapp-probe, never merged): a diagnostic run installs one signed candidate,
+   * drives stage A's first render and stops. It produces no receipt. */
+  const diagnostic =
+    process.env['TAU_QUALIFICATION_DIAGNOSTIC'] === '1' &&
+    process.env['GITHUB_REF'] === 'refs/heads/claude/windows-inapp-probe' &&
+    process.env['GITHUB_REPOSITORY'] === 'taucad/tau';
   if (
-    process.env['GITHUB_REF'] !== 'refs/heads/main' ||
-    process.env['GITHUB_EVENT_NAME'] !== 'workflow_dispatch' ||
-    process.env['GITHUB_REPOSITORY'] !== 'taucad/tau'
+    !diagnostic &&
+    (process.env['GITHUB_REF'] !== 'refs/heads/main' ||
+      process.env['GITHUB_EVENT_NAME'] !== 'workflow_dispatch' ||
+      process.env['GITHUB_REPOSITORY'] !== 'taucad/tau')
   ) {
     throw new Error('Authentic qualification requires the protected main dispatch');
   }
@@ -827,6 +834,9 @@ const main = async (): Promise<void> => {
         currentPid = offlineReady.pid;
         offlinePid = offlineReady.pid;
         const rendered = await render('a', offlineReady.pid);
+        if (diagnostic) {
+          throw new Error('DIAGNOSTIC: stage A first render completed; stopping before the chain');
+        }
         if (!rendered) {
           throw new Error('Initial renderer evidence missing');
         }

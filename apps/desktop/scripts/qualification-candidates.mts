@@ -79,6 +79,21 @@ export const fetchQualificationCandidates = async (options: {
   scope: string;
   kind: 'ci' | 'vm';
 }): Promise<readonly [QualificationCandidateInput, QualificationCandidateInput, QualificationCandidateInput]> => {
+  /* PROBE BRANCH ONLY: one candidate stands for A, B and C; the diagnostic stops after A's first render. */
+  if (process.env['TAU_QUALIFICATION_DIAGNOSTIC'] === '1' && new Set(options.runIds).size === 1) {
+    const only = await fetchInstallerCandidate({
+      runId: options.runIds[0],
+      workflowCommit: options.sourceCommit,
+      scope: options.scope,
+      directory: resolve(options.directory, 'a'),
+    });
+    void only;
+    const manifest = parseDesktopArtifactManifest(
+      JSON.parse(await readFile(join(resolve(options.directory, 'a'), 'desktop-artifacts.json'), 'utf8')),
+    );
+    const a = { manifest, artifactDirectory: resolve(options.directory, 'a'), runId: options.runIds[0] };
+    return [a, a, a];
+  }
   if (!/^[a-f\d]{40}$/u.test(options.sourceCommit) || new Set(options.runIds).size !== 3) {
     throw new Error('Qualification requires exact source and three distinct candidate runs');
   }

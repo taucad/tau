@@ -60,4 +60,26 @@ foreach ($variant in @('control', 'flags-dropped')) {
   [Sd]::Named($a, "D:(A;OICI;0x1200a9;;;S-1-5-32-545)$daclA")
   & $show "$variant after-grant"
 }
+# V3: B not auto-inherited and still carrying an inherited ACE its parent no longer has (a stale deny), then a grant.
+# V4: the same with B auto-inherited. V5: does a child created under an auto-inherited parent get AI?
+foreach ($variant in @('stale-noAI', 'stale-AI')) {
+  $a = Join-Path $base "$variant\A"; $b = Join-Path $a 'B'; $f = Join-Path $b 'file.txt'
+  New-Item -ItemType Directory -Force -Path $b | Out-Null; Set-Content -LiteralPath $f -Value x
+  $paths = @($a, $b, $f)
+  $flags = if ($variant -eq 'stale-AI') { 'AI' } else { '' }
+  $base3 = ((Get-Acl -LiteralPath $b).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+  [Sd]::Kernel($b, "D:$flags(D;OICIID;FA;;;$guests)$base3")
+  $basef = ((Get-Acl -LiteralPath $f).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+  [Sd]::Kernel($f, "D:$flags(D;ID;FA;;;$guests)$basef")
+  & $show "$variant stale"
+  $daclA = ((Get-Acl -LiteralPath $a).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+  [Sd]::Named($a, "D:(A;OICI;0x1200a9;;;S-1-5-32-545)$daclA")
+  & $show "$variant after-grant"
+}
+$a = Join-Path $base 'new-child\A'; New-Item -ItemType Directory -Force -Path $a | Out-Null
+$daclA = ((Get-Acl -LiteralPath $a).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+[Sd]::Named($a, "D:$daclA")
+$c = Join-Path $a 'C'; New-Item -ItemType Directory -Force -Path $c | Out-Null; Set-Content -LiteralPath (Join-Path $c 'f.txt') -Value x
+$paths = @($a, $c, (Join-Path $c 'f.txt'))
+& $show 'new-child under AI parent'
 Remove-Item -LiteralPath $base -Recurse -Force

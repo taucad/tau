@@ -3,7 +3,21 @@ import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import { ImageMarkup } from '#components/comments/image-markup-dialog.js';
 import type { MarkupRecord } from '#components/comments/image-markup-dialog.js';
+import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
+
+/* Each draft's own number, for the mark up key: an actor ref names no unique session in its type. */
+const draftNumbers = new WeakMap<WeakKey, number>();
+let nextDraftNumber = 0;
+const draftNumberOf = (draft: WeakKey): number => {
+  let number = draftNumbers.get(draft);
+  if (number === undefined) {
+    number = nextDraftNumber;
+    nextDraftNumber += 1;
+    draftNumbers.set(draft, number);
+  }
+  return number;
+};
 
 /**
  * Mark up of a composer image over the draft's record, shown in place by the image viewer it was opened from.
@@ -28,6 +42,7 @@ export function DraftImageMarkup({
   /** The finishing button was pressed. */
   onDone: () => void;
 }>): React.JSX.Element | undefined {
+  const { draftActorRef } = useChatComposer();
   const isEdit = mode === 'edit';
   const annotations = useDraftSelector((state) => (isEdit ? state.editDraftAnnotations : state.draftAnnotations));
   const attachments = useDraftSelector((state) => (isEdit ? state.editDraftAttachments : state.draftAttachments));
@@ -58,7 +73,8 @@ export function DraftImageMarkup({
   const url = attachmentUrl(attachment);
   return (
     <ImageMarkup
-      key={url}
+      // A new draft (the composer moved to another chat) starts a new session: undo never crosses drafts.
+      key={`${draftNumberOf(draftActorRef)}:${url}`}
       url={url}
       mediaType={attachment.mediaType}
       directory={directory}

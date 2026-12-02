@@ -48,7 +48,10 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   }, [draftRef]);
   // Where the copy lands, in the draft it was added to.
   const [opened, setOpened] = useState<{ index: number; draft: typeof draftRef }>();
+  // Advances on each close: a copy that started before the viewer closed lands nowhere.
+  const viewerGeneration = useRef(0);
   const close = useCallback((): void => {
+    viewerGeneration.current += 1;
     setOpened(undefined);
   }, []);
   const execution = composer?.execution.execution;
@@ -58,10 +61,14 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
       if (!draftRef || !execution || !selectedModel) {
         return;
       }
+      const generation = viewerGeneration.current;
       try {
         const response = await fetch(src);
         const blob = await response.blob();
         const dataUrl = await readFileAsDataUrl(blob.type === '' ? new Blob([blob], { type: mediaType }) : blob);
+        if (viewerGeneration.current !== generation) {
+          return;
+        }
         if (currentDraft.current !== draftRef) {
           toast.error('The image was not copied: the chat changed before it was ready. Mark it up again here.');
           return;

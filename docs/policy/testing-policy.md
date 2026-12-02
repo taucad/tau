@@ -483,7 +483,7 @@ describe('RevisionPort conformance', { shuffle: false }, () => {
 
 ## 17. Local Test Loop
 
-These are Vitest 5.1 tools for a local or agent run after a red `nx test`. They never replace the root-cause and evidence rules of § 16: a local run is never flake evidence (§ 16.5).
+These Vitest 5.1 tools shorten the diagnosis of a red `nx test`, locally, in an agent session or in CI logs. They never replace the root-cause and evidence rules of § 16: a local run is never flake evidence (§ 16.5).
 
 ### 17.1 Rerun Only the Last Failures
 
@@ -496,6 +496,22 @@ pnpm nx test <project> --skip-nx-cache -- --last-failed
 - **Where the list lives.** Vitest reads the failures from its results cache (`node_modules/.vite/vitest/<hash>/results.json` next to the config) and selects them by full test name; the other tests in those files are skipped. The cache belongs to the config's directory, so rerun the same project and config that failed.
 - **Skip the Nx cache.** A green `--last-failed` run is cached by Nx, and an identical later call replays it instead of running Vitest. Pass `--skip-nx-cache` while you iterate.
 - **No failures recorded.** With no failure in the cache, Vitest prints `No failed tests found` and exits 1. That means the previous run was green, or ran another project or config; run the whole target.
+
+### 17.2 Wait Timelines
+
+`experimental.traceTimeline` makes a failing Node test print its `expect.poll`, `vi.waitFor` and `vi.waitUntil` steps with their start, duration and location under the error, so a timed-out wait shows which wait it was and how long it ran. Steps of passing tests are dropped. Browser Mode records its own steps with `browser.traceView`, so the option has no effect there.
+
+It is enabled in the Node configs of `packages/agent-host` and `packages/revisions`. To enable it in another Node suite that waits heavily, add it to that config's `test` block:
+
+```typescript
+export default defineConfig({
+  test: {
+    experimental: { traceTimeline: true },
+    reporters: testReporters('verbose'),
+    retry: testRetry(),
+  },
+});
+```
 
 ## Summary Checklist
 

@@ -29,6 +29,9 @@ export default defineConfig({
       tsconfig: './tsconfig.spec.json',
       ignoreSourceErrors: true,
     },
+    /* Testing policy § 17.2: a failing test prints its `expect.poll`, `vi.waitFor` and `vi.waitUntil` steps as a
+     * timeline. Steps of passing tests are dropped. */
+    experimental: { traceTimeline: true },
     reporters: testReporters('verbose'),
     retry: testRetry(),
     coverage: {

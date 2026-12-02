@@ -91,6 +91,9 @@ declare module 'vitest/internal/browser' {
 }
 
 const { ChatTextareaDesktop } = await import('#components/chat/chat-textarea-desktop.js');
+const { ProjectComposerHandOff } = await import('#components/chat/project-composer-hand-off.js');
+const { captureHandOff } = await import('#components/hand-off/hand-off.js');
+const { resetHandOffStoreForTest } = await import('#components/hand-off/hand-off-store.js');
 const { chatDragKindOf } = await import('#components/chat/chat-drop-zone.js');
 const { QuestionCard } = await import('#components/chat/question-card.js');
 const { ChatTextareaSkeleton } = await import('@taucad/chat-ui/components/chat-textarea-skeleton');
@@ -859,6 +862,34 @@ describe('phone composer (D14, D18)', () => {
     expect(onStop).toHaveBeenCalledOnce();
     await expect.element(page.getByRole('button', { name: 'Send' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  /* Operator decision 2026-12-02 (Brain `research/cloud-open-loading-states.md`, item 4): while the project opens, a
+   * tap on the placeholder composer's Send queues the message, and the live composer sends it once it takes over. */
+  it("sends a message queued by a tap on the placeholder's Send once, after the live composer takes over", async () => {
+    resetHandOffStoreForTest();
+    const placeholder = render(
+      <section aria-label='Placeholder composer' className='flex h-40 flex-col p-2'>
+        <ProjectComposerHandOff target={{ surface: 'project-composer', scope: 'phone/one' }} />
+      </section>,
+    );
+    await page.getByRole('textbox', { name: 'Chat message' }).fill('Make a bracket.');
+    /* Return is a line break on a touch screen: only Send sends. */
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect.poll(() => document.querySelector('[data-queued-send]')).not.toBeNull();
+    const snapshot = captureHandOff(screen.getByRole('textbox', { name: 'Chat message' }));
+    expect(snapshot).toMatchObject({ text: 'Make a bracket.', submitQueued: true });
+    placeholder.unmount();
+
+    const handleSubmit = vi.fn(async (_text?: string) => undefined);
+    render(<PhoneComposer earlyInput={snapshot} inputText={snapshot.text} handleSubmit={handleSubmit} />);
+
+    await expect.poll(() => handleSubmit.mock.calls.length).toBe(1);
+    expect(handleSubmit.mock.calls[0]?.[0]).toBe('Make a bracket.');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
+    });
+    expect(handleSubmit).toHaveBeenCalledOnce();
   });
 
   it('hides keyboard hints from a touch screen, keeping the words its name uses (I6, I7)', async () => {

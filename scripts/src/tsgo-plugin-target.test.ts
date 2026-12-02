@@ -4,9 +4,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { CreateNodesContextV2 } from '@nx/devkit';
+import type { CreateNodesContext } from '@nx/devkit';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- the Nx plugin under test is workspace tooling, not a project
-import { createNodesV2 } from '../../tools/tsgo.plugin.js';
+import { createNodes } from '../../tools/tsgo.plugin.js';
 
 /**
  * The typecheck target has to report every tsconfig it checks.
@@ -26,7 +26,7 @@ const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
 const context = {
   workspaceRoot,
   nxJsonConfiguration: { namedInputs: {} },
-} as unknown as CreateNodesContextV2;
+} as unknown as CreateNodesContext;
 
 type TypecheckOptions = {
   command?: string;
@@ -35,7 +35,7 @@ type TypecheckOptions = {
 };
 
 const typecheckOptionsFor = async (tsConfigPath: string, projectRoot: string): Promise<TypecheckOptions> => {
-  const results = await createNodesV2[1]([tsConfigPath], {}, context);
+  const results = await createNodes[1]([tsConfigPath], {}, context);
   const target = results[0]?.[1].projects?.[projectRoot]?.targets?.['typecheck'];
   if (!target) {
     throw new Error(`No typecheck target produced for ${projectRoot}.`);
@@ -72,7 +72,7 @@ describe('tsgo plugin typecheck target', () => {
     let checked = 0;
     for (const root of roots) {
       // oxlint-disable-next-line no-await-in-loop -- plugin calls are filesystem stats, not worth the parallelism.
-      const results = await createNodesV2[1]([`${root}/tsconfig.json`], {}, context);
+      const results = await createNodes[1]([`${root}/tsconfig.json`], {}, context);
       // Projects with no app/lib config (e.g. e2e harnesses) get no target.
       const command = results[0]?.[1].projects?.[root]?.targets?.['typecheck']?.options?.command as string | undefined;
       if (command === undefined) {

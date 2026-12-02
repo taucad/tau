@@ -6,13 +6,7 @@
 import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readJsonFile } from '@nx/devkit';
-import type {
-  CreateNodesContext,
-  CreateNodesContextV2,
-  CreateNodesResult,
-  CreateNodesV2,
-  ProjectConfiguration,
-} from '@nx/devkit';
+import type { CreateNodesContext, CreateNodes, CreateNodesResult, ProjectConfiguration } from '@nx/devkit';
 
 type InputDefinition =
   | { input: string; projects: string | string[] }
@@ -111,7 +105,7 @@ const privateLibraryBuildDependencies = (
  */
 export function getNamedInputs(
   directory: string,
-  context: CreateNodesContext | CreateNodesContextV2,
+  context: CreateNodesContext,
 ): Record<string, Array<string | InputDefinition>> {
   const projectJsonPath = join(directory, 'project.json');
   const projectJson: ProjectConfiguration | undefined = existsSync(projectJsonPath)
@@ -130,7 +124,7 @@ export function getNamedInputs(
 
 const createTsupTarget = (
   configFilePath: string,
-  context: CreateNodesContextV2,
+  context: CreateNodesContext,
   packages: ReadonlyMap<string, BuiltPackage>,
 ): CreateNodesResult | undefined => {
   const projectRoot = dirname(configFilePath);
@@ -178,7 +172,7 @@ const createTsupTarget = (
   };
 };
 
-export const createNodesV2: CreateNodesV2 = [
+export const createNodes: CreateNodes = [
   '**/tsdown.config.ts',
   // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- not necessary as already has an explicit return type
   (configFiles, _options, context) => {

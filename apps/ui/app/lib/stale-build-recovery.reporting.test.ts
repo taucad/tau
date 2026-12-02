@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- `version_whole` and `stale_build` are Sentry tag names. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as BuildIdentity from '#lib/build-identity.js';
+import type { WorkerContainer } from '#offline/code-load-tags.js';
 import { versionStateMessageType } from '#offline/pwa-messages.js';
 
 const pageBuild = vi.hoisted(() => 1_792_730_113_029);
@@ -34,6 +35,15 @@ const stubNetwork = (): Posted[] => {
   return posted;
 };
 
+/** The port the page hands the worker, as the worker receives it. */
+const portOf = (transfer: readonly Transferable[]): MessagePort => {
+  const [port] = transfer;
+  if (!(port instanceof MessagePort)) {
+    throw new TypeError('The question carries no port.');
+  }
+  return port;
+};
+
 /** A worker of the page's own build controls the page and answers that its precache is whole. */
 const controlledByWholeWorker = (): void => {
   Object.defineProperty(navigator, 'serviceWorker', {
@@ -41,10 +51,10 @@ const controlledByWholeWorker = (): void => {
     value: {
       controller: {
         postMessage: (_message: unknown, transfer: Transferable[]) => {
-          (transfer[0] as MessagePort).postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
+          portOf(transfer).postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
         },
       },
-    },
+    } satisfies WorkerContainer,
   });
 };
 
@@ -57,7 +67,6 @@ const load = async () => {
     // A chunk a deploy stopped serving: the lazy import of the SDK fails.
     throw new TypeError('Importing a module script failed.');
   });
-  vi.doMock('#lib/sentry-stack-parser.js', () => ({ parseSentryStack: () => [] }));
   const skew = await import('#filesystem/build-skew.js');
   cleanups.push(skew.closeBuildSkewChannel);
   const reporter = await import('#lib/error-reporting.js');

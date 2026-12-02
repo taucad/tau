@@ -124,7 +124,8 @@ const askWorker = async (
       channel.port1.start();
       controller.postMessage({ type: versionStateMessageType }, [port2]);
     });
-    if (answer === undefined) {
+    // A worker that does not know its own build (`0`) cannot be told to be the page's build or another one.
+    if (answer === undefined || answer.buildId === 0) {
       return now;
     }
     if (answer.buildId === options.buildId) {

@@ -253,9 +253,6 @@ const startSentry = (beforeSend: ReturnType<typeof createBeforeSend>): ErrorEven
   return sent;
 };
 
-/** A worker that controls the page and never answers. */
-const silentController = { controller: { postMessage: (): void => undefined } };
-
 describe('createBeforeSend', () => {
   it('should keep a module import failure a deploy explains, tagged and grouped apart at level info', async () => {
     const describeFailure = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
@@ -314,26 +311,34 @@ describe('createBeforeSend', () => {
     }
   });
 
-  it('should deliver a failure on a hidden page that exits without waiting for a worker that never answers (R7)', async () => {
-    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  it('should deliver a failure without the worker’s answer once the page is hidden while it waits (R7)', async () => {
+    // A worker that controls the page and never answers, asked with a wait far past the test's own timeout: only the
+    // page's hide can end it.
+    const postMessage = vi.fn();
     const sent = startSentry(
       createBeforeSend(
         async () => 'undecided',
-        async () => readCodeLoadWorkerTags({ container: silentController }),
+        async () => readCodeLoadWorkerTags({ container: { controller: { postMessage } }, wait: 60_000 }),
       ),
     );
     try {
       Sentry.captureException(new TypeError('Importing a module script failed.'));
+      await vi.waitFor(() => {
+        expect(postMessage).toHaveBeenCalledOnce();
+      });
+      expect(sent).toHaveLength(0);
+
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
       notePageHide(false);
       globalThis.dispatchEvent(new Event('pagehide'));
-      // Far less than the worker's wait: a page that exits does not run for long.
-      await Sentry.flush(200);
 
-      expect(sent).toHaveLength(1);
+      await vi.waitFor(() => {
+        expect(sent).toHaveLength(1);
+      });
       expect(sent[0]?.tags).toMatchObject({ controlled: 'true', version_whole: 'unknown', stale_build: 'undecided' });
     } finally {
       notePageShow();
-      hidden.mockRestore();
+      vi.restoreAllMocks();
       await Sentry.close();
     }
   });

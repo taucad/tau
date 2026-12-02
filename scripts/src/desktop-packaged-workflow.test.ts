@@ -190,6 +190,24 @@ describe('release-desktop-staging.yml candidate gates', () => {
     );
   });
 
+  it('should end a cut as soon as a gate beside the shell gate is red (staging CD R7)', () => {
+    for (const gate of ['benchmarks', 'intel-native', 'packaged', 'rehearsal']) {
+      const stop = staging.jobs[`stop-after-${gate}`];
+      // One job per gate: `needs` waits for every job it lists, so a shared job would wait for the slowest gate.
+      expect(stop?.needs).toEqual(['prerelease', gate]);
+      expect(stop?.if).toBe(
+        `always() && needs.prerelease.outputs.release == 'true' && needs.${gate}.result == 'failure'`,
+      );
+      expect(stop?.permissions).toEqual({ actions: 'write' });
+      expect(stop?.steps?.[0]?.run).toBe(
+        ['gh api -X POST "repos/$', '{GH_REPO}/actions/runs/$', '{RUN_ID}/cancel"'].join(''),
+      );
+      expect(stop?.steps?.[0]?.env?.['RUN_ID']).toBe(expression('github.run_id'));
+    }
+    // The tag still needs every gate green, so a cancelled run never tags.
+    expect(staging.jobs['tag']?.needs).not.toEqual(expect.arrayContaining(['stop-after-rehearsal']));
+  });
+
   it('should run the native benchmark gates on the candidate commit beside the shell gate (Q-2)', () => {
     const { benchmarks } = staging.jobs;
     expect(benchmarks?.uses).toBe('./.github/workflows/native-darwin.yml');

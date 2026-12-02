@@ -682,7 +682,10 @@ export const judgeStagingCadence = ({
     };
   }
   const [newest] = failedCuts;
-  const red = newest?.gates.filter((job) => job.status === 'completed' && !passing.has(job.conclusion ?? '')) ?? [];
+  const ended = newest?.gates.filter((job) => job.status === 'completed' && !passing.has(job.conclusion ?? '')) ?? [];
+  // A red gate ends the cut early (staging CD R7), which leaves the gates beside it `cancelled`: name the failed one.
+  const failed = ended.filter((job) => job.conclusion === 'failure');
+  const red = failed.length > 0 ? failed : ended;
   const gates = [...new Set(red.map((job) => job.name.split(' / ')[0]))].join(', ') || 'no red gate job';
   return {
     workflow: stagingCadenceWorkflow,

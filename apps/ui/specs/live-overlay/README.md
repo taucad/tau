@@ -26,3 +26,42 @@ The frame clock (`FrameClock`, chat performance WP-06): readers see `vis`, the f
 | `Frame`, `vis`, `pending`, `wakes`  | `ChatSessionStore` `#projectionOf`: live-only snapshots publish from one frame callback per chat                         |
 
 The `paused` lifecycle row already keeps the same rule through `hasOpenBlock`. The regression tests are in `app/machines/chat-projection.logic.test.ts` under "durable tool results read after the next step went live".
+
+## Live resume
+
+`LiveResume.tla` checks that a live subscription is lossless from its first event (chat reconnect charter D5 to D7, invariants I5 to I7). One run's open step of text or reasoning blocks streams through the host's fan-out; one page subscriber attaches, detaches and reattaches at any step, either on the writer's own worker or through a worker that only relays the holder's frames. The properties are the page's: `ShownIsPrefix` (what it shows of a block is a prefix of what the host produced, nothing applied twice) and `Converges` (with a subscriber attached, one live generation and no overflow, the page's text reaches the host's once the host is idle; its quiescence predicate is `Quiescent`). `TailBounded`, `TailOnlyAtWriter`, `NoResyncLoop` and `NoGivingUpWithATail` guard the rules the reviews added. The host's half, the tail and the relay's tail sync, is an assumption the model states; `packages/agent-host/src/launchers/live-resume.assumptions.test.ts` checks it on the launcher.
+
+Rule knobs, `TRUE` in the target: `KeepTail` (the spec plan's `Tail`, renamed because `Sequences` defines `Tail`), `Anchored`, `Sync`, `FlushFirst`, `BlockRetire`, `DropOnHandover` and `StartOnly`. As built at `0d27459b5` is `KeepTail = FALSE` and `Anchored = FALSE`. `Relay`, `AllowHandover`, `TailCap` and `Labelled` set the environment. Every configuration pins every constant.
+
+| Configuration                            | Expect                         | Meaning                                                                                          |
+| ---------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `LiveResume.target`                      | pass                           | Every rule on, a relaying worker: the safety properties and `Converges`                          |
+| `LiveResume.target-direct`               | pass                           | Every rule on, the writer's own worker, two blocks                                               |
+| `LiveResume.today-Converges`             | violates `Converges`           | As built: the parked step's text never reaches a late subscriber (#2297); fixed by W2            |
+| `LiveResume.today-ShownIsPrefix`         | violates `ShownIsPrefix`       | As built: a late subscriber's first delta lands as the block's beginning; fixed by W4            |
+| `LiveResume.tail-only-ShownIsPrefix`     | violates `ShownIsPrefix`       | Witness: past the cap the tail alone leaves an unanchored delta                                  |
+| `LiveResume.relay-Converges`             | violates `Converges`           | A relaying worker that does not ask the holder never has the beginning (run G1); fixed by W3     |
+| `LiveResume.message-retire-Converges`    | violates `Converges`           | Witness: retiring by message loses a block that is still open                                    |
+| `LiveResume.no-flush-ShownIsPrefix`      | violates `ShownIsPrefix`       | Witness: an `lt` that overtakes the holder's buffered deltas appends them again                  |
+| `LiveResume.kept-tail-TailOnlyAtWriter`  | violates `TailOnlyAtWriter`    | Witness: a tail that outlives its writer                                                         |
+| `LiveResume.refed-ShownIsPrefix`         | violates `ShownIsPrefix`       | Witness: a tail rebuilt from later deltas after a fence claims a suffix starts at 0              |
+| `LiveResume.overflow`                    | pass                           | A dropped tail degrades to nothing more until the block ends, with one resubscription per block |
+| `LiveResume.export`                      | pass                           | The labelled graph export behind `LiveResume/graph.json` and `LiveResume/suite.json`             |
+
+The `pr` configurations are sized for the 3-minute family budget (one block on a relaying worker, two on the writer's own; two units of content; two subscriptions; one change of generation). The spec plan's wider bounds (three units, three subscriptions) are the `nightly` configurations `LiveResume.target-wide` and `LiveResume.target-direct-wide`.
+
+What the model leaves out, and where it is covered: tool parts (a late subscriber gets a call's start, no input deltas and the whole input on its end, all idempotent: W2's and W4's rows); ACP deltas (they state their offsets and take the rule of a replayed delta); the page's fold of a checkpoint row (a checkpoint here decides only retirement); pauses (they retire and publish nothing); and the attachment's resubscription after an unknown-run hold or a staging overflows (the model's one run is known from the start: W4's rows). Conflation is not an action: it merges only offset-less deltas of one block, so a merged delta applies as its parts would. A holder's release and this worker's claim are ordered behind everything the old holder posted on the channel.
+
+### Correspondence to implementation
+
+| Model                                      | Runtime seam                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `Start`, `Produce`, `EndBlock`, `Publish`  | `onLiveEvent` → `createFanOut` `publish` in `packages/agent-host/src/launchers/agent-launcher.ts` |
+| `tail`, `TailEvents`, retirement           | `packages/agent-host/src/launchers/live-tail.ts` (W2)                                            |
+| `Subscribe`                                | `createFanOut` `subscribe`                                                                       |
+| `Post`, `Answer`, `RelayFrame`, holders    | the relay module and `browser/leadership.ts` (W3)                                                |
+| `Deliver` (`Apply`)                        | `live-anchor.ts` (W4) ahead of `projectAgentHostLiveEvent`                                       |
+| `Resubscribe`, `Lost`                      | `apps/ui/app/chat-clients/_internal/host-attachment.ts`                                          |
+| `FoldDurable`                              | the projection's fold of a block's final row                                                     |
+
+`live-resume.conformance.test.ts` holds the manifest check (`LiveResume/drift.json`, its reviewed sources acknowledged under `LiveResume/reviews/`) and the committed traces.

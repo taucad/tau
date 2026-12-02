@@ -228,6 +228,55 @@ describe('ProjectIndex', () => {
       expect(paths(index.statTree(''))).toEqual(['a.ts']);
     });
 
+    it('should keep a file a later path observation found where an older listing has a directory (E1b-2P)', () => {
+      const index = observed([directory('p'), file('p/x', 1, 1)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completePathObservation(later, 'p', file('p', 8, 2000));
+      index.completeObservation(older, '', [directory('p'), file('p/x', 1, 1)]);
+
+      expect(index.statTree('').map(({ path, type, size }) => [path, type, size])).toEqual([['p', 'file', 8]]);
+    });
+
+    it('should never remove as gone a directory holding a path a later observation found (E1b-2P)', () => {
+      const index = observed([directory('d'), file('d/f', 1, 1)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completePathObservation(later, 'd/f', file('d/f', 8, 2000));
+      index.completeObservation(older, '', []);
+
+      expect(paths(index.statTree(''))).toEqual(['d/f']);
+    });
+
+    it('should keep a path unknown when an external fact lands while a listing of it is in flight (E1b-2P)', () => {
+      const index = observed([file('a.ts', 4, 1000)]);
+      index.recordFacts('a.ts', { contentKind: 'text', lineCount: 1 }, { size: 4, mtimeMs: 1000, observedAt: 10_000 });
+      const start = index.beginObservation();
+      /* Another tab rewrote it at the same size and mtime after the listing read it. */
+      index.invalidate('a.ts');
+      index.completeObservation(start, '', [file('a.ts', 4, 1000)]);
+
+      expect(index.stalePaths).toEqual(['a.ts']);
+      expect(index.settled('a.ts')).toBe(false);
+      expect(index.trusted('a.ts')).toBe(false);
+    });
+
+    it('should keep only the stamps an observation still in flight began before (E1b-2P)', () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const touched = (): number => (index as unknown as { _touched: ReadonlyMap<string, number> })._touched.size;
+      let previous = index.beginObservation();
+      for (let round = 0; round < 50; round += 1) {
+        const next = index.beginObservation();
+        index.recordFile(`f${String(round)}.ts`, { size: 1 });
+        index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
+        previous = next;
+      }
+
+      expect(touched()).toBeLessThanOrEqual(2);
+      index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
+      expect(touched()).toBe(0);
+    });
+
     it('should let a later-begun observation merging last replace an older one’s listing', () => {
       const index = observed([file('a.ts', 4, 1000)]);
       const older = index.beginObservation();

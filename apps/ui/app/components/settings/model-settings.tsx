@@ -12,7 +12,7 @@ import { Skeleton } from '@taucad/ui/components/skeleton';
 import { cn } from '@taucad/ui/utils/cn';
 import { ModelPinButton } from '@taucad/chat-ui/components/model-pin-button';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
-import { SettingsOfflineNotice } from '#components/settings/settings-offline-notice.js';
+import { SettingsOfflineRegion } from '#components/settings/settings-offline-notice.js';
 
 export function ModelSettings(): React.JSX.Element {
   const {
@@ -48,94 +48,92 @@ export function ModelSettings(): React.JSX.Element {
    * The shell carries the build's catalog and a failed offline refetch keeps it, and every control here saves to this
    * device: offline, only a catalog with no rows needs the server.
    */
-  if (!isOnline && data.length === 0) {
-    return <SettingsOfflineNotice />;
-  }
-
   return (
-    <div className='flex flex-col gap-4 pb-6'>
-      <SearchInput
-        aria-label='Search models'
-        value={search}
-        onClear={() => {
-          setSearch('');
-        }}
-        onChange={(event) => {
-          setSearch(event.target.value);
-        }}
-        placeholder='Search models…'
-      />
-
-      <div className='flex flex-col gap-3'>
-        <div className='flex min-h-8 items-center justify-between gap-4'>
-          <Heading level={2} variant='label'>
-            Available models
-          </Heading>
-          {hasOverrides ? (
-            <Button variant='link' size='sm' className='h-auto px-0' onClick={resetAvailability}>
-              Reset to recommended
-            </Button>
-          ) : null}
-        </div>
-        {visibleModels.length === 0 ? (
-          <ModelsEmptyState
-            search={search.trim()}
-            isLoading={isLoading}
-            hasHiddenModels={!showAll && data.length > 0}
-            onClearSearch={() => {
-              setSearch('');
-            }}
-            onShowAll={() => {
-              setShowAll(true);
-            }}
-          />
-        ) : (
-          <div className='flex flex-col gap-0.5 rounded-xl border bg-card p-1'>
-            {visibleModels.map((model) => (
-              /* The pin sits beside the switch's label, not inside it, so a click on it never flips the switch. */
-              <div key={model.id} className='group/row flex items-center gap-1 pr-1'>
-                <SwitchRow
-                  className='min-w-0 flex-1'
-                  icon={<SvgIcon id={model.details.family} className='size-4' />}
-                  description={model.description}
-                  isChecked={isAvailable(model)}
-                  onIsCheckedChange={(isChecked) => {
-                    setAvailable(model, isChecked);
-                  }}
-                >
-                  <span className='truncate'>{model.name}</span>
-                </SwitchRow>
-                {isPinningEnabled ? (
-                  <ModelPinButton
-                    name={model.name}
-                    isOn={isPinned(model)}
-                    className={cn(
-                      !isPinned(model) &&
-                        'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 pointer-coarse:opacity-100',
-                    )}
-                    onToggle={() => {
-                      setPinned(model, !isPinned(model));
-                    }}
-                  />
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {visibleModels.length > 0 ? (
-        <Button
-          variant='link'
-          className='self-start px-0'
-          onClick={() => {
-            setShowAll((previous) => !previous);
+    <SettingsOfflineRegion isOffline={!isOnline && data.length === 0}>
+      <div className='flex flex-col gap-4 pb-6'>
+        <SearchInput
+          aria-label='Search models'
+          value={search}
+          onClear={() => {
+            setSearch('');
           }}
-        >
-          {showAll ? 'Show recommended only' : 'Show all models'}
-        </Button>
-      ) : null}
-    </div>
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
+          placeholder='Search models…'
+        />
+
+        <div className='flex flex-col gap-3'>
+          <div className='flex min-h-8 items-center justify-between gap-4'>
+            <Heading level={2} variant='label'>
+              Available models
+            </Heading>
+            {hasOverrides ? (
+              <Button variant='link' size='sm' className='h-auto px-0' onClick={resetAvailability}>
+                Reset to recommended
+              </Button>
+            ) : null}
+          </div>
+          {visibleModels.length === 0 ? (
+            <ModelsEmptyState
+              search={search.trim()}
+              isLoading={isLoading}
+              hasHiddenModels={!showAll && data.length > 0}
+              onClearSearch={() => {
+                setSearch('');
+              }}
+              onShowAll={() => {
+                setShowAll(true);
+              }}
+            />
+          ) : (
+            <div className='flex flex-col gap-0.5 rounded-xl border bg-card p-1'>
+              {visibleModels.map((model) => (
+                /* The pin sits beside the switch's label, not inside it, so a click on it never flips the switch. */
+                <div key={model.id} className='group/row flex items-center gap-1 pr-1'>
+                  <SwitchRow
+                    className='min-w-0 flex-1'
+                    icon={<SvgIcon id={model.details.family} className='size-4' />}
+                    description={model.description}
+                    isChecked={isAvailable(model)}
+                    onIsCheckedChange={(isChecked) => {
+                      setAvailable(model, isChecked);
+                    }}
+                  >
+                    <span className='truncate'>{model.name}</span>
+                  </SwitchRow>
+                  {isPinningEnabled ? (
+                    <ModelPinButton
+                      name={model.name}
+                      isOn={isPinned(model)}
+                      className={cn(
+                        !isPinned(model) &&
+                          'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 pointer-coarse:opacity-100',
+                      )}
+                      onToggle={() => {
+                        setPinned(model, !isPinned(model));
+                      }}
+                    />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {visibleModels.length > 0 ? (
+          <Button
+            variant='link'
+            className='self-start px-0'
+            onClick={() => {
+              setShowAll((previous) => !previous);
+            }}
+          >
+            {showAll ? 'Show recommended only' : 'Show all models'}
+          </Button>
+        ) : null}
+      </div>
+    </SettingsOfflineRegion>
   );
 }
 

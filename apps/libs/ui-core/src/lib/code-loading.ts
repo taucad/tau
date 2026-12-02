@@ -7,13 +7,14 @@
  * the realm's life: asking again for the same specifier fails again, without a request (Finding 9). So this owner
  * never retries in place. It hands the failure, once, to the realm's recovery (the page installs the stale-build
  * recovery, which reloads the document into the live build within its guard, budget and no-input window, or offers
- * the reload) and rethrows it, so the caller's own error path runs: a panel then offers Reload, never an in-place
- * retry. Optional code ({@link LoadCodeOptions.optional}) degrades instead: the recovery hears of it, never reloads
- * for it, and the caller falls back.
+ * the reload) and rethrows it, so the caller's own error path runs: a panel then offers Reload, or offline the WP4
+ * words and Try again (`readCodeLoadFailureOutcome`), never an in-place retry. Optional code
+ * ({@link LoadCodeOptions.optional}) degrades instead: the recovery hears of it, never reloads for it, and the caller
+ * falls back.
  *
- * Realm-neutral and dependency-free: the page installs its recovery through {@link setCodeLoadFailureSink}; a
- * dedicated module worker tells its page by default ({@link workerCodeLoadFailureType}, FP10), and the page replaces
- * the worker, since a new worker is a new realm.
+ * Realm-neutral and depends only on `page-offline`: the page installs its recovery through
+ * {@link setCodeLoadFailureSink}; a dedicated module worker tells its page by default
+ * ({@link workerCodeLoadFailureType}, FP10), and the page replaces the worker, since a new worker is a new realm.
  */
 
 import { pageReadsOffline } from '#lib/page-offline.js';

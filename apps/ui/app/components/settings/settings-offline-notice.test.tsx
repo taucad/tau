@@ -36,6 +36,27 @@ describe('settings that need the server, offline', () => {
     expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));
   });
 
+  it('should announce going offline through a status region that exists before the notice text', () => {
+    setOnline(true);
+    render(
+      <SettingsNeedConnection>
+        <p>Model list</p>
+      </SettingsNeedConnection>,
+    );
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+
+    setOnline(false);
+    act(() => {
+      globalThis.dispatchEvent(new Event('offline'));
+    });
+
+    // The same live region receives the text, so assistive technology reads it.
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent(settingsNeedConnectionCopy.join(''));
+    expect(screen.queryByText('Model list')).not.toBeInTheDocument();
+  });
+
   it('should bring the settings back when the browser reports the network again', () => {
     setOnline(false);
     render(

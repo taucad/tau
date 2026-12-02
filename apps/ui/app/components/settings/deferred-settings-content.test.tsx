@@ -75,8 +75,27 @@ describe('deferred settings controls', () => {
     expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
     expect(notice).not.toHaveTextContent('Reload to continue');
     expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
-    // Still a new realm, never an in-place retry: offline it opens the shell again; online it loads the code.
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  });
+
+  it('should reload on Try again only once the page reads online again (WP4, O4)', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    await renderDeferred();
+    await act(async () => {
+      pending.reject(new TypeError('Failed to fetch dynamically imported module'));
+    });
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+    // Offline a new realm would load nothing new, so the button waits for the network.
+    expect(tryAgain).toBeDisabled();
+    await userEvent.click(tryAgain);
+    expect(reload).not.toHaveBeenCalled();
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
+    // Still a new realm, never an in-place retry (FP9).
+    expect(tryAgain).toBeEnabled();
+    await userEvent.click(tryAgain);
     expect(reload).toHaveBeenCalledOnce();
   });
 });

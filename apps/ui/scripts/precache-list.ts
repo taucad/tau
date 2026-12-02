@@ -15,7 +15,10 @@ export type ViteManifestChunk = {
   readonly css?: readonly string[];
   readonly assets?: readonly string[];
   readonly imports?: readonly string[];
-  /** Deliberately unused: a dynamic import is deferred-tier, never precached. */
+  /**
+   * Deliberately unused: dynamic imports are not followed; code loaded on demand enters the list only as a
+   * `workerHeldRoots` root.
+   */
   readonly dynamicImports?: readonly string[];
 };
 
@@ -228,8 +231,8 @@ export const collectPrecacheFiles = (
  * Static imports and stylesheets of one built chunk. The files a chunk merely names (`assets`: images, font fallbacks)
  * load when something renders them, so they are cached on first use like any other hashed file, never precached.
  *
- * Dynamic imports are deliberately not followed: a lazily imported module is deferred-tier (T2), and following them
- * would drag in the editor, the viewer and kernel bundles.
+ * Dynamic imports are not followed; code loaded on demand enters the list only as a `workerHeldRoots` root. Following
+ * them would drag in the editor, the viewer and kernel bundles.
  */
 const expandChunk = (reference: string, manifestKey: string | undefined, build: ClientBuildView): readonly string[] => {
   if (manifestKey === undefined) {

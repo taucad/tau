@@ -34,12 +34,17 @@
     "LiveResume.target.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence; the checkpoint fold off until the charter rules on relay-checkpoint-NoGivingUpWithATail"
+      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence, one subscription (two in target-wide)"
+    },
+    "LiveResume.target-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target with two subscriptions (the page detaches and attaches again), the checkpoint fold under the ruling, a relaying worker, no fence; every property including Converges (about 120 s wall, 175 s CPU on a loaded machine)"
     },
     "LiveResume.target-direct.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (CheckpointUnanchors), the subscriber on the writer's own worker, one live generation, one unit of content per block (two in target-direct-wide)"
+      "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on the writer's own worker, one live generation, one unit of content per block (two in target-direct-wide)"
     },
     "LiveResume.today-Converges.cfg": {
       "tier": "pr",
@@ -126,12 +131,12 @@
     "LiveResume.target-direct-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-direct's safety properties at two units of content per block, the checkpoint fold under the ruling, one live generation (about 175 s wall, 250 s CPU on a loaded machine). The spec plan's three units with fences do not finish with the fold on"
+      "ref": "target-direct's safety properties at two units of content per block, the checkpoint fold under the ruling, one live generation (about 100 s wall, 165 s CPU on a loaded machine). The spec plan's three units with fences do not finish with the fold on"
     },
     "LiveResume.target-handover-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 175 s wall, 185 s CPU)"
+      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 65 s wall, 120 s CPU)"
     },
     "LiveResume.relay-fence-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -148,17 +153,8 @@
         "violated": "ShownIsPrefix"
       },
       "kind": "defect",
-      "ref": "Found by W1b: the checkpoint fold as the spec plan specified it before programme control's ruling of 2026-12-02 (CheckpointUnanchors = FALSE) raises the block to the row's content and counts it anchored while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. With the ruling the fold un-anchors the block and the tail re-anchors it from offset 0 (CheckpointUnanchors = TRUE in the targets)",
+      "ref": "Found by W1b: the checkpoint fold as the spec plan specified it before programme control's ruling of 2026-12-02 (FoldSparesAnchored = FALSE) raises the block to the row's content and counts it anchored while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. Under the ruling the fold leaves an anchored block alone and shows an unanchored one the row's content as a durable view until a tail entry's delta at 0 replaces it (FoldSparesAnchored = TRUE in the targets)",
       "fixedBy": "W4"
-    },
-    "LiveResume.relay-checkpoint-NoGivingUpWithATail.cfg": {
-      "tier": "pr",
-      "expect": {
-        "violated": "NoGivingUpWithATail"
-      },
-      "kind": "defect",
-      "ref": "Found by W1b under programme control's checkpoint ruling of 2026-12-02 (CheckpointUnanchors): on a relaying worker a subscriber registered before the holder was heard spends a block's one resubscription (D6) on a withheld delta; the first heartbeat's lt anchors the block; the fold of its checkpoint row un-anchors it again and, the resubscription spent, the block waits for its end while the holder's tail, which the worker reaches, holds it. Its next deltas are withheld, so Converges fails too. Returned to the charter owner",
-      "fixedBy": "W4 once the charter rules on this counterexample"
     },
     "LiveResume.reask-NoResyncLoop.cfg": {
       "tier": "pr",

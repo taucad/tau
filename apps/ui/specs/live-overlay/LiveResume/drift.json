@@ -1,28 +1,28 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "e636360b72467088de6f044d87ddc261c6ac9ab24cbc21060a2acafb7ffbb55f"
+    "LiveResume.tla": "497e0537a79310b8b97560fd1841df8a9f5997d695dac979bad4917f019a671a"
   },
   "tables": {
-    "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": "13add68e502711f58ab4f333df685af467f00b4a0e4946309a2b1e0c63e7778c",
-    "LiveResume.export.cfg": "edfcf9c0b2b155bf30af95c17b437d1c88f6e05793de9f9387500a9e1411b970",
-    "LiveResume.kept-tail-TailOnlyAtWriter.cfg": "b46a5357be9820cca4a6a176bd3a298728429984ffa1c06a013a6ea71bfca88d",
-    "LiveResume.message-retire-Converges.cfg": "8f57505e04a7fef6adb9e1fdab6d0c86a8d284634ce8eb7616f4f4d197a4aa1e",
-    "LiveResume.no-flush-ShownIsPrefix.cfg": "97dd11267d2f9fe54ac9d37c9776d0653415cf8df06534f043a79bad203cefe6",
-    "LiveResume.overflow.cfg": "731d13b327d275576a430556c9b3da69b049b7efe82fef93fdc612dbc5f154b5",
-    "LiveResume.reask-NoResyncLoop.cfg": "492fda008564afc3ba2150b27af65ee7825662d7d77110ff89a634480d9bd52f",
-    "LiveResume.refed-ShownIsPrefix.cfg": "181880bd7c1569ba598fc4a80d1336fd5acb2524da763bb34e76e22cb0cde76f",
-    "LiveResume.relay-Converges.cfg": "ae3306d9935b9015baecb3f2137a2dc8d6d2435fdb5a145c95053487bf084eac",
-    "LiveResume.relay-checkpoint-NoGivingUpWithATail.cfg": "b5c4cbb0b529592b76c9a6a457ebebcfad38949842a0476d6f459a438553f42b",
-    "LiveResume.relay-fence-ShownIsPrefix.cfg": "ead636e457995f395ec241e5ce6a02767dc7a6241c0687b3a99f5ad9ab208061",
-    "LiveResume.tail-only-ShownIsPrefix.cfg": "1a34acb2cfeb12ae75885ee24033223036f25f25b8ef09480385ba7a1a40becc",
-    "LiveResume.target-direct-wide.cfg": "babc951a69d460f736f18e00e6b76e607cb40eed322a2db8593df760736c48fe",
-    "LiveResume.target-direct.cfg": "1173763285221baf5ebb560c8d556abeb1fa627423e2ee7c6f6621ceff85e9f7",
-    "LiveResume.target-handover-wide.cfg": "2059019397c6a981ea97a1f4d6345c4253b1e0bc1213a0309c5494910f7d7a8e",
-    "LiveResume.target-handover.cfg": "433ee89c2bedeb94051b1c8524d50ea6e9f9b94ff3a0c82a5d61b9c9760629a4",
-    "LiveResume.target.cfg": "2ac25210b9639675d0319c8c6a28d9794ae14e20e00ae47bb48985a635967675",
-    "LiveResume.today-Converges.cfg": "c5724dfc662a5cf82acbabaf74bb6eec2cd3115dffeff907a1ad3d14a3b7fa4a",
-    "LiveResume.today-ShownIsPrefix.cfg": "d8bf280d4a1bd578798bc146778b61958eec65273fcc5fb4b70e911fdd844242",
-    "expected.json": "d8fe684a85a44a15ac6bdc946d739bc6b81749796cb663a6d3233b0804f5249b"
+    "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": "371adb26de4a4b061463c78d7bb0cba2524bac7f644de6b8e3f40cd026ae85a4",
+    "LiveResume.export.cfg": "49b83836640831c1f61a36281ea8eb0d7f6af6a16afa09188e7fd23aef8b1ab3",
+    "LiveResume.kept-tail-TailOnlyAtWriter.cfg": "398830493dc3e699156be861e6e38cd930708c1068e1a247ee0710b133d71e62",
+    "LiveResume.message-retire-Converges.cfg": "b63b2e9a64defcd4854e189800a9f9007a8f4237365b388eed66291885fc88ff",
+    "LiveResume.no-flush-ShownIsPrefix.cfg": "2082cd86b30cb568ff697cce4ee82bcf1fbd38583d5a2c3126d06ff15fbf844a",
+    "LiveResume.overflow.cfg": "09145474db3632fc5bb5664d298d559fe8c0c74e4d7aa5c26df07a7de72b7f95",
+    "LiveResume.reask-NoResyncLoop.cfg": "4fa0f5e7f823404e32aacbc9ba419fb8f6ec800fe396e0cf5498cc3325e4e0ef",
+    "LiveResume.refed-ShownIsPrefix.cfg": "aaebcc1dca536601073916f045c302962a82618c9a6cc55df728ec56e275a765",
+    "LiveResume.relay-Converges.cfg": "be1c9cbfe04cc659db76b350ce13cc2440343e80d5484f8a68cedddc50729963",
+    "LiveResume.relay-fence-ShownIsPrefix.cfg": "424cd8d95e941a3218b86398d757ec21401ff1667613574c63fcddafc7931fa2",
+    "LiveResume.tail-only-ShownIsPrefix.cfg": "acc5a00b9612abaf66f1b4fb4a5d1975a89c54f6138973eeea0fc18c22047729",
+    "LiveResume.target-direct-wide.cfg": "ce20c354f89b690a6e8f5ebe3b032e4a8d3d2d7c8bda43af7b556d4e4085b72c",
+    "LiveResume.target-direct.cfg": "ebf8ea295e775daa01cf4abe119c45e019497f6f03e42bc51795c578d49e64a4",
+    "LiveResume.target-handover-wide.cfg": "941cdc532b3b13137ff760584bb0bc113de3d0e24c9f24e0fd8982343bc3c802",
+    "LiveResume.target-handover.cfg": "29102fff1928fbad167ec7266d7f745c8dd22962078d688967760eec4262a735",
+    "LiveResume.target-wide.cfg": "b58b71cc9a393ce52e1c8cfb90080e088c6d0a06cf9698f0b399e3ddea2d6e60",
+    "LiveResume.target.cfg": "5dfa290829d36b6859279ae27275b8e3cf23c76400fef4f5f418b21568b6ef49",
+    "LiveResume.today-Converges.cfg": "0feaf4bb27280f4e51e671563afd0aedcd4ec0f52a08e54e99eee4d2c772e8e2",
+    "LiveResume.today-ShownIsPrefix.cfg": "4065407accd002de7908a8d1cfb659150dd3ec8782f3d36f71743f5bcf2e009d",
+    "expected.json": "b80a66aae6bd6e895b735290688188ed48f347079691d563a4803d7d5c7de0ff"
   }
 }

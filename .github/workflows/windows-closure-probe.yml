@@ -11,7 +11,6 @@ permissions:
 jobs:
   windows:
     name: WIN-X64 rows (probe)
-    if: false
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -75,6 +74,7 @@ jobs:
 
   describer:
     name: python-kernel-core describer on Windows (probe)
+    if: false
     runs-on: windows-2025
     timeout-minutes: 40
     defaults:

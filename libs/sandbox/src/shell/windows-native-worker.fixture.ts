@@ -830,12 +830,39 @@ export const sealInsideShellDenialConformance = async (
   context: NativeWorkerContext,
   order: 'extract-during-denial' | 'extract-before-denial' | 'denial-during-self-test',
   rounds = 2,
+  profile: 'auto-inherited' | 'legacy' = 'auto-inherited',
 ): Promise<void> => {
   const { recordHelperDiagnostic, sddlOf } = context;
-  const setup = concurrencySetup(context, `nw11-${order}`);
+  const setup = concurrencySetup(context, `nw11-${order}${profile === 'legacy' ? '-legacy' : ''}`);
   const madeProbe = setup.folders('probe');
   const madeBuild = setup.folders('build');
-  const userDataPath = join(setup.base, 'user-data');
+  /* A legacy profile (a hosted runner's): a protected DACL whose ACEs are not auto-inherited, so every object created
+   * under it is created without SE_DACL_AUTO_INHERITED. */
+  const parent = join(setup.base, profile === 'legacy' ? 'legacy-profile' : '.');
+  if (profile === 'legacy') {
+    mkdirSync(parent, { recursive: true });
+    const set = spawnSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        [
+          '$ErrorActionPreference = "Stop"',
+          '$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+          '$acl = Get-Acl -LiteralPath $env:LEGACY',
+          '$acl.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")',
+          // SetAccessControl writes through SetSecurityInfo, which marks the DACL auto-inherited; a handle write does not.
+          'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class K { [DllImport("advapi32.dll", SetLastError=true)] public static extern bool SetFileSecurityW(string p, uint i, byte[] sd); }\'',
+          '$bytes = $acl.GetSecurityDescriptorBinaryForm()',
+          'if (-not [K]::SetFileSecurityW($env:LEGACY, 4, $bytes)) { throw "SetFileSecurityW failed" }',
+          '(Get-Acl -LiteralPath $env:LEGACY).Sddl',
+        ].join('; '),
+      ],
+      { encoding: 'utf8', env: { ...process.env, LEGACY: parent } },
+    );
+    recordHelperDiagnostic(`NW11 legacy profile: ${set.stdout.trim()} ${set.stderr.trim()}`);
+  }
+  const userDataPath = join(parent, 'user-data');
   for (let index = 0; index < 1500; index += 1) {
     const folder = join(userDataPath, 'bulk', String(index % 30));
     mkdirSync(folder, { recursive: true });
@@ -937,6 +964,21 @@ export const sealInsideShellDenialConformance = async (
       );
       record({ round, phase: 'compile', root }, await walk(worker_, root, true));
       await setup.finish(worker_);
+      const protectedScan = spawnSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          '$n = 0; Get-ChildItem -LiteralPath $env:ROOT -Recurse -Force | ForEach-Object { $s = (Get-Acl -LiteralPath $_.FullName).Sddl; if ($s -match "D:P") { $n++; if ($n -le 3) { "$($_.FullName) $s" } } }; "protected: $n"',
+        ],
+        { encoding: 'utf8', env: { ...process.env, ROOT: root } },
+      );
+      recordHelperDiagnostic(
+        `NW11 ${order} ${profile} round ${String(round)} after compile: ${protectedScan.stdout.trim().replaceAll(/\r?\n/gu, ' | ')}`,
+      );
+      if (!/protected: 0\s*$/u.test(protectedScan.stdout)) {
+        failures.push(`round ${String(round)}: ${protectedScan.stdout.trim()}`);
+      }
     };
     const selfTestStart = async (): Promise<Worker> => {
       const scratch = join(attempt, `seal-${String(round)}`);
@@ -1383,6 +1425,11 @@ export const nativeWorkerRows = (
     'NW11',
     "a closure extracted, compiled and import-tested while the shell's probe and module-cache build launches deny user data and its config folder lists and reads in full, before and after the build restores",
     async () => sealInsideShellDenialConformance(context(), 'extract-during-denial'),
+  ],
+  [
+    'NW11L',
+    'on a legacy (not auto-inherited) profile, a closure extracted, compiled and import-tested while the shell launches deny user data and its config folder keeps every descriptor inheritable and lists and reads in full',
+    async () => sealInsideShellDenialConformance(context(), 'extract-during-denial', 4, 'legacy'),
   ],
   [
     'NW11b',

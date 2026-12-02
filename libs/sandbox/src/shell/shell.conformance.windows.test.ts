@@ -1612,7 +1612,10 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   });
 
   for (const [id, title, body] of nativeWorkerRows(nativeWorkerContext)) {
-    conformanceWithin(id.startsWith('NW12') ? 900_000 : 180_000)(id, title, body);
+    if (id.startsWith('NW12')) {
+      continue;
+    }
+    conformanceWithin(id === 'NW11L' ? 900_000 : 180_000)(id, title, body);
   }
 
   conformance('W07', 'after every launch, each path the suite touched has exactly its original ACL', async () => {

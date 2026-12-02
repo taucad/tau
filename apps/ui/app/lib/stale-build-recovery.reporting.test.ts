@@ -99,7 +99,7 @@ describe('the recovery’s tags on a code-load failure sent without the SDK (R7)
       expect(posted).toHaveLength(1);
     });
     expect(posted[0]?.tags).toMatchObject({ controlled: 'true', version_whole: 'unknown' });
-    expect(posted[0]?.tags?.stale_build).toBeTypeOf('string');
+    expect(posted[0]?.tags?.['stale_build']).toBeTypeOf('string');
   });
 
   it('should tag it with the worker’s answer once settled on a visible page: controlled, its version whole', async () => {
@@ -113,6 +113,6 @@ describe('the recovery’s tags on a code-load failure sent without the SDK (R7)
       expect(posted).toHaveLength(1);
     });
     expect(posted[0]?.tags).toMatchObject({ controlled: 'true', version_whole: 'true' });
-    expect(posted[0]?.tags?.stale_build).toBeTypeOf('string');
+    expect(posted[0]?.tags?.['stale_build']).toBeTypeOf('string');
   });
 });

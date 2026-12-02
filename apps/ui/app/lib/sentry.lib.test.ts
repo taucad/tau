@@ -377,7 +377,6 @@ describe('createBeforeSend', () => {
 
   it('should not probe the server for any other error', () => {
     const decide = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
-    const beforeSend = createBeforeSend(decide);
 
     const describeWorker = vi.fn(async () => ({ controlled: 'true', version_whole: 'true' }) as const);
     const sent = createBeforeSend(decide, describeWorker)(rejectionEvent('generic'), {

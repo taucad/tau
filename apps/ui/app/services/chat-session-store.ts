@@ -1691,19 +1691,6 @@ export class ChatSessionStore {
     };
   }
 
-  /**
-   * The ended run that answered a turn, which the account may rate (T12), read now: {@link selectRatableRun} over this
-   * chat's projection. The rating control reads that selector inside the chat selector, so the log wakes it.
-   *
-   * @param chatId - The chat.
-   * @param turnId - The turn's user-message id.
-   * @returns The run id, or `undefined`.
-   * @public
-   */
-  public ratableRun(chatId: string, turnId: string): string | undefined {
-    return selectRatableRun(this.#projectionContext(chatId), turnId);
-  }
-
   /** The rating this page gave a run, if any. @public */
   public ratingOf(chatId: string, runId: string): RunRating['value'] | undefined {
     return this.#ratings.get(`${chatId}\u0000${runId}`);

@@ -153,11 +153,19 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const container = controlledBy((port) => {
       port.postMessage(answer);
     });
-
-    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild })).resolves.toStrictEqual({
-      controlled: 'true',
-      version_whole: 'unknown',
-    });
+    const page = visiblePage();
+    try {
+      // A wait far past the test's own timeout: only the malformed answer can end the read, not the wait.
+      const reading = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, hide: page, wait: 60_000 }));
+      // The answer arrives over a real MessagePort: poll, bounded, for the read to settle on it.
+      await vi.waitFor(() => {
+        expect(reading.settled()).toBe(true);
+      });
+      await expect(reading.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    } finally {
+      // A read that ignored the answer stops on the hide, not on the wait.
+      page.hide();
+    }
   });
 
   it('should tag without asking when the report cannot wait', () => {

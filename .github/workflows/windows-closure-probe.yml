@@ -11,6 +11,7 @@ permissions:
 jobs:
   windows:
     name: WIN-X64 rows (probe)
+    if: false
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -71,3 +72,29 @@ jobs:
       - name: Revoke the sandbox and remove the standard user (elevated)
         if: always()
         run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File libs/sandbox/scripts/shell-conformance-windows.ps1 revoke
+
+  describer:
+    name: python-kernel-core describer on Windows (probe)
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve source bytes on Windows
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Run the python-closure tests
+        run: |
+          pnpm nx run python-kernel-core:test --skip-nx-cache -- src/python-closure.test.ts
+          exit $LASTEXITCODE

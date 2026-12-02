@@ -131,4 +131,20 @@ describe('the trust rule’s reads (E1b-2P)', () => {
     expect(await world.table.epoch()).toBe(epoch + 1);
     expect(holds).toBe(false);
   });
+
+  it('should refuse, not wait, when rule 2’s reads never answer, whether rule 1 holds or not', async () => {
+    const { world } = await worldOf(1);
+    const keyedAs = await projRootId(world.storage);
+    const epoch = await world.table.epoch();
+    /* Rule 2's first read of the table never answers; the table's deadline refuses it. */
+    const table: TrustTable = { ...world.table, origin: async () => Promise.withResolvers<never>().promise };
+
+    const refused = await Promise.all(
+      [keyedAs, 'another-root'].map(async (id) =>
+        rulesHold({ ...world.context, table }, { root: 'proj', keyedAs: id, epoch }),
+      ),
+    );
+
+    expect(refused).toEqual([false, false]);
+  });
 });

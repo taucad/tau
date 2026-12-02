@@ -376,12 +376,14 @@ export const rulesHold = async (
   { root, keyedAs, epoch, signal }: Readonly<{ root: string; keyedAs: string; epoch: number; signal?: AbortSignal }>,
 ): Promise<boolean> => {
   try {
-    /* Rules 1 and 2 at once (E1b-2P): two reads of now, both of which must hold. The epoch is read only after rule 2
-     * answered: rule 2 can hold again once a reset planted its canary, and only an epoch read after it sees the
-     * reset. */
+    /* Rules 1 and 2 at once (E1b-2P): two reads of now, both of which must hold, rule 2 under the table's deadline
+     * like rule 1 (one that misses it trusts nothing). The epoch is read only after rule 2 answered: rule 2 can hold
+     * again once a reset planted its canary, and only an epoch read after it sees the reset. */
     const [id, unmarkedFree] = await Promise.all([
       rootIdOf(context, root),
-      noUnmarkedWriter({ table: context.table, store: context.store }),
+      withinTrustDeadline(async () =>
+        abortable(noUnmarkedWriter({ table: context.table, store: context.store }), signal),
+      ),
     ]);
     return id === keyedAs && unmarkedFree && (await epochOf(context.table, signal)) === epoch;
   } catch (error) {

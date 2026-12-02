@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   ai-experiment:
+    if: false
     name: Auto-inherit experiment
     runs-on: windows-2025
     timeout-minutes: 15
@@ -32,7 +33,6 @@ jobs:
           "APPDATA chain:"; foreach ($p in @($env:USERPROFILE, (Split-Path $env:APPDATA), $env:APPDATA)) { "$p | $((Get-Acl -LiteralPath $p).Sddl)" }
           pwsh -NoProfile -File apps/desktop/scripts/probe/ai-experiment.ps1
   render:
-    if: false
     name: In-app first render (job ${{ matrix.n }})
     runs-on: windows-2025
     timeout-minutes: 60
@@ -69,6 +69,19 @@ jobs:
           "TAU_QUALIFICATION_RUN_A=$run" >> $env:GITHUB_ENV
           "TAU_QUALIFICATION_RUN_B=$run" >> $env:GITHUB_ENV
           "TAU_QUALIFICATION_RUN_C=$run" >> $env:GITHUB_ENV
+      # Who changes the permissions of the staged closure: audit every DACL change under the runner's Roaming folder
+      # (Security event 4670 names the process, the object and its old and new descriptors).
+      - name: Audit permission changes under Roaming
+        shell: pwsh
+        run: |
+          wevtutil sl Security /ms:2147483648
+          auditpol /set /subcategory:"File System" /success:enable /failure:disable
+          auditpol /set /subcategory:"Authorization Policy Change" /success:enable
+          $acl = Get-Acl -LiteralPath $env:APPDATA -Audit
+          $rule = [System.Security.AccessControl.FileSystemAuditRule]::new('Everyone', 'ChangePermissions', 'ContainerInherit, ObjectInherit', 'None', 'Success')
+          $acl.AddAuditRule($rule)
+          Set-Acl -LiteralPath $env:APPDATA -AclObject $acl
+          (Get-Acl -LiteralPath $env:APPDATA -Audit).GetSecurityDescriptorSddlForm('Audit')
       - name: Start the staging watch
         shell: pwsh
         run: |
@@ -94,6 +107,22 @@ jobs:
           if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
           if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -NotMatch ' PROCS | DELETED #' | Select-Object -First 400 }
+      - name: Keep the permission changes that protected a descriptor
+        if: always()
+        shell: pwsh
+        run: |
+          $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4670 } -ErrorAction SilentlyContinue)
+          "4670 events: $($events.Count)"
+          $kept = foreach ($e in $events) {
+            $x = [xml]$e.ToXml(); $d = @{}; foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+            if ($d['ObjectName'] -like '*Tau Staging*' -and $d['NewSd'] -match 'D:P') {
+              [ordered]@{ time = $e.TimeCreated.ToUniversalTime().ToString('o'); process = $d['ProcessName']; pid = $d['ProcessId']; object = $d['ObjectName']; old = $d['OldSd']; new = $d['NewSd'] }
+            }
+          }
+          "protecting changes: $(@($kept).Count)"
+          @($kept) | Group-Object { $_.process } | ForEach-Object { "$($_.Count) by $($_.Name)" }
+          @($kept) | Select-Object -First 12 | ForEach-Object { "$($_.time) $($_.process)#$($_.pid) $($_.object) OLD $($_.old) NEW $($_.new)" }
+          @($kept) | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 out/probe/protecting-changes.json
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

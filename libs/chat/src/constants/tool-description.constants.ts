@@ -46,7 +46,7 @@ When NOT to use:
 - NOT as a substitute for \`evaluate_model\` when you only need build status; \`test_model\` measures geometry against requirements.`,
   [toolName.evaluateModel]: `Evaluate one CAD source file (\`targetFile\`) and its default view, then list what this build can show and export.
 
-Call it after every \`edit_file\`, \`create_file\` or \`delete_file\`. ${parameterOverrideRule} Returns \`status\`, \`kernelIssues\`, offered \`views\`, per-view \`instances\`, and an export-id-to-extension map. A ready build may still report error-severity design issues; inspect them. A default-view render failure is an error, and a valid export-only build can offer zero views. Set \`includeCapabilities: true\` to inspect view/export option schemas, defaults and reachable export targets. ${sourceRevisionRule}
+Call it after every \`edit_file\`, \`create_file\` or \`delete_file\`, in the same response or the next; it runs after them. ${parameterOverrideRule} Returns \`status\`, \`kernelIssues\`, offered \`views\`, per-view \`instances\`, and an export-id-to-extension map. An open solid (a GEOMETRY_INVALID error, often an over-size fillet) makes the status \`error\` though the mesh renders. A ready build may still report other error-severity design issues; inspect them. A default-view render failure is an error, and a valid export-only build can offer zero views. Set \`includeCapabilities: true\` to inspect view/export option schemas, defaults and reachable export targets. ${sourceRevisionRule}
 
 Once 'ready', use \`test_model\` to measure the geometry against requirements.`,
   [toolName.exportModel]: `Export one model artifact set and write its files under \`.tau/artifacts/\` in the active project workspace.
@@ -104,7 +104,7 @@ Use these annotations when reasoning about orientation, handedness, opposite fac
 Use this tool when the user's task matches a skill listed in the system prompt or selected by the user. The tool resolves the selected skill through the client skill resolver, reads only that skill's instructions, records skill usage through the use_skill tool call, and returns raw markdown for you to follow.
 
 When NOT to use:
-- Do not call for every available skill up front.
+- Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.
 - Do not use read_file to activate a skill; use this tool so skill usage is visible in the transcript.
 - Do not call for unknown skills unless the user explicitly named a newly installed skill.`,
   [toolName.readFile]: `Read the contents of a file from the project filesystem.

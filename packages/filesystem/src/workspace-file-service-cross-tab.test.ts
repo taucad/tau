@@ -2,7 +2,7 @@ import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-c
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for tests
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 import { MountTable } from '#mount-table.js';
@@ -10,6 +10,7 @@ import { ProviderRegistry } from '#provider-registry.js';
 import { ResourceQueue } from '#resource-queue.js';
 import type { ChangeEvent, FileSystemProvider, WatchEvent } from '#types.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 type Authority = {
   service: WorkspaceFileService;
@@ -375,7 +376,7 @@ describe('WorkspaceFileService cross-tab authority delivery', () => {
   it('refreshes a sibling physical projects listing after permanent deletion', async () => {
     const databasePrefix = `permanent-delete-${databaseSequence++}`;
     const writer = await createAuthority(databasePrefix);
-    const projectId = 'proj_zzzzzzzzzzzzzzzzzzzzz';
+    const projectId = projectIdSchema.parse('proj_zzzzzzzzzzzzzzzzzzzzz');
     const directoryName = 'delete-me';
     const directory = directoryName;
     await writer.provider.mkdir(directory, { recursive: true });
@@ -403,11 +404,11 @@ describe('WorkspaceFileService cross-tab authority delivery', () => {
 
     await expect(
       writer.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: directory,
         scope: { backend: 'indexeddb' },
       }),
-    ).resolves.toEqual({ status: 'deleted' });
+    ).resolves.toMatchObject({ status: 'deleted' });
 
     await vi.waitFor(() => {
       expect(watchEvents).toContainEqual({ type: 'reset' });

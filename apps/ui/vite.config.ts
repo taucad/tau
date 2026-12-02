@@ -2,6 +2,7 @@
 import { isObservabilityHarnessBuild } from './app/lib/observability-harness-gate.js';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -207,6 +208,9 @@ const desktopSourceOverrides = new Map([
 /** The modules of the `cloud-core` chunk: the display-mode owner and its utilities (gate G1). */
 export const cloudCoreModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/](?:runtime[\\/]deployment(?:\.machine)?|cloud[\\/]deployment-mode)|libs[\\/](?:types[\\/]src[\\/]deployment|utils[\\/]src[\\/](?:deployment-mode|origin-answer)\.utils))\.ts$/u;
+
+/** The shared Table primitives, pinned to one client chunk (gate G1). */
+const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]table\.tsx$/u;
 
 const normalizeProvenancePath = (moduleId: string): string => {
   const normalized = moduleId.replaceAll('\\', '/');
@@ -491,7 +495,36 @@ const createSentryReleaseRecordPlugin = (buildId: number): Plugin => ({
 /** Where the web client build writes its module-id manifest (`@taucad/vite/module-id-manifest`). */
 const criticalModuleIdsPath = path.resolve(__dirname, uiBuildDirectory, 'client-module-ids.json');
 
+/**
+ * The heap the type tests' `tsc` gets. `tsconfig.typecheck.json` holds about 10,300 files, because the machines the
+ * type tests check import most of the app, and `tsc` peaks near 6 GB on it: over Node's default limit, a quarter of
+ * a 16 GB CI runner, where it aborts. Vitest spawns the checker with this process's environment and has no option of
+ * its own for the checker's heap, so the limit is raised in `NODE_OPTIONS` here. It never lowers a larger one.
+ */
+const typeTestHeapMegabytes = 8192;
+
+/**
+ * The type tests' checker. Vitest runs `tsc` from the first `node_modules/.bin` up from this directory, where a
+ * dependency's auto-installed TypeScript peer can sit; the workspace's own is the one `ui:typecheck` and CI agree on.
+ * Vitest runs a script path through the interpreter its shebang names, on Windows too.
+ */
+const typeTestChecker = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+
+/** Raises the heap in a Vitest run only; `vite build` and the dev server keep their environment. */
+const raiseHeapForTypeTests = (): void => {
+  if (process.env['VITEST'] === undefined) {
+    return;
+  }
+  const options = process.env['NODE_OPTIONS'] ?? '';
+  const limits = [...options.matchAll(/--max-old-space-size=(\d+)/gu)].map((match) => Number(match[1]));
+  if (limits.length > 0 && (limits.at(-1) ?? 0) >= typeTestHeapMegabytes) {
+    return;
+  }
+  process.env['NODE_OPTIONS'] = `${options} --max-old-space-size=${String(typeTestHeapMegabytes)}`.trim();
+};
+
 export default defineConfig(({ command, mode }) => {
+  raiseHeapForTypeTests();
   const mtAssets = createGeoSpecMtAssets(process.env['GEOSPEC_MT_STAGED_PACKAGE_ROOT']);
   // Deploys load the pinned host from the digest mirror; development and e2e serve a prepared bundle.
   const picogkAssets = createPicogkBrowserAssets(process.env['PICOGK_BROWSER_ASSETS_ROOT'], {
@@ -706,6 +739,15 @@ export default defineConfig(({ command, mode }) => {
                    * gives them: a group around them took the app runtime with it.
                    */
                   { name: 'cloud-core', test: cloudCoreModulePattern },
+                  /*
+                   * Gate G1: the shared Table primitives in one named chunk, with the dependencies the group takes
+                   * (`cn`, clsx, tailwind-merge and the JSX runtime, which every route loads anyway). Left to automatic
+                   * chunking, a second importer of `@taucad/ui/components/table` (the project route's chat usage
+                   * table, beside Home's data table) split the module into a chunk of its own, one more request in
+                   * Home's interactive tier. Pinned, Home measured 241 requests against 244 unpinned, so any surface
+                   * may import the shared Table.
+                   */
+                  { name: 'ui-table', test: uiTableModulePattern },
                 ],
               },
             },
@@ -786,7 +828,10 @@ export default defineConfig(({ command, mode }) => {
       typecheck: {
         enabled: true,
         include: ['**/*.test-d.ts'],
-        tsconfig: './tsconfig.spec.json',
+        // The workspace's TypeScript, never whichever `tsc` a dependency links into this project's `.bin`.
+        checker: typeTestChecker,
+        // The type tests and what they import, not the whole spec program (`ui:typecheck` covers that).
+        tsconfig: './tsconfig.typecheck.json',
         ignoreSourceErrors: true,
       },
       setupFiles: ['./vitest.setup.ts'],

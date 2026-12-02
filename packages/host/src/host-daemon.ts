@@ -19,6 +19,7 @@ import {
   serveNodeFsProvider,
   toNodeFsPort,
 } from '@taucad/filesystem/backend/node';
+import type { NodeFsPort } from '@taucad/filesystem/backend/node';
 import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createRuntimeClient } from '@taucad/runtime';
@@ -65,6 +66,7 @@ import type { FrameSpliceCloseResult, FrameSpliceHandle } from '#frame-splice.js
 import type { HostJobWorkerFactory, HostJobWorkerHandle } from '#job-worker.js';
 import { keyedResource } from '#keyed-resource.js';
 import { resolveNodeProjectIdentity } from '#project-identity.js';
+import { servedFolderOf } from '#served-folder.js';
 import { createProjectHost } from '#project-host.js';
 import type { ProjectHost, ProjectHostOptions } from '#project-host.js';
 import { daemonRevisionVia } from '#revision-actor.js';
@@ -1211,11 +1213,34 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       await machines?.host.close();
       throw error;
     }
+    /*
+     * The served folder, for the page this daemon serves (served-folder project, TS-1). The page's storage model
+     * names a project as a directory under a root, so its root is the folder's parent, admitted for the page's
+     * servers alone and confined to the folder's name: the person served one folder, not its siblings. Every
+     * socket gets a server of its own on the daemon's one authority, so the page and the agent's tools queue
+     * behind the same claims and the same OS writer (one mutation authority per storage root). Only a daemon
+     * that serves a UI has a page, and a folder with no such spelling is served to none.
+     */
+    const served = servedFolderOf(canonicalWorkspaceRoot);
+    const files =
+      agent.uiRoot === undefined || 'refused' in served
+        ? undefined
+        : {
+            workspace: { root: served.root, directory: served.directory, projectId },
+            serve: (port: NodeFsPort) =>
+              serveNodeFsProvider(port, {
+                authority,
+                policy: tauPathPolicy,
+                allowRoot: (root) => root === served.root,
+                confineRoot: (root) => (root === served.root ? served.directory : undefined),
+              }),
+          };
     const server = startAgentServer({
       launcher,
       revisions: project.revisions.channel,
       token: agent.token,
       workspaceRoot: agent.workspaceRoot,
+      ...(files ? { files } : {}),
       ...(machines ? { machines } : {}),
       ...(agent.label ? { label: agent.label } : {}),
       ...(agent.port === undefined ? {} : { port: agent.port }),

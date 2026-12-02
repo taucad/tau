@@ -9,7 +9,8 @@ import type { VirtuosoHandle } from 'react-virtuoso';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { cn } from '@taucad/ui/utils/cn';
 import { Separator } from '@taucad/ui/components/separator';
-import { menuContentVariants, menuItemVariants } from '@taucad/ui/components/menu.variants';
+import { menuContentVariants } from '@taucad/ui/components/menu.variants';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import {
   getRecentFiles,
   getCategories,
@@ -271,7 +272,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
       const { category } = entry;
       const Icon = groupIcons[category.id] ?? FileIcon;
       return (
-        <button
+        <MenuItemButton
           key={category.id}
           ref={(element) => {
             if (element) {
@@ -280,8 +281,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
               itemReferences.current.delete(index);
             }
           }}
-          type='button'
-          className={cn(menuItemVariants({ highlight: 'selected' }), 'h-7 w-full px-2 text-left text-sm')}
+          className='h-7 px-2 text-sm'
           data-selected={index === selectedIndex}
           /* F2: a click must not move focus out of the editor — that would end an edit. */
           onMouseDown={(event) => {
@@ -297,13 +297,13 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
           <Icon className='size-3 shrink-0' />
           <span className='truncate'>{category.label}</span>
           <ChevronRight className='ml-auto size-3.5 shrink-0 text-muted-foreground' />
-        </button>
+        </MenuItemButton>
       );
     }
 
     const { item } = entry;
     return (
-      <button
+      <MenuItemButton
         key={item.id}
         ref={(element) => {
           if (element) {
@@ -312,8 +312,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
             itemReferences.current.delete(index);
           }
         }}
-        type='button'
-        className={cn(menuItemVariants({ highlight: 'selected' }), 'h-7 w-full px-2 text-left text-sm')}
+        className='h-7 px-2 text-sm'
         data-selected={index === selectedIndex}
         /* F2: a click must not move focus out of the editor — that would end an edit. */
         onMouseDown={(event) => {
@@ -331,7 +330,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
         {item.path ? (
           <span className='ml-auto max-w-24 truncate text-xs text-muted-foreground'>{item.path}</span>
         ) : undefined}
-      </button>
+      </MenuItemButton>
     );
   };
 
@@ -383,9 +382,8 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
     const Icon = groupIcons[drilledCategory ?? ''] ?? FileIcon;
     const backHeader = (
       <div className='sticky -top-1 z-10 -mt-1 bg-popover pt-1 pb-0.5'>
-        <button
-          type='button'
-          className={cn(menuItemVariants({ highlight: 'selected' }), 'h-7 w-full gap-1.5 px-2 text-left text-sm')}
+        <MenuItemButton
+          className='h-7 gap-1.5 px-2 text-sm'
           onMouseDown={(event) => {
             event.preventDefault();
           }}
@@ -394,7 +392,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
           <ChevronLeft className='size-3 shrink-0 text-muted-foreground' />
           <Icon className='size-3 shrink-0' />
           {drilledCategory}
-        </button>
+        </MenuItemButton>
       </div>
     );
 

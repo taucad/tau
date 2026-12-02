@@ -56,7 +56,6 @@ const startRoot = async (port: RevisionPort, filesystem: RevisionFileSystem, nam
     port,
     projectId: 'project-1',
     filesystem: async () => filesystem,
-    mintFloor: 0,
   });
   settles.push(created.settled);
   const { actor } = created;

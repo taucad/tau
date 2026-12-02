@@ -4,6 +4,7 @@ import {
   isAnyPinOutOfFrame,
   movePin,
   nextCommentNumber,
+  offCapComments,
   outdatedComments,
   placePin,
   removeComments,
@@ -135,17 +136,71 @@ describe('placePin', () => {
     expect(orbited.annotations.images.map(({ id }) => id)).toEqual(['img-1', 'img-2']);
   });
 
-  it('should never give a number twice, even after its comment was removed', () => {
+  it('should give the next number after the last, so numbers run 1 to n', () => {
     const first = placePin(undefined, placement({ newImageId: 'img-1' }));
     const second = placePin(first.annotations, placement());
     const { annotations } = removeComments(second.annotations, (comment) => comment.number === 2);
 
-    expect(nextCommentNumber(annotations)).toBe(3);
-    expect(placePin(annotations, placement()).number).toBe(3);
+    expect(nextCommentNumber(annotations)).toBe(2);
+    expect(placePin(annotations, placement()).number).toBe(2);
+  });
+
+  it('should take the number after the highest on a draft kept from before with a gap, ignoring its old counter', () => {
+    const legacy: MessageAnnotations = {
+      version: 1,
+      comments: [
+        { number: 1, text: 'a', at: [0.1, 0.1] },
+        { number: 3, text: 'c', at: [0.3, 0.3] },
+      ],
+      images: [],
+      nextNumber: 7,
+    };
+
+    expect(nextCommentNumber(legacy)).toBe(4);
   });
 });
 
 describe('removeComments', () => {
+  const words = (annotations: MessageAnnotations): Array<[number, string]> =>
+    annotations.comments.map(({ number, text }) => [number, text]);
+  const listed = (count: number): MessageAnnotations => ({
+    version: 1,
+    comments: Array.from({ length: count }, (_, index) => ({
+      number: index + 1,
+      text: String.fromCodePoint(97 + index),
+      at: [0.5, 0.5] as const,
+    })),
+    images: [],
+  });
+
+  it('should close the later comments up like a numbered list, and name the numbers removed', () => {
+    const removed = removeComments(listed(4), (comment) => comment.number === 2);
+
+    expect(words(removed.annotations)).toEqual([
+      [1, 'a'],
+      [2, 'c'],
+      [3, 'd'],
+    ]);
+    expect(removed.removed).toEqual([2]);
+    expect(nextCommentNumber(removed.annotations)).toBe(4);
+  });
+
+  it('should close up a draft kept from before with gaps at its next removal', () => {
+    const legacy: MessageAnnotations = {
+      ...listed(0),
+      comments: [
+        { number: 1, text: 'a', at: [0.5, 0.5] },
+        { number: 3, text: 'c', at: [0.5, 0.5] },
+        { number: 6, text: 'f', at: [0.5, 0.5] },
+      ],
+    };
+
+    expect(words(removeComments(legacy, (comment) => comment.number === 1).annotations)).toEqual([
+      [1, 'c'],
+      [2, 'f'],
+    ]);
+  });
+
   it("should drop a pin's picture with its last pin, and keep it while another pin stands on it", () => {
     const first = placePin(undefined, placement({ newImageId: 'img-1' }));
     const second = placePin(first.annotations, placement());
@@ -155,7 +210,8 @@ describe('removeComments', () => {
     expect(one.orphanedAttachments).toEqual([]);
     expect(one.annotations.images).toHaveLength(1);
 
-    const both = removeComments(one.annotations, (comment) => comment.number === 2);
+    // Comment 2 closed up to 1 when comment 1 went.
+    const both = removeComments(one.annotations, (comment) => comment.number === 1);
     expect(both.orphanedAttachments).toEqual(['attachments/a.webp']);
     expect(both.annotations.images).toEqual([]);
   });
@@ -182,6 +238,23 @@ describe('sendableAnnotations', () => {
     expect(sent.annotations.images.map(({ id }) => id)).toEqual(['img-1']);
     expect(sent.annotations.nextNumber).toBeUndefined();
     expect(sent.orphanedAttachments).toEqual(['attachments/b.webp']);
+  });
+
+  it('should close the numbers up when a comment without words stays behind', () => {
+    const drafted: MessageAnnotations = {
+      version: 1,
+      comments: [
+        { number: 1, text: 'One', at: [0.1, 0.1] },
+        { number: 2, text: ' ', at: [0.2, 0.2] },
+        { number: 3, text: 'Three', at: [0.3, 0.3] },
+      ],
+      images: [],
+    };
+
+    expect(sendableAnnotations(drafted).annotations.comments.map(({ number, text }) => [number, text])).toEqual([
+      [1, 'One'],
+      [2, 'Three'],
+    ]);
   });
 });
 
@@ -253,7 +326,7 @@ describe('movePin', () => {
       [1, 'Taller', 'img-far'],
       [2, 'Round this', 'img-new'],
     ]);
-    expect(moved.annotations.nextNumber).toBe(3);
+    expect(moved.annotations.nextNumber).toBeUndefined();
   });
 
   it('drops the old picture when the moved pin was the last on it', () => {
@@ -270,5 +343,31 @@ describe('movePin', () => {
 
   it('has nothing to move for an unknown number', () => {
     expect(movePin(twoPins(), 9, placement())).toBeUndefined();
+  });
+});
+
+describe('pins on a section cap', () => {
+  const cut = {
+    kind: 'plane',
+    plane: 'xy',
+    offset: 0,
+    isFlipped: false,
+  } as const;
+  const section = { normal: [0, 0, 1], offset: 0, cut } as const;
+
+  it('keeps the cut face on a placed and a moved pin', () => {
+    const placed = placePin(undefined, placement({ section: { ...section, normal: [0, 0, 1] } }));
+    expect(placed.annotations.comments[0]?.model?.section).toEqual(section);
+    const moved = movePin(placed.annotations, 1, placement({ point: [0.02, 0, 0] }));
+    expect(moved?.annotations.comments[0]?.model?.section).toBeUndefined();
+  });
+
+  it('flags a pin whose cut the viewer is not showing, and none whose cut it shows', () => {
+    const { annotations } = placePin(undefined, placement({ section: { ...section, normal: [0, 0, 1] } }));
+    const plain = placePin(annotations, placement({ point: [0.05, 0, 0] })).annotations;
+    expect([...offCapComments(plain.comments, [])]).toEqual([1]);
+    expect([...offCapComments(plain.comments, [{ ...cut, offset: 0.01 }])]).toEqual([1]);
+    const live = { ...cut, id: 'live' };
+    expect(offCapComments(plain.comments, [live]).size).toBe(0);
   });
 });

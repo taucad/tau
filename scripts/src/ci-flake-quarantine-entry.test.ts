@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readQuarantine } from '@taucad/vitest-ci/quarantine';
 
 import { artifactRows } from '#ci-flake-ledger-ingest-cli.js';
-import { emptyState, ingestRun, meetsEntryRule, parseOutcomes } from '#ci-flake-ledger-state.js';
+import { applyRetractions, emptyState, ingestRun, meetsEntryRule, parseOutcomes } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
 import {
   applyPlan,
@@ -28,6 +28,7 @@ import {
   returnKey,
   offenders,
   planEntries,
+  proposalStands,
   renderQuarantine,
 } from '#ci-flake-quarantine-entry.js';
 import { identityMarker } from '#flake-regression.js';
@@ -158,14 +159,14 @@ const fakeGitHub = (
         const pulls: unknown = options.branches?.find(({ branch }) => branch === head)?.pulls ?? [];
         return pulls as T;
       }
-      if (path.includes('/tau/commits/head-')) {
-        const branch = path.slice(path.indexOf('/commits/head-') + '/commits/head-'.length);
+      if (path.includes('/tau/compare/main...head-')) {
+        const branch = /\.\.\.head-([^?]+)/u.exec(path)?.[1];
         const proposed = options.branches?.find((entry) => entry.branch === branch)?.proposed;
-        const commit: unknown = {
-          parents: [{ sha: 'parent' }],
+        const compare: unknown = {
+          merge_base_commit: { sha: 'parent' },
           files: proposed ? [{ filename: 'packages/host/quarantine.json', status: 'modified' }] : [],
         };
-        return commit as T;
+        return compare as T;
       }
       if (path.includes('/git/commits/head-')) {
         const branch = path.slice(path.indexOf('/git/commits/head-') + '/git/commits/head-'.length);
@@ -378,7 +379,7 @@ describe('the replay week (FQ-6 acceptance)', () => {
       ],
     });
 
-    const outcome = await reconcileEntryBranches(github, 'main', '2026-11-22');
+    const outcome = await reconcileEntryBranches(github, 'main', { today: '2026-11-22' });
 
     const opened = requests.filter((request) => request.path.endsWith('/pulls'));
     expect(opened.map((request) => request.body)).toEqual([
@@ -397,7 +398,7 @@ describe('the replay week (FQ-6 acceptance)', () => {
       branches: [{ branch: 'flake-quarantine/2026-11-21-aaaaaaaa', pulls: [] }],
     });
 
-    expect(await reconcileEntryBranches(github, 'main', '2026-11-22')).toEqual([
+    expect(await reconcileEntryBranches(github, 'main', { today: '2026-11-22' })).toEqual([
       '`flake-quarantine/2026-11-21-aaaaaaaa` still has no pull request: this token may not open one.',
     ]);
   });
@@ -407,7 +408,7 @@ describe('the replay week (FQ-6 acceptance)', () => {
       branches: [{ branch: 'flake-quarantine/2026-11-01-aaaaaaaa', pulls: [], pushed: '2026-11-01' }],
     });
 
-    expect(await reconcileEntryBranches(github, 'main', '2026-11-22')).toEqual([
+    expect(await reconcileEntryBranches(github, 'main', { today: '2026-11-22' })).toEqual([
       '`flake-quarantine/2026-11-01-aaaaaaaa` holds an expired proposal; it is not opened and reserves nothing.',
     ]);
     expect(requests.some((request) => request.path.endsWith('/pulls'))).toBe(false);
@@ -424,11 +425,77 @@ describe('the replay week (FQ-6 acceptance)', () => {
       ],
     });
 
-    const outcome = await reconcileEntryBranches(github, 'main', '2026-11-23');
+    const outcome = await reconcileEntryBranches(github, 'main', { today: '2026-11-23' });
 
     expect(requests.some((request) => request.method === 'POST')).toBe(false);
     expect(outcome).toEqual([
       '`flake-quarantine/2026-11-21-aaaaaaaa` holds an expired proposal; it is not opened and reserves nothing.',
+    ]);
+  });
+
+  it('should not open an entry branch whose proposed test no longer meets the entry rule after a retraction', async () => {
+    const state = replayWeek();
+    const proposed = [{ test: 'src/store.test.ts > store > should keep the order', expires: '2026-12-06' }];
+    const branches = [{ branch: 'flake-quarantine/2026-11-21-aaaaaaaa', pulls: [], proposed }];
+    // While the events stand, the branch is opened.
+    const standing = fakeGitHub({ branches });
+    expect(
+      await reconcileEntryBranches(standing.github, 'main', {
+        today: '2026-11-22',
+        stands: proposalStands(state, projects),
+      }),
+    ).toEqual(['Opened #9001 for `flake-quarantine/2026-11-21-aaaaaaaa`, which had no pull request.']);
+
+    applyRetractions(
+      state,
+      [
+        {
+          identity: id.order,
+          kinds: ['retry', 'same-hash', 'lineage'],
+          before: '2026-11-23T00:00:00Z',
+          reason: 'Recorded in error.',
+        },
+      ],
+      { now: new Date('2026-11-23T00:00:00Z') },
+    );
+    const { github, requests } = fakeGitHub({ branches });
+
+    const outcome = await reconcileEntryBranches(github, 'main', {
+      today: '2026-11-22',
+      stands: proposalStands(state, projects),
+    });
+
+    expect(requests.some((request) => request.method === 'POST')).toBe(false);
+    expect(outcome).toEqual([
+      '`flake-quarantine/2026-11-21-aaaaaaaa` proposes 1 of 1 entries the ledger state no longer supports; it is not opened and reserves nothing.',
+    ]);
+  });
+
+  it('should name an open pull request whose entries the ledger state no longer supports, and leave it open', async () => {
+    const state = replayWeek();
+    applyRetractions(
+      state,
+      [{ identity: id.order, kinds: ['retry', 'same-hash', 'lineage'], before: '2026-11-23T00:00:00Z', reason: 'r' }],
+      { now: new Date('2026-11-23T00:00:00Z') },
+    );
+    const { github, requests } = fakeGitHub({
+      branches: [
+        {
+          branch: 'flake-quarantine/2026-11-21-aaaaaaaa',
+          pulls: [{ number: 5, state: 'open' }],
+          proposed: [{ test: 'src/store.test.ts > store > should keep the order', expires: '2026-12-06' }],
+        },
+      ],
+    });
+
+    const outcome = await reconcileEntryBranches(github, 'main', {
+      today: '2026-11-22',
+      stands: proposalStands(state, projects),
+    });
+
+    expect(requests.some((request) => request.method !== 'GET')).toBe(false);
+    expect(outcome).toEqual([
+      '`flake-quarantine/2026-11-21-aaaaaaaa` has open pull request #5, but the ledger state no longer supports 1 of its 1 entries: close it; its tests stay reserved until it closes.',
     ]);
   });
 
@@ -504,6 +571,45 @@ describe('the replay week (FQ-6 acceptance)', () => {
 
     expect(result.issues.get(id.order)).toBe(42);
     expect(requests.filter((request) => request.method === 'POST' && request.path.endsWith('/issues'))).toHaveLength(2);
+  });
+});
+
+describe('retractions (testing policy § 16.3)', () => {
+  it('should not admit a test whose events were retracted, and keep admitting the others', () => {
+    const state = replayWeek();
+    expect(plan(state).admitted.map((planned) => planned.id)).toEqual([id.order, id.render]);
+
+    applyRetractions(
+      state,
+      [
+        {
+          identity: id.order,
+          kinds: ['retry', 'same-hash', 'lineage'],
+          before: '2026-11-23T00:00:00Z',
+          reason: 'Recorded in error.',
+        },
+      ],
+      { now: new Date('2026-11-23T00:00:00Z') },
+    );
+
+    const result = plan(state);
+    expect(result.admitted.map((planned) => planned.id)).toEqual([id.render]);
+    expect([...result.refused.map((refusal) => refusal.id), ...result.held]).not.toContain(id.order);
+    expect(
+      proposalStands(state, projects)('packages/host/quarantine.json', {
+        test: 'src/store.test.ts > store > should keep the order',
+      }),
+    ).toBe(false);
+    expect(
+      proposalStands(state, projects)('apps/ui-e2e/quarantine.json', {
+        test: 'src/viewer.spec.ts > viewer > should render the model',
+      }),
+    ).toBe(true);
+    expect(
+      proposalStands(state, projects)('apps/elsewhere/quarantine.json', {
+        test: 'src/viewer.spec.ts > viewer > should render the model',
+      }),
+    ).toBe(false);
   });
 });
 
@@ -828,7 +934,7 @@ describe('the 30-day return (FQ-9)', () => {
     });
   });
 
-  it('should reopen the owner issue of a return for the operator, whether it re-enters or not', async () => {
+  it('should reopen the owner issue of a return for the agent, without the operator label (D13)', async () => {
     const returns = new Map([[returnKey(record.identity, undefined), record]]);
     const checked = validatePlan(plan(replayWeek(), { returns }), {
       workspace,
@@ -848,9 +954,10 @@ describe('the 30-day return (FQ-9)', () => {
     expect(requests.find((request) => request.method === 'PATCH' && request.path.endsWith('/issues/77'))?.body).toEqual(
       { state: 'open', state_reason: 'reopened' },
     );
-    expect(requests.find((request) => request.path.endsWith('/issues/77/labels'))?.body).toEqual({
-      labels: ['flake:needs-operator'],
-    });
+    // A return goes back to the agent as a new first attempt: nothing labels it for the operator.
+    expect(requests.some((request) => request.path.endsWith('/issues/77/labels'))).toBe(false);
+    const note = requests.find((request) => request.method === 'POST' && request.path.endsWith('/issues/77/comments'));
+    expect(JSON.stringify(note?.body)).toContain('goes back to the flake agent as a new first attempt');
     const tree = requests.find((request) => request.path.endsWith('/git/trees'))?.body as {
       tree: Array<{ path: string; content: string }>;
     };
@@ -870,11 +977,11 @@ describe('the 30-day return (FQ-9)', () => {
       },
       { base: 'main', baseSha: sha(1), quarantines: [], problems: [], today: '2026-11-22' },
     );
-    expect(refusedOnly.outcome).toEqual(['Reopened #77 for the operator: a return that is not quarantined again.']);
+    expect(refusedOnly.outcome).toEqual(['Reopened #77 for the flake agent: a return that is not quarantined again.']);
   });
 
-  it('should not reopen or comment again on a return an earlier run handed to the operator', async () => {
-    const open = { ...record, expires: '2026-11-21', handoff: { labelled: true, noted: true, open: true } };
+  it('should not reopen or comment again on a return an earlier run handed back to the agent', async () => {
+    const open = { ...record, expires: '2026-11-21', handoff: { labelled: false, noted: true, open: true } };
     const refused = plan(replayWeek(), {
       returns: new Map([[returnKey(record.identity, undefined), open]]),
     }).refused.filter((refusal) => refusal.kind === 'returned');
@@ -886,7 +993,9 @@ describe('the 30-day return (FQ-9)', () => {
       { base: 'main', baseSha: sha(1), quarantines: [], problems: [], today: '2026-11-22' },
     );
 
-    expect(result.outcome).toEqual(['#77 is already open for the operator: a return that is not quarantined again.']);
+    expect(result.outcome).toEqual([
+      '#77 is already open for the flake agent: a return that is not quarantined again.',
+    ]);
     expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
   });
 
@@ -947,7 +1056,8 @@ describe('the 30-day return (FQ-9)', () => {
 
   it('should read the releases of the last 30 days from the owner issues', async () => {
     const requests: string[] = [];
-    const bot = { type: 'Bot' };
+    // Records written by the workflow token before the flake bot existed still count.
+    const bot = { login: 'github-actions[bot]', type: 'Bot' };
     const answer = (path: string): unknown => {
       if (path.includes('/issues?')) {
         return [
@@ -966,6 +1076,11 @@ describe('the 30-day return (FQ-9)', () => {
           : [
               { body: removalMarker('released', { ...record, released: '2026-11-14' }), user: bot },
               { body: removalMarker('released', { ...record, released: '2026-11-20' }), user: { type: 'User' } },
+              // Another App's bot is not the automation either.
+              {
+                body: removalMarker('released', { ...record, released: '2026-11-21' }),
+                user: { login: 'coderabbitai[bot]', type: 'Bot' },
+              },
             ];
       }
       if (path.includes('/issues/78/comments')) {

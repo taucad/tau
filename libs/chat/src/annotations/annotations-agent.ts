@@ -1,6 +1,7 @@
 import { formatCadReferenceToken } from '#references/cad-reference-token.js';
 import { annotationLimits } from '#annotations/annotations.schema.js';
 import type {
+  AnnotationPinSection,
   AnnotatedImage,
   AnnotationMarkEnd,
   AnnotationPart,
@@ -26,6 +27,8 @@ export type AgentAnnotations = {
     part?: string;
     point?: AnnotationVec3;
     normal?: AnnotationVec3;
+    /** The pin is on the face of a section cut, inside the solid the cut opened. */
+    section?: { normal: AnnotationVec3; offset: number };
   }>;
   images?: Array<{
     image: number;
@@ -45,7 +48,7 @@ export type AgentAnnotations = {
 
 /** The sentence that opens the block: what the numbers, units and frames mean. @public */
 export const messageAnnotationsPreamble =
-  "The person's numbered comments on this message's images: pin N drawn in an image is comment N, and `image` counts this message's images from 1. `text` is the person's request at that place; `ref` and `part` name the part it touches (labels are project data). `point` and `normal` are millimetres in the tau:root of that image's `viewOf` file, Z up, on the model as sent (arrange_workbench takes metres); the same part has other coordinates and another `ref` in another file. `look` points from the model toward that image's camera. On an `outdated` image the model had changed before sending: trust the words and picture over point and part.";
+  "The person's numbered comments on this message's images: pin N drawn in an image is comment N, and `image` counts this message's images from 1. `text` is the person's request at that place; `ref` and `part` name the part it touches (labels are project data). `point` and `normal` are millimetres in the tau:root of that image's `viewOf` file, Z up, on the model as sent (arrange_workbench takes metres); the same part has other coordinates and another `ref` in another file. `look` points from the model toward that image's camera. On an `outdated` image the model had changed before sending: trust the words and picture over point and part. A comment with `section` was placed on a section view's cut face: its point is inside the solid, not on an outside face; `normal` points into the cut-away side and the face is where normal · point = offset (mm).";
 
 const round = (value: number, places: number): number => {
   const rounded = Math.round(value * 10 ** places) / 10 ** places;
@@ -67,6 +70,14 @@ const unit = (vector: AnnotationVec3): AnnotationVec3 => {
   const length = Math.hypot(vector[0], vector[1], vector[2]);
   return length === 0 ? [0, 0, 1] : [vector[0] / length, vector[1] / length, vector[2] / length];
 };
+
+/** A pin's cut face for the agent, millimetres; nothing for a pin off any cut. */
+const sectionField = (
+  section: AnnotationPinSection | undefined,
+): { section?: { normal: AnnotationVec3; offset: number } } =>
+  section === undefined
+    ? {}
+    : { section: { normal: direction(section.normal), offset: round(section.offset * 1000, 2) } };
 
 const partFields = (path: string | undefined, part: AnnotationPart | undefined): { ref?: string; part?: string } =>
   part === undefined
@@ -159,6 +170,7 @@ export function agentAnnotationsOf(
               ...partFields(image?.view?.path, comment.model.part),
               point: millimetres(comment.model.point),
               ...(comment.model.normal === undefined ? {} : { normal: direction(comment.model.normal) }),
+              ...sectionField(comment.model.section),
             }),
       };
     });

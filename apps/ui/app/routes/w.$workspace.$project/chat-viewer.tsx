@@ -1,4 +1,5 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
+import { useMainViewerOpenMarks } from '#hooks/use-project-open-mark.js';
 import {
   ViewerWaitStatus,
   isRunningViewerWait,
@@ -7,6 +8,7 @@ import {
 import { isModelFilesWait } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import type { ViewerWait } from '#routes/w.$workspace.$project/viewer-wait-status.js';
 import { interactiveViewContent } from '#lib/interactive-view-content.js';
+import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import type { AppCapabilitiesManifest } from '#types/runtime-client.alias.js';
 import { useSelector } from '@xstate/react';
 import { memo, useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -128,7 +130,14 @@ function usePaneRuntimeView({
   const subscriptionKey = `${document?.id ?? ''}:${requestedId ?? ''}:${optionsKey}:${instance ?? ''}:${includeEdges}`;
   // The offered view, its MIME type and the kernel are unknown until the document first evaluates, so a view opened
   // earlier would be closed and reopened under its real key as soon as the evaluation lands.
-  const evaluated = evaluation !== undefined;
+  // The unit keeps its last evaluation across a park, so a reopened document starts with its predecessor's: the view
+  // waits for the document's own evaluation (the one that arrives after it opened) instead of opening on a stale one.
+  const [evaluationOwner, setEvaluationOwner] = useState({ evaluation, documentId: document?.id });
+  if (evaluationOwner.evaluation !== evaluation) {
+    setEvaluationOwner({ evaluation, documentId: document?.id });
+  }
+  const evaluationDocumentId = evaluationOwner.evaluation === evaluation ? evaluationOwner.documentId : document?.id;
+  const evaluated = evaluation !== undefined && evaluationDocumentId === document?.id;
 
   useEffect(() => {
     if (!document || !evaluated || Boolean(unavailable) || isEmpty) {
@@ -227,11 +236,52 @@ function usePaneRuntimeView({
     subscriptionKey,
   ]);
 
+  /* What a capture reads when it starts or wakes: the pane's current key, and whether it can have a view at all. A
+   * pane whose unit is reopening its document (a resume after a park, as when the phone layout takes the viewer over)
+   * has neither a document nor an active view yet, and a capture waits for them rather than failing. */
+  const captureState = useRef({ key: '', blocked: true, opening: false });
+  const captureWaiters = useRef(new Set<() => void>());
+  // After the view effect above, so a capture woken here finds the view this commit opened.
+  useEffect(() => {
+    captureState.current = {
+      key: subscriptionKey,
+      blocked: Boolean(unavailable) || isEmpty || viewError?.key === subscriptionKey,
+      opening: !document || !evaluated || activeView.current?.key !== subscriptionKey,
+    };
+    for (const wake of captureWaiters.current) {
+      wake();
+    }
+  });
+
   const captureRendering = useCallback(async (): Promise<Rendering> => {
-    const active = activeView.current;
-    if (!active || active.key !== subscriptionKey || Boolean(unavailable) || isEmpty) {
+    const deadline = AbortSignal.timeout(defaultOperationTimeout);
+    let { current } = activeView;
+    while (!current || current.key !== captureState.current.key) {
+      if (deadline.aborted) {
+        throw new Error('The selected view did not open in time for capture.');
+      }
+      if (captureState.current.blocked || !captureState.current.opening) {
+        throw new Error('The selected view is unavailable for capture.');
+      }
+      const { promise, resolve, reject } = Promise.withResolvers<void>();
+      const fail = (): void => {
+        reject(new Error('The selected view did not open in time for capture.'));
+      };
+      captureWaiters.current.add(resolve);
+      deadline.addEventListener('abort', fail, { once: true });
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- Each wake re-reads the pane, which a render has just changed.
+        await promise;
+      } finally {
+        captureWaiters.current.delete(resolve);
+        deadline.removeEventListener('abort', fail);
+      }
+      current = activeView.current;
+    }
+    if (captureState.current.blocked) {
       throw new Error('The selected view is unavailable for capture.');
     }
+    const active = current;
     const assertActive = (): void => {
       if (active.closed || activeView.current !== active) {
         throw new Error('The selected view changed during capture.');
@@ -250,7 +300,7 @@ function usePaneRuntimeView({
       }
       return outcome.rendering;
     }
-  }, [subscriptionKey, unavailable, isEmpty]);
+  }, []);
 
   return {
     captureRendering,
@@ -437,6 +487,25 @@ function useViewerWaitStage(
   };
 }
 
+/**
+ * Whether a viewer is the project's main viewer: the editor's view of the main entry, rendering it.
+ *
+ * @param viewer - The viewer's profile, why it renders no entry (if it renders none), the entry it renders and the
+ *   project's main entry.
+ * @returns `true` for the main viewer.
+ */
+const isMainViewer = ({
+  profile,
+  absence,
+  renderedPath,
+  mainEntryPath,
+}: Readonly<{
+  profile: 'editor' | 'shared';
+  absence: string | undefined;
+  renderedPath: string;
+  mainEntryPath: string | undefined;
+}>): boolean => profile === 'editor' && absence === undefined && renderedPath !== '' && renderedPath === mainEntryPath;
+
 const ChatViewerContent = memo(function ({
   viewId,
   entryPath,
@@ -514,6 +583,8 @@ const ChatViewerContent = memo(function ({
     isMissing,
     isFilesWait,
   });
+  /* STO-25 E0: the open's canvas and model marks come from the project's main viewer alone. */
+  useMainViewerOpenMarks(graphicsActor, isMainViewer({ profile, absence, renderedPath, mainEntryPath }));
 
   useEffect(() => {
     if (!graphicsActor || absence === undefined) {
@@ -866,6 +937,13 @@ const ViewerContent = memo(function ({
       ? undefined
       : (paneRendering ?? (selectedKernelView ? undefined : defaultRendering));
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
+  /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
+   * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */
+  const sentRenderings = useRef<ReadonlyArray<Extract<Rendering, { success: true }>>>([]);
+  const heldRendering = useCallback(
+    (geometryKey: string): Rendering | undefined => sentRenderings.current.find((held) => held.hash === geometryKey),
+    [],
+  );
   const emptyModel = useMemo(
     () =>
       (evaluation?.success === true && evaluation.views.length === 0) ||
@@ -923,6 +1001,9 @@ const ViewerContent = memo(function ({
         hash: rendering.hash,
         sourceFile: rendering.sourceRevision?.entry ?? entryPath,
       });
+      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+      const sent = rendering;
+      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
     }
   }, [rendering, emptyModel, entryPath, graphicsActor]);
 
@@ -1105,6 +1186,7 @@ const ViewerContent = memo(function ({
   return (
     <ViewerComments
       isOffered={profile === 'editor'}
+      heldRendering={heldRendering}
       entryPath={entryPath}
       kernelView={offeredViewId}
       instance={localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance}

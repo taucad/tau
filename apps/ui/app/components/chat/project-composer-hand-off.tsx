@@ -11,7 +11,6 @@ import {
   chatComposerCollapsibleControlsClassName,
   chatComposerEditorAreaClassName,
   chatComposerEditorTextClassName,
-  chatComposerGhostPillClassName,
   chatComposerMainEditorAreaClassName,
   chatComposerModelTriggerClassName,
   chatComposerPlaceholder,
@@ -70,7 +69,7 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
     /* The composer's own column inside the frame's box, with the composer frame's top inset, so the input row and the
      * bar sit where the rich composer's do (F7b). The served recorder marks it before React hydrates it. */
     <div className='flex min-h-0 flex-1 flex-col pt-3' suppressHydrationWarning {...projectComposerBox}>
-      {/* Says a queued send aloud, as Send's pending state shows it; the served recorder writes it. */}
+      {/* Says a queued send's cancellation aloud (the send itself is shown by Send's pending state); the served recorder writes it. */}
       <span
         data-slot={queuedSendStatusSlot}
         role='status'
@@ -113,12 +112,12 @@ function ServedComposerBar(): React.JSX.Element {
         </Button>
         <div
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
         >
           <span
             data-slot='mode-placeholder'
             aria-hidden='true'
-            className={cn(chatComposerGhostPillClassName, 'flex w-7 items-center justify-center px-0')}
+            className={cn(chatComposerAddTriggerClassName, 'flex items-center justify-center')}
           >
             <span className='size-4' />
           </span>
@@ -127,7 +126,7 @@ function ServedComposerBar(): React.JSX.Element {
       <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <div
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
         >
           <span
             data-slot='agent-trigger-placeholder'

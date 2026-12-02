@@ -5,6 +5,7 @@ import type { Rendering } from '@taucad/runtime';
 import {
   buildViewerCaptureImageOptions,
   canonicalCaptureViews,
+  createIsometricCaptureCamera,
   captureFilesToDataUrls as encodeCaptureDataUrls,
 } from '@taucad/agent-tools/capture';
 import type { ExportFile } from '@taucad/types';
@@ -66,9 +67,17 @@ type CaptureCadImagesOptions = {
   readonly recipe: HeadlessCaptureRecipe;
   /** The active pane owns its view, options, instance and freshness. */
   readonly captureRendering?: () => Promise<Rendering>;
+  /**
+   * A rendering already held, drawn as it is with no wait for a newer build, as the thumbnail does. A pin passes the
+   * one it was placed on, so its picture always shows the geometry under its point, even while a newer build fails.
+   */
+  readonly heldRendering?: Rendering;
 };
 
-type CaptureSettledCadImagesOptions = Omit<CaptureCadImagesOptions, 'cadRef' | 'graphicsRef' | 'captureRendering'> & {
+type CaptureSettledCadImagesOptions = Omit<
+  CaptureCadImagesOptions,
+  'cadRef' | 'graphicsRef' | 'captureRendering' | 'heldRendering'
+> & {
   readonly cadSnapshot: SnapshotFrom<typeof cadMachine>;
   readonly cameraState?: CameraState;
   readonly presentation?: CapturePresentationIntent;
@@ -199,6 +208,8 @@ const recipeSize = (recipe: HeadlessCaptureRecipe, cameraState?: CameraState): r
 };
 
 const captureBackground = '#242424';
+/** A pin's picture is light, as the viewer it was pinned in (operator choice, 2026-11-28); other captures stay dark. */
+const pinCaptureBackground = '#fafafa';
 const tauWorld = { up: '+z', forward: '-y', unit: 'meter' } as const;
 type GlbCaptureOptions = Extract<HeadlessImageJob, { sourceFormat: 'glb' }>['exportOptions'];
 type SingleGlbCamera = Extract<GlbCaptureOptions, { mode?: 'single' }>['camera'];
@@ -208,7 +219,11 @@ const copyCameraVector = (vector: readonly [number, number, number]): [number, n
   vector[2],
 ];
 
-const requireSettledArtifact = (snapshot: SnapshotFrom<typeof cadMachine>, selectedRendering?: Rendering) => {
+const requireSettledArtifact = (
+  snapshot: SnapshotFrom<typeof cadMachine>,
+  selectedRendering?: Rendering,
+  allowTransient = false,
+) => {
   const { context } = snapshot;
   const failedIssues = selectedRendering
     ? selectedRendering.success
@@ -219,14 +234,16 @@ const requireSettledArtifact = (snapshot: SnapshotFrom<typeof cadMachine>, selec
     throw new Error(failedIssues.map((issue) => issue.message).join('; '));
   }
   const rendering = selectedRendering ?? context.rendering;
-  if (!rendering?.success || rendering.transient || !context.entryPath) {
+  // The entry the rendering names first: a good rendering is never refused for the unit's own state.
+  const entryPath = rendering?.success ? (rendering.sourceRevision?.entry ?? context.entryPath) : undefined;
+  if (!rendering?.success || (rendering.transient && !allowTransient) || !entryPath) {
     throw new Error('The selected CAD view has no committed rendering');
   }
   const artifact = asKnownArtifact(rendering.artifact);
   if (!artifact) {
     throw new Error(`Unsupported CAD artifact: ${rendering.artifact.mimeType}`);
   }
-  return { artifact, rendering, entryPath: rendering.sourceRevision?.entry ?? context.entryPath };
+  return { artifact, rendering, entryPath };
 };
 
 const requireImages = (
@@ -255,10 +272,16 @@ const requireImages = (
 /** Capture from an already-settled CAD snapshot through the shared image service. */
 export const captureSettledCadImages = async (options: CaptureSettledCadImagesOptions): Promise<ExportFile[]> => {
   const { cadSnapshot, cameraState, imageService, presentation, recipe } = options;
-  const { artifact, rendering, entryPath } = requireSettledArtifact(cadSnapshot, options.rendering);
+  // A pin's picture may draw the preview frame it was placed on; every other capture waits for a committed one.
+  const { artifact, rendering, entryPath } = requireSettledArtifact(
+    cadSnapshot,
+    options.rendering,
+    recipe.purpose === 'pin' && options.rendering !== undefined,
+  );
   const [width, height] = recipeSize(recipe, artifact.mimeType === 'image/svg+xml' ? undefined : cameraState);
   // A pin's picture carries no label, axes or scale bar: its pins are painted over it when the message is sent.
   const annotated = recipe.purpose !== 'utility' && recipe.purpose !== 'pin';
+  const background = recipe.purpose === 'pin' ? pinCaptureBackground : captureBackground;
 
   if (artifact.mimeType === 'image/svg+xml') {
     const files = await imageService.export({
@@ -272,7 +295,7 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
         width,
         height,
         margin: 0.1,
-        background: captureBackground,
+        background,
         ...(annotated ? { label: normalizeImageLabel(entryPath), axes: true, scaleBar: true } : {}),
         ...(annotated ? { lengthSymbol: artifact.units?.length ?? 'mm' } : {}),
       },
@@ -305,9 +328,9 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
   const common = {
     width,
     height,
-    // The light-scheme viewer's look, chosen by the operator on 2026-11-05 for black edges, on the dark capture background.
+    // The light-scheme viewer's look, chosen by the operator on 2026-11-05 for black edges, on the capture background.
     ...buildViewerCaptureImageOptions({ width, height, colorScheme: 'light' }),
-    background: captureBackground,
+    background,
     ...(presentation?.enableSurfaces === false ? { surfaces: false } : {}),
     ...(!includeEdges || presentation?.enableLines === false ? { lines: false } : {}),
     world: tauWorld,
@@ -338,13 +361,7 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
   } else {
     let camera: SingleGlbCamera | undefined;
     if (recipe.mode === 'isometric') {
-      camera = {
-        framing: 'bounds',
-        direction: [0.6123724357, -0.6123724357, 0.5],
-        up: [0, 0, 1],
-        margin: 0.1,
-        projection: { kind: 'perspective', verticalFieldOfView: 45 },
-      };
+      camera = createIsometricCaptureCamera();
     } else if (cameraState) {
       const fixed = toNanorasterCamera({ cameraState });
       if (fixed.framing !== 'fixed') {
@@ -400,8 +417,8 @@ export const captureCadImages = async (options: CaptureCadImagesOptions): Promis
   const presentation = snapshotPresentationIntent(graphicsSnapshot);
   recordMemoryBreadcrumb('capture');
   const freshnessStartedAt = performance.now();
-  const rendering = options.captureRendering ? await options.captureRendering() : undefined;
-  const cadSnapshot = options.captureRendering ? options.cadRef.getSnapshot() : await awaitFreshRender(options.cadRef);
+  const rendering = options.heldRendering ?? (options.captureRendering ? await options.captureRendering() : undefined);
+  const cadSnapshot = rendering === undefined ? await awaitFreshRender(options.cadRef) : options.cadRef.getSnapshot();
   recordHeadlessImageTiming('capture.freshness', freshnessStartedAt);
   const files = await captureSettledCadImages({
     cadSnapshot,

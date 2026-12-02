@@ -90,15 +90,58 @@ function SelectValue({ ...properties }: React.ComponentProps<typeof SelectPrimit
 function SelectTrigger({
   className,
   children,
+  onKeyDown,
+  onClick,
+  onBlur,
   ...properties
 }: React.ComponentProps<typeof SelectPrimitive.Trigger>): React.JSX.Element {
   const size = React.useContext(SelectSizeContext);
+  // The last Space keydown, read after Radix has handled it. Radix prevents a Space that opens the list; a Space
+  // inside a typeahead ("X extent") it leaves alone, so the button's own keyup activation would still click the
+  // trigger, and Radix opens on any click it did not see a mouse start. That click is swallowed here.
+  const spaceKeyDownRef = React.useRef<KeyboardEvent | undefined>(undefined);
+  // Radix keeps the closed trigger's typeahead search for a second after the last key, even across a blur, so a
+  // label typed on returning extends the old search and matches nothing. A native select starts a new search when
+  // it loses focus. The search lives in Radix's trigger and has no reset, so a new trigger instance replaces it.
+  const hasTypedRef = React.useRef(false);
+  const [searchGeneration, setSearchGeneration] = React.useState(0);
   return (
     <SelectPrimitive.Trigger
+      key={searchGeneration}
       data-slot='select-trigger'
       data-size={size}
       className={cn(selectControlVariants({ size, part: 'trigger' }), className)}
       {...properties}
+      onKeyDown={(event) => {
+        spaceKeyDownRef.current = event.key === ' ' ? event.nativeEvent : undefined;
+        // Radix's own test for a key that joins its search.
+        if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          hasTypedRef.current = true;
+        }
+        onKeyDown?.(event);
+      }}
+      onClick={(event) => {
+        const spaceKeyDown = spaceKeyDownRef.current;
+        spaceKeyDownRef.current = undefined;
+        // A keyboard activation has no click count; a pointer click always counts at least one.
+        if (event.detail === 0 && spaceKeyDown && !spaceKeyDown.defaultPrevented) {
+          // Radix skips its own click handler for a prevented event, so the list stays closed.
+          event.preventDefault();
+          return;
+        }
+        onClick?.(event);
+      }}
+      onBlur={(event) => {
+        spaceKeyDownRef.current = undefined;
+        onBlur?.(event);
+        // Focus moving into the open list is not leaving the select (opening resets the search itself), and a
+        // window losing focus will hand it back to this same trigger.
+        const isOpen = event.currentTarget.getAttribute('aria-expanded') === 'true';
+        if (hasTypedRef.current && !isOpen && document.hasFocus()) {
+          hasTypedRef.current = false;
+          setSearchGeneration((generation) => generation + 1);
+        }
+      }}
     >
       {children}
       <SelectPrimitive.Icon asChild>

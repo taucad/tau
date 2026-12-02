@@ -30,6 +30,7 @@ import { describe, expect, inject, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import { evaluateModelOutputSchema, screenshotOutputSchema } from '@taucad/chat';
 import * as target from '#support/external-target.js';
+import { ensureServedChatOpen as ensureChatOpen, openServedProject } from '#support/served-project.js';
 
 const composer = '[aria-label="Ask Tau to build anything..."]';
 const submitButton = 'button:has(svg.lucide-arrow-up)';
@@ -50,29 +51,6 @@ type LogEvent = {
     readonly content?: unknown;
     readonly metadata?: { readonly tauInternal?: Record<string, unknown> };
   };
-};
-
-const ensureChatOpen = async (): Promise<void> => {
-  try {
-    await target.expectVisible(selectors.getByCss(composer), 10_000);
-    return;
-  } catch {
-    // Lane genuinely closed — open it.
-  }
-  await target.expectVisible(selectors.getByCss('[aria-label="Toggle Chat lane"]'), 60_000);
-  await target.click(selectors.getByCss('[aria-label="Toggle Chat lane"]'));
-  await target.expectVisible(selectors.getByCss(composer), 60_000);
-};
-
-const createProject = async (origin: string): Promise<void> => {
-  await target.navigate(`${origin}/projects/new`);
-  await target.expectVisible(selectors.getByRole('button', { name: 'Create in Home' }), 90_000);
-  await target.click(selectors.getByRole('button', { name: /^decline$/iu }), { timeout: 5000 }).catch(() => undefined);
-  await target.fill(selectors.getByLabelText('Project Name *'), 'External Agent Project');
-  await target.click(selectors.getByRole('button', { name: /Create Project/u }));
-  await target.expectUrl(/\/w\/home\/[^/]+$/u, 60_000);
-  await ensureChatOpen();
-  await target.click(selectors.getByRole('button', { name: /^decline$/iu }), { timeout: 5000 }).catch(() => undefined);
 };
 
 /** Pick the daemon's advertised Codex row and place the chat on it. */
@@ -115,7 +93,7 @@ describe('external agent (AV-5)', () => {
     async () => {
       const { origin } = await target.startTauServeFixture({ externalAgents: 'codex' });
       await target.setViewport({ width: 1440, height: 900 });
-      await createProject(origin);
+      await openServedProject(origin);
       await selectCodex();
       await target.type(
         composer,
@@ -196,7 +174,7 @@ describe('external agent (AV-5)', () => {
   test('runs a daemon-advertised ACP agent in a branch, with the API absent', async () => {
     const { origin, workspace } = await target.startTauServeFixture({ externalAgents: true });
     await target.setViewport({ width: 1440, height: 900 });
-    await createProject(origin);
+    await openServedProject(origin);
 
     /* The advertisement chain: the daemon probed its adapter, published it on
      * its descriptor, and the page turned it into a tab of its own. */
@@ -290,7 +268,7 @@ describe('external agent (AV-5)', () => {
     /* Project creation is inside the diagnostic block on purpose: a startup that
      * never paints is only distinguishable from a defect by the page's own log. */
     try {
-      await createProject(origin);
+      await openServedProject(origin);
       await selectCodex();
 
       await target.type(composer, approvalPrompt);

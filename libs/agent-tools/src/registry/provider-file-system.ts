@@ -34,7 +34,7 @@ import type { RpcDirectoryEntry, RpcFileStat, RpcFileSystem } from '@taucad/chat
 import { rpcClientErrorCode } from '@taucad/chat/schemas/rpc';
 import { checkProjectManifestReplacement } from '@taucad/types';
 import { getErrno } from '@taucad/utils/error';
-import { assertRootedPath } from '@taucad/utils/path';
+import { assertRootedPath, foldedPathKey } from '@taucad/utils/path';
 
 const textEncoder = new TextEncoder();
 // eslint-disable-next-line @typescript-eslint/naming-convention -- `ignoreBOM` is the native TextDecoder option name.
@@ -226,48 +226,51 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
           provenance,
         };
   };
+  /* One queue key per file, whatever its spelling: see `foldedPathKey`. */
+  const queued = async <T>(path: string, operation: () => Promise<T>): Promise<T> =>
+    mutations.queueFor(foldedPathKey(path), operation);
+  /* The compare and write of an edit. It takes no claim: `editFile` already
+   * holds the path's claim from its read to this commit. */
   const writeIfUnchanged = async (
     path: string,
     expected: Uint8Array<ArrayBuffer>,
     replacement: Uint8Array<ArrayBuffer>,
-  ) =>
-    mutations.queueFor(path, async () => {
-      /* The queue fences this host's own tool calls only; a person's edit
-       * reaches the checkout by another route (L4 D-103). Where the view can
-       * compare and write in one step, it must, or an edit landing between
-       * the read below and the write is overwritten. */
-      if (provider.writeFileChecked !== undefined) {
-        assertNotAborted(signal);
-        const result = await provider
-          .writeFileChecked({ path, data: replacement, preconditions: [{ path, expected }] })
-          .catch((error: unknown) => {
-            // A direct `NodeFsProvider` declares the method but owns no authority to run it.
-            if (getErrno(error) === 'CHECKED_WRITE_UNSUPPORTED') {
-              return undefined;
-            }
-            throw error;
-          });
-        if (result?.status === 'conflict') {
-          // `null` is an absent file: read it so the caller sees the same ENOENT a read would give.
-          const actual = result.conflicts[0]?.actual;
-          return { status: 'conflict', currentBytes: actual ? new Uint8Array(actual) : await bytes(path) } as const;
-        }
-        if (result !== undefined) {
-          return { status: 'committed', committedBytes: new Uint8Array(result.content) } as const;
-        }
-      }
-      const currentBytes = await bytes(path);
-      const unchanged =
-        currentBytes.byteLength === expected.byteLength &&
-        currentBytes.every((byte, index) => byte === expected[index]);
-      if (!unchanged) {
-        return { status: 'conflict', currentBytes } as const;
-      }
-      assertManifestReplacement(path, replacement);
+  ) => {
+    /* The queue fences this host's own tool calls only; a person's edit
+     * reaches the checkout by another route (L4 D-103). Where the view can
+     * compare and write in one step, it must, or an edit landing between
+     * the read below and the write is overwritten. */
+    if (provider.writeFileChecked !== undefined) {
       assertNotAborted(signal);
-      await provider.writeFile(path, new Uint8Array(replacement));
-      return { status: 'committed', committedBytes: await bytes(path) } as const;
-    });
+      const result = await provider
+        .writeFileChecked({ path, data: replacement, preconditions: [{ path, expected }] })
+        .catch((error: unknown) => {
+          // A direct `NodeFsProvider` declares the method but owns no authority to run it.
+          if (getErrno(error) === 'CHECKED_WRITE_UNSUPPORTED') {
+            return undefined;
+          }
+          throw error;
+        });
+      if (result?.status === 'conflict') {
+        // `null` is an absent file: read it so the caller sees the same ENOENT a read would give.
+        const actual = result.conflicts[0]?.actual;
+        return { status: 'conflict', currentBytes: actual ? new Uint8Array(actual) : await bytes(path) } as const;
+      }
+      if (result !== undefined) {
+        return { status: 'committed', committedBytes: new Uint8Array(result.content) } as const;
+      }
+    }
+    const currentBytes = await bytes(path);
+    const unchanged =
+      currentBytes.byteLength === expected.byteLength && currentBytes.every((byte, index) => byte === expected[index]);
+    if (!unchanged) {
+      return { status: 'conflict', currentBytes } as const;
+    }
+    assertManifestReplacement(path, replacement);
+    assertNotAborted(signal);
+    await provider.writeFile(path, new Uint8Array(replacement));
+    return { status: 'committed', committedBytes: await bytes(path) } as const;
+  };
   const directoryEntry = (row: DirectoryStatRow, facts: ContentFacts | undefined): RpcDirectoryEntry => {
     const { name, provenance } = row;
     const modifiedAt = row.mtimeMs > 0 ? new Date(row.mtimeMs).toISOString() : undefined;
@@ -402,7 +405,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       }
     },
     async writeFile(path, content) {
-      await mutations.queueFor(path, async () => {
+      await queued(path, async () => {
         const next = textEncoder.encode(content);
         assertManifestReplacement(path, next);
         assertNotAborted(signal);
@@ -417,7 +420,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       if (!preconditions.some((precondition) => precondition.path === path)) {
         throw new TypeError('Checked writes require a destination precondition.');
       }
-      return mutations.queueFor(path, async () => {
+      return queued(path, async () => {
         assertManifestReplacement(path, data);
         assertNotAborted(signal);
         if (provider.writeFileChecked !== undefined) {
@@ -452,7 +455,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       if (!preconditions.some((precondition) => precondition.path === path)) {
         throw new TypeError('Checked deletes require a destination precondition.');
       }
-      return mutations.queueFor(path, async () => {
+      return queued(path, async () => {
         assertNotAborted(signal);
         if (provider.deleteFileChecked !== undefined) {
           try {
@@ -477,7 +480,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       });
     },
     async writeBinaryFile(path, data) {
-      await mutations.queueFor(path, async () => {
+      await queued(path, async () => {
         const next = new Uint8Array(data);
         assertManifestReplacement(path, next);
         assertNotAborted(signal);
@@ -485,7 +488,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       });
     },
     async deleteFile(path) {
-      await mutations.queueFor(path, async () => {
+      await queued(path, async () => {
         const target = assertRootedPath(path);
         if (target === manifestPath) {
           throw manifestRefusal('tau.json is the project manifest and cannot be deleted; edit it instead.');
@@ -516,7 +519,7 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       return provider.exists(assertRootedPath(path));
     },
     async appendFile(path, content) {
-      await mutations.queueFor(path, async () => {
+      await queued(path, async () => {
         let existing = '';
         try {
           existing = textDecoder.decode(await bytes(path));
@@ -532,40 +535,53 @@ export const createProviderRpcFileSystem = (options: ProviderRpcFileSystemOption
       });
     },
     async editFile({ targetFile: path, oldString, newString, replaceAll, expectedDigest }) {
-      const result = await applyClientTextMutation({
-        targetFile: path,
-        expectedDigest,
-        fileSystem: {
-          stat,
-          readFileBytes: bytes,
-          writeFileIfUnchanged:
-            expectedDigest === undefined
-              ? writeIfUnchanged
-              : async (target, expected, replacement) => {
-                  assertManifestReplacement(target, replacement);
-                  assertNotAborted(signal);
-                  if (provider.writeFileChecked === undefined) {
-                    throw Object.assign(new Error('Reviewed edits require atomic checked-write authority.'), {
-                      code: 'CHECKED_WRITE_UNSUPPORTED',
-                      applicationState: 'known-not-applied',
+      /* One transaction: the read, the plan and the commit all hold the path's
+       * exclusive claim, so every writer on this queue (the sibling calls of one
+       * response, another run, entry adoption) sees the edit as one step and
+       * none of them can use up its stale re-plan. The compare-and-swap inside
+       * stays as the fence against writers this queue cannot see. A reviewed
+       * edit takes the same claim. The wait honours the invocation's signal, so
+       * a stopped run's edit does not sit behind another run's. */
+      const transaction = async () =>
+        applyClientTextMutation({
+          targetFile: path,
+          expectedDigest,
+          fileSystem: {
+            stat,
+            readFileBytes: bytes,
+            writeFileIfUnchanged:
+              expectedDigest === undefined
+                ? writeIfUnchanged
+                : async (target, expected, replacement) => {
+                    assertManifestReplacement(target, replacement);
+                    assertNotAborted(signal);
+                    if (provider.writeFileChecked === undefined) {
+                      throw Object.assign(new Error('Reviewed edits require atomic checked-write authority.'), {
+                        code: 'CHECKED_WRITE_UNSUPPORTED',
+                        applicationState: 'known-not-applied',
+                      });
+                    }
+                    const committed = await provider.writeFileChecked({
+                      path: target,
+                      data: replacement,
+                      preconditions: [{ path: target, expected }],
                     });
-                  }
-                  const committed = await provider.writeFileChecked({
-                    path: target,
-                    data: replacement,
-                    preconditions: [{ path: target, expected }],
-                  });
-                  if (committed.status === 'conflict') {
-                    throw Object.assign(
-                      new Error('Reviewed bytes changed before commit. Read and review the file again.'),
-                      { code: rpcClientErrorCode.editConflict },
-                    );
-                  }
-                  return { status: 'committed', committedBytes: new Uint8Array(committed.content) };
-                },
-        },
-        plan: createExactReplacementPlan({ oldString, newString, replaceAll, expectedDigest }),
-      });
+                    if (committed.status === 'conflict') {
+                      throw Object.assign(
+                        new Error('Reviewed bytes changed before commit. Read and review the file again.'),
+                        { code: rpcClientErrorCode.editConflict },
+                      );
+                    }
+                    return { status: 'committed', committedBytes: new Uint8Array(committed.content) };
+                  },
+          },
+          plan: createExactReplacementPlan({ oldString, newString, replaceAll, expectedDigest }),
+        });
+      const result = await mutations.queueForClaims(
+        [{ key: foldedPathKey(path) }],
+        transaction,
+        signal === undefined ? undefined : { signal },
+      );
       if (!result.ok) {
         throw Object.assign(new Error(result.message), { code: result.errorCode });
       }

@@ -128,6 +128,13 @@
     "tau-lint/no-scene-override-material": "error",
     "tau-lint/no-impl-in-index": "error",
     "tau-lint/no-test-bridge-redeclaration": "error",
+    // TypeScript policy § 14: an id that crosses a boundary is a branded kind declared once with `@taucad/ids`.
+    // The projects not yet migrated are held at "warn" by the first overrides below, with a count baseline.
+    "tau-lint/branded-id-field": "error",
+    "tau-lint/branded-id-signature": "error",
+    "tau-lint/id-declaration": "error",
+    // A suite passes in any order; `shuffle: false` is never the fix. See docs/policy/testing-policy.md.
+    "tau-lint/no-pinned-test-order": "error",
     "tau-lint/plugin-capability-filename": "error",
     // First-party plugin surface (filename-scoped in each rule; each plugin's own lint enforces it on itself):
     // named-only implementation modules, no default import of a plugin module, the package-named `definePlugin`
@@ -138,6 +145,7 @@
     "tau-lint/require-plugin-package-binding": "error",
     "tau-lint/no-kernel-type-assertion": "error",
     "tau-lint/no-authored-pointer-cursor": "error",
+    "tau-lint/no-identity-selector": "error",
     "tau-lint/no-inline-actor-selector": "error",
     // Agent substrate contract (docs/policy/xstate-policy.md, MC-R1–MC-R30). No options, so no override can replace them.
     "tau-lint/xstate-contract": "error",
@@ -1041,6 +1049,451 @@
     "@typescript-eslint/no-unnecessary-condition": "error"
   },
   "overrides": [
+    // Debt: branded-ids (TypeScript policy § 14). Files whose casts, type guards and hand-written kinds predate
+    // `tau-lint/id-declaration`, one entry per owning work package; projects whose ids are not yet kinds, one entry each
+    // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
+    // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
+    // the list. A project not listed here is held at "error".
+    // Debt: branded-ids ID1
+    {
+      "files": ["packages/core/project/src/revision-id.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": [
+        "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
+        "apps/libs/chat-ui/src/db/composer-record-store.ts",
+        "apps/libs/chat-ui/src/hooks/chat-persistence.machine.ts",
+        "libs/chat/src/schemas/agent-config.schema.ts",
+        "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
+        "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
+        "libs/chat/src/schemas/tools/source-revision.schema.ts",
+        "packages/agent-host/src/wire/commands.schema.ts",
+        "packages/agent-plugin/app/lane-store.ts",
+        "packages/agent-plugin/app/viewer-page.tsx"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID3
+    {
+      "files": [
+        "packages/revisions/src/native-git-adapter.ts",
+        "packages/revisions/src/native-git.types.ts",
+        "packages/revisions/src/revision-log-order.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID4
+    {
+      "files": [
+        "packages/core/cache/src/digest.ts",
+        "packages/core/cache/src/testing.ts",
+        "packages/core/cache/src/types.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID5
+    {
+      "files": [
+        "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
+        "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
+        "packages/workbench-panes/src/lane/pane-lane.tsx",
+        "packages/workbench/src/records.schema.ts",
+        "packages/workbench/src/records.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID6
+    {
+      "files": ["packages/jobs/src/job-artifact-store.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-billing/src/billing-payment-contract.ts", "apps/libs/billing/src/financial-wire.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID8
+    {
+      "files": [
+        "apps/runtime-e2e/src/parameter-authority-conflict.test.ts",
+        "packages/runtime/src/cache/compute-engine-conformance.test.ts",
+        "packages/runtime/src/cache/indexeddb-compute-engine.ts",
+        "packages/runtime/src/cache/kernel-compute-runtime.test.ts",
+        "packages/runtime/src/cache/project-compute-store.ts",
+        "packages/runtime/src/cache/sqlite-compute-engine.ts",
+        "packages/runtime/src/client/runtime-document-client-core.ts",
+        "packages/runtime/src/client/runtime-document.types.ts",
+        "packages/runtime/src/framework/error-enrichment.ts",
+        "packages/runtime/src/framework/kernel-worker.ts",
+        "packages/runtime/src/host/node-machine-operations.ts",
+        "packages/runtime/src/host/node-machine-store.test.ts",
+        "packages/runtime/src/host/node-machine-store.ts",
+        "packages/runtime/src/host/node.test.ts",
+        "packages/runtime/src/jobs/job-contract.ts",
+        "packages/runtime/src/machines/machine-channel.ts",
+        "packages/runtime/src/machines/machine-directory.test.ts",
+        "packages/runtime/src/machines/machine-jobs.ts",
+        "packages/runtime/src/machines/settings.ts",
+        "packages/runtime/src/types/runtime-wire-common.schemas.ts",
+        "packages/runtime/src/types/runtime.types.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": [
+        "apps/api/app/api/repositories/repositories.service.ts",
+        "apps/api/app/api/telemetry/runtime-ingest.service.ts",
+        "apps/libs/preferences/src/person-field.ts",
+        "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts",
+        "apps/ui-e2e/src/support/chat-attachments.ts",
+        "apps/ui-e2e/src/support/serve-ui-build.test.ts",
+        "apps/ui/app/components/geometry/converter/converter.tsx",
+        "apps/ui/app/components/geometry/loader/glass-prism-controller.ts",
+        "apps/ui/app/components/geometry/loader/metal-morph-shapes.ts",
+        "apps/ui/app/components/onboarding/setup-kernel-languages.ts",
+        "apps/ui/app/components/onboarding/setup-model.ts",
+        "apps/ui/app/components/onboarding/setup-question-steps.tsx",
+        "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
+        "apps/ui/app/components/printer/printer-plates.ts",
+        "apps/ui/app/components/printer/printer-viewer.tsx",
+        "apps/ui/app/components/tour/tour-anchors.tsx",
+        "apps/ui/app/constants/kernel-worker.constants.ts",
+        "apps/ui/app/lib/sentry-event.lib.ts",
+        "apps/ui/app/routes/community/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-prepare.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-program.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/project-workspace-provider.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
+        "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
+        "apps/ui/app/routes/welcome/route.tsx",
+        "apps/ui/app/runtime/project-runtime.layout.ts",
+        "apps/ui/app/workbench-records/pane-titles.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.ts",
+        "apps/www/src/download-page.tsx",
+        "libs/tau-examples/src/kernel-binding.test.ts",
+        "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts",
+        "libs/telemetry/src/ingest.ts",
+        "libs/telemetry/src/runtime-ingest.ts",
+        "libs/types/src/constants/kernel.constants.ts",
+        "libs/types/src/desktop-agent-sign-in.ts",
+        "libs/types/src/schemas/workspace-marker.schema.ts",
+        "libs/types/src/types/machine-settings.types.ts",
+        "libs/types/src/types/publication.types.ts",
+        "packages/host/src/mcp-viewer-export.ts",
+        "packages/host/src/rtsps-still.test.ts",
+        "packages/parameters/src/manifest.ts",
+        "packages/plugins/bambu/models/x1c/plate.ts",
+        "packages/plugins/build123d/src/build123d.kernel.test.ts",
+        "packages/plugins/build123d/src/build123d.protocol.ts",
+        "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts",
+        "packages/plugins/smlibpy/src/smlibpy.protocol.ts",
+        "packages/viewer/src/graphics/three/materials/line2.material.ts",
+        "packages/viewer/src/utils/object.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/api/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/desktop/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-chat/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-database/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    { "files": ["apps/libs/api-email/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    {
+      "files": ["apps/libs/api-git-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID3
+    { "files": ["apps/libs/api-git-mirror/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    {
+      "files": ["apps/libs/api-hosts/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-llm-gateway/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    {
+      "files": ["apps/libs/api-projects/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-redis/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/billing-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["apps/libs/chat-surfaces/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/chat-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/desktop-services-host/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    { "files": ["apps/libs/editor-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    {
+      "files": ["apps/libs/files-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    { "files": ["apps/libs/lsp-fs/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/project-workspace/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/publish-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    { "files": ["apps/libs/revisions-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/settings-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/libs/ui-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/ui-kit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/r2-audit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/agent-tools/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/api-extractor/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/chat/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/file-links/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    { "files": ["libs/fs-bridge/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/sandbox/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/shell-service/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["libs/tau-examples/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/telemetry/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/types/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/vite/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["libs/xstate-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["packages/agent-host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["packages/agent-plugin/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/camera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/cli/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/bundler/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID4
+    { "files": ["packages/core/cache/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/dotnet-kernel/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/geometry/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/native-process/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["packages/core/project/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/core/python-kernel/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    {
+      "files": ["packages/filesystem/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID6
+    { "files": ["packages/jobs/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/kinematics/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["packages/mcp/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/parameters/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/bambu/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/build123d/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/cadmpeg/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/carvera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/grbl/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/image/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/middleware/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/picogk/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/replicad/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/slicer/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/smlib/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/smlibpy/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/tscircuit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/zoo/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    {
+      "files": ["packages/revisions/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/rpc/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID8
+    {
+      "files": ["packages/runtime/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID8
+    { "files": ["packages/runtime-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/spatial/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/viewer/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/warehouse/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    {
+      "files": ["packages/workbench/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    { "files": ["packages/workbench-panes/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
+      // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.
+      "files": ["apps/ui/app/hooks/active-chat-provider.tsx", "apps/ui/app/routes/import.$/route.tsx"],
+      "rules": {
+        "tau-lint/no-identity-selector": "off"
+      }
+    },
     {
       // Generated standalone CAD projects must keep relative imports when copied outside this workspace.
       "files": ["packages/warehouse/parts/**/*.ts"],
@@ -1437,6 +1890,52 @@
       "rules": {
         "no-await-in-loop": "off",
         "@typescript-eslint/no-extraneous-class": "off"
+      }
+    },
+    {
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): a raw
+      // field under 16px sets a coarse-pointer size of 16px or more, and a primitive is never lowered below it.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
+      "rules": {
+        "tau-lint/require-coarse-pointer-field-text": "error"
+      }
+    },
+    {
+      // CI always mandates the shared components (UI Policy, "One component per repeated piece"). A control, label or
+      // table in product code is a shared @taucad/ui component (docs/architecture/ui-components.md), and a typed field
+      // is the Input or Textarea primitive; no-raw-text-field owns text-taking inputs and no-raw-ui-element every other
+      // raw element. The primitives under packages/ui/src/components and apps/libs/ui-kit/src/components render the raw
+      // element and are the exempt paths. There is no in-place exception: a disable comment naming either rule is an
+      // error. Each project's raw-ui-element.ceiling.json (reviewed by its owner through CODEOWNERS) holds legacy
+      // ceilings, which only go down, and technical exceptions, each with an exact count and its reason.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**",
+        "apps/libs/ui-kit/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/no-raw-ui-element": "error"
+      }
+    },
+    {
+      // ButtonBase is the unstyled button for a whole surface with its own content; a text label or a single icon is
+      // Button. The primitives under packages/ui/src/components define both and are exempt.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-trivial-button-base": "error"
       }
     },
     {
@@ -1993,6 +2492,27 @@
       ],
       "rules": {
         "tau-lint/no-engineering-vocabulary-in-copy": "error"
+      }
+    },
+    {
+      // Host attachment reliability HA-I8 (HA5): the chat's recovery copy names a physical residual and its action,
+      // never "host", "attach" or a connection failure. The chat's error, residual, queue and sidebar surfaces and the
+      // page's code-to-card map, and the admission and placement reasons a refused turn words. Tests are fixtures.
+      "files": [
+        "apps/ui/app/routes/w.$workspace.$project/chat-error*.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-residual.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-history.tsx",
+        "apps/ui/app/components/chat/chat-message-queue.tsx",
+        "apps/ui/app/hooks/use-sidebar-status.ts",
+        "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx",
+        "apps/libs/chat-ui/src/utils/chat-error-card.ts",
+        "apps/ui/app/chat-clients/_internal/use-turn-admission.ts",
+        "apps/ui/app/hooks/use-cad-agent-config.ts",
+        "apps/ui/app/lib/agent-host-placement.ts"
+      ],
+      "excludeFiles": ["**/*.test.tsx", "**/*.test.ts"],
+      "rules": {
+        "tau-lint/no-systemic-chat-copy": "error"
       }
     },
     {

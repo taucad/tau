@@ -63,6 +63,7 @@
     "./db/chat-message-queue-store": "./src/db/chat-message-queue-store.ts",
     "./db/chat-placements": "./src/db/chat-placements.ts",
     "./db/composer-record-store": "./src/db/composer-record-store.ts",
+    "./db/pending-sends": "./src/db/pending-sends.ts",
     "./hooks/chat-persistence.machine": "./src/hooks/chat-persistence.machine.ts",
     "./hooks/composer-record": "./src/hooks/composer-record.ts",
     "./hooks/draft.machine": "./src/hooks/draft.machine.ts",
@@ -97,6 +98,7 @@
     "./utils/external-tool-output": "./src/utils/external-tool-output.ts",
     "./utils/message-attachments": "./src/utils/message-attachments.ts",
     "./utils/model-groups": "./src/utils/model-groups.ts",
+    "./utils/model-lineup": "./src/utils/model-lineup.ts",
     "./utils/new-chat-execution": "./src/utils/new-chat-execution.ts",
     "./utils/partial-json": "./src/utils/partial-json.ts",
     "./utils/question-tool": "./src/utils/question-tool.ts",
@@ -140,6 +142,7 @@
   "devDependencies": {
     "@taucad/viewer": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
+    "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "^14.6.1",

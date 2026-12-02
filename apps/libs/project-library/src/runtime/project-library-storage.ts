@@ -13,17 +13,15 @@
  *
  * @module
  */
+import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { serializeProjectManifest } from '@taucad/types';
-import type {
-  ProjectDiscoveryEntry,
-  ProjectDiscoveryResult,
-  ProjectLocator,
-  StorageRootConfig,
-} from '@taucad/filesystem';
+import type { ProjectAbsence, ProjectLocator, StorageRootConfig } from '@taucad/filesystem';
 import { resolveStorageRootKey } from '@taucad/filesystem/storage-root-key';
+import type { FileSystemClient } from '@taucad/fs-client/file-system-client';
 import { consumableBytes } from '@taucad/fs-bridge';
 import type { CadAgentExecution, Chat } from '@taucad/chat';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
@@ -56,14 +54,18 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type {
   PendingProjectOperation,
   PendingProjectRecovery,
   PendingProjectRecoveryReason,
+  SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
+import { routeKeysOf } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
 import type { RecoveryRowInput, ReplayOutcome } from '#machines/library-recovery.machine.js';
@@ -74,11 +76,11 @@ import type {
 } from '#types/project-library-io.types.js';
 
 export type ProjectDiscoveryConflict =
-  | Extract<ProjectDiscoveryEntry, { status: 'adoption-required' }>
+  | Extract<LibraryDiscoveryEntry, { status: 'adoption-required' }>
   /** A copy no route binds, with its workspace's name when the listing could read it. */
-  | (Extract<ProjectDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
-  | Extract<ProjectDiscoveryEntry, { status: 'route-blocked' }>
-  | Extract<ProjectDiscoveryEntry, { status: 'invalid' }>;
+  | (Extract<LibraryDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
+  | Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }>
+  | Extract<LibraryDiscoveryEntry, { status: 'invalid' }>;
 
 export type WorkspaceBindingRepairGroup = {
   readonly canonicalWorkspaceId: string;
@@ -93,7 +95,10 @@ export type ProjectListing = {
   readonly workspaceBindingRepairs: readonly WorkspaceBindingRepairGroup[];
 };
 
-/** Concurrent disk-side library-state recoveries after IndexedDB eviction. */
+/**
+ * Disk-side library-state recoveries after IndexedDB eviction issued at once. They read through the background lane
+ * (FW4), which admits their provider calls a few at a time, so this bounds only the reads queued.
+ */
 const libraryRecoveryConcurrency = 16;
 
 export const pendingStorageToConfig = (projectId: string, storage: PendingProjectStorage): ProjectFileSystemConfig => {
@@ -228,9 +233,12 @@ export type PersistentStorageRoot =
 /**
  * Durable node-root discriminator: a picked folder names its absolute path, and
  * Home names nothing — its `userData/home` path is ambient, so a Home row stays
- * free of a machine-specific path (L2 deviation 1).
+ * free of a machine-specific path (L2 deviation 1). A node host whose Home is
+ * browser storage (the daemon that served the page) has no node Home, so every
+ * node root it admits names its path.
  */
-const nodeRootPath = (path: string): { readonly path?: string } => (path === nodeHomeRoot() ? {} : { path });
+const nodeRootPath = (path: string): { readonly path?: string } =>
+  path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
 export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
   resolveStorageRootKey(
@@ -260,17 +268,32 @@ export const routeBindsLocator = (config: ProjectFileSystemConfig | undefined, l
 
 /**
  * Allocate the physical directory for a new project at `root`: the name slug,
- * suffixed until it is free against everything discovery can see there
- * (blueprint D3). Commit-time exactness — the service creates the named target
+ * suffixed until it is free against every child name the root holds now
+ * (blueprint D3; fast-path FW3). Commit-time exactness — the service creates the named target
  * or fails — plus the post-commit `tau.json` read-back remain the authority; a
  * listing raced by another tab can only cost a retry, never a wrong identity.
  */
 export const allocateProjectBasePath = async (
-  client: { listProjectManifests: () => Promise<ProjectDiscoveryResult> },
+  client: Pick<FileSystemClient, 'listProjectManifests' | 'probeProjectDirectories'>,
   root: PersistentStorageRoot,
   name: string,
 ): Promise<string> => {
   const storageRootKey = persistentStorageRootKey(root);
+  /* One fresh listing of the root's child names, files and plain folders included (fast-path FW3). A root the
+   * authority cannot list answers none, and the names discovery last listed there stand in, as before. */
+  let names: readonly string[] | undefined;
+  try {
+    ({ names } = await client.probeProjectDirectories({ root: storageRootKey }));
+  } catch (error) {
+    /* An authority from before FW3 does not serve the probe (review m3, N3): the names discovery listed stand in, as
+     * before. Any other failure is the create's. */
+    if (!isProbeNotServed(error)) {
+      throw error;
+    }
+  }
+  if (names !== undefined) {
+    return allocateProjectDirectorySlug(name, new Set(names));
+  }
   const discovery = await client.listProjectManifests();
   const taken = new Set(
     discovery.entries
@@ -305,9 +328,9 @@ export const locatorToPendingStorage = (locator: ProjectLocator): PendingProject
 };
 
 /** The occurrences of a project id a pass found: its valid, duplicate and route-blocked directories. */
-export type ProjectOccurrence = Extract<ProjectDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
+export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
 
-export const projectOccurrences = (discovery: ProjectDiscoveryResult, projectId: string): ProjectOccurrence[] =>
+export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: string): ProjectOccurrence[] =>
   discovery.entries.filter(
     (entry): entry is ProjectOccurrence =>
       (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') &&
@@ -441,47 +464,125 @@ const removeProjectComposerRecords = async (
   }
 };
 
+/** The directory a persisted route binds, as a discovery locator names it. */
+export const routeLocatorOf = (config: Exclude<ProjectFileSystemConfig, { backend: 'memory' }>): ProjectLocator => {
+  const storageRootKey = persistentStorageRootKey(config);
+  const relativeDirectory = config.providerBasePath;
+  switch (config.backend) {
+    case 'webaccess': {
+      return { backend: 'webaccess', storageRootKey, relativeDirectory, workspaceId: config.workspaceId };
+    }
+    case 'node': {
+      return { backend: 'node', storageRootKey, relativeDirectory, path: config.path ?? nodeHomeRoot() };
+    }
+    default: {
+      return { backend: config.backend, storageRootKey, relativeDirectory };
+    }
+  }
+};
+
 /**
- * The other directories that still carry a permanently deleted directory's project id, read once it is gone from its
- * locator. Every root must be observed, or "none" could be a root this pass did not see. The id back at the deleted
- * locator is a conflict, and so is the id found only elsewhere after a delete that found its directory already gone,
- * unless another copy carried the id when the delete was journaled: a sole copy's delete must not finish over a
- * project that moved.
+ * Whether a probe failed only because the authority predates it (review N3): the bridge answers a method its peer does
+ * not serve with `Unknown method: <name>`, and a client built without the method has none to call.
+ *
+ * @param error - What the probe threw.
+ * @returns Whether it is that refusal and nothing else.
  */
-const remainingCopiesAfterDelete = async (
+export const isProbeNotServed = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message === 'Unknown method: probeProjectDirectories' ||
+    (error instanceof TypeError && /probeProjectDirectories is not a function/u.test(error.message)));
+
+/** A directory as the authority names it in `except` and `exclude`. */
+export type DirectoryKey = Readonly<{ storageRootKey: string; relativeDirectory: string }>;
+
+/**
+ * The directories other permanent deletes in the journal are removing, every tab's (FW3 review M2): a copy whose
+ * removal may be under way proves nothing, so a probe and a delete leave these out. A row this tab saw fail is not left
+ * out (review N2): since the removal takes the manifest first, a failed delete's directory is either whole, because it
+ * failed before the manifest went, and so a copy, or has no manifest, which a probe reads vacant. Leaving it out adds
+ * no safety, and a failed row nobody discards would block the other copy's proof for good.
+ *
+ * @param worker - The journal.
+ * @param options - The delete asking, whose own target is not an exclusion, and the rows this tab saw fail.
+ * @returns The directories under a pending delete.
+ */
+export const pendingDeleteExclusions = async (
+  worker: Readonly<{ getPendingProjectOperations: () => Promise<readonly PendingProjectOperation[]> }>,
+  options: Readonly<{ exceptOperationId?: string; failed?: ReadonlySet<string> }> = {},
+): Promise<DirectoryKey[]> => {
+  const { exceptOperationId, failed } = options;
+  const operations = await worker.getPendingProjectOperations();
+  return operations.flatMap((operation) =>
+    operation.kind === 'permanent-delete' &&
+    operation.operationId !== exceptOperationId &&
+    failed?.has(operation.operationId) !== true
+      ? [
+          {
+            storageRootKey: persistentStorageRootKey(operation.storage),
+            relativeDirectory: operation.storage.providerBasePath,
+          },
+        ]
+      : [],
+  );
+};
+
+/** Whether a locator names the deleted directory, in any spelling a case-folding volume resolves to it (review M1). */
+const namesDeleted = (locator: DirectoryKey, deleted: DirectoryKey): boolean =>
+  locator.storageRootKey === deleted.storageRootKey &&
+  locator.relativeDirectory.normalize('NFC').toLowerCase() === deleted.relativeDirectory.normalize('NFC').toLowerCase();
+
+/**
+ * The other directories that still hold a permanently deleted directory's project id, as the authority read them under
+ * the same hold of `project:<id>` as the removal (fast-path FW3, step 5): its probes of the id's known locations, or,
+ * when none held it, its identity sweep, whose finds it probes in turn. The discovery index is never asked. With none
+ * remaining, `absence` decides: `absent` reclaims the id's device state; `unknown` (a root not available, a read that
+ * failed, the id only in a husk) waits for the folder. An authority from before FW3 answers neither: the sweep is then
+ * asked here, as FW2 did (review m3), and one that cannot answer it either fails the row rather than leaving it to wait.
+ * The id back at the deleted locator, in any spelling, is a conflict, and so is the id found only elsewhere after a
+ * delete that found its directory already gone, unless another copy carried the id when the delete was journaled: a
+ * sole copy's delete must not finish over a project that moved.
+ */
+const remainingAfterDelete = async (
   fileManager: ProjectLibraryFileManager,
   operation: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
-  status: 'deleted' | 'absent',
-): Promise<ProjectOccurrence[]> => {
-  const { projectId, storage } = operation;
-  const discovery = await fileManager.client.listProjectManifests();
-  const storageRootKey = persistentStorageRootKey(storage);
-  const rootStatus = discovery.roots.find((root) => persistentStorageRootKey(root.root) === storageRootKey);
-  if (rootStatus?.status !== 'complete' || discovery.roots.some((root) => root.status === 'inaccessible')) {
+  result: Readonly<{ status: 'deleted' | 'absent'; remaining?: readonly ProjectLocator[]; absence?: string }>,
+): Promise<readonly ProjectLocator[]> => {
+  const { storage } = operation;
+  const deleted = { storageRootKey: persistentStorageRootKey(storage), relativeDirectory: storage.providerBasePath };
+  let { remaining, absence } = result;
+  if (remaining === undefined) {
+    let proof;
+    try {
+      proof = await fileManager.client.verifyAbsent(projectIdSchema.parse(operation.projectId));
+    } catch (error) {
+      throw new PendingProjectRecoveryError('filesystem-error', { cause: error });
+    }
+    remaining = proof.status === 'present' ? proof.locators : [];
+    absence = proof.status === 'present' ? undefined : proof.status;
+  }
+  if (remaining.length === 0 && absence !== 'absent') {
     throw new PendingProjectRecoveryError('workspace-unavailable');
   }
-  const occurrences = projectOccurrences(discovery, projectId);
-  const atLocator = occurrences.some(
-    (occurrence) =>
-      occurrence.locator.storageRootKey === storageRootKey &&
-      occurrence.locator.relativeDirectory === storage.providerBasePath,
-  );
-  if (atLocator || (status === 'absent' && occurrences.length > 0 && operation.copy !== true)) {
+  if (
+    remaining.some((locator) => namesDeleted(locator, deleted)) ||
+    (result.status === 'absent' && remaining.length > 0 && operation.copy !== true)
+  ) {
     throw new PendingProjectRecoveryError('identity-conflict');
   }
-  return occurrences;
+  return remaining;
 };
 
 /**
  * Finish deleting one copy while another directory still carries the id, so the project lives on there: its route
  * config, chats index, editor layout, library row and composer records stay. A route that bound the deleted copy moves
- * to the copy discovery lists first, as a pass would bind it; left on the deleted locator, a pass would sweep it as an
+ * to a copy storage just proved, as a pass would bind it; left on the deleted locator, a pass would sweep it as an
  * orphan whenever no single copy is left to rebind, and the state with it.
  */
 const settleCopyDelete = async (
   { fileManager, worker }: Readonly<{ fileManager: ProjectLibraryFileManager; worker: ProjectLibraryObjectStore }>,
   operation: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
-  remaining: readonly ProjectOccurrence[],
+  remaining: readonly ProjectLocator[],
 ): Promise<void> => {
   const { projectId, storage } = operation;
   const config = await getProjectFileSystemConfig(projectId);
@@ -491,7 +592,7 @@ const settleCopyDelete = async (
     persistentStorageRootKey(config) === persistentStorageRootKey(storage) &&
     config.providerBasePath === storage.providerBasePath
   ) {
-    await setProjectFileSystemConfig(routeConfigFor(projectId, remaining[0]!.locator));
+    await setProjectFileSystemConfig(routeConfigFor(projectId, remaining[0]!));
   }
   await fileManager.workspace.syncProjectRoots();
   await worker.completePendingProjectOperation(operation.operationId);
@@ -503,20 +604,42 @@ export type CommitIo = Readonly<{
   worker: ProjectLibraryObjectStore;
   chatStore: ProjectLibraryChatRecords;
   queryClient: QueryClient;
+  /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
+  failedOperationIds?: ReadonlySet<string>;
 }>;
 
 /** Commit one pending operation's directory and its local state; a failure carries its recovery reason. */
+/**
+ * What committing a pending operation came to: committed, or (FW3, the operator's "cancel and say so") a permanent delete
+ * the authority cancelled because no other copy holds the id, whose row is complete with nothing removed.
+ */
+export type CommitOutcome =
+  | Readonly<{ status: 'committed' }>
+  | Readonly<{ status: 'cancelled'; cancellation: SoleCopyCancellation }>;
+
 export const commitPendingProjectOperation = async (
-  { fileManager, worker, chatStore, queryClient }: CommitIo,
+  { fileManager, worker, chatStore, queryClient, failedOperationIds }: CommitIo,
   operation: PendingProjectOperation,
-): Promise<void> => {
+): Promise<CommitOutcome> => {
   if (operation.kind === 'permanent-delete') {
     let result;
     try {
+      /* The route's directory is one known location the authority's index may not hold (after a reload it holds none);
+       * the authority adds the index's and reads each under the project's lock (fast-path FW3). The directories other
+       * deletes are removing prove nothing and are left out (review M2). */
+      const config = await getProjectFileSystemConfig(operation.projectId);
+      const routed = config === undefined || config.backend === 'memory' ? undefined : routeLocatorOf(config);
+      const exclude = await pendingDeleteExclusions(worker, {
+        exceptOperationId: operation.operationId,
+        failed: failedOperationIds,
+      });
       result = await fileManager.client.permanentlyDeleteProjectDirectory({
-        projectId: operation.projectId,
+        ...permanentDeleteRouteKeys(operation),
         providerBasePath: operation.storage.providerBasePath,
         scope: await pendingStorageToScope(operation.storage),
+        ...(operation.copy === true ? { copy: true } : {}),
+        ...(routed === undefined ? {} : { locations: [routed] }),
+        ...(exclude.length === 0 ? {} : { exclude }),
       });
     } catch (error) {
       throw new PendingProjectRecoveryError(
@@ -527,14 +650,34 @@ export const commitPendingProjectOperation = async (
     if (result.status === 'identity-mismatch' || result.status === 'unidentifiable') {
       throw new PendingProjectRecoveryError('identity-conflict');
     }
-    const remaining = await remainingCopiesAfterDelete(fileManager, operation, result.status);
+    /* The journal waived the Trash for a copy that no longer holds the id, or could not be read: the authority removed
+     * nothing. The delete is cancelled, not failed (the operator's "cancel and say so"): its row completes, the route,
+     * device state and listing stay as they are, and the person is told why (fast-path FW3). */
+    if (result.status === 'copy-unproven') {
+      try {
+        await worker.completePendingProjectOperation(operation.operationId);
+      } catch (error) {
+        throw new PendingProjectRecoveryError('local-state-error', { cause: error });
+      }
+      return {
+        status: 'cancelled',
+        cancellation: {
+          operationId: operation.operationId,
+          routeId: permanentDeleteRouteKeys(operation).routeId,
+          projectId: operation.projectId,
+          reason: result.reason,
+          unavailable: result.unavailable ?? [],
+        },
+      };
+    }
+    const remaining = await remainingAfterDelete(fileManager, operation, result);
     if (remaining.length > 0) {
       try {
         await settleCopyDelete({ fileManager, worker }, operation, remaining);
       } catch (error) {
         throw new PendingProjectRecoveryError('local-state-error', { cause: error });
       }
-      return;
+      return { status: 'committed' };
     }
     try {
       await worker.deleteProjectResources(operation.projectId);
@@ -549,7 +692,7 @@ export const commitPendingProjectOperation = async (
     } catch (error) {
       throw new PendingProjectRecoveryError('local-state-error', { cause: error });
     }
-    return;
+    return { status: 'committed' };
   }
 
   let result;
@@ -563,7 +706,7 @@ export const commitPendingProjectOperation = async (
      * so the bridge transfers them instead of copying the whole import. */
     const input = {
       providerBasePath: operation.providerBasePath,
-      projectId: operation.projectId,
+      projectId: projectIdSchema.parse(operation.projectId),
       scope,
       files: Object.fromEntries(Object.entries(operation.files).filter(([path]) => path !== 'tau.json')),
       manifest:
@@ -593,7 +736,9 @@ export const commitPendingProjectOperation = async (
     const chats = await worker.resumePendingProjectOperationResources(operation.operationId);
     // The bytes land before the record that makes the startup request runnable.
     await promoteDraftAttachments(fileManager.recordFiles, operation, chats);
-    await Promise.all(chats.map(async (chat) => chatStore.putChatRecord(chat)));
+    /* Into the route the config above mounted: the migrated key of the operation's project id (W7 mints its own). */
+    const { routeId } = routeKeysOf(operation.projectId);
+    await Promise.all(chats.map(async (chat) => chatStore.putChatRecord(routeId, chat)));
     await worker.completePendingProjectOperation(operation.operationId);
   } catch (error) {
     throw new PendingProjectRecoveryError('local-state-error', { cause: error });
@@ -601,6 +746,7 @@ export const commitPendingProjectOperation = async (
   if (operation.backend === 'indexeddb' || operation.backend === 'opfs') {
     void requestHomeStoragePersistence();
   }
+  return { status: 'committed' };
 };
 
 /** A commit's failure as the recovery machine counts it. */
@@ -614,10 +760,41 @@ export const replayOutcomeOf = (error: unknown): ReplayOutcome => ({
 
 /** What a scan read: the classified listing, and the route configs it was classified against. */
 export type DiscoveryScan = Readonly<{
-  result: ProjectDiscoveryResult;
+  result: LibraryDiscoveryResult;
   configs: ReadonlyMap<string, ProjectFileSystemConfig>;
   quarantinedLocators: ReadonlyMap<string, string>;
 }>;
+
+/**
+ * Mark each copy of a shared id that no route binds `duplicate-id`, and keep every other entry as it is: the library's
+ * reading of a pass against its route rows. The authority reports every copy `valid`, since no discovery status depends
+ * on another directory (project identity blueprint I1, W2); the conflict card reads these marks until the
+ * working-copies store registers each copy as a row of its own (W7) and the card goes (W8). With `binds` answering
+ * false for every copy, every copy of a shared id is marked, as the authority marked them before.
+ *
+ * @param entries - A pass's entries.
+ * @param binds - Whether a route binds this copy of its id.
+ * @returns The entries, each copy of a shared id that no route binds marked `duplicate-id`.
+ */
+export const markUnboundCopies = (
+  entries: readonly LibraryDiscoveryEntry[],
+  binds: (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' }>) => boolean,
+): LibraryDiscoveryEntry[] => {
+  const occurrenceCount = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
+      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
+    }
+  }
+  return entries.map((entry): LibraryDiscoveryEntry => {
+    if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
+      return entry;
+    }
+    return (occurrenceCount.get(entry.projectId) ?? 0) > 1 && !binds(entry)
+      ? { ...entry, status: 'duplicate-id' }
+      : { ...entry, status: 'valid' };
+  });
+};
 
 /**
  * Read the roots and the route configs and classify what they hold: a copy no route binds is a `duplicate-id`, and a
@@ -629,7 +806,7 @@ export const scanDiscovery = async (
 ): Promise<DiscoveryScan> => {
   const quarantinedLocators = new Map(quarantinedLocatorsOf(recoveries()));
   const discoverySpan = readLocalProjectOpenPerformance()?.begin('discovery');
-  const scan = async (): Promise<ProjectDiscoveryResult> => {
+  const scan = async (): Promise<LibraryDiscoveryResult> => {
     try {
       const discovered = await fileManager.client.listProjectManifests();
       discoverySpan?.finish('ok', { scanGenerations: 1, manifestResults: discovered.entries.length });
@@ -646,38 +823,70 @@ export const scanDiscovery = async (
   // One cursor pass over the route configs serves duplicate anchoring, the
   // per-entry reconcile below and the orphan sweep after it.
   const configs = new Map(persistedConfigs.map((config) => [config.projectId, config] as const));
-  const occurrenceCount = new Map<string, number>();
-  for (const entry of discovered.entries) {
-    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
-      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
+  /* A copy never demotes the directory its route already binds: only an unbound copy is quarantined, and with no
+   * binding every copy is (blueprint R7; no scan-order winner, F10). */
+  const entries = markUnboundCopies(discovered.entries, (entry) =>
+    routeBindsLocator(configs.get(entry.projectId), entry.locator),
+  ).filter((entry) => {
+    const claimedBy = quarantinedLocators.get(
+      locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory),
+    );
+    if (claimedBy === undefined) {
+      return true;
     }
-  }
-  const entries = discovered.entries
-    .map((entry): ProjectDiscoveryEntry => {
-      if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
-        return entry;
-      }
-      /* A copy never demotes the directory its route already binds: only an
-       * unbound copy is quarantined, and with no binding every copy is
-       * (blueprint R7; no scan-order winner, F10). */
-      return (occurrenceCount.get(entry.projectId) ?? 0) > 1 &&
-        !routeBindsLocator(configs.get(entry.projectId), entry.locator)
-        ? { ...entry, status: 'duplicate-id' }
-        : { ...entry, status: 'valid' };
-    })
-    .filter((entry) => {
-      const claimedBy = quarantinedLocators.get(
-        locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory),
-      );
-      if (claimedBy === undefined) {
-        return true;
-      }
-      // A pending operation only hides its *own* project. An identifiable
-      // project of a different id is live content and must stay visible (DF11).
-      const manifestId = 'projectId' in entry ? entry.projectId : undefined;
-      return manifestId !== undefined && manifestId !== claimedBy;
-    });
+    // A pending operation only hides its *own* project. An identifiable
+    // project of a different id is live content and must stay visible (DF11).
+    const manifestId = 'projectId' in entry ? entry.projectId : undefined;
+    return manifestId !== undefined && manifestId !== claimedBy;
+  });
   return { result: { ...discovered, entries }, configs, quarantinedLocators };
+};
+
+/** How long an orphan nominee's undecided proof stands while the listing does not change: the audit's interval. */
+const absenceProofLifetimeMilliseconds = 10 * 60_000;
+
+/** What a listing says about its roots and directories, to tell whether anything a proof read may have changed. */
+const listingFingerprint = (listing: LibraryDiscoveryResult): string =>
+  JSON.stringify([
+    listing.roots.map((root) => [persistentStorageRootKey(root.root), root.status]),
+    listing.entries.map((entry) => [
+      entry.locator.storageRootKey,
+      entry.locator.relativeDirectory,
+      entry.status,
+      'projectId' in entry ? entry.projectId : '',
+    ]),
+  ]);
+
+/**
+ * The orphan sweep's proofs, remembered (review M4). An `absent` answer is acted on and never kept. A nominee storage
+ * answered `unknown` or `present` for is not swept again until the listing changes, which is what evidence on a root
+ * does, or the audit's interval passes: an unavailable root or a copy the index has not listed yet would otherwise
+ * cost an identity sweep on every pass.
+ *
+ * @param verifyAbsent - The authority's proof.
+ * @param now - The clock.
+ * @returns The remembering proof `planDiscovery` takes.
+ * @public
+ */
+export const rememberedAbsenceProofs = (
+  verifyAbsent: (projectId: string) => Promise<ProjectAbsence>,
+  now: () => number = Date.now,
+): ((projectId: string, listing: LibraryDiscoveryResult) => Promise<ProjectAbsence>) => {
+  const proofs = new Map<string, Readonly<{ proof: ProjectAbsence; fingerprint: string; at: number }>>();
+  return async (projectId, listing) => {
+    const fingerprint = listingFingerprint(listing);
+    const known = proofs.get(projectId);
+    if (known?.fingerprint === fingerprint && now() - known.at < absenceProofLifetimeMilliseconds) {
+      return known.proof;
+    }
+    const proof = await verifyAbsent(projectId);
+    if (proof.status === 'absent') {
+      proofs.delete(projectId);
+    } else {
+      proofs.set(projectId, { proof, fingerprint, at: now() });
+    }
+    return proof;
+  };
 };
 
 /**
@@ -687,6 +896,7 @@ export const scanDiscovery = async (
 export const planDiscovery = async (
   scan: DiscoveryScan,
   readiedWorker: () => Promise<unknown>,
+  proveAbsent: (projectId: string, listing: LibraryDiscoveryResult) => Promise<ProjectAbsence>,
 ): Promise<DiscoveryPlan> => {
   const configs = new Map(scan.configs);
   const { quarantinedLocators } = scan;
@@ -767,7 +977,7 @@ export const planDiscovery = async (
     const identity = identityAtLocator.get(locator);
     return identity === undefined ? !occupiedLocators.has(locator) : identity !== projectId;
   };
-  const orphans = [...configs.values()].filter((config) => {
+  const nominated = [...configs.values()].filter((config) => {
     if (config.backend === 'memory') {
       return false;
     }
@@ -779,6 +989,24 @@ export const planDiscovery = async (
       !quarantinedLocators.has(locatorKey(storageRootKey, config.providerBasePath))
     );
   });
+  /* The pass only nominates (FW2, A1): an orphan's state is dropped only once storage proves no directory carries its
+   * id. A copy the index has not heard of keeps its state and is listed by the pass that evidence owes; a root that is
+   * not available, or a read that failed, waits. */
+  /* One identity sweep at a time: each reads every root (review M4). A sweep that fails is uncertainty, which waits, and
+   * never fails the pass. */
+  const orphans: ProjectFileSystemConfig[] = [];
+  for (const config of nominated) {
+    let proof: ProjectAbsence;
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Sweeps run one after another.
+      proof = await proveAbsent(config.projectId, result);
+    } catch (error) {
+      proof = { status: 'unknown', reason: error instanceof Error ? error.message : String(error) };
+    }
+    if (proof.status === 'absent') {
+      orphans.push(config);
+    }
+  }
   // The worker deletes an orphan's chats, editor layout and library rows, so the prune waits for it, as today; the
   // machine checks the epoch after this read, so a pass whose epoch moved meanwhile prunes nothing (I7).
   await readiedWorker();
@@ -848,7 +1076,7 @@ export const ensureProjectLibraryState = async (
  */
 export const classifyMissingProject = async (
   projectId: string,
-  discovery: ProjectDiscoveryResult,
+  discovery: LibraryDiscoveryResult,
 ): Promise<'unavailable' | 'conflict' | 'missing'> => {
   const config = await getProjectFileSystemConfig(projectId);
   if (
@@ -927,7 +1155,7 @@ const ensureProjectLibraryStates = async (
 export type WorkspaceBindingRepairPlan = WorkspaceBindingRepairGroup & Readonly<{ repairs: WorkspaceBindingRepair[] }>;
 
 export const deriveWorkspaceBindingRepairs = async (
-  discovery: ProjectDiscoveryResult,
+  discovery: LibraryDiscoveryResult,
 ): Promise<WorkspaceBindingRepairPlan[]> => {
   if (!discovery.entries.some((entry) => entry.status === 'route-blocked' && entry.locator.backend === 'webaccess')) {
     return [];
@@ -943,7 +1171,7 @@ export const deriveWorkspaceBindingRepairs = async (
   const blocked = discovery.entries.filter(
     (
       entry,
-    ): entry is Extract<ProjectDiscoveryEntry, { status: 'route-blocked' }> & {
+    ): entry is Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }> & {
       locator: Extract<ProjectLocator, { backend: 'webaccess' }>;
     } =>
       entry.status === 'route-blocked' &&
@@ -1002,16 +1230,18 @@ export const deriveWorkspaceBindingRepairs = async (
  * nothing is written. Slugs use whatever workspace rows can still be read; Home's need none.
  *
  * @param recordFiles - The record client that reads each project's own files.
- * @param discovery - The pass's listing.
+ * @param listing - The pass's listing.
  * @returns The listing, with no recoveries and no binding repairs.
  * @public
  */
 export const buildDiscoveryOnlyListing = async (
   recordFiles: ProjectLibraryFileClient,
-  discovery: ProjectDiscoveryResult,
+  listing: LibraryDiscoveryResult,
 ): Promise<ProjectListing> => {
+  /* With no library database there is no route row to bind a copy, so every copy of a shared id is a conflict. */
+  const discovery = { ...listing, entries: markUnboundCopies(listing.entries, () => false) };
   const validEntries = discovery.entries.filter(
-    (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+    (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
   const [workspaces, states] = await Promise.all([
     listWorkspaces().catch((): Workspace[] => []),
@@ -1032,7 +1262,7 @@ export const buildDiscoveryOnlyListing = async (
   return {
     projects,
     conflicts: discovery.entries.filter(
-      (entry): entry is Exclude<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
+      (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
     ),
     recoveries: [],
     workspaceBindingRepairs: [],
@@ -1065,12 +1295,21 @@ export const readProjectLibraryStateFromDisk = async (
 
 /** Enrich a pass's listing into what the library shows: library rows, slugs, conflicts, recoveries and repairs. */
 export const buildProjectListing = async (
-  { recordFiles, worker }: Readonly<{ recordFiles: ProjectLibraryFileClient; worker: ProjectLibraryObjectStore }>,
-  discovery: ProjectDiscoveryResult,
+  {
+    recordFiles,
+    backgroundRecordFiles,
+    worker,
+  }: Readonly<{
+    recordFiles: ProjectLibraryFileClient;
+    /** The records in the background lane, for the recovery reads nobody waits on one by one (FW4). */
+    backgroundRecordFiles?: ProjectLibraryFileClient | undefined;
+    worker: ProjectLibraryObjectStore;
+  }>,
+  discovery: LibraryDiscoveryResult,
   recoveries: () => readonly PendingProjectRecovery[],
 ): Promise<ProjectListing> => {
   const validEntries = discovery.entries.filter(
-    (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+    (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
   // Slugs come from the same pass that produced the locators, so every
   // listing-fed surface can render its canonical `/w/…` link without a
@@ -1078,7 +1317,7 @@ export const buildProjectListing = async (
   const [workspaces, libraryStates, workspaceBindingRepairs] = await Promise.all([
     listWorkspaces(),
     ensureProjectLibraryStates(
-      recordFiles,
+      backgroundRecordFiles ?? recordFiles,
       worker,
       validEntries.map(({ projectId }) => projectId),
     ),
@@ -1103,7 +1342,7 @@ export const buildProjectListing = async (
     };
   });
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries
-    .filter((entry): entry is Exclude<ProjectDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
+    .filter((entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
     .map((entry) => {
       const { locator } = entry;
       // A copy's card names both folders, so it needs its workspace's name as a project's card does (W0).

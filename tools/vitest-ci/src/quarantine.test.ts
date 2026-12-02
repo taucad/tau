@@ -70,6 +70,11 @@ describe('neverQuarantineArea', () => {
     ['libs/fs-bridge/src/filesystem-bridge-conformance.test.ts', 'formal model'],
     ['apps/ui/specs/message-queue/message-queue.conformance.test.ts', 'formal model'],
     ['tools/formal/src/check.test.ts', 'formal model'],
+    ['apps/ui/specs/project-focus/project-focus.drift.test.ts', 'formal model'],
+    ['apps/ui/specs/library-catalog/library-catalog.drift.test.ts', 'formal model'],
+    ['packages/revisions/specs/checkout/Checkout.tla', 'formal model'],
+    ['apps/api/specs/project-deletion/ProjectDeletion.tla', 'formal model'],
+    ['specs/Model.lean', 'formal model'],
   ])('puts %s in the %s area', (path, area) => {
     expect(neverQuarantineArea(path)).toBe(area);
   });
@@ -78,6 +83,20 @@ describe('neverQuarantineArea', () => {
     expect(neverQuarantineArea('packages/host/src/service-worker-boot.test.ts')).toBeUndefined();
     expect(neverQuarantineArea('packages/cad/src/authoring.test.ts')).toBeUndefined();
     expect(neverQuarantineArea('apps/ui/app/cleanup.test.ts')).toBeUndefined();
+  });
+
+  it.each([
+    'apps/react-e2e/specs/framework-development.spec.ts',
+    'apps/react-e2e/specs/electron.spec.ts',
+    'apps/desktop-e2e/specs/onboarding.spec.ts',
+    'apps/ui-e2e/src/specs/editor.spec.ts',
+  ])('leaves the browser specs of an end-to-end project, %s, out of the formal models', (path) => {
+    expect(neverQuarantineArea(path)).toBeUndefined();
+  });
+
+  it('keeps an end-to-end spec in a set its own words name', () => {
+    expect(neverQuarantineArea('apps/billing-e2e/specs/checkout.spec.ts')).toBe('money (billing)');
+    expect(neverQuarantineArea('apps/react-e2e/specs/tla-model.spec.ts')).toBe('formal model');
   });
 
   it('puts every test of a money or security project tag in the set', () => {

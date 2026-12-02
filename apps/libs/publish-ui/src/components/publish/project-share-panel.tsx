@@ -1468,7 +1468,8 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
                 }}
                 className='flex flex-col gap-2'
               >
-                <div className='flex flex-wrap items-center gap-2'>
+                {/* text-xs sizes the inline upgrade action, which inherits it; the Label sets its own size. */}
+                <div className='flex flex-wrap items-center gap-2 text-xs'>
                   <RadioGroupItem value='private' id='share-vis-private' disabled={!isPrivateAllowed} />
                   <Label
                     htmlFor='share-vis-private'
@@ -1478,15 +1479,16 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
                     Only people you invite
                   </Label>
                   {isPrivateAllowed ? undefined : (
-                    <button
-                      type='button'
-                      className='inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline pointer-coarse:min-h-6'
+                    <Button
+                      variant='link'
+                      size='inline'
+                      className='text-muted-foreground'
                       onClick={() => {
                         plan.requestUpgrade();
                       }}
                     >
                       <CommercialUpgradeLabel />
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className='flex items-center gap-2'>

@@ -1299,9 +1299,9 @@ export default function ImportRoute(): React.JSX.Element {
                       reviewPublicRepository();
                     }}
                   >
-                    <label htmlFor='repo-url' className='block text-sm font-medium'>
+                    <Label htmlFor='repo-url' className='block'>
                       Public repository URL
-                    </label>
+                    </Label>
                     <div className='relative'>
                       <Input
                         ref={repoUrlInput}
@@ -1419,13 +1419,12 @@ export default function ImportRoute(): React.JSX.Element {
                 </PageNotice>
               )}
               <div className='grid gap-x-8 gap-y-5 md:grid-cols-[12rem_minmax(0,1fr)]'>
-                <label
+                <Label
                   id={linkedMainFileLabelId}
                   htmlFor={linkedSelection.files.length === 0 ? 'linked-main-file' : undefined}
-                  className='text-sm font-medium'
                 >
                   Main file
-                </label>
+                </Label>
                 <div role='group' aria-labelledby={linkedMainFileLabelId} className='max-w-sm space-y-2'>
                   {linkedSelection.files.length === 0 ? (
                     <Input
@@ -1451,9 +1450,7 @@ export default function ImportRoute(): React.JSX.Element {
                     </p>
                   )}
                 </div>
-                <label htmlFor='linked-target-branch' className='text-sm font-medium'>
-                  Branch name
-                </label>
+                <Label htmlFor='linked-target-branch'>Branch name</Label>
                 <div className='max-w-sm space-y-2'>
                   <Input
                     id='linked-target-branch'

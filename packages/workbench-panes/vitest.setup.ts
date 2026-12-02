@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 // oxlint-disable-next-line import-x/no-unassigned-import -- this is a side effect
 import '@testing-library/jest-dom';
+import { toHaveTextContent } from '@testing-library/jest-dom/matchers';
+import { expect } from 'vitest';
+
+// Vitest 5 types `expect` with its Browser Mode matchers, where `toHaveTextContent` is exact and partial or RegExp
+// matching is `toMatchTextContent`. Jsdom suites run jest-dom, so `toMatchTextContent` is jest-dom's own text match.
+expect.extend({ toMatchTextContent: toHaveTextContent });
 
 // Vite rewrites package-owned WASM/font assets to /@fs/ URLs. Jsdom has no Vite
 // HTTP server, so load those same real bytes directly while preserving normal fetches.

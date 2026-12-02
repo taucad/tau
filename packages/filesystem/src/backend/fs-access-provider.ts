@@ -35,7 +35,7 @@ import type {
   UncommittedEntry,
   UncommittedRecord,
 } from '#backend/uncommitted-changesets.js';
-import { withCrossTabLocks } from '#cross-tab-coordinator.js';
+import { withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
 import type { LockClaim } from '#cross-tab-coordinator.js';
 import { randomUuid } from '@taucad/utils/id';
 import { validateFileReadStreamOptions } from '#backend/stream-utils.js';
@@ -251,6 +251,10 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     this._assertReady();
     this._assertRootedPath(path);
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+    if (await this._stageReplace(path, bytes)) {
+      this._forgetFileHandlesUnder(path, 'file');
+      return;
+    }
     const created = await this._createFileHandle(path);
     try {
       await this._writeBytes(created.fileHandle, bytes);
@@ -300,7 +304,8 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         }
       }
       try {
-        if (await this._stageStream(source, destination)) {
+        /* A path that did not exist has no old version to lose: a failed move removes the staged copy. */
+        if (await this._stageStream(source, { ...destination, path, created: existing === undefined })) {
           return;
         }
         await (existing === undefined
@@ -871,12 +876,13 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    *
    * @param fileHandle - Handle for the target, created if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param _destination - The target's directory and name, for a provider that stages and moves.
+   * @param _destination - The target's directory and name, its path where the batch knows it, and whether this batch
+   *   created it empty, for a provider that stages and moves.
    */
   protected async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string; created?: boolean }>,
   ): Promise<void> {
     let writable: FileSystemWritableFileStream | undefined;
     try {
@@ -1151,8 +1157,10 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    * exclusive lock, it is empty, was recorded to hold bytes, and was last
    * modified no later than the record was kept: the empty file the crashed
    * batch created and never wrote. A file edited since, or holding any bytes,
-   * stays. Each record is deleted once its entries are checked; one that
-   * cannot be deleted is reported, and checking it again later is harmless.
+   * stays. Each record is deleted once its entries are checked; one with a
+   * path whose token another writer holds is kept, unchecked there, for a later
+   * start; one that cannot be deleted is reported, and checking it again later
+   * is harmless.
    *
    * @param liveOwners - Owner realms still holding their lock, read after the records were listed.
    * @param records - The root's records, listed before `liveOwners` was read.
@@ -1175,7 +1183,12 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       // oxlint-disable-next-line no-await-in-loop -- a record's entries are checked before it is deleted.
       const outcomes = await Promise.all(record.entries.map(async (entry) => this._undoCrashedCreate(record, entry)));
       verified += outcomes.length;
-      removed.push(...record.entries.filter((_, index) => outcomes[index] === true).map(({ path }) => path));
+      removed.push(...record.entries.filter((_, index) => outcomes[index] === 'removed').map(({ path }) => path));
+      /* A path whose token another writer holds is checked by a later start: its record stays. */
+      if (outcomes.includes('held')) {
+        workerTimings.count('uncommitted.held');
+        continue;
+      }
       try {
         // oxlint-disable-next-line no-await-in-loop -- as above.
         await deleteUncommittedRecord(uncommitted.store, record);
@@ -1192,6 +1205,42 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
       this._onRecovered?.(removed);
     }
     return removed;
+  }
+
+  /**
+   * Replace a whole file by staging its bytes and moving them over it (I1). A
+   * user-picked root has no native move, so it writes in place.
+   *
+   * @param _path - The file's path.
+   * @param _bytes - Its full new contents.
+   * @returns Whether the file now holds the bytes; `false` to write in place.
+   */
+  protected async _stageReplace(_path: string, _bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+    return false;
+  }
+
+  /**
+   * Forget the kept file handle at `path`, and for a path that may be a
+   * directory every one under it; the root forgets them all.
+   *
+   * @param path - The file or directory whose handles go, relative to the root.
+   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
+   */
+  protected _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
+    if (kind === 'file') {
+      this._fileHandleCache.delete(path);
+      return;
+    }
+    if (path === '') {
+      this._fileHandleCache.clear();
+      return;
+    }
+    const prefix = `${path}/`;
+    for (const key of this._fileHandleCache.keys()) {
+      if (key === path || key.startsWith(prefix)) {
+        this._fileHandleCache.delete(key);
+      }
+    }
   }
 
   /**
@@ -1216,12 +1265,12 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    * stream's swap file is used instead.
    *
    * @param _source - The bytes, in order.
-   * @param _destination - The target's directory and name.
+   * @param _destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the file now holds the bytes.
    */
   protected async _stageStream(
     _source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     return false;
   }
@@ -1596,26 +1645,31 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
   /**
    * Remove one recorded file if, and only if, it is the empty file a crashed
    * create left: under its exclusive lock, empty, recorded to hold bytes, and
-   * last modified within the slack either side of the record.
+   * last modified within the slack either side of the record. Its tokens are
+   * taken only if free: a held one leaves the file for a later start.
    *
    * @param record - The dead realm's record.
    * @param entry - The path and its expected size.
-   * @returns Whether the file was removed.
+   * @returns `removed`, `kept`, or `held` when another writer holds the path's token.
    */
-  private async _undoCrashedCreate(record: UncommittedRecord, entry: UncommittedEntry): Promise<boolean> {
+  private async _undoCrashedCreate(
+    record: UncommittedRecord,
+    entry: UncommittedEntry,
+  ): Promise<'removed' | 'kept' | 'held'> {
     if (entry.size === 0) {
-      return false;
+      return 'kept';
     }
     const segments = this._splitPath(entry.path);
     const name = segments.at(-1);
     if (name === undefined) {
-      return false;
+      return 'kept';
     }
     const claims: LockClaim[] = [{ token: `${record.root}:${entry.path}` }];
     for (let depth = segments.length - 1; depth >= 0; depth -= 1) {
       claims.push({ token: `${record.root}:${segments.slice(0, depth).join('/')}`, shared: true });
     }
-    return withCrossTabLocks(claims, async () => {
+    /* Taken only if free, as the staging sweep takes them, so a root's open never waits on a live writer's token. */
+    const outcome = await withCrossTabLocksIfAvailable(claims, async (): Promise<'removed' | 'kept'> => {
       let file: File;
       try {
         const directory = await this._resolveDirectoryHandle(segments.slice(0, -1).join('/'));
@@ -1623,7 +1677,7 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         file = await handle.getFile();
       } catch {
         /* Absent, or not a file: nothing to undo. */
-        return false;
+        return 'kept';
       }
       /* A file modified outside the window around the record is not the one
        * the crashed batch created: edited since, or copied in with an old time. */
@@ -1632,15 +1686,16 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         file.lastModified < record.recordedAt - uncommittedModifiedSlackMilliseconds ||
         file.lastModified > record.recordedAt + uncommittedModifiedSlackMilliseconds
       ) {
-        return false;
+        return 'kept';
       }
       try {
         await this._removeEntry(entry.path, false, 'file');
-        return true;
+        return 'removed';
       } catch {
-        return false;
+        return 'kept';
       }
     });
+    return outcome ?? 'held';
   }
 
   /**
@@ -1699,15 +1754,23 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    */
   private async _writeOpenedFile(entry: BatchWrite, opened: OpenedFile): Promise<BatchReceipt> {
     try {
-      await this._writeBatchData(opened.fileHandle, entry.data, { directory: opened.directory, name: opened.name });
+      await this._writeBatchData(opened.fileHandle, entry.data, {
+        directory: opened.directory,
+        name: opened.name,
+        path: entry.path,
+        created: opened.createdFile,
+      });
       return { outcome: 'applied', kind: 'file', ...(entry.create === true ? { created: true } : {}) };
     } catch (error) {
       if (opened.createdFile) {
         try {
           await this._removeEntry(entry.path, false, 'file');
           return { outcome: 'failed', error };
-        } catch {
-          return { outcome: 'uncertain', error };
+        } catch (removeError) {
+          /* Already gone (a failed move that took the empty file it was created as): absent, as it was. */
+          return (removeError as { code?: unknown }).code === 'ENOENT' || hasDomName(removeError, 'NotFoundError')
+            ? { outcome: 'failed', error }
+            : { outcome: 'uncertain', error };
         }
       }
       return isRefusal(error) ? { outcome: 'failed', error } : { outcome: 'uncertain', error };
@@ -1940,30 +2003,6 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     for (const entry of entries) {
       if (entry.op === 'write' || entry.op === 'append') {
         this._fileHandleCache.delete(entry.path);
-      }
-    }
-  }
-
-  /**
-   * Forget the kept file handle at `path`, and for a path that may be a
-   * directory every one under it; the root forgets them all.
-   *
-   * @param path - The file or directory whose handles go, relative to the root.
-   * @param kind - `'file'` when `path` is known to be a file: only its own key is forgotten, without a scan.
-   */
-  private _forgetFileHandlesUnder(path: string, kind?: 'file'): void {
-    if (kind === 'file') {
-      this._fileHandleCache.delete(path);
-      return;
-    }
-    if (path === '') {
-      this._fileHandleCache.clear();
-      return;
-    }
-    const prefix = `${path}/`;
-    for (const key of this._fileHandleCache.keys()) {
-      if (key === path || key.startsWith(prefix)) {
-        this._fileHandleCache.delete(key);
       }
     }
   }

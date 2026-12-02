@@ -8,6 +8,7 @@ export default defineConfig({
     retry: testRetry(),
     include: ['src/rolldown-capability.browser.test.ts'],
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({ actionTimeout: 120_000, launchOptions: { channel: 'chromium' } }),

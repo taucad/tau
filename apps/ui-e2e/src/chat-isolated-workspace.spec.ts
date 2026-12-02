@@ -36,9 +36,26 @@ const showHistory = async (): Promise<void> => {
     await target.click(selectors.getByRole('button', { name: /^Open History\./u }));
   }
 };
-const expectCurrentAtStart = async (): Promise<void> => {
+const branchFilter = (name: 'This branch' | 'All branches') =>
+  selectors.getByRole('radiogroup', { name: 'Which branches to show' }).getByRole('radio', { name });
+const showBranches = async (name: 'This branch' | 'All branches'): Promise<void> => {
   await showHistory();
+  await target.click(branchFilter(name), { timeout: 60_000 });
+  await target.expectAttribute(branchFilter(name), 'aria-checked', 'true');
+};
+/* The branch the files are on (`main`) holds only V1 · Start, and Current is there. */
+const expectCurrentAtStart = async (): Promise<void> => {
+  await showBranches('This branch');
   await target.expectCount(historyEntries(), 1, 30_000);
+  await target.expectCount(startEntry().getByText('Current', { exact: true }), 1, 30_000);
+};
+/* A stopped turn's writes are cut once, as an agent entry named after its request, beside Start and off the files. */
+const expectStoppedWorkOnChatBranch = async (): Promise<void> => {
+  await showBranches('All branches');
+  const stoppedEntry = () => selectors.getByCss(`[data-revision-row][aria-label^="${prompt}"]`);
+  await target.expectCount(stoppedEntry(), 1, 30_000);
+  await target.expectCount(historyEntries(), 2, 30_000);
+  await target.expectCount(stoppedEntry().getByText('Current', { exact: true }), 0);
   await target.expectCount(startEntry().getByText('Current', { exact: true }), 1, 30_000);
 };
 const filesPane = () => selectors.getByRole('region', { name: /^Files for /u }).first();
@@ -112,6 +129,47 @@ const submitPrompt = async (text = prompt): Promise<void> => {
   await expect.poll(gatewayRequestCount, { timeout: 30_000 }).toBeGreaterThan(before);
 };
 
+/**
+ * Opens the latest finished turn's "Worked …" line (#2860, design policy: a finished turn's working narrative folds to
+ * one line only the reader opens) and returns its narrative. A reload rests every finished turn folded again.
+ */
+const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRole>> => {
+  const workedFold = selectors.getByRole('button', { name: /^Worked\b/u }).last();
+  await target.expectVisible(workedFold, 60_000);
+  if ((await target.getAttribute(workedFold, 'aria-expanded')) !== 'true') {
+    await target.click(workedFold);
+  }
+  await target.expectAttribute(workedFold, 'aria-expanded', 'true');
+  const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true }).last();
+  await target.expectVisible(narrative);
+  return narrative;
+};
+
+/**
+ * The finished checks' turn shows its test_model row with the failed requirement, read the way a person reaches it.
+ *
+ * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
+ * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
+ * only test_model, and a group of one is that item's own line, opening straight to its detail (#2816).
+ *
+ * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
+ */
+const expectChecksRow = async (isRetry: boolean): Promise<void> => {
+  // One fold per finished turn: with a retry, the failed first attempt's turn and the retry's.
+  await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
+  const narrative = await openLastWorkedFold();
+  await (isRetry
+    ? target.expectCount(narrative.getByRole('button', { name: /ran tests$/iu }), 0)
+    : target.click(narrative.getByRole('button', { name: 'Edited files, ran tests', exact: true })));
+  const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
+  await target.expectCount(testRow, 1);
+  await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));
+  expect(await target.getAttribute(testRow, 'aria-expanded')).toBe('false');
+  await target.click(testRow);
+  await target.expectAttribute(testRow, 'aria-expanded', 'true');
+  await target.expectVisible(narrative.getByText('1. rejects the impossible fixed box volume', { exact: true }));
+};
+
 const gatewayRequestCount = async (): Promise<number> => {
   const requests = await target.readAgentHostGatewayRequests();
   return requests.length;
@@ -175,9 +233,15 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), 60_000);
 
   /* The activity disclosure names each tool family it holds ("Read files, …, rendered models, ran tests, …"); the
-   * "Explored …" summary went with the unified reasoning and activity disclosure (456f3875b6). */
-  await target.click(selectors.getByRole('button', { name: /rendered models.*ran tests/u }).last());
-  await target.click(selectors.getByRole('button', { name: 'Tested 1 requirement' }).last());
+   * "Explored …" summary went with the unified reasoning and activity disclosure (456f3875b6). The finished turn rests
+   * folded behind its "Worked …" line (#2860), which names the same families, so the group is read inside the opened
+   * narrative, and each row opens its own detail (#2816). */
+  const narrative = await openLastWorkedFold();
+  const activityGroup = narrative.getByRole('button', { name: /rendered models.*ran tests/u });
+  await target.expectCount(activityGroup, 1);
+  await target.click(activityGroup);
+  await target.expectAttribute(activityGroup, 'aria-expanded', 'true');
+  await target.click(narrative.getByRole('button', { name: 'Tested 1 requirement' }));
   const geospecResult = selectors.getByCss('[data-target-file]').last();
   await target.expectCount(geospecResult, 1);
   const geospecState = await target.read(geospecResult);
@@ -213,7 +277,7 @@ test('runs the production chat vertical and publishes exactly one reload-safe re
   // suite-wide 300 s budget is for a page interaction, not for a CAD vertical.
 }, 600_000);
 
-test('discards the isolated workspace when the production chat run is cancelled', async () => {
+test('keeps a cancelled production chat run off the files and its work on the chat branch', async () => {
   // Gated at the kernel turn: both files are written and the run is provably
   // mid-flight when the cancel lands, instead of racing the tools.
   await prepare(gatedCubeCylinderCutoutScript);
@@ -228,12 +292,16 @@ test('discards the isolated workspace when the production chat run is cancelled'
    * the default path. */
   await placeChatOnNewBranch('isolated-run');
   await submitPrompt();
-  // The transcript's write row reads "Created main.geospec.ts +N"; the file's name alone is already in the tree.
-  await target.expectVisible(selectors.getByText(/^Created main\.geospec\.ts\b/u).first(), 60_000);
+  /* The kernel turn parks at its gate only once the turn before it has written both files and the model was asked
+   * again: the run is provably mid-flight. Activity rests closed (#2816), so its write row is no signal to wait on. */
+  await target.waitForAgentHostGatewayGate({ kind: 'stream' }, 60_000);
   await target.click(stopButton());
   await target.expectCount(stopButton(), 0, 60_000);
-  // Nothing was published: History still holds only V1 · Start, and the files are still there.
+  /* The person's files never took the stopped run's writes: their branch still holds only V1 · Start, Current. The
+   * stopped turn's own writes are not lost either: its settlement cuts them (every completion cuts, RM-R13) as one
+   * agent entry on the chat's branch, never a version. */
   await expectCurrentAtStart();
+  await expectStoppedWorkOnChatBranch();
   // History, opened to place the branch, shares the editor's group: the source is read by opening it again.
   expect(await openAndReadSource()).toBe(baselineSource);
   await target.expectCount(fileTreeItem('main.geospec.ts'), baselineGeoSpecCount);
@@ -241,6 +309,7 @@ test('discards the isolated workspace when the production chat run is cancelled'
   await target.reload();
   await waitForComposer();
   await expectCurrentAtStart();
+  await expectStoppedWorkOnChatBranch();
   expect(await openAndReadSource()).toBe(baselineSource);
   await target.expectCount(fileTreeItem('main.geospec.ts'), baselineGeoSpecCount);
   await target.expectCount(selectors.getByText(cubeCylinderSuccessSentence, { exact: true }), 0);
@@ -573,9 +642,7 @@ it('accepts the project Runtime mesh', async () => {
     expect(reportLoadIds.map((id) => loads.find((load) => load.loadId === id)!.evidence!.artifacts[0]!.sha256)).toEqual(
       measuredSubjects,
     );
-    await target.click(selectors.getByRole('button', { name: /^(?:Edited files, )?ran tests$/iu }));
-    await target.expectVisible(selectors.getByText('Tested 3 requirements', { exact: true }));
-    await target.expectVisible(selectors.getByText('1. rejects the impossible fixed box volume', { exact: true }));
+    await expectChecksRow(fault !== undefined);
     if (fault !== undefined) {
       const postRetry = await readProjectTree(storage.configs[0]!);
       layoutBeforeReload = postRetry['/.tau/workbench/layout.json'];

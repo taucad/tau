@@ -1,26 +1,32 @@
 {
   "darwin-arm64": {
-    "closureIntegrity": "sha256-/uheMLxafkc7KkJ3mw9c12mnjVvwpiyezfRuYJrs08U=",
-    "treeIntegrity": "sha256-mGfGrCHkchCzedWFnqYesBR15z59koO/vUNO2K/v6wg=",
+    "closureIntegrity": "sha256-ZPz6FpBSZnqhsYyhX2h1BjzQAzglPzFmUj58g88SlXo=",
+    "treeIntegrity": "sha256-volIN63Jk3ba5q+8RL3wQn4NoaVs/kcaInPBiqlO/rM=",
     "fileCount": 22932,
-    "byteLength": 857463457
+    "byteLength": 857467785
   },
   "darwin-x64": {
-    "closureIntegrity": "sha256-WVgaOdK+NmkRpO2xNT4JuqaDQXbkI2h3FFt5F2mRfeA=",
-    "treeIntegrity": "sha256-ol0Z99AYsv3CZa0Ecnc2r+TJSWJqzuOWd31316akgOc=",
+    "closureIntegrity": "sha256-E+MnomGdnxTJT+SBp+Go3JXlC8wqOCbj4VMsB8n84Yw=",
+    "treeIntegrity": "sha256-jTq5lmD24ymWMUZGfW4TSyhqL27tyRoJiY0m/ovaIXA=",
     "fileCount": 22932,
-    "byteLength": 876179016
+    "byteLength": 876183344
   },
   "linux-arm64-glibc": {
-    "closureIntegrity": "sha256-ekmoQFhLTkzJQKAkxUDkKJKNL2/c5M6Wp4aP4IqO4YY=",
-    "treeIntegrity": "sha256-Y/hiiIjzCxAmZLhwQgBSuqVdiR5TIh4kafpf2gNGepQ=",
+    "closureIntegrity": "sha256-Wk0kaNOQfNO2v7EBR/JyLmjah4WDve3p7WaQGQPeCX0=",
+    "treeIntegrity": "sha256-yyy3sGbALykHv3y/+FfLK7Zce1FOoyKKsbpZ64lCsXs=",
     "fileCount": 25802,
-    "byteLength": 1016675011
+    "byteLength": 1016679339
   },
   "linux-x64-glibc": {
-    "closureIntegrity": "sha256-1VmSuEHJnrWSS1F2xU4PXmaOSpwhHreg0RUJQDnAk/I=",
-    "treeIntegrity": "sha256-U+We+T+82yOLW0tKQwH7ZxLh4nhMIxo/vS7p4oKqkoM=",
+    "closureIntegrity": "sha256-jp+Xavtl2a+nhX67vNiQEsEujxn40l+6sTmcvweR5rk=",
+    "treeIntegrity": "sha256-+2OjRr7lUClkl9JE8jbSSk1nSav67soSXxetrJwB1+0=",
     "fileCount": 25806,
-    "byteLength": 1172611333
+    "byteLength": 1172615661
+  },
+  "win32-x64": {
+    "closureIntegrity": "sha256-3Ly3dqbScLUUUd5TrmwTSfZMxWZhA8P1hKE67EOPiWU=",
+    "treeIntegrity": "sha256-a1eoxdmsq7bzZbeAqURuTDLAyqfYs7tqqvGnQ7GrqJU=",
+    "fileCount": 24164,
+    "byteLength": 759431545
   }
 }

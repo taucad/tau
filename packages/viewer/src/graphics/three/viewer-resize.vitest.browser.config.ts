@@ -47,11 +47,13 @@ export default defineConfig({
       'src/graphics/three/shader-cache.browser.test.ts',
       'src/graphics/three/empty-viewer.browser.test.tsx',
       'src/graphics/three/node-frame-reference.browser.test.ts',
+      'src/graphics/three/render-on-demand.browser.test.ts',
       'src/graphics/three/webgpu-depth-sampling.browser.test.ts',
       'src/graphics/three/transmission-retirement.browser.test.ts',
       // Not post-processing-antialias.browser.test.tsx: it runs alone (post-processing-antialias.vitest.browser.config.ts).
       'src/graphics/three/ao-denoise.browser.test.ts',
       'src/graphics/three/gtao-falloff.browser.test.ts',
+      'src/graphics/three/transparent-surface-ao.browser.test.tsx',
       'src/graphics/three/ao-normal.browser.test.ts',
       'src/graphics/three/materials/infinite-grid-material.browser.test.ts',
       'src/graphics/three/fxaa.browser.test.ts',
@@ -69,6 +71,7 @@ export default defineConfig({
     testTimeout: 60_000,
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({

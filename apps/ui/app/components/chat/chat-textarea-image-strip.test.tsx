@@ -34,6 +34,8 @@ function FileManagerWrapper({ children }: { readonly children: ReactNode }): Rea
 const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: FileManagerWrapper });
 
 beforeEach(() => {
+  // A tile's drawing is TileMarkup's own test; here the canvas has no context, whichever test loads it first.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   let created = 0;
   vi.stubGlobal(
     'URL',
@@ -48,10 +50,80 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
+const pinnedUrl = `attachments/${'2'.repeat(64)}.png`;
+
 describe('ChatTextareaAttachmentRail', () => {
+  it('should offer mark up on each image and show the numbers of the comments pinned on it', () => {
+    const onMarkUp = vi.fn();
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={[images[0]!, pdf, images[1]!]}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
+        onMarkUp={onMarkUp}
+        markupByAttachment={
+          new Map([
+            [
+              pinnedUrl,
+              {
+                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                comments: [
+                  { number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] },
+                  { number: 3, text: 'There', image: 'img-1', at: [0.6, 0.4] },
+                ],
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Mark up bracket-spec/u })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark up uploaded image 2' }));
+    expect(onMarkUp).toHaveBeenCalledWith(2);
+    expect(screen.getByLabelText('Comments 1, 3')).toBeInTheDocument();
+  });
+
+  it('should draw the pins and marks of a marked up image over its tile only', async () => {
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={images}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
+        markupByAttachment={
+          new Map([
+            [
+              pinnedUrl,
+              {
+                image: {
+                  id: 'img-1',
+                  width: 400,
+                  height: 300,
+                  attachment: pinnedUrl,
+                  marks: [{ kind: 'rectangle', from: [0.1, 0.1], to: [0.4, 0.4] }],
+                },
+                comments: [],
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    const drawing = await screen.findByTestId('tile-markup');
+    expect(drawing.closest('button')).toHaveAccessibleName('Open uploaded image 2');
+    expect(screen.getAllByTestId('tile-markup')).toHaveLength(1);
+  });
+
+  it('should offer no mark up while comment pins are off', () => {
+    render(<ChatTextareaAttachmentRail attachments={images} directory={directory} size='desktop' onRemove={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^Mark up/u })).not.toBeInTheDocument();
+  });
+
   it('renders desktop attachments as a large horizontal image strip without text-chip labels', async () => {
     render(<ChatTextareaAttachmentRail attachments={images} directory={directory} size='desktop' onRemove={vi.fn()} />);
 
@@ -67,7 +139,7 @@ describe('ChatTextareaAttachmentRail', () => {
     });
     const renderedImages = screen.getAllByRole('img');
     expect(renderedImages).toHaveLength(images.length);
-    expect(renderedImages[0]?.parentElement?.className).toContain('size-20');
+    expect(renderedImages[0]?.parentElement?.className).toContain('size-30');
     for (const image of renderedImages) {
       expect(image).toHaveAttribute('loading', 'lazy');
     }
@@ -114,7 +186,7 @@ describe('ChatTextareaAttachmentRail', () => {
     render(<ChatTextareaAttachmentRail attachments={images} directory={directory} size='mobile' onRemove={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('img')[0]?.parentElement?.className).toContain('size-14');
+      expect(screen.getAllByRole('img')[0]?.parentElement?.className).toContain('size-21');
     });
   });
 
@@ -262,8 +334,8 @@ describe('ChatTextareaAttachmentRail', () => {
       });
       const thumbnail = screen.getByRole('button', { name: 'Open uploaded image 1' });
       expect(thumbnail.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(placeholder).toHaveClass('size-20', 'rounded-md', 'border');
-      expect(thumbnail).toHaveClass('size-20', 'rounded-md', 'border');
+      expect(placeholder).toHaveClass('size-30', 'rounded-md', 'border');
+      expect(thumbnail).toHaveClass('size-30', 'rounded-md', 'border');
     });
 
     it("should draw the skeleton as the thumbnail's own shape, hidden from assistive technology", () => {
@@ -278,7 +350,7 @@ describe('ChatTextareaAttachmentRail', () => {
       );
 
       const placeholder = screen.getByRole('status');
-      expect(placeholder).toHaveClass('size-14');
+      expect(placeholder).toHaveClass('size-21');
       const skeleton = placeholder.querySelector('[data-slot=skeleton]');
       expect(skeleton).toHaveAttribute('aria-hidden', 'true');
       expect(skeleton).toHaveClass('size-full', 'motion-reduce:animate-none');

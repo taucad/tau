@@ -13,7 +13,7 @@ pnpm nx test <project> --watch=false
 pnpm nx typecheck <project>
 pnpm nx build <project>
 pnpm nx affected -t lint test build typecheck
-pnpm docs:validate # Policy/research frontmatter
+pnpm docs:validate
 pnpm nx run scripts:validate-agent-config
 pnpm nx serve ui # Production server after build
 pnpm infra:up # Local PostgreSQL and Redis
@@ -47,7 +47,7 @@ Project configuration and exports define current interfaces.
 - [packages/runtime](packages/runtime): Multi-kernel runtime, clients, transports, artifacts and plugin contracts
 - [packages/plugins](packages/plugins): Standalone kernel/bundler/middleware/transcoder toolkits; available toolkits differ from product-selected kernels
 - [packages](packages): Public host/jobs/filesystem/GeoSpec/React/CLI/Three.js APIs
-- [packages/ui](packages/ui): Published design system and `styles/tokens.css`, governed by DESIGN
+- [packages/ui](packages/ui): Published design system and `styles/tokens.css`
 - [libs](libs): Shared events/RPC authority, contracts, memory, telemetry, types and tooling
 - [tools](tools), [scripts](scripts), [.github](.github), [infra](infra): Generators/build tooling, maintenance/validation, CI/release and infrastructure
 
@@ -60,7 +60,7 @@ Read the owners for each touched concern:
 - TS/JS/declarations: [lint](docs/policy/lint-policy.md), [TypeScript](docs/policy/typescript-policy.md), [JSDoc](docs/policy/jsdoc-policy.md); public APIs also [library API](docs/policy/library-api-policy.md)
 - Tests/specs/harnesses/CI failures: [testing](docs/policy/testing-policy.md); React/jsdom adds [React testing](docs/policy/react-testing-policy.md); TLA+/Lean specs add [formal verification](docs/policy/formal-verification-policy.md)
 - XState: [XState](docs/policy/xstate-policy.md); revision graphs/checkouts/machines/sync also [revisions](docs/policy/revisions-policy.md)
-- React/Tailwind/tokens/a11y: [DESIGN](docs/policy/design-policy.md), [React](docs/policy/react-policy.md), [UI](docs/policy/ui-policy.md), [color](docs/policy/color-policy.md), [a11y](docs/policy/accessibility-policy.md), [pages](docs/policy/page-composition-policy.md), [mobile](docs/policy/mobile-ui-policy.md)
+- React/Tailwind/tokens/accessibility: [DESIGN](docs/policy/design-policy.md), [React](docs/policy/react-policy.md), [UI](docs/policy/ui-policy.md), [color](docs/policy/color-policy.md), [accessibility](docs/policy/accessibility-policy.md), [pages](docs/policy/page-composition-policy.md), [mobile](docs/policy/mobile-ui-policy.md); [reuse first](docs/architecture/ui-components.md)
 - Agent capabilities/upgrades/telemetry: [observability](docs/policy/agent-observability-policy.md)
 - Prompts/tools/transcripts/compaction/offloading: [context](docs/policy/context-engineering-policy.md), [filesystem](docs/policy/filesystem-context-policy.md)
 - App-library placement/manifests: [workspace projects](docs/policy/workspace-project-policy.md); use `create-package`

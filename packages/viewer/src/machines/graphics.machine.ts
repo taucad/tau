@@ -47,7 +47,7 @@ import {
 } from '#graphics/section-cuts.js';
 import type { SectionAxis, SectionCut, SectionCutPatch, SectionPlane, SectionVector } from '#graphics/section-cuts.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
-import { viewerFirstFrame } from '#lib/viewer-events.js';
+import { readViewerRendererBackend, viewerFirstFrame } from '#lib/viewer-events.js';
 import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
 import type {
   ModelInteractionContext,
@@ -284,7 +284,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
- *   `geometryCenter`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
+ *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
  *   `hoveredMeasurementId`, `measureSnapDistance`, every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
@@ -335,6 +335,8 @@ export interface GraphicsContext {
   geometryRadius: number;
   /** Physical geometry-bounds center in the Tau root frame, measured in metres. */
   geometryCenter: [number, number, number];
+  /** When the latest committed model's first frame was submitted, on the page's `performance.now()` clock. */
+  modelFrameAt?: number;
 
   // Visibility state
   enableSurfaces: boolean;
@@ -716,6 +718,8 @@ export type GraphicsEvent =
     }
   | { type: 'gltfPresentationFailed'; revision: number; key: string }
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
+  /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
+  | { type: 'gltfFirstFrame'; at: number }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -910,6 +914,7 @@ export const graphicsEventTypes = [
   'gltfPresentationCommitted',
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
+  'gltfFirstFrame',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -976,12 +981,20 @@ export type GraphicsEmitted =
 export const sectionSettleDelay = 250;
 
 /**
- * A viewer shortcut: F fits the view, S and M toggle Section and Measure, G the grid, P the projection, Escape steps
- * back, and Delete or Backspace removes a cut.
+ * A viewer shortcut: F fits the view, S, M and C toggle Section, Measure and Comment, G the grid, P the projection,
+ * Escape steps back, and Delete or Backspace removes a cut.
  *
  * @public
  */
-export type ViewerShortcut = 'fitView' | 'section' | 'measure' | 'grid' | 'projection' | 'escape' | 'removeCut';
+export type ViewerShortcut =
+  | 'fitView'
+  | 'section'
+  | 'measure'
+  | 'comment'
+  | 'grid'
+  | 'projection'
+  | 'escape'
+  | 'removeCut';
 
 /**
  * What a viewer shortcut did.
@@ -997,7 +1010,9 @@ export type ViewerShortcutOutcome =
   | 'measureOn'
   | 'measureOff'
   | 'measureNeedsModel'
+  | 'commentOn'
   | 'commentOff'
+  | 'commentNeedsModel'
   | 'gridShown'
   | 'gridHidden'
   | 'perspective'
@@ -1160,14 +1175,26 @@ const measureOffDecision: ViewerShortcutDecision = {
   outcome: 'measureOff',
   event: { type: 'setMeasureActive', payload: false },
 };
+const commentOffDecision: ViewerShortcutDecision = {
+  outcome: 'commentOff',
+  event: { type: 'setCommentActive', payload: false },
+};
 
-/** S and M: turn the tool off, or on when there is a model to cut or measure. */
+/** S, M and C: turn the tool off, or on when there is a model to cut, measure or pin a comment to. */
 const decideToolToggle = (
   context: GraphicsContext,
-  tool: 'section' | 'measure',
+  tool: 'section' | 'measure' | 'comment',
   camera: ViewerShortcutCamera,
 ): ViewerShortcutDecision => {
   const hasModel = context.geometryRadius > 0;
+  if (tool === 'comment') {
+    if (context.isCommentActive) {
+      return commentOffDecision;
+    }
+    return hasModel
+      ? { outcome: 'commentOn', event: { type: 'setCommentActive', payload: true } }
+      : { outcome: 'commentNeedsModel' };
+  }
   if (tool === 'section') {
     if (context.isSectionViewActive) {
       return sectionOffDecision;
@@ -1193,7 +1220,7 @@ const decideEscape = (context: GraphicsContext): ViewerShortcutDecision | undefi
     return { outcome: 'pointCancelled', event: { type: 'cancelCurrentMeasurement' } };
   }
   if (context.isCommentActive) {
-    return { outcome: 'commentOff', event: { type: 'setCommentActive', payload: false } };
+    return commentOffDecision;
   }
   if (context.isMeasureActive) {
     return measureOffDecision;
@@ -1209,7 +1236,7 @@ const decideRemoveCut = (context: GraphicsContext, cutId: string | undefined): V
     : undefined;
 };
 
-/** What a shortcut does in `context`, or nothing: S, M and P do nothing for 2D geometry. */
+/** What a shortcut does in `context`, or nothing: S, M, C and P do nothing for 2D geometry. */
 const decideViewerShortcut = (
   context: GraphicsContext,
   { shortcut, camera, cutId }: ViewerShortcutPressedEvent,
@@ -1226,7 +1253,8 @@ const decideViewerShortcut = (
       return { outcome: isShown ? 'gridShown' : 'gridHidden', event: { type: 'setGridVisibility', payload: isShown } };
     }
     case 'section':
-    case 'measure': {
+    case 'measure':
+    case 'comment': {
       return is2d ? undefined : decideToolToggle(context, shortcut, camera);
     }
     case 'projection': {
@@ -2393,14 +2421,15 @@ const graphicsMachineDefinition = setup({
           const { durations, ...attributes } = event.telemetry;
           const duration = durations.receiptToFirstFrame ?? durations.commitToFirstFrame ?? 0;
           enq(() => {
+            // `attributes.backend` is the mesh's material family, `webgpu` on the node renderer's WebGL 2 backend too:
+            // the span and the event carry the page's renderer backend instead.
             recordRendererSpan('renderer.presentation', {
               startTime: performance.now() - duration,
               duration,
-              attributes: { ...attributes, ...durations },
+              attributes: { ...attributes, backend: readViewerRendererBackend() ?? attributes.backend, ...durations },
             });
             if (attributes.outcome === 'presented' && durations.receiptToFirstFrame !== undefined) {
               viewerFirstFrame({
-                backend: attributes.backend,
                 duration: durations.receiptToFirstFrame,
                 triangles: attributes.triangleCount,
               });
@@ -2408,6 +2437,7 @@ const graphicsMachineDefinition = setup({
           });
           return {};
         },
+        gltfFirstFrame: ({ event }) => ({ context: { modelFrameAt: event.at } }),
         sceneRadiusUpdated: ({ event }, enq) => {
           enq.emit({ type: 'geometryRadiusCalculated', radius: event.radius });
           return { context: { geometryRadius: event.radius, geometryCenter: event.centerMeters } };

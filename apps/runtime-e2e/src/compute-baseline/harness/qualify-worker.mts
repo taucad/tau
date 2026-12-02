@@ -41,6 +41,7 @@ performance.measure = ((name: string, ...rest: unknown[]) => {
 
 const runtime = await qualifyRuntime({
   arm: process.env['TAU_QUALIFY_ARM'] ?? 'off',
-  wasm: (process.env['TAU_QUALIFY_WASM'] ?? 'single') as 'single' | 'multi' | 'auto',
+  wasm: (process.env['TAU_QUALIFY_WASM'] ?? 'single') as 'single' | 'serial' | 'multi' | 'auto',
+  kernel: process.env['TAU_QUALIFY_KERNEL'] === 'picovoxel' ? 'picovoxel' : 'replicad',
 });
 await nodeWorkerHost({ worker: createRuntimeWorker({ runtime }) }).open();

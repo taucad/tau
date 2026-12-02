@@ -3,9 +3,10 @@ title: 'Testing Policy'
 description: 'Writing high-quality tests across the Tau monorepo. Assert observable behavior, error assertions, resource cleanup, mock factories, and async patterns. Covers Vitest, kernel tests, and API tests.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-25'
+updated: '2026-11-30'
 related:
   - docs/policy/react-testing-policy.md
+  - docs/research/branded-ids-blueprint.md
   - docs/policy/typescript-policy.md
   - docs/policy/geospec-policy.md
   - docs/research/typescript-overloads.md
@@ -25,9 +26,7 @@ Tests that assert implementation details become brittle when refactoring and pro
 
 ## 1. Assert Observable Behavior, Not Implementation
 
-Every assertion must verify something a consumer or collaborator can observe.
-A test that only checks "does not throw" without verifying the resulting state
-is incomplete.
+Every assertion must verify something a consumer or collaborator can observe. A test that only checks "does not throw" without verifying the resulting state is incomplete.
 
 ```typescript
 // INCORRECT: asserts nothing meaningful
@@ -59,8 +58,7 @@ it('should close both ports on dispose, preventing further communication', async
 });
 ```
 
-**Rule of thumb:** If you remove the function under test and the test still
-passes, the test is broken.
+**Rule of thumb:** If you remove the function under test and the test still passes, the test is broken.
 
 ## 2. Test Naming
 
@@ -72,10 +70,8 @@ it('should reject pending calls when disposed');
 it('should skip fetch for recently failed packages');
 it('should preserve error name across the bridge');
 
-// INCORRECT: imperative without "should"
-it('renders single-key code object'); // unclear what's being asserted
-
-// INCORRECT: vague
+// INCORRECT: imperative without "should" (unclear what's being asserted), or vague
+it('renders single-key code object');
 it('works correctly');
 it('handles errors');
 ```
@@ -92,8 +88,7 @@ describe('ModuleManager', () => {
 
 ## 3. Error Assertions
 
-Always assert both the error message and the error type when testing error
-propagation. Use `rejects.toThrow` for async rejections.
+Always assert both the error message and the error type when testing error propagation. Use `rejects.toThrow` for async rejections. Use `expect.fail('reason')` after a call that should throw, so the test fails with a clear message if the exception is not raised.
 
 ```typescript
 // CORRECT: asserts message and type
@@ -116,13 +111,9 @@ try {
 }
 ```
 
-Use `expect.fail('reason')` after a call that should throw, so the test
-fails with a clear message if the exception is not raised.
-
 ## 4. Resource Cleanup
 
-Always clean up resources (timers, workers, ports, mocks) in `afterEach` or
-`finally` blocks. Never rely on the happy path reaching a manual cleanup call.
+Always clean up resources (timers, workers, ports, mocks) in `afterEach` or `finally` blocks. Never rely on the happy path reaching a manual cleanup call. Cleanup does not make sharing safe: no test depends on what another left behind (§ 16.7).
 
 ```typescript
 // INCORRECT: cleanup only runs if the test passes
@@ -156,19 +147,9 @@ afterEach(() => {
 
 ### 4.1 Returning Multiple Disposables From a Test Helper
 
-When a helper produces several owning handles that the caller needs to use
-together (e.g. an explorer iteration that yields a face, an edge, a
-triangulation, and a location), do NOT bundle them with a `cleanup: () => void`
-callback returned alongside the handles. The pattern is fragile: any
-intermediate handle bound by `using` inside the helper is disposed at helper
-return, leaving the outer-scope bindings the caller is expected to use as
-references to disposed objects (use-after-dispose on the consumer side).
-The disposer-idempotency guard from the unified RBV work only covers
-`val::object` envelopes, not raw embind handles.
+When a helper produces several owning handles that the caller needs to use together (e.g. an explorer iteration that yields a face, an edge, a triangulation, and a location), do NOT bundle them with a `cleanup: () => void` callback returned alongside the handles. The pattern is fragile: any intermediate handle bound by `using` inside the helper is disposed at helper return, leaving the outer-scope bindings the caller is expected to use as references to disposed objects (use-after-dispose on the consumer side). The disposer-idempotency guard from the unified RBV work only covers `val::object` envelopes, not raw embind handles.
 
-Use `DisposableStack.move()` to transfer ownership of every accumulated
-handle from the helper's local stack to a caller-owned stack returned to
-the test:
+Use `DisposableStack.move()` to transfer ownership of every accumulated handle from the helper's local stack to a caller-owned stack returned to the test:
 
 ```typescript
 function getFirstTriangulatedEdge(shape: TopoDS_Shape): DisposableStack & {
@@ -183,9 +164,7 @@ function getFirstTriangulatedEdge(shape: TopoDS_Shape): DisposableStack & {
     const face = iterStack.use(oc.TopoDS.Face(explorer.Current()));
     const triangulation = iterStack.use(BRep_Tool.Triangulation(face, location));
     if (!triangulation.IsNull()) {
-      // Transfer ownership: iterStack disposers move to a fresh stack the
-      // caller receives. The helper's `using` declarations no longer dispose
-      // the moved handles at scope exit.
+      // Transfer ownership to a stack the caller receives: `using` here no longer disposes the moved handles
       const moved = iterStack.move();
       return Object.assign(moved, { edge, triangulation, location });
     }
@@ -198,43 +177,30 @@ function getFirstTriangulatedEdge(shape: TopoDS_Shape): DisposableStack & {
 it('does the thing', () => {
   using bundle = getFirstTriangulatedEdge(shape);
   expect(bundle.edge).toBeDefined();
-  // ...
 }); // bundle.dispose() runs all the moved disposers in LIFO order
 ```
 
-Canonical reference:
-[`tests/smoke/smoke-brep-tool-overloads.test.ts:28-103`](https://github.com/taucad/opencascade.js/blob/main/tests/smoke/smoke-brep-tool-overloads.test.ts).
-Prior art for adopting an RBV container via `stack.use(...)`:
-[`tests/smoke/smoke-output-params-disposal.test.ts`](https://github.com/taucad/opencascade.js/blob/main/tests/smoke/smoke-output-params-disposal.test.ts)
-(around line 122).
+Canonical reference: [`smoke-brep-tool-overloads.test.ts:28-103`](https://github.com/taucad/opencascade.js/blob/main/tests/smoke/smoke-brep-tool-overloads.test.ts); prior art for adopting an RBV container via `stack.use(...)`: [`smoke-output-params-disposal.test.ts`](https://github.com/taucad/opencascade.js/blob/main/tests/smoke/smoke-output-params-disposal.test.ts) (around line 122).
 
 ## 5. Type-Safe Mocks with `mock<T>()`
 
 Use `mock<T>()` from `vitest-mock-extended` where the package already depends on it to create typed test doubles. Never use `as unknown as T` to cast partial objects to full types. A dedicated testing package may instead expose an explicit, Vitest-backed object literal when doing so removes `vitest-mock-extended` from the production package's dependency surface; keep the one necessary interface assertion inside that shared factory.
 
-**Why**: `as unknown as` bypasses the compiler entirely. `mock<T>()` returns a
-deep Proxy that satisfies the full interface, auto-stubbing methods with
-`vi.fn()` and properties with `undefined`, while allowing overrides.
+**Why**: `as unknown as` bypasses the compiler entirely: when the real type changes, tests using it still compile and pass with stale shapes, hiding regressions. `mock<T>()` returns a deep Proxy that satisfies the full interface, auto-stubbing methods with `vi.fn()` and properties with `undefined`, while allowing overrides.
 
 ```typescript
-import { mock } from 'vitest-mock-extended';
+import { mock, mockDeep } from 'vitest-mock-extended';
 
 // CORRECT: typed mock with overrides
 const client = mock<RuntimeClient>({ terminate: vi.fn() });
 const options = mock<RuntimeClientOptions>();
 const ref = mock<ProjectContext['fileManagerRef']>({ send: vi.fn() });
 
+// CORRECT: `mockDeep<T>()` for deeply nested mocks (NestJS services, complex interfaces)
+const mockResult = mockDeep<StreamTextResult>();
+
 // INCORRECT: bypasses type system
 const client = {} as unknown as RuntimeClient;
-const options = {} as unknown as RuntimeClientOptions;
-```
-
-For deeply nested mocks (NestJS services, complex interfaces), use `mockDeep<T>()`:
-
-```typescript
-import { mockDeep } from 'vitest-mock-extended';
-
-const mockResult = mockDeep<StreamTextResult>();
 ```
 
 For domain objects with sensible defaults, use shared factory functions:
@@ -246,49 +212,17 @@ const filesystem = createMockFileSystem();
 filesystem.mocks.exists.mockResolvedValue(true);
 ```
 
-**Limitation**: `mock<T>()` returns a Proxy. Objects that must be serialized
-(`JSON.stringify`, `postMessage`, `structuredClone`) cannot use `mock<T>()`.
-In those cases, use a plain object with a single `as T` assertion.
-
-See `docs/research/typescript-overloads.md` for why overloaded function types
-are incompatible with `vi.fn()` mapped types.
+**Limitation**: `mock<T>()` returns a Proxy. Objects that must be serialized (`JSON.stringify`, `postMessage`, `structuredClone`) cannot use `mock<T>()`. In those cases, use a plain object with a single `as T` assertion. See `docs/research/typescript-overloads.md` for why overloaded function types are incompatible with `vi.fn()` mapped types.
 
 ## 6. Async Patterns
 
-Prefer `await expect(promise).rejects.toThrow()` over try/catch for simple
-rejection tests. Use try/catch only when inspecting multiple error properties.
+Prefer `await expect(promise).rejects.toThrow()` over try/catch for simple rejection tests. Use try/catch only when inspecting multiple error properties. Both forms are the examples in § 3.
 
-```typescript
-// CORRECT: for simple cases
-await expect(proxy.readFile('/missing.txt')).rejects.toThrow('ENOENT');
-
-// Use try/catch when asserting multiple properties
-try {
-  await call('fail', []);
-  expect.fail('should have thrown');
-} catch (error) {
-  expect((error as NodeJS.ErrnoException).code).toBe('ENOENT');
-  expect((error as Error).message).toContain('not found');
-}
-```
-
-For fake timers with async operations:
-
-```typescript
-vi.useFakeTimers();
-try {
-  const pendingCall = proxy.readFile('/path');
-  await vi.advanceTimersByTimeAsync(30_000);
-  await expect(pendingCall).rejects.toThrow('timed out');
-} finally {
-  vi.useRealTimers();
-}
-```
+For fake timers with async operations, start the call without awaiting it, advance with `await vi.advanceTimersByTimeAsync(...)`, then await the assertion on the pending promise, and restore real timers in `finally`. The § 1 example shows the whole sequence.
 
 ## 7. Immutability and Side-Effect Checks
 
-When a function must not mutate its inputs, verify the original values
-are unchanged after the call. Verify that outputs are new references.
+When a function must not mutate its inputs, verify the original values are unchanged after the call. Verify that outputs are new references.
 
 ```typescript
 it('should not mutate the original array', async () => {
@@ -304,21 +238,11 @@ it('should not mutate the original array', async () => {
 
 ## 8. Avoid Console Output in Tests
 
-Do not leave `console.log` or `console.error` in test files. If diagnostic
-output is needed during development, remove it before committing.
-
-```typescript
-// INCORRECT
-console.log(`[debug] ${entries.length} files survived`);
-
-// CORRECT: remove it, or use expect() to assert the value
-expect(entries).toHaveLength(fileCount);
-```
+Do not leave `console.log` or `console.error` in test files. If diagnostic output is needed during development, remove it before committing, or turn it into an assertion: `expect(entries).toHaveLength(fileCount)` instead of logging `entries.length`.
 
 ## 9. Structure Assertions Over Existence Assertions
 
-When testing structured data (objects, arrays, geometry), assert the shape
-and specific values, not just that the result exists or has length > 0.
+When testing structured data (objects, arrays, geometry), assert the shape and specific values, not just that the result exists or has length > 0.
 
 ```typescript
 // INCORRECT: only checks existence
@@ -346,11 +270,7 @@ expect(result.data[0]).toEqual(
 
 ## 11. No Type Assertions for Mocks
 
-Never use `as unknown as T` to create mock objects or cast return values.
-
-**Why**: Double assertions erase all type information. When the real type changes,
-tests using `as unknown as` continue to compile and pass with stale shapes,
-hiding regressions.
+Never use `as unknown as T` to create mock objects or cast return values. The reason and the CORRECT and INCORRECT forms are in § 5.
 
 | Scenario                    | Pattern                                  | Notes                                          |
 | --------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -360,21 +280,7 @@ hiding regressions.
 | Serialized data             | `{ field: 'value' } as DataType`         | Single assertion for plain data                |
 | Intentionally invalid input | `'bad' as unknown as ValidType`          | Error-path tests only; requires oxlint-disable |
 
-CORRECT:
-
-```typescript
-import { mock } from 'vitest-mock-extended';
-
-const client = mock<RuntimeClient>({ terminate: vi.fn() });
-const options = mock<RuntimeClientOptions>();
-```
-
-INCORRECT:
-
-```typescript
-const client = {} as unknown as RuntimeClient;
-const options = {} as unknown as RuntimeClientOptions;
-```
+Fixtures use well-formed ids: an owner's mint, or the kind's schema over `examplePrefixedId(prefix, seed)` from `@taucad/ids/testing` ([TypeScript policy § 14](typescript-policy.md)). A test never casts a string to an id kind, not even for an invalid input: an invalid id is a string passed to the schema or the boundary that parses it. Never use a placeholder such as `'p1'` where a kind is expected. Enforced by `tau-lint/id-declaration` (its cast clause covers tests).
 
 ## 12. Geometry-Test Surface
 
@@ -426,7 +332,7 @@ Run coverage explicitly when validating coverage thresholds. A normal passing te
 
 A CI or merge-queue failure in a project the change affects, including a crash with no failing assertion, is never re-queued or re-run to green by hand. Root-cause it, fix it in that PR or a prerequisite PR, and show the before/after evidence. Re-queue only a failure in a project the diff does not affect, with evidence that it also fails without the change. The only retry is the recorded one of § 16.2; nothing else re-runs a test, a task, a job or a queue entry.
 
-The thresholds below are the operator's bounds decision (O3 in the [CI flake quarantine blueprint](../research/ci-flake-quarantine-blueprint.md#decisions-for-the-operator)); the evidence behind them is that blueprint's [quarantine thresholds from history](../research/ci-flake-quarantine-blueprint.md#quarantine-thresholds-from-history-2026-11-25). The shared reporter (`@taucad/vitest-ci`) enforces § 16.2, with the run budget in the `Run affected tasks` gate. Until it and `validate-quarantine` enforce § 16.3–16.4, no test is quarantined.
+The thresholds below are the operator's bounds decision (O3 in the [CI flake quarantine blueprint](../research/ci-flake-quarantine-blueprint.md#decisions-for-the-operator)); the evidence behind them is that blueprint's [quarantine thresholds from history](../research/ci-flake-quarantine-blueprint.md#quarantine-thresholds-from-history-2026-11-25). The shared reporter (`@taucad/vitest-ci`) enforces § 16.2, with the run budget in the `Run affected tasks` gate. Until it and `validate-quarantine` enforce § 16.3–16.4, no test is quarantined. Until `flake-review.yml` and `validate-flake-review` enforce the reviewer gate of § 16.5, a fix that needs the reviewer waits and does not land.
 
 ### 16.1 Definition of Green
 
@@ -444,7 +350,7 @@ A task is green when every gating test passed, at most on its second attempt; ev
 | Infrastructure steps       | Non-test steps (apt, downloads, browser install) retry up to three times with backoff, each retry recorded as a job-level event |
 | No other retry             | No task-level or job-level automatic re-run, no automatic re-queue, and no manual re-queue of an affected project               |
 
-A retried pass is debt, not a home: a test that keeps needing it is quarantined and fixed (§ 16.3). Changed and new test files run ten times with shuffled order on the pull request, capped at 5 minutes, and a failure there fails the pull request. Do not knowingly land a new or changed test that flakes.
+A retried pass is debt, not a home: a test that keeps needing it is quarantined and fixed (§ 16.3). Changed and new test files run ten times with shuffled order on the pull request, capped at 5 minutes, and a failure there fails the pull request and is fixed under § 16.7. Do not knowingly land a new or changed test that flakes.
 
 ### 16.3 Quarantine
 
@@ -452,34 +358,128 @@ A flake is a pass and a failure of one test on the same inputs (one Nx task hash
 
 - **Where.** One `quarantine.json` at the root of the project that owns the test, on `main`. Quarantine state never lives in a repository variable, an issue label or an outside service.
 - **Scope.** One test identity, optionally narrowed to a variant (browser, OS, target). Never a file, a suite or a project.
-- **Entry.** Each entry names the test, owner, issue, class, quarantine date, expiry date and evidence. The ledger job opens the entry's pull request; it lands through the merge queue without a human when `validate-quarantine` passes. Until it lands, § 16.2 carries the test.
+- **Entry.** Each entry names the test, owner, issue, class, quarantine date, expiry date and evidence. The ledger job opens the entry's pull request; it lands through the merge queue without a human when `validate-quarantine` passes. Entry, release and expiry pull requests request no review. Until an entry lands, § 16.2 carries the test.
 - **Effect.** The quarantined test runs in the same job as before; its failure is printed, annotated and recorded. Only the task's verdict ignores it.
 - **Who edits it.** Only the ledger job adds, releases or expires entries; a fix never touches them (§ 16.5).
+- **Retraction.** A flake event recorded in error (a reporter defect, not a flake) is removed only by a `retractions` entry in `scripts/src/flake-ledger.json` naming the test, the event kinds, a cut-off time, the reason and the issue when one exists; the next ingestion drops it and notes the retraction in the ledger state. A retraction lands through the merge queue on a `flake-retraction/<issue>` branch that changes only `retractions`, after the reviewer's attestation (§ 16.5); the ledger job then closes the owner issue as retracted (`flake:retracted`). Nobody edits the `flake-ledger` branch by hand.
+- **Owner issue without an entry.** The ledger job closes an owner issue that has no entry when its test meets the release bar of § 16.5, or when no counted flake event remains for the test. Nobody closes an owner issue by hand.
 
-| Bound                    | Value                                                       | When reached                                                         |
-| ------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------- |
-| Entries in the workspace | 20                                                          | No new quarantine; the flake keeps gating behind the retry           |
-| Entries per project      | 8                                                           | The same, for that project                                           |
-| Age                      | 14 days                                                     | The entry is removed, the test gates again and the operator is paged |
-| Renewal                  | Once, by the operator, to 28 days in all                    | A further renewal fails validation                                   |
-| Return after release     | A return within 30 days of release counts as the same entry | Goes to the operator, not the agent                                  |
+| Bound                    | Value                                                                      | When reached                                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Entries in the workspace | 20                                                                         | No new quarantine; the flake keeps gating behind the retry                                                                 |
+| Entries per project      | 8                                                                          | The same, for that project                                                                                                 |
+| Age                      | 14 days                                                                    | The entry is removed, the test gates again and the operator is paged: an entry that expired unfixed is human-only (§ 16.5) |
+| Renewal                  | Once, by the operator, to 28 days in all: a renewal is human-only (§ 16.5) | A further renewal fails validation                                                                                         |
+| Return after release     | A return within 30 days of release counts as the same entry                | Goes to the agent as a new first attempt; to the operator after two failed attempts                                        |
 
 ### 16.4 Never-Quarantine Set
 
-Tests for money, data integrity, security boundaries and the formal models are never quarantined and always gate. `validate-quarantine` rejects an entry for them. A flake there pages the operator and starts an agent at once.
+Tests for money, data integrity, security boundaries and the formal models are never quarantined and always gate. `validate-quarantine` rejects an entry for them. A flake there gets an owner issue and keeps gating; the next hourly fixer run claims that issue ahead of every other issue. The nightly watchdog pages the operator only when the issue is still unclaimed two hours after it opened, or after its second failed attempt. A fix that changes product code in a money, data-integrity or security-boundary area of this set is human-only (§ 16.5): the agent opens the pull request with its proof, and it lands only on the operator's review. A test-only fix there, and any fix in the formal-model area, follows the landing table of § 16.5.
 
 ### 16.5 Fixing and Releasing a Flake
 
-An agent reproduces, classifies and fixes the flake through the normal merge queue. The fix states its mechanism, the reproducing mode with its failure count before the fix, and at least 100 straight passes after it.
+An agent claims the owner issue, then reproduces, classifies and fixes the flake through the normal merge queue. The fix states its mechanism, the reproducing variant with its failure count before the fix (`k` failures in `m` attempts), and the consecutive passes after it (`n`) with the bound they meet.
 
-| Fix                                                                                                               | Landing                         |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Test-only, reproduced, with the stress proof and a green `validate-flake-fix`                                     | Auto-merges through the queue   |
-| Touches product code, widens a tolerance (including a raised timeout) or loosens a matcher, or was not reproduced | Waits for the operator's review |
+| Evidence     | Requirement                                                                                                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source       | Only a `flake-repro.yml` report counts. A local or container run is never evidence                                                                                                                          |
+| Valid report | Every requested variant has at least one counted attempt and no attempt is `missing`; a post-fix report is also not cut short. An invalid report proves nothing in either direction                         |
+| Reproduced   | `k ≥ 1` failures in `m` counted attempts of one variant, before the fix                                                                                                                                     |
+| Proof        | `n` consecutive passes of that variant at the fix's head commit, with no failure, where `n ≥ 100` and `(1 − k/m)ⁿ ≤ 0.01` (2 failures in 80 need `n ≥ 182`)                                                 |
+| Unreproduced | At least 300 counted attempts across `repeat`, `suite` and `shuffle` with no failure before any change, and the same after it. The pull request states that its mechanism is an argument, not a measurement |
 
-A flake fix never skips or disables a test (`skip`, `todo`, `fails`, a false `runIf`), deletes a test or assertions, raises `retry` or any other retry count, adds a fixed sleep instead of awaiting the condition, or edits `quarantine.json`, the ledger, the reporter, the validators or a workflow. `validate-flake-fix` rejects each of these. A fix may raise a test or hook timeout only when its pull request states the measured p99 that justifies the new value on a `Timeout-budget:` line; such a fix is classed tolerance, never auto-merges and needs the operator's review.
+| Fix                                                                                                                                                                                   | Landing                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Test-only, reproduced, with the proof and a green `validate-flake-fix`                                                                                                                | Auto-merges through the queue                                                                               |
+| Touches product code or a test runner config, widens a tolerance (including a raised timeout), loosens a matcher, changes a snapshot, was not reproduced, or is a retraction (§ 16.3) | Lands through the queue after an independent reviewer session approves and `validate-flake-review` is green |
+| A human-only case (below)                                                                                                                                                             | Waits for the operator: it never auto-merges and the reviewer never approves it                             |
+
+**The reviewer.** The reviewer is a fresh agent session that did not author the fix. It reads the owner issue, the diff and the cited reports, and recomputes the bound itself. `flake-review.yml` re-checks the evidence and attests the verdict in a `github-actions[bot]` comment naming the pull request's head commit; `validate-flake-review` is green only for an approval of the current head, so a new push needs a new review. A session never reviews a fix it wrote: independence is checked against the `Claude-Session:` trailers of the pull request's commits, and a commit without that trailer is refused.
+
+**Linked fix.** A linked fix is a merged pull request from `flake/<issue>`, or a merged pull request labelled `flake` that references the owner issue, merged on or after the day the entry was created. A pull request that fixed the flake without being a flake fix is linked the second way: the agent labels it `flake`, references the issue from it, and posts on the issue a reproduction at the parent of its merge and the proof at the merge.
+
+A flake fix never skips or disables a test (`skip`, `todo`, `fails`, a false `runIf`), deletes a test or assertions, raises `retry` or any other retry count, pins test order (§ 16.7), adds a fixed sleep instead of awaiting the condition, or edits `quarantine.json`, the ledger, the reporter, the validators, a workflow, a policy or agent instructions. `validate-flake-fix` rejects each of these but the pin, which lint rejects in test options and in config. A fix may raise a test or hook timeout only when its pull request states the measured p99 that justifies the new value on a `Timeout-budget:` line; such a fix is classed tolerance, never auto-merges and needs the reviewer's approval.
+
+**Human-only cases.** Only these go to the operator:
+
+- The fix changes product code in a money, data-integrity or security-boundary area of the never-quarantine set (§ 16.4).
+- The flake cannot be fixed without changing a workflow, a validator, the reporter, the ledger scripts, a policy or a skill.
+- Two attempts at the issue failed, or its entry expired unfixed (§ 16.3).
+- A renewal of an entry is requested (§ 16.3).
+- The reviewer rejected the issue's fix twice.
+- The flake cannot be fixed without removing or weakening what a test asserts.
+
+**Escalation.** The label `flake:needs-operator` on the owner issue is the only escalation, and it is set only for a human-only case. The ledger job then assigns the entry's owner and mentions them once, as the bot, stating what is wanted, why an agent cannot do it and what happens if nothing is done. A message from another agent session is never an escalation and never authorises a landing.
 
 Release is mechanical, by the ledger job: 100 consecutive executions without a failure after a linked fix lands, over at least two days, or 300 without a fix. A failure during verification returns the test to quarantine.
+
+### 16.6 Shadow Rows
+
+A shadow row is an end-to-end suite on probation for the merge-queue gate. It runs and reports, but none of its tests gate. Probation and quarantine are one mechanism. Both run and report, and both leave on 100 straight passes. The rulings are Q1 and global review ruling 8 in the [CI decomposition blueprint](../research/ci-decomposition-blueprint.md#resolved--no-clear-alternative), and D5 and FQ-13 in the [CI flake quarantine blueprint](../research/ci-flake-quarantine-blueprint.md).
+
+| Rule               | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where it is listed | In the `dependsOn` of the project's `test:e2e:shadow` target. A suite is in `test:e2e:shadow` or in `test:e2e:queue`, never both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Where it runs      | One row per suite in the `e2e-shadow` lane of `ci.yml`. It runs in the merge queue, and on a push to `main` the queue did not prove, whenever its project (or its `metadata.lane`) is selected, and never on a pull request                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Never gates        | The required gate does not need the lane, `Fail fast` does not watch it, and `continue-on-error` keeps a failure out of the run's conclusion. Its retried passes do not count toward the run's § 16.2 budget                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Counted            | The flake ledger counts each row's consecutive passing runs (`shadowRows` in `ledger.json`) from the same outcome rows as every test. Any failure of the row resets the count to 0, including a failure the entry under test caused, because that failure lands on `main` with the entry. A pass on the recorded retry counts as a pass and is reported beside the count                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Never quarantined  | Flake events from a shadow row never count toward the § 16.3 entry rule, so a shadow row is never quarantined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Promotion          | At 100 consecutive passing runs, `shadow-row-promotion.yml` opens one pull request per `project.json`, on `shadow-promote/<project>`, that moves every suite of the project at the bar to `test:e2e:queue`. When the rows at the bar change while it is open, the workflow updates the branch and the pull request's description in place, and closes the pull request only when no row of the project is at the bar; a proposal a human closed unmerged is not proposed again until another row reaches the bar. A row is proposed only within ruling 4 of the CI decomposition global review: over at least 20 green merge-group runs, its p90 end offset is at most +14 min and its p90 job at most 12 min, as the flake ledger measures them (`timings` in `shadowRows`); a row over either bound stays a shadow row and is listed under "Held by ruling 4". The pull request is never auto-merged, because promotion changes the gate. A promoted row keeps its `metadata.lane`: the `test:e2e:queue` target carries the shadow target's lane, so desktop-e2e rows gate only when the `desktop` lane selects a project or the entry changes desktop-e2e (DC-27), as they ran in shadow |
+| Chat logs          | A gating row validates the chat logs it captured (`formal:logs`), and fails when it captured none, unless its target is in `SUITES_WITHOUT_CHAT` (`ci.yml`, `release-gate.yml` and `e2e-nightly.yml` hold one list). A shadow row's job says when it captured none. Before such a row is promoted, check that its specs open no chat and add its target to the list; a row that opens a chat and captured none has a broken capture hook, which is fixed instead                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Red tests          | A red test is never skipped, disabled or quarantined to keep its row green. Its file is held out of the row, keeps running where it ran before, and gets an owner issue. The target's `metadata.description` names every held-out file with that issue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+The held-out files now: none. A held-out file is listed here with its project, its row and its owner issues.
+
+A held-out file joins its row when its issue closes, or becomes a row of its own when joining would put the row over its time bound (chat-isolated-workspace, `test:e2e:browser-host-isolated-workspace`, #2969; the print dry run and sync-refusals, `test:e2e:print` and `test:e2e:sync-refusals`, #2754). A file over the bound on its own is split into rows by its top-level `describe` blocks, each row selecting its blocks with Vitest's `-t`; a red block is then held out as a file is, and becomes a row of its own when joining would put each row over the bound (two-client, `test:e2e:two-client-live` and `test:e2e:two-client-continue`, #2285; its "a project on the browser client" block, `test:e2e:two-client-browser`, #3068 and #3072). A file whose specs sit outside any `describe` gets one around them so a row can select them (browser-agent-host, `test:e2e:browser-agent-host-1` to `-3`, #2890 and #2297). The project's `metadata.description` is the source of truth, and this list follows it.
+
+### 16.7 Order Independence
+
+Make every test pass alone and in any order. Never let a test depend on state another test created, changed or left behind.
+
+**Why**: An order dependence is a failure waiting for a different order; burn-in shuffles changed files (§ 16.2) to find it on the pull request, not on `main` later.
+
+**Enforced by**: `tau-lint/no-pinned-test-order` (flags `shuffle: false` in Vitest test and suite options, and `sequence.shuffle: false` or `sequence.shuffle.tests: false` in Vitest config)
+
+- **Shared fixtures are read-only.** Treat what `beforeAll` builds as read-only. Create whatever a test mutates (stores, refs, tags, remotes, files, module state, globals, timers) per test, in `beforeEach` or as a per-test copy of a template built once. Otherwise write only under names the test owns, and assert on those names or relative to the state the test found.
+- **Never pin order.** `{ shuffle: false }` on `describe`, `it` or `test`, `sequence.shuffle: false` or `sequence.shuffle: { tests: false }` in a config, or a raised retry count never fixes an order dependence; each only switches off the check that reports it.
+- **Fix it before merge.** Fix a shuffled burn-in failure at the fixture, in that pull request or a linked one, before merge. This includes a failure that predates the pull request and that its change only exposed.
+
+Motivating case: `packages/revisions/src/revision-port.conformance.test.ts` built one store per adapter in `beforeAll` (the transport suite, one git http-backend remote), and its tests read and moved that store's tags, refs and checkouts. "The first version after Start is V2" held only because earlier tests ran first and cleaned up. Shuffled with no retry, 17 tests failed, on `main` too; nobody saw it until taucad/tau#2909 touched the file and burn-in selected it. The suites were then pinned with `{ shuffle: false }` to unblock that pull request, which hid the dependence. taucad/tau#2523 fixed the fixtures as below and the pins were removed.
+
+CORRECT:
+
+```typescript
+// Reads store-wide state (every tag): runs on a store of its own
+it('should list only the version it tagged', async () => {
+  await onItsOwnStore(async ({ port, child }) => {
+    const created = await port.tag({ name: 'Ready for print', revisionId: child });
+    expect(await port.listTags()).toStrictEqual([created]);
+  });
+});
+
+// Shares the beforeAll store: writes a name of its own, asserts on that name
+it('should list a version it tagged', async () => {
+  const created = await port.tag({ name: 'Lid of this row', revisionId: child });
+  expect(await port.listTags()).toContainEqual(created);
+});
+
+// Every test mutates the remote: one per test
+beforeEach(async () => {
+  fixture = await startGitHttpBackend({ root });
+});
+```
+
+INCORRECT:
+
+```typescript
+// Pinned so that earlier tests have tagged and cleaned up the shared store
+describe('RevisionPort conformance', { shuffle: false }, () => {
+  it('should number the first version after Start 2', async () => {
+    const created = await port.tag({ name: 'Ready for print', revisionId: child });
+    expect(created.number).toBe(2); // 3 when another test tagged first
+  });
+});
+```
 
 ## Summary Checklist
 
@@ -491,7 +491,10 @@ Before merging a test:
 - [ ] Fake timers are restored in `finally`
 - [ ] No `console.log` statements
 - [ ] Mock objects use `mock<T>()` from `vitest-mock-extended`, not `as unknown as`
+- [ ] Ids are minted or parsed from `examplePrefixedId`, never cast to a kind (§ 11)
 - [ ] Mock factories are shared, not duplicated per test file
 - [ ] Test names follow `should <verb> <outcome>` pattern
 - [ ] Structured data assertions check shape, not just existence
 - [ ] A flaky test is fixed at its cause, not skipped, slept on or given more retries, and any longer timeout carries a measured `Timeout-budget:`
+- [ ] A flake fix cites its `flake-repro.yml` reports and bound (§ 16.5); anything but a reproduced test-only fix lands only on the independent reviewer's attestation, and a human-only case only on the operator's review
+- [ ] The test passes alone and in any order: a shared `beforeAll` fixture is read-only or written only under names the test owns, and no order is pinned (§ 16.7)

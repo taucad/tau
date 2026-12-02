@@ -20,7 +20,10 @@ import type { ToolpathProgram } from '@taucad/slicer/toolpath';
 import { filamentModes } from '#components/printer/printer-filament-material.js';
 import type { FilamentMode } from '#components/printer/printer-filament-material.js';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { Label } from '@taucad/ui/components/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -580,33 +583,37 @@ function PrinterSimulation({
         </p>
         <details className='absolute right-2 bottom-2 max-h-full max-w-xs overflow-auto rounded-md bg-background/90 px-2 py-1 text-xs'>
           <summary className='cursor-action py-1 focus-visible:focus-outline'>Filament inspection</summary>
-          <label className='flex items-center justify-between gap-3 py-1'>
+          <Label className='justify-between gap-3 py-1 text-xs font-normal'>
             Colour by
-            <select
-              aria-label='Filament colour mode'
+            <Select
+              size='sm'
               value={appearance}
-              className='rounded border border-input bg-background px-2 py-1 focus-visible:focus-outline pointer-coarse:text-base'
-              onChange={(event) => {
-                const mode = filamentModes.find((value) => value === event.target.value);
+              onValueChange={(next) => {
+                const mode = filamentModes.find((value) => value === next);
                 if (mode) {
                   setAppearance(mode);
                 }
               }}
             >
-              <option value='filament'>Filament</option>
-              <option value='role'>Feature</option>
-              <option value='width'>Width</option>
-              <option value='speed'>Speed</option>
-              <option value='flow'>Volumetric flow</option>
-            </select>
-          </label>
+              <SelectTrigger aria-label='Filament colour mode' className='bg-background text-xs'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='filament'>Filament</SelectItem>
+                <SelectItem value='role'>Feature</SelectItem>
+                <SelectItem value='width'>Width</SelectItem>
+                <SelectItem value='speed'>Speed</SelectItem>
+                <SelectItem value='flow'>Volumetric flow</SelectItem>
+              </SelectContent>
+            </Select>
+          </Label>
           {appearance === 'width' || appearance === 'speed' || appearance === 'flow' ? (
             <p>
               Low → high: 0–{analysisMaximum.toFixed(2)}{' '}
               {appearance === 'width' ? 'mm' : appearance === 'speed' ? 'mm/s' : 'mm³/s'}
             </p>
           ) : null}
-          <label className='flex items-center gap-2 py-1'>
+          <Label className='gap-2 py-1 text-xs font-normal'>
             <Checkbox
               checked={emphasizeLayer}
               onCheckedChange={(value) => {
@@ -614,7 +621,7 @@ function PrinterSimulation({
               }}
             />
             Emphasize current layer
-          </label>
+          </Label>
           <FilamentInspection
             program={program}
             time={snapshot.time}
@@ -827,7 +834,7 @@ function PlaybackControls({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <label className='flex min-w-40 flex-1 items-center gap-2 text-xs'>
+      <Label className='min-w-40 flex-1 gap-2 text-xs font-normal'>
         <span className='sr-only'>Time</span>
         <input
           type='range'
@@ -842,8 +849,8 @@ function PlaybackControls({
             store.seek(Number(event.target.value));
           }}
         />
-      </label>
-      <label className='flex min-w-28 items-center gap-2 text-xs'>
+      </Label>
+      <Label className='min-w-28 gap-2 text-xs font-normal'>
         <span className='text-muted-foreground'>Layer</span>
         <input
           type='range'
@@ -858,8 +865,8 @@ function PlaybackControls({
             store.seekLayer(Number(event.target.value) - 1);
           }}
         />
-      </label>
-      <label className='flex h-6 items-center gap-2 text-xs'>
+      </Label>
+      <Label className='h-6 gap-2 text-xs font-normal'>
         <Switch
           size='sm'
           aria-label='Live'
@@ -874,7 +881,7 @@ function PlaybackControls({
             · {live?.isActive ? 'The printer is running another file' : 'No active run to follow'}
           </span>
         )}
-      </label>
+      </Label>
       <Button type='button' size='sm' variant='ghost' disabled={snapshot.isLive} onClick={store.reset}>
         <RotateCcw aria-hidden />
         Reset
@@ -910,11 +917,10 @@ function ToolpathFilter({
   }, []);
   return (
     <section aria-label='G-code filter' className='absolute top-2 right-2 rounded-md bg-background/80 text-xs'>
-      <button
-        type='button'
+      <ButtonBase
         aria-expanded={isOpen}
         aria-controls={listId}
-        className='flex w-full cursor-action items-center gap-1.5 rounded-md px-2 py-1.5 outline-none hover:bg-accent focus-visible:focus-outline'
+        className='flex w-full cursor-action items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent'
         onClick={toggleOpen}
       >
         <ListFilter aria-hidden className='size-3.5' />
@@ -923,14 +929,14 @@ function ToolpathFilter({
           aria-hidden
           className={cn('ml-auto size-3.5 transition-transform duration-150 ease-out', isOpen ? '' : '-rotate-90')}
         />
-      </button>
+      </ButtonBase>
       {isOpen ? (
         <div id={listId}>
           <ul className='flex flex-col gap-1.5 px-2 pt-0.5 pb-2'>
             {toolpathGroups.map((group, index) =>
               counts[index] ? (
                 <li key={group}>
-                  <label className='flex cursor-action items-center gap-2'>
+                  <Label className='cursor-action gap-2 text-xs font-normal'>
                     <Checkbox
                       checked={!hiddenGroups.has(group)}
                       onCheckedChange={(checked) => {
@@ -946,7 +952,7 @@ function ToolpathFilter({
                       }))}
                     />
                     {toolpathGroupLabels[group]}
-                  </label>
+                  </Label>
                 </li>
               ) : null,
             )}

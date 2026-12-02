@@ -428,6 +428,25 @@ describe('chatRun races (W7.r1)', () => {
     expect(harness.actor.getSnapshot().value).toEqual({ idle: 'free' });
   });
 
+  /* NoPendingAfterEnd (ChatRunSlot.tla): the driver ends before the request's batch commits (a slow flush, #2398).
+   * The ending still resolves the request its rows ordered, so no approval outlives its run. */
+  it('should resolve a request whose batch has not committed when the external run ends', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness, 'external');
+    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.report('failed');
+    await harness.commit();
+    await harness.commit();
+
+    const interrupts = harness.log.rows.filter((event) => event.type === 'interrupt.recorded');
+    expect(interrupts.map((event) => [event.interruptId, event.phase])).toEqual([
+      ['interrupt-1', 'requested'],
+      ['interrupt-1', 'resolved'],
+    ]);
+    expect(Object.keys(harness.log.ledger().runs['run-1']?.pendingInterrupts ?? {})).toEqual([]);
+    expect(harness.actor.getSnapshot().value).toEqual({ idle: 'free' });
+  });
+
   // P3: without placement, a resume opens attempt 2, so the first driver's late report ends nothing.
   it('should drop a stale driver report after a resume without placement', async () => {
     const clock = new StepClock();
@@ -549,6 +568,65 @@ describe('chatRun cancelled rows: kept, withdrawn or plain', () => {
     await harness.commit();
 
     expect(cancelledDetail(harness)).toEqual(withdrawn);
+  });
+
+  /* Send now ends the run so the person's next message takes over: the handoff is never a Stop, whatever was kept. */
+  const supersede = (commandId: string) =>
+    ({ type: 'cancel', commandId, payload: { chatId, runId: 'run-1', supersede: true } }) as const;
+  const superseded = { code: 'TURN_SUPERSEDED', message: 'Your next message took over this turn.' };
+
+  it('should write TURN_SUPERSEDED, not USER_STOPPED, when Send now ends a kept turn', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.driverWrites([committedTurn]);
+    await harness.send(supersede('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
+    expect(harness.log.ledger().runs['run-1']).toMatchObject({ lifecycle: 'cancelled', failure: superseded });
+  });
+
+  it('should write TURN_SUPERSEDED when Send now ends a turn not kept yet', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.send(supersede('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
+  });
+
+  it('should write TURN_SUPERSEDED for a superseding cancel held until the attempt launches', async () => {
+    const harness = createChatRunHarness();
+    await harness.open();
+    await harness.send(commands.start('cmd-start'));
+    await harness.send(supersede('c1'));
+    await harness.admit();
+    await harness.commit();
+    await harness.commit();
+
+    expect(harness.log.rows.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
+      state: 'cancelled',
+      executed: false,
+      detail: superseded,
+    });
+  });
+
+  it('should write TURN_SUPERSEDED when Send now ends a paused, kept turn', async () => {
+    const clock = new StepClock();
+    const harness = createChatRunHarness({ clock });
+    await toRunning(harness);
+    await harness.driverWrites([committedTurn]);
+    await harness.send(commands.interrupt('i1'));
+    await clock.advanceAsync(30_000);
+    await harness.commit();
+    expect(harness.actor.getSnapshot().value).toEqual({ idle: 'paused' });
+
+    await harness.send(supersede('c1'));
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
   });
 
   /* The paused cancel reads the ending's rule: an external turn committed but never prompted is not kept there either. */

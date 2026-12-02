@@ -1032,16 +1032,8 @@ describe('rpc-handlers', () => {
 
       it('preserves both concurrent edits across adapters sharing one filesystem authority', async () => {
         let current = new Uint8Array(new TextEncoder().encode('alpha = 1;\nbeta = 1;\n'));
-        let initialReads = 0;
-        const bothInitialReads = Promise.withResolvers<void>();
         mockFm.readFile.mockImplementation(async () => {
-          if (initialReads < 2) {
-            initialReads += 1;
-            if (initialReads === 2) {
-              bothInitialReads.resolve();
-            }
-            await bothInitialReads.promise;
-          }
+          await Promise.resolve();
           return new Uint8Array(current);
         });
         mockFm.writeFile.mockImplementation(async (_path, data) => {
@@ -1069,8 +1061,46 @@ describe('rpc-handlers', () => {
           secondAdapter.editFile({ targetFile: 'main.ts', oldString: 'beta = 1;', newString: 'beta = 2;' }),
         ]);
 
-        expect([first.staleRecovered, second.staleRecovered].filter(Boolean)).toHaveLength(1);
+        /* Each edit holds the path's claim from read to commit, so the second reads the first's bytes: no re-plan. */
+        expect([first.staleRecovered, second.staleRecovered].filter(Boolean)).toHaveLength(0);
         expect(new TextDecoder().decode(current)).toBe('alpha = 2;\nbeta = 2;\n');
+      });
+
+      /* Parallel tool calls blueprint WP-1 (d): the same shape as the provider adapter. Five edits started together
+       * lost three when only the commit was queued. */
+      it('commits every non-overlapping edit to one file when all start together', async () => {
+        const regions = ['roof', 'window', 'door', 'walls', 'bay'];
+        const original = regions.map((name) => `const ${name} = 1;\n`).join('\n');
+        let current = new Uint8Array(new TextEncoder().encode(original));
+        mockFm.readFile.mockImplementation(async () => {
+          await Promise.resolve();
+          return new Uint8Array(current);
+        });
+        mockFm.writeFile.mockImplementation(async (_path, data) => {
+          const replacement = new Uint8Array(data);
+          await Promise.resolve();
+          current = replacement;
+        });
+        mockFm.stat.mockImplementation(async () => textFileStat(current.byteLength));
+        mockFm.whenServicesReady.mockResolvedValue({ treeService: createMockTreeService() });
+        createRpcHandlers({
+          chatId: 'chat_parallel_edits',
+          fileManager: mockFm as RpcHandlerDependencies['fileManager'],
+        });
+        const adapter = capturedDeps!.fileSystem;
+
+        const settled = await Promise.allSettled(
+          regions.map(async (name) =>
+            adapter.editFile({
+              targetFile: 'main.ts',
+              oldString: `const ${name} = 1;`,
+              newString: `const ${name} = 2;`,
+            }),
+          ),
+        );
+
+        expect(settled.map((outcome) => outcome.status)).toStrictEqual(regions.map(() => 'fulfilled'));
+        expect(new TextDecoder().decode(current)).toBe(original.replaceAll('= 1;', '= 2;'));
       });
     });
   });

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import type { VirtuosoHandle } from 'react-virtuoso';
+import { Button } from '@taucad/ui/components/button';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
 import { TraceConditionPicker } from '#components/kernel/trace-condition-picker.js';
@@ -53,7 +54,6 @@ import {
   getVisibleAttributes,
 } from '#routes/w.$workspace.$project/chat-kernel-utils.js';
 import { cn } from '@taucad/ui/utils/cn';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 
 type ExplorerProperties = {
   readonly spanTree: SpanNode[];
@@ -368,12 +368,10 @@ function TreeRow({
             {/* The expand toggle is 16px for a mouse and the 24px floor under a coarse pointer (I3). */}
             <span className='mr-1.5 flex size-4 shrink-0 items-center justify-center pointer-coarse:size-6'>
               {hasChildren ? (
-                <button
+                <Button
                   type='button'
-                  className={nestedActionVariants({
-                    className:
-                      'flex size-4 items-center justify-center rounded-sm outline-none focus-visible:focus-outline pointer-coarse:size-6',
-                  })}
+                  variant='nested'
+                  size='icon-2xs'
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} children for ${node.entry.name}`}
                   aria-expanded={!isCollapsed}
                   onClick={(event) => {
@@ -386,7 +384,7 @@ function TreeRow({
                   ) : (
                     <ChevronDown className='size-3.5' style={{ color: categorySvgColors[category] }} />
                   )}
-                </button>
+                </Button>
               ) : (
                 <span className={cn('size-1.5 rounded-full', categoryDotColors[category])} />
               )}
@@ -527,12 +525,10 @@ function TimelineRow({
             {/* The expand toggle is 16px for a mouse and the 24px floor under a coarse pointer (I3). */}
             <span className='mr-1.5 flex size-4 shrink-0 items-center justify-center pointer-coarse:size-6'>
               {hasChildren ? (
-                <button
+                <Button
                   type='button'
-                  className={nestedActionVariants({
-                    className:
-                      'flex size-4 items-center justify-center rounded-sm outline-none focus-visible:focus-outline pointer-coarse:size-6',
-                  })}
+                  variant='nested'
+                  size='icon-2xs'
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} children for ${node.entry.name}`}
                   aria-expanded={!isCollapsed}
                   onClick={(event) => {
@@ -545,7 +541,7 @@ function TimelineRow({
                   ) : (
                     <ChevronDown className='size-3.5' style={{ color: categorySvgColors[category] }} />
                   )}
-                </button>
+                </Button>
               ) : (
                 <span className={cn('size-1.5 rounded-full', categoryDotColors[category])} />
               )}

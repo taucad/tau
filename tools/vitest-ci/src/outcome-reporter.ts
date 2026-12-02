@@ -55,8 +55,9 @@ export type OutcomeExecution = {
  *
  * `id` is `<project> › <file relative to the project> > <suite> > <title>`, the identity a ledger joins history on.
  * `targetKey` is the target with a `:shard-<n>` suffix removed, so a re-deal keeps a history. `state` is the final
- * state after any in-process retry; `retryCount` and `flaky` say whether it took more than one attempt. `errors`
- * holds the first line of each error the test raised, one per failed attempt. A field that is `undefined` here is
+ * state after any in-process retry; `retryCount` and `flaky` say whether it took more than one attempt. `flaky` is
+ * Vitest's own: any pass after a failed attempt, a flake event. That includes an expected failure (`it.fails`) whose
+ * body passed once and then failed; one that failed as expected ends after its first attempt. `errors` holds the first line of each error the test raised, one per failed attempt. A field that is `undefined` here is
  * written as `null`, so every line carries every key.
  *
  * @public

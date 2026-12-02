@@ -19,7 +19,7 @@
  */
 
 import type { FileSystemProvider, PrivateStore } from '@taucad/filesystem';
-import { ResourceQueue } from '@taucad/filesystem';
+import { ResourceQueue, workerTimings } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
 import type { ComputeWorker } from '#compute-worker/compute-worker.js';
 import { jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
@@ -870,7 +870,8 @@ export const createObjectStore = (options: ObjectStoreOptions): ObjectStore => {
           });
         }
         const built = await builder.finish();
-        names.push(await publishPack(built.pack, await indexBuiltPack(built, compute), built.checksum));
+        const index = await workerTimings.span('import.index', async () => indexBuiltPack(built, compute));
+        names.push(await publishPack(built.pack, index, built.checksum));
       }
       batch = [];
       bytes = 0;

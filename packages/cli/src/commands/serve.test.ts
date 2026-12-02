@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { defaultDependencyStore } from '@taucad/host';
@@ -72,6 +73,10 @@ vi.mock('#native-kernels.js', () => ({
 const roots: string[] = [];
 
 afterEach(async () => {
+  /* The counters are shared module state, so a shuffled order must not carry one test's opens into another. */
+  nativeKernels.opened = 0;
+  nativeKernels.reports.length = 0;
+  vi.clearAllMocks();
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -152,6 +157,60 @@ describe('agentWorkspaceRoot', () => {
     expect(() => agentWorkspaceRoot(undefined, join(root, 'packages', 'part'))).toThrow(
       `inside the Git checkout at ${root},`,
     );
+  });
+});
+
+describe('agentWorkspaceRoot served-folder refusals', () => {
+  it('should refuse a filesystem root, named or defaulted', () => {
+    const filesystemRoot = parse(process.cwd()).root;
+
+    for (const serve of [
+      () => agentWorkspaceRoot(filesystemRoot, tmpdir()),
+      () => agentWorkspaceRoot(undefined, filesystemRoot),
+    ]) {
+      expect(serve).toThrow(
+        expect.objectContaining({
+          code: 'WORKSPACE_UNSERVABLE',
+          exit: 2,
+          message: `tau serve will not serve ${filesystemRoot}: it is a filesystem root, and a served project is a folder inside one. Pass --workspace=<directory> to serve a project folder.`,
+        }),
+      );
+    }
+  });
+
+  it('should refuse a dot-named folder, named or defaulted, whether or not it exists yet', async () => {
+    const root = await directory();
+    const hidden = join(root, '.hidden');
+    await mkdir(hidden);
+    await writeFile(join(hidden, 'tau.json'), '{}\n');
+    const refusal = (folder: string) =>
+      expect.objectContaining({
+        code: 'WORKSPACE_UNSERVABLE',
+        exit: 2,
+        message: `tau serve will not serve ${folder}: its name starts with a dot, and Tau does not open a dot-named folder as a project. Pass --workspace=<directory> to serve a folder with another name.`,
+      }) as unknown;
+
+    expect(() => agentWorkspaceRoot(hidden, root)).toThrow(refusal(hidden));
+    expect(() => agentWorkspaceRoot(undefined, hidden)).toThrow(refusal(hidden));
+    expect(() => agentWorkspaceRoot(join(root, '.not-yet'), root)).toThrow(refusal(join(root, '.not-yet')));
+  });
+
+  it('should refuse a folder that resolves to a dot-named one, which is the folder the daemon serves', async () => {
+    const root = realpathSync.native(await directory());
+    const hidden = join(root, '.hidden');
+    await mkdir(hidden);
+    await symlink(hidden, join(root, 'visible'));
+
+    expect(() => agentWorkspaceRoot(join(root, 'visible'), root)).toThrow(
+      expect.objectContaining({ code: 'WORKSPACE_UNSERVABLE', message: expect.stringContaining(hidden) as string }),
+    );
+  });
+
+  it('should serve a folder inside a dot-named one', async () => {
+    const root = await directory();
+    await mkdir(join(root, '.config', 'project'), { recursive: true });
+
+    expect(agentWorkspaceRoot(join(root, '.config', 'project'), root)).toBe(join(root, '.config', 'project'));
   });
 });
 

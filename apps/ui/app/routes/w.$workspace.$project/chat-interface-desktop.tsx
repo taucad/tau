@@ -4,6 +4,7 @@ import type { DockviewApi } from 'dockview-react';
 import { LayoutPriority } from 'allotment';
 import type { AllotmentHandle } from 'allotment';
 import { Allotment } from '#components/panes/allotment.js';
+import { DockviewStyles } from '#components/panes/dockview-styles.js';
 import { useSelector } from '@xstate/react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ChatHistoryGate, ChatInterfaceSessionGate } from '#routes/w.$workspace.$project/focused-chat-gate.js';
@@ -12,7 +13,7 @@ import { getWorkbenchTabIcon, WorkbenchDockview } from '#routes/w.$workspace.$pr
 import { WorkbenchToggle } from '#routes/w.$workspace.$project/workbench-toggle.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
-import { WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
+import { WorkbenchLaneFrame, WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
 import { OpenWaitReveal } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { frameHintKey, writeWideFrameHint } from '#lib/frame-hint.js';
@@ -33,8 +34,37 @@ import {
   tightWorkspaceWidth,
 } from '@taucad/ui-core/constants/editor.constants';
 import { cn } from '@taucad/ui/utils/cn';
+import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
+import type { AdmissionGate } from '#hooks/use-admission.js';
 
 export const compactWorkspaceWidth = 1120;
+
+/* E2c: the workbench lane is the workbench unit, and it ends `other`, which the desktop has no pane of its own for. */
+const workbenchUnits = ['workbench', 'other'] as const;
+
+/**
+ * The workbench lane's content (E2c, `admissionOrder` flag): the live dock once the admission fold admits the workbench
+ * unit, its frame until then, and the marker that reports the unit (and `other`) from the commit the dock lands in. Without a fold the
+ * gate is open and there is no marker. A function, not a component, so the flag off renders exactly as before.
+ *
+ * @param lane - The unit's gate, its commit report and the dock's API callback.
+ * @returns The lane's children.
+ * @internal
+ */
+export const workbenchLane = ({
+  admission,
+  commitRef,
+  onApiChange,
+}: Readonly<{
+  admission: AdmissionGate;
+  commitRef: ReturnType<typeof useAdmissionCommitRef>;
+  onApiChange: (api: DockviewApi | undefined) => void;
+}>): React.ReactNode => (
+  <>
+    {admission === 'open' ? <WorkbenchDockview onApiChange={onApiChange} /> : <WorkbenchLaneFrame />}
+    {commitRef === undefined ? null : <span hidden ref={commitRef} />}
+  </>
+);
 
 /**
  * Reserve the titlebar-controls width in front of the top-left group's tab
@@ -70,6 +100,10 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const chatVisible = desktopLayout.chatOpen && (!isCompact || compactAuxiliary === 'chat');
   const workbenchVisible = desktopLayout.workbenchOpen && (!isCompact || compactAuxiliary === 'workbench');
   const lanes = useMemo(() => ({ chat: chatVisible, workbench: workbenchVisible }), [chatVisible, workbenchVisible]);
+  /* E2c (`admissionOrder` flag): the workbench dock waits for its unit and its lane reports it and `other`; the
+   * transcript lane reports the urgent outputs (`ChatHistoryGate`). Without the flag the gate is open, no ref exists. */
+  const workbenchAdmission = useAdmissionGate('workbench');
+  const workbenchCommitRef = useAdmissionCommitRef(workbenchUnits, 'workbench.lane');
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -143,13 +177,14 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
       ?.focus();
   }, [areLanesLaidOut]);
 
-  /* Allotment sizes the panes it adds at their preferred widths before it applies `visible`, so a
-   * hidden workbench still takes its width on the first layout and squeezes the chat lane to its
-   * minimum (280 px rather than 320 px at a 1056 px workspace). Once that first layout lands, the chat
-   * lane gets its preferred width back from the viewer, in the same commit that reveals the panes. */
+  /* Allotment sizes the panes it adds at their preferred widths before it applies `visible`, so a hidden lane still
+   * takes its width on the first layout and squeezes a shown one toward its minimum: the chat lane to 280 px rather
+   * than 320 px at a 1056 px workspace, and a compact workspace's Workbench lane below its 420 px. Once that first
+   * layout lands, each shown lane gets its preferred width back from the viewer, in the same commit that reveals the
+   * panes, so the live lanes land on the workspace frame's boxes. */
   const lanesRef = useRef<AllotmentHandle>(null);
   useLayoutEffect(() => {
-    if (!areLanesLaidOut || !chatVisible) {
+    if (!areLanesLaidOut) {
       return;
     }
     const views = containerRef.current?.querySelector('.split-view-container')?.children;
@@ -158,10 +193,12 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
     }
     const sizes = Array.from(views, (view) => view.getBoundingClientRect().width);
     const [chat = 0, viewer = 0, workbench = 0] = sizes;
-    const missing = desktopLayout.chatWidth - chat;
+    const chatTarget = chatVisible ? Math.max(chat, desktopLayout.chatWidth) : chat;
+    const workbenchTarget = workbenchVisible ? Math.max(workbench, desktopLayout.workbenchWidth) : workbench;
+    const missing = chatTarget - chat + (workbenchTarget - workbench);
     const viewerMinimum = isTight ? panelMinSizeViewerTight : panelMinSizeViewer;
     if (missing > 0 && viewer - missing >= viewerMinimum) {
-      lanesRef.current?.resize([desktopLayout.chatWidth, viewer - missing, workbench]);
+      lanesRef.current?.resize([chatTarget, viewer - missing, workbenchTarget]);
     }
     // Only the first layout: later widths are the person's own, and persisted on drag end.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the lanes first lay out
@@ -204,6 +241,11 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
 
   return (
     <ChatContextInsertionProvider>
+      {/* The docks' stylesheet, loaded with the layout: a sheet with a precedence holds its nearest boundary until it
+          loads. Each dock renders it too, inside its lane, where that boundary is the split view's per-pane one and its
+          fallback a spinner in place of the lane (Progressive Loading Policy rule 15). Here it holds this layout's
+          boundary instead, whose fallback draws nothing, so the frame's lanes stay until the docks can draw. */}
+      <DockviewStyles />
       <WorkspaceLanesContext.Provider value={lanes}>
         <div
           ref={containerRef}
@@ -292,7 +334,11 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                         priority={LayoutPriority.Low}
                         visible={workbenchVisible}
                       >
-                        <WorkbenchDockview onApiChange={setWorkbenchApi} />
+                        {workbenchLane({
+                          admission: workbenchAdmission,
+                          commitRef: workbenchCommitRef,
+                          onApiChange: setWorkbenchApi,
+                        })}
                       </Allotment.Pane>
                     </Allotment>
                   ) : (

@@ -57,6 +57,20 @@ describe('parameterFileResolverMiddleware', () => {
     parameterFileResolverMiddleware = await resolveParameterFileResolverMiddleware();
   });
 
+  /** What the runtime does with the hook: resolve the parameters before any key, then run the chain on them. */
+  const evaluateThrough = async (
+    input: ReturnType<typeof createMockInput>,
+    handler: ReturnType<typeof createMockEvaluateHandler>,
+    runtime: ReturnType<typeof createMockRuntime<Record<string, never>, ParameterFileOptions>>,
+  ) => handler({ ...input, parameters: await parameterFileResolverMiddleware.resolveParameters!(input, runtime) });
+
+  it('should declare its record keyed through the parameters it resolves and wrap no evaluation', () => {
+    expect(parameterFileResolverMiddleware.wrapEvaluate).toBeUndefined();
+    expect(
+      parameterFileResolverMiddleware.resolve!({ entryPath: 'main.ts' }, createDependencyRuntime({ watchDebounce: 0 })),
+    ).toEqual([expect.objectContaining({ keyedBy: 'parameters', affects: ['evaluate'] })]);
+  });
+
   it('should have correct name', () => {
     expect(parameterFileResolverMiddleware.name).toBe('ParameterFileResolver');
   });
@@ -69,7 +83,7 @@ describe('parameterFileResolverMiddleware', () => {
       }),
     });
 
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
 
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -86,7 +100,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileError: notFound,
     });
 
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
 
     expect(handler).toHaveBeenCalledWith(input);
   });
@@ -97,9 +111,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileError: permissionError,
     });
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toThrow(
-      permissionError,
-    );
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toThrow(permissionError);
     expect(permissionError.name).toBe('Error');
     expect(permissionError.message).toBe('EACCES: permission denied');
     expect(handler).not.toHaveBeenCalled();
@@ -110,7 +122,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileResult: '{invalid json',
     });
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toMatchObject({
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_RECORD' }],
     });
     expect(handler).not.toHaveBeenCalled();
@@ -121,7 +133,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileResult: JSON.stringify({ groups: {} }),
     });
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toMatchObject({
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_RECORD' }],
     });
     expect(handler).not.toHaveBeenCalled();
@@ -132,7 +144,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileResult: JSON.stringify({ activeGroup: 'default' }),
     });
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toMatchObject({
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_RECORD' }],
     });
     expect(handler).not.toHaveBeenCalled();
@@ -161,7 +173,7 @@ describe('parameterFileResolverMiddleware', () => {
       readFileResult: JSON.stringify(entry),
     });
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toMatchObject({
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toMatchObject({
       issues: [{ code: 'INVALID_RECORD' }],
     });
     expect(handler).not.toHaveBeenCalled();
@@ -171,7 +183,7 @@ describe('parameterFileResolverMiddleware', () => {
     const current = createTestContext({
       readFileResult: JSON.stringify({ activeGroup: 'default', groups: { default: { values: { width: 42 } } } }),
     });
-    await parameterFileResolverMiddleware.wrapEvaluate!(current.input, current.handler, current.runtime);
+    await evaluateThrough(current.input, current.handler, current.runtime);
     expect(current.handler).toHaveBeenCalledWith(expect.objectContaining({ parameters: { width: 42 } }));
 
     const retired = createTestContext({
@@ -182,9 +194,9 @@ describe('parameterFileResolverMiddleware', () => {
         groups: { default: { values: { width: 99 } } },
       }),
     });
-    await expect(
-      parameterFileResolverMiddleware.wrapEvaluate!(retired.input, retired.handler, retired.runtime),
-    ).rejects.toMatchObject({ issues: [{ code: 'INVALID_RECORD' }] });
+    await expect(evaluateThrough(retired.input, retired.handler, retired.runtime)).rejects.toMatchObject({
+      issues: [{ code: 'INVALID_RECORD' }],
+    });
     expect(retired.handler).not.toHaveBeenCalled();
   });
 
@@ -197,7 +209,7 @@ describe('parameterFileResolverMiddleware', () => {
       input: { parameters: { width: 10, depth: 5 } },
     });
 
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
 
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -215,7 +227,7 @@ describe('parameterFileResolverMiddleware', () => {
       input: { parameters: { width: 10, height: 20 } },
     });
 
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
 
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -233,7 +245,7 @@ describe('parameterFileResolverMiddleware', () => {
       input: { parameters: { height: 20 } },
     });
 
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
 
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -255,7 +267,7 @@ describe('parameterFileResolverMiddleware', () => {
         },
       }),
     });
-    await parameterFileResolverMiddleware.wrapEvaluate!(stored.input, stored.handler, stored.runtime);
+    await evaluateThrough(stored.input, stored.handler, stored.runtime);
     expect(stored.handler).toHaveBeenCalledWith(expect.objectContaining({ parameters: { width: '20 in' } }));
 
     const overridden = createTestContext({
@@ -271,7 +283,7 @@ describe('parameterFileResolverMiddleware', () => {
       }),
       input: { parameters: { width: 508 } },
     });
-    await parameterFileResolverMiddleware.wrapEvaluate!(overridden.input, overridden.handler, overridden.runtime);
+    await evaluateThrough(overridden.input, overridden.handler, overridden.runtime);
     expect(overridden.handler).toHaveBeenCalledWith(expect.objectContaining({ parameters: { width: 508 } }));
   });
 
@@ -290,7 +302,7 @@ describe('parameterFileResolverMiddleware', () => {
         },
       });
 
-      await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+      await evaluateThrough(input, handler, runtime);
 
       const calledParams = (
         vi.mocked(handler).mock.calls[0]![0] as {
@@ -325,7 +337,7 @@ describe('parameterFileResolverMiddleware', () => {
         },
       });
 
-      await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+      await evaluateThrough(input, handler, runtime);
 
       const calledParams = (
         vi.mocked(handler).mock.calls[0]![0] as {
@@ -356,7 +368,7 @@ describe('parameterFileResolverMiddleware', () => {
         input: { parameters: originalParameters },
       });
 
-      await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+      await evaluateThrough(input, handler, runtime);
 
       const calledParams = (
         vi.mocked(handler).mock.calls[0]![0] as {
@@ -377,7 +389,7 @@ describe('parameterFileResolverMiddleware', () => {
       makeEntry({ activeGroup: 'default', groups: { default: { values: { size: { width } } } } });
     const render = async (content: string) => {
       const { input, handler, runtime } = createTestContext({ readFileResult: content });
-      await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+      await evaluateThrough(input, handler, runtime);
       const { parameters } = vi.mocked(handler).mock.calls[0]![0] as { parameters: Record<string, unknown> };
       // A handler that mutates its input must not reach the next render's values.
       (parameters['size'] as { width: number }).width = -1;
@@ -390,7 +402,7 @@ describe('parameterFileResolverMiddleware', () => {
     expect(await render(record(31))).toEqual({ size: { width: -1 } });
     expect(decode).toHaveBeenCalledOnce();
     const { input, handler, runtime } = createTestContext({ readFileResult: record(31) });
-    await parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime);
+    await evaluateThrough(input, handler, runtime);
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({ parameters: { size: { width: 31 } } }));
 
     await render(record(32));
@@ -407,7 +419,7 @@ describe('parameterFileResolverMiddleware', () => {
     });
     vi.mocked(handler).mockRejectedValueOnce(handlerError);
 
-    await expect(parameterFileResolverMiddleware.wrapEvaluate!(input, handler, runtime)).rejects.toThrow(handlerError);
+    await expect(evaluateThrough(input, handler, runtime)).rejects.toThrow(handlerError);
     expect(handlerError.name).toBe('SyntaxError');
     expect(handlerError.message).toBe('handler failed');
     expect(handler).toHaveBeenCalledOnce();
@@ -423,7 +435,12 @@ describe('parameterFileResolverMiddleware', () => {
       );
 
       expect(result).toEqual([
-        { path: `${parametersDirectory}/main.ts.json`, affects: ['evaluate'], watchDebounce: 200 },
+        {
+          path: `${parametersDirectory}/main.ts.json`,
+          affects: ['evaluate'],
+          watchDebounce: 200,
+          keyedBy: 'parameters',
+        },
       ]);
     });
 

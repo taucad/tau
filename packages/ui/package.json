@@ -47,6 +47,7 @@
     "./components/badge": "./src/components/badge.tsx",
     "./components/breadcrumb": "./src/components/breadcrumb.tsx",
     "./components/button": "./src/components/button.tsx",
+    "./components/button-base": "./src/components/button-base.tsx",
     "./components/button-group": "./src/components/button-group.tsx",
     "./components/calendar": "./src/components/calendar.tsx",
     "./components/card": "./src/components/card.tsx",
@@ -78,6 +79,7 @@
     "./components/label": "./src/components/label.tsx",
     "./components/loader": "./src/components/loader.tsx",
     "./components/menu-disclosure-item": "./src/components/menu-disclosure-item.tsx",
+    "./components/menu-item-button": "./src/components/menu-item-button.tsx",
     "./components/menu-slider-item": "./src/components/menu-slider-item.tsx",
     "./components/menu.variants": "./src/components/menu.variants.ts",
     "./components/modified-indicator": "./src/components/modified-indicator.tsx",
@@ -177,6 +179,11 @@
         "types": "./dist/components/button.d.mts",
         "import": "./dist/components/button.mjs",
         "default": "./dist/components/button.mjs"
+      },
+      "./components/button-base": {
+        "types": "./dist/components/button-base.d.mts",
+        "import": "./dist/components/button-base.mjs",
+        "default": "./dist/components/button-base.mjs"
       },
       "./components/button-group": {
         "types": "./dist/components/button-group.d.mts",
@@ -332,6 +339,11 @@
         "types": "./dist/components/menu-disclosure-item.d.mts",
         "import": "./dist/components/menu-disclosure-item.mjs",
         "default": "./dist/components/menu-disclosure-item.mjs"
+      },
+      "./components/menu-item-button": {
+        "types": "./dist/components/menu-item-button.d.mts",
+        "import": "./dist/components/menu-item-button.mjs",
+        "default": "./dist/components/menu-item-button.mjs"
       },
       "./components/menu-slider-item": {
         "types": "./dist/components/menu-slider-item.d.mts",
@@ -611,6 +623,7 @@
     "@taucad/nx": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",
+    "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/culori": "^4.0.1",

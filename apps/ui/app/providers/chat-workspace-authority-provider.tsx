@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo } from 'reac
 import type { ProviderCapabilities } from '@taucad/filesystem';
 import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { useProjectManager } from '#hooks/use-project-manager.js';
+import { useProject } from '#hooks/use-project.js';
+import { chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
@@ -121,6 +123,8 @@ export const waitForRootedBridgeOpener = async (fileManagerRef: FileManagerRef):
 
 export function ChatWorkspaceAuthorityProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const { patchChat, invalidateProjectedChats } = useProjectManager();
+  /* A placed chat is one of this project's: its record is in the working copy this route names. */
+  const { projectId } = useProject();
   const chatSessions = useChatSessionStore();
   /* This is a passive consumer of the retained project session's connection;
    * `ProjectSessionBinding` owns its lifecycle once for the whole subtree. */
@@ -140,9 +144,9 @@ export function ChatWorkspaceAuthorityProvider({ children }: { readonly children
   );
   const placeChat = useCallback(
     async (chatId: string, checkoutId: string): Promise<void> => {
-      await patchChat(chatId, 'checkoutId', checkoutId);
+      await patchChat(chatWorkingCopyOf(projectId).workingCopyId, chatId, 'checkoutId', checkoutId);
     },
-    [patchChat],
+    [patchChat, projectId],
   );
 
   const value = useMemo<ChatWorkspaceAuthorityContextValue>(

@@ -67,19 +67,39 @@ describe('memory compute engine byte bound', () => {
     expect(await resident(session, third!)).toBe(true);
   });
 
-  it('should evict an entry whose required content was evicted', async () => {
+  it('should evict a root together with the leaf only it required', async () => {
     const { engine, control } = createMemoryComputeEngine({ maxBytes: 16 });
     const session = await engine.open({ workspace: 'closure' });
     const leaf = await makeEntry({ operation: 'leaf', bytes: filled(8, 1) });
     const root = await makeEntry({ operation: 'root', bytes: filled(4, 2), requiredContent: [leaf.contentDigest] });
     await put(session, [leaf, root]);
-    // Touch the root so the leaf is the least recently used entry.
+    // Touch the root so the leaf is the least recently used entry: it is still never evicted before its root.
     expect(await resident(session, root)).toBe(true);
     await put(session, [await makeEntry({ operation: 'other', bytes: filled(8, 3) })]);
 
     expect(await resident(session, leaf)).toBe(false);
     expect(await resident(session, root)).toBe(false);
     expect(await control({ workspace: 'closure' }).inspect({})).toMatchObject({ entries: 1, logicalBytes: 8 });
+  });
+
+  it('should still meet its bound when every entry is required content of another', async () => {
+    const { engine, control } = createMemoryComputeEngine({ maxBytes: 8 });
+    const session = await engine.open({ workspace: 'cycle' });
+    const seed = await makeEntry({ operation: 'seed', bytes: filled(4, 1) });
+    const middle = await makeEntry({ operation: 'middle', bytes: filled(4, 2), requiredContent: [seed.contentDigest] });
+    // The seed's bytes under another action, requiring the middle: no entry is free of a dependent.
+    const closing = await makeEntry({
+      operation: 'closing',
+      bytes: filled(4, 1),
+      requiredContent: [middle.contentDigest],
+    });
+    await put(session, [seed, middle, closing]);
+
+    // The least recent entry goes; its content still has a producer, so nothing is left incomplete.
+    expect(await resident(session, seed)).toBe(false);
+    expect(await resident(session, middle)).toBe(true);
+    expect(await resident(session, closing)).toBe(true);
+    expect(await control({ workspace: 'cycle' }).inspect({})).toMatchObject({ entries: 2, logicalBytes: 8 });
   });
 
   it('should refuse to publish an entry larger than the whole bound', async () => {

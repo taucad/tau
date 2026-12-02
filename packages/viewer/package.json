@@ -633,7 +633,7 @@
     "pluralize": "^8.0.0",
     "postprocessing": "catalog:",
     "three-mesh-bvh": "^0.9.10",
-    "three-viewport-gizmo": "npm:@taulabs/three-viewport-gizmo@3.0.0-beta.6"
+    "three-viewport-gizmo": "npm:@taulabs/three-viewport-gizmo@3.0.0"
   },
   "peerDependencies": {
     "@react-three/fiber": "^9.0.0",
@@ -658,6 +658,7 @@
     "@taucad/ui": "workspace:*",
     "@taucad/utils": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
+    "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "^14.6.1",

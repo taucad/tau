@@ -6,39 +6,15 @@ import { formatNumberAbbreviation } from '@taucad/ui-core/utils/number.utils';
 import { useProjectChatUsage } from '#hooks/use-chats.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
 import { useProject } from '#hooks/use-project.js';
-import { cn } from '@taucad/ui/utils/cn';
-
-/*
- * The four-row table's own elements, styled as `@taucad/ui/components/table` styles them. That module is shared by
- * the Home route's data table, and a second importer here would split it into a chunk of its own on Home's critical
- * path (gate G1); the classes are the whole of what it adds.
- */
-const Table = ({ className, ...properties }: React.ComponentProps<'table'>): React.JSX.Element => (
-  <div className='relative w-full overflow-x-auto'>
-    <table className={cn('w-full caption-bottom text-sm', className)} {...properties} />
-  </div>
-);
-const TableHeader = (properties: React.ComponentProps<'thead'>): React.JSX.Element => (
-  <thead className='[&_tr]:border-b' {...properties} />
-);
-const TableBody = (properties: React.ComponentProps<'tbody'>): React.JSX.Element => (
-  <tbody className='[&_tr:last-child]:border-0' {...properties} />
-);
-const TableFooter = (properties: React.ComponentProps<'tfoot'>): React.JSX.Element => (
-  <tfoot className='border-t bg-muted/50 font-medium [&>tr]:last:border-b-0' {...properties} />
-);
-const TableRow = (properties: React.ComponentProps<'tr'>): React.JSX.Element => (
-  <tr className='border-b transition-colors hover:bg-muted/50' {...properties} />
-);
-const TableHead = ({ className, ...properties }: React.ComponentProps<'th'>): React.JSX.Element => (
-  <th
-    className={cn('h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-muted-foreground', className)}
-    {...properties}
-  />
-);
-const TableCell = ({ className, ...properties }: React.ComponentProps<'td'>): React.JSX.Element => (
-  <td className={cn('p-2 align-middle whitespace-nowrap', className)} {...properties} />
-);
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@taucad/ui/components/table';
 
 type UsageTokens = {
   inputTokens: number;
@@ -111,7 +87,7 @@ export function ChatDetailsUsageTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className=''>Metric</TableHead>
+            <TableHead>Metric</TableHead>
             <TableHead className='text-right'>Tokens</TableHead>
           </TableRow>
         </TableHeader>
@@ -120,7 +96,7 @@ export function ChatDetailsUsageTable({
             <TableCell className='flex flex-row items-center gap-1'>
               <span className='@[16rem]:hidden'>IN</span>
               <span className='hidden @[16rem]:inline'>Input</span>
-              <InfoTooltip>
+              <InfoTooltip label='About input tokens'>
                 The number of tokens in input prompts across all chats. This includes user prompts, system messages, and
                 conversation history.
               </InfoTooltip>
@@ -131,7 +107,9 @@ export function ChatDetailsUsageTable({
             <TableCell className='flex flex-row items-center gap-1'>
               <span className='@[16rem]:hidden'>OUT</span>
               <span className='hidden @[16rem]:inline'>Output</span>
-              <InfoTooltip>The number of tokens in output responses across all chats.</InfoTooltip>
+              <InfoTooltip label='About output tokens'>
+                The number of tokens in output responses across all chats.
+              </InfoTooltip>
             </TableCell>
             <TableCell className='text-right font-mono'>{formatNumberAbbreviation(tokens.outputTokens)}</TableCell>
           </TableRow>
@@ -140,7 +118,7 @@ export function ChatDetailsUsageTable({
               <TableCell className='flex flex-row items-center gap-1'>
                 <span className='@[16rem]:hidden'>CR</span>
                 <span className='hidden @[16rem]:inline'>Cache Read</span>
-                <InfoTooltip>
+                <InfoTooltip label='About cache read tokens'>
                   The number of tokens read from the prompt cache. This improves performance by avoiding re-processing
                   the same prompt.
                 </InfoTooltip>
@@ -153,7 +131,7 @@ export function ChatDetailsUsageTable({
               <TableCell className='flex flex-row items-center gap-1'>
                 <span className='@[16rem]:hidden'>CW</span>
                 <span className='hidden @[16rem]:inline'>Cache Write</span>
-                <InfoTooltip>
+                <InfoTooltip label='About cache write tokens'>
                   The number of tokens written to the prompt cache. This improves performance by avoiding re-processing
                   the same prompt.
                 </InfoTooltip>

@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 997 packages, with the license each declares.
+The web and desktop apps include the following 995 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -315,9 +315,9 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@taucad/kcl-wasm-lib](https://github.com/taucad/modeling-app) | 0.1.192 | MIT |
 | [@taulabs/openrscad-engine](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
 | [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
-| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-beta.1 | MIT |
-| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-beta.0 | MIT |
-| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.0-beta.6 | MIT |
+| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
+| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
+| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.0 | MIT |
 | [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-bubble-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-floating-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
@@ -351,7 +351,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@types/ms](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2.1.0 | MIT |
 | [@types/ndarray](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.1.0 | MIT |
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.0.15 | MIT |
-| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 26.6.5 | MIT |
 | [@types/offscreencanvas](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2019.7.3 | MIT |
 | [@types/opentype.js](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.3.10 | MIT |
 | [@types/readable-stream](https://github.com/DefinitelyTyped/DefinitelyTyped) | 4.0.25 | MIT |
@@ -815,7 +814,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [path-key](https://github.com/sindresorhus/path-key) | 3.1.1 | MIT |
 | [path-to-regexp](https://github.com/pillarjs/path-to-regexp) | 8.4.2 | MIT |
 | [picomatch](https://github.com/micromatch/picomatch) | 4.0.7 | MIT |
-| [picovoxel](https://github.com/taucad/picovoxel) | 0.3.0 | Apache-2.0 |
+| [picovoxel](https://github.com/taucad/picovoxel) | 0.4.0 | Apache-2.0 |
 | [pify](https://github.com/sindresorhus/pify) | 4.0.1 | MIT |
 | [pino-abstract-transport](https://github.com/pinojs/pino-abstract-transport) | 3.0.0 | MIT |
 | [pino-pretty](https://github.com/pinojs/pino-pretty) | 13.2.0 | MIT |
@@ -990,7 +989,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [uint8array-extras](https://github.com/sindresorhus/uint8array-extras) | 1.6.0 | MIT |
 | [undici](https://github.com/nodejs/undici) | 6.29.0 | MIT |
 | [undici-types](https://github.com/nodejs/undici) | 7.8.0 | MIT |
-| [undici-types](https://github.com/nodejs/undici) | 8.9.0 | MIT |
 | [unified](https://github.com/unifiedjs/unified) | 11.0.5 | MIT |
 | [uniq](https://github.com/mikolalysenko/uniq) | 1.0.1 | MIT |
 | [unist-util-find-after](https://github.com/syntax-tree/unist-util-find-after) | 5.0.0 | MIT |

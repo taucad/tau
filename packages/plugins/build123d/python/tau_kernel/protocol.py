@@ -56,12 +56,56 @@ def _terminate_orphaned_process_tree(temporary_root: Path) -> None:
     os._exit(1)
 
 
+_WINDOWS_SYNCHRONIZE = 0x0010_0000
+_WINDOWS_ERROR_INVALID_PARAMETER = 87
+_WINDOWS_WAIT_OBJECT_0 = 0
+
+
+def _windows_kernel32() -> Any:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    return kernel32
+
+
+def _windows_process_is_alive(parent_pid: int, kernel32: Any = None, last_error: Any = None) -> bool:
+    """Probe a Windows process by handle, since `os.kill(pid, 0)` there sends CTRL_C_EVENT instead of probing.
+
+    A process that no longer exists has no PID to open (ERROR_INVALID_PARAMETER). Any other refusal, such as the
+    sandbox's access denied for a process outside it, leaves the supervisor presumed alive, as EPERM does on POSIX.
+    An exited process whose handle is still held opens but is already signalled; only that signal proves it gone.
+    """
+    if kernel32 is None:
+        import ctypes
+
+        kernel32 = _windows_kernel32()
+        last_error = ctypes.get_last_error
+    handle = kernel32.OpenProcess(_WINDOWS_SYNCHRONIZE, False, parent_pid)
+    if not handle:
+        return last_error() != _WINDOWS_ERROR_INVALID_PARAMETER
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) != _WINDOWS_WAIT_OBJECT_0
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _parent_is_alive(parent_pid: int) -> bool:
     """Probe the supervising process without signalling it.
 
     The sandbox reparents this worker through its wrapper chain, and denies signals to
     processes outside the sandbox with EPERM; only ESRCH proves the supervisor is gone.
+    Windows has no signal-0 probe (signal 0 is CTRL_C_EVENT, and `os.kill` raises WinError 87
+    for a PID that is not a console process group), so it probes by process handle instead.
     """
+    if os.name == "nt":
+        return _windows_process_is_alive(parent_pid)
     try:
         os.kill(parent_pid, 0)
     except ProcessLookupError:

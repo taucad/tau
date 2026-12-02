@@ -179,7 +179,7 @@ describe('Community route', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
 
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/community$/u);
+    expect(screen.getByTestId('location')).toMatchTextContent(/^\/community$/u);
     expect(screen.getByRole('status')).toHaveTextContent('25 examples');
   });
 
@@ -206,7 +206,7 @@ describe('Community route', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/community$/u);
+    expect(screen.getByTestId('location')).toMatchTextContent(/^\/community$/u);
     expect(screen.getAllByRole('listitem')).toHaveLength(20);
   });
 

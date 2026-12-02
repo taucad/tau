@@ -17,7 +17,7 @@ import { MemoryProvider } from '@taucad/filesystem/backend';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { ChangeSet, WatchEvent, WatchRequest, WorkspaceScope } from '@taucad/filesystem';
 import type { ChangeEvent, PathChangeEvent } from '@taucad/types';
-import { projectToManifest } from '@taucad/types';
+import { projectToManifest, projectIdSchema } from '@taucad/types';
 import type { FileSystemBridgeHello, FileSystemBridgeProxy } from '@taucad/fs-bridge';
 import {
   bindMutationContextForPort,
@@ -28,6 +28,7 @@ import {
   fileSystemBridgeProtocolVersion,
   fileSystemBridgeSchemas,
   filesystemBridgeConnectMessageType,
+  openFileSystemBridge,
 } from '@taucad/fs-bridge';
 import { createBridgeCall, createBridgeServer } from '@taucad/rpc/bridge';
 import {
@@ -36,6 +37,13 @@ import {
   workspaceBridgeService,
 } from '#filesystem-bridge.js';
 import { createFileSystemBridgeHello } from '#filesystem-bridge-protocol.js';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+
+/** A project id and the route id every route has until working copies are minted (project identity blueprint W2). */
+const routeKeys = (projectId: string) => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
 
 const testBackend = 'memory';
 const workspaceMutationErrorMarker = '__workspaceMutationError__';
@@ -451,6 +459,28 @@ describe('createFileSystemBridge', () => {
     }
   });
 
+  it('sends a rooted connection’s background lane in its envelope, and no lane for an interactive or unrooted one (FW4)', () => {
+    const postMessage = vi.fn<(message: unknown, transfer: Transferable[]) => void>();
+    const worker = { postMessage } as unknown as Worker;
+
+    const background = openFileSystemBridge(worker, { root: '/projects/alpha', consumer: 'user', lane: 'background' });
+    const interactive = openFileSystemBridge(worker, {
+      root: '/projects/alpha',
+      consumer: 'user',
+      lane: 'interactive',
+    });
+    const workspace = openFileSystemBridge(worker);
+
+    expect(postMessage.mock.calls.map(([envelope]) => (envelope as { lane?: unknown }).lane)).toEqual([
+      'background',
+      undefined,
+      undefined,
+    ]);
+    background.dispose();
+    interactive.dispose();
+    workspace.dispose();
+  });
+
   it('sends the requested root and its consumer in the trusted connection envelope', () => {
     const postMessage = vi.fn<(message: unknown, transfer: Transferable[]) => void>();
     const worker = { postMessage } as unknown as Worker;
@@ -613,7 +643,7 @@ describe('createFileSystemBridgeProxy', () => {
 
     await expect(
       proxy.permanentlyDeleteProjectDirectory({
-        projectId: 'proj_000000000000000000000',
+        ...routeKeys('proj_000000000000000000000'),
         providerBasePath: 'project',
         scope: { backend: 'indexeddb' },
       }),
@@ -677,11 +707,58 @@ describe('createFileSystemBridgeProxy', () => {
       },
     });
 
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).resolves.toEqual(verified);
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).resolves.toEqual(verified);
     /* An authority from before the directory was sent still answers; its proof names no copy. */
     const { storageRootKey: _storageRootKey, providerBasePath: _providerBasePath, ...older } = verified;
     answer = older;
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).resolves.toEqual(older);
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).resolves.toEqual(older);
+    proxy.dispose();
+  });
+
+  /* Fast-path FW3: one additive workspace method, and two optional fields on the delete's answer. */
+  it('carries a probe of known locations, and a delete answer with or without what remains', async () => {
+    const channel = new MessageChannel();
+    const locator = { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: 'p' } as const;
+    const probe = { locations: [{ locator, status: 'held' }], names: ['p', 'q'] } as const;
+    let deleted: unknown = { status: 'deleted', remaining: [locator] };
+    createBridgeServer(
+      {
+        probeProjectDirectories: async () => probe,
+        permanentlyDeleteProjectDirectory: async () => deleted,
+      },
+      fsBridgePort(channel.port1, 'fs-bridge-probe-server'),
+      {
+        hello: createFileSystemBridgeHello({ state: 'workspace', watchable: false }),
+        protocolSchemas: fileSystemBridgeSchemas,
+      },
+    );
+    const proxy = createFileSystemBridgeProxy({
+      port: fsBridgePort(channel.port2, 'fs-bridge-probe-client'),
+      dispose: () => {
+        channel.port2.close();
+      },
+    });
+    const input = {
+      ...routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'),
+      providerBasePath: 'q',
+      scope: { backend: 'opfs' },
+      copy: true,
+      locations: [locator],
+    } as const;
+
+    await expect(
+      proxy.probeProjectDirectories({
+        projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+        locators: [locator],
+        known: true,
+      }),
+    ).resolves.toEqual(probe);
+    await expect(proxy.permanentlyDeleteProjectDirectory(input)).resolves.toEqual(deleted);
+    deleted = { status: 'copy-unproven', reason: 'unknown' };
+    await expect(proxy.permanentlyDeleteProjectDirectory(input)).resolves.toEqual(deleted);
+    /* An authority from before FW3 answers neither field; the caller reads that as no proof. */
+    deleted = { status: 'deleted' };
+    await expect(proxy.permanentlyDeleteProjectDirectory(input)).resolves.toEqual(deleted);
     proxy.dispose();
   });
 
@@ -702,7 +779,7 @@ describe('createFileSystemBridgeProxy', () => {
       },
     });
 
-    await expect(proxy.verifyProjectRoute({ projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa' })).rejects.toMatchObject({
+    await expect(proxy.verifyProjectRoute(routeKeys('proj_aaaaaaaaaaaaaaaaaaaaa'))).rejects.toMatchObject({
       name: 'WireValidationError',
       site: 'client-call-result',
       entry: 'verifyProjectRoute',
@@ -815,7 +892,7 @@ describe('createFileSystemBridgeProxy', () => {
     try {
       await proxy.ready;
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content } },
@@ -853,7 +930,7 @@ describe('createFileSystemBridgeProxy', () => {
       await proxy.ready;
       let outcome: 'pending' | 'settled' = 'pending';
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
@@ -887,7 +964,7 @@ describe('createFileSystemBridgeProxy', () => {
       // `ready` first, or the channel's 30 s hello deadline closes it instead.
       await proxy.ready;
       const pending = proxy.commitPendingProjectDirectory({
-        projectId: 'proj_ppppppppppppppppppppp',
+        projectId: projectIdSchema.parse('proj_ppppppppppppppppppppp'),
         providerBasePath: 'pending',
         scope: { backend: 'indexeddb' },
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
@@ -1672,7 +1749,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
   });
 
   it('does not broadcast an in-flight write after its project route is replaced', async () => {
-    const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+    const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
     const oldScope = { backend: 'memory', storageRootKey: 'memory:bridge-stale-old' } satisfies WorkspaceScope;
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
@@ -1695,6 +1772,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           ...oldScope,
           providerBasePath: projectId,
@@ -1717,6 +1795,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-stale-new',
@@ -1759,8 +1838,8 @@ describe('exposeFileSystem skip-originator dispatch', () => {
   });
 
   it('captures one rooted handler per scoped port and scopes every broadcast to that port root', async () => {
-    const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-    const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+    const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+    const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
       backend: 'memory',
@@ -1778,12 +1857,14 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(alphaProjectId),
           projectId: alphaProjectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-alpha',
           providerBasePath: alphaProjectId,
         },
         {
+          routeId: migratedWorkingCopyId(betaProjectId),
           projectId: betaProjectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-beta',
@@ -1894,7 +1975,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
    * change that gives scoped ports their in-root fan-out.
    */
   it('should deliver a peer port write under a scoped port root to that scoped port', async () => {
-    const projectId = 'proj_ccccccccccccccccccccc';
+    const projectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
     const providerRegistry = new ProviderRegistry();
     const rootProvider = await providerRegistry.getProvider({
       backend: 'memory',
@@ -1912,6 +1993,7 @@ describe('exposeFileSystem skip-originator dispatch', () => {
     await service.configureProjectRoots({
       projects: [
         {
+          routeId: migratedWorkingCopyId(projectId),
           projectId,
           backend: 'memory',
           storageRootKey: 'memory:bridge-fanout',
@@ -2089,6 +2171,35 @@ describe('exposeFileSystem skip-originator dispatch', () => {
       user.cleanup();
       agent.cleanup();
       workingCopy.cleanup();
+    }
+  });
+
+  it('should hand the handler the background lane a rooted envelope declared, and the interactive lane otherwise (FW4)', async () => {
+    const background = connectRooted({ consumer: 'working-copy', lane: 'background' });
+    const interactive = connectRooted({ consumer: 'working-copy' });
+    const unknown = connectRooted({ consumer: 'working-copy', lane: 'urgent' });
+
+    try {
+      await Promise.all([background.proxy.ready, interactive.proxy.ready, unknown.proxy.ready]);
+      const contextOf = (connection: typeof background): Readonly<Record<string, unknown>> =>
+        (connection.handlerForRoot.mock.calls[0] as unknown as [string, Readonly<Record<string, unknown>>])[1];
+      expect(contextOf(background)['originClientId']).toMatch(/^port_/u);
+      expect(contextOf(background)['lane']).toBe('background');
+      /* Absent, or any value but `'background'`, is the interactive lane: the connection is still served. */
+      expect(Object.keys(contextOf(interactive))).toEqual(['originClientId']);
+      expect(Object.keys(contextOf(unknown))).toEqual(['originClientId']);
+      /* A background connection's queued reads end with it: its context's signal aborts when the port closes. */
+      const signal = contextOf(background)['signal'] as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      background.cleanup();
+      await vi.waitFor(() => {
+        expect(signal.aborted).toBe(true);
+      });
+      expect(unknown.proxy.hello.payload).toMatchObject({ state: 'ready' });
+    } finally {
+      background.cleanup();
+      interactive.cleanup();
+      unknown.cleanup();
     }
   });
 

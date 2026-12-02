@@ -11,6 +11,7 @@ import type {
 } from '@taucad/runtime/machine';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Input } from '@taucad/ui/components/input';
 import { cn } from '@taucad/ui/utils/cn';
 import { MaterialSwatch } from '@taucad/viewer/cad/material-swatch';
@@ -309,15 +310,16 @@ function SlotDetail({
       aria-label={`Slot ${label}`}
       className='flex min-w-0 flex-col gap-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2'
     >
-      <button
+      <Button
         ref={backRef}
-        type='button'
-        className='-mx-1 flex min-h-7 w-fit cursor-action items-center gap-1 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:focus-outline motion-reduce:transition-none'
+        variant='ghost'
+        size='xs'
+        className='-mx-2 w-fit text-muted-foreground hover:text-foreground'
         onClick={onBack}
       >
         <ChevronLeft aria-hidden className='size-3.5' />
         All slots
-      </button>
+      </Button>
       <div className='flex min-w-0 items-center gap-2.5'>
         <SlotSwatch material={slot.material} isLarge />
         <div className='flex min-w-0 flex-1 flex-col'>
@@ -590,7 +592,7 @@ export function MaterialSlots({
               ) === true;
             return (
               <li key={key}>
-                <button
+                <ButtonBase
                   ref={(element) => {
                     if (element) {
                       rows.current.set(key, element);
@@ -598,8 +600,7 @@ export function MaterialSlots({
                       rows.current.delete(key);
                     }
                   }}
-                  type='button'
-                  className='-mx-1 flex min-h-8 w-[calc(100%+0.5rem)] min-w-0 cursor-action items-center gap-2 rounded-md px-1 text-left text-xs transition-colors hover:bg-accent/50 focus-visible:focus-outline motion-reduce:transition-none'
+                  className='-mx-1 flex min-h-8 w-[calc(100%+0.5rem)] min-w-0 cursor-action items-center gap-2 rounded-md px-1 text-left text-xs transition-colors hover:bg-accent/50 motion-reduce:transition-none'
                   onClick={() => {
                     setOpened(candidate.slot);
                   }}
@@ -622,7 +623,7 @@ export function MaterialSlots({
                   ) : null}
                   <Remaining percent={candidate.remainingPercent} />
                   <ChevronRight aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
-                </button>
+                </ButtonBase>
               </li>
             );
           })}

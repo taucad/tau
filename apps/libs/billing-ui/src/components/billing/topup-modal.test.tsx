@@ -529,7 +529,7 @@ describe('TopupModal', () => {
     expect(dialog).toHaveAccessibleDescription(
       'Credits pay for AI and cloud kernel usage. They’re added right away and never expire.',
     );
-    expect(dialog).not.toHaveTextContent(/refunded within 14 days|top up|US\$/iu);
+    expect(dialog).not.toMatchTextContent(/refunded within 14 days|top up|US\$/iu);
     const footer = dialog.querySelector('[data-slot=legal-line]');
     expect(footer).toHaveTextContent('By continuing, you agree to Tau’s Terms and Refund policy.');
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
@@ -566,6 +566,31 @@ describe('TopupModal', () => {
       expect.anything(),
       expect.objectContaining({ amountMinor: '2500', method: 'checkout' }),
     );
+  });
+
+  /* N-4: paying leaves the chat for Stripe's page, so the chat's top-up says the message waits there. */
+  it('adds the caller’s return note only when payment leaves the page', async () => {
+    entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
+    const { unmount } = render(
+      <TestHost>
+        <TopupModal isOpen onOpenChange={vi.fn()} returnNote='Your message will be here when you’re back.' />
+      </TestHost>,
+    );
+    expect(await screen.findByText('Your message will be here when you’re back.')).toBeInTheDocument();
+    unmount();
+
+    entitlements.current = {
+      isResolved: true,
+      paymentCollectionAvailable: true,
+      paymentMethod: { brand: 'visa', last4: '4242' },
+    };
+    render(
+      <TestHost>
+        <TopupModal isOpen onOpenChange={vi.fn()} returnNote='Your message will be here when you’re back.' />
+      </TestHost>,
+    );
+    expect(await screen.findByText('Visa •••• 4242')).toBeInTheDocument();
+    expect(screen.queryByText('Your message will be here when you’re back.')).toBeNull();
   });
 
   it('labels the custom amount, states the allowed range and explains an amount outside it', async () => {
@@ -634,7 +659,7 @@ describe('TopupModal', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: title });
     expect(dialog).toHaveAccessibleDescription(description);
-    expect(dialog).not.toHaveTextContent(/payment status:/iu);
+    expect(dialog).not.toMatchTextContent(/payment status:/iu);
     // No payment is being asked for here, so the legal line is not shown.
     expect(dialog.querySelector('[data-slot=legal-line]')).toBeNull();
     const [, closeButton] = screen.getAllByRole('button', { name: 'Close' });

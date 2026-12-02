@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
 import type { Chat } from '@taucad/chat';
 import type { ProjectManifest } from '@taucad/types';
@@ -34,9 +35,27 @@ import type {
 export type ProjectLibraryFileManager = Readonly<{
   client: Pick<
     FileSystemClient,
-    'listProjectManifests' | 'commitPendingProjectDirectory' | 'permanentlyDeleteProjectDirectory'
+    | 'listProjectManifests'
+    | 'commitPendingProjectDirectory'
+    | 'permanentlyDeleteProjectDirectory'
+    | 'verifyProjectRoute'
+    | 'verifyAbsent'
+    | 'probeProjectDirectories'
   >;
-  recordFiles: Pick<RootedContentClient, 'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir'>;
+  /** `readChildren`, where the connection serves it, lists a project's chats in one call (fast path FW6). */
+  recordFiles: Pick<
+    RootedContentClient,
+    'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir' | 'readChildren'
+  >;
+  /**
+   * The same records over connections that declared the background lane (fast path FW4): the reads nobody waits on one
+   * by one, library-state recovery and the all-chats read, so they yield to every interactive call. `recordFiles` when
+   * absent.
+   */
+  backgroundRecordFiles?: Pick<
+    RootedContentClient,
+    'readFile' | 'writeFile' | 'readdir' | 'stat' | 'exists' | 'unlink' | 'rmdir' | 'readChildren'
+  >;
   workspace: Readonly<{ syncProjectRoots: () => Promise<void> }>;
   workerChangeChannel: WorkerChangeChannel | undefined;
   watchRecordFile: (
@@ -62,6 +81,8 @@ export type ProjectLibraryObjectStore = Readonly<{
   setProjectDisclosure: (projectId: string, expanded: boolean | undefined) => Promise<unknown>;
   resumePendingProjectOperationResources: (operationId: string) => Promise<readonly Chat[]>;
   completePendingProjectOperation: (operationId: string) => Promise<void>;
+  /** The journal as it is now, every tab's rows: a delete leaves out the directories other deletes are removing. */
+  getPendingProjectOperations: () => Promise<PendingProjectOperation[]>;
 }>;
 
 /**
@@ -69,7 +90,10 @@ export type ProjectLibraryObjectStore = Readonly<{
  *
  * @public
  */
-export type ProjectLibraryChatRecords = Readonly<{ putChatRecord: (chat: Chat) => Promise<void> }>;
+export type ProjectLibraryChatRecords = Readonly<{
+  /** Write one record into the working copy the operation committed. */
+  putChatRecord: (workingCopyId: WorkingCopyId, chat: Chat) => Promise<void>;
+}>;
 
 /**
  * The root file manager's facade as the `ProjectLibrary` service and its commands read it: the storage calls' facade,
@@ -80,7 +104,14 @@ export type ProjectLibraryChatRecords = Readonly<{ putChatRecord: (chat: Chat) =
  */
 export type ProjectLibraryRootFacade = ProjectLibraryFileManager &
   Readonly<{
-    client: Pick<FileSystemClient, 'listProjectManifests' | 'verifyProjectRoute' | 'adoptProjectDirectory'>;
+    client: Pick<
+      FileSystemClient,
+      | 'listProjectManifests'
+      | 'verifyProjectRoute'
+      | 'verifyAbsent'
+      | 'probeProjectDirectories'
+      | 'adoptProjectDirectory'
+    >;
     scopedStorage: ScopedStorageClient;
     readDuplicateProjectFiles: (projectRoot: string) => Promise<Record<string, Uint8Array<ArrayBuffer>>>;
   }>;
@@ -146,10 +177,11 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
     hasPendingProjectOperationForWorkspace: (workspaceId: string) => Promise<boolean>;
     prepareProjectCreation: (request: ProjectCreationRequest) => Promise<PendingCreateProjectOperation>;
     prepareProjectDuplicate: (request: ProjectDuplicateRequest) => Promise<PendingDuplicateProjectOperation>;
+    /** Journal a permanent delete; `routeId` is the route it addresses, beside the project id (project identity W2). */
     beginPermanentDeleteProject: (
       projectId: string,
       storage: PendingProjectStorage,
-      options?: Readonly<{ copy?: boolean }>,
+      options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => Promise<string>;
     touchProjectActivity: (projectId: string, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
     trashProject: (projectId: string) => Promise<ProjectLibraryState | undefined>;

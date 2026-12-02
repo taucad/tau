@@ -167,12 +167,12 @@ describe('mobile registry parity (I1)', { timeout: 30_000 }, () => {
     'should open %s on a phone through openPanel, under its desktop title',
     (label, surface) => {
       renderWorkbench();
-      expect(openSurface()).toHaveTextContent(/^Model$/u);
+      expect(openSurface()).toMatchTextContent(/^Model$/u);
 
       fireEvent.click(screen.getByRole('button', { name: `Request ${label}` }));
 
       // Same words as the desktop launcher (I6), and never the stage: openPanel did something.
-      expect(openSurface()).toHaveTextContent(new RegExp(`^${label}$`, 'u'));
+      expect(openSurface()).toMatchTextContent(new RegExp(`^${label}$`, 'u'));
       expect(editor.snapshot.context.panelState.mobileActiveTab).toBe(mobilePanelByWorkbenchPanel[surface.id]);
     },
   );
@@ -193,7 +193,7 @@ describe('mobile registry parity (I1)', { timeout: 30_000 }, () => {
           expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
         });
       }
-      expect(openSurface()).toHaveTextContent(new RegExp(`^${label}$`, 'u'));
+      expect(openSurface()).toMatchTextContent(new RegExp(`^${label}$`, 'u'));
     },
   );
 
@@ -233,7 +233,7 @@ describe('mobile registry parity (I1)', { timeout: 30_000 }, () => {
       act(() => {
         fireEvent.click(screen.getByRole('button', { name: `Request ${label}` }));
       });
-      expect(openSurface()).toHaveTextContent(/^Model$/u);
+      expect(openSurface()).toMatchTextContent(/^Model$/u);
     }
   });
 
@@ -255,6 +255,6 @@ describe('mobile registry parity (I1)', { timeout: 30_000 }, () => {
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Request Print' }));
     });
-    expect(openSurface()).toHaveTextContent(/^Print$/u);
+    expect(openSurface()).toMatchTextContent(/^Print$/u);
   });
 });

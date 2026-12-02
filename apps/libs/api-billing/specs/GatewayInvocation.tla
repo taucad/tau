@@ -40,6 +40,10 @@
 (*                  the admitting generation, as a stop is (taucad/tau#851;*)
 (*                  FALSE left it pending for recovery, and the chat's     *)
 (*                  next step waited on it: agent-host StopSettlement)     *)
+(*   StopCharges    a client cut after the supplier generated may settle   *)
+(*                  charged for the output it relayed (launch audit D-3);  *)
+(*                  off only where the extra branch would push a large     *)
+(*                  configuration past its time budget                     *)
 (*   SupplierCutSettles  a step the supplier ended without complete usage  *)
 (*                  (a dropped stream, a request that failed before any    *)
 (*                  response, a deadline cut) is terminalized at once as   *)
@@ -47,6 +51,16 @@
 (*                  cut is (launch audit D-2; FALSE left it pending until  *)
 (*                  due_at plus the grace, and the host's retry, a Resume  *)
 (*                  and the chat's next step waited on it)                 *)
+(*   AtomicAdmit    admission inserts the row with its dispatch intent in  *)
+(*                  the same transaction (chat performance WP-14, F-5);   *)
+(*                  the in-process abort check after it absorbs the row   *)
+(*                  at zero at once, as a cut before any response does.   *)
+(*                  FALSE is admitOperation then markDispatchIntent        *)
+(*   LateAccept     markDispatchAccepted is not awaited before the first  *)
+(*                  relayed byte: ApiAccepted is its own action, enabled  *)
+(*                  from the supplier call on, including after the finish; *)
+(*                  its CAS makes a late one a no-op. FALSE is the awaited *)
+(*                  mark inside ApiDispatch                                *)
 (***************************************************************************)
 EXTENDS Integers, FiniteSets
 
@@ -85,6 +99,12 @@ CONSTANTS
     CutSettles,
     \* @type: Bool;
     SupplierCutSettles,
+    \* @type: Bool;
+    StopCharges,
+    \* @type: Bool;
+    AtomicAdmit,
+    \* @type: Bool;
+    LateAccept,
     \* mutation knobs: TRUE is the code as written
     \* @type: Bool;
     FenceGen,
@@ -389,15 +409,19 @@ ApiAdmit(k) ==
        ELSE IF k \in voided
        THEN /\ req' = [req EXCEPT ![k] = "refused"]
             /\ UNCHANGED <<row, acctHeld, fin>>
-       ELSE /\ row' = [row EXCEPT ![k] = [NoRow EXCEPT !.ex = TRUE, !.cust = "pending", !.disp = "admitted",
-                                                !.gen = 1, !.due = now + Due]]
+       ELSE /\ row' = [row EXCEPT ![k] =
+                    IF AtomicAdmit
+                    THEN [NoRow EXCEPT !.ex = TRUE, !.cust = "pending", !.disp = "intent_recorded", !.gen = 1,
+                                       !.due = now + Due, !.intent = now, !.igen = 1]
+                    ELSE [NoRow EXCEPT !.ex = TRUE, !.cust = "pending", !.disp = "admitted", !.gen = 1,
+                                       !.due = now + Due]]
             /\ acctHeld' = acctHeld + 1
             /\ req' = [req EXCEPT ![k] = "admitted"]
             /\ UNCHANGED fin
     /\ UNCHANGED <<now, refundHeld, voided, conn, sup, dispatches, claims, host, logVars>>
 
 \* The abort check after admission (recordCancellation), then markDispatchIntent (CAS, clock).
-ApiMarkIntent(k) ==
+ApiMarkIntentSequential(k) ==
     /\ req[k] = "admitted"
     /\ IF conn[k] = "noticed"
        THEN /\ row' = [row EXCEPT ![k].cancel = IF row[k].cust = "pending" /\ @ < 0 THEN now ELSE @]
@@ -410,6 +434,24 @@ ApiMarkIntent(k) ==
             /\ UNCHANGED row
     /\ UNCHANGED <<now, acctHeld, refundHeld, voided, fin, conn, sup, dispatches, claims, host, logVars>>
 
+\* AtomicAdmit: the intent was written with the row, so only the in-process abort check is left. An abort
+\* found there finishes the row as a cut before any response (finishUnanswered with client_abort):
+\* absorbed at zero under the admitting generation, so the chat's next step does not wait for recovery.
+ApiAbortCheck(k) ==
+    /\ req[k] = "admitted"
+    /\ IF conn[k] = "noticed"
+       THEN /\ IF (~FenceGen \/ row[k].gen = 1) /\ row[k].cust = "pending"
+               THEN /\ row' = [row EXCEPT ![k] = [@ EXCEPT !.cancel = IF @ < 0 THEN now ELSE @,
+                                    !.cust = "absorbed", !.ev = @ \cup {"abort"}, !.rat = now, !.tgen = 1]]
+                    /\ acctHeld' = acctHeld - 1
+               ELSE UNCHANGED <<row, acctHeld>>
+            /\ req' = [req EXCEPT ![k] = "gone"]
+       ELSE /\ req' = [req EXCEPT ![k] = "intent"]
+            /\ UNCHANGED <<row, acctHeld>>
+    /\ UNCHANGED <<now, refundHeld, voided, fin, conn, sup, dispatches, claims, host, logVars>>
+
+ApiMarkIntent(k) == IF AtomicAdmit THEN ApiAbortCheck(k) ELSE ApiMarkIntentSequential(k)
+
 \* getDispatchTimeRemaining (CAS, clock), executeOnce, markDispatchAccepted.
 ApiDispatch(k) ==
     /\ req[k] = "intent"
@@ -417,11 +459,21 @@ ApiDispatch(k) ==
           /\ row[k].cancel < 0 /\ row[k].due > now
        THEN /\ sup' = [sup EXCEPT ![k] = "generating"]
             /\ dispatches' = [dispatches EXCEPT ![k] = @ + 1]
-            /\ row' = [row EXCEPT ![k].disp = "accepted"]
+            /\ row' = IF LateAccept THEN row ELSE [row EXCEPT ![k].disp = "accepted"]
             /\ req' = [req EXCEPT ![k] = "streaming"]
        ELSE /\ req' = [req EXCEPT ![k] = "gone"]
             /\ UNCHANGED <<sup, dispatches, row>>
     /\ UNCHANGED <<now, acctHeld, refundHeld, voided, fin, conn, claims, host, logVars>>
+
+\* markDispatchAccepted, not awaited (LateAccept): its CAS on the admitting generation, a pending
+\* customer state, intent_recorded and the deadline. It may land at any point after the supplier call,
+\* after the finish too, where its guard no longer holds and it writes nothing.
+ApiAccepted(k) ==
+    /\ LateAccept
+    /\ dispatches[k] >= 1
+    /\ row[k].gen = 1 /\ row[k].cust = "pending" /\ row[k].disp = "intent_recorded" /\ row[k].due > now
+    /\ row' = [row EXCEPT ![k].disp = "accepted"]
+    /\ UNCHANGED <<now, acctHeld, refundHeld, voided, apiVars, claims, host, logVars>>
 
 SupplierEnd(k) ==
     /\ sup[k] = "generating"
@@ -443,13 +495,19 @@ ApiObserve(k) ==
 
 \* The relayed body's cancel after the API noticed the client left: cut, record absorbed_unknown, and
 \* finish(clientLeft) terminalizes it under the admitting generation, as a stopping process does. A
-\* sweep claim that won the race fences it out, and recovery resolves the row as before.
+\* sweep claim that won the race fences it out, and recovery resolves the row as before. A cut that
+\* relayed output is charged for what it used (launch audit D-3, ruled 2026-11-27): the row settles at
+\* the one atom here; a cut before any output stays absorbed at zero.
 ApiClientCancel(k) ==
     /\ req[k] = "streaming"
     /\ conn[k] = "noticed"
     /\ sup' = IF sup[k] = "generating" THEN [sup EXCEPT ![k] = "cut"] ELSE sup
     /\ IF CutSettles /\ (~FenceGen \/ row[k].gen = 1) /\ row[k].cust = "pending"
-       THEN /\ row' = [row EXCEPT ![k] = [@ EXCEPT !.cancel = IF @ < 0 THEN now ELSE @, !.cust = "absorbed",
+       \* Only a cut after the supplier generated can have relayed output, so only that one may charge (D-3).
+       THEN /\ \E used \in IF StopCharges /\ sup[k] # None THEN {0, 1} ELSE {0} :
+                 row' = [row EXCEPT ![k] = [@ EXCEPT !.cancel = IF @ < 0 THEN now ELSE @,
+                                              !.cust = IF used = 1 THEN "settled" ELSE "absorbed",
+                                              !.charged = used,
                                               !.ev = @ \cup {"abort"}, !.rat = now, !.tgen = 1]]
             /\ acctHeld' = acctHeld - 1
        ELSE /\ row' = [row EXCEPT ![k].cancel = IF row[k].cust = "pending" /\ @ < 0 THEN now ELSE @,
@@ -565,7 +623,7 @@ Host == \/ HostPrepare \/ HostSend \/ HostBind \/ HostComplete \/ HostSeesFailur
         \/ HostNetworkDrop \/ HostCrash \/ HostDiscard \/ HostResume \/ HostReprepare \/ HostEndRun
         \/ HostUserResume
 Api == \E k \in Keys : \/ ApiNotice(k) \/ ApiAbortBeforeAdmission(k) \/ ApiAdmit(k)
-                       \/ ApiMarkIntent(k) \/ ApiDispatch(k) \/ SupplierEnd(k)
+                       \/ ApiMarkIntent(k) \/ ApiDispatch(k) \/ ApiAccepted(k) \/ SupplierEnd(k)
                        \/ ApiObserve(k) \/ ApiClientCancel(k) \/ ApiServiceStop(k) \/ ApiFinish(k)
 Sweep == SweepClaim \/ SweepResolve \/ SweepFail \/ SweepCrash
 
@@ -616,8 +674,8 @@ TerminalImpliesRecordedEvidence == \A k \in Keys : row[k].ex /\ row[k].cust # "p
 \* D19 CHECK: no settlement without a recorded dispatch intent
 NoChargeWithoutDispatch == \A k \in Keys : row[k].cust = "settled" => row[k].intent >= 0
 
-\* (13) client abort: a charge needs a completed supplier generation
-NoChargeWithoutFinalEvidence == \A k \in Keys : row[k].charged > 0 => "final" \in row[k].ev
+\* (13) a charge needs a completed supplier generation, or a client cut that relayed output (D-3)
+NoChargeWithoutFinalEvidence == \A k \in Keys : row[k].charged > 0 => row[k].ev \cap {"final", "abort"} # {}
 
 \* (4) no dispatch intent after cancellation (action) or at/after dueAt (state)
 NoDispatchAfterCancellation ==
@@ -671,6 +729,10 @@ NoUncodedDeadEnd == host.ph # "stuck"
 \* or a supplier cut absorbs under the admitting generation; every recovery absorb runs under a claimed
 \* one. Its witnesses must keep failing.
 NoLiveAbsorb == \A k \in Keys : row[k].cust = "absorbed" => row[k].tgen > 1
+
+\* Vacuity for ApiClientCancel's charge (D-3): a client cut that relayed output settles charged. Its
+\* witness must keep failing.
+NoChargedCut == \A k \in Keys : "abort" \in row[k].ev => row[k].charged = 0
 
 \* taucad/tau#851: a client cut under the live generation never waits for recovery, so the chat's next
 \* step finds it settled (agent-host StopSettlement). A claimed row is recovery's, as before.
@@ -726,6 +788,8 @@ RowFacts(k) ==
     /\ fin[k] = "final" => "final" \in r.ev /\ sup[k] = "completed"
     /\ req[k] \in {"admitted", "intent", "streaming", "finishing"} => r.ex
     /\ req[k] = "intent" => r.intent >= 0
+    \* AtomicAdmit writes the intent with the row, and nothing clears it, so an admitted request's row has one.
+    /\ AtomicAdmit /\ req[k] = "admitted" => r.intent >= 0
 
 IndInv ==
     /\ TypeInv

@@ -15,7 +15,7 @@ const ruleTester = new RuleTester({
 });
 
 const root = process.cwd();
-const helperFile = path.join(root, 'libs/utils/src/id.utils.ts');
+const helperFile = path.join(root, 'libs/ids/src/id-mint.ts');
 const testFile = path.join(root, 'packages/filesystem/src/backend/direct-idb-provider.test.ts');
 const browserFile = path.join(root, 'packages/runtime/src/client/runtime-document-client-core.ts');
 
@@ -40,7 +40,7 @@ describe('no-bare-random-uuid', () => {
         },
         {
           name: 'calling the helper is the replacement',
-          code: "import { randomUuid } from '@taucad/utils/id'; const id = randomUuid();",
+          code: "import { randomUuid } from '@taucad/ids'; const id = randomUuid();",
           filename: browserFile,
         },
         {

@@ -245,7 +245,7 @@ import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#t
 
 import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
-import { revisionTreeFiles } from '#algorithms/revision-tree.js';
+import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
 import {
   compareRecordMaximumFiles,
@@ -1077,9 +1077,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * Settles once the project's `revision` stream knows its tail (D13, W5b a1b).
    * The open pull waits for it: the pull and the tail read are two reads of the
    * remote, and a push between them would be in neither. Tail first, so a push
-   * after it is an entry and a push before it is in the pull.
+   * after it is an entry and a push before it is in the pull. A pull that stops
+   * waiting at its bound says so (`outwaited`), and the tail that settles after
+   * it pulls once more: the push between the two reads is then in that pull.
    */
-  let streamTail: Promise<void> | undefined;
+  let streamTail: Readonly<{ known: Promise<void>; outwaited: () => void }> | undefined;
   let lastReading = 0;
   /* Monotonic per process: a bounded `log` walk stops on committer time, so a
    * clock that went backwards would truncate a history (W3a review R39). */
@@ -1133,8 +1135,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     last: ImmutableRevisionTree | undefined;
     lastCapture: number;
     basis: Readonly<{ revisionId: string; tree: ImmutableRevisionTree }> | undefined;
-    /** The comparison still running, and the write generation it covers. */
-    comparing: Readonly<{ generation: number; tree: Promise<ImmutableRevisionTree> }> | undefined;
+    /**
+     * The comparison still running, the write generation it covers, and how to
+     * stop its walk. The walk is the checkout's, not its actor's: only a newer
+     * write makes it stale (see {@link compareCheckout}).
+     */
+    comparing: Readonly<{ generation: number; tree: Promise<ImmutableRevisionTree>; stop: () => void }> | undefined;
     /**
      * Where the checkout's index stood when `last` was observed (S10): its
      * epoch and generation, read before the capture began, the clock reading
@@ -1168,6 +1174,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
   /* Captures begin in this order; `last` only moves forward along it. */
   let captureSequence = 0;
+  /* Where `captureSequence` stood as each checkout's running tree write began (E1b: what `landed` may fold over). */
+  const writeStarts = new Map<string, number>();
   /*
    * How each file of a captured tree was read: the index's stats of it and a
    * clock reading, both taken before its bytes were, carried over from the tree
@@ -1228,12 +1236,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return { name, url };
   };
 
-  /* D4's and I6's comparison capture, published for a cut on the same write generation to reuse. */
-  const compareCheckout = async (
-    input: CheckoutCaptureTreeActorInput,
-    signal?: AbortSignal,
-  ): Promise<CheckoutCaptureTreeActorOutput> => {
+  /*
+   * D4's and I6's comparison capture, published for a cut on the same write generation to reuse.
+   *
+   * Its walk stops when a newer write makes it stale, which is when the next
+   * comparison starts or a cut over a later generation does; not when the
+   * actor that asked for it stops. The checkout stops that actor for a cut
+   * too, and the cut over the same generation wants exactly this walk (E1):
+   * stopping it there threw the read away and read the files again, two
+   * captures for one save (B1). A walk whose actor left for any other reason,
+   * a moved head, finishes and is the next capture's starting tree.
+   */
+  const compareCheckout = async (input: CheckoutCaptureTreeActorInput): Promise<CheckoutCaptureTreeActorOutput> => {
     const memos = memosOf(input.checkoutId);
+    if (memos.comparing !== undefined && memos.comparing.generation !== input.generation) {
+      memos.comparing.stop();
+    }
+    const walk = new AbortController();
+    const { signal } = walk;
     let published: CheckoutMemos['comparing'];
     const compared = (async (): Promise<Readonly<{ treeId: string; tree?: ImmutableRevisionTree }>> => {
       try {
@@ -1255,7 +1275,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           const tree = await captureOpened(place, rooted, {
             bypassMemo: false,
             changed: { paths: input.changedPaths },
-            ...(signal === undefined ? {} : { signal }),
+            signal,
           });
           const treeId = await checkoutTreeId(input.checkoutId, tree);
           /* Evidence for the next session, never this comparison's outcome: kept off its path. */
@@ -1280,7 +1300,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     captured.catch(() => undefined);
     /* Published before the first await, so a cut asked on the next event finds it. */
     if (input.generation !== undefined) {
-      published = { generation: input.generation, tree: captured };
+      published = {
+        generation: input.generation,
+        tree: captured,
+        stop: () => {
+          walk.abort();
+        },
+      };
       memos.comparing = published;
     }
     const { treeId } = await compared;
@@ -2415,6 +2441,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     captureOptions: CheckoutCaptureOptions,
   ): Promise<ImmutableRevisionTree> => {
     captureOptions.signal?.throwIfAborted();
+    workerTimings.count('revisions.capture');
     await sweepTemporarySiblings(place, rooted);
     /* The project directory, where an open writes placeholders; a pull resumes any other checkout's, and any
      * checkout a failed tree write owes a check is checked again here (D10). */
@@ -2701,6 +2728,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     capture,
     /* A write of another revision's tree ends the old tree's fill first, silently: the new tree's fill speaks next (D10, I7). */
     onApplyingTree: (place, paths, bracket) => {
+      /* Where captures stood as the write began: one that begins during it may hold an edit its feed then forgets. */
+      writeStarts.set(place.id, captureSequence);
       if (bracket?.purpose === 'tree') {
         treeWrites.set(place.id, (treeWrites.get(place.id) ?? 0) + 1);
         /* The write owns its generation's word (`fillSoon`): no check meanwhile starts a second fill. */
@@ -2717,6 +2746,42 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     temporarySibling,
     unlinkIfPresent,
     attributesReading,
+    objectFormat: formatOf,
+    /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
+    landed: (place, { written, removed }) => {
+      const memos = memosOf(place.id);
+      const startedAt = writeStarts.get(place.id);
+      writeStarts.delete(place.id);
+      /*
+       * A capture that began during the write may have read an edit the feed has since settled, so neither it nor a
+       * fold over an older observation may stand: the next capture walks. So does one after a write that changed an
+       * ignore rule, which a feed naming nothing would not ask about, and one with no observation to fold into.
+       */
+      const ignoreRules = [...written.keys(), ...removed].some(
+        (path) => path === '.gitignore' || path.endsWith('/.gitignore'),
+      );
+      let folded: ImmutableRevisionTree | undefined;
+      if (memos.last !== undefined && startedAt === captureSequence && !ignoreRules) {
+        const files = new Map(revisionTreeFiles(memos.last));
+        for (const path of removed) {
+          files.delete(path);
+        }
+        for (const [path, file] of written) {
+          files.set(path, file!);
+        }
+        try {
+          folded = [...written.values()].includes(undefined) ? undefined : heldTree(adoptRevisionTree(files));
+        } catch {
+          folded = undefined;
+        }
+      }
+      memos.lastCapture = ++captureSequence;
+      memos.last = folded;
+      if (folded === undefined) {
+        memos.cursor = undefined;
+        memos.ignore = undefined;
+      }
+    },
     prepareTarget: async (place, target, signal) => {
       const expected = target.get('tau.json');
       if (expected === undefined) {
@@ -5432,6 +5497,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
          * complete feed names: reading them again beside it is the double read
          * E1 forbids (FX1 M). Read before the first await, as it was published. */
         const running = memosOf(input.checkoutId).comparing;
+        const adopts =
+          options.completeChanges === true && running !== undefined && running.generation === input.generation;
+        /* A comparison over an earlier generation is stale: this cut reads the writes after it for itself. */
+        if (running !== undefined && !adopts) {
+          running.stop();
+        }
         const place = await placeOf(input.checkoutId);
         /* Checked before anything is read: a capture now would hold conflict markers, and its mint would move the
          * branch under the person's own operation. The checkout waits instead, and says why. */
@@ -5441,10 +5512,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const own = async (): Promise<ImmutableRevisionTree> =>
           captureCheckout(place, { bypassMemo: false, changed: { paths: input.changedPaths } });
-        const captured =
-          options.completeChanges === true && running !== undefined && running.generation === input.generation
-            ? await running.tree.catch(own)
-            : await own();
+        const captured = adopts ? await running.tree.catch(own) : await own();
         const capturedTreeId = await checkoutTreeId(place.id, captured);
         const head = await headOf(place);
         /* A cut taken before the open pull lands — a close, a hidden tab —
@@ -5479,12 +5547,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       /* D4's and I6's comparison: the same memoised capture a cut reads, and
        * the next cut's starting tree, so that cut re-reads only what changed after it. */
       captureTree: fromAuthorityPromise<CheckoutCaptureTreeActorOutput, CheckoutCaptureTreeActorInput>(
-        async ({ input, signal }) => {
+        async ({ input }) => {
           const startedAt = workerTimings.now();
           workerTimings.gauge('capture.inflight', 1);
           try {
-            /* A `changed` re-enters `comparing` and stops this actor: the stale walk stops with it. */
-            return await compareCheckout(input, signal);
+            /* Not the actor's signal: a `changed` re-enters `comparing`, and the newer comparison stops this walk. */
+            return await compareCheckout(input);
           } finally {
             workerTimings.gauge('capture.inflight', -1);
             workerTimings.record('capture.tree', startedAt);
@@ -5991,6 +6059,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await forgetComparison(input.id).catch(() => undefined);
         /* The bytes a closed checkout's captures could reuse describe a tree
          * this process can no longer reach (EQ7). */
+        checkoutMemos.get(input.id)?.comparing?.stop();
         checkoutMemos.delete(input.id);
         swept.delete(input.id);
         /* No retry checks a checkout that is gone, and a checkout of the same id later starts its backoff over. */
@@ -6104,7 +6173,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         BranchMergeActorOutput,
         Readonly<{ projectId: string; branch: string; into: string }>
       >(async ({ input }) => {
-        /* The registry is re-read on `branchMerged`, so the moved checkout stays this module's. */
+        /* The moved checkout is named so its actor re-heads at once; the registry is re-read on `branchMerged`. */
         const outcome = await mergeBranches({ ...input, undone: 'refuse' });
         if (outcome.status === 'conflicted') {
           return { status: 'conflicted', paths: outcome.paths };
@@ -6115,6 +6184,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
               status: 'merged',
               revisionId: outcome.revisionId,
               ...(outcome.before === undefined ? {} : { before: outcome.before }),
+              ...(outcome.checkoutId === undefined ? {} : { checkoutId: outcome.checkoutId }),
             };
       }),
       /* A rename is two ref writes, in the order that cannot lose the head: the
@@ -6561,106 +6631,115 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        */
       initialSync: fromAuthorityPromise<RemoteInitialSyncActorOutput, RemoteInitialSyncActorInput>(
         async ({ input, signal }) => {
-          const identity = await remoteIdentity(input.remote);
-          /* R6: `validating` hands straight to this state, so its listing is
-           * the one this fetch acts on — taken once, and only for the same
-           * recorded destination. */
-          const validated = validatedListing;
-          validatedListing = undefined;
-          const advertised =
-            validated !== undefined &&
-            validated.remote === input.remote &&
-            validated.identity !== undefined &&
-            validated.identity === identity
-              ? validated.refs
-              : await port.listRemoteRefs(input.remote, { signal });
-          signal.throwIfAborted();
-          const wanted = authoredFetchReferences(advertised, input.remote);
-          if (wanted.length > 0) {
-            await fetchAuthored({
-              remote: input.remote,
-              wanted,
-              advertised,
-              identity,
-              signal,
-            });
-          }
-          const remotes = await port.listRemotes();
-          const configured = remotes.find((remote) => remote.name === input.remote);
-          if (configured?.fetchOnly === true || configured?.provider === 'github') {
-            return {};
-          }
-          const active = await port.readHead();
-          const branch = active?.branch ?? input.branch;
-          const head = await port.readRef(branch);
-          /* A project whose branch is unborn has nothing to back up yet; the
-           * first revision pushes on its own debounce. One whose branch the
-           * remote already advertises at this head has nothing to send, and
-           * asking costs a second `info/refs` (D11). */
-          const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
-          if (head === undefined || remoteHead === head) {
-            return {};
-          }
-          /* Only a head that contains the remote's is offered: the remote's own
-           * fast-forward rule would refuse anything else, and an open that
-           * fails on that refusal never reaches the pull that integrates it.
-           * Behind or forked, the opening pull fast-forwards or merges, and
-           * the push after it sends the result. */
-          if (remoteHead !== undefined) {
-            const relation = await openingRelation(head, remoteHead);
-            if (relation === 'unrelated') {
-              await yieldUnrelatedLine(branch, head, remoteHead);
+          /* WP3: from the authored fetch's end (the import, its packs and refs) to this sync's own. */
+          let importedAt: number | undefined;
+          try {
+            const identity = await remoteIdentity(input.remote);
+            /* R6: `validating` hands straight to this state, so its listing is
+             * the one this fetch acts on — taken once, and only for the same
+             * recorded destination. */
+            const validated = validatedListing;
+            validatedListing = undefined;
+            const advertised =
+              validated !== undefined &&
+              validated.remote === input.remote &&
+              validated.identity !== undefined &&
+              validated.identity === identity
+                ? validated.refs
+                : await port.listRemoteRefs(input.remote, { signal });
+            signal.throwIfAborted();
+            const wanted = authoredFetchReferences(advertised, input.remote);
+            if (wanted.length > 0) {
+              await fetchAuthored({
+                remote: input.remote,
+                wanted,
+                advertised,
+                identity,
+                signal,
+              });
             }
-            if (relation !== 'ahead') {
+            importedAt = workerTimings.now();
+            const remotes = await port.listRemotes();
+            const configured = remotes.find((remote) => remote.name === input.remote);
+            if (configured?.fetchOnly === true || configured?.provider === 'github') {
               return {};
             }
-          }
-          const result = await (async () => {
-            try {
-              /* No lease on the first sync: nothing is being rewritten, so the
-               * remote's own fast-forward rule is the right refusal. W13's pushes
-               * carry `expected` (A32). */
-              return await port.push({
-                signal,
-                remote: input.remote,
-                refs: [{ name: `refs/heads/${branch}` }],
-                atomic: true,
-              });
-            } catch (error) {
-              /* Storage is the one refusal that is not a failed connection: the
-               * person keeps the remote and gets the file list (D16, P19). The
-               * machine turns this into `quotaRefused`; W13 forwards the same
-               * error from its own pushes. */
-              if (error instanceof LfsQuotaError) {
-                return error.refusal;
-              }
-              throw error;
+            const active = await port.readHead();
+            const branch = active?.branch ?? input.branch;
+            const head = await port.readRef(branch);
+            /* A project whose branch is unborn has nothing to back up yet; the
+             * first revision pushes on its own debounce. One whose branch the
+             * remote already advertises at this head has nothing to send, and
+             * asking costs a second `info/refs` (D11). */
+            const remoteHead = advertised.find((ref) => ref.name === `refs/heads/${branch}`)?.head;
+            if (head === undefined || remoteHead === head) {
+              return {};
             }
-          })();
-          if ('paths' in result) {
-            /* The numbers the server sent travel with the file list (C13): they
-             * are what a storage meter can render, and they used to be parsed
-             * here and dropped one line later. */
-            const storage = {
-              ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
-              ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
-            };
-            return {
-              overQuota: result.paths,
-              message: result.message,
-              ...(Object.keys(storage).length === 0 ? {} : { storage }),
-            };
+            /* Only a head that contains the remote's is offered: the remote's own
+             * fast-forward rule would refuse anything else, and an open that
+             * fails on that refusal never reaches the pull that integrates it.
+             * Behind or forked, the opening pull fast-forwards or merges, and
+             * the push after it sends the result. */
+            if (remoteHead !== undefined) {
+              const relation = await openingRelation(head, remoteHead);
+              if (relation === 'unrelated') {
+                await yieldUnrelatedLine(branch, head, remoteHead);
+              }
+              if (relation !== 'ahead') {
+                return {};
+              }
+            }
+            const result = await (async () => {
+              try {
+                /* No lease on the first sync: nothing is being rewritten, so the
+                 * remote's own fast-forward rule is the right refusal. W13's pushes
+                 * carry `expected` (A32). */
+                return await port.push({
+                  signal,
+                  remote: input.remote,
+                  refs: [{ name: `refs/heads/${branch}` }],
+                  atomic: true,
+                });
+              } catch (error) {
+                /* Storage is the one refusal that is not a failed connection: the
+                 * person keeps the remote and gets the file list (D16, P19). The
+                 * machine turns this into `quotaRefused`; W13 forwards the same
+                 * error from its own pushes. */
+                if (error instanceof LfsQuotaError) {
+                  return error.refusal;
+                }
+                throw error;
+              }
+            })();
+            if ('paths' in result) {
+              /* The numbers the server sent travel with the file list (C13): they
+               * are what a storage meter can render, and they used to be parsed
+               * here and dropped one line later. */
+              const storage = {
+                ...(result.remainingBytes === undefined ? {} : { remainingBytes: result.remainingBytes }),
+                ...(result.shortfallBytes === undefined ? {} : { shortfallBytes: result.shortfallBytes }),
+              };
+              return {
+                overQuota: result.paths,
+                message: result.message,
+                ...(Object.keys(storage).length === 0 ? {} : { storage }),
+              };
+            }
+            const refused = result.refs.find((entry) => entry.status === 'rejected');
+            if (refused !== undefined) {
+              /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
+               * download that did not finish. */
+              throw new RevisionPortError(
+                'REMOTE_REJECTED',
+                `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
+              );
+            }
+            return {};
+          } finally {
+            if (importedAt !== undefined) {
+              workerTimings.record('open.afterImport', importedAt);
+            }
           }
-          const refused = result.refs.find((entry) => entry.status === 'rejected');
-          if (refused !== undefined) {
-            /* The remote refused the ref, not the transport: classified `rejected`, so no surface reads it as a
-             * download that did not finish. */
-            throw new RevisionPortError(
-              'REMOTE_REJECTED',
-              `The remote refused ${refused.name}: ${refused.reason ?? 'no reason given'}`,
-            );
-          }
-          return {};
         },
       ),
     },
@@ -7114,20 +7193,26 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           /* ponytail: a stream that never answers holds the pull at most this long; the gap reopens only then.
            * A stopped pull stops waiting at once (RV-W5b F9): a close waits on `settled()`. */
           let bound: ReturnType<typeof setTimeout> | undefined;
-          const stopped = Promise.withResolvers<void>();
+          const stopped = Promise.withResolvers<'stopped'>();
           const abandon = (): void => {
-            stopped.resolve();
+            stopped.resolve('stopped');
           };
           signal.addEventListener('abort', abandon, { once: true });
-          await Promise.race([
-            tail,
+          const waited = await Promise.race([
+            tail.known.then((): 'known' => 'known'),
             stopped.promise,
-            new Promise((resolve) => {
-              bound = setTimeout(resolve, streamTailWaitMilliseconds);
+            new Promise<'bound'>((resolve) => {
+              bound = setTimeout(() => {
+                resolve('bound');
+              }, streamTailWaitMilliseconds);
             }),
           ]);
           clearTimeout(bound);
           signal.removeEventListener('abort', abandon);
+          if (waited === 'bound') {
+            /* Reads before the tail does (a slow host or stream): the tail that settles later pulls again (D13). */
+            tail.outwaited();
+          }
         }
         await ensureStore();
         signal.throwIfAborted();
@@ -7678,7 +7763,14 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
          * `watch`, and a stream that refuses this credential must not become one
          * request per pull (F5). `unwatch` — a disconnect — ends it.
          */
-        type Session = { remote: string; stop: () => void; tailKnown: () => void; refused: boolean };
+        type Session = {
+          remote: string;
+          stop: () => void;
+          tailKnown: () => void;
+          refused: boolean;
+          /* An open pull stopped waiting for this session's tail and read the remote before it. */
+          outwaited: boolean;
+        };
         let session: Session | undefined;
         const unwatch = (): void => {
           session?.stop();
@@ -7700,17 +7792,34 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           if (options.remoteMoves === undefined || remoteKindOf(remote) !== 'tau') {
             return;
           }
-          const current: Session = { remote, stop: () => undefined, tailKnown: () => undefined, refused: false };
+          const current: Session = {
+            remote,
+            stop: () => undefined,
+            tailKnown: () => undefined,
+            refused: false,
+            outwaited: false,
+          };
           session = current;
-          streamTail = new Promise<void>((resolve) => {
-            current.tailKnown = resolve;
-          });
+          streamTail = {
+            known: new Promise<void>((resolve) => {
+              current.tailKnown = resolve;
+            }),
+            outwaited: () => {
+              current.outwaited = true;
+            },
+          };
           const live = (): boolean => session === current && !current.refused;
           current.stop = options.remoteMoves(
             { projectId: input.projectId },
             {
               watching: () => {
                 current.tailKnown();
+                /* The open pull read the remote before this tail did, so a push between the two reads is in
+                 * neither: pull again, once (D13). */
+                if (current.outwaited && live()) {
+                  current.outwaited = false;
+                  sendBack({ type: 'remoteMoved', generation: 0, refs: [] });
+                }
               },
               moved: (move) => {
                 if (!live()) {
@@ -7801,12 +7910,6 @@ export type ProjectRevisionActorOptions = RevisionActorsOptions &
      */
     liveCheckoutId?: string;
     selectedCheckoutId?: string;
-    /**
-     * The least time between one checkout's published mints, in
-     * milliseconds; `checkoutMintFloorMilliseconds` when left out (D11). A
-     * host whose clock does not run, such as a test's stopped clock, passes 0.
-     */
-    mintFloor?: number;
   }>;
 
 /**
@@ -7862,7 +7965,6 @@ export const createProjectRevisionsActor = (options: ProjectRevisionActorOptions
         projectId: options.projectId,
         ...(options.liveCheckoutId === undefined ? {} : { liveCheckoutId: options.liveCheckoutId }),
         ...(options.selectedCheckoutId === undefined ? {} : { selectedCheckoutId: options.selectedCheckoutId }),
-        ...(options.mintFloor === undefined ? {} : { mintFloor: options.mintFloor }),
       },
       ...(options.clock === undefined ? {} : { clock: options.clock }),
       ...(options.inspect === undefined ? {} : { inspect: options.inspect }),

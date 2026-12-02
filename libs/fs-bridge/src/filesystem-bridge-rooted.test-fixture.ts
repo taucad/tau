@@ -11,6 +11,8 @@ import type { FileSystemProvider, WorkspaceMutationContext } from '@taucad/files
 import { composeView } from '@taucad/filesystem/composed-view';
 import { withReadContentOps } from '@taucad/filesystem/content-ops';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/types';
 import type { RootedBridgeConsumer } from '#filesystem-bridge.js';
 import type { FileSystemBridgeRuntimeService } from '#filesystem-bridge-protocol.js';
 import type { GrepMatcherWorkerFactory } from '#filesystem-bridge-grep-matcher.js';
@@ -88,7 +90,8 @@ export const seededWorkspaceWithProvider = async (
   await service.configureProjectRoots({
     projects: [
       {
-        projectId: conformanceProjectId,
+        routeId: migratedWorkingCopyId(projectIdSchema.parse(conformanceProjectId)),
+        projectId: projectIdSchema.parse(conformanceProjectId),
         backend: 'memory',
         storageRootKey: projectStorageRootKey,
         providerBasePath: conformanceProjectId,

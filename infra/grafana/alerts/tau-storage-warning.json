@@ -201,7 +201,8 @@
       "for": "15m",
       "annotations": {
         "runbook_url": "docs/handbooks/cloud/playbooks/storage-failure.md",
-        "summary": "Cold hosted project opens reach a first usable view in more than 5 s at p75 over 1 h, with at least 5 cold opens (go-live STO-25, research AC-1)."
+        "summary": "Cold hosted project opens reach their first view in more than 5 s at p75 over 1 h, with at least 5 cold opens (go-live STO-25, research AC-1).",
+        "description": "First view is the page's open mark (STO-25 E0): the later of the composer accepting typing and Send and the main viewer presenting its first canvas frame, timed from the Open click (or navigation start on a reload). Before E0 it was the applied checkout, timed from the project root opening, so values from before the E0 release are not comparable. cache=cold means at least one large object came from the network."
       },
       "labels": { "severity": "warning", "service": "tau-api", "component": "git" }
     },

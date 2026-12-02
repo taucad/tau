@@ -1,6 +1,7 @@
 import type { ToolUIPart } from 'ai';
 import type { DiffStatsWithContent } from '@taucad/chat';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Pencil, FilePlus, Trash2, ChevronDown } from 'lucide-react';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
 import { DiffViewer, getFirstChangedLine } from '@taucad/editor-ui/components/code/diff-viewer';
@@ -118,14 +119,13 @@ function FourLineViewport({ children }: FourLineViewportProps): React.JSX.Elemen
         {children}
       </div>
       {showChevron ? (
-        <button
-          type='button'
+        <ButtonBase
           aria-label={isExpanded ? 'Collapse code preview' : 'Expand code preview'}
           aria-expanded={isExpanded}
           onClick={() => {
             setIsExpanded((previous) => !previous);
           }}
-          className='group/chevron-trigger absolute inset-x-0 bottom-0 flex h-5 w-full items-center justify-center outline-none focus-visible:focus-outline'
+          className='group/chevron-trigger absolute inset-x-0 bottom-0 flex h-5 w-full items-center justify-center'
         >
           <span
             className={cn(
@@ -136,7 +136,7 @@ function FourLineViewport({ children }: FourLineViewportProps): React.JSX.Elemen
           >
             <ChevronDown className={cn('size-3 transition-transform duration-150', isExpanded && 'rotate-180')} />
           </span>
-        </button>
+        </ButtonBase>
       ) : undefined}
     </div>
   );

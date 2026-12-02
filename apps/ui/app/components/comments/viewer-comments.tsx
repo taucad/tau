@@ -1,22 +1,34 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSelector } from '@xstate/react';
-import type { ActorRefFrom } from 'xstate';
+import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
-import { annotationLimits } from '@taucad/chat/annotations';
-import type { AnnotationCamera, AnnotationComment, MessageAnnotations } from '@taucad/chat/annotations';
+import { modelSupportsInput } from '@taucad/chat';
+import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
+import type {
+  AnnotatedImage,
+  AnnotationCamera,
+  AnnotationComment,
+  AnnotationPinSection,
+  AnnotationVec3,
+  MessageAnnotations,
+} from '@taucad/chat/annotations';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
+import type { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 import { toast } from '@taucad/ui/components/sonner';
-import { randomUuid } from '@taucad/utils/id';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { randomUuid } from '@taucad/utils/id';
 import { CommentPinsProvider, useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import type { CommentPinsHost, CommentSurfacePick, ViewerCommentPin } from '@taucad/viewer/cad/comment-pins';
 import { getGraphicsCameraState } from '@taucad/viewer/graphics/graphics-camera';
+import { resolveSectionFaces, resolveSectionPieces } from '@taucad/viewer/graphics/section-cuts';
+import type { SectionCut } from '@taucad/viewer/graphics/section-cuts';
 import { useOptionalGraphics, useOptionalGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
 import { selectPresentedGeometryKey } from '@taucad/viewer/machines/graphics.machine';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import {
   isAnyPinOutOfFrame,
   movePin,
+  offCapComments,
   outdatedComments,
   placePin,
   removeComments,
@@ -24,6 +36,8 @@ import {
 } from '#components/comments/draft-comments.js';
 import type { PinPlacement } from '#components/comments/draft-comments.js';
 import { useShownComments } from '#components/comments/shown-comments.js';
+import { beginPinPicture } from '#components/comments/pin-pictures-in-flight.js';
+import { useRegisterViewerSurface } from '#hooks/viewer-surfaces.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { useCad } from '#hooks/use-cad.js';
@@ -44,6 +58,17 @@ import { attachmentModelForExecution } from '#utils/chat.utils.js';
  */
 
 type GraphicsActorRef = ActorRefFrom<typeof graphicsMachine>;
+type DraftActorRef = ActorRefFrom<typeof draftMachine>;
+
+const noCuts: readonly SectionCut[] = [];
+
+/** The cuts the caps show now; empty while the section is off. */
+const selectCommittedCuts = (snapshot: SnapshotFrom<typeof graphicsMachine>): readonly SectionCut[] =>
+  snapshot.context.committedSectionCuts;
+
+/** The draft as it is now: a capture may have changed it since the last render. */
+const selectDraftNow = (draftRef: DraftActorRef): ReturnType<DraftActorRef['getSnapshot']>['context'] =>
+  draftRef.getSnapshot().context;
 
 /** Which model a viewer shows: a pin belongs to the viewer that shows the model it was placed on. */
 type ViewerScope = Readonly<{
@@ -73,6 +98,13 @@ export type ViewerCommentsValue = Readonly<{
   hideShown: (() => void) | undefined;
   /** The comments whose model has changed since their picture was taken (charter I5). */
   outdated: ReadonlySet<number>;
+  /** The comments pinned on a section cap whose cut is not showing. */
+  offCap: ReadonlySet<number>;
+  /** Turns the section on with the cut a comment's pin was placed on. */
+  showSection: (number: number) => void;
+  /** What this viewer shows, for a picture of the same scene to find its parts (D22). */
+  scope: ViewerScope;
+  presented: () => { revision: string; scene: string } | undefined;
 }>;
 
 /* The heads and cards, loaded when the viewer first has a comment: most viewers never do. */
@@ -107,18 +139,119 @@ const scopedComments = (
   );
 };
 
+/** The geometry a viewer shows and its presented scene, read when mark up asks. */
+const selectPresentedView = (graphicsRef: GraphicsActorRef): { revision: string; scene: string } => ({
+  revision: selectPresentedGeometryKey(graphicsRef.getSnapshot()),
+  scene: presentedSceneHash(graphicsRef),
+});
+
+/** A picture being replaced: its tile, dropped once the new one is in, and the record to go back to if it fails. */
+type PictureRetake = Readonly<{
+  /** The picture being replaced. */
+  attachment: string;
+  /** The moved pin. */
+  number: number;
+  /** The record before the move, and the record the move set. */
+  previous: MessageAnnotations | undefined;
+  applied: MessageAnnotations;
+}>;
+
+/**
+ * The record after a failed retake: the move undone for its own pin and picture, and every later change kept.
+ *
+ * @param current - The draft's record now.
+ * @param retake - The retake that failed.
+ * @param imageId - The picture entry the retake was for.
+ * @returns The record to set.
+ */
+export const withoutFailedRetake = (
+  current: MessageAnnotations | undefined,
+  retake: PictureRetake,
+  imageId: string,
+): MessageAnnotations | undefined => {
+  if (current === retake.applied || current === undefined || retake.previous === undefined) {
+    return current === retake.applied ? retake.previous : current;
+  }
+  const before = retake.previous.comments.find(({ number }) => number === retake.number);
+  // Another comment's removal may have closed the numbers up since: the moved pin is found by its anchor, which a
+  // renumbering keeps.
+  const movedModel = retake.applied.comments.find(({ number }) => number === retake.number)?.model;
+  const isFoundByModel = movedModel !== undefined && current.comments.some(({ model }) => model === movedModel);
+  const isMoved = (comment: AnnotationComment): boolean =>
+    isFoundByModel ? comment.model === movedModel : comment.number === retake.number;
+  const comments = current.comments.map((comment) =>
+    isMoved(comment) && before ? { ...before, number: comment.number, text: comment.text } : comment,
+  );
+  const oldImage = retake.previous.images.find((image) => image.attachment === retake.attachment);
+  const pinned = new Set(comments.map(({ image }) => image));
+  const images = current.images.filter((image) => image.id !== imageId || pinned.has(image.id));
+  if (oldImage && !images.some((image) => image.id === oldImage.id)) {
+    images.push(oldImage);
+  }
+  return { ...current, comments, images };
+};
+
+/**
+ * The record after a new pin's picture failed: the picture entry gone, and its pins kept without one.
+ *
+ * @param current - The draft's record now.
+ * @param imageId - The picture entry that failed.
+ * @returns The record to set, or `current` when the entry is gone or has its picture.
+ */
+export const withoutFailedPicture = (
+  current: MessageAnnotations | undefined,
+  imageId: AnnotatedImage['id'],
+): MessageAnnotations | undefined => {
+  const failed = current?.images.find((image) => image.id === imageId);
+  if (current === undefined || failed === undefined || failed.attachment !== undefined) {
+    return current;
+  }
+  return {
+    ...current,
+    comments: current.comments.map((comment) => {
+      if (comment.image !== imageId) {
+        return comment;
+      }
+      const { image: _image, ...unpictured } = comment;
+      return unpictured;
+    }),
+    images: current.images.filter((image) => image.id !== imageId),
+  };
+};
+
 /** The camera as the annotations record keeps it: plain JSON. */
 const cameraRecord = (pick: CommentSurfacePick): AnnotationCamera => structuredClone(pick.camera) as AnnotationCamera;
+
+/** The cut face a cap pick lies on: of the cut's faces, the one whose plane passes nearest the point. */
+const pinSectionOf = (pick: CommentSurfacePick): AnnotationPinSection | undefined => {
+  if (pick.section === undefined) {
+    return undefined;
+  }
+  const { id: _id, ...cut } = pick.section;
+  const { point } = pick;
+  let face: { normal: AnnotationVec3; offset: number; gap: number } | undefined;
+  for (const { plane } of resolveSectionFaces(resolveSectionPieces([pick.section]))) {
+    const gap = Math.abs(
+      plane.normal[0] * point[0] + plane.normal[1] * point[1] + plane.normal[2] * point[2] - plane.constant,
+    );
+    if (face === undefined || gap < face.gap) {
+      face = { normal: [...plane.normal], offset: plane.constant, gap };
+    }
+  }
+  return face === undefined ? undefined : { normal: face.normal, offset: face.offset, cut: structuredClone(cut) };
+};
 
 /** A surface pick as a pin's placement: where, what the viewer showed, and the picture it would take. */
 const placementOf = (pick: CommentSurfacePick, graphicsRef: GraphicsActorRef, scope: ViewerScope): PinPlacement => {
   const [width, height] = pinPictureSize(pick.camera.aspect);
+  const section = pinSectionOf(pick);
   return {
     point: [...pick.point],
     normal: [...pick.normal],
     ...(pick.componentId === undefined
       ? {}
       : { part: { componentId: pick.componentId, label: pick.componentLabel ?? '' } }),
+    ...(section === undefined ? {} : { section }),
     camera: cameraRecord(pick),
     scene: {
       path: scope.entryPath,
@@ -138,6 +271,8 @@ type ViewerCommentsProps = ViewerScope &
     isOffered: boolean;
     /** The pane's own rendering, as the capture control takes it. */
     captureRendering?: () => Promise<Rendering>;
+    /** The rendering this pane sent to the viewer under a geometry key, if it still holds it. */
+    heldRendering?: (geometryKey: string) => Rendering | undefined;
     children: React.ReactNode;
   }>;
 
@@ -154,6 +289,7 @@ export function ViewerComments({
   instance,
   isOffered,
   captureRendering,
+  heldRendering,
   children,
 }: ViewerCommentsProps): React.JSX.Element {
   const isFlagOn = useFeatureState('commentPins') === 'on';
@@ -195,6 +331,20 @@ export function ViewerComments({
     () => outdatedComments(annotations, comments, geometryKey),
     [annotations, comments, geometryKey],
   );
+  const committedCuts = useOptionalGraphicsSelector(selectCommittedCuts, noCuts);
+  const offCap = useMemo(() => offCapComments(comments, committedCuts), [comments, committedCuts]);
+  const showSection = useCallback(
+    (number: number): void => {
+      const cut = comments.find((comment) => comment.number === number)?.model?.section?.cut;
+      if (graphicsRef && cut) {
+        graphicsRef.send({
+          type: 'adoptSectionView',
+          section: { active: true, cuts: [structuredClone(cut)] },
+        });
+      }
+    },
+    [comments, graphicsRef],
+  );
 
   /*
    * Showing a sent message's comments never turns the camera. Only when one of its pins is out of the frame is the
@@ -232,13 +382,40 @@ export function ViewerComments({
     [comments],
   );
 
+  /** Drops the draft's tiles for pictures the record no longer has, the highest index first so none shifts. */
+  const dropTiles = useCallback(
+    (urls: readonly string[]): void => {
+      // The list as it is now: a capture may have changed it since this render.
+      const current = draftRef === undefined ? [] : selectDraftNow(draftRef).draftAttachments;
+      const indices = urls
+        .map((url) => current.findIndex((attachment) => attachmentUrl(attachment) === url))
+        .filter((index) => index !== -1)
+        .toSorted((a, b) => b - a);
+      for (const index of indices) {
+        draftRef?.send({ type: 'removeDraftAttachment', index });
+      }
+    },
+    [draftRef],
+  );
+
   const takePicture = useCallback(
-    async (imageId: string, pick: CommentSurfacePick): Promise<void> => {
+    async (imageId: string, pick: CommentSurfacePick, retake?: PictureRetake): Promise<void> => {
       if (!cadRef || !graphicsRef || !imageService || !draftRef || !model) {
+        return;
+      }
+      // A model that reads no images gets the comment's words and point without a picture (operator ruling,
+      // 2026-12-01): none is taken, so none is refused.
+      if (!modelSupportsInput(model.support, 'image')) {
+        const current = selectDraftNow(draftRef).draftAnnotations;
+        const next = withoutFailedPicture(current, imageId);
+        if (next !== current) {
+          draftRef.send({ type: 'setDraftAnnotations', annotations: next });
+        }
         return;
       }
       const claimId = randomUuid();
       projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath });
+      const endInFlight = beginPinPicture(draftRef);
       try {
         const { files } = await captureCadImages({
           cadRef,
@@ -247,6 +424,8 @@ export function ViewerComments({
           recipe: { purpose: 'pin', mode: 'current' },
           cameraState: pick.camera,
           captureRendering,
+          // The GLB the pin was placed on, drawn as it is: a newer build, failed or not, never moves the picture.
+          heldRendering: heldRendering?.(pick.geometryKey),
         });
         draftRef.send({
           type: 'addDraftAttachment',
@@ -255,27 +434,41 @@ export function ViewerComments({
           model,
           annotationImageId: imageId,
         });
+        // The old picture goes only once its replacement is in: a failed retake keeps it.
+        if (retake) {
+          dropTiles([retake.attachment]);
+        }
       } catch (error) {
+        if (retake) {
+          // Only the retake's own change goes back: words typed and pins moved meanwhile stay.
+          const current = selectDraftNow(draftRef).draftAnnotations;
+          draftRef.send({ type: 'setDraftAnnotations', annotations: withoutFailedRetake(current, retake, imageId) });
+        } else {
+          // The pins keep their words without a picture; a later pin or a move takes a new one, never this dead entry.
+          const current = selectDraftNow(draftRef).draftAnnotations;
+          const next = withoutFailedPicture(current, imageId);
+          if (next !== current) {
+            draftRef.send({ type: 'setDraftAnnotations', annotations: next });
+          }
+        }
         toast.error(error instanceof Error ? error.message : "Couldn't take the comment's picture");
       } finally {
+        endInFlight();
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
     },
-    [cadRef, captureRendering, draftRef, entryPath, graphicsRef, imageService, model, projectRef],
-  );
-
-  /** Drops the draft's tiles for pictures the record no longer has, the highest index first so none shifts. */
-  const dropTiles = useCallback(
-    (urls: readonly string[]): void => {
-      const indices = urls
-        .map((url) => (attachments ?? []).findIndex((attachment) => attachmentUrl(attachment) === url))
-        .filter((index) => index !== -1)
-        .toSorted((a, b) => b - a);
-      for (const index of indices) {
-        draftRef?.send({ type: 'removeDraftAttachment', index });
-      }
-    },
-    [attachments, draftRef],
+    [
+      cadRef,
+      captureRendering,
+      draftRef,
+      dropTiles,
+      entryPath,
+      graphicsRef,
+      heldRendering,
+      imageService,
+      model,
+      projectRef,
+    ],
   );
 
   const move = useCallback(
@@ -291,14 +484,17 @@ export function ViewerComments({
         toast.error(`A message holds up to ${annotationLimits.images} commented pictures. Move from an earlier view.`);
         return;
       }
-      // Tiles go first: removing a tile drops its image, and the record set next has none of the dropped ones.
-      dropTiles([
-        ...moved.orphanedAttachments,
-        ...(moved.retakenAttachment === undefined ? [] : [moved.retakenAttachment]),
-      ]);
+      // Empty tiles go first: removing a tile drops its image, and the record set next has none of them.
+      dropTiles(moved.orphanedAttachments);
       draftRef.send({ type: 'setDraftAnnotations', annotations: moved.annotations });
       if (moved.needsPicture) {
-        void takePicture(moved.imageId, pick);
+        void takePicture(
+          moved.imageId,
+          pick,
+          moved.retakenAttachment === undefined
+            ? undefined
+            : { attachment: moved.retakenAttachment, number, previous: draft, applied: moved.annotations },
+        );
       }
     },
     [draft, draftRef, dropTiles, graphicsRef, isReadOnly, scope, takePicture],
@@ -339,24 +535,28 @@ export function ViewerComments({
         toast.error(`A message holds up to ${annotationLimits.images} commented pictures. Pin from an earlier view.`);
         return;
       }
-      // A retaken picture's old tile goes first: removing a tile drops its image, and the record set next has none.
-      const retakenIndex =
-        placed.retakenAttachment === undefined
-          ? -1
-          : (attachments ?? []).findIndex((attachment) => attachmentUrl(attachment) === placed.retakenAttachment);
-      if (retakenIndex !== -1) {
-        draftRef.send({ type: 'removeDraftAttachment', index: retakenIndex });
-      }
       draftRef.send({
         type: 'setDraftAnnotations',
         annotations: placed.annotations,
       });
       setOpenNumber(placed.number);
       if (placed.needsPicture) {
-        void takePicture(placed.imageId, pick);
+        // A retaken picture's old tile stays until the new one is in (takePicture drops it).
+        void takePicture(
+          placed.imageId,
+          pick,
+          placed.retakenAttachment === undefined
+            ? undefined
+            : {
+                attachment: placed.retakenAttachment,
+                number: placed.number,
+                previous: draft,
+                applied: placed.annotations,
+              },
+        );
       }
     },
-    [attachments, draft, draftRef, graphicsRef, hideShown, isEditing, move, movingNumber, scope, takePicture],
+    [draft, draftRef, graphicsRef, hideShown, isEditing, move, movingNumber, scope, takePicture],
   );
 
   const remove = useCallback(
@@ -376,7 +576,11 @@ export function ViewerComments({
           draftRef.send({ type: 'removeDraftAttachment', index });
         }
       }
-      setOpenNumber((current) => (current === number ? undefined : current));
+      // The later comments closed up: a number held open or moving follows its comment.
+      const follow = (current: number | undefined): number | undefined =>
+        current === undefined ? undefined : numberAfterRemoval(current, removed.removed);
+      setOpenNumber(follow);
+      setMovingNumber(follow);
     },
     [attachments, draft, draftRef, isReadOnly],
   );
@@ -420,6 +624,8 @@ export function ViewerComments({
     setMovingNumber(undefined);
   }, []);
 
+  const presented = useCallback(() => (graphicsRef ? selectPresentedView(graphicsRef) : undefined), [graphicsRef]);
+
   const host = useMemo<CommentPinsHost | undefined>(
     () => (isEnabled ? { pins, onPlace: handlePlace, onMiss: cancelMove } : undefined),
     [cancelMove, handlePlace, isEnabled, pins],
@@ -440,6 +646,10 @@ export function ViewerComments({
             isReadOnly,
             hideShown: shown === undefined ? undefined : hideShown,
             outdated,
+            offCap,
+            showSection,
+            scope,
+            presented,
           }
         : undefined,
     [
@@ -451,9 +661,11 @@ export function ViewerComments({
       move,
       movingNumber,
       openNumber,
+      offCap,
       outdated,
       remove,
       setText,
+      showSection,
       shown,
       startMove,
     ],
@@ -475,6 +687,14 @@ export function ViewerComments({
 export function ViewerCommentHeads(): React.JSX.Element | undefined {
   const value = useContext(ViewerCommentsContext);
   const pins = useCommentPins();
+  const scope = value?.scope;
+  const presented = value?.presented;
+  const surface = pins?.heads.surface;
+  const entry = useMemo(
+    () => (scope && presented && surface ? { ...scope, path: scope.entryPath, presented, surface } : undefined),
+    [presented, scope, surface],
+  );
+  useRegisterViewerSurface(entry);
   if (!value || !pins || value.comments.length === 0) {
     return undefined;
   }

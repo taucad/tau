@@ -2,6 +2,7 @@ import type postgres from 'postgres';
 import { cashBlockingFinancialCaseKinds } from '#billing-cash-reconciliation.service.js';
 import type { BillingCashReconciliationService } from '#billing-cash-reconciliation.service.js';
 import type { BillingPurchaseReconciliationService } from '#billing-purchase-reconciliation.service.js';
+import { reconciledStripeSourceTypes } from '#billing-stripe.js';
 import type { BillingPaymentsService } from '#billing-payments.service.js';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
@@ -25,17 +26,33 @@ type OpenCases = {
   readonly oldestAgeSeconds: number;
 };
 
-/** The hourly gauges' two reads, separated from the recording so the pass can be tested without a database. */
+/** Stripe webhook sources stopped in attention, of one source type and stored outcome. */
+type StripeSourceAttention = {
+  readonly sourceType: string;
+  /** `waiting` or `error` once past the wait bound, or `attention` when reconciliation stopped at once. */
+  readonly outcome: string;
+  readonly sources: number;
+  /** Seconds since the oldest undelivered event behind these sources arrived; 0 when none is undelivered. */
+  readonly oldestAgeSeconds: number;
+};
+
+/** The hourly gauges' reads, separated from the recording so the pass can be tested without a database. */
 export type OperationsGaugeSource = {
   /** Open or attention financial cases of this environment, per kind and attribution. */
   readonly openCases: () => Promise<readonly OpenCases[]>;
   /** Terminal operations of this environment whose receipt carries no supplier cost, per provider, SKU and reason. */
   readonly unpricedOperations: () => Promise<readonly UnpricedOperations[]>;
+  /** Stripe webhook sources of this environment in attention, per source type and outcome. */
+  readonly stripeSourceAttention: () => Promise<readonly StripeSourceAttention[]>;
 };
 
 export type OperationsGaugeMetrics = Pick<
   MetricsService,
-  'billingOpenFinancialCases' | 'billingOpenFinancialCaseAge' | 'billingSupplierUnpricedOperations'
+  | 'billingOpenFinancialCases'
+  | 'billingOpenFinancialCaseAge'
+  | 'billingSupplierUnpricedOperations'
+  | 'billingStripeSourceAttention'
+  | 'billingStripeSourceAttentionAge'
 >;
 
 /**
@@ -50,6 +67,9 @@ const reportedFinancialCaseKinds: readonly string[] = [
 ];
 
 const attributionValues = [true, false] as const;
+
+/** The outcomes a source in attention carries, each reported with a zero so a rule on them reads Normal, not NoData. */
+const attentionOutcomes = ['waiting', 'attention', 'error'] as const;
 
 /**
  * Reads the gauges from the durable tables, so operations settled by recovery count the same as live ones.
@@ -74,11 +94,58 @@ export const createOperationsGaugeSource = (
     WHERE environment = ${environment} AND customer_state <> 'pending'
       AND supplier_cost_pico_usd IS NULL AND supplier_cost_unpriced_reason IS NOT NULL
     GROUP BY provider_id, sku, supplier_cost_unpriced_reason`,
+  // `cash_charge` rows are the cash service's own claims, which this queue never parks.
+  stripeSourceAttention: async () => sql<StripeSourceAttention[]>`
+    SELECT s.source_type AS "sourceType", s.outcome, count(*)::int AS sources,
+      coalesce(extract(epoch FROM clock_timestamp() - min(e.received_at))::int, 0) AS "oldestAgeSeconds"
+    FROM billing.billing_stripe_source s
+    LEFT JOIN billing.stripe_event_inbox e ON e.environment = s.environment
+      AND e.stripe_account_id = s.stripe_account_id AND e.livemode = s.livemode
+      AND e.source_type = s.source_type AND e.source_id = s.source_id AND e.state <> 'done'
+    WHERE s.environment = ${environment} AND s.state = 'attention' AND s.source_type <> 'cash_charge'
+    GROUP BY s.source_type, s.outcome`,
 });
 
 /**
- * Records the open-case count and oldest-case age gauges per kind and attribution, and the
- * unpriced-operation gauge per provider, SKU and reason.
+ * A Stripe webhook source in attention stopped without settling: its retries ran past the 72 h bound, or its
+ * reconciliation found something only a person can decide. No customer is refused anything, so the rule on it
+ * warns. Every claimed source type and parked outcome gets a zero, and each pass with a parked source also writes
+ * a `billing.alert` line, as the case gauges do.
+ */
+const recordStripeSourceAttention = async (input: {
+  readonly source: OperationsGaugeSource;
+  readonly metrics: OperationsGaugeMetrics;
+  readonly environment: FinancialEnvironment;
+}): Promise<void> => {
+  const parked = await input.source.stripeSourceAttention();
+  const sourceTypes = new Set([...reconciledStripeSourceTypes, ...parked.map((row) => row.sourceType)]);
+  const outcomes = new Set<string>([...attentionOutcomes, ...parked.map((row) => row.outcome)]);
+  for (const sourceType of sourceTypes) {
+    for (const outcome of outcomes) {
+      const row = parked.find((candidate) => candidate.sourceType === sourceType && candidate.outcome === outcome);
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Prometheus label name
+      const attributes = { source_type: sourceType, outcome };
+      input.metrics.billingStripeSourceAttention.record(row?.sources ?? 0, attributes);
+      input.metrics.billingStripeSourceAttentionAge.record(row?.oldestAgeSeconds ?? 0, attributes);
+    }
+  }
+  const sources = parked.reduce((total, row) => total + row.sources, 0);
+  if (sources > 0) {
+    console.error(
+      JSON.stringify({
+        event: 'billing.alert',
+        environment: input.environment,
+        kind: 'stripe_source_attention',
+        sources,
+      }),
+    );
+  }
+};
+
+/**
+ * Records the open-case count and oldest-case age gauges per kind and attribution, the
+ * unpriced-operation gauge per provider, SKU and reason, and the Stripe source attention gauges per
+ * source type and outcome.
  *
  * A case that names no account is operator work nobody else will see, so its attribution is a label
  * the paging rule selects on, and each pass also writes it to stderr as a `billing.alert`. The age
@@ -136,6 +203,7 @@ export const recordOpenCases = async (input: {
       'tau.billing.unpriced.reason': row.reason,
     });
   }
+  await recordStripeSourceAttention(input);
 };
 
 /**

@@ -111,7 +111,12 @@ jobs:
       rows: ${{ steps.plan.outputs.rows }}
       benchmarks: ${{ steps.plan.outputs.benchmarks }}
     steps:
+      # Only a run that asks Nx needs the workspace: a dispatch, a labelled pull request, or a call with the benchmarks.
+      # A call for the rows alone (`ci.yml` in the merge queue) echoes the caller's projects, so it skips the checkout
+      # and Nx setup that held every darwin row about 1.5 min behind it (`Native darwin / Select the native rows`
+      # ended 1.75 min p50 after the plan in 62 merge-group runs from 2026-11-30T18:00Z), as `windows-unit.yml`'s plan does.
       - name: Checkout
+        if: inputs.ref == '' || inputs.benchmarks == true
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.ref }}
@@ -119,6 +124,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Nx Environment
+        if: inputs.ref == '' || inputs.benchmarks == true
         uses: ./.github/actions/setup-nx
         with:
           save-pnpm-store: 'false'

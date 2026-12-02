@@ -36,6 +36,7 @@ import {
   reservedIndexPaths,
   WorkspaceFileService,
   workerTimings,
+  forwardWorkerTimings,
 } from '@taucad/filesystem';
 import type { MountEntry, RootedFileSystem, WorkspaceScope } from '@taucad/filesystem';
 import type { MachineSettingsService } from '@taucad/types';
@@ -50,6 +51,7 @@ import type { BundledTypesMountEntry, BundledTypesRoot } from '@taucad/editor-ui
 import { ensureBundledTypesMount } from '@taucad/editor-ui/lib/bundled-types-sentinel';
 import { createLazyBundledTypesReads } from '@taucad/editor-ui/lib/bundled-types-lazy';
 import { homeBackendFromWorkerName, isSafeModeWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
+import { trustFromWorkerName } from '#machines/file-manager-worker-trust.js';
 import { listWorkspaceDirectories } from '@taucad/files-ui/machines/file-manager-sync-fs-adapter';
 import {
   createCheckoutRoutes,
@@ -74,13 +76,22 @@ import {
 } from '@taucad/files-ui/machines/file-manager-worker-node-port';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
+/*
+ * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
+ * page from the first, which writes it as the same `tau.worker.<span>` measure on its own clock.
+ */
+forwardWorkerTimings((message) => {
+  self.postMessage(message);
+});
+
 /**
- * Handshake for the node filesystem backend (desktop only).
+ * Handshake for the node filesystem backend.
  *
- * The shell brokers one `MessageChannelMain` to the provider host in the
- * services utility; main relays this end through the preload and the FM
- * machine, which posts it as `{ type: 'nodeFsPort' }` right after constructing
- * this worker. The listener is installed here — before the `/` root mount's
+ * The page's node host hands over one port: on desktop the shell brokers a
+ * `MessageChannelMain` to the provider host in the services utility and main
+ * relays this end through the preload; on a page a `tau serve` daemon served
+ * it is a port pumped to the daemon's `files` socket. The FM machine posts it
+ * as `{ type: 'nodeFsPort' }` right after constructing this worker. The listener is installed here — before the `/` root mount's
  * top-level await — because a node-backed Home cannot mount without it.
  */
 const nodeFsPorts = createNodeFsPortBroker({
@@ -93,8 +104,11 @@ self.addEventListener(
   'message',
   (event: MessageEvent<{ type?: string; port?: unknown; homeRoot?: unknown; message?: unknown }>) => {
     const { data } = event;
-    if (data.type === 'nodeFsPort' && data.port instanceof MessagePort && typeof data.homeRoot === 'string') {
-      nodeFsHomeRoot.resolve(data.homeRoot);
+    if (data.type === 'nodeFsPort' && data.port instanceof MessagePort) {
+      /* Home's root travels only where Home is on the node host; the daemon that served a page sends none. */
+      if (typeof data.homeRoot === 'string') {
+        nodeFsHomeRoot.resolve(data.homeRoot);
+      }
       nodeFsPorts.deliver(data.port);
     } else if (data.type === 'nodeFsPortError' && typeof data.message === 'string') {
       nodeFsPorts.fail(data.message);
@@ -254,6 +268,8 @@ const fileService = new WorkspaceFileService({
   eventBus,
   mountTable,
   policy: tauPathPolicy,
+  /* The `trust` option (STO-25 E1b), on the worker's name like Home's engine: a change applies at the next session. */
+  trust: trustFromWorkerName(self.name),
 });
 
 const t0 = performance.now();
@@ -473,7 +489,7 @@ const checkoutRoutes = createCheckoutRoutes({ mountTable, fileService });
  * beside the client and read back by project id.
  */
 const pushRecorders = new Map<string, PushRecorder>();
-/* STO-25: each open project's open, timed from its root opening to its first usable view. */
+/* STO-25: each open project's open marks, as the page measured them, and its fill from its root opening. */
 const projectOpenTimers = new Map<string, ProjectOpenTimer>();
 const revisionRegistry = createWorkerRevisionRegistry({
   /* W9 R5: safe mode, read once from the name the page created this worker with. */
@@ -503,10 +519,11 @@ const revisionRegistry = createWorkerRevisionRegistry({
       isDesktop: isDesktopTarget,
     });
     const openTimer = createProjectOpenTimer({
-      report: ({ durationMilliseconds, ...detail }) => {
+      /* A held page mark is sent after it was reached: its span window still starts at the open's start. */
+      report: ({ durationMilliseconds, heldMilliseconds = 0, ...detail }) => {
         reportLoad('observability.projectOpen', durationMilliseconds, {
           ...detail,
-          spans: workerSpanTotals(summarizeLast(durationMilliseconds)),
+          spans: workerSpanTotals(summarizeLast(durationMilliseconds + heldMilliseconds)),
         });
       },
     });
@@ -563,19 +580,20 @@ const revisionRegistry = createWorkerRevisionRegistry({
     pushRecorders.delete(projectId);
     projectOpenTimers.delete(projectId);
   },
-  /* STO-25: the applied checkout stands for `first_view` when the page has not
-   * said it showed one earlier, and is where the open's cache is known;
-   * `fully_fetched` once its background large-object fill has written the last
-   * placeholder. */
+  /* STO-25: the applied checkout is where the open's cache is known; `fully_fetched` once its background
+   * large-object fill has written the last placeholder. */
   observeStatus: (projectId, status) => {
     const timer = projectOpenTimers.get(projectId);
     if (timer !== undefined) {
       markProjectOpen(timer, status);
     }
   },
-  /* STO-25: the page says when a Tau Cloud open's route shows its first view; that is `first_view`. */
-  firstViewShown: (projectId) => {
-    projectOpenTimers.get(projectId)?.firstView();
+  /* STO-25 E0: the page measures the open's marks from its start (the click, or navigation start). */
+  firstViewShown: (projectId, durationMilliseconds) => {
+    projectOpenTimers.get(projectId)?.firstView(durationMilliseconds);
+  },
+  modelRendered: (projectId, durationMilliseconds) => {
+    projectOpenTimers.get(projectId)?.modelRendered(durationMilliseconds);
   },
   /* The revision layer owns the pointers: its views read placeholders as they are (slice a). */
   filesystem: (root) => fileService.createRootedFileSystem(root, undefined, { placeholders: 'raw' }),

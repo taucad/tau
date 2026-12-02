@@ -76,6 +76,7 @@ import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime, idPref
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { useProject } from '#hooks/use-project.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import type { DockviewTabIconRenderer } from '#components/panes/dockview-tab.js';
 import { DockviewPaneAction } from '#components/panes/dockview-pane-action.js';
 import { DockviewSplitAction } from '#components/panes/dockview-split-action.js';
@@ -1129,11 +1130,14 @@ export function seedFreshWorkbench({
   if (api.panels.length > 0) {
     return;
   }
-  if (profile === 'shared') {
-    api.addPanel(workbenchPanels.parameters);
-    return;
-  }
-  createWorkbenchNewTab({ api, group: api.activeGroup ?? api.groups[0] });
+  // A fresh dock's seed is the app's, not the person's: Dockview does not announce it ("New tab opened").
+  changeQuietly(api, () => {
+    if (profile === 'shared') {
+      api.addPanel(workbenchPanels.parameters);
+      return;
+    }
+    createWorkbenchNewTab({ api, group: api.activeGroup ?? api.groups[0] });
+  });
 }
 
 export function restoreWorkbenchLayout({
@@ -1352,14 +1356,30 @@ const dockOperationsFor = (profile: WorkbenchProfile): WorkbenchDockOperations =
     isWorkbenchSurfaceAllowed(panelId, profile) &&
     ((panelId !== 'kernel' && panelId !== 'console') || isFeatureEnabled('tauDebug')),
   drop: handleWorkbenchDrop,
-  launcherId: (api) => api.panels.find((panel) => getPlaceholderParameters(panel)?.mode === 'launcher')?.id,
   shownNode: (api) => fromDockview('workbench', api.toJSON()),
-  showNode: (api, node, { files, launcherId }) => {
+  showNode: (api, node, { files }) => {
+    // WP7: the record replaces the dock, so every window-local placeholder a record never carries (each launcher, and
+    // each Files a person opened) stays in its group with what it shows now. Files stays its group's active tab when it
+    // was; a plain launcher does not take activation from the record's tabs.
+    const placeholders = api.panels.flatMap((panel) => {
+      const params = getPlaceholderParameters(panel);
+      return params?.mode !== 'launcher' && params?.mode !== 'open-file'
+        ? []
+        : [
+            {
+              id: panel.id,
+              group: panel.group.id,
+              title: panel.title ?? 'New tab',
+              params,
+              active: params.mode === 'open-file' && panel.group.activePanel?.id === panel.id,
+            },
+          ];
+    });
     api.fromJSON(
       toDockview('workbench', withoutUnshippedPanes(node), {
         dimensions: { width: Math.max(1, api.width), height: Math.max(1, api.height) },
         files,
-        ...(launcherId === undefined ? {} : { launcherId }),
+        placeholders,
       }),
       { reuseExistingPanels: true },
     );

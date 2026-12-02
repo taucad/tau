@@ -164,7 +164,7 @@ vi.mock('#hooks/use-kernel.js', () => ({
 
 const { useChatSessionStore } = await import('#hooks/chat-session-store-provider.js');
 /* The pre-A2 mirror over the mocked project and file managers; production's store is the runtime's. */
-const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider } =
+const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider, fixtureWorkingCopyOf } =
   await import('#hooks/chat-session-store.fixture.js');
 const { ActiveChatProvider, ChatComposerProvider } = await import('#hooks/active-chat-provider.js');
 const { useChatActions, useChatContext, useChatSelector, useChatById, useDraftActions, useDraftSelector } =
@@ -351,7 +351,11 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
 
     /* Once, when the turn is taken (PV-S6), at the message's own time. */
     expect(harness.touchChatRecency).toHaveBeenCalledOnce();
-    expect(harness.touchChatRecency).toHaveBeenCalledWith(defaultTestChatId, user.metadata?.createdAt);
+    expect(harness.touchChatRecency).toHaveBeenCalledWith(
+      fixtureWorkingCopyOf(testProjectId),
+      defaultTestChatId,
+      user.metadata?.createdAt,
+    );
   });
 
   /* L3 D16, LT08: recency counts a taken gesture. A send the admission refuses never became a turn. */
@@ -416,6 +420,34 @@ describe('hooks resolution rules', () => {
     });
 
     expect(result.current.text).toBe('hello world');
+  });
+
+  it('useDraftSelector re-renders a reader only when the value it selects changes', () => {
+    let renders = 0;
+    const { result } = renderHook(
+      () => {
+        renders += 1;
+        return {
+          actions: useDraftActions(),
+          attachments: useDraftSelector((s) => s.draftAttachments),
+          pending: useDraftSelector((s) => s.pendingMain),
+        };
+      },
+      { wrapper: createComposerWrapper() },
+    );
+    const before = renders;
+    const { attachments, pending } = result.current;
+
+    act(() => {
+      result.current.actions.setDraftText('h');
+    });
+    act(() => {
+      result.current.actions.setDraftText('he');
+    });
+
+    expect(renders).toBe(before);
+    expect(result.current.attachments).toBe(attachments);
+    expect(result.current.pending).toBe(pending);
   });
 
   it('useChatActions throws when used outside an ActiveChatProvider (composer-only subtree)', () => {

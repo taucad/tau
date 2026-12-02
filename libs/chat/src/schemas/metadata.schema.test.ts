@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { maxSnapshotFileTreeEntries, messageMetadataSchema, snapshotSchema } from '#schemas/metadata.schema.js';
+import {
+  maxSnapshotFileTreeEntries,
+  maxSnapshotManifestBytes,
+  messageMetadataSchema,
+  snapshotSchema,
+} from '#schemas/metadata.schema.js';
 
 describe('messageMetadataSchema', () => {
   it('should accept a row carrying the live createdAt + status fields', () => {
@@ -57,6 +62,25 @@ describe('snapshotSchema', () => {
         fileTree: [{ path: 'main.ts', name: 'main.ts', type: 'file', size: 5, contentKind: 'text' }],
       }).success,
     ).toBe(false);
+  });
+
+  it('accepts a snapshot with no manifest and no completeness mark, as an older client sends it (SN-1)', () => {
+    const fileTree = [{ path: 'main.ts', name: 'main.ts', type: 'file', size: 5 }];
+
+    expect(snapshotSchema.parse({ fileTree })).toEqual({ fileTree });
+  });
+
+  it('carries the manifest up to its bound and a completeness mark that is only ever true (SN-1)', () => {
+    const manifest = '{ "main": "main.ts" }';
+
+    expect(snapshotSchema.parse({ fileTree: [], fileTreeComplete: true, manifest })).toEqual({
+      fileTree: [],
+      fileTreeComplete: true,
+      manifest,
+    });
+    expect(snapshotSchema.safeParse({ fileTreeComplete: false }).success).toBe(false);
+    expect(snapshotSchema.safeParse({ manifest: 'x'.repeat(maxSnapshotManifestBytes) }).success).toBe(true);
+    expect(snapshotSchema.safeParse({ manifest: 'x'.repeat(maxSnapshotManifestBytes + 1) }).success).toBe(false);
   });
 
   it("accepts an older client's unbounded file tree rather than refusing the turn", () => {

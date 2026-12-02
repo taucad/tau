@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { MessageSquare, Camera, Folder, Blocks, X, Box, FileX } from 'lucide-react';
+import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { cn } from '@taucad/ui/utils/cn';
@@ -82,14 +83,9 @@ export function ContextChip({
 
   /* The remove button takes the glyph's place, so hovering never shifts the line. */
   const iconElement = showRemoveButton ? (
-    <button
-      type='button'
-      className='flex size-3.5 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground'
-      onClick={handleRemove}
-      aria-label='Remove'
-    >
+    <Button variant='nested' size='icon-2xs' onClick={handleRemove} aria-label='Remove'>
       <X className='size-3' />
-    </button>
+    </Button>
   ) : Icon ? (
     <Icon className='size-3.5 shrink-0 text-muted-foreground' />
   ) : (

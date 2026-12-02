@@ -96,7 +96,8 @@ const acceptSaved = (
  * Reads the authoritative account usage snapshot. Malformed, cross-account and
  * revision-regressing envelopes are refused; a supplied `saved` snapshot keeps
  * the page on its last good data while a refresh fails, and reports `saved`
- * on its own when no live billing session has resolved yet. The `saved`
+ * on its own when no live billing session has resolved yet, including a last-known owner the session cannot confirm
+ * (`isOwnerVerified: false`) until a live answer arrives. The `saved`
  * snapshot faces the same owner, environment, `minimum` and session-revision
  * checks as a network response.
  */
@@ -107,7 +108,7 @@ export const useUsageSnapshot = (
     readonly saved?: WireUsageSnapshot;
   },
 ): UsageSnapshotResult => {
-  const { apiBaseUrl, userId, environment } = useBillingSession();
+  const { apiBaseUrl, userId, environment, isOwnerVerified } = useBillingSession();
   const { minimum, saved } = options ?? {};
   const sessionKey = `${apiBaseUrl ?? ''}|${userId ?? ''}|${environment ?? ''}`;
   /* oxlint-disable react/refs -- the highest served revision fences a cached reporting replica, not render state */
@@ -162,6 +163,11 @@ export const useUsageSnapshot = (
   const snapshot = data ?? accepted;
   if (!isEnabled) {
     return accepted === undefined ? { status: 'signed-out', retry } : { status: 'saved', snapshot: accepted, retry };
+  }
+  /* A last-known owner the session cannot confirm is no live billing session yet (B4 R5): until the API answers, a
+     saved snapshot is the offline view with its account label, not a refresh that failed. */
+  if (data === undefined && isOwnerVerified === false && accepted !== undefined) {
+    return { status: 'saved', snapshot: accepted, retry };
   }
   if (snapshot === undefined) {
     return { status: isError ? 'unavailable' : 'loading', retry };

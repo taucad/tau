@@ -3,8 +3,10 @@ title: 'Lint Policy'
 description: 'Hybrid oxlint + ESLint architecture, performance principles, rule-specific decisions, and caching for the Tau monorepo.'
 status: active
 created: '2026-03-04'
-updated: '2026-11-09'
+updated: '2026-11-30'
 related:
+  - docs/policy/typescript-policy.md
+  - docs/research/branded-ids-blueprint.md
   - nx.json
   - .oxlintrc.json
   - eslint.config.mjs
@@ -115,6 +117,17 @@ This project uses Vitest, not Ava. Do not load Ava rule sets.
 ### `import/extensions` — OXLINT
 
 The `.js` extension rule lives in `.oxlintrc.json`. Reassess redundant checks only after verifying the behavior of the workspace's actual TypeScript module-resolution configuration.
+
+### Branded-id rules — OXLINT, ratcheted
+
+`tau-lint/branded-id-field`, `tau-lint/branded-id-signature` and `tau-lint/id-declaration` enforce [TypeScript policy § 14](typescript-policy.md) and are `error` in the top-level `rules` block, so a new project is held to them with no step. Their debt is owned by the branded-ids work packages (W2 to W9, ID1 to ID9):
+
+| Debt                                                                   | Where                                                                                               | Removed by                                                               |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A project whose ids are not yet kinds                                  | One `overrides` entry per Nx project root setting the field and signature rules it breaks to `warn` | The owning work package deletes its entry; the last one deletes the list |
+| A cast, type guard or hand-written kind that predates `id-declaration` | One `overrides` entry per owning work package listing its files, at `warn`                          | The owning work package deletes the file from its list                   |
+
+Every entry carries a `// Debt: branded-ids <owner>` comment. `scripts/src/branded-id-baseline.json` records, per project, each rule's warnings by the name they quote (`branded-id-signature:projectId`) and the project's owner, so moving code within a project needs no update while a new, renamed or swapped id fails. `branded-id-baseline.test.ts` (Validate workspace) fails when a count rises, when it falls without the baseline being lowered (`UPDATE_BRANDED_ID_BASELINE=1`, which refuses to raise a count unless `ALLOW_RAISE=1` is set too), on an entry that holds no warning or is not an Nx project root, and on a missing, unknown or mismatched owner. Never raise a count, add a project to the list or widen an entry: brand the id. A name that is not an id goes on the rules' built-in `NOT_IDS` list (`libs/oxlint/src/utils/branded-ids.utils.js`) with the census reason, because an oxlint override that sets only a severity drops a rule's options. A one-off uses `oxlint-disable-next-line tau-lint/<rule> -- <reason>`.
 
 ## Typed linting
 

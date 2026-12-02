@@ -89,8 +89,10 @@ describe('ProjectLibrary (app binding)', () => {
     const runtime = createAppRuntime({ idleFileManagers: true });
     const library = selectRuntimeProjectLibrary(runtime);
     /* Neither refuses for want of the registry or the chat store, which a library built without them would. */
-    await expect(library.commands.closeProjectSession('p1')).resolves.toBeUndefined();
-    await expect(library.commands.verifyProjectQuiescent('p1')).resolves.toBeUndefined();
+    /* A project id, as discovery parses one: the quiescence read names its migrated working copy (W3). */
+    const projectId = 'proj_p1000000000000000000x';
+    await expect(library.commands.closeProjectSession(projectId)).resolves.toBeUndefined();
+    await expect(library.commands.verifyProjectQuiescent(projectId)).resolves.toBeUndefined();
     const root = testRootFiles(mock<ProjectLibraryFacade>());
     const unwired = new ProjectLibrary({ queryClient: new QueryClient(), rootFiles: () => root });
     libraries.push(unwired);

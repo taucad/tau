@@ -24,7 +24,7 @@ import { setup, types } from 'xstate';
 import { chatRunState, executionRefusal, reopens } from '#log/chat-ledger.js';
 import type { ChatLedger, LogRowBody, RunEntry } from '#log/chat-ledger.js';
 import type { JsonValue, RunFailureDetail, TurnPlacement } from '#log/event-types.js';
-import { isResumableRun, retainsTurn, turnWithdrawnCode } from '#log/resumable.js';
+import { isResumableRun, retainsTurn, turnSupersededCode, turnWithdrawnCode } from '#log/resumable.js';
 import { chatRunCommandSchemas } from '#host/chat-run-events.js';
 import type {
   ApprovalRequest,
@@ -120,8 +120,8 @@ type Ending = Readonly<{
   reason: 'ended' | 'cancel' | 'interrupt' | 'close' | 'refused';
   /** The cancel or interrupt the ending rows answer. */
   commandId?: string;
-  /** The cancel took the request back (`cancel.withdraw`): an unkept turn's row says so. */
-  withdraw?: true;
+  /** What the cancel asked beyond a Stop ({@link CancelCause}). */
+  cause?: CancelCause;
   interrupt?: Readonly<{ interruptId: string; kind: string; prompt: string; payload?: JsonValue }>;
   outcome?: DriverOutcome;
   failure?: RunFailureDetail;
@@ -152,6 +152,11 @@ type Slot = Readonly<{
   steers: readonly string[];
   /** An external request's resolution waiting for its rows. */
   decision?: Readonly<{ commandId: string; resolution: ApprovalResolution }>;
+  /**
+   * The external requests this attempt wrote, including any whose batch is ordered but not yet committed to the
+   * ledger: the ending resolves them too (NoPendingAfterEnd).
+   */
+  asked?: readonly string[];
 }>;
 
 /** One attempt owed settlement (W8). */
@@ -330,27 +335,51 @@ const resolvedRow = (resolution: ApprovalResolution, extra: Readonly<Record<stri
 });
 
 /**
- * A cancel's `cancelled` row, at the ending and on a paused run alike: a Stop that keeps the turn (`retainsTurn`) is
- * `USER_STOPPED`, which Resume continues; an unkept turn the person took back is `TURN_WITHDRAWN`; any other cancel
- * (a steer's, a close's) says nothing more.
+ * What a cancel asked beyond a Stop: to take the request back (`cancel.withdraw`), or to hand the turn to the person's
+ * next message (`cancel.supersede`, Send now).
+ */
+type CancelCause = 'withdraw' | 'supersede';
+
+/** The ending's `cause` field, absent for a plain Stop. */
+const withCause = (cause: CancelCause | undefined): Readonly<{ cause?: CancelCause }> =>
+  cause === undefined ? {} : { cause };
+
+/** A cancel payload's cause; a held command keeps its payload as JSON. */
+const causeOf = (payload: unknown): CancelCause | undefined => {
+  if (typeof payload !== 'object' || payload === null) {
+    return undefined;
+  }
+  if ('supersede' in payload && payload.supersede === true) {
+    return 'supersede';
+  }
+  return 'withdraw' in payload && payload.withdraw === true ? 'withdraw' : undefined;
+};
+
+/**
+ * A cancel's `cancelled` row, at the ending and on a paused run alike: Send now's handoff is `TURN_SUPERSEDED`, kept
+ * turn or not, since the person did not stop anything; a Stop that keeps the turn (`retainsTurn`) is `USER_STOPPED`,
+ * which Resume continues; an unkept turn the person took back is `TURN_WITHDRAWN`; any other cancel (a close's) says
+ * nothing more.
  *
  * @param entry - The run's ledger entry as the cancel finds it.
- * @param withdraw - The cancel took the request back (`cancel.withdraw`).
+ * @param cause - What the cancel asked beyond a Stop.
  * @param extra - The ending's own fields, such as `executed`.
  * @returns The `cancelled` lifecycle row.
  */
 const cancelledRow = (
   entry: RunEntry | undefined,
-  withdraw: boolean,
+  cause: CancelCause | undefined,
   extra: Readonly<{ executed?: boolean }> = {},
 ): LogRowBody =>
   lifecycle('cancelled', {
     ...extra,
-    ...(retainsTurn(entry)
-      ? { detail: { code: 'USER_STOPPED', message: 'You stopped this turn. Resume to continue it.' } }
-      : withdraw
-        ? { detail: { code: turnWithdrawnCode, message: 'You took this request back.' } }
-        : {}),
+    ...(cause === 'supersede'
+      ? { detail: { code: turnSupersededCode, message: 'Your next message took over this turn.' } }
+      : retainsTurn(entry)
+        ? { detail: { code: 'USER_STOPPED', message: 'You stopped this turn. Resume to continue it.' } }
+        : cause === 'withdraw'
+          ? { detail: { code: turnWithdrawnCode, message: 'You took this request back.' } }
+          : {}),
   });
 
 /** Every request an external run still holds, resolved `cancelled`: nothing will ever answer it once the run ends. */
@@ -358,6 +387,24 @@ const cancelPending = (ledger: ChatLedger, runId: string, code?: string): LogRow
   Object.keys(ledger.runs[runId]?.pendingInterrupts ?? {}).map((interruptId) =>
     resolvedRow({ interruptId, outcome: 'cancelled' }, code === undefined ? {} : { code }),
   );
+
+/** The requests the slot asked that the ledger has neither pending nor resolved: their batch has not committed. */
+const unseenAsks = (ledger: ChatLedger, slot: Slot): readonly string[] => {
+  const entry = ledger.runs[slot.key.runId];
+  return (slot.asked ?? []).filter(
+    (interruptId) =>
+      entry?.pendingInterrupts[interruptId] === undefined && entry?.resolvedInterrupts?.includes(interruptId) !== true,
+  );
+};
+
+/**
+ * The requests an ending attempt holds: the ledger's pending ones, and those it asked whose batch the ledger has not
+ * committed yet (a slow flush lets the driver end first). Every one is resolved `cancelled` (NoPendingAfterEnd).
+ */
+const cancelHeld = (ledger: ChatLedger, slot: Slot): LogRowBody[] => [
+  ...cancelPending(ledger, slot.key.runId),
+  ...unseenAsks(ledger, slot).map((interruptId) => resolvedRow({ interruptId, outcome: 'cancelled' })),
+];
 
 /** The ending batch M1 writes for one attempt (RA-S4): one decider, no transient terminal row (D8). */
 const endingRows = (context: SlotContext): readonly ChatRunRow[] => {
@@ -372,12 +419,10 @@ const endingRows = (context: SlotContext): readonly ChatRunRow[] => {
   const deciding = slot.decision?.resolution.interruptId;
   const external =
     slot.kind === 'external'
-      ? cancelPending(ledger, runId).filter((row) => row.type !== 'interrupt.recorded' || row.interruptId !== deciding)
+      ? cancelHeld(ledger, slot).filter((row) => row.type !== 'interrupt.recorded' || row.interruptId !== deciding)
       : [];
   if (ending.reason === 'cancel' && ending.outcome !== 'completed') {
-    return [...external, cancelledRow(ledger.runs[runId], ending.withdraw === true, { executed })].map((body) =>
-      withCommand(body),
-    );
+    return [...external, cancelledRow(ledger.runs[runId], ending.cause, { executed })].map((body) => withCommand(body));
   }
   if (ending.reason === 'interrupt' && ending.outcome === 'aborted' && ending.interrupt !== undefined) {
     const { interrupt } = ending;
@@ -642,10 +687,6 @@ const record = (enq: Enq, actions: Effects, context: SlotContext): AttemptStep =
   };
 };
 
-/** Whether a held cancel takes its request back (`cancel.withdraw`); a held command keeps its payload as JSON. */
-const takesTurnBack = (command: HeldCommand): boolean =>
-  isRecord(command.payload) && command.payload['withdraw'] === true;
-
 /** Start the driver, unless a held cancel or a close ends the attempt first (the attempt then never executed). */
 const launch = (enq: Enq, actions: Effects, context: SlotContext): AttemptStep => {
   const { slot } = context;
@@ -660,7 +701,7 @@ const launch = (enq: Enq, actions: Effects, context: SlotContext): AttemptStep =
           reason: 'cancel',
           commandId: cancel.commandId,
           outcome: 'aborted',
-          ...(takesTurnBack(cancel) ? { withdraw: true } : {}),
+          ...withCause(causeOf(cancel.payload)),
         },
       },
     });
@@ -733,8 +774,11 @@ const request = (
 ): AttemptStep | Readonly<Record<never, never>> => {
   const { runId } = context.slot.key;
   const entry = context.ledger.runs[runId];
-  if (entry?.pendingInterrupts[interruptId] !== undefined) {
-    /* A duplicate of a pending request: the first one stands (L2a D11). */
+  if (
+    entry?.pendingInterrupts[interruptId] !== undefined ||
+    unseenAsks(context.ledger, context.slot).includes(interruptId)
+  ) {
+    /* A duplicate of a pending request, committed or still on its way: the first one stands (L2a D11). */
     return {};
   }
   const next = minted(context, 'request');
@@ -758,7 +802,12 @@ const request = (
   });
   return {
     target: '#awaitingDecision',
-    context: { ...context, seq: next.seq, pending: next.key },
+    context: {
+      ...context,
+      seq: next.seq,
+      pending: next.key,
+      slot: { ...context.slot, asked: [...(context.slot.asked ?? []), interruptId] },
+    },
   };
 };
 
@@ -1237,7 +1286,7 @@ export const chatRunMachine = setup({
                 key: next.key,
                 rows: [
                   ...cancelPending(context.ledger, runId),
-                  cancelledRow(context.ledger.runs[runId], event.payload.withdraw === true),
+                  cancelledRow(context.ledger.runs[runId], causeOf(event.payload)),
                 ].map((body) => ({
                   runId,
                   body,
@@ -1726,7 +1775,7 @@ export const chatRunMachine = setup({
                 ending: {
                   reason: 'cancel',
                   commandId: event.commandId,
-                  ...(event.payload.withdraw === true ? { withdraw: true } : {}),
+                  ...withCause(causeOf(event.payload)),
                 },
               },
             },

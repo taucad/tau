@@ -14,7 +14,8 @@ import { webBrowserInputSchema } from '@taucad/chat/schemas/tools/web-browser';
 import { webSearchInputSchema } from '@taucad/chat/schemas/tools/web-search';
 import { z } from 'zod';
 
-import type { HostToolDefinition, HostToolInvocation, HostToolResult, JsonObject, JsonValue } from '@taucad/agent-host';
+import type { HostToolInvocation, HostToolResult, JsonObject, JsonValue } from '@taucad/agent-host';
+import type { FirstPartyToolDefinition } from '#registry/first-party-tool.js';
 
 /**
  * The narrow client the registry needs: Tau's API, which runs the search and the page extraction.
@@ -39,18 +40,21 @@ export type WebResearchClient = Readonly<{
 export const webToolNames: ReadonlySet<string> = new Set([toolName.webSearch, toolName.webBrowser]);
 
 /** Both web tool definitions, in a stable order. @internal */
-export const webToolDefinitions: readonly HostToolDefinition[] = [
+/* Web research touches no project state, so both are `shared`. */
+export const webToolDefinitions: readonly FirstPartyToolDefinition[] = [
   {
     name: toolName.webSearch,
     description: toolDescriptions[toolName.webSearch],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(webSearchInputSchema) as JsonObject,
+    executionMode: 'shared',
   },
   {
     name: toolName.webBrowser,
     description: toolDescriptions[toolName.webBrowser],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(webBrowserInputSchema) as JsonObject,
+    executionMode: 'shared',
   },
 ];
 

@@ -46,6 +46,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { chooseProjection } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { DockviewEmptyAction, DockviewEmptyCloseAction } from '#components/panes/dockview-empty-action.js';
 import { getViewerTabIcon, ViewerDockviewTab } from '#components/panes/viewer-tab-context-menu.js';
@@ -60,7 +61,10 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { useCommandPaletteItems } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
+import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
+import { provideViewerChunk } from '#runtime/project-runtime.session.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import {
   createViewerAdapterFactsPort,
   ensureViewerGroup,
@@ -81,24 +85,137 @@ import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { projectOpenCopy } from '#lib/project-open-copy.js';
+import { Button } from '@taucad/ui/components/button';
+import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
+
+let viewerChunk: Promise<typeof ChatViewerModule> | undefined;
+
+/*
+ * The viewer's one import, shared by its pane's `lazy` and the admission fold (E2c); a failed import is forgotten, so
+ * the next caller imports again. The import stays in this module, as before the fold: an import named elsewhere would
+ * change which of the page's modules the bundler may assume are loaded beside the viewer's chunk.
+ */
+const loadChatViewer = async (): Promise<typeof ChatViewerModule> => {
+  viewerChunk ??= (async () => {
+    // `tau.load.viewer.chunk`: how long the deferred viewer took to arrive, for the harness.
+    const span = pageProjectOpenPerformance().begin('viewer.chunk');
+    try {
+      const module = await loadCode(async () => import('#routes/w.$workspace.$project/chat-viewer.js'));
+      span.finish('ok');
+      return module;
+    } catch (error) {
+      span.finish('error');
+      viewerChunk = undefined;
+      throw error;
+    }
+  })();
+  return viewerChunk;
+};
+/* With the `admissionOrder` flag on, the fold fetches it on the route fact and reports its arrival (E2c). */
+provideViewerChunk(loadChatViewer);
 
 /*
  * The viewer is deferred (progressive loading PL5, rule 10): three.js, the viewer package and the runtime client
  * load when a viewer pane first mounts, and the model appears in the pane's frame when it is ready. There is no
- * cached picture of the model (operator ruling).
+ * cached picture of the model (operator ruling). With the `admissionOrder` flag on, the pane mounts once the
+ * admission fold admits the viewer unit.
  */
 const ChatViewer = lazyCode(async () => {
-  // `tau.load.viewer.chunk`: how long the deferred viewer took to arrive, for the harness.
-  const span = pageProjectOpenPerformance().begin('viewer.chunk');
-  try {
-    const module = await import('#routes/w.$workspace.$project/chat-viewer.js');
-    span.finish('ok');
-    return { default: module.ChatViewer };
-  } catch (error) {
-    span.finish('error');
-    throw error;
-  }
+  const module = await loadChatViewer();
+  return { default: module.ChatViewer };
 });
+
+/* The admission unit an empty viewer dock ends (E2c), and none. */
+const viewerUnit = ['viewer'] as const;
+const noUnits = [] as const;
+
+/**
+ * Whether the dock shows a view now: a visible viewer panel, whose canvas then ends the viewer unit at its first
+ * presented frame (E2c). Without one, the dock's empty state or launcher ends it, since nothing heavy will mount.
+ *
+ * @param api - The viewer dock.
+ * @returns Whether a viewer panel is visible.
+ * @internal
+ */
+export const dockShowsViewer = (api: Pick<DockviewApi, 'panels'>): boolean =>
+  api.panels.some((panel) => isViewerPanelParameters(panel.params) && panel.api.isVisible);
+
+/**
+ * {@link dockShowsViewer}, read again on each change of the dock's layout (a panel added, removed, moved or activated,
+ * a layout record applied), so the empty state and the launcher see a view a restore adds after they render. Without a
+ * fold (the flag off) it follows nothing and reads `false`, so the dock renders as before.
+ *
+ * @param api - The viewer dock.
+ * @returns Whether a viewer panel is visible.
+ * @internal
+ */
+export const useDockShowsViewer = (api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>): boolean => {
+  const hasFold = useAdmissionKit() !== undefined;
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!hasFold) {
+        return () => undefined;
+      }
+      const subscription = api.onDidLayoutChange(onChange);
+      return () => {
+        subscription.dispose();
+      };
+    },
+    [api, hasFold],
+  );
+  const read = (): boolean => hasFold && dockShowsViewer(api);
+  return useSyncExternalStore(subscribe, read, read);
+};
+
+/**
+ * Whether the page's layout has landed its first arrangement in the viewer dock, or has none to land
+ * (`viewerArranged`); without a layout actor the dock is arranged at once.
+ */
+const useViewerArranged = (): boolean => {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- The optional workspace is absent in shared-profile embeds.
+  const layoutController = useProjectWorkspace({ enableNoContext: true })?.layoutController;
+  const subscribe = useCallback(
+    (onChange: () => void) => layoutController?.subscribe(onChange) ?? (() => undefined),
+    [layoutController],
+  );
+  const read = (): boolean => layoutController?.viewerArranged?.() ?? true;
+  return useSyncExternalStore(subscribe, read, read);
+};
+
+/**
+ * The commit report of the viewer dock's empty state or launcher (E2c): it ends the viewer unit when the dock shows no
+ * view, since nothing heavy will mount, but only once the layout has arranged the dock. Before that the dock is empty
+ * because the record's arrangement has not landed, and only a canvas's first frame ends the unit.
+ *
+ * @param api - The viewer dock.
+ * @param source - What reports, for the unit's end mark.
+ * @returns The ref callback for a hidden element, or `undefined` without a fold.
+ * @internal
+ */
+export const useEmptyDockCommitRef = (
+  api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>,
+  source: string,
+  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+): ((element: HTMLElement | null) => void) | undefined => {
+  const isArranged = useViewerArranged();
+  const showsViewer = useDockShowsViewer(api);
+  return useAdmissionCommitRef(isArranged && !showsViewer ? viewerUnit : noUnits, source);
+};
+
+/*
+ * The empty state's or launcher's commit report, rendered only with a fold: with the flag off the dock reads neither
+ * the workspace nor the layout for it.
+ */
+function EmptyDockReport({
+  api,
+  source,
+}: {
+  readonly api: Pick<DockviewApi, 'panels' | 'onDidLayoutChange'>;
+  readonly source: string;
+}): React.JSX.Element | undefined {
+  const commitRef = useEmptyDockCommitRef(api, source);
+  return commitRef === undefined ? undefined : <span hidden ref={commitRef} />;
+}
 
 /**
  * The viewer's frame until its chunk is in: the pane's own box, busy. While the project opens it keeps the open's one
@@ -129,9 +246,11 @@ function getDragDataTransfer(event: DragEvent | PointerEvent): DataTransfer | un
 }
 
 /**
- * Viewer panel component rendered inside each Dockview panel.
+ * Viewer panel component rendered inside each Dockview panel. Exported for its admission test only.
+ *
+ * @internal
  */
-function ViewerPanel({
+export function ViewerPanel({
   properties,
   profile,
 }: {
@@ -159,10 +278,16 @@ function ViewerPanel({
    * 100 px minimum inside a 1 px lane, and a canvas mounted there takes that box's aspect and keeps it for frames after
    * the lanes settle. Until then the panel shows the viewer's frame, which has no size of its own to keep. */
   const isLayoutReady = useWorkspaceLayoutReady();
+  /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. Its
+   * canvas's first presented frame ends the unit (the runtime's admission facts child), not this pane's mount. */
+  const admission = useAdmissionGate('viewer');
   if (!isVisible) {
     return undefined;
   }
-  return isLayoutReady ? (
+  if (admission === 'chunkFailed') {
+    return <ViewerChunkFailed />;
+  }
+  return isLayoutReady && admission === 'open' ? (
     /* The product tour's Look around tip hangs from this viewer's corner; the first viewer on the page is used. */
     <div ref={viewerAnchor} className='size-full'>
       <Suspense fallback={<ViewerFrame />}>
@@ -171,6 +296,35 @@ function ViewerPanel({
     </div>
   ) : (
     <ViewerFrame />
+  );
+}
+
+/**
+ * The viewer's failure when its chunk could not load (E2c rule 4: the viewer unit fails at once on a failed chunk), in
+ * the pane's own box rather than a blank pane. A realm keeps a module that failed to load (`loadCode`), so the way back
+ * is a reload, which the page's recovery may already be offering.
+ */
+function ViewerChunkFailed(): React.JSX.Element {
+  return (
+    <div
+      role='alert'
+      data-slot='viewer-chunk-failed'
+      className='flex size-full flex-col items-center justify-center gap-4 p-6 text-center'
+    >
+      <div className='space-y-1'>
+        <p className='text-sm font-medium'>Couldn&apos;t load the viewer</p>
+        <p className='text-xs text-muted-foreground'>Reload the page to try again.</p>
+      </div>
+      <Button
+        variant='outline'
+        size='sm'
+        onClick={() => {
+          globalThis.location.reload();
+        }}
+      >
+        Reload
+      </Button>
+    </div>
   );
 }
 
@@ -571,35 +725,45 @@ function useLayoutReadSettled(): boolean {
  */
 function ViewerWatermark({ containerApi, group }: IWatermarkPanelProps): React.JSX.Element | undefined {
   const isSettled = useLayoutReadSettled();
+  /* E2c: an arranged dock that shows no view has nothing heavy to mount, so its empty state ends the viewer unit. */
+  const hasFold = useAdmissionKit() !== undefined;
   if (!isSettled) {
     return undefined;
   }
   return (
-    <ViewerEmptyState
-      containerApi={containerApi}
-      group={group as DockviewGroupPanel | undefined}
-      closeLabel='Close split'
-      onClose={
-        group && containerApi.groups.length > 1
-          ? () => {
-              group.api.close();
-            }
-          : undefined
-      }
-    />
+    <>
+      {hasFold ? <EmptyDockReport api={containerApi} source='dock.empty' /> : null}
+      <ViewerEmptyState
+        containerApi={containerApi}
+        group={group as DockviewGroupPanel | undefined}
+        closeLabel='Close split'
+        onClose={
+          group && containerApi.groups.length > 1
+            ? () => {
+                group.api.close();
+              }
+            : undefined
+        }
+      />
+    </>
   );
 }
 
 function ViewerNewTabPanel(properties: IDockviewPanelProps<ViewerNewTabParameters>): React.JSX.Element {
+  /* E2c: as the watermark, a launcher ends the viewer unit when the dock shows no view beside it. */
+  const hasFold = useAdmissionKit() !== undefined;
   return (
-    <ViewerEmptyState
-      containerApi={properties.containerApi}
-      group={properties.api.group}
-      placeholderId={properties.api.id}
-      onClose={() => {
-        properties.api.close();
-      }}
-    />
+    <>
+      {hasFold ? <EmptyDockReport api={properties.containerApi} source='dock.launcher' /> : null}
+      <ViewerEmptyState
+        containerApi={properties.containerApi}
+        group={properties.api.group}
+        placeholderId={properties.api.id}
+        onClose={() => {
+          properties.api.close();
+        }}
+      />
+    </>
   );
 }
 
@@ -1015,11 +1179,14 @@ export const ViewerDockview = memo(function ({
       setApi(dockApi);
       if (profile === 'shared') {
         const viewId = mintViewRecordId();
-        dockApi.addPanel({
-          id: viewId,
-          component: 'viewer',
-          title: mainEntryPath || 'Viewer',
-          params: { viewId, entryPath: mainEntryPath || undefined },
+        // The shared page's seed is the app's, not the person's: Dockview does not announce it.
+        changeQuietly(dockApi, () => {
+          dockApi.addPanel({
+            id: viewId,
+            component: 'viewer',
+            title: mainEntryPath || 'Viewer',
+            params: { viewId, entryPath: mainEntryPath || undefined },
+          });
         });
       }
       ensureViewerGroup(dockApi);

@@ -40,6 +40,7 @@ import { z } from 'zod';
 
 import type {
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResult,
   JsonObject,
@@ -69,44 +70,47 @@ type ToolClientKey =
   | 'workbench';
 
 /**
- * Every servable tool, its RPC, and the client that must be present for it.
- * Tools with no `needs` require only the filesystem, which is mandatory. A
- * tool whose one call writes more than one path, or state outside the
- * workspace, is `sequential`: its batch runs in call order (EQ6).
+ * Every servable tool, its RPC, the client that must be present for it, and its execution mode: how a call runs
+ * beside the other calls of its response (`first-party-tool.ts`). Tools with no `needs` require only the
+ * filesystem, which is mandatory. The mode is required, so a tool cannot be added here without deciding it.
  */
 const rpcForTool: Readonly<
-  Record<string, { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly sequential?: true }>
+  Record<
+    string,
+    { readonly rpc: RpcName; readonly needs?: ToolClientKey; readonly executionMode: HostToolExecutionMode }
+  >
 > = {
-  [toolName.readFile]: { rpc: rpcName.readFile },
-  [toolName.editFile]: { rpc: rpcName.editFile },
-  [toolName.listDirectory]: { rpc: rpcName.listDirectory },
-  [toolName.createFile]: { rpc: rpcName.createFile },
-  [toolName.deleteFile]: { rpc: rpcName.deleteFile },
-  [toolName.grep]: { rpc: rpcName.grep },
-  [toolName.globSearch]: { rpc: rpcName.globSearch },
-  [toolName.evaluateModel]: {
-    rpc: rpcName.evaluateModel,
-    needs: 'kernelClient',
-  },
+  [toolName.readFile]: { rpc: rpcName.readFile, executionMode: 'shared' },
+  [toolName.editFile]: { rpc: rpcName.editFile, executionMode: 'exclusive' },
+  [toolName.listDirectory]: { rpc: rpcName.listDirectory, executionMode: 'shared' },
+  [toolName.createFile]: { rpc: rpcName.createFile, executionMode: 'exclusive' },
+  [toolName.deleteFile]: { rpc: rpcName.deleteFile, executionMode: 'exclusive' },
+  [toolName.grep]: { rpc: rpcName.grep, executionMode: 'shared' },
+  [toolName.globSearch]: { rpc: rpcName.globSearch, executionMode: 'shared' },
+  /* A build reads the project and writes nothing a call can observe, so builds, captures and reads overlap. */
+  [toolName.evaluateModel]: { rpc: rpcName.evaluateModel, needs: 'kernelClient', executionMode: 'shared' },
   /* Writes the export and its artifact record outside the workspace. */
-  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', sequential: true },
-  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images' },
-  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec' },
-  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver' },
-  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions' },
-  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters' },
+  [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', executionMode: 'sequential' },
+  [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', executionMode: 'shared' },
+  [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', executionMode: 'shared' },
+  [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver', executionMode: 'shared' },
+  [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions', executionMode: 'shared' },
+  [toolName.getParameters]: { rpc: rpcName.getParameters, needs: 'parameters', executionMode: 'shared' },
   /* Rewrites the source and its parameter record together. */
   [toolName.applyParameterOperation]: {
     rpc: rpcName.applyParameterOperation,
     needs: 'parameters',
-    sequential: true,
+    executionMode: 'sequential',
   },
-  [toolName.updateTodos]: { rpc: rpcName.writeTodos },
+  /* Replaces the chat's list through the file system's queue, which the call reaches only after several awaits, so
+   * two calls could commit out of the order written if they overlapped. */
+  [toolName.updateTodos]: { rpc: rpcName.writeTodos, executionMode: 'exclusive' },
   /* Waits on the person; one ask at a time keeps their questions in order. */
-  [toolName.askQuestions]: { rpc: rpcName.askQuestions, sequential: true },
-  [toolName.arrangeWorkbench]: { rpc: rpcName.arrangeWorkbench, needs: 'workbench' },
+  [toolName.askQuestions]: { rpc: rpcName.askQuestions, executionMode: 'sequential' },
+  /* Writes the saved workbench views a `screenshot` written after it reads. */
+  [toolName.arrangeWorkbench]: { rpc: rpcName.arrangeWorkbench, needs: 'workbench', executionMode: 'exclusive' },
   /* Writes package.json, package-lock.json and node_modules in one call. */
-  [toolName.installPackages]: { rpc: rpcName.installPackages, sequential: true },
+  [toolName.installPackages]: { rpc: rpcName.installPackages, executionMode: 'sequential' },
 };
 
 /**
@@ -385,7 +389,7 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
         : toolDescriptions[entry.toolName as keyof typeof toolDescriptions],
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- draft-7 JSON Schema is JSON by construction.
     inputSchema: toProviderToolJsonSchema(entry.schema) as JsonObject,
-    ...(rpcForTool[entry.toolName]?.sequential === true ? { executionMode: 'sequential' } : {}),
+    executionMode: rpcForTool[entry.toolName]?.executionMode,
   }));
 
   /**

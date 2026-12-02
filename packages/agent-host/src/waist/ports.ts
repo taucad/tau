@@ -19,6 +19,19 @@ import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
 
+/**
+ * How one call of a tool runs beside the other calls of its response.
+ *
+ * - `shared`: may overlap any other `shared` call. For a tool that changes nothing another call can observe.
+ * - `exclusive`: runs alone, at its place in the order the model wrote the calls.
+ * - `sequential`: as `exclusive`, and it never starts while its response is still arriving, nor does any call written
+ *   after it. For a tool that puts something in front of the person or acts outside the project, which must not have
+ *   run when the response is then stopped.
+ *
+ * @public
+ */
+export type HostToolExecutionMode = 'shared' | 'exclusive' | 'sequential';
+
 /** Canonical tool definition presented to a model or harness. @public */
 export type HostToolDefinition = {
   /** Stable tool name. */
@@ -28,10 +41,14 @@ export type HostToolDefinition = {
   /** JSON Schema object for tool input. */
   readonly inputSchema: JsonObject;
   /**
-   * `sequential` when one call's effect spans more than one path or state outside the workspace: pi then runs the whole
-   * batch in call order (EQ6). Parallel when absent.
+   * How a call runs beside the other calls of its response. The host gives a response's calls the results they
+   * would have if run one at a time in the order written: a call starts when every earlier call it may not overlap
+   * has settled, and two calls overlap only when both are `shared`. `sequential` when absent, so a tool that says
+   * nothing is never assumed safe to overlap or to start early.
+   *
+   * It is data on the definition, not a registry method, so a registry rebuilt from `list` and `invoke` keeps it.
    */
-  readonly executionMode?: 'sequential' | 'parallel' | undefined;
+  readonly executionMode?: HostToolExecutionMode | undefined;
 };
 
 /** One normalized streaming event from the model transport. @public */

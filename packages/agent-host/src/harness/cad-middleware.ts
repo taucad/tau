@@ -56,18 +56,23 @@ export type ClientContext = {
   readonly memory?: Readonly<Record<string, string>> | undefined;
 };
 
+/* The block's last line is measured under EVAL(skills-together) in `libs/chat/src/prompts/cad-agent.prompt.ts`.
+ * The catalog listing sits between these two headings of the skills block. */
+const skillsListHead = '**Available Skills:**';
+const skillsListTail = '**How to Use Skills (Progressive Disclosure):**';
+
 const skillsPrompt = (skills: readonly ClientSkill[]): string => `
 ## Skills System
 
 You have access to a skills library that provides specialized capabilities and domain knowledge.
 
-**Skills Skills**: \`.agents/skills/\` (higher priority)
+**Project Skills**: \`.agents/skills/\` (higher priority)
 
-**Available Skills:**
+${skillsListHead}
 
 ${skills.map((skill) => `- **${skill.name}**: ${skill.description}\n  → Activate with \`use_skill({ skillName: "${skill.name}" })\` before applying`).join('\n')}
 
-**How to Use Skills (Progressive Disclosure):**
+${skillsListTail}
 
 Skills follow a **progressive disclosure** pattern - you know they exist (name + description above), but you only read the full instructions when needed:
 
@@ -75,11 +80,11 @@ Skills follow a **progressive disclosure** pattern - you know they exist (name +
 2. **Activate the skill**: Call the \`use_skill\` tool with the skill name before applying its instructions
 3. **Follow the instructions**: The skill file contains step-by-step guidance for the task
 
-Only activate a skill when you're about to perform that task. Don't activate all skills upfront.`;
+Activate the skills a task needs, together in one response when it needs more than one. Do not activate skills the task does not need.`;
 
+/* Descriptive, not prescriptive (operator ruling U4): the reminder says what the file is and that this is how it reads
+ * now. When to add to it is the agent's judgement, and the convention itself is described once in the system prompt. */
 const memoryPrompt = (memory: Readonly<Record<string, string>>): string => `<system-reminder>
-IMPORTANT: this context may or may not be relevant to your current task.
-
 <agent_memory>
 ${Object.entries(memory)
   .filter(([, content]) => content.length > 0)
@@ -87,18 +92,7 @@ ${Object.entries(memory)
   .join('\n\n')}
 </agent_memory>
 
-<memory_guidelines>
-    The above <agent_memory> was loaded in from files in your filesystem. As you learn from your interactions with the user, you can save new knowledge by calling the \`edit_file\` tool.
-
-    **Learning from feedback:**
-    - One of your MAIN PRIORITIES is to learn from your interactions with the user. These learnings can be implicit or explicit. This means that in the future, you will remember this important information.
-    - When you need to remember something, updating memory must be your FIRST, IMMEDIATE action - before responding to the user, before calling other tools, before doing anything else. Just update memory immediately.
-    - When user says something is better/worse, capture WHY and encode it as a pattern.
-    - Each correction is a chance to improve permanently - don't just fix the immediate issue, update your instructions.
-    - A great opportunity to update your memories is when the user interrupts a tool call and provides feedback. You should update your memories immediately before revising the tool call.
-    - Look for the underlying principle behind corrections, not just the specific mistake.
-    - The user might not explicitly ask you to remember something, but if they provide information that is useful for future use, you should update your memories immediately.
-</memory_guidelines>
+The above is the project's instruction file as it reads now, under its path. It may or may not bear on the current task.
 </system-reminder>`;
 
 /** One previously activated skill retained by the host. @public */
@@ -218,8 +212,19 @@ ${
 </system-reminder>`;
 
 /**
+ * The catalog listing of a skills block: the part that says which skills exist. The wording around it can differ
+ * between a block pinned by an earlier build and the one this build writes, and that is not a changed catalog.
+ */
+const catalogListing = (block: string | undefined): string | undefined => {
+  const start = block?.indexOf(skillsListHead) ?? -1;
+  const end = block?.indexOf(skillsListTail, start) ?? -1;
+  return start === -1 || end === -1 ? block : block?.slice(start, end);
+};
+
+/**
  * Whether the chat's request history already tells the model this catalog: by the newest skills note it carries when
- * it carries one, else by the pinned block. A chat whose first turn had no catalog carries `undefined` for the block.
+ * it carries one, else by the pinned block's listing. A chat whose first turn had no catalog carries `undefined` for
+ * the block.
  */
 const historyCarriesCatalog = (
   history: Readonly<{ previous: TurnContextSnapshot; carriedSkillsNote: string | undefined }>,
@@ -227,7 +232,7 @@ const historyCarriesCatalog = (
   currentSkillsBlock: string | undefined,
 ): boolean =>
   history.carriedSkillsNote === undefined
-    ? pinnedSkillsBlock(history.previous) === currentSkillsBlock
+    ? catalogListing(pinnedSkillsBlock(history.previous)) === catalogListing(currentSkillsBlock)
     : history.carriedSkillsNote === skillsUpdateNote(skills);
 
 /**
@@ -371,6 +376,9 @@ const jsonLength = (value: unknown): number => {
   }
 };
 
+/** The most characters of one free-form detail object a trimmed verdict carries to the model. */
+const modelDetailBound = 6000;
+
 const trimKernelIssueDetails = (code: unknown, details: unknown): unknown => {
   if (jsonLength(details) <= 6000) {
     return details;
@@ -391,7 +399,59 @@ const trimKernelIssueDetails = (code: unknown, details: unknown): unknown => {
     ...(details['producer'] === undefined ? {} : { producer: details['producer'] }),
     ...(geometry === undefined ? {} : { geometry }),
   };
-  return jsonLength(compact) <= 6000 ? compact : { _trimmed: true, reason: 'details exceeded 6000 characters' };
+  return jsonLength(compact) <= modelDetailBound
+    ? compact
+    : { _trimmed: true, reason: `details exceeded ${modelDetailBound} characters` };
+};
+
+/**
+ * EV-1: a `test_model` run that passed is read for its verdict, counts and provenance. Its lineage and each test's
+ * claims explain a failure, and there is none; `fullResult` still names the whole record. A failed, undecided or
+ * unqualified run is returned as it is.
+ */
+const passedRunVerdict = (summary: Record<string, unknown>): Record<string, unknown> => {
+  if (summary['runStatus'] !== 'passed' || !Array.isArray(summary['failures']) || summary['failures'].length > 0) {
+    return summary;
+  }
+  const { lineage: _lineage, tests, ...verdict } = summary;
+  if (!Array.isArray(tests)) {
+    return verdict;
+  }
+  return {
+    ...verdict,
+    tests: tests.map((test: unknown) => {
+      if (!zodUtility.isObject(test)) {
+        return test;
+      }
+      const { assertions: _assertions, ...row } = test;
+      return row;
+    }),
+  };
+};
+
+/**
+ * EV-1: the `evaluate_model` facts the tool description promises and the prompt relies on: the offered views, the
+ * export map, bounds and part count in `summary`, and `mechanism`. `capabilities` is present only when the call asked
+ * for it, and is bounded like a kernel issue's details. `build`, `tessellation`, `instances` and `projectRoot` stay
+ * out of the request.
+ */
+const evaluatedModelFacts = (value: Record<string, unknown>): Record<string, unknown> => {
+  const { capabilities } = value;
+  const facts = Object.fromEntries(
+    ['views', 'exports', 'summary', 'mechanism']
+      .filter((key) => value[key] !== undefined)
+      .map((key) => [key, value[key]]),
+  );
+  if (capabilities === undefined) {
+    return facts;
+  }
+  return {
+    ...facts,
+    capabilities:
+      jsonLength(capabilities) <= modelDetailBound
+        ? capabilities
+        : { _trimmed: true, reason: `capabilities exceeded ${modelDetailBound} characters` },
+  };
 };
 
 const trimStructuredResult = (toolName: string, value: unknown): unknown => {
@@ -408,7 +468,7 @@ const trimStructuredResult = (toolName: string, value: unknown): unknown => {
   if (toolName === 'test_model' && Array.isArray(value['failures']) && typeof value['total'] === 'number') {
     // The record owner already bounded evidence; qualification and artifact references must survive replay.
     const { passes: _passes, ...summary } = value;
-    return summary;
+    return passedRunVerdict(summary);
   }
   if (
     (toolName === 'create_file' || toolName === 'edit_file' || toolName === 'delete_file') &&
@@ -436,6 +496,7 @@ const trimStructuredResult = (toolName: string, value: unknown): unknown => {
     return {
       status: value['status'],
       ...provenance,
+      ...evaluatedModelFacts(value),
       ...(kernelIssues
         ? {
             kernelIssues: kernelIssues.map((issue) => {
@@ -485,6 +546,12 @@ const withModelContent = (message: ToolResultMessage, content: ToolResultMessage
 /** What a model that takes no image input reads in place of a capture. */
 const imageOmittedText = '[screenshot image omitted: this model takes no image input]';
 
+/*
+ * WP-11 item 2: a text result's trim, by message. A step sends the whole history, so each result was parsed again on
+ * every step; history messages are not mutated once recorded, so the trim is taken once in the result's life.
+ */
+const trimmedResults = new WeakMap<AgentMessage, AgentMessage>();
+
 /**
  * Apply Tau's CAD-specific historical tool-result reductions to a provider view.
  *
@@ -521,11 +588,16 @@ export function trimToolResultContext(
           )
         : message;
     }
+    const known = trimmedResults.get(message);
+    if (known !== undefined) {
+      return known;
+    }
     const structured = toolJson(message);
     const trimmed = trimStructuredResult(message.toolName, structured);
-    return trimmed === structured
-      ? message
-      : withModelContent(message, [{ type: 'text', text: JSON.stringify(trimmed) }]);
+    const sent =
+      trimmed === structured ? message : withModelContent(message, [{ type: 'text', text: JSON.stringify(trimmed) }]);
+    trimmedResults.set(message, sent);
+    return sent;
   });
 }
 

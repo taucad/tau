@@ -47,7 +47,7 @@ describe('focus: the chat a session is given', () => {
     harness.loaded();
     harness.facts('a', 'live');
     harness.settleOpen('live');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
     harness.send({ type: 'libraryChanged', revision: 1 });
     harness.send({ type: 'openRequested', projectId: 'a' });
     const asked = harness.lastAsked();
@@ -62,7 +62,7 @@ describe('focus: the chat a session is given', () => {
     harness.ready('r1', 'a');
     harness.loaded();
     harness.settleOpen('live');
-    harness.facts('a', 'starting', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'starting');
     harness.route('r2', 'a', { chatId: 'chat-y' });
     harness.send({ type: 'focusedChatResolved', projectId: 'a', requestedChatId: 'chat-x', chatId: 'chat-x' });
 
@@ -75,7 +75,7 @@ describe('focus: the chat a session is given', () => {
     harness.route('r1', 'a', { chatId: 'chat-x' });
     harness.ready('r1', 'a');
     harness.loaded();
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'live');
     harness.route('r2', 'a', { chatId: 'chat-y' });
     harness.send({ type: 'focusedChatResolved', projectId: 'a', requestedChatId: 'chat-x', chatId: 'chat-x' });
 

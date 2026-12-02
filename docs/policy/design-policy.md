@@ -3,7 +3,7 @@ title: 'Design Policy'
 description: 'Canonical Tau design principles, governance and review guidance.'
 status: active
 created: '2026-10-15'
-updated: '2026-11-27'
+updated: '2026-12-02'
 ---
 
 # Design Policy
@@ -91,14 +91,15 @@ measurements remain explicit.
 - **Narrow means rearranged.** Stack, wrap or provide a visibly labelled alternate
   view. Preserve orientation and access to the same capabilities. Tooltips do
   not recover information hidden from touch users.
-  The composer is one row on every device: one + for attachments, context,
-  the kernel, the location and the agent's permission mode, and one model pill
-  beside the microphone and Send that shows the model with its effort muted and
-  opens the model, its effort and more models (Mobile UI Policy Rule 12). Its controls are ghost under a fine
-  pointer and filled and outline-free under a coarse pointer at any width,
-  where a control's edge has to show without hover; their drawn size and shape
-  follow the viewport, so a touch tablet at desktop width keeps the desktop
-  layout ([Mobile UI Policy](mobile-ui-policy.md) Rules 2, 4 and 10).
+  The composer is one row on every device: one + ("Add context") for
+  attachments, context, the kernel, the project's location and the agent's
+  permission mode, then one model pill beside it that shows the model with its
+  reasoning level muted and opens the model, its reasoning level and more
+  models; the microphone and Send sit at the end (Mobile UI Policy Rule 12).
+  Its controls are ghost under a fine pointer and filled, outline-free shapes
+  under touch at any width, where no hover shows where a control begins; their
+  drawn size follows the viewport, so a touch tablet at desktop width keeps the
+  desktop layout ([Mobile UI Policy](mobile-ui-policy.md) Rules 2, 4 and 10).
   As the row narrows, measured labels give
   way to their glyphs; the reasoning level stays. Readiness may be summarized in
   its accessible tooltip, never the sole approval or recovery surface. Verify

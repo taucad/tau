@@ -44,9 +44,9 @@ export const cloudStandInOwner = {
   name: 'Cloud Load Owner',
 } as const;
 
-/** The owner's one project on the Tau remote, as `/v1/projects` lists it. */
+/** The owner's one project on the Tau remote, as `/v1/projects` lists it. Its id is a real project id, so it opens. */
 export const cloudStandInProject = {
-  id: 'cloud-load-project',
+  id: 'proj_cloudLoadGearbox00001',
   name: 'Cloud load gearbox',
 } as const;
 
@@ -388,3 +388,147 @@ export const readCloudLoadRecord = (): CloudLoadRecord => {
     cloudStates,
   };
 };
+
+/** A request the stand-in project's Tau Cloud repository answers (`cloud-repository-stand-in.ts`). */
+export type CloudRepositoryRequest = 'info-refs' | 'info-refs-receive' | 'upload-pack' | 'receive-pack' | 'catalogue';
+
+/**
+ * One event of a request to the repository, in the order Node received it: `start` when the browser reported the
+ * request (not its CORS preflight), `end` when it reported the response finished. `at` is Node's monotonic clock in milliseconds; it
+ * measures a gap the order already decided, never the order itself.
+ */
+export type CloudRepositoryEvent = {
+  readonly request: CloudRepositoryRequest;
+  readonly phase: 'start' | 'end';
+  readonly at: number;
+  readonly status?: number;
+};
+
+/** What the stand-in repository saw: its request events, and the API requests nothing on the origin answered. */
+export type CloudRepositoryRecord = {
+  readonly events: readonly CloudRepositoryEvent[];
+  /** `METHOD path` of each API request that failed unanswered (the stand-ins refuse what they do not serve). */
+  readonly unanswered: readonly string[];
+};
+
+/** Where the stand-in repository answers, and the commit its `main` holds. */
+export type CloudRepositoryServed = {
+  readonly remoteUrl: string;
+  readonly catalogueUrl: string;
+  readonly head: string;
+};
+
+/** The commands `browser-command.ts` adds for the stand-in repository, as a spec calls them. */
+export type CloudRepositoryCommands = {
+  /** Serve the stand-in project's Tau Cloud repository and its catalogue (404) for this target. */
+  uiServeCloudStandInRepository(): Promise<CloudRepositoryServed>;
+  /** Every request event so far, oldest first, and the API requests left unanswered. */
+  uiReadCloudRepositoryRecord(): Promise<CloudRepositoryRecord>;
+};
+
+/**
+ * The repository commands, typed, from the browser side's command proxy.
+ *
+ * @param commands - The proxy.
+ * @returns The same proxy, typed for the repository commands.
+ */
+export const cloudRepositoryCommands = (commands: unknown): CloudRepositoryCommands =>
+  commands as CloudRepositoryCommands;
+
+/**
+ * One revision frame between the page and the file-manager worker, in the page's order: a `connectRemote` the page
+ * posted, or a status projection the worker published. `seq` is the page's own order of the two kinds.
+ */
+export type RevisionFrame =
+  | {
+      readonly seq: number;
+      readonly t: number;
+      readonly kind: 'connectRemote';
+      readonly remoteKind: string;
+      readonly url?: string;
+    }
+  | {
+      readonly seq: number;
+      readonly t: number;
+      readonly kind: 'status';
+      readonly readiness?: string;
+      readonly remoteKind?: string;
+      readonly remotePhase?: string;
+      readonly headRevisionId?: string;
+    };
+
+type RevisionFrameGlobal = typeof globalThis & { __TAU_REVISION_FRAMES__: RevisionFrame[] };
+
+/**
+ * Installed before any page script: records every `connectRemote` the page posts on a `MessagePort` and every
+ * `status` projection a port delivers to the page, in the page's own order. Observation only: each frame is passed
+ * on unchanged. Self-contained, as it runs in the page.
+ */
+export const recordRevisionFrames = (): void => {
+  const frames: RevisionFrame[] = [];
+  Object.defineProperty(globalThis, '__TAU_REVISION_FRAMES__', { value: frames });
+  const now = (): number => Math.round(performance.now());
+  const proto = MessagePort.prototype;
+  const post = proto.postMessage;
+  proto.postMessage = function (this: MessagePort, ...args: Parameters<MessagePort['postMessage']>): void {
+    const [data] = args as [unknown];
+    if (typeof data === 'object' && data !== null && Reflect.get(data, 'command') === 'connectRemote') {
+      const url: unknown = Reflect.get(data, 'url');
+      frames.push({
+        seq: frames.length,
+        t: now(),
+        kind: 'connectRemote',
+        remoteKind: String(Reflect.get(data, 'kind')),
+        ...(typeof url === 'string' ? { url } : {}),
+      });
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-argument -- passed on as the page called it.
+    post.apply(this, args as [never]);
+  } as MessagePort['postMessage'];
+  const observe = (event: Event): void => {
+    const data: unknown = (event as MessageEvent).data;
+    if (typeof data !== 'object' || data === null || Reflect.get(data, 'type') !== 'status') {
+      return;
+    }
+    const status: unknown = Reflect.get(data, 'status');
+    if (typeof status !== 'object' || status === null) {
+      return;
+    }
+    const remote: unknown = Reflect.get(status, 'remote');
+    const field = (from: unknown, name: string): string | undefined => {
+      const value: unknown = typeof from === 'object' && from !== null ? Reflect.get(from, name) : undefined;
+      return typeof value === 'string' ? value : undefined;
+    };
+    const readiness = field(status, 'readiness');
+    const remoteKind = field(remote, 'kind');
+    const remotePhase = field(remote, 'phase');
+    const headRevisionId = field(status, 'headRevisionId');
+    frames.push({
+      seq: frames.length,
+      t: now(),
+      kind: 'status',
+      ...(readiness === undefined ? {} : { readiness }),
+      ...(remoteKind === undefined ? {} : { remoteKind }),
+      ...(remotePhase === undefined ? {} : { remotePhase }),
+      ...(headRevisionId === undefined ? {} : { headRevisionId }),
+    });
+  };
+  const listen = proto.addEventListener;
+  proto.addEventListener = function (this: MessagePort, ...args: Parameters<MessagePort['addEventListener']>): void {
+    /* Once per port, ahead of the page's own listener, so each frame is recorded once and before it is handled. */
+    if (args[0] === 'message' && !Reflect.get(this, '__tauRevisionObserved')) {
+      Reflect.set(this, '__tauRevisionObserved', true);
+      listen.call(this, 'message', observe);
+    }
+    listen.apply(this, args);
+  } as MessagePort['addEventListener'];
+};
+
+/**
+ * The frames recorded so far, read in the page.
+ *
+ * @returns The frames, oldest first.
+ */
+export const readRevisionFrames = (): RevisionFrame[] => [
+  ...(globalThis as RevisionFrameGlobal).__TAU_REVISION_FRAMES__,
+];

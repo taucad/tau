@@ -280,7 +280,13 @@ export const requireRenderedOrder = async (
 export const launchBrowserClient = async (options: {
   readonly oneTimeToken: string;
   readonly disableWebSecurity?: boolean | undefined;
-  /** Fault-injection specs block workers so Playwright owns their intercepted requests. */
+  /**
+   * Whether the web app's service worker (PL7, #2623) may answer this client. Blocked unless a spec asks for it, as
+   * `ui-e2e`'s `uiOpenTarget` does. Once installed, the worker answers a project navigation with the static shell it
+   * precached, whose `window.ENV` is the one `ui:build` ran under (`TAU_API_URL` :4000), not the :4014 API that
+   * `ui-server.ts` names in the pages it renders, so every navigation after the first left the client on an API
+   * nothing serves (#3068). Blocking also lets Playwright own the requests a spec intercepts.
+   */
   readonly serviceWorkers?: 'allow' | 'block';
 }): Promise<BrowserClient> => {
   const browser = await chromium.launch({
@@ -302,7 +308,7 @@ export const launchBrowserClient = async (options: {
    * viewport that makes the two clients comparable. */
   const context = await browser.newContext({
     baseURL: desktopE2EFrontendUrl,
-    serviceWorkers: options.serviceWorkers ?? 'allow',
+    serviceWorkers: options.serviceWorkers ?? 'block',
     viewport: { width: 1600, height: 1000 },
   });
   context.setDefaultTimeout(60_000);

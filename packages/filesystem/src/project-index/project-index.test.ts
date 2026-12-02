@@ -8,7 +8,7 @@ import { directoryConcurrency } from '#concurrency.js';
 import { lineCountByteCap } from '#content-metadata.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import type { ProviderRegistry } from '#provider-registry.js';
-import type { FileSystemProvider } from '#types.js';
+import type { DirectoryStatRow, FileSystemProvider } from '#types.js';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
 import { ProjectIndex, timestampGranularityMilliseconds } from '#project-index/project-index.js';
 import type { ObservedRow } from '#project-index/project-index.js';
@@ -17,6 +17,8 @@ import { importFactsFreshMilliseconds } from '#importer/facts.js';
 import { parseIndexSnapshot, readIndexSnapshot, snapshotPath } from '#project-index/index-snapshot.js';
 import { tauPathPolicy } from '#path-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const file = (path: string, size: number, mtimeMs: number): ObservedRow => ({ path, kind: 'file', size, mtimeMs });
 const directory = (path: string): ObservedRow => ({ path, kind: 'dir', size: 0, mtimeMs: 0 });
@@ -788,6 +790,36 @@ describe('ProjectIndexes', () => {
     expect(pickedListings).toHaveBeenCalled();
   });
 
+  /* Fast path FW4: nobody waits on a poll's compare call by call, so it lists through the root's background view. */
+  it('should list a poll’s compare through the background view, and a cut’s through the provider', async () => {
+    const { provider } = await durableRoot();
+    Object.defineProperty(provider, 'capabilities', { value: { ...provider.capabilities, externallyEdited: true } });
+    const backgroundListings: string[] = [];
+    const listInBackground = async (path: string): Promise<DirectoryStatRow[]> => {
+      backgroundListings.push(path);
+      return provider.readdirWithStats(path);
+    };
+    const background = new Proxy(provider, {
+      get: (target, property) =>
+        property === 'readdirWithStats' ? listInBackground : (Reflect.get(target, property) as unknown),
+    });
+    const indexes = new ProjectIndexes({
+      resolve: () => ({ provider, background: () => background, path: 'project' }),
+      persistDelayMilliseconds: 60_000,
+    });
+    await indexes.ready('/picked');
+    const interactiveListings = vi.spyOn(provider, 'readdirWithStats');
+
+    await indexes.compareExternallyEdited();
+    expect(backgroundListings).toEqual(['project']);
+    expect(interactiveListings).toHaveBeenCalledTimes(1);
+
+    interactiveListings.mockClear();
+    await indexes.compare('/picked');
+    expect(backgroundListings).toEqual(['project']);
+    expect(interactiveListings).toHaveBeenCalledTimes(1);
+  });
+
   /* W3 a3: no caller waits behind a snapshot write another holder has started. */
   it('should defer a persist whose lock another holder has instead of waiting for it', async () => {
     const { provider } = await durableRoot();
@@ -1223,10 +1255,17 @@ describe('WorkspaceFileService', () => {
     });
 
     it('should discard a cold scan when its captured mount is replaced', async () => {
-      const projectId = 'proj_coldcoldcoldcoldcoldc';
+      const projectId = projectIdSchema.parse('proj_coldcoldcoldcoldcoldc');
       const root = `/projects/${projectId}`;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:old', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:old',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const oldRoot = service.createRootedFileSystem(root);
@@ -1250,7 +1289,14 @@ describe('WorkspaceFileService', () => {
       const pending = oldRoot.statTree!('');
       await scanned.promise;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:new', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:new',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const replacement = service.createRootedFileSystem(root);

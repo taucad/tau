@@ -37,7 +37,8 @@ describe('@taucad/project-core', () => {
       }
     };
     visit('index.ts');
-    expect([...externalDependencies]).toEqual(['zod']);
+    /* `@taucad/ids` is a private leaf bundled into the build (the project id's schema); it brings no XState. */
+    expect([...externalDependencies].toSorted()).toEqual(['@taucad/ids', 'zod']);
     expect([...visited].some((name) => name.includes('identity'))).toBe(false);
   });
 

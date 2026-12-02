@@ -26,6 +26,7 @@ import {
   BreadcrumbSeparator,
 } from '@taucad/ui/components/breadcrumb';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Dialog, DialogContent, DialogTitle } from '@taucad/ui/components/dialog';
 import {
   DropdownMenu,
@@ -407,15 +408,17 @@ function PartSheet({
               <Fragment key={ancestor.id}>
                 <BreadcrumbItem className='min-w-0 @max-[40rem]/sheet:hidden'>
                   <BreadcrumbLink asChild>
-                    <button
+                    <Button
                       type='button'
-                      className='truncate rounded-sm focus-visible:focus-outline'
+                      variant='ghost'
+                      size='inline'
+                      className='min-w-0'
                       onClick={andClose(() => {
                         actions.revealComponent?.(ancestor.id);
                       })}
                     >
-                      {ancestor.name}
-                    </button>
+                      <span className='truncate'>{ancestor.name}</span>
+                    </Button>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className='@max-[40rem]/sheet:hidden' />
@@ -613,12 +616,11 @@ function PartStrip({
           <li key={node.id} className='shrink-0'>
             <Tooltip>
               <TooltipTrigger asChild>
-                <button
-                  type='button'
+                <ButtonBase
                   aria-label={node.name}
                   aria-current={isShown || undefined}
                   className={cn(
-                    'flex size-14 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border focus-visible:focus-outline',
+                    'flex size-14 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border',
                     isShown && 'ring-2 ring-primary',
                   )}
                   onClick={() => {
@@ -632,7 +634,7 @@ function PartStrip({
                   ) : (
                     <Box aria-hidden='true' className='size-4' />
                   )}
-                </button>
+                </ButtonBase>
               </TooltipTrigger>
               <TooltipContent>{node.name}</TooltipContent>
             </Tooltip>

@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { arriveFirstMessage, departingFirstMessageOf } from '#lib/departing-first-message.js';
+import { readPhoneFrameHint } from '#lib/frame-hint.js';
+import { act, fireEvent, render } from '@testing-library/react';
 import { useImperativeHandle } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CadAgentExecution } from '@taucad/chat';
@@ -31,26 +33,8 @@ vi.mock('#components/chat/chat-textarea.js', () => ({
   }: ChatTextareaProperties & { readonly ref?: React.Ref<Partial<ChatTextareaHandle>> }) => {
     useImperativeHandle(ref, () => ({ focus: mockFocus }));
     capturedTextarea = properties;
-    return (
-      <>
-        {properties.creationLocationControl}
-        <button type='button'>Submit draft</button>
-      </>
-    );
+    return <button type='button'>Submit draft</button>;
   },
-}));
-vi.mock('#components/filesystem/workspace-selector.js', () => ({
-  WorkspaceSelector: ({
-    variant,
-    'data-chat-textarea-focustrap': isInsideFocusTrap,
-  }: {
-    readonly variant: string;
-    readonly 'data-chat-textarea-focustrap'?: unknown;
-  }) => (
-    <div data-testid={`location-${variant}`} data-is-inside-focus-trap={String(Boolean(isInsideFocusTrap))}>
-      Location {variant}
-    </div>
-  ),
 }));
 const remembered = vi.hoisted(() => ({ preference: 'openscad' as string }));
 vi.mock('#hooks/use-kernel.js', () => ({
@@ -78,6 +62,8 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
   }),
 }));
 vi.mock('@taucad/ui/components/sonner', () => ({ toast: { error: vi.fn() } }));
+const mockPrewarmBrowserAgentHost = vi.fn(async () => undefined);
+vi.mock('#services/agent-host-client.js', () => ({ prewarmBrowserAgentHost: mockPrewarmBrowserAgentHost }));
 vi.mock('#components/chat/use-project-name-ahead.js', () => ({
   useProjectNameAhead: () => ({ take: mockTakeName, onPasteCapture: vi.fn() }),
 }));
@@ -153,9 +139,8 @@ describe('NewProjectChatComposer', () => {
       { hash: 'b'.repeat(64), mediaType: 'application/pdf', byteLength: 9, filename: 'spec.pdf' },
     ];
     render(<NewProjectChatComposer />);
-    expect(capturedTextarea?.creationLocationControl).toBeDefined();
+    expect(capturedTextarea?.creationLocation).toBe(locationState);
     expect(capturedTextarea?.isSubmitDisabled).toBe(false);
-    expect(screen.getByTestId('location-toolbar')).toHaveAttribute('data-is-inside-focus-trap', 'true');
 
     await act(async () => {
       await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });
@@ -179,6 +164,41 @@ describe('NewProjectChatComposer', () => {
     expect(mockConsumeDraft).toHaveBeenCalledOnce();
     expect(mockNavigate).toHaveBeenCalledWith('/w/workshop/bracket');
     expect(mockConsumeDraft.mock.invocationCallOrder[0]).toBeLessThan(mockNavigate.mock.invocationCallOrder[0]!);
+  });
+
+  /* WP-12 step 3: a turn this browser hosts boots its worker while the project is created; another host's does not. */
+  it("boots this browser's agent-host worker for a browser turn, and none for a daemon's", async () => {
+    const view = render(<NewProjectChatComposer />);
+    await act(async () => {
+      await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });
+    });
+    expect(mockPrewarmBrowserAgentHost).toHaveBeenCalledOnce();
+
+    mockPrewarmBrowserAgentHost.mockClear();
+    composerExecution = { kind: 'tau', model: 'gpt-test', hostId: 'hst_daemon' };
+    view.rerender(<NewProjectChatComposer />);
+    await act(async () => {
+      await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });
+    });
+    expect(mockPrewarmBrowserAgentHost).not.toHaveBeenCalled();
+  });
+
+  /* WP-12 with WP-07 step 5: the project's chat lane draws a text-only first message from the frame's first paint. */
+  it('hands a text-only first message to the new project chat lane, and keeps one with images for its row', async () => {
+    render(<NewProjectChatComposer />);
+    await act(async () => {
+      await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });
+    });
+    expect(departingFirstMessageOf('workshop/bracket')).toBe('Build a bracket');
+    /* A phone's frame opens on the chat sheet, where the message is drawn. */
+    expect(readPhoneFrameHint('workshop/bracket')?.tab).toBe('chat');
+    arriveFirstMessage('workshop/bracket');
+
+    draftAttachments = [{ hash: 'a'.repeat(64), mediaType: 'image/png', byteLength: 3 }];
+    await act(async () => {
+      await capturedTextarea?.onSubmit({ content: 'Build a bracket', attachments: [] });
+    });
+    expect(departingFirstMessageOf('workshop/bracket')).toBeUndefined();
   });
 
   /* C1: a name asked for while the prompt was written is the project's name, so the create asks for none; it is
@@ -294,7 +314,7 @@ describe('NewProjectChatComposer', () => {
     expect(mockConsumeDraft).not.toHaveBeenCalled();
   });
 
-  it('does not mount location controls and keeps Home ready without capability', () => {
+  it('offers no location and keeps Home ready without capability', () => {
     locationState = {
       phase: 'ready',
       hasWebAccessCapability: false,
@@ -304,7 +324,6 @@ describe('NewProjectChatComposer', () => {
       canCreate: true,
     };
     render(<NewProjectChatComposer />);
-    expect(capturedTextarea?.creationLocationControl).toBeUndefined();
-    expect(screen.queryByText(/Location/)).not.toBeInTheDocument();
+    expect(capturedTextarea?.creationLocation).toBeUndefined();
   });
 });

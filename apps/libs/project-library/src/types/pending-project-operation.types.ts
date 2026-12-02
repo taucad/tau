@@ -1,6 +1,9 @@
+import type { ProjectLocator } from '@taucad/filesystem';
 import type { Chat } from '@taucad/chat';
 import type { FileSystemBackend, ProjectManifest } from '@taucad/types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
@@ -72,7 +75,15 @@ export type PendingDuplicateProjectOperation = PendingProjectStorage & {
 export type PendingPermanentDeleteProjectOperation = {
   readonly operationId: string;
   readonly kind: 'permanent-delete';
+  /** The project the deleted directory must hold: the authority verifies its identity against it. */
   readonly projectId: string;
+  /**
+   * The route the delete addresses, beside the project id its directory is verified against (project identity
+   * blueprint W2): the route the authority revokes, while it is mounted on the deleted directory, and the library row
+   * a cancelled delete names. A row journaled before this field has none; its route is its project id's migrated key
+   * (`permanentDeleteRouteKeys`).
+   */
+  readonly routeId?: WorkingCopyId;
   /** The one exact directory this deletes; any other directory that carries the id is untouched. */
   readonly storage: PendingProjectStorage;
   /**
@@ -93,6 +104,26 @@ export type PendingProjectRecoveryReason =
   | 'filesystem-error'
   | 'local-state-error';
 
+/**
+ * A permanent delete the authority cancelled (fast-path FW3, the operator's ruling "cancel and say so"): the journal
+ * waived the Trash for another copy, and under the lock of the removal no other copy held the id, or the one that would
+ * could not be read. Nothing was removed and the journal row is complete; the project stays as it was, and the person is
+ * told why and offered the Trash.
+ */
+export type SoleCopyCancellation = {
+  readonly operationId: string;
+  /** The route of the cancelled delete: the key of the library row it was asked from (project identity W2). */
+  readonly routeId: WorkingCopyId;
+  readonly projectId: string;
+  /**
+   * `absent`: no other copy holds the id now. `unknown`: one could not be read or counted (an unavailable folder, a
+   * permission not granted after a restart), so the authority could not tell (review N1).
+   */
+  readonly reason: 'absent' | 'unknown';
+  /** The locations of another copy that could not be read, when the authority could name one. */
+  readonly unavailable: readonly ProjectLocator[];
+};
+
 type PendingProjectRecoveryBase = {
   readonly operationId: string;
   readonly projectId: string;
@@ -107,3 +138,24 @@ export type PendingProjectRecovery =
       readonly status: 'failed';
       readonly reason: PendingProjectRecoveryReason;
     });
+
+/**
+ * The two keys of a journaled permanent delete (project identity blueprint W2): the route it addresses and the project
+ * its directory must hold. A row journaled before routes carried their own id names only the project, and its route is
+ * that id's migrated key, the one every route has until the working-copies store mints its own (W7).
+ *
+ * @param operation - The journaled delete.
+ * @returns Its route id and its project id, each as its kind.
+ * @throws {z.ZodError} When the row's keys do not parse: a route id that is neither a minted key nor the row's own
+ *   project id, or a project id that is not one.
+ */
+export const permanentDeleteRouteKeys = (
+  operation: Pick<PendingPermanentDeleteProjectOperation, 'projectId' | 'routeId'>,
+): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
+  /* The journal is stored data: its route id is read with its project id, never trusted for its brand. */
+  const { workingCopyId, projectId } = workingCopyKeysSchema.parse({
+    workingCopyId: operation.routeId ?? operation.projectId,
+    projectId: operation.projectId,
+  });
+  return { routeId: workingCopyId, projectId };
+};

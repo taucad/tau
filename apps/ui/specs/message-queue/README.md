@@ -40,6 +40,8 @@ The implementation also checks `isLive(session.stateActorRef.getSnapshot()) && !
 
 The source manifest includes the queue store, driver and session machines, session service, admission bridge, queue binding and view, and the composer submit path (`chat-textarea.tsx`, `use-cad-chat-client.ts` and `use-chat.tsx`) that captures and forwards intent and selected execution. Hashing a UI file forces review of changed wiring; it does not extend the formal proof to rendering or model-selection behavior. A source change requires reviewing and updating the model before regenerating the manifest. The manifest records both the driver and session machines’ actual event alphabets and versions. This fences their integration changes without claiming to model the entire session machine; protocol decisions live in the hashed service effects, so there are currently no transition `meta.tla` mappings.
 
+The sources are reviewed rather than pinned: a change to one adds a new `MessageQueue/reviews/<yyyy-mm-dd>-<slug>.md` with a note saying why the model still holds and the `sha256` block the failing test prints (formal verification policy rule 12). Never append the note above `EXTENDS` or to this README. The notes that sat above `EXTENDS` until 2026-11-27 are in `MessageQueue/reviews/2026-11-27-notes-before-reviews.md`; the re-pin paragraphs below are kept as history.
+
 ## Submissions after a terminal run
 
 A new ordinary gesture may capture `afterTerminalRunId` only when the healthy, caught-up projection already shows a cancelled or failed run at **UI submit entry, before attachment promotion**. The captured object passes through the chat actions to the store; an explicit empty object preserves the absence of permission. Legacy callers that omit the object capture at store request entry. `Submit(t,m)` freezes that observation in `capturedTerminal[m]`; `Persist` saves it in `afterTerminal[m]`. Stop, failure and observations can interleave between these two actions, but cannot grant an earlier gesture new permission. Capture is not repeated after attachment promotion, execution lookup or taking the queue lock.
@@ -64,6 +66,20 @@ A `wait` refusal that says the chat's writer cannot take a command now but will 
 
 A reload between a send's outbox write and its composer clear restored the queued message as a draft (PERF-8). The composer lets go of a restored draft that an unheld outbox entry composes, with the same text and attachments, unless the person touched it first; a draft equal to a held entry is kept, because that entry may be on its way into the composer. No action changes for this.
 
+A model or host pick made while the chat's own run is admitted, running or paused waits, whole, until the run settles (HA1, 2026-11-27, HA-I7). Until then the stored records keep naming the run's executor, and the outbox holds its head with the `pick-deferred` reason. The queue wakes only after the pick's writes and route restart are done. This hold refines `Ready`, as the gate's other ordering holds do, and no action changes. Only the pick that set the hold lifts it, so a newer pick that supersedes a deferred one keeps the queue held until its own writes are done. Only a chat whose own run this device reads from the file defers a pick: one on a remote host never waits on a host that may be gone. An applied pick decides again whether the chat is read from the file before its observer restarts, so a chat moved to a paired computer reads that host.
+
+A queued command's outcome follows its code's retry class (HA2, 2026-11-27, HA-I4). Every `wait` code, and an answer lost after the command's 30 s bound, holds the item. The item is sent again by its key, as an owner wait already was. A `never`, `resume` or `reauth` code still fails the item with its card. The wait's line shows only after `outboxWaitLineMilliseconds`. Holding is stuttering, never `Acknowledge` or a new id, so no action changes. Only a durable answer acknowledges, as below.
+
+An answer applied with nothing to do now ends the item (HA4, 2026-11-27, HA-I4): the store's `end` removes it by its key with no receipt, so the next item's terminal barrier stays where it was, and it is never sent again. `QueuePlacement.tla` gains the `unanswered` case, a prepared command pinned to A that no host has accepted, and `End`, which ends it on a `never` or an applied not-applied answer from the pinned host. A `wait` is `Retry` by the same key. The target adds `NoDrop` (a sent item leaves only with a receipt or its answer's outcome) and `NoDuplicate` (an ended item was accepted nowhere and is not sent again). The witnesses keep their cases and still fail on their own invariants. TLC was not run for this note; the drift is re-pinned.
+
+The HA4 review (2026-11-27) re-pins the drift after `chat-session-store.ts` began cancelling, rather than letting go, a Stop aimed at a run that an applied not-applied answer names live (`details.state` admitted or running). The item still ends as `End(noop)`; the Stop is outside this slice, so no action changes.
+
+A prepared command pinned to a computer this page cannot reach now holds with the R1 line (HA5, 2026-11-27, HA-I8): "The latest turns are on **<computer>**", with Remove and Send here instead. `chat-session-store.ts` records the pin, and `chat-message-queue.tsx` hides the queue's own error while it holds. Remove withdraws the item. Send here instead rewrites it unprepared, under a new command id, for this computer, so it is a new command and never a replay of A's id. When the message had been sent, the line says it may already have reached that computer. No action changes; the `QueuePlacement.tla` note records it and the drift is re-pinned. TLC was not run for this note.
+
+The HA5 review (2026-11-27, I1) keeps a refused command's code. `chat-session-store.ts` throws the host's refusal as an error that carries its code, so the chat's card words it with its action. A queued command that ends on a `never`, `resume` or `reauth` code also records that card, and the queue strip says only that the message wasn't sent. `use-turn-admission.ts` rewords the placement reason. The item still ends as `End(never)`, so no action changes. The `QueuePlacement.tla` note records it, the drift is re-pinned, and TLC was not run for this note.
+
+The HA5 confirming review (2026-11-27, NEW-1) re-pins the drift after `chat-session-store.ts` began saving a command's refusal through `commandRefusalOf`. It is stamped with where the log stood, so only a later run retires the card and the run before it never does. This is a change to the chat's saved error only, so no action changes.
+
 ## Final runtime guard reconciliation
 
 `Acknowledge` requires membership in `Accepted`, which represents durable acceptance. The service now explicitly checks `answer.effect === 'durable'` on both initial dispatch and prepared replay before deleting an item. An `applied` answer with `not-applied` effect retains the original prepared command; it corresponds to stuttering, not `Acknowledge`. Reconciliation from `ledger.applied` uses the authoritative durable log. The model does not equate a successful transport response with acceptance.
@@ -72,11 +88,38 @@ The final implementation also stops the queue actor and aborts command work sync
 
 Optional filesystem observation is composed only when supported. Watch errors hold delivery and explicit retry rechecks availability; a missing machine effect is separately reported as a composition error. The model allows observation to lag forever and therefore makes no progress guarantee for an environment without a watcher. Prepared retry additionally holds behind an unrelated live run, narrowing the modeled recovery behavior.
 
+## Sends queued before the chat binds (STO-25 E2d)
+
+A Send made before a project's chat binds, on a route that names no chat, waits in the per-project pending record
+(`pending-sends.ts`). On the bind it moves into that chat's queue, under the pending lock and then the queue lock: the
+item is stamped with the chat, appended unless the queue already holds its id or request id or the chat's ledger
+applied its request id, and then removed from the pending record. An ordinary move is a submitted gesture reaching the
+queue, as `Persist` already models. The stamp and the sending tab's id (`movingTo`, `tab`) live only in the pending
+record. Neither is written to a chat queue.
+
+The new case is a move run again after a crash, when the chat's projection has not caught up, so the move cannot read
+the ledger's `applied`. It can append again a send the chat already accepted and acknowledged, unprepared and under the
+same request id. The model adds this as the environment action `Reappend(m)`, once per run in this bound (the
+messages are symmetric), enabled by `ReplayMove`.
+The store's answer is `DropApplied(t, m)`. Under the delivery lock, once the tab's log read shows the request applied
+(`ledger.applied[requestId]`, read only from a caught-up projection), the advance ends an unprepared, unsteered entry
+with no receipt. `Prepare` then never chooses an unsteered entry the tab already knows was applied
+(`DropAppliedFirst`), and `NoStaleResend` checks this with a monotone monitor. As in the code, a steered entry is not
+ended. It is prepared and sent again by its key, and `AtMostOnceCharge` covers that send. When the tab's read has not yet shown the request, a re-appended entry may still
+be prepared and sent. That send is a retry of an accepted key, which `Deliver` never accepts again, so
+`AtMostOnceCharge` still holds: the host answers it as already applied. The `stale-resend` witness removes
+`DropAppliedFirst` and fails on `NoStaleResend`.
+
+The re-append multiplies the explored space: with two tabs the target took 284 s against 52 s without it, past the
+pull-request tier's budget. So `target` keeps `ReplayMove = FALSE` and its space. `replay-move` checks the target's
+twelve invariants with the re-append and one tab on every pull request. `replay-move-wide` checks the same with two
+tabs in the nightly tier.
+
 ## Invariants and deliberate counterexamples
 
 | Configuration            | Required result                      | Removed safeguard                                                                   |
 | ------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `target`                 | All eleven invariants pass           | None                                                                                |
+| `target`                 | All twelve invariants pass           | None                                                                                |
 | `today`                  | `SubmitPreservesRun` violation       | Ordinary submit interrupts the active run, reproducing the prior interaction        |
 | `duplicate`              | `AtMostOnceCharge` violation         | A lost-ACK retry invents a fresh acceptance identity                                |
 | `lost-payload`           | `PayloadSurvives` violation          | Submit does not durably store the queued payload                                    |
@@ -86,6 +129,10 @@ Optional filesystem observation is composed only when supported. Watch errors ho
 | `release-stopped`        | `NoEarlyDelivery` violation          | Stop or failure releases an older ordinary item without fresh permission            |
 | `late-terminal-capture`  | `NoEarlyDelivery` violation          | A pre-stop gesture gains permission while its queue save awaits                     |
 | `withdraw-releases-held` | `HeldWaitsForPerson` violation       | A send queued behind one taken back with Stop leaves without the person's Send now  |
+| `refuse-accepted`        | `ComposerExclusive` violation        | A send the host accepted, then refused on a later try, goes back to the composer    |
+| `replay-move`            | All twelve invariants pass           | None; a crash-replayed move re-appends an acknowledged send (one tab)               |
+| `replay-move-wide`       | All twelve invariants pass (nightly) | None; as `replay-move`, with two tabs                                               |
+| `stale-resend`           | `NoStaleResend` violation            | The advance prepares a re-appended send its log read already shows applied          |
 
 The target additionally checks unique queue membership, persistence of prepared payloads and FIFO delivery unless explicitly steering an item. Pause always prevents first delivery. Stop and failure preserve older ordinary queued work; only a newly captured exact-run permission can authorize the FIFO head before a later normal completion. Retries of an already accepted item do not count as a new delivery or charge.
 
@@ -97,7 +144,7 @@ The target additionally checks unique queue membership, persistence of prepared 
 - The gesture/persistence split models lifecycle changes while saving, but crashes are explored only after a queue save answers; it makes no promise to persist an unacknowledged draft through a crash. Storage updates and delivery ownership are atomic model steps. Filesystem implementation, Web Locks availability, arbitrary storage corruption and cross-device coordination are outside this model.
 - Projection health and catch-up flags are not independent model variables: observations represent eligible snapshots, and withholding observation can conservatively delay action. Service and UI owner tests cover rejecting unhealthy/incomplete captures and retaining the original intent across attachment promotion. Only queue-originated new admissions are modeled after the original run. Competing direct starts from another device and reopening a cancelled or failed run are outside the explored protocol; Resume is modeled from paused only. Runtime guards and service tests cover a marked item facing a live run, but this finite model does not explore every cross-device failed-run resume race.
 - Editing, deletion, attachments, admission refusal, loading animations and watch failure are covered by ordinary owner tests, not these safety invariants.
-- No fairness, termination, maximum wait or automatic retry guarantee is claimed. All eight intentional failures are regression witnesses for the named removed safeguard; they are not evidence that the current implementation has those defects.
+- No fairness, termination, maximum wait or automatic retry guarantee is claimed. All nine intentional failures are regression witnesses for the named removed safeguard; they are not evidence that the current implementation has those defects.
 
 Run the owner's pinned PR checks with `JAVA_HOME=/opt/homebrew/opt/openjdk pnpm nx formal:tla ui`. The initial weak model preceded implementation; this strengthened model was added after the delivery barrier and replay protocol were refined. Keep that evidence order distinct from the red-first executable runtime tests.
 
@@ -152,3 +199,6 @@ Comment pins S1 re-pins the drift after `use-cad-chat-client.ts` flattened a mes
 The launch audit merged with PERF-8 re-pinned the drift after `chat-session-store.ts` began matching a restored draft to an outbox entry in the composed form, as it already compared a sent draft, so a restored draft with trailing whitespace is let go too; no action changed.
 
 Comment pins S2 re-pins the drift after an edit named its comments and was flattened like a send before its turn is requested (`use-cad-chat-client.ts`, `chat-turn-host.tsx`, `use-chat.tsx`), a returned message's originals were re-retained with its parts and the draft bytes reader fell back to the chat's directory (`chat-session-store.ts`), and the edit composer showed its comment list (`chat-textarea.tsx`); no action changed.
+
+The launch audit's H-1 and A-1 fixes re-pinned the drift. H-1: a fresh command its host refused on its only try, with a code that never clears by itself, is dropped (`Refuse`): a lone send returns to the composer, and one with others behind it keeps its place for a new command. `Deliver` may now be refused on any try, so `Refuse` is reached from an idle host too, and the `refuse-accepted` witness removes `Refuse`'s never-accepted guard (`RefuseOnlyUnapplied`) and fails on `ComposerExclusive`. A-1: `chat-session-store.ts` shows the end of the log's current run to a chat machine that holds no turn and is not admitting its own gesture; no action changed. The target passes and every witness still fails on its own invariant.
+The HA5 round-4 review (2026-11-28, R9-HIDDEN, STOP-SILENT) re-pins the drift after `chat-session-store.ts` began saving a refused Stop through `commandRefusalOf` and clearing a saved WORKER_LOAD_FAILED once the host attaches. Both change only the chat's saved error. A refused Stop still lets go of the Stop as before, so no action changes.

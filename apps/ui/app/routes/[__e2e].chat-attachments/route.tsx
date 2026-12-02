@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { routeChatWorkingCopy } from '@taucad/project-library/types/project-library.types';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ProjectManifest } from '@taucad/types';
 import { Loader } from '@taucad/ui/components/loader';
@@ -76,14 +77,16 @@ const ChatAttachmentsDebugRoute = (): React.JSX.Element => {
           project: manifest,
           files: { [entryPath]: { content: encode(model) } },
         });
-        const [first] = await getChatsForResource(project.id);
+        /* The created project's working copy: its route's key, the migrated key of its id (audit row 24). */
+        const copy = routeChatWorkingCopy(project.id);
+        const [first] = await getChatsForResource(copy.workingCopyId);
         if (!first) {
           throw new Error('The fixture project did not create its initial chat.');
         }
-        await patchChat(first.id, 'name', 'Attachments chat');
+        await patchChat(copy.workingCopyId, first.id, 'name', 'Attachments chat');
         const chatIds = [first.id];
         if (chatCount === 2) {
-          const second = await createChat(project.id, {
+          const second = await createChat(copy.workingCopyId, copy.projectId, {
             name: 'Second chat',
             messages: [],
             activeExecution: { kind: 'tau', model: 'anthropic-claude-haiku-5.5' },

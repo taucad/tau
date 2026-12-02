@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -81,6 +81,11 @@ const listedValues = (): string[] =>
 
 describe('MeasureOptions', () => {
   it('offers a keyboard target chooser and commits an explicitly selected candidate once', async () => {
+    // Radix Select reads pointer capture and scrolls its list, which jsdom does not implement.
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
     const actor = startMeasuring();
     actor.send({
       type: 'setMeasureCandidates',
@@ -100,10 +105,14 @@ describe('MeasureOptions', () => {
     emitted.length = 0;
     await user.click(screen.getByRole('button', { name: 'Load more targets' }));
     expect(emitted).toEqual([{ type: 'measureCatalogRequested', append: true }]);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Measurement mode' }), 'point');
+    const choose = async (field: string, option: string): Promise<void> => {
+      await user.click(screen.getByRole('combobox', { name: field }));
+      await user.click(screen.getByRole('option', { name: option }));
+    };
+    await choose('Measurement mode', 'Points');
     expect(actor.getSnapshot().context.measureMode).toBe('point');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Measurement mode' }), 'auto');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose target' }), 'circle:b');
+    await choose('Measurement mode', 'Auto features');
+    await choose('Choose target', 'Pawn base');
     await user.click(screen.getByRole('button', { name: 'Lock target' }));
     emitted.length = 0;
     await user.click(screen.getByRole('button', { name: 'Use target' }));

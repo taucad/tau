@@ -43,6 +43,8 @@ import { unflattened } from '#utils/message-attachments.js';
 import {
   annotationsOf,
   brokenAnnotationLimit,
+  renumberComments,
+  hasAnnotations,
   withAnnotations,
   withImageAttachment,
   withoutAnnotatedImage,
@@ -118,6 +120,11 @@ export type DraftMachineContext = {
   /** FIFO queue of attachments awaiting `resizing` and `storing`. */
   attachmentQueue: readonly AttachmentQueueEntry[];
   touched: DraftTouched;
+  /**
+   * STO-25 E2d: unbound text typed before the chat bound was adopted, and the chat's stored draft is not read yet. When
+   * it is, a different stored draft is kept after it (typed text, a blank line, the stored draft), not overwritten.
+   */
+  mergeStoredDraft?: true;
   /** An effect or child failure no transition modelled; the draft keeps answering (MC-R12). */
   fault?: string;
 };
@@ -172,7 +179,10 @@ export function buildDraftMessage(
 ): MyUIMessage {
   const parts: MyUIMessage['parts'] = [];
 
-  if (text.trim().length > 0) {
+  /* A message needs a part to be stored, and one with none reads as a cleared composer. A draft that holds only
+   * comments keeps its (blank) text as that part, so its comments come back after a reload. */
+  const isOnlyComments = attachments.length === 0 && hasAnnotations(annotations);
+  if (text.trim().length > 0 || isOnlyComments) {
     parts.push({
       type: 'text',
       text,
@@ -294,6 +304,30 @@ type LoadedDraft = {
 };
 
 /**
+ * STO-25 E2d: the unbound text and a stored draft together, in one transaction: the typed text, a blank line, then the
+ * stored draft's text, with its attachments after the typed text's. A stored draft that is empty, or whose text the
+ * typed text already holds (the painted draft, edited), adds nothing.
+ *
+ * @param context - The draft holding the typed text.
+ * @param stored - The chat's stored draft, as read.
+ * @returns The merged fields.
+ */
+const keptStoredDraft = (
+  context: Pick<DraftMachineContext, 'draftText' | 'draftAttachments' | 'attachmentQueue'>,
+  stored: LoadedDraft,
+): Partial<DraftMachineContext> => {
+  const isTextKept = stored.text.trim() === '' || context.draftText.includes(stored.text);
+  if (isTextKept && stored.attachments.length === 0) {
+    return {};
+  }
+  return {
+    draftText: isTextKept ? context.draftText : `${context.draftText}\n\n${stored.text}`,
+    draftAttachments: [...context.draftAttachments, ...stored.attachments],
+    attachmentQueue: [...context.attachmentQueue, ...legacyEntries(stored.legacy, 'main')],
+  };
+};
+
+/**
  * Split a stored message into what the draft shows now and what must still be
  * stored. A reference loads as-is; a legacy `data:` URL is re-ingested so the
  * next write converts it (D14); anything else cannot be resolved and is dropped.
@@ -332,7 +366,10 @@ const legacyEntries = (
     return 'entry' in result ? [result.entry] : [];
   });
 
-/** The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it. */
+/**
+ * The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it, and the
+ * later comments close up to run 1 to n. The draft draws its pins live, so no painted picture is left disagreeing.
+ */
 const withoutAttachmentAt = (
   annotations: MessageAnnotations | undefined,
   attachments: readonly DraftAttachment[],
@@ -343,7 +380,8 @@ const withoutAttachmentAt = (
     return annotations;
   }
   const url = attachmentUrl(removed);
-  return withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  const left = withoutAnnotatedImage(annotations, (image) => image.attachment === url);
+  return left === undefined || left === annotations ? left : renumberComments(left);
 };
 
 const touch = (
@@ -411,6 +449,11 @@ type DraftMachineEvents =
       text: string;
       /** An edit made before this actor was available, including typing then deleting back to empty. */
       adoptedEdit?: true;
+      /**
+       * STO-25 E2d (`admissionOrder` flag): the adopted edit is unbound text, which becomes this chat's draft without
+       * overwriting a different stored draft: both stay, the typed text first, in one transaction at bind.
+       */
+      keepStored?: true;
     }
   | ({ type: 'addDraftAttachment' } & AddAttachment)
   | { type: 'removeDraftAttachment'; index: number }
@@ -638,13 +681,39 @@ export const draftMachine = setup({
               messageEdits: { ...context.messageEdits, ...Object.fromEntries(storedEdits) },
               ...(!touched.toolChoice && event.toolChoice !== undefined && { draftToolChoice: event.toolChoice }),
               ...(!touched.mode && event.mode !== undefined && { draftMode: event.mode }),
+              /* E2d: the adopted unbound text keeps a different stored draft after it, read now. */
+              ...(context.mergeStoredDraft === true && {
+                mergeStoredDraft: undefined,
+                ...keptStoredDraft(context, loadMessage(event.draft)),
+              }),
             };
           },
         },
-        setDraftText: ({ context, event }) =>
-          event.text === context.draftText && !(event.adoptedEdit && !context.touched.draft)
+        setDraftText: ({ context, event }) => {
+          if (event.adoptedEdit === true && event.keepStored === true && !context.touched.draft) {
+            if (event.text.trim() === '') {
+              /* An empty unbound text (sent to the outbox, or typed and deleted) leaves the stored draft to load. */
+              return {};
+            }
+            /* A stored draft already read is kept now; one not read yet is kept when `hydrateDraft` reads it. */
+            const typed = { ...context, draftText: event.text, touched: touch(context.touched, { draft: true }) };
+            const stored: LoadedDraft = {
+              text: context.draftText,
+              attachments: [],
+              legacy: [],
+              annotations: undefined,
+            };
+            return {
+              context:
+                context.draftText === '' && context.draftAttachments.length === 0
+                  ? { ...typed, mergeStoredDraft: true }
+                  : { ...typed, ...keptStoredDraft(typed, stored) },
+            };
+          }
+          return event.text === context.draftText && !(event.adoptedEdit && !context.touched.draft)
             ? /* Idempotent re-delivery: the same text changes nothing. */ {}
-            : { context: { draftText: event.text, touched: touch(context.touched, { draft: true }) } },
+            : { context: { draftText: event.text, touched: touch(context.touched, { draft: true }) } };
+        },
         addDraftAttachment: enqueueAttachment,
         setDraftAnnotations: ({ context, event }, enq) => {
           const limit = event.annotations === undefined ? undefined : brokenAnnotationLimit(event.annotations);

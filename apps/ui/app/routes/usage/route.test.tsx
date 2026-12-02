@@ -1,4 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,22 +16,28 @@ vi.mock('#cloud/use-deployment-mode.js', async () => {
 
 const useUsageSnapshot = vi.hoisted(() => vi.fn());
 const useCredits = vi.hoisted(() => vi.fn());
-const useOpenHolds = vi.hoisted(() => vi.fn());
 const useSavedUsage = vi.hoisted(() => vi.fn());
 const useBillingRevisionMinimum = vi.hoisted(() => vi.fn());
 const usePersistSavedUsage = vi.hoisted(() => vi.fn());
 const useCloudProjects = vi.hoisted(() => vi.fn());
 const useChatName = vi.hoisted(() => vi.fn());
 const getChatRecordsForResource = vi.hoisted(() => vi.fn());
+const listedCopies = vi.hoisted(() => ({
+  projects: [] as unknown[],
+  isListed: true,
+  error: undefined as Error | undefined,
+}));
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useCloudProjects }));
-vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({ getChatRecordsForResource }) }));
+vi.mock('#hooks/use-project-manager.js', () => ({
+  useProjectManager: () => ({ getChatRecordsForResource }),
+}));
+vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => listedCopies }));
 vi.mock('@taucad/billing-ui/components/usage/use-chat-name', () => ({ useChatName }));
 vi.mock('@taucad/billing/hooks/use-usage-snapshot', () => ({ useUsageSnapshot }));
 vi.mock('@taucad/billing/hooks/use-entitlements', () => ({
   useEntitlements: () => ({ tier: 'pro', isResolved: true }),
 }));
 vi.mock('@taucad/billing/hooks/use-credits', () => ({ useCredits }));
-vi.mock('@taucad/billing/hooks/use-open-holds', () => ({ useOpenHolds }));
 vi.mock('@taucad/billing-ui/db/billing-snapshot-store', () => ({
   canonicalUsageQueryKey: () => 'key',
   useBillingRevisionMinimum,
@@ -148,38 +156,6 @@ const balance = {
   },
 };
 
-/** Two open holds: the first still running, the second past its release grace. */
-const openHolds = (): unknown => {
-  const now = Date.now();
-  const hold = (offsetMinutes: number) => new Date(now + offsetMinutes * 60_000).toISOString();
-  return {
-    environment: 'development',
-    ownerId: 'user',
-    holds: [
-      {
-        operationId: 'operation-running',
-        model: { id: 'gpt-6-astra', displayName: 'Astra', providerId: 'openai' },
-        heldCreditAtoms: '3084332',
-        admittedAt: hold(-2),
-        dueAt: hold(8),
-        releaseAfter: hold(13),
-        dispatchState: 'accepted',
-        customerState: 'pending',
-      },
-      {
-        operationId: 'operation-expired',
-        model: { id: 'gpt-5.6-luna', displayName: null, providerId: null },
-        heldCreditAtoms: '65947',
-        admittedAt: hold(-30),
-        dueAt: hold(-20),
-        releaseAfter: hold(-15),
-        dispatchState: 'recovery_required',
-        customerState: 'pending',
-      },
-    ],
-  };
-};
-
 /** One labelled row of the open credit explanation, by the term that names it. */
 const detailRow = (label: string): HTMLElement => {
   const term = screen.getByText(label, { selector: 'dt' });
@@ -189,20 +165,18 @@ const detailRow = (label: string): HTMLElement => {
   return term.parentElement;
 };
 
-const renderPage = (): void => {
-  render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <UsagePage />
-      </TooltipProvider>
-    </MemoryRouter>,
-  );
-};
+const page = (): React.JSX.Element => (
+  <MemoryRouter>
+    <TooltipProvider>
+      <UsagePage />
+    </TooltipProvider>
+  </MemoryRouter>
+);
+const renderPage = (): ReturnType<typeof render> => render(page());
 
 beforeEach(() => {
   vi.clearAllMocks();
   useCredits.mockReturnValue(balance);
-  useOpenHolds.mockReturnValue({ environment: 'development', ownerId: 'user', holds: [] });
   useUsageSnapshot.mockReturnValue({ status: 'ready', snapshot, retry: vi.fn() });
   useBillingRevisionMinimum.mockReturnValue(undefined);
   useSavedUsage.mockReturnValue(undefined);
@@ -226,13 +200,12 @@ describe('UsagePage', () => {
     expect(screen.getByText(/Usage through the Tau LLM provider/)).toBeInTheDocument();
     expect(screen.getByTestId('credits-used')).toHaveTextContent('1 credit used');
     expect(screen.getByText('Across 1 action in the selected range')).toBeInTheDocument();
-    expect(screen.getByTestId('purchased-balance')).toHaveTextContent('4 credits available');
-    expect(screen.getByText('<1% left')).toBeInTheDocument();
+    expect(screen.getByTestId('purchased-balance')).toHaveTextContent('5 credits available');
+    expect(screen.getByText('1% left')).toBeInTheDocument();
     expect(screen.getByText('Pending issuance: 1 credit')).toBeInTheDocument();
-    expect(screen.getByTestId('reserved-credits')).toHaveTextContent('Monthly credits: 3 credits');
-    expect(screen.getByTestId('reserved-credits')).toHaveTextContent('Purchased credits: 1 credit');
     expect(screen.queryByText('Available balance')).not.toBeInTheDocument();
-    expect(screen.getByText(/Held for work in flight/)).toBeInTheDocument();
+    /* Holds are the ledger's own: the page shows credits left, never what is reserved for work still running. */
+    expect(screen.queryByText(/held|hold|reserved/iu)).not.toBeInTheDocument();
     expect(screen.getByText('2026-09-01 to 2026-09-12 (UTC)')).toBeInTheDocument();
     expect(screen.getByText('Luna')).toBeInTheDocument();
     expect(screen.getByText('Showing all 1 actions in this range.')).toBeInTheDocument();
@@ -248,7 +221,7 @@ describe('UsagePage', () => {
     });
     renderPage();
     expect(screen.getByTestId('credits-used')).toHaveTextContent('<1 credit used');
-    expect(screen.getByTestId('purchased-balance')).toHaveTextContent('4 credits available');
+    expect(screen.getByTestId('purchased-balance')).toHaveTextContent('5 credits available');
   });
 
   it('opens the per-action credit explanation with whole credits, tokens and rates', async () => {
@@ -259,7 +232,8 @@ describe('UsagePage', () => {
 
     const detail = screen.getByTestId('usage-event-detail');
     expect(detail).toHaveTextContent('1 credit');
-    expect(detail).toHaveTextContent('Authorized maximum');
+    expect(detail).toHaveTextContent('Succeeded · charged');
+    expect(detail).not.toHaveTextContent('Authorized maximum');
     expect(detail).toHaveTextContent('Cache read');
     expect(detail).toHaveTextContent('Reasoning (of output)');
   });
@@ -291,7 +265,93 @@ describe('UsagePage', () => {
     const detail = screen.getByTestId('usage-event-detail');
     expect(detail).toHaveTextContent('Bracket redesign');
     expect(detail).not.toHaveTextContent('chat-a');
-    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', getChatRecordsForResource);
+    expect(useChatName).toHaveBeenCalledWith('project-a', 'chat-a', expect.any(Function));
+  });
+
+  /* Project identity W3: a receipt names a project, never a working copy, so its chat is read in every copy of it. */
+  it("reads a receipt's chats in every working copy this device lists of its project, and no other", async () => {
+    const projectA = projectIdSchema.parse('proj_a00000000000000000000');
+    const first = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    const second = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    const other = createProjectListItemFixture({
+      projectId: projectIdSchema.parse('proj_b00000000000000000000'),
+      name: 'Other',
+    });
+    listedCopies.projects = [first, other, second];
+    getChatRecordsForResource.mockImplementation(async (copy: string) =>
+      copy === second.id ? [{ id: 'chat-a', name: 'Bracket redesign' }] : [],
+    );
+    try {
+      renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+
+      await expect(read?.(projectA, { includeDeleted: true })).resolves.toEqual([
+        { id: 'chat-a', name: 'Bracket redesign' },
+      ]);
+      expect(getChatRecordsForResource.mock.calls).toEqual([
+        [first.id, { includeDeleted: true }],
+        [second.id, { includeDeleted: true }],
+      ]);
+      getChatRecordsForResource.mockClear();
+      await expect(read?.('proj_c00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+      expect(getChatRecordsForResource).not.toHaveBeenCalled();
+    } finally {
+      listedCopies.projects = [];
+      getChatRecordsForResource.mockReset();
+    }
+  });
+
+  /* A row opened before the listing has answered waits for it, rather than reading no copy and caching that. */
+  it('waits for the listing before reading the copies of a receipt’s project', async () => {
+    const projectA = projectIdSchema.parse('proj_a00000000000000000000');
+    const copy = createProjectListItemFixture({ projectId: projectA, name: 'Gearbox' });
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    getChatRecordsForResource.mockResolvedValue([{ id: 'chat-a', name: 'Bracket redesign' }]);
+    try {
+      const view = renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+      const answer = read?.(projectA, { includeDeleted: true });
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      expect(getChatRecordsForResource).not.toHaveBeenCalled();
+
+      listedCopies.projects = [copy];
+      listedCopies.isListed = true;
+      view.rerender(page());
+
+      await expect(answer).resolves.toEqual([{ id: 'chat-a', name: 'Bracket redesign' }]);
+      expect(getChatRecordsForResource).toHaveBeenCalledWith(copy.id, { includeDeleted: true });
+    } finally {
+      listedCopies.projects = [];
+      listedCopies.isListed = true;
+      getChatRecordsForResource.mockReset();
+    }
+  });
+
+  it('answers no copy once the listing has failed, rather than waiting for ever', async () => {
+    listedCopies.projects = [];
+    listedCopies.isListed = false;
+    listedCopies.error = new Error('listing failed');
+    try {
+      renderPage();
+      await userEvent.click(screen.getByText('agent'));
+      const read = useChatName.mock.calls.at(-1)?.[2] as
+        | ((projectId: string, options: { includeDeleted: true }) => Promise<unknown>)
+        | undefined;
+
+      await expect(read?.('proj_a00000000000000000000', { includeDeleted: true })).resolves.toEqual([]);
+    } finally {
+      listedCopies.isListed = true;
+      listedCopies.error = undefined;
+    }
   });
 
   it('reads no local storage until a row is opened', () => {
@@ -440,7 +500,7 @@ describe('UsagePage', () => {
     useUsageSnapshot.mockReturnValue({ status: 'saved', snapshot, retry: vi.fn() });
     renderPage();
 
-    expect(screen.getByTestId('usage-freshness')).toHaveTextContent(
+    expect(screen.getByTestId('usage-freshness')).toMatchTextContent(
       /Offline — saved usage for a@example.test, last updated .+\. Go online for the latest usage\./u,
     );
     expect(screen.getByTestId('credits-used')).toHaveTextContent('1 credit used');
@@ -462,43 +522,6 @@ describe('UsagePage', () => {
     renderPage();
 
     expect(screen.queryByTestId('purchased-balance')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('reserved-credits')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Balance unavailable')).toHaveLength(2);
-  });
-
-  it('lists each open hold with its age, and says a hold past its time to live is being released', () => {
-    useOpenHolds.mockReturnValue(openHolds());
-    renderPage();
-
-    const rows = screen.getAllByRole('row').filter((row) => row.closest('[data-testid="reserved-table"]') !== null);
-    expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveTextContent('Astra');
-    expect(rows[1]).toHaveTextContent('308');
-    expect(rows[1]).toHaveTextContent('2 minutes ago');
-    expect(rows[1]).toHaveTextContent('Running');
-    /* Past `releaseAfter`, the reserve is coming back whatever the dispatch state says. */
-    expect(rows[2]).toHaveTextContent('gpt-5.6-luna');
-    expect(rows[2]).toHaveTextContent('7');
-    expect(rows[2]).toHaveTextContent('Being released');
-  });
-
-  it.each([
-    { label: 'no hold is open', value: { environment: 'development', ownerId: 'user', holds: [] } },
-    { label: 'the holds read fails', value: undefined },
-  ])('renders no reserved table when $label', ({ value }) => {
-    useOpenHolds.mockReturnValue(value);
-    renderPage();
-
-    expect(screen.queryByTestId('reserved-table')).not.toBeInTheDocument();
-  });
-
-  it('reports nothing reserved rather than hiding the card when no hold is open', () => {
-    useCredits.mockReturnValue({
-      balance: { ...balance.balance, planHeldCreditAtoms: '0', purchasedHeldCreditAtoms: '0' },
-    });
-    renderPage();
-
-    expect(screen.getByTestId('reserved-credits')).toHaveTextContent('0 credits');
-    expect(screen.getByText('Nothing held for work in flight')).toBeInTheDocument();
+    expect(screen.getAllByText('Balance unavailable')).toHaveLength(1);
   });
 });

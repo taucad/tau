@@ -36,10 +36,20 @@ export type TauExporterClient = Pick<RuntimeClient, 'connect'> &
             readonly extensions?: readonly string[];
           }>;
           readonly routes?: readonly unknown[];
+          /** Per kernel: the evaluate options it declares, read to open an export's document as its build. */
+          readonly renderCapabilities?: Readonly<
+            Record<
+              string,
+              | { readonly evaluateOptions?: { readonly schema: { readonly properties?: Record<string, unknown> } } }
+              | undefined
+            >
+          >;
         }
       | undefined;
     open: (
-      input: Pick<Parameters<RuntimeClient['open']>[0], 'source' | 'parameters' | 'watch' | 'signal'>,
+      input: Pick<Parameters<RuntimeClient['open']>[0], 'source' | 'parameters' | 'watch' | 'signal'> & {
+        readonly evaluateOptions?: Readonly<Record<string, unknown>>;
+      },
     ) => Pick<ReturnType<RuntimeClient['open']>, 'export' | 'close'>;
   };
 
@@ -66,6 +76,10 @@ export type TauClientExporterOptions =
       readonly extensions: readonly string[];
       readonly id?: string;
     };
+
+/** The evaluate-option keys a kernel advertises in the client's render capabilities; none when it declares none. */
+const evaluateOptionKeys = (client: TauExporterClient, kernelId: string): readonly string[] =>
+  Object.keys(client.capabilities?.renderCapabilities?.[kernelId]?.evaluateOptions?.schema.properties ?? {});
 
 const issueDiagnostic = (issue: KernelIssue): GeometryDiagnostic => ({
   code: issue.code,
@@ -236,10 +250,22 @@ const exportThrough = async (
     ...structuredClone(intent.options),
     ...(region === undefined ? {} : { region: { min: [...region.min], max: [...region.max] } }),
   };
+  /* Open the document with the export's own construction options, so its first evaluation is the build the export
+   * runs on and no view build is made that nothing renders. Only the keys the kernel's evaluate options declare are
+   * sent; a kernel that declares none opens as before. */
+  const evaluateKeys = kernelId === undefined ? [] : evaluateOptionKeys(client, kernelId);
+  // The export's own options as its schema completes them: a route's defaults (an exact lane, a uniform mesh) count.
+  const routeDefaults =
+    routesFor(client, format).find((route) => route.kernelId === kernelId && route.transcoderId === undefined)
+      ?.exportOptions?.defaults ?? {};
+  const evaluateOptions = Object.fromEntries(
+    Object.entries({ ...routeDefaults, ...exportOptions }).filter(([key]) => evaluateKeys.includes(key)),
+  );
   // One export, then close: a file watcher would outlive the worker that tears it down.
   const document = client.open({
     source: runtimeSource(request),
     ...(request.parameters === undefined ? {} : { parameters: structuredClone({ ...request.parameters }) }),
+    ...(Object.keys(evaluateOptions).length === 0 ? {} : { evaluateOptions: structuredClone(evaluateOptions) }),
     watch: false,
   });
   const exported = await (async () => {

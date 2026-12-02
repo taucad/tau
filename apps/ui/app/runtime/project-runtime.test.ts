@@ -5,10 +5,11 @@
  * 1. `running`: initial; `retryManifestObservation` and `manifestObservationChanged` are answered at the root
  */
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { createActor, createCallbackLogic, setup, types } from 'xstate';
+import { createActor, createCallbackLogic, setup, types, waitFor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
+import type { AdmissionKit } from '#runtime/project-runtime.admission.js';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
@@ -58,6 +59,8 @@ import type { EditorState, PanelState } from '@taucad/ui-core/types/editor.types
 import type { PartialDeep } from 'type-fest';
 import type * as CadMachineModule from '#machines/cad.machine.js';
 import type * as ParameterSetServiceModule from '@taucad/ui-core/services/parameter-set-service';
+import type * as CodeLoadingModule from '@taucad/ui-core/lib/code-loading';
+import { setCodeLoadFailureSink } from '@taucad/ui-core/lib/code-loading';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({ isBrowser: true }));
 /* Every parameter service the runtime builds, each with a spied close; `decorate` lets a row stand in for its reads. */
@@ -74,6 +77,35 @@ vi.mock('@taucad/ui-core/services/parameter-set-service', async (importOriginal)
       const spied = { ...(services.decorate?.(service) ?? service), close: vi.fn(service.close) };
       services.built.push(spied);
       return spied;
+    },
+  };
+});
+/* The admission fold's chunk (E2c): a row may make its next load stall or fail; the real `loadCode` handles either. */
+const admissionChunk = vi.hoisted(() => ({ next: undefined as 'stall' | 'fail' | undefined }));
+vi.mock('@taucad/ui-core/lib/code-loading', async (importOriginal) => {
+  const actual = await importOriginal<typeof CodeLoadingModule>();
+  return {
+    ...actual,
+    loadCode: async <Module>(
+      importer: () => Promise<Module>,
+      options?: Parameters<typeof actual.loadCode>[1],
+    ): Promise<Module> => {
+      const outcome = importer.toString().includes('project-runtime.admission') ? admissionChunk.next : undefined;
+      if (outcome === 'stall') {
+        return actual.loadCode(
+          async () =>
+            new Promise<Module>(() => {
+              // Never settles: the chunk stalls.
+            }),
+          options,
+        );
+      }
+      if (outcome === 'fail') {
+        return actual.loadCode(async (): Promise<Module> => {
+          throw new TypeError('Failed to fetch dynamically imported module');
+        }, options);
+      }
+      return actual.loadCode(importer, options);
     },
   };
 });
@@ -239,6 +271,98 @@ describe('createProjectRuntime', () => {
     await settle();
     expect(noteCreatedEmpty).toHaveBeenCalledWith('chat_created');
     actor.stop();
+  });
+
+  it('should load and start the admission fold only when given its ports, and stop it with the root (E2c)', async () => {
+    const start = (admission: Parameters<typeof createProjectRuntime>[0]['admission']) =>
+      createProjectRuntime({
+        projectId: project.id,
+        fileManager: {
+          fileManagerRef: createFileManager(createContent().service),
+          parameterFiles: fixedPort(mock<ParameterFilesClient>()),
+        },
+        library: createLibrary(),
+        ...profileOptions('editor'),
+        input: { shouldLoadModelOnStart: false },
+        clock: new StepClock(),
+        ...(admission === undefined ? {} : { admission }),
+      }).actor.start();
+    const off = start(undefined);
+    expect(Object.keys(off.getSnapshot().children)).not.toContain('admission');
+    expect(off.getSnapshot().context.admission).toBeUndefined();
+    const on = start({
+      loadViewerChunk: async () => undefined,
+      chats: { get: () => undefined, subscribeChat: () => () => undefined, subscribeMembership: () => () => undefined },
+      revisionClient: () => undefined,
+      subscribeRevisionClients: () => () => undefined,
+    });
+    expect(Object.keys(on.getSnapshot().children)).toContain('admission');
+    /* Until the fold's own chunk has loaded, every gate waits. */
+    expect(on.getSnapshot().context.admission).toBe('pending');
+    const { context } = await waitFor(on, (snapshot) => typeof snapshot.context.admission === 'object');
+    const kit = context.admission as AdmissionKit;
+    expect(kit.ref.getSnapshot().context.route).toBe('ok');
+    off.stop();
+    on.stop();
+    /* The fold stops with its root. */
+    expect(kit.ref.getSnapshot().status).toBe('stopped');
+  });
+
+  describe('when the admission chunk does not arrive (E2c)', () => {
+    const startWithFold = () =>
+      createProjectRuntime({
+        projectId: project.id,
+        fileManager: {
+          fileManagerRef: createFileManager(createContent().service),
+          parameterFiles: fixedPort(mock<ParameterFilesClient>()),
+        },
+        library: createLibrary(),
+        ...profileOptions('editor'),
+        input: { shouldLoadModelOnStart: false },
+        clock: new StepClock(),
+        admission: {
+          loadViewerChunk: async () => undefined,
+          chats: {
+            get: () => undefined,
+            subscribeChat: () => () => undefined,
+            subscribeMembership: () => () => undefined,
+          },
+          revisionClient: () => undefined,
+          subscribeRevisionClients: () => () => undefined,
+        },
+      }).actor.start();
+
+    let restoreSink: (() => void) | undefined;
+    afterEach(() => {
+      admissionChunk.next = undefined;
+      restoreSink?.();
+      restoreSink = undefined;
+      vi.useRealTimers();
+    });
+
+    it('should open every gate once a stalled load reaches its deadline', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      admissionChunk.next = 'stall';
+      const actor = startWithFold();
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(actor.getSnapshot().context.admission).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      /* `admissionStarted { kit: undefined }`: no kit, so every gate mounts as with the flag off. */
+      expect(actor.getSnapshot().context.admission).toBeUndefined();
+      actor.stop();
+    });
+
+    it('should fall back to flag-off behaviour on a failed load, never stale-build recovery', async () => {
+      admissionChunk.next = 'fail';
+      const sink = vi.fn();
+      restoreSink = setCodeLoadFailureSink(sink);
+      const actor = startWithFold();
+      await waitFor(actor, (snapshot) => snapshot.context.admission !== 'pending');
+      expect(actor.getSnapshot().context.admission).toBeUndefined();
+      expect(sink).toHaveBeenCalledTimes(1);
+      expect(sink.mock.calls[0]?.[1]).toBe('optional');
+      actor.stop();
+    });
   });
 
   it.each(['editor', 'shared'] as const)(
@@ -990,6 +1114,7 @@ describe('createProjectRuntime', () => {
         { type: 'manifestObservationChanged', error: undefined },
       ],
       parameterEntryResolved: [{ type: 'parameterEntryResolved', entryPath: 'main.ts' }],
+      admissionStarted: [{ type: 'admissionStarted', kit: undefined }],
     };
     expect(Object.keys(samples)).toEqual([...projectRuntimeEventTypes]);
     const options = {

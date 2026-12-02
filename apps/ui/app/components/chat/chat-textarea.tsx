@@ -12,13 +12,14 @@ import type { EarlyChatInput } from '#components/chat/chat-early-input.js';
 import { useHandOffAdoption } from '#components/hand-off/hand-off-store.js';
 import type { HandOffTarget } from '#components/hand-off/hand-off-store.js';
 import type { HandOffSnapshot } from '#components/hand-off/hand-off.js';
-import { draftHintScopeOf, writeDraftHint } from '#lib/frame-hint-draft.js';
+import { draftHintScopeOf, flushDraftHint, holdDraftHint } from '#lib/frame-hint-draft.js';
 import { ClientOnly } from '@taucad/ui/components/client-only';
 import { ChatTextareaSkeleton } from '@taucad/chat-ui/components/chat-textarea-skeleton';
 import { useProject } from '#hooks/use-project.js';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
 import { useDraftActions } from '#hooks/use-chat.js';
+import { useFeatureState } from '#flags/use-feature.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { randomUuid } from '@taucad/utils/id';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
@@ -29,6 +30,7 @@ import type { ChatContextReference } from '@taucad/chat-ui/components/chat-conte
 import { ChatApprovalBanner } from '#components/chat/chat-approval-banner.js';
 import { ChatPlacementNotice } from '#components/chat/chat-placement-notice.js';
 import { ChatRunElsewhereNotice } from '#components/chat/chat-run-elsewhere-notice.js';
+import { prewarmExternalAgent } from '#chat-clients/_internal/external-agent-prewarm.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { buildDraftMessage } from '@taucad/chat-ui/hooks/draft.machine';
 import type { ComposerRecord } from '@taucad/chat-ui/db/composer-record-store';
@@ -108,6 +110,53 @@ const paintedSendVerdictOf = (
 const useTurnFilesArriving = (projectId: string | undefined, execution: CadAgentExecution): boolean =>
   useTauCloudIntent(projectId ?? '') === 'open' && daemonPlacementOf(execution) === undefined;
 
+/* Loaded when mark up first opens: most drafts are never marked up. */
+const DraftImageMarkup = lazyCode(async () => {
+  const module = await import('#components/comments/draft-image-markup.js');
+  return { default: module.DraftImageMarkup };
+});
+
+/**
+ * Mark up of a composer image, offered while the comment pins flag is on.
+ *
+ * @param options - The composer's mode, pin numbers by tile and attachment directory.
+ * @returns The tile strip's mark up props and the open dialog, if any.
+ */
+const useComposerMarkUp = ({
+  mode,
+  owner,
+  markupByAttachment,
+  directory,
+}: Readonly<{
+  mode: 'main' | 'edit';
+  /** The draft the composer edits now: a choice made for another draft is not this one's. */
+  owner: unknown;
+  markupByAttachment: ReturnType<typeof useChatTextareaLogic>['markupByAttachment'];
+  directory: ReturnType<typeof useChatTextareaLogic>['attachmentDirectory'];
+}>) => {
+  const isOffered = useFeatureState('commentPins') === 'on';
+  const [chosen, setChosen] = useState<{ index: number; owner: unknown }>();
+  const close = useCallback((): void => {
+    setChosen(undefined);
+  }, []);
+  const markUpAttachment = useCallback(
+    (index: number): void => {
+      setChosen({ index, owner });
+    },
+    [owner],
+  );
+  const index = chosen !== undefined && chosen.owner === owner ? chosen.index : undefined;
+  return {
+    props: isOffered ? { markUpAttachment, markupByAttachment } : {},
+    dialog:
+      index === undefined ? null : (
+        <Suspense fallback={null}>
+          <DraftImageMarkup mode={mode} attachmentIndex={index} directory={directory} onClose={close} />
+        </Suspense>
+      ),
+  };
+};
+
 /* Loaded when the draft first holds a comment: most drafts never do. */
 const DraftCommentList = lazyCode(async () => {
   const module = await import('#components/comments/comment-list.js');
@@ -126,7 +175,7 @@ export const ChatTextarea = memo(function ({
   className,
   enableContextActions = true,
   enableKernelSelector = true,
-  creationLocationControl,
+  creationLocation,
   isSubmitDisabled = false,
   mode = 'main',
   enableMobileCollapse = false,
@@ -160,9 +209,6 @@ export const ChatTextarea = memo(function ({
 
   /* Focus inside the composer or its portalled menus; a collapsible composer unfolds while it holds. */
   const [isFocused, setIsFocused] = useState(false);
-  const handleFocus = useCallback((): void => {
-    setIsFocused(true);
-  }, []);
   const handleBlur = useCallback((): void => {
     setIsFocused(false);
     onBlur?.();
@@ -186,6 +232,18 @@ export const ChatTextarea = memo(function ({
   const { session: composerSession, homeRecordRef } = useChatComposer();
   /* The record this composer's draft persists to: the chat's, or Home's own. */
   const composerRecordRef = composerSession?.composerRecordRef ?? homeRecordRef;
+  const handleFocus = useCallback((): void => {
+    setIsFocused(true);
+    /* WP-18: a focused composer naming an ACP agent may send next, so its host opens the chat's session now. */
+    const projectId = projectContext?.projectId;
+    if (composerSession !== undefined && projectId !== undefined) {
+      void prewarmExternalAgent({
+        projectId,
+        chatId: composerSession.activeChatId,
+        execution: composerExecution,
+      });
+    }
+  }, [composerExecution, composerSession, projectContext]);
   /* Set in the adoption's own commit, so the editor reads it at its handover. */
   const [isPaintedDraftTaken, setIsPaintedDraftTaken] = useState(false);
   const isRecordLoading = useSelector(composerRecordRef, (state) =>
@@ -208,7 +266,14 @@ export const ChatTextarea = memo(function ({
   const handleHandOffAdopted = useCallback(
     (snapshot: HandOffSnapshot): void => {
       if (snapshot.edited) {
-        draftActorRef.send({ type: 'setDraftText', text: snapshot.text, adoptedEdit: true });
+        draftActorRef.send({
+          type: 'setDraftText',
+          text: snapshot.text,
+          adoptedEdit: true,
+          /* STO-25 E2d (`admissionOrder` flag): text the input lane owned is unbound, and keeps a different stored
+           * draft of the chat it binds to instead of overwriting it. */
+          ...(snapshot.unbound === true ? { keepStored: true } : {}),
+        });
         return;
       }
       if (snapshot.prefilled === true && snapshot.submitQueued) {
@@ -242,9 +307,13 @@ export const ChatTextarea = memo(function ({
       }),
     [paintedSend, composerRecordRef, composerSession, recordDraftText, recordDraftHasMore],
   );
+  /* A chat session the store disposed while a boundary above hid the shown chat leaves this composer one render with
+   * its stopped draft actor before the live session arrives: the adopted text must not go into it. */
+  const isDraftLive = useSelector(draftActorRef, (state) => state.status !== 'stopped');
   const handOff = useHandOffAdoption(
     handOffTarget(handOffTargetProperty, adoptedEarlyInput, enableEarlyInput),
     handleHandOffAdopted,
+    isDraftLive,
   );
   const logic = useChatTextareaLogic({
     ref,
@@ -256,6 +325,12 @@ export const ChatTextarea = memo(function ({
     isSubmitDisabled: isSubmitDisabled || runElsewhere !== undefined || filesArriving,
     onViewerScreenshotDrop: handleViewerScreenshotDrop,
     onAddContextChips: handleAddContextChips,
+  });
+  const markUp = useComposerMarkUp({
+    mode,
+    owner: draftActorRef,
+    markupByAttachment: logic.markupByAttachment,
+    directory: logic.attachmentDirectory,
   });
 
   const { treeService } = useFileManager();
@@ -281,18 +356,20 @@ export const ChatTextarea = memo(function ({
    * on `/`, a project's under its URL key with the chat it belongs to. */
   const draftHintChatId = session?.activeChatId;
   const isProjectComposer = projectContext !== undefined;
+  /* Scheduled, not written: the write waits for a typing pause, and lands when the composer leaves. */
   useEffect(() => {
     if (mode !== 'main') {
       return;
     }
     const scope = draftHintScopeOf(globalThis.location.pathname, isProjectComposer);
     if (scope !== undefined) {
-      writeDraftHint(scope, {
+      holdDraftHint(scope, {
         text: logic.inputText,
         ...(scope.kind === 'project' && draftHintChatId !== undefined ? { chatId: draftHintChatId } : {}),
       });
     }
   }, [mode, logic.inputText, draftHintChatId, isProjectComposer]);
+  useEffect(() => flushDraftHint, []);
 
   const setDraftText = useCallback(
     (text: string) => {
@@ -308,6 +385,8 @@ export const ChatTextarea = memo(function ({
   // Mutable ref populated by ChatTextareaDesktop so the imperative handle
   // can focus the Tiptap editor instead of the (non-existent) <textarea>
   const focusEditorRef = useRef<(() => void) | undefined>(undefined);
+  // Populated by ChatTextareaDesktop with its Send, so a card's Send message takes the same path as the button.
+  const submitEditorRef = useRef<(() => Promise<void>) | undefined>(undefined);
 
   useImperativeHandle(
     ref,
@@ -319,8 +398,11 @@ export const ChatTextarea = memo(function ({
           logic.focusInput();
         }
       },
+      submit: async () => {
+        await (submitEditorRef.current ?? logic.handleSubmit)();
+      },
     }),
-    [logic.focusInput],
+    [logic.focusInput, logic.handleSubmit],
   );
 
   const geometryUnits = projectContext?.geometryUnits;
@@ -535,7 +617,7 @@ export const ChatTextarea = memo(function ({
         enableAutoFocus={enableAutoFocus}
         enableContextActions={enableContextActions}
         enableKernelSelector={enableKernelSelector}
-        creationLocationControl={creationLocationControl}
+        {...(creationLocation === undefined ? {} : { creationLocation })}
         isSubmitDisabled={logic.isSubmitDisabled}
         mode={mode}
         enableMobileCollapse={enableMobileCollapse}
@@ -545,6 +627,7 @@ export const ChatTextarea = memo(function ({
         isSubmitting={logic.isSubmitting}
         canResume={logic.canResume}
         isAttaching={logic.isAttaching}
+        hasCommentWords={logic.hasCommentWords}
         pendingImages={logic.pendingImages}
         inputText={logic.inputText}
         attachments={logic.attachments}
@@ -566,6 +649,7 @@ export const ChatTextarea = memo(function ({
         fileInputReference={logic.fileInputReference}
         containerReference={logic.containerReference}
         focusEditorRef={focusEditorRef}
+        submitEditorRef={submitEditorRef}
         addContextChipsRef={addContextChipsRef}
         addContextReferencesRef={addContextReferencesRef}
         // Handlers
@@ -583,6 +667,7 @@ export const ChatTextarea = memo(function ({
         handleTextareaFocus={handleFocus}
         handleTextareaBlur={logic.handleTextareaBlur}
         removeAttachment={logic.removeAttachment}
+        {...markUp.props}
         comments={
           logic.hasDraftComments ? (
             <Suspense fallback={null}>
@@ -591,6 +676,7 @@ export const ChatTextarea = memo(function ({
           ) : undefined
         }
       />
+      {markUp.dialog}
     </>
   );
   /* Three arrangements, and the host picks one. `adoptedEarlyInput` means a host above this

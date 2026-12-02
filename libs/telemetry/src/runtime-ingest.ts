@@ -105,6 +105,7 @@ export const factsMissingReasons = ['missing-timeout', 'missing-worker-gone'] as
 export const parameterFeatures = ['units', 'array', 'decimal', 'structured'] as const;
 /** Viewer events. @public */
 export const viewerEvents = [
+  'renderer-created',
   'context-lost',
   'context-restored',
   'first-frame',
@@ -130,6 +131,11 @@ export const killPhases = [
 export const killClasses = ['foreground', 'background', 'unknown'] as const;
 /** Viewer graphics backends. @public */
 export const viewerBackends = ['webgl', 'webgpu'] as const;
+/**
+ * Whether the viewer's renderer rasterizes on the GPU or the CPU (SwiftShader, llvmpipe, WARP, a fallback adapter), or
+ * `unknown` when its adapter does not say. @public
+ */
+export const viewerRasterizers = ['hardware', 'software', 'unknown'] as const;
 /**
  * Limit ids that keep their numbers on the wire; any other id is sent as `_OTHER` alone. Each id has a producer:
  * Electron main's resident-memory kill, PicoVoxel's SDF tape refusal and GeoSpec's work-unit budget. @public
@@ -451,6 +457,7 @@ export const runtimeVocabulary = {
   killPhase: closed(killPhases),
   killClass: closed(killClasses),
   viewerBackend: closed(viewerBackends),
+  viewerRasterizer: closed(viewerRasterizers),
   limitId: closed(runtimeLimitIds),
   limitUnit: z.enum(runtimeLimitUnits),
   errorType: closed(errorTypes),

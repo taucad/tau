@@ -1,0 +1,5 @@
+ALTER TABLE "billing"."billing_stripe_source" DROP CONSTRAINT "billing_stripe_source_state";--> statement-breakpoint
+ALTER TABLE "billing"."billing_stripe_source" ADD COLUMN "outcome" text;--> statement-breakpoint
+ALTER TABLE "billing"."billing_stripe_source" ADD COLUMN "stripe_status" text;--> statement-breakpoint
+ALTER TABLE "billing"."billing_stripe_source" ADD COLUMN "outcome_evidence" jsonb;--> statement-breakpoint
+ALTER TABLE "billing"."billing_stripe_source" ADD CONSTRAINT "billing_stripe_source_state" CHECK ("billing"."billing_stripe_source"."state" IN ('pending','processing','done','attention') AND "billing"."billing_stripe_source"."generation" >= 0 AND ("billing"."billing_stripe_source"."outcome" IS NULL OR "billing"."billing_stripe_source"."outcome" IN ('settled','idle','foreign','gone','waiting','attention','error')));

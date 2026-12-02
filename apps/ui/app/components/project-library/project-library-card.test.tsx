@@ -1,4 +1,4 @@
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { act, render, screen } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 import { createContext, useContext, useState } from 'react';
@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProjectLibraryCard } from '#components/project-library/project-library.js';
 import type { ProjectActions } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 
 const routerContent = createContext<React.ReactNode>(null);
@@ -28,18 +29,14 @@ function TestRouter({
   );
 }
 
-const mockProject: ProjectListItem = {
-  ...createProjectFixture({
-    id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
-    name: 'Library Preview Demo',
-    description: 'Test project',
-    tags: [],
-    assets: { main: { entryPath: 'main.scad' } },
-  }),
-  lastActivityAt: 0,
+const mockProject: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+  name: 'Library Preview Demo',
+  description: 'Test project',
+  assets: { main: { entryPath: 'main.scad' } },
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: 'library' },
   slugs: { workspaceSlug: 'home', projectSlug: 'library' },
-};
+});
 
 const mockActions: ProjectActions = {
   handleDelete: vi.fn(),
@@ -320,11 +317,11 @@ describe('ProjectLibraryCard live preview', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview model' }));
     const firstProvider = await screen.findByTestId('file-manager-provider');
     const firstToken = firstProvider.dataset['mountToken'];
-    const nextProject: ProjectListItem = {
+    const nextProject: ProjectListItem = createProjectListItemFixture({
       ...mockProject,
-      id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+      projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
       name: 'Second project',
-    };
+    });
 
     view.rerender(
       <TestRouter initialEntries={['/projects']}>

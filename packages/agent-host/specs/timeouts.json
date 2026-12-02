@@ -98,14 +98,6 @@
       "owner": "W5"
     },
     {
-      "id": "REVISIONS-MINT-FLOOR",
-      "bound": "Floor between a checkout's published mints, 1 second (D11); requests queue meanwhile, and close and hidden cuts skip it",
-      "site": "packages/revisions/src/checkout.machine.ts",
-      "token": "mintFloor",
-      "class": "Debounce",
-      "owner": "filesystem redesign W6.4"
-    },
-    {
       "id": "REVISIONS-GIT-WAIT",
       "bound": "Re-probe while the person's own Git operation holds the checkout (a rebase, merge, cherry-pick or held index.lock), every 2 seconds; the save waits and resumes when it ends, and nothing times out",
       "site": "packages/revisions/src/checkout.machine.ts",
@@ -527,10 +519,18 @@
       "owner": "desktop resilient startup WP4 (B2, R4)"
     },
     {
+      "id": "FS-DAEMON-REDIAL",
+      "bound": "On a page tau serve served, once the worker asks for a node filesystem port, the daemon's files socket is redialled one at a time with backoff from 250 ms doubling to 2 s (daemonRedialFirstMilliseconds, daemonRedialLongestMilliseconds) until it answers or the machine stops; the answer restarts the worker once",
+      "site": "apps/ui/app/machines/file-manager.machine.ts",
+      "token": "daemonRedialFirstMilliseconds",
+      "class": "Backoff",
+      "owner": "served-folder TS-2"
+    },
+    {
       "id": "E5",
       "bound": "Socket open",
       "site": "apps/ui/app/lib/agent-host-placement.ts",
-      "token": "settle(new Error('The agent host did not answer in time.'))",
+      "token": "settle(new Error('That computer didn’t answer in time.'))",
       "class": "External edge",
       "owner": "W4"
     },
@@ -651,6 +651,22 @@
       "bound": "ACP CLI version probe",
       "site": "packages/host/src/acp/registry.ts",
       "token": "acpCliProbeTimeout",
+      "class": "External edge",
+      "owner": "W10"
+    },
+    {
+      "id": "E24-POSIX",
+      "bound": "ACP CLI version probe's budget on POSIX, handed to execFile as its own timeout: the budget acpCliProbeTimeout (or a caller's probeTimeout) sets, and expiry ends the probe with SIGTERM",
+      "site": "packages/host/src/acp/registry.ts",
+      "token": "timeout: budget",
+      "class": "External edge",
+      "owner": "W10"
+    },
+    {
+      "id": "E24-WINDOWS-TREE",
+      "bound": "ACP CLI version probe's budget on Windows, a timer that ends the probe's whole process tree with taskkill /T /F, since execFile's own timeout ends the root first and leaves the tree's children holding its pipes; the same budget as E24-POSIX",
+      "site": "packages/host/src/acp/registry.ts",
+      "token": "}, budget)",
       "class": "External edge",
       "owner": "W10"
     },
@@ -833,6 +849,30 @@
       "owner": "W6"
     },
     {
+      "id": "CLAIM-REFUSAL-RETRY",
+      "bound": "claimRefusalRetryMilliseconds: a claim refused WRITER_LOCKED after M2's grant is retried for at most the still-closing bound (chatClosingWaitMilliseconds, 10 s), then M2 relinquishes and releases the lock; any other refusal releases at once (HA4, AR3-6)",
+      "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",
+      "token": "delay: context.claimRefusalRetry",
+      "class": "Liveness",
+      "owner": "HA4"
+    },
+    {
+      "id": "CLAIM-RETRY",
+      "bound": "claimRetryMilliseconds: the pause before M2 claims a chat again after a WRITER_LOCKED claim refusal (1 s), within CLAIM-REFUSAL-RETRY (HA4)",
+      "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",
+      "token": "delay: context.claimRetry",
+      "class": "Backoff",
+      "owner": "HA4"
+    },
+    {
+      "id": "NODE-CLAIM-RETRY",
+      "bound": "Node reconcile: a claim refused WRITER_LOCKED is claimed again after claimRetryMilliseconds (1 s) until claimRefusalRetryMilliseconds (10 s) has passed; ends early on close; unref'd (HA4)",
+      "site": "packages/agent-host/src/launchers/node/node-leadership.ts",
+      "token": "setTimeout(resolve, claimRetry)",
+      "class": "Backoff",
+      "owner": "HA4"
+    },
+    {
       "id": "D14",
       "bound": "A project filesystem bridge's hello (15 s), so a hung provide or rebridge cannot hold its project's order",
       "site": "apps/ui/app/workers/agent-host.impl.ts",
@@ -867,9 +907,9 @@
     },
     {
       "id": "D17",
-      "bound": "Observed chat attachment retry after loss (250 ms doubling to a 30 s delay ceiling)",
-      "site": "apps/ui/app/services/chat-session-store.ts",
-      "token": "const retry = setTimeout",
+      "bound": "Remote read retry after loss (remoteReadRetryMilliseconds: full jitter over 250 ms doubling to a 30 s delay ceiling, no give-up; online, visibilitychange to visible and pageshow retry at once; the curve resets only after an attach held 2 s)",
+      "site": "apps/ui/app/chat-clients/_internal/host-attachment.ts",
+      "token": "remoteReadRetryMilliseconds",
       "class": "Backoff",
       "owner": "W9"
     },
@@ -891,11 +931,83 @@
     },
     {
       "id": "D-UI-12",
-      "bound": "A prepared send its host refused with an owner wait (RH-R17) is sent again by its key after 250 ms, doubling to 30 s, for as long as the wait lasts",
+      "bound": "A prepared send its host refused with any wait-class code (HA-I4; owner waits RH-R17 among them), or whose answer was lost past its 30 s bound, is sent again by its key after 250 ms, doubling to 30 s, for as long as the wait lasts",
       "site": "apps/ui/app/services/chat-session-store.ts",
       "token": "this.#hostWaitRanOut(session, timer)",
       "class": "Backoff",
       "owner": "PERF-5"
+    },
+    {
+      "id": "D-UI-13",
+      "bound": "Chat projection frame clock: a live-only change is published from the next animation frame, or after 1 s while the document is hidden (16 ms where there are no frames)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "const timer = setTimeout(callback, hidden ? hiddenLiveInterval : frameInterval)",
+      "class": "Presentation",
+      "owner": "chat performance WP-06"
+    },
+    {
+      "id": "HA1-NODE-MARKER-STALE",
+      "bound": "A writer's marker on a folder a browser shares with tau serve (a Node pid marker judged by a provider open, or a provider epoch-ms marker judged by tau serve) is honoured while the newer of the log's newest row and the marker's mtime is within foreignRunStaleMilliseconds (XD3, 10 min); past it the other writer takes the marker over (HA-I10)",
+      "site": "packages/agent-host/src/log/writer-marker.ts",
+      "token": "now - Math.max(touchedAt ?? 0, rowAt ?? 0) < foreignRunStaleMilliseconds",
+      "class": "Liveness",
+      "owner": "host attachment reliability HA1"
+    },
+    {
+      "id": "HA1-OWN-READ-POLL",
+      "bound": "While a chat's own run is unsettled or a shrink is suspect, or its last read failed, the page re-reads its own segment from the file every unsettledReadPollMilliseconds (1 s) while visible; the same pass judges the HA-I5 stale span (2 x runHeartbeatMilliseconds past foreignRunStaleMilliseconds) and the 30 s shrink refusal (readRefusalMilliseconds)",
+      "site": "apps/ui/app/services/chat-own-segment-source.ts",
+      "token": "poll = setTimeout(wake, unsettledReadPollMilliseconds)",
+      "class": "Liveness",
+      "owner": "host attachment reliability HA1"
+    },
+    {
+      "id": "HA1-IN-PAGE-ATTACH-BACKOFF",
+      "bound": "Once HA-I5's stale span completes (XD3 + 2 x runHeartbeatMilliseconds + one poll) the page sends attach in-page at once; while the run stays unsettled it sends again 1 s later, doubling to inPageAttachBackoffMilliseconds (8 s); any change to the run's newest row or marker restarts the span and the backoff",
+      "site": "apps/ui/app/services/chat-own-segment-source.ts",
+      "token": "inPageAttachBackoffMilliseconds",
+      "class": "Liveness",
+      "owner": "host attachment reliability HA1"
+    },
+    {
+      "id": "HA2-RECONNECTING-CUE",
+      "bound": "The chat says Reconnecting only once an HA-I8 cause fact has held for reconnectingCueMilliseconds (2 s): a local chat's live overlay that was subscribed waiting again for a transient cause while its own run is unsettled and not paused, or the outbox head re-sending after a lost answer or a wait code with no line of its own in the HA5 table (the transport and handoff codes); never in a paused phase, on a cold open's first connect, over a coded terminal cause, or over a lined code (WRITER_LOCKED, CHAT_RUN_LIVE, LEADER_VERSION_MISMATCH, RUN_ACTIVE_ON_ANOTHER_DEVICE, SEGMENTS_UNREADABLE, REVISIONS_UNAVAILABLE). A debounce on cause facts, not a silence detector",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "observed.cueTimer = setTimeout",
+      "class": "Debounce",
+      "owner": "host attachment reliability HA2"
+    },
+    {
+      "id": "HA5-R1-HOLD",
+      "bound": "R1 (a remote computer this page cannot read) shows only once the chat's remote read has stayed lost or refused for reconnectingCueMilliseconds (2 s), its retries included; a read that attaches ends the hold. A debounce on the read's status, not a silence detector (HA5 I6)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "observed.unreachableTimer = setTimeout",
+      "class": "Debounce",
+      "owner": "host attachment reliability HA5"
+    },
+    {
+      "id": "HA2-OVERLAY-REDIAL",
+      "bound": "A local chat's lost live overlay is dialled again only on an own read at least overlayRedialFirstMilliseconds (250 ms) after the loss, doubling per loss to overlayRedialLongestMilliseconds (30 s); a subscription that held overlayHeldMilliseconds (2 s) resets the doubling, a pick that restarts the route resets it, and an applied host answer clears the wait. No timer: the own read is the wait's publisher (HA-I9)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "Math.min(overlayRedialFirstMilliseconds * 2 ** losses, overlayRedialLongestMilliseconds)",
+      "class": "Backoff",
+      "owner": "host attachment reliability HA2"
+    },
+    {
+      "id": "HA2-OUTBOX-WAIT-LINE",
+      "bound": "A queued command refused with a wait code, or whose answer was lost past its 30 s bound, stays queued and is sent again by its id; a code with a line of its own in the HA5 table shows it only once it has waited outboxWaitLineMilliseconds (10 s, equal to the still-closing bound WRITER_LOCKED waits on); every other wait code shows no line, only the Reconnecting cue (HA-I4, HA-I8)",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "session.hostWait = { ...current, lineShown: true }",
+      "class": "Presentation",
+      "owner": "host attachment reliability HA2"
+    },
+    {
+      "id": "HA0-READ-LOSS",
+      "bound": "Report-only: a lost or refused chat read (not a leadership handoff) that lasts 10 s (chatReadLossBoundMilliseconds) reports chat.read.cold-hidden and run.unsettled.own; an attach clears it",
+      "site": "apps/ui/app/services/chat-session-store.ts",
+      "token": "observed.lossReport = setTimeout",
+      "class": "Presentation",
+      "owner": "host attachment reliability HA0"
     },
     {
       "id": "D19",

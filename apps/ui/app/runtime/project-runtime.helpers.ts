@@ -20,7 +20,7 @@ import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils'
 import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import type { QueryClient } from '@tanstack/react-query';
 import type { Chat } from '@taucad/chat';
-import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import { chatsLanded, chatsOpen } from '#hooks/use-project-availability.js';
 
@@ -97,14 +97,15 @@ export const mayCreateChat = (
   isCloudOpenPending ? chatsOpen(status, true, canOpen) : status?.remote.kind !== 'tau' || chatsLanded(status);
 
 export async function ensureFocusedChatForProject({
-  projectId,
+  copy,
   requestedChatId,
   persistedChatId,
   worker,
   onCreatedChat,
   canCreateChat = () => true,
 }: {
-  readonly projectId: string;
+  /** The working copy the project route names: its chats, and the project a new chat's record names. */
+  readonly copy: ChatWorkingCopy;
   readonly requestedChatId: string | undefined;
   readonly persistedChatId: string | undefined;
   readonly worker: FocusedChatWorker;
@@ -115,7 +116,7 @@ export async function ensureFocusedChatForProject({
   { type: 'focusedChatEnsured'; focusedChatId: string } | { type: 'focusedChatDeferred'; focusedChatId?: undefined }
 > {
   const couldCreateBeforeRead = canCreateChat();
-  const chats = await worker.getChatRecordsForResource(projectId);
+  const chats = await worker.getChatRecordsForResource(copy.workingCopyId);
 
   for (const candidateChatId of [requestedChatId, persistedChatId]) {
     const match = chats.find((chat) => chat.id === candidateChatId);
@@ -137,7 +138,7 @@ export async function ensureFocusedChatForProject({
   if (!couldCreateBeforeRead || !canCreateChat()) {
     return { type: 'focusedChatDeferred' };
   }
-  const created = await worker.createNavigationRepairChat(projectId);
+  const created = await worker.createNavigationRepairChat(copy.workingCopyId, copy.projectId);
   onCreatedChat?.(created.id);
   return { type: 'focusedChatEnsured', focusedChatId: created.id };
 }

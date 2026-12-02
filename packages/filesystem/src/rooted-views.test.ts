@@ -25,6 +25,8 @@ import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { NodeFsProvider } from '#backend/node/provider.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import type { FileStatEntry } from '@taucad/types';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 type IdbHarness = Awaited<ReturnType<typeof createIdbWorkspaceFileService>>;
 
@@ -38,7 +40,7 @@ type IdbHarness = Awaited<ReturnType<typeof createIdbWorkspaceFileService>>;
  * above, and `composed-view.test.ts` pins it.
  */
 
-const projectId = 'proj_ppppppppppppppppppppp';
+const projectId = projectIdSchema.parse('proj_ppppppppppppppppppppp');
 const projectRoute = `/projects/${projectId}`;
 
 let service: WorkspaceFileService;
@@ -64,7 +66,7 @@ const createService = async (): Promise<WorkspaceFileService> => {
   });
   openServices.push(created);
   await created.configureProjectRoots({
-    projects: [{ projectId, ...scope, providerBasePath: 'gear-system' }],
+    projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'gear-system' }],
     roots: [],
   });
   return created;
@@ -280,7 +282,7 @@ describe('rooted porcelain', () => {
     });
     openServices.push(batched);
     await batched.configureProjectRoots({
-      projects: [{ projectId, ...scope, providerBasePath: 'gear-system' }],
+      projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'gear-system' }],
       roots: [],
     });
     const rooted = batched.createRootedFileSystem(projectRoute);
@@ -661,7 +663,7 @@ describe('WorkspaceFileService integration [DirectIDB]', () => {
    * way the file-manager worker builds it.
    */
   describe('archive over the project rooted view', () => {
-    const projectId = 'proj_zzzzzzzzzzzzzzzzzzzzz';
+    const projectId = projectIdSchema.parse('proj_zzzzzzzzzzzzzzzzzzzzz');
     const projectRoute = `/projects/${projectId}`;
 
     /** Every seeded path, project-relative, across all four registry answers. */
@@ -700,7 +702,14 @@ describe('WorkspaceFileService integration [DirectIDB]', () => {
 
     beforeEach(async () => {
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:0', providerBasePath: 'gear-system' }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:0',
+            providerBasePath: 'gear-system',
+          },
+        ],
         roots: [],
       });
       for (const [path, content] of Object.entries(seeded)) {
@@ -743,5 +752,90 @@ describe('WorkspaceFileService integration [DirectIDB]', () => {
 
       expect(entries).toEqual(['size.json']);
     });
+  });
+});
+
+describe('a rooted connection that declared the background lane (fast path FW4)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should read through the background lane, and write through the provider itself', async () => {
+    const providerRegistry = new ProviderRegistry();
+    const scope = { backend: 'memory', storageRootKey: 'memory:rooted-views-lanes' } as const;
+    const provider = await providerRegistry.getProvider(scope);
+    const mountTable = new MountTable();
+    mountTable.mount('/', provider, { class: 'authored', ...scope });
+    const owner = new WorkspaceFileService({
+      providerRegistry,
+      resourceQueue: new ResourceQueue(),
+      eventBus: new ChangeEventBus(),
+      mountTable,
+    });
+    openServices.push(owner);
+    await owner.configureProjectRoots({
+      projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'lanes' }],
+      roots: [],
+    });
+    const interactive = owner.createRootedFileSystem(projectRoute);
+    const background = owner.createRootedFileSystem(projectRoute, { lane: 'background' });
+    await interactive.writeFile('a.txt', 'a');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { ioScheduler } = providerRegistry;
+
+    /* Another interactive call is in flight: the background connection's read waits for the lane. */
+    const settleInteractive = ioScheduler.beginInteractive('elsewhere');
+    let answered: string | undefined;
+    const read = (async () => {
+      answered = await background.readFile('a.txt', 'utf8');
+      return answered;
+    })();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ioScheduler.backgroundQueued()).toBe(1);
+    expect(answered).toBeUndefined();
+
+    /* Its writes are never deferred by the lane. */
+    await background.writeFile('b.txt', 'b');
+    expect(answered).toBeUndefined();
+    await expect(interactive.readFile('b.txt', 'utf8')).resolves.toBe('b');
+
+    settleInteractive();
+    await expect(read).resolves.toBe('a');
+    expect(ioScheduler.backgroundQueued()).toBe(0);
+  });
+
+  /* FW4 review m10: a closed connection's queued reads are cancelled, never admitted. */
+  it('should reject a background connection’s queued read when the connection closes', async () => {
+    const providerRegistry = new ProviderRegistry();
+    const scope = { backend: 'memory', storageRootKey: 'memory:rooted-views-cancel' } as const;
+    const provider = await providerRegistry.getProvider(scope);
+    const mountTable = new MountTable();
+    mountTable.mount('/', provider, { class: 'authored', ...scope });
+    const owner = new WorkspaceFileService({
+      providerRegistry,
+      resourceQueue: new ResourceQueue(),
+      eventBus: new ChangeEventBus(),
+      mountTable,
+    });
+    openServices.push(owner);
+    await owner.configureProjectRoots({
+      projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'cancel' }],
+      roots: [],
+    });
+    await owner.createRootedFileSystem(projectRoute).writeFile('a.txt', 'a');
+    const closed = new AbortController();
+    const background = owner.createRootedFileSystem(projectRoute, { lane: 'background', signal: closed.signal });
+    const { ioScheduler } = providerRegistry;
+    const settleInteractive = ioScheduler.beginInteractive('elsewhere');
+
+    const read = background.readFile('a.txt', 'utf8');
+    await vi.waitFor(() => {
+      expect(ioScheduler.backgroundQueued()).toBe(1);
+    });
+    closed.abort();
+
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    expect(ioScheduler.backgroundQueued()).toBe(0);
+    settleInteractive();
   });
 });

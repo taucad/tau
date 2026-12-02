@@ -11,6 +11,8 @@ On first launch, the CLI prints a short pairing code and a Tau verification URL.
 
 For every accepted browser session, the parent supervises its own CLI-composed runtime child on an authenticated ephemeral loopback socket and frame-splices the relay's `/runtime` and `/fs` routes into it. Project files remain browser-owned and are requested through the existing runtime filesystem bridge. The agent's geometry tools get one runtime child per root they work in, so sessions and roots never share a JavaScript realm, and a hung model or a child exit affects only its own.
 
+A daemon started with a UI and an agent workspace also serves that one folder to its own page, the other way from `/fs`: a `/files` WebSocket on the agent server carries the node filesystem protocol, admitted only from the daemon's own origin with the session cookie the page was handed. The page names the folder's parent as its storage root and the folder as the project under it; nothing else under that parent is readable, writable or watchable, including through a symbolic link, and the page's writes and the agent's tools share one filesystem authority. `GET /.well-known/tau-host/workspace` answers `{ v, root, directory, projectId }` to the same origin and cookie.
+
 ## Library API
 
 ```typescript

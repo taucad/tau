@@ -98,10 +98,19 @@ export type RevisionClient = Readonly<{
    */
   focus?: (focused: boolean) => void;
   /**
-   * Say that this project's Tau Cloud open shows its first view on screen, for the open's telemetry (STO-25). A port
-   * frame, queued until the client opens. Absent on a host-served client, whose open the page does not time.
+   * Say that this project's open reached its first view (STO-25 E0: the later of composer usable and canvas), for the
+   * open's telemetry. A port frame, queued until the client opens. Absent on a host-served client, whose open the
+   * page does not time.
+   *
+   * @param durationMilliseconds - From the open's start (the click, or navigation start) to the first view.
    */
-  firstViewShown?: () => void;
+  firstViewShown?: (durationMilliseconds: number) => void;
+  /**
+   * Say that this project's open rendered its model (STO-25 E0), for the open's telemetry; as `firstViewShown`.
+   *
+   * @param durationMilliseconds - From the open's start to the model rendered.
+   */
+  modelRendered?: (durationMilliseconds: number) => void;
   subscribe: (listener: () => void) => () => void;
   /** Every settled revision signal this project's root published. */
   subscribeEvents: (listener: (event: WorkerRevisionEvent) => void) => () => void;

@@ -47,7 +47,10 @@ import { createApplyTreeEffects, sweepTemporarySiblings } from '@taucad/revision
 import { captureRevisionTree, createCaptureMemo, ImmutableRevisionTree } from '@taucad/revisions/algorithms';
 import type { Checkout } from '@taucad/revisions';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
+import { instrumentWrites, versionedInRoot } from '#filesystem-testing/instrumented-writes.js';
+import type { InstrumentedWrites } from '#filesystem-testing/instrumented-writes.js';
 import { installScenarioCounters } from '#filesystem-scenarios/counters.js';
 import { checkoutBytes, fixtureBytes, fixtureMarker, planFixture } from '#filesystem-scenarios/fixture.js';
 import type { FixtureEntry, FixturePlan } from '#filesystem-scenarios/fixture.js';
@@ -75,8 +78,9 @@ invalidations.addEventListener('message', () => {
   invalidationsReceived += 1;
 });
 
+const providerRegistry = new ProviderRegistry({ databasePrefix: self.name || 'filesystem-scenarios' });
 const service = new WorkspaceFileService({
-  providerRegistry: new ProviderRegistry({ databasePrefix: self.name || 'filesystem-scenarios' }),
+  providerRegistry,
   mountTable: new MountTable(),
   resourceQueue: new ResourceQueue({ timings: workerTimings }),
   eventBus,
@@ -111,9 +115,48 @@ const fixturePlan = (): FixturePlan => {
 
 const configure = async (): Promise<void> => {
   await service.configureProjectRoots({
-    projects: [...projects.values()].map((project) => ({ ...project, backend: 'opfs' })),
+    /* Each route at its project id's migrated key, as the app configures it (project identity W2). */
+    projects: [...projects.values()].map((project) => {
+      const projectId = projectIdSchema.parse(project.projectId);
+      return { ...project, backend: 'opfs', projectId, routeId: migratedWorkingCopyId(projectId) };
+    }),
     roots: [],
   });
+};
+
+/*
+ * STO-25 E1a's writer gates: the OPFS provider every project of this worker lives on, instrumented once it is made.
+ * Its paths start at the storage root, so a project's are `<providerBasePath>/<path>`. A browser realm has no async
+ * context, so the provider's own calls are looked at too; each window counts distinct paths, never calls.
+ */
+let seamWrites: InstrumentedWrites | undefined;
+let seamProvider: unknown;
+const instrumentSeam = async (): Promise<void> => {
+  if (seamWrites === undefined) {
+    seamProvider = await providerRegistry.getProvider({ backend: 'opfs' });
+    seamWrites = instrumentWrites(
+      seamProvider as Parameters<typeof instrumentWrites>[0],
+      versionedInRoot(tauPathPolicy),
+    );
+  }
+};
+/** The instrument, refused unless it is attached to the provider the registry hands out now: a zero read from nothing is no gate. */
+const attachedSeam = async (): Promise<InstrumentedWrites> => {
+  if (seamWrites === undefined) {
+    throw new Error('The write instrument is not attached: the writer gates would read 0 from nothing.');
+  }
+  if ((await providerRegistry.getProvider({ backend: 'opfs' })) !== seamProvider) {
+    throw new Error('The registry hands out another OPFS provider than the instrumented one.');
+  }
+  return seamWrites;
+};
+const seamCounts = async (): Promise<WorkerMeasurement['seam']> => {
+  const writes = await attachedSeam();
+  return {
+    unmarkedWrites: new Set(writes.unmarked()).size,
+    unscopedWrites: new Set(writes.unscoped()).size,
+    observedWrites: new Set(writes.observed()).size,
+  };
 };
 
 const rootedFor = (projectId: string): RootedFileSystem => service.createRootedFileSystem(`/projects/${projectId}`);
@@ -149,6 +192,8 @@ const productionCounterTotals = (): Readonly<Record<string, number>> =>
 const measure = async (body: () => Promise<Readonly<Record<string, number>> | void>): Promise<WorkerMeasurement> => {
   await settle(50);
   counters.reset();
+  const seam = await attachedSeam();
+  seam.reset();
   busEvents = 0;
   const spanStart = workerTimings.now();
   const countersBefore = productionCounterTotals();
@@ -167,6 +212,7 @@ const measure = async (body: () => Promise<Readonly<Record<string, number>> | vo
     spans: workerTimings.summarize(spanStart),
     productionCounters,
     extra,
+    seam: await seamCounts(),
   };
 };
 
@@ -285,7 +331,8 @@ const stagedFiles = async (): Promise<number> => {
   const root = await navigator.storage.getDirectory();
   let staging: FileSystemDirectoryHandle;
   try {
-    staging = await root.getDirectoryHandle('.tau-staging');
+    const tau = await root.getDirectoryHandle('.tau');
+    staging = await tau.getDirectoryHandle('staging');
   } catch {
     return 0;
   }
@@ -664,6 +711,7 @@ const stopProbe = async (): Promise<ProbeReport> => {
     latencies: running.latencies,
     invalidationsReceived: invalidationsReceived - running.invalidations,
     busEvents: busEvents - running.events,
+    seam: await seamCounts(),
   };
 };
 
@@ -996,7 +1044,7 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
       const payloadBytes = entries.reduce((sum, entry) => sum + entry.size, 0);
       const measured = await measure(async () => {
         const result = await service.commitPendingProjectDirectory({
-          projectId,
+          projectId: projectIdSchema.parse(projectId),
           providerBasePath: project.providerBasePath,
           scope: { backend: 'opfs' },
           files,
@@ -1168,12 +1216,16 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
         projects.set(project.projectId, project);
       }
       await configure();
+      await instrumentSeam();
       return true;
     }
     case 'run': {
       return run(command.runner, command.projectId, command.parameters ?? {});
     }
     case 'probe-start': {
+      /* The second tab's writer gates count from here, as the first tab's count from a measurement's start. */
+      const seam = await attachedSeam();
+      seam.reset();
       startProbe(command.projectId, command.readInterval);
       return true;
     }

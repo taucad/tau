@@ -77,7 +77,8 @@ import {
   transportFailureOfRun,
 } from '#harness/session-record.js';
 import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecord } from '#harness/session-record.js';
-import { applyHostToolResult, createAgentTools, normalizeToolInput } from '#harness/tools.js';
+import { createToolCallGate } from '#harness/tool-call-gate.js';
+import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
 import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
@@ -86,6 +87,7 @@ import { createToolResultBatchBudget } from '#harness/tool-result-budget.js';
 import { createOutputLimitRecoveryMessage } from '#harness/output-limit-recovery.js';
 import { codedFailureDetail as codedFailure } from '#harness/coded-failure.js';
 import { emptyChatLedger, foldChatLedger, isForeignInvocation, unresolvedInvocations } from '#log/chat-ledger.js';
+import type { ChatLedger } from '#log/chat-ledger.js';
 import { turnLabelsOf } from '#harness/turn-labels.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
@@ -467,6 +469,8 @@ type CreateTransportStreamOptions = {
   readonly kernel?: (() => string | undefined) | undefined;
   /** E9: the longest silence between transport events before the call fails `MODEL_STREAM_STALLED`. */
   readonly stallBound?: StreamStallBound | undefined;
+  /** WP-10 step B: resolves once every row written so far is durable; the request is sent only after it. */
+  readonly durable?: (() => Promise<void>) | undefined;
 };
 
 /** The timers a stall bound runs on: an actor's clock, so the incarnation's (or a `StepClock`) fits. @public */
@@ -852,6 +856,10 @@ export const createTransportStreamFunction =
         const kernel = options.kernel?.();
         signal.throwIfAborted();
         const documents = options.documents?.();
+        /* WP-10 step B, the dispatch barrier: the prepared row, and every row before it, is durable before the request
+         * leaves (ChatRunSlot.tla `dispatch`; without it a crash can lose a sent attempt's record). */
+        await options.durable?.();
+        signal.throwIfAborted();
         /* The transport's own signal: pi's abort reaches it, and so does the stall bound's. */
         const request = new AbortController();
         const forward = (): void => {
@@ -1277,6 +1285,7 @@ const compactionModelsWithTransport = (options: {
   readonly runAttemptId?: CreateTransportStreamOptions['runAttemptId'];
   readonly bindInvocation?: CreateTransportStreamOptions['bindInvocation'];
   readonly kernel?: CreateTransportStreamOptions['kernel'];
+  readonly durable?: CreateTransportStreamOptions['durable'];
   /** The session's side table, so a summarised document keeps its name (P32). */
   readonly documents: () => ReadonlyMap<string, MaterializedDocument>;
 }): Models => {
@@ -1296,6 +1305,9 @@ const compactionModelsWithTransport = (options: {
         signal.throwIfAborted();
         const documents = options.documents();
         const kernel = options.kernel?.();
+        /* The dispatch barrier, as for a generation call. */
+        await options.durable?.();
+        signal.throwIfAborted();
         const stream = options.transport.stream({
           attemptId,
           ...(options.chatId === undefined ? {} : { chatId: options.chatId }),
@@ -1439,6 +1451,16 @@ export type CreateAgentSessionOptions = {
   readonly appendEvent?: ((event: SessionLogEvent) => Promise<void>) | undefined;
   /** The owner's writer for rows that go together, with `appendEvent` (WP-10): one write and one flush. */
   readonly appendEvents?: ((events: readonly SessionLogEvent[]) => Promise<void>) | undefined;
+  /**
+   * WP-10 step B: resolves once every row the owner's writer took is durable, where that writer answers before (its rows'
+   * order fixed). A model request, a tool's start and the attempt's outcome each wait for it; a rejection fails them.
+   */
+  readonly durable?: (() => Promise<void>) | undefined;
+  /**
+   * WP-11: the owner's incrementally folded ledger of this chat, with every row its writer took. Given, a step reads it
+   * instead of folding the log from empty; the fold is a left fold, so both are the same ledger (`replayLog_append`).
+   */
+  readonly ledger?: (() => Promise<ChatLedger>) | undefined;
   readonly clientContext?: ClientContext | undefined;
   readonly recentSkills?: RecentSkillsPort | undefined;
   readonly substituteToolResult?: ToolResultSubstituter | undefined;
@@ -1822,6 +1844,56 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     runId: options.runId,
     substitute: options.substituteToolResult,
   });
+  /* One response's calls give the results of running them one at a time in the order written; two overlap only when
+   * both are `shared` (`tool-call-gate.ts`). One gate for the run: a response's calls have all settled before the
+   * next response's are admitted. */
+  const toolCalls = createToolCallGate();
+  /**
+   * Admit one call to the run's gate and run it when every earlier call it may not overlap has settled.
+   *
+   * The call's place is taken synchronously, before the first `await`: both callers reach this in the order the
+   * model wrote the calls (the stream loop awaits each prestart in turn, and pi invokes the wrappers below in one
+   * synchronous pass), and that is the whole of what orders them. So nothing may be awaited before `admit`. The
+   * durability wait belongs inside the admitted operation for the same reason: awaited first, a later call's wait
+   * could finish before an earlier call's and overtake it.
+   *
+   * A stop that arrives while the call still waits withdraws it: the tool never runs, and the call is answered as
+   * not applied, once, like any other result.
+   */
+  // eslint-disable-next-line max-params -- mirrors the four values of pi's tool invocation it wraps.
+  const admitToolCall = async (
+    tool: (typeof baseTools)[number],
+    toolCallId: string,
+    input: Parameters<(typeof baseTools)[number]['execute']>[1],
+    signal: AbortSignal | undefined,
+    onUpdate: Parameters<(typeof baseTools)[number]['execute']>[3],
+  ): Promise<AgentToolResult<HostToolExecutionDetails>> => {
+    const call = { started: false };
+    try {
+      return await toolCalls.admit(
+        tool.gateMode,
+        async () => {
+          call.started = true;
+          /* WP-10 step B: the call's rows are durable before the tool acts. */
+          await options.durable?.();
+          return tool.execute(toolCallId, input, signal, onUpdate);
+        },
+        signal,
+      );
+    } catch (error) {
+      if (call.started || signal?.aborted !== true) {
+        throw error;
+      }
+      const result = {
+        content: {
+          errorCode: 'USER_INTERRUPTED',
+          message: 'Stopped before this call started. It was not applied.',
+        },
+        isError: true,
+      };
+      return { content: toPiToolContent(result.content), details: { ...result, substituted: false } };
+    }
+  };
   const tools: typeof baseTools = baseTools.map((tool) => ({
     ...tool,
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
@@ -1835,7 +1907,8 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         }
         return settled.value;
       }
-      return tool.execute(toolCallId, input, signal, onUpdate);
+      /* Nothing is awaited before this: see `admitToolCall`. */
+      return admitToolCall(tool, toolCallId, input, signal, onUpdate);
     },
   }));
 
@@ -1890,6 +1963,11 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       prestartedToolResults.delete(toolCallId);
     }
   };
+  /** The chat's ledger after this session's own rows: the owner's (WP-11), else folded from the log. */
+  const ledgerNow = async (): Promise<ChatLedger> => {
+    const events = await record.events();
+    return options.ledger === undefined ? foldChatLedger(emptyChatLedger, events) : options.ledger();
+  };
   const bindInvocation = async (attemptId: string, metadata: ProviderMessageMetadata): Promise<void> => {
     const binding = metadata.tauInternal;
     if (binding?.['kind'] !== 'billing-invocation' || binding['attemptId'] !== attemptId) {
@@ -1899,15 +1977,13 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     if (typeof operationId !== 'string') {
       throw new TypeError('Tau gateway returned malformed invocation metadata.');
     }
-    const currentEvents = await record.events();
-    const prior = currentEvents.find(
-      (event) =>
-        event.runId === options.runId && event.type === 'model.invocation-bound' && event.attemptId === attemptId,
-    );
-    if (prior?.type === 'model.invocation-bound' && prior.operationId !== operationId) {
+    /* The ledger keeps the first binding of a prepared attempt, as the first bound row of this run's attempt id. */
+    const ledger = await ledgerNow();
+    const bound = ledger.invocations[attemptId]?.operationId;
+    if (bound !== undefined && bound !== operationId) {
       throw new Error(`Model invocation ${attemptId} has a conflicting operation binding.`);
     }
-    if (!prior) {
+    if (bound === undefined) {
       /* Bind is the only producer, and it always says `pending`; older readers still read the field (GI-R6). */
       await record.append({ type: 'model.invocation-bound', attemptId, operationId, status: 'pending' });
     }
@@ -1931,7 +2007,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     /* One compaction's summarizer calls are closed together by its `history.compacted` row: only a generation call
      * waits on the attempts before it (the gate's PrepareOnlyWhenResolved). */
     if (purpose === 'generation') {
-      const ledger = foldChatLedger(emptyChatLedger, await record.events());
+      const ledger = await ledgerNow();
       const unresolved = unresolvedInvocations(ledger);
       /* Every attempt is checked before any is recorded: another account's attempt leaves the log untouched (RV5-F2). */
       const foreign = unresolved.find((attemptId) => isForeignInvocation(ledger.invocations[attemptId]!, principal));
@@ -2008,6 +2084,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     documents: () => documents,
     runAttemptId,
     ...(options.modelTransport.funding.type === 'funded' ? { prepareInvocation, bindInvocation } : {}),
+    durable: options.durable,
     committedContext: () => committedContext,
     committedTurns: async () => committedTurnContexts(await record.rows()),
     turnLabels,
@@ -2019,8 +2096,18 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         return;
       }
       const tool = baseTools.find((candidate) => candidate.name === toolCall.name);
-      /* A sequential tool waits for its batch's turn (EQ6): nothing starts it early. */
-      if (!tool || tool.executionMode === 'sequential') {
+      /* A `sequential` tool puts something in front of the person or acts outside the project, so it does not start
+       * while the response is still arriving, and neither does a tool that declares nothing: it is started when pi
+       * runs the batch, after the message has ended. */
+      if (!tool || tool.gateMode === 'sequential') {
+        return;
+      }
+      /* Early admission never skips a call. A call written after one that was not started early is not started
+       * early either: it would take its place at the gate ahead of the call it follows. */
+      const followsHeldCall = partial.content
+        .slice(0, contentIndex)
+        .some((block) => block.type === 'toolCall' && !prestartedToolResults.has(block.id));
+      if (followsHeldCall) {
         return;
       }
       let input: Parameters<typeof tool.execute>[1];
@@ -2067,10 +2154,14 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       ]);
       committedMessageIds.add(messageId);
       committedMessageIds.add(inputId);
+      /* The call is admitted here, synchronously with the task below being created: after its input validated and
+       * its rows were appended, so neither early return above leaves the gate held, and before anything else is
+       * awaited, so a later call cannot take its place first. */
       // async-iife: bootstrap -- eager dispatch must settle without an unhandled rejection before Pi awaits it.
       const result = (async (): Promise<PrestartedToolResult> => {
         try {
-          const value = await tool.execute(
+          const value = await admitToolCall(
+            tool,
             toolCall.id,
             input,
             signal,
@@ -2162,6 +2253,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
           runAttemptId,
           ...(options.modelTransport.funding.type === 'funded' ? { prepareInvocation, bindInvocation } : {}),
           kernel: runKernel,
+          durable: options.durable,
         }),
     settleDiscardedToolCalls: settlePrestartedTools,
     onCompaction: options.onCompaction,
@@ -2343,6 +2435,14 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       }
     } catch (error) {
       outcome = abortRequested ? aborted() : { outcome: 'failed', failure: codedFailure(error) };
+    }
+    /* WP-10 step B: the attempt's rows are durable before its outcome is told; if they cannot be, it did not complete. */
+    try {
+      await options.durable?.();
+    } catch (error) {
+      if (outcome.outcome === 'completed') {
+        outcome = { outcome: 'failed', failure: codedFailure(error) };
+      }
     }
     state = outcome.outcome === 'completed' ? 'completed' : outcome.outcome === 'failed' ? 'failed' : 'cancelled';
     return outcome;

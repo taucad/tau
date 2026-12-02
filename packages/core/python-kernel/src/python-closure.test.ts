@@ -1,12 +1,28 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
 import type { ClosureReceipt, InstalledFile, SealClosureInput } from '@taucad/runtime/preparation/node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createPythonSeal, pythonLaunchSet, pythonOptionsFromClosure } from '#python-closure.js';
+import {
+  createPythonSeal,
+  pythonInterpreterPath,
+  pythonLaunchSet,
+  pythonOptionsFromClosure,
+  shippedBytecodeExclusion,
+  windowsDenialPaths,
+} from '#python-closure.js';
 import { pythonKernelOptionsSchema } from '#python-kernel.js';
 import type { PythonKernelWorker } from '#python-kernel.js';
 
@@ -116,11 +132,14 @@ describe('createPythonSeal', () => {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, 'x');
     }
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-seal-scratch-')));
+    roots.push(scratch);
     return {
       package: '@taucad/example',
       dependency: 'engine',
       target,
       root: directory,
+      scratch,
       files: paths.map((path) => row(path, 'e')),
       signal: new AbortController().signal,
     };
@@ -157,10 +176,11 @@ describe('createPythonSeal', () => {
       return exited(0);
     };
 
-  const seal = (run: ReturnType<typeof runner>['run'], compileall?: boolean) =>
+  const seal = (run: ReturnType<typeof runner>['run'], compileall?: boolean, platform: NodeJS.Platform = 'linux') =>
     createPythonSeal(
       { worker, selfTestImports: ['example', 'numpy'], ...(compileall === undefined ? {} : { compileall }) },
       run,
+      platform,
     );
 
   it('should compile once in the sandbox, skip shipped bytecode and prove the closure imports', async () => {
@@ -176,6 +196,7 @@ describe('createPythonSeal', () => {
     const python = join(input.root, 'python', 'bin', 'python3');
     expect(compile).toMatchObject({
       executablePath: python,
+      executableSha256: hex('e'),
       readablePaths: [input.root],
       writablePath: input.root,
       workingDirectory: input.root,
@@ -200,19 +221,247 @@ describe('createPythonSeal', () => {
       '-e',
       input.root,
       '-x',
-      `(?:${`${input.root}/python/lib/python3.13/encodings/aliases.py`.replaceAll('.', String.raw`\.`)})$`,
+      shippedBytecodeExclusion(input.root, ['python/lib/python3.13/encodings/aliases.py']),
       input.root,
     ]);
     expect(selfTest).toMatchObject({
       executablePath: python,
+      executableSha256: hex('e'),
       arguments: ['-I', '-B', '-c', 'import example, numpy'],
       readablePaths: [input.root],
       commandId: 'Example self-test#engine',
     });
     expect(selfTest!.writablePath).not.toBe(input.root);
     expect(selfTest!.writablePath).toContain('tau-example-seal-');
+    expect(dirname(selfTest!.writablePath)).toBe(input.scratch);
     expect(selfTest!.workingDirectory).toBe(selfTest!.writablePath);
     expect(existsSync(selfTest!.writablePath)).toBe(false);
+  });
+
+  it('should compile on Windows with a staged copy of the interpreter outside the closure it writes', async () => {
+    const input = closure([
+      'python/python.exe',
+      'python/python313.dll',
+      'python/vcruntime140.dll',
+      'python/Lib/os.py',
+      'python/DLLs/_socket.pyd',
+    ]);
+    let staged: { readonly names: readonly string[]; readonly pth: string } | undefined;
+    const { commands, run } = runner([
+      (command) => {
+        const directory = dirname(command.executablePath);
+        staged = {
+          names: readdirSync(directory).toSorted(),
+          pth: readFileSync(join(directory, 'python._pth'), 'utf8'),
+        };
+        return compileInto(input.root, 'python/Lib/__pycache__/os.cpython-313.pyc')(command);
+      },
+      () => exited(0),
+    ]);
+
+    await expect(seal(run, undefined, 'win32')(input)).resolves.toBeUndefined();
+
+    const [compile, selfTest] = commands;
+    const compiler = dirname(compile!.executablePath);
+    expect(compiler).toContain('tau-example-compile-');
+    expect(dirname(compiler)).toBe(input.scratch);
+    expect(compile).toMatchObject({
+      executableSha256: hex('e'),
+      readablePaths: [compiler],
+      writablePath: input.root,
+    });
+    expect(compile!.arguments.at(-2)).toBe(shippedBytecodeExclusion(input.root, [], ['python/tcl']));
+    expect(staged).toEqual({
+      names: ['python._pth', 'python.exe', 'python313.dll', 'vcruntime140.dll'],
+      pth: `${join(input.root, 'python', 'Lib')}\r\n${join(input.root, 'python', 'DLLs')}\r\n`,
+    });
+    expect(existsSync(compiler)).toBe(false);
+    expect(selfTest).toMatchObject({
+      executablePath: join(input.root, 'python', 'python.exe'),
+      executableSha256: hex('e'),
+      readablePaths: [input.root],
+    });
+  });
+
+  describe('the descriptors a refused Windows compile records', () => {
+    const root = String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1\0`;
+
+    it('should name the denied file and each folder up to the closure root, the standard library, and the root up to user data', () => {
+      const output = String.raw`PermissionError: [Errno 13] Permission denied: 'C:\\Users\\person\\AppData\\Roaming\\Tau Staging\\config\\dependencies\\tmp\\a1\\0\\python\\Lib\\types.py'`;
+
+      expect(windowsDenialPaths(root, output)).toEqual([
+        `${root}\\python\\Lib\\types.py`,
+        `${root}\\python\\Lib`,
+        `${root}\\python`,
+        `${root}\\python\\Lib\\encodings`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should name only the standard library and the root up to user data when no file is named', () => {
+      expect(windowsDenialPaths(root, 'LookupError: no codec search functions registered')).toEqual([
+        `${root}\\python\\Lib\\encodings`,
+        `${root}\\python\\Lib`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should append what the describer reports to a Windows refusal, before the staging is removed', async () => {
+      const paths: Array<readonly string[]> = [];
+      const describeDenial = async (named: readonly string[]): Promise<string> => {
+        paths.push(named);
+        return '[{"path":"x","sddl":"D:(A;;FA;;;SY)"}]';
+      };
+      const { run } = runner([() => exited(1, 'LookupError: no codec search functions registered')]);
+      const input = closure(['python/python.exe']);
+
+      await expect(
+        createPythonSeal({ worker, selfTestImports: ['example'], describeDenial }, run, 'win32')(input),
+      ).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringMatching(
+          /\nWindows descriptors: \[\{"path":"x","sddl":"D:\(A;;FA;;;SY\)"\}\]$/u,
+        ) as string,
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toContain(realpathSync(input.root));
+    });
+
+    it('should not describe anything off Windows', async () => {
+      const describeDenial = vi.fn(async (): Promise<string> => '[]');
+      const { run } = runner([() => exited(1, 'boom')]);
+
+      await expect(
+        createPythonSeal(
+          { worker, selfTestImports: ['example'], describeDenial },
+          run,
+          'linux',
+        )(closure(['python/bin/python3'])),
+      ).rejects.toThrow(/exited 1: boom$/u);
+      expect(describeDenial).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a file the Windows compile is denied', () => {
+    const windowsClosure = (): SealClosureInput =>
+      closure(['python/python.exe', 'python/python313.dll', 'python/Lib/site-packages/ezdxf/math/triangulation.py']);
+    // CPython reports a failed access check and a sharing violation alike (route qualification run 46377868240).
+    const denied = exited(
+      1,
+      "*** Error compiling '...triangulation.py'...\nPermissionError: [Errno 13] Permission denied: '...triangulation.py'",
+    );
+    const pauses = () => {
+      const waits: number[] = [];
+      const pause = async (milliseconds: number, signal: AbortSignal): Promise<void> => {
+        signal.throwIfAborted();
+        waits.push(milliseconds);
+      };
+      return { waits, pause };
+    };
+    const described: Array<readonly string[]> = [];
+    const describeDenial = async (paths: readonly string[]): Promise<string> => {
+      described.push(paths);
+      return '[]';
+    };
+    const windowsSeal = (run: ReturnType<typeof runner>['run'], pause: ReturnType<typeof pauses>['pause']) =>
+      createPythonSeal(
+        { worker, selfTestImports: ['example', 'numpy'], compileRetryPause: pause, describeDenial },
+        run,
+        'win32',
+      );
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should compile again in a fresh sandbox launch after a bounded wait, and warn with the cause', async () => {
+      const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const input = windowsClosure();
+      const { waits, pause } = pauses();
+      const { commands, run } = runner([
+        () => denied,
+        compileInto(input.root, 'python/Lib/site-packages/ezdxf/math/__pycache__/triangulation.cpython-313.pyc'),
+        () => exited(0),
+      ]);
+
+      await expect(windowsSeal(run, pause)(input)).resolves.toBeUndefined();
+
+      expect(commands.map(({ commandId }) => commandId)).toEqual([
+        'Example compileall#engine',
+        'Example compileall#engine',
+        'Example self-test#engine',
+      ]);
+      // Each attempt stages its own interpreter, so each is its own launch.
+      expect(commands[0]!.executablePath).not.toBe(commands[1]!.executablePath);
+      expect(waits).toEqual([2000]);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('denied a file on attempt 1'), {
+        code: 'TAU_PYTHON_SEAL_COMPILE_RETRY',
+      });
+      expect(warn.mock.calls[0]![0]).toContain('PermissionError: [Errno 13]');
+    });
+
+    it('should refuse after two retries and name the first denial', async () => {
+      vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const { waits, pause } = pauses();
+      const { commands, run } = runner([() => denied, () => denied, () => denied]);
+
+      await expect(windowsSeal(run, pause)(windowsClosure())).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringContaining('after 2 retried file denials; the first: ') as string,
+      });
+      expect(waits).toEqual([2000, 5000]);
+      expect(commands).toHaveLength(3);
+    });
+
+    it('should stop when preparation is cancelled during the wait', async () => {
+      vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+      const controller = new AbortController();
+      controller.abort(new Error('cancelled'));
+      const { pause } = pauses();
+      const { commands, run } = runner([() => denied]);
+
+      await expect(windowsSeal(run, pause)({ ...windowsClosure(), signal: controller.signal })).rejects.toThrow(
+        'cancelled',
+      );
+      expect(commands).toHaveLength(1);
+    });
+
+    it('should not retry a denial off Windows, nor another Windows failure', async () => {
+      const once = runner([() => denied]);
+      await expect(seal(once.run)(closure(['python/bin/python3']))).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+      });
+      expect(once.commands).toHaveLength(1);
+
+      const { waits, pause } = pauses();
+      const syntax = runner([() => exited(1, 'SyntaxError: bad')]);
+      await expect(windowsSeal(syntax.run, pause)(windowsClosure())).rejects.toThrow(
+        /exited 1: SyntaxError: bad\nWindows descriptors: \[\]$/u,
+      );
+      expect(syntax.commands).toHaveLength(1);
+      expect(waits).toEqual([]);
+    });
+  });
+
+  it('should refuse a closure without its interpreter before running anything', async () => {
+    const input = closure(['python/lib/python3.13/os.py']);
+    const { commands, run } = runner([]);
+
+    await expect(seal(run)(input)).rejects.toThrow(
+      'The @taucad/example closure has no python/bin/python3, so it cannot be sealed. Nothing was sealed.',
+    );
+    expect(commands).toEqual([]);
   });
 
   it('should pass no exclusion when no dependency file ships bytecode', async () => {
@@ -293,5 +542,72 @@ describe('createPythonSeal', () => {
       code: 'EXTRACTION_REFUSED',
       message: expect.stringMatching(message) as string,
     });
+  });
+});
+
+describe('pythonInterpreterPath', () => {
+  it('should name python-build-standalone bin/python3 on macOS and Linux and python.exe at the prefix on Windows', () => {
+    expect(pythonInterpreterPath('darwin')).toBe('python/bin/python3');
+    expect(pythonInterpreterPath('linux')).toBe('python/bin/python3');
+    expect(pythonInterpreterPath('win32')).toBe('python/python.exe');
+  });
+});
+
+describe('shippedBytecodeExclusion', () => {
+  // The compileall module searches each path it visits with `re.search`; these patterns use only syntax JavaScript reads alike.
+  const matches = (pattern: string, path: string): boolean => new RegExp(pattern, 'u').test(path);
+
+  it('should match exactly the shipped sources under the root, by either separator', () => {
+    const pattern = shippedBytecodeExclusion(String.raw`C:\Users\RUNNER~1\store\c+1`, [
+      'python/Lib/os.py',
+      'python/Lib/encodings/aliases.py',
+      'python/Lib/encodings/utf_8.py',
+    ]);
+
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\os.py`)).toBe(true);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\encodings\utf_8.py`)).toBe(true);
+    expect(matches(pattern, 'C:/Users/RUNNER~1/store/c+1/python/Lib/encodings/aliases.py')).toBe(true);
+    // Not shipped, a prefix of a shipped name, another directory, another root, or not the source itself.
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\encodings\idna.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\o.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\encodings\os.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c11\python\Lib\os.py`)).toBe(false);
+    expect(matches(pattern, String.raw`D:\x\C:\Users\RUNNER~1\store\c+1\python\Lib\os.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\os.pyc`)).toBe(false);
+  });
+
+  it('should skip every file under a data tree, and only under it', () => {
+    const root = String.raw`C:\Users\RUNNER~1\store\c+1`;
+    const pattern = shippedBytecodeExclusion(root, ['python/Lib/os.py'], ['python/tcl']);
+
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\tcl\tix8.4.3\pref\WmDefault.py`)).toBe(true);
+    expect(matches(pattern, 'C:/Users/RUNNER~1/store/c+1/python/tcl/tix8.4.3/pref/WmDefault.py')).toBe(true);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\os.py`)).toBe(true);
+    // A sibling whose name starts with the tree's, the tree's name deeper down, or the module beside the data.
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\tclx\a.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\tkinter\tcl\a.py`)).toBe(false);
+    expect(matches(pattern, String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\tkinter\tix.py`)).toBe(false);
+    expect(
+      matches(
+        shippedBytecodeExclusion(root, [], ['python/tcl']),
+        String.raw`C:\Users\RUNNER~1\store\c+1\python\Lib\os.py`,
+      ),
+    ).toBe(false);
+  });
+
+  it("should stay far under Windows' 32,767-character command line for the interpreter's 566 shipped sources", () => {
+    const sources = Array.from(
+      { length: 566 },
+      (_, index) => `python/Lib/site-packages/pip/_vendor/package_${String(index % 40)}/module_${String(index)}.py`,
+    );
+    const pattern = shippedBytecodeExclusion(String.raw`C:\Users\someone\AppData\Roaming\Tau\store\closure`, sources);
+
+    expect(pattern.length).toBeLessThan(16_000);
+    expect(
+      matches(
+        pattern,
+        `${String.raw`C:\Users\someone\AppData\Roaming\Tau\store\closure`}\\${sources[7]!.replaceAll('/', '\\')}`,
+      ),
+    ).toBe(true);
   });
 });

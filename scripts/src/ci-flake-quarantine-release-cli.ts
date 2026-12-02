@@ -18,37 +18,54 @@
  * - **Pending removals.** A branch whose entries are all still on `main` as it found them (and, for a release, still
  *   meet the bar) holds them; a later run opens its pull request when it has none. A stale one is not opened, and its
  *   open pull request is closed.
+ * - **Owner issues without an entry** (blueprint W4, D9). An open `flake` issue the automation opened whose test has
+ *   no entry on `main` or on a pending `flake-quarantine/*` branch, and that is not with the operator, closes on a
+ *   complete count: as `flake:retracted` (not planned) when retractions left no counted event, or as `flake:released`
+ *   when its identity's count (`identityTracks`) meets the § 16.5 bar, after a linked fix merged on or after the day
+ *   it opened or without one. The processing labels go with it, and one comment records why.
  *
  * Opening a pull request needs a token that may create one, as for the entry step (`ci-flake-quarantine-entry-cli.ts`):
- * the Actions `GITHUB_TOKEN` may not while the repository does not let Actions create pull requests, so the branch is
- * pushed and each owner issue names it with a compare link. Writes start only when the checkout is the base branch's
- * current commit.
+ * `flake-ledger.yml` passes a `tau-flake-bot` App token when the main-only `flake-bot` environment holds the App's
+ * secrets. Without them it falls back to the Actions `GITHUB_TOKEN`, which may not while the repository does not let
+ * Actions create pull requests, so the branch is pushed and each owner issue names it with a compare link. Writes
+ * start only when the checkout is the base branch's current commit. Issue-comment markers count only when
+ * `FLAKE_BOT_LOGIN` (default `tau-flake-bot[bot]`) or `github-actions[bot]` wrote them (taucad/tau#2878).
  *
  * Usage: node scripts/src/ci-flake-quarantine-release-cli.ts [--dry-run] [--offline] [--state-file <path>]
  *          [--state-branch flake-ledger] [--base main] [--today YYYY-MM-DD] [--root .] [--out <dir>]
- *          [--summary <file>] [--max-requests 1500]
+ *          [--summary <file>] [--max-requests 1500] [--releases true|false] [--issues <file>]
  * `--dry-run` writes nothing to GitHub; `--out` writes the proposed `quarantine.json` files under a directory.
- * `--offline` (with `--state-file`) reads nothing from GitHub either: no fixes, no pending removals.
+ * `--offline` (with `--state-file`) reads nothing from GitHub either: no fixes, no pending removals or entry branches,
+ * and the open owner issues only from `--issues` (the JSON of `GET /repos/{repo}/issues?state=open&labels=flake`).
  * Env: GITHUB_TOKEN (`contents: write`, `issues: write`, `pull-requests: write`; read-only for a dry run),
- * GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
- * Exit codes: 0 done, or nothing to remove; 1 API failure; 2 usage.
+ * FLAKE_BOT_LOGIN (default `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ * Exit codes: 0 done, or nothing to remove; 1 API failure (one reading the owner issues still lets the removals run);
+ * 2 usage.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { dayNumber, utcDay } from '@taucad/vitest-ci/quarantine';
+import { dayNumber, parseQuarantine, utcDay } from '@taucad/vitest-ci/quarantine';
 import type { QuarantineRenewal, QuarantineVariant } from '@taucad/vitest-ci/quarantine';
 
-import { client, GitHubError } from '#ci-github-client.js';
+import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, fileStore, stateBranch } from '#ci-flake-ledger-store.js';
-import { addDays, identityHashOf, quarantinePath, returnKey } from '#ci-flake-quarantine-entry.js';
+import {
+  addDays,
+  flakeLabel,
+  identityHashOf,
+  proposalStands,
+  quarantinePath,
+  returnKey,
+} from '#ci-flake-quarantine-entry.js';
+import type { QuarantineText } from '#ci-flake-quarantine-entry.js';
 import {
   automationComments,
   branchExists,
@@ -57,6 +74,7 @@ import {
   encodePath,
   mayAutoMerge,
   pushFiles,
+  readPending,
   readTestFiles,
   readPages,
   readWorkspace,
@@ -65,13 +83,21 @@ import {
 } from '#ci-flake-quarantine-entry-cli.js';
 import type { Workspace } from '#ci-flake-quarantine-entry-cli.js';
 import {
+  identitiesByHash,
+  issueCloseComment,
+  issueCloseMarker,
   markersIn,
   expiryBranchPrefix,
   expiryComment,
   lastRemoval,
   linkedFix,
+  newestFixSince,
   operatorLabel,
+  planIssueCloses,
   planRemovals,
+  processingLabels,
+  renderIssueCloseMarkdown,
+  retractedLabel,
   quarantinedTests,
   releaseBar,
   releaseBranchPrefix,
@@ -88,13 +114,17 @@ import {
   renderRemovalMarkdown,
 } from '#ci-flake-quarantine-release.js';
 import type {
+  IssueClose,
+  IssueClosePlan,
   LinkedFix,
+  OwnerIssue,
   PendingRemoval,
   PlannedRemoval,
   QuarantinedTest,
   RemovalKind,
   RemovalPlan,
 } from '#ci-flake-quarantine-release.js';
+import { readShadowRegistry } from '#ci-shadow-rows.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- REST API field names */
 type Ref = { readonly ref: string; readonly object: { readonly sha: string } };
@@ -663,7 +693,7 @@ const settleExpiry = async (
  * the 30-day return window, and closes as completed, labelled `flake:released`. It is found through the merged branch,
  * not through a label, so an owner update that failed before the merge is recovered. An issue still labelled
  * `flake:releasing` whose entry left `main` without a landed release only loses that label. Markers are read only
- * from comments an app wrote.
+ * from comments the flake bot or the workflow token wrote, so no other author can supersede a removal record.
  */
 export const closeReleased = async (
   github: Client,
@@ -797,6 +827,186 @@ export const closeReleased = async (
   return outcome;
 };
 
+/** An issue as the REST list gives it, with what reading an owner issue needs. */
+type ListedIssue = LabelledIssue & {
+  /** JSON `null` when empty, which `??` reads as no body. */
+  readonly body?: string;
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- the REST API's field name
+  readonly created_at?: string;
+  /** `null` for a deleted account, which `?.` reads as no author. */
+  readonly user?: { readonly login?: string };
+};
+
+const identityPattern = /<!-- flake-identity: ([\da-f]+) -->/u;
+
+/**
+ * The open owner issues in a REST issue list: open, not a pull request, labelled `flake`, opened by the flake
+ * automation ({@link markerAuthors}) and carrying the `flake-identity` marker it wrote. An issue a person opened is
+ * never the ledger's to close.
+ */
+export const ownerIssuesOf = (
+  issues: readonly ListedIssue[],
+  authors: ReadonlySet<string> = markerAuthors(),
+): OwnerIssue[] =>
+  issues.flatMap((issue) => {
+    const identity = identityPattern.exec(issue.body ?? '')?.[1];
+    const labels = labelNames(issue.labels);
+    return issue.pull_request === undefined &&
+      issue.state === 'open' &&
+      labels.includes(flakeLabel) &&
+      isMarkerAuthor(issue.user, authors) &&
+      identity !== undefined &&
+      typeof issue.created_at === 'string'
+      ? [{ number: issue.number, identity, opened: issue.created_at.slice(0, 10), labels }]
+      : [];
+  });
+
+/** The open owner issues ({@link ownerIssuesOf}). */
+export const readOwnerIssues = async (github: Client): Promise<OwnerIssue[]> =>
+  ownerIssuesOf(
+    await readPages<ListedIssue>(github, `/repos/${github.repository}/issues?state=open&labels=${flakeLabel}`),
+  );
+
+/**
+ * The owner issues and identities that have an entry: on `main` (`tests`) or proposed on a pending entry branch
+ * (`pending`, the files `readPending` reads). Their issues are the release's to close, never W4's.
+ */
+export const entriesOf = (
+  tests: readonly QuarantinedTest[],
+  pending: readonly QuarantineText[],
+  projects: Workspace['projects'],
+): { issues: Set<number>; ids: Set<string> } => {
+  const issues = new Set(tests.map((test) => test.entry.issue));
+  const ids = new Set(tests.map((test) => test.id));
+  const roots = new Map([...projects.values()].map((project) => [quarantinePath(project.root), project.name]));
+  for (const file of pending) {
+    const project = roots.get(file.path);
+    for (const entry of parseQuarantine(file.text).entries) {
+      const fields = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
+      if (typeof fields['issue'] === 'number') {
+        issues.add(fields['issue']);
+      }
+      if (project !== undefined && typeof fields['test'] === 'string') {
+        ids.add(`${project} › ${fields['test']}`);
+      }
+    }
+  }
+  return { issues, ids };
+};
+
+/** The newest linked fix of every owner issue whose identity's count could meet the bar after one. */
+export const readIssueFixes = async (
+  github: Client,
+  issues: readonly OwnerIssue[],
+  state: LedgerState,
+): Promise<Map<number, LinkedFix | undefined>> => {
+  const byHash = identitiesByHash(state);
+  const fixes = new Map<number, LinkedFix | undefined>();
+  for (const issue of issues) {
+    const id = byHash.get(issue.identity);
+    if (id === undefined || (state.identityTracks?.[id]?.streak ?? 0) < releaseBar.withFix) {
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- one issue at a time
+    fixes.set(issue.number, newestFixSince(await readLinkedFixes(github, issue.number), issue.opened));
+  }
+  return fixes;
+};
+
+/**
+ * Close each owner issue the plan closes (blueprint W4): one comment recording why (once, found by its marker), the
+ * label `flake:released` or `flake:retracted`, the processing labels removed, and the issue closed as completed or,
+ * when retracted, as not planned. An issue closed, or handed to the operator, since it was read is left as it is.
+ * Returns one line per issue.
+ */
+export const closeOwnerIssues = async (github: Client, closes: readonly IssueClose[]): Promise<string[]> => {
+  const repo = `/repos/${github.repository}`;
+  const outcome: string[] = [];
+  for (const close of closes) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one issue at a time, in order
+      const [current, comments] = await Promise.all([
+        github.get<LabelledIssue>(`${repo}/issues/${close.issue}`),
+        automationComments(github, close.issue),
+      ]);
+      const labels = labelNames(current.labels);
+      if (current.state !== 'open') {
+        outcome.push(`#${close.issue} is already closed; left as it is.`);
+        continue;
+      }
+      if (labels.includes(operatorLabel)) {
+        outcome.push(`#${close.issue} went to the operator since it was read; left open.`);
+        continue;
+      }
+      if (!comments.some((body) => body.includes(issueCloseMarker(close)))) {
+        // oxlint-disable-next-line no-await-in-loop -- one issue at a time, in order
+        await comment(github, close.issue, issueCloseComment(close));
+      }
+      const label = close.kind === 'retracted' ? retractedLabel : releasedLabel;
+      if (!labels.includes(label)) {
+        // oxlint-disable-next-line no-await-in-loop -- one issue at a time, in order
+        await github.send('POST', `${repo}/issues/${close.issue}/labels`, { labels: [label] });
+      }
+      for (const processing of processingLabels.filter((name) => labels.includes(name))) {
+        // oxlint-disable-next-line no-await-in-loop -- one issue at a time, in order
+        await removeLabel(github, close.issue, processing);
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one issue at a time, in order
+      await github.send('PATCH', `${repo}/issues/${close.issue}`, {
+        state: 'closed',
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- the REST API's field name
+        state_reason: close.kind === 'retracted' ? 'not_planned' : 'completed',
+      });
+      outcome.push(`Closed #${close.issue}: ${close.kind}.`);
+    } catch (error) {
+      // One failed issue must not keep the others open; the next run tries it again.
+      outcome.push(`Could not close #${close.issue}: ${error instanceof Error ? error.message : String(error)}.`);
+    }
+  }
+  return outcome;
+};
+
+/**
+ * Plan the closes of the owner issues without an entry (W4): the issues from GitHub, or offline from `--issues`; the
+ * entry branches that may still be opened, as the entry step reads them; the fixes, only on a complete count.
+ */
+const planOwnerIssues = async (
+  github: Client,
+  context: {
+    readonly state: LedgerState;
+    readonly tests: readonly QuarantinedTest[];
+    readonly workspace: Workspace;
+    readonly root: string;
+    readonly baseSha: string;
+    readonly offline: boolean;
+    readonly issuesFile: string;
+    readonly releases: boolean;
+  },
+): Promise<IssueClosePlan> => {
+  const { state, offline } = context;
+  const issues = offline
+    ? context.issuesFile === ''
+      ? []
+      : ownerIssuesOf(JSON.parse(await readFile(resolve(context.issuesFile), 'utf8')) as ListedIssue[])
+    : await readOwnerIssues(github);
+  const registry = await readShadowRegistry(context.root);
+  const shadowTargets = new Set(registry.rows.map((row) => `${row.project}:${row.target}`));
+  // An entry branch reserves its issue only while it may still be opened, as for the entry step.
+  const pending = offline
+    ? []
+    : await readPending(github, context.baseSha, proposalStands(state, context.workspace.projects, shadowTargets));
+  const fixes =
+    offline || !context.releases
+      ? new Map<number, LinkedFix | undefined>()
+      : await readIssueFixes(github, issues, state);
+  return planIssueCloses({
+    state,
+    issues,
+    entries: entriesOf(context.tests, pending, context.workspace.projects),
+    fixes,
+  });
+};
+
 const main = async (args: readonly string[]): Promise<number> => {
   let values;
   try {
@@ -814,6 +1024,7 @@ const main = async (args: readonly string[]): Promise<number> => {
         summary: { type: 'string', default: process.env['GITHUB_STEP_SUMMARY'] ?? '' },
         'max-requests': { type: 'string', default: '1500' },
         releases: { type: 'string', default: 'true' },
+        issues: { type: 'string', default: '' },
       },
     }));
   } catch (error) {
@@ -883,6 +1094,35 @@ const main = async (args: readonly string[]): Promise<number> => {
     notes.push('The ingestion did not count every pending run: nothing is released this run; expiries proceed.');
   }
 
+  // Owner issues without an entry (W4): planned whatever the count, closed only on a complete one, as a release is. A
+  // failure to read them leaves the removals to go ahead and turns the step red.
+  let issuePlan: IssueClosePlan = { closes: [], waiting: [], skipped: [] };
+  const issueOutcome: string[] = [];
+  let issueFailure = false;
+  try {
+    issuePlan = await planOwnerIssues(github, {
+      state,
+      tests,
+      workspace,
+      root,
+      baseSha,
+      offline,
+      issuesFile: values.issues,
+      releases,
+    });
+    if (offline && values.issues === '') {
+      issueOutcome.push('Offline without `--issues`: no owner issue read.');
+    }
+  } catch (error) {
+    issueFailure = true;
+    issueOutcome.push(
+      `Could not read the owner issues: ${error instanceof Error ? error.message : String(error)}. None is closed.`,
+    );
+  }
+  if (!releases && issuePlan.closes.length > 0) {
+    issueOutcome.push('The ingestion did not count every pending run: no owner issue is closed this run.');
+  }
+
   const removals = [...plan.releases, ...plan.expiries];
   const contents = await readTestFiles(offline ? undefined : github, {
     root,
@@ -899,7 +1139,13 @@ const main = async (args: readonly string[]): Promise<number> => {
 
   // Two branches, an issue comment and a label each, the reconciliation and the closing: stop short of the writes
   // rather than run out half-way, and leave them to the next run.
-  const writeBudget = 5 * removals.length + 4 * plan.held.length + 3 * plan.current.length + 2 * plan.stale.length + 40;
+  const writeBudget =
+    5 * removals.length +
+    4 * plan.held.length +
+    3 * plan.current.length +
+    2 * plan.stale.length +
+    9 * issuePlan.closes.length +
+    40;
   if (write && github.budget() < writeBudget) {
     write = false;
     notes.push(
@@ -966,6 +1212,9 @@ const main = async (args: readonly string[]): Promise<number> => {
         },
       })),
     );
+    if (releases) {
+      issueOutcome.push(...(await closeOwnerIssues(github, issuePlan.closes)));
+    }
   } else {
     outcome.push(dryRun ? 'Dry run: nothing written to GitHub.' : 'Nothing written to GitHub.');
     if (values.out) {
@@ -979,7 +1228,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       }
     }
   }
-  const markdown = renderRemovalMarkdown(plan, outcome);
+  const markdown = `${renderRemovalMarkdown(plan, outcome)}\n${renderIssueCloseMarkdown(issuePlan, issueOutcome)}`;
   console.log(markdown);
   if (values.summary) {
     await appendFile(values.summary, `${markdown}\n`);
@@ -989,7 +1238,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       `::warning title=Quarantine expired::${expired.id.replaceAll(/[\n\r%]/gu, ' ')}: expires ${expired.entry.expires}; the entry is removed and the test gates again`,
     );
   }
-  return 0;
+  return issueFailure ? 1 : 0;
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

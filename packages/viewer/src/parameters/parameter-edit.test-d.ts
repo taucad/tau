@@ -1,4 +1,4 @@
-import { expectTypeOf } from 'vitest';
+import { expectTypeOf, test } from 'vitest';
 import type { FieldBase } from '#parameters/parameter-edit.js';
 import type { ParameterCommit } from '#parameters/rjsf-context.js';
 import type { FieldEdits } from '#parameters/use-field-edits.js';
@@ -10,11 +10,13 @@ import type { FieldEdits } from '#parameters/use-field-edits.js';
 declare const commit: ParameterCommit;
 declare const lineage: FieldEdits<number>;
 
-// @ts-expect-error -- a base built from a rendered value is refused
-void commit.setValue({ pointer: '/width', value: 2, base: { pointer: '/width', value: 1 } });
-// @ts-expect-error -- a base built from a rendered value is refused
-void commit.commit({ pointer: '/width', value: 2, base: { pointer: '/width', value: 1 } });
+test('parameter-edit types', () => {
+  // @ts-expect-error -- a base built from a rendered value is refused
+  void commit.setValue({ pointer: '/width', value: 2, base: { pointer: '/width', value: 1 } });
+  // @ts-expect-error -- a base built from a rendered value is refused
+  void commit.commit({ pointer: '/width', value: 2, base: { pointer: '/width', value: 1 } });
 
-void commit.setValue({ pointer: '/width', value: 2, base: lineage.base });
-void commit.commit({ pointer: '/width', value: 2, base: lineage.base });
-expectTypeOf(lineage.base).toExtend<FieldBase<number>>();
+  void commit.setValue({ pointer: '/width', value: 2, base: lineage.base });
+  void commit.commit({ pointer: '/width', value: 2, base: lineage.base });
+  expectTypeOf(lineage.base).toExtend<FieldBase<number>>();
+});

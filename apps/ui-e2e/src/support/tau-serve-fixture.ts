@@ -40,8 +40,14 @@ export type TauServeFixture = {
 };
 
 type Running = TauServeFixture & {
+  /** The `tau://host/…` link a desktop hand-off minted (`handOff: 'desktop'`). */
+  readonly handOff?: string | undefined;
   release: () => void;
   secondRequestHeld: () => boolean;
+  /** Stop the daemon and spawn it again on the same port, workspace, config, relay and gateway (HA3 unplug/replug). */
+  restart: () => Promise<void>;
+  /** Kill the daemon with SIGKILL: a crash, so nothing settles its live run (host attachment row 17). */
+  kill: () => Promise<void>;
   dispose: () => Promise<void>;
 };
 
@@ -85,7 +91,9 @@ const selfHostDeploymentAnswer = JSON.stringify({
  * host, so the two hosts are driven by an identical provider wire and any
  * difference in the transcript is a difference in the *host*, not the model.
  */
-const startStubGateway = async (): Promise<{
+const startStubGateway = async (
+  heldRequest: number,
+): Promise<{
   readonly url: URL;
   readonly server: HttpServer;
   readonly release: () => void;
@@ -159,9 +167,9 @@ const startStubGateway = async (): Promise<{
           usage: { output_tokens: 8 },
         });
       } else {
-        /* The second turn is held until the test releases it, so "the page went
+        /* The held request waits until the test releases it, so "the page went
          * away mid-run" is deterministic rather than timing-dependent. */
-        if (currentRequest === 1 && !released) {
+        if (currentRequest === heldRequest && !released) {
           const gate = Promise.withResolvers<void>();
           held = gate.resolve;
           secondRequestHeld = true;
@@ -250,6 +258,24 @@ export type TauServeFixtureOptions = {
    * machine-dependent.
    */
   readonly externalAgents?: boolean | 'codex' | undefined;
+  /**
+   * Serve this folder instead of a fresh temporary one, and leave it on disk at disposal: a project folder the
+   * page's own filesystem also holds, so the page and the daemon share one log (host attachment rows 12 and 17).
+   */
+  readonly workspace?: string | undefined;
+  /**
+   * Serve no UI and hand the daemon to Tau Desktop instead (`tau open --desktop`, X54): the daemon admits
+   * `app://tau` and mints a code, and the fixture returns the `tau://host/…` link to deliver.
+   */
+  readonly handOff?: 'desktop' | undefined;
+  /**
+   * Which model request the gateway holds until `release` (0-based, at least 1; default 1). Request 0 is the first
+   * turn's tool call and 1 its closing text; every later request answers with the closing text alone, so 2 is a second
+   * turn. `secondRequestHeld` reports this request's hold.
+   */
+  readonly heldRequest?: number | undefined;
+  /** Extra environment for the daemon, such as `TAU_E2E_RUN_TIMING_SCALE`. */
+  readonly env?: Readonly<Record<string, string>> | undefined;
 };
 
 /**
@@ -259,12 +285,15 @@ export type TauServeFixtureOptions = {
  * @returns The origin to navigate to, the workspace to read, and its teardown.
  */
 export const startTauServeFixture = async (options: TauServeFixtureOptions = {}): Promise<Running> => {
-  try {
-    await access(join(uiRoot, 'index.html'));
-  } catch {
-    throw new Error(`The serve build is missing. Run: pnpm nx run ui:build:serve (expected ${uiRoot}/index.html)`);
+  const handOff = options.handOff === 'desktop';
+  if (!handOff) {
+    try {
+      await access(join(uiRoot, 'index.html'));
+    } catch {
+      throw new Error(`The serve build is missing. Run: pnpm nx run ui:build:serve (expected ${uiRoot}/index.html)`);
+    }
   }
-  const workspace = await mkdtemp(join(tmpdir(), 'tau-av4-ws-'));
+  const workspace = options.workspace ?? (await mkdtemp(join(tmpdir(), 'tau-av4-ws-')));
   const configDirectory = await mkdtemp(join(tmpdir(), 'tau-av4-cfg-'));
   await mkdir(configDirectory, { recursive: true });
   await writeFile(
@@ -273,81 +302,119 @@ export const startTauServeFixture = async (options: TauServeFixtureOptions = {})
     'utf8',
   );
   const relay = await startStubRelay();
-  const gateway = await startStubGateway();
-  const child = spawn(
-    process.execPath,
-    [
-      '--import',
-      'tsx',
-      binPath,
-      'serve',
-      '--trust-projects',
-      '--agentPort=0',
-      `--ui=${uiRoot}`,
-      `--workspace=${workspace}`,
-      `--relay=${relay.url.href}`,
-      `--gateway=${gateway.url.href}`,
-      '--model=fixture-model',
-      '--modelProvider=anthropic',
-      options.externalAgents ? '--external-agents' : '--no-external-agents',
-    ],
-    {
-      cwd: repoRoot,
-      /* eslint-disable @typescript-eslint/naming-convention -- child-process environment variable names. */
-      env: {
-        ...process.env,
-        TAU_CONFIG_DIR: configDirectory,
-        TAU_HOST_AGENT_TOKEN: agentToken,
-        /* Honoured only under `NODE_ENV=test`, which vitest already sets and the
-         * child inherits — see `acpAdapterOverrideVariable`. */
-        ...(options.externalAgents === true ? { TAU_ACP_ADAPTER_OVERRIDE: `${fakeAcpAgent}:codex` } : {}),
-        /* Vitest sets `NODE_ENV=test`, which drops consola to `warn` and
-         * silences the line naming the port this fixture connects to. */
-        CONSOLA_LEVEL: '4',
+  const gateway = await startStubGateway(options.heldRequest ?? 1);
+  /** One daemon process; `agentPort` 0 picks a free port, a restart passes the one the first took. */
+  const launch = (agentPort: number) => {
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        binPath,
+        'serve',
+        '--trust-projects',
+        `--agentPort=${String(agentPort)}`,
+        ...(handOff ? ['--no-ui', '--hand-off=desktop', '--print', '--no-open'] : [`--ui=${uiRoot}`]),
+        `--workspace=${workspace}`,
+        `--relay=${relay.url.href}`,
+        `--gateway=${gateway.url.href}`,
+        '--model=fixture-model',
+        '--modelProvider=anthropic',
+        options.externalAgents ? '--external-agents' : '--no-external-agents',
+      ],
+      {
+        cwd: repoRoot,
+        /* eslint-disable @typescript-eslint/naming-convention -- child-process environment variable names. */
+        env: {
+          ...process.env,
+          TAU_CONFIG_DIR: configDirectory,
+          TAU_HOST_AGENT_TOKEN: agentToken,
+          /* Honoured only under `NODE_ENV=test`, which vitest already sets and the
+           * child inherits — see `acpAdapterOverrideVariable`. */
+          ...(options.externalAgents === true ? { TAU_ACP_ADAPTER_OVERRIDE: `${fakeAcpAgent}:codex` } : {}),
+          /* Vitest sets `NODE_ENV=test`, which drops consola to `warn` and
+           * silences the line naming the port this fixture connects to. */
+          CONSOLA_LEVEL: '4',
+          ...options.env,
+        },
+        /* eslint-enable @typescript-eslint/naming-convention -- environment literal ends here. */
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
-      /* eslint-enable @typescript-eslint/naming-convention -- environment literal ends here. */
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
-  const output: string[] = [];
-  const origin = Promise.withResolvers<string>();
-  const scan = (chunk: Uint8Array<ArrayBuffer>): void => {
-    const text = Buffer.from(chunk).toString('utf8');
-    output.push(text);
-    const match = /http:\/\/127\.0\.0\.1:(\d+)/u.exec(text);
-    if (match) {
-      origin.resolve(`http://127.0.0.1:${match[1]!}`);
-    }
+    );
+    const output: string[] = [];
+    const origin = Promise.withResolvers<string>();
+    let link: string | undefined;
+    const scan = (chunk: Uint8Array<ArrayBuffer>): void => {
+      const text = Buffer.from(chunk).toString('utf8');
+      output.push(text);
+      /* A hand-off prints its link once the code is minted; the origin it names is the daemon's. */
+      const handOffLink = /tau:\/\/host\/\S+/u.exec(output.join(''))?.[0];
+      const match = handOff
+        ? handOffLink === undefined
+          ? undefined
+          : /http:\/\/127\.0\.0\.1:(\d+)/u.exec(handOffLink)
+        : /http:\/\/127\.0\.0\.1:(\d+)/u.exec(text);
+      if (match) {
+        link = handOffLink;
+        origin.resolve(`http://127.0.0.1:${match[1]!}`);
+      }
+    };
+    child.stdout.on('data', scan);
+    child.stderr.on('data', scan);
+    const report = (reason: string): Error => {
+      process.stderr.write(`\n--- tau serve output ---\n${output.join('')}\n--- end ---\n`);
+      return new Error(reason);
+    };
+    child.once('exit', (code) => {
+      origin.reject(report(`tau serve exited early with code ${String(code)}`));
+    });
+    const deadline = new Promise<never>((_resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(report('tau serve never announced its agent channel'));
+      }, 90_000);
+      timer.unref();
+    });
+    return { child, origin: Promise.race([origin.promise, deadline]), link: () => link };
   };
-  child.stdout.on('data', scan);
-  child.stderr.on('data', scan);
-  const report = (reason: string): Error => {
-    process.stderr.write(`\n--- tau serve output ---\n${output.join('')}\n--- end ---\n`);
-    return new Error(reason);
-  };
-  child.once('exit', (code) => {
-    origin.reject(report(`tau serve exited early with code ${String(code)}`));
-  });
+  let daemon = launch(0);
   const dispose = async (): Promise<void> => {
     gateway.release();
-    await stopChild(child);
+    await stopChild(daemon.child);
     await closeServer(gateway.server);
     await closeServer(relay.server);
-    await rm(workspace, { recursive: true, force: true });
+    if (options.workspace === undefined) {
+      await rm(workspace, { recursive: true, force: true });
+    }
     await rm(configDirectory, { recursive: true, force: true });
   };
-  const deadline = new Promise<never>((_resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(report('tau serve never announced its agent channel'));
-    }, 90_000);
-    timer.unref();
-  });
   try {
+    const origin = await daemon.origin;
+    const restart = async (): Promise<void> => {
+      await stopChild(daemon.child);
+      daemon = launch(Number(new URL(origin).port));
+      const next = await daemon.origin;
+      if (next !== origin) {
+        throw new Error(`tau serve came back on ${next}, not ${origin}`);
+      }
+    };
     return {
-      origin: await Promise.race([origin.promise, deadline]),
+      origin,
       workspace,
+      handOff: daemon.link(),
       release: gateway.release,
       secondRequestHeld: gateway.secondRequestHeld,
+      restart,
+      kill: async () => {
+        const exited = new Promise<void>((resolve) => {
+          daemon.child.once('exit', () => {
+            resolve();
+          });
+        });
+        if (daemon.child.exitCode === null && daemon.child.signalCode === null) {
+          daemon.child.kill('SIGKILL');
+          await exited;
+        }
+      },
       dispose,
     };
   } catch (error) {

@@ -30,6 +30,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import { PaymentMethod } from '@taucad/ui-kit/components/payment-method';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@taucad/ui/components/dialog';
 import { IconLine, SummaryList, SummaryRow, supportEmail } from '#components/billing/billing-primitives.js';
 import { useBillingLegalLinks } from '#providers/billing-legal-links-provider.js';
@@ -181,10 +182,17 @@ type TopupModalProps = {
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
   readonly defaultAmountCents?: number;
+  /** A line under the amount when payment leaves the page for Stripe, such as that the chat keeps the person's message. */
+  readonly returnNote?: string;
 };
 
 /** The Add credits dialog: choose an amount, review, pay, and see the result, with recovery for a purchase left open. */
-export function TopupModal({ isOpen, onOpenChange, defaultAmountCents = 2500 }: TopupModalProps): React.JSX.Element {
+export function TopupModal({
+  isOpen,
+  onOpenChange,
+  defaultAmountCents = 2500,
+  returnNote,
+}: TopupModalProps): React.JSX.Element {
   const entitlements = useEntitlements();
   const canPurchase = entitlements.isResolved && entitlements.paymentCollectionAvailable;
   const queryClient = useQueryClient();
@@ -480,9 +488,9 @@ export function TopupModal({ isOpen, onOpenChange, defaultAmountCents = 2500 }: 
                 </div>
                 {isOther ? (
                   <div className='flex flex-col gap-1'>
-                    <label htmlFor={amountFieldId} className='text-xs font-medium'>
+                    <Label htmlFor={amountFieldId} className='text-xs font-medium'>
                       Amount (USD)
-                    </label>
+                    </Label>
                     <div className='relative'>
                       <span
                         aria-hidden='true'
@@ -526,6 +534,9 @@ export function TopupModal({ isOpen, onOpenChange, defaultAmountCents = 2500 }: 
                         }`
                       : `Enter ${amountRange}.`}
                 </p>
+                {returnNote !== undefined && !savedCard ? (
+                  <p className='text-xs text-muted-foreground'>{returnNote}</p>
+                ) : undefined}
               </div>
               {purchasesUnavailable ? (
                 <div role='status' className='rounded-md border px-3 py-2.5 text-sm'>

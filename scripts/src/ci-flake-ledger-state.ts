@@ -34,11 +34,16 @@
  * **Renames.** `flake-ledger.json` `aliases` maps an old identity to its new one; the renaming pull request adds the
  * alias, and the ledger folds the old history into the new identity on its next run (D2, Renames).
  *
+ * **Retractions.** `flake-ledger.json` `retractions` names events recorded in error (a reporter defect, not a flake):
+ * each ingestion drops the matching events and the retried passes they counted, and notes what it dropped in
+ * {@link LedgerState.retractions}, so the entry rule, the release counts, the metrics and the report never see them
+ * and the state says why ({@link applyRetractions}). The state branch is never edited by hand.
+ *
  * The outcome rows write an absent value as JSON `null`; this reader turns it into a missing field, and the state
  * leaves an absent field out.
  */
 import { lineageOf, touchesFailingTest } from '#ci-flake-ledger.js';
-import type { Alias, ComparedFile } from '#ci-flake-ledger.js';
+import type { Alias, ComparedFile, flakeEventKinds, Retraction } from '#ci-flake-ledger.js';
 import type { WorkflowRun } from '#ci-queue-health.js';
 import type { ShadowRowState } from '#ci-shadow-rows.js';
 
@@ -224,7 +229,7 @@ export const variantKey = (variant: OutcomeVariant): string =>
     .filter((part) => part !== '')
     .join(' ');
 
-export type FlakeEventKind = 'retry' | 'same-hash' | 'lineage';
+export type FlakeEventKind = (typeof flakeEventKinds)[number];
 
 /** One flake event of one identity. */
 export type FlakeEvent = {
@@ -377,13 +382,9 @@ export type StreakRun = {
   readonly passes: number;
 };
 
-/** A quarantined test's gating executions since its entry reached `main` (`ledger.json` `quarantineTracks`). */
-export type ReleaseTrack = {
-  /** The `quarantine.json` that holds the entry. */
-  readonly path: string;
-  /** The ledger identity: `<project> › <test>`. */
-  readonly id: string;
-  /** When the ingestion first saw the entry on `main` (or, for a track it never opened, the first run counted): only runs created from then on count. */
+/** A count of consecutive gating passes against the release bar of testing policy § 16.5. */
+export type StreakTrack = {
+  /** Only runs created from then on count. */
   since: string;
   /** Gating executions counted. */
   executions: number;
@@ -397,6 +398,17 @@ export type ReleaseTrack = {
   lastFailure?: { readonly run: number; readonly attempt: number; readonly at: string } | undefined;
 };
 
+/**
+ * A quarantined test's gating executions since its entry reached `main` (`ledger.json` `quarantineTracks`). Its
+ * `since` is when the ingestion first saw the entry on `main` (or, for a track it never opened, the first run counted).
+ */
+export type ReleaseTrack = StreakTrack & {
+  /** The `quarantine.json` that holds the entry. */
+  readonly path: string;
+  /** The ledger identity: `<project> › <test>`. */
+  readonly id: string;
+};
+
 export type LedgerState = {
   readonly schema: typeof ledgerStateSchema;
   updatedAt: string;
@@ -406,10 +418,40 @@ export type LedgerState = {
   /** Shadow rows' consecutive passing runs, by `<project>:<target>` (FQ-13, `ci-shadow-rows.ts`). */
   shadowRows?: Record<string, ShadowRowState>;
   /**
+   * The merge-group runs whose jobs were measured for the shadow rows' ruling 4 timings, newest kept
+   * (`recordShadowTimings`). Absent in a state written before it was added.
+   */
+  shadowTimedRuns?: number[];
+  /**
    * Each quarantined test's gating executions since its entry reached `main`, by entry (FQ-9,
    * `ci-flake-quarantine-release.ts` counts them): the count against the release bar.
    */
   quarantineTracks?: Record<string, ReleaseTrack>;
+  /**
+   * Each identity's gating executions over every variant, from the first gating run counted after it had a gating
+   * flake event, by identity (`ci-flake-quarantine-release.ts` `countIdentityTracks`): the release bar of an owner
+   * issue that has no quarantine entry (blueprint W4, D9). Once a count meets the bar without a fix its oldest runs are
+   * dropped, so it stays short. Absent in a state written before it was added.
+   */
+  identityTracks?: Record<string, StreakTrack>;
+  /** The `flake-ledger.json` retractions that dropped events, by {@link retractionKey} ({@link applyRetractions}). */
+  retractions?: Record<string, RetractionRecord>;
+};
+
+/** What one retraction dropped from the state: its audit note. */
+export type RetractionRecord = {
+  /** The identity the events were dropped from; a later alias moves it to the new identity. */
+  identity: string;
+  readonly kinds: readonly FlakeEventKind[];
+  readonly before: string;
+  readonly reason: string;
+  readonly issue?: number | undefined;
+  /** When an ingestion first dropped an event for it. */
+  readonly applied: string;
+  /** Events dropped. */
+  events: number;
+  /** Taken off {@link IdentityState.retriedPasses}: the dropped `retry` events, and older ones the event cap evicted. */
+  retriedPasses: number;
 };
 
 export const emptyState = (now: Date): LedgerState => ({
@@ -450,7 +492,10 @@ export const serializeState = (state: LedgerState): string =>
       tasks: byKey(state.tasks),
       identities: byKey(state.identities),
       ...(state.shadowRows ? { shadowRows: byKey(state.shadowRows) } : {}),
+      ...(state.shadowTimedRuns ? { shadowTimedRuns: [...state.shadowTimedRuns].sort((a, b) => a - b) } : {}),
       ...(state.quarantineTracks ? { quarantineTracks: byKey(state.quarantineTracks) } : {}),
+      ...(state.identityTracks ? { identityTracks: byKey(state.identityTracks) } : {}),
+      ...(state.retractions ? { retractions: byKey(state.retractions) } : {}),
     },
     undefined,
     2,
@@ -582,7 +627,114 @@ export const applyAliases = (state: LedgerState, aliases: readonly Alias[]): str
     folded.push(id);
   }
   state.identities = Object.fromEntries(identities);
+  for (const record of Object.values(state.retractions ?? {})) {
+    record.identity = resolve(record.identity);
+  }
   return folded;
+};
+
+/** The key of a retraction in {@link LedgerState.retractions}: its identity and its `before`. */
+export const retractionKey = (retraction: Pick<Retraction, 'identity' | 'before'>): string =>
+  `${retraction.identity} @ ${retraction.before}`;
+
+/** What one retraction did on one ingestion. */
+export type RetractionResult = {
+  readonly identity: string;
+  readonly before: string;
+  /** The identity is not in the state (never tracked, or pruned): nothing to drop. */
+  readonly unknown: boolean;
+  readonly events: number;
+  readonly retriedPasses: number;
+};
+
+/**
+ * Drop the events `flake-ledger.json` retracts (in place): each event of a listed kind of the identity (aliases
+ * followed) whose pass completed before `before`, with the counts it fed: the identity's retried passes and its
+ * variants' event counts. Idempotent: an event once dropped is gone, so a later run drops nothing more.
+ *
+ * Retried passes count every `retry` event, also those the event cap ({@link maximumEvents}) or the age has evicted.
+ * Both evict the oldest recorded, so when the events held start before `before` and none after it was recorded ahead
+ * of one before it, every evicted event is older than `before` too, and the retried passes left are exactly the `retry` events left. When every evicted
+ * event was such a `retry` (as many evicted events as evicted retried passes), the variants' event counts and
+ * `evictedExecution` markers are reset from the events left, so `flake-regression.ts` does not read a retracted event
+ * as the end of a stable run. Without that evidence (a backfill recorded out of order, or every retracted event already
+ * evicted) only the events held are dropped: an evicted event cannot be dated, so it is left counted. A quarantined
+ * test's release track (`quarantineTracks`) is not recounted: it keeps no per-run detail to recount from, and a
+ * retracted failure there can only delay a release, never bring one forward.
+ */
+export const applyRetractions = (
+  state: LedgerState,
+  retractions: readonly Retraction[],
+  options: { readonly now: Date; readonly aliases?: readonly Alias[] | undefined },
+): RetractionResult[] => {
+  const resolve = aliasResolver(options.aliases ?? []);
+  const results: RetractionResult[] = [];
+  for (const retraction of retractions) {
+    const id = resolve(retraction.identity);
+    const identity = state.identities[id];
+    const kinds = new Set<FlakeEventKind>(retraction.kinds);
+    const cutoff = Date.parse(retraction.before);
+    const dropped = identity?.events.filter((event) => kinds.has(event.kind) && Date.parse(event.at) < cutoff) ?? [];
+    const result = { identity: retraction.identity, before: retraction.before, unknown: identity === undefined };
+    if (!identity || dropped.length === 0) {
+      results.push({ ...result, events: 0, retriedPasses: 0 });
+      continue;
+    }
+    const left = identity.events.filter((event) => !dropped.includes(event));
+    const droppedRetries = dropped.filter((event) => event.kind === 'retry').length;
+    // The evicted events were recorded before every event held. They are all older than the cut-off when the events held
+    // start before it and none after it was recorded ahead of one before it (no backfill came in across the cut-off).
+    const before = identity.events.map((event) => Date.parse(event.at) < cutoff);
+    const firstAfter = before.indexOf(false);
+    const evictedBefore = before[0] === true && (firstAfter === -1 || !before.slice(firstAfter).includes(true));
+    const recorded = Object.values(identity.variants).reduce((sum, variant) => sum + variant.events, 0);
+    const evicted = Math.max(0, recorded - identity.events.length);
+    const evictedRetries = Math.max(
+      0,
+      identity.retriedPasses - identity.events.filter((event) => event.kind === 'retry').length,
+    );
+    let { retriedPasses } = identity;
+    if (kinds.has('retry')) {
+      retriedPasses = evictedBefore
+        ? left.filter((event) => event.kind === 'retry').length
+        : Math.max(0, retriedPasses - droppedRetries);
+    }
+    const taken = identity.retriedPasses - retriedPasses;
+    const resetVariants = kinds.has('retry') && evictedBefore && evicted === evictedRetries;
+    for (const [key, variant] of Object.entries(identity.variants)) {
+      const remaining = left.filter((event) => event.variant === key).length;
+      if (resetVariants) {
+        variant.events = remaining;
+        delete variant.evictedExecution;
+      } else {
+        variant.events = Math.max(remaining, variant.events - dropped.filter((event) => event.variant === key).length);
+      }
+    }
+    identity.retriedPasses = retriedPasses;
+    identity.events = left;
+    const key = retractionKey(retraction);
+    const record = state.retractions?.[key];
+    if (record) {
+      record.events += dropped.length;
+      record.retriedPasses += taken;
+    } else {
+      state.retractions = {
+        ...state.retractions,
+        [key]: {
+          identity: id,
+          kinds: [...retraction.kinds],
+          before: retraction.before,
+          reason: retraction.reason,
+          ...(retraction.issue === undefined ? {} : { issue: retraction.issue }),
+          applied: options.now.toISOString(),
+          events: dropped.length,
+          retriedPasses: taken,
+        },
+      };
+    }
+    results.push({ ...result, events: dropped.length, retriedPasses: taken });
+  }
+  return results;
 };
 
 /** A run to ingest, as the Actions API lists it, with the attempt it is at. */
@@ -966,12 +1118,25 @@ export const ingestRun = (
 };
 
 /**
- * Whether a merge-queue lineage candidate is inherited: the group its failing run was built on failed the same test
- * (that group carries the failure, as in `ci-flake-ledger.ts` `pairFailures`).
+ * Whether a merge-queue lineage candidate is inherited: a group its failing run was built on failed the same test
+ * (that group carries the failure, as in `ci-flake-ledger.ts` `pairFailures`). Queue groups stack, so this is the
+ * group directly ahead or any group further ahead: `chain` holds the commits from the failing run's base back to
+ * `main` that are not on `main` (the queue entries ahead of it, landed or evicted), which the CLI reads from a compare.
+ * An entry ahead that broke the test fails it in its own run, and so does every group stacked on it; one of those
+ * runs being cancelled or not running the test leaves the direct base out of `failureShas` (taucad/tau#3083).
  */
-export const isInherited = (state: LedgerState, candidate: LineageCandidate): boolean =>
-  candidate.failure.base !== undefined &&
-  (state.identities[candidate.id]?.failureShas.includes(candidate.failure.base) ?? false);
+export const isInherited = (
+  state: LedgerState,
+  candidate: LineageCandidate,
+  chain: readonly string[] = [],
+): boolean => {
+  const failureShas = state.identities[candidate.id]?.failureShas;
+  const { base } = candidate.failure;
+  if (!failureShas || base === undefined) {
+    return false;
+  }
+  return [base, ...chain].some((commit) => failureShas.includes(commit));
+};
 
 const diffKey = (files: readonly ComparedFile[]): string =>
   files
@@ -1027,7 +1192,10 @@ export const confirmLineage = (state: LedgerState, candidate: LineageCandidate):
   return event;
 };
 
-/** Drop what has aged out: old ingested runs, stale open failures, old events, and identities quiet for 90 days. */
+/**
+ * Drop what has aged out: old ingested runs, stale open failures, old events, identities quiet for 90 days with their
+ * counts (`identityTracks`), and the notes of retractions whose identity has gone and that are 90 days old.
+ */
 export const pruneState = (state: LedgerState, now: Date): void => {
   const cutoff = (days: number): string => new Date(now.getTime() - days * dayMilliseconds).toISOString();
   const ingestedCutoff = cutoff(ingestedRetentionDays);
@@ -1047,6 +1215,20 @@ export const pruneState = (state: LedgerState, now: Date): void => {
     }
   }
   state.identities = Object.fromEntries(kept);
+  if (state.identityTracks) {
+    /* A count goes with its identity: pruned, or folded into another by an alias, whose own count goes on. */
+    state.identityTracks = Object.fromEntries(
+      Object.entries(state.identityTracks).filter(([id]) => id in state.identities),
+    );
+  }
+  if (state.retractions) {
+    /* A retraction's note stays while its identity does, and at least as long as the events it dropped would have. */
+    state.retractions = Object.fromEntries(
+      Object.entries(state.retractions).filter(
+        ([, record]) => record.identity in state.identities || record.applied >= retentionCutoff,
+      ),
+    );
+  }
 };
 
 /** Events inside the identity's last `executions` executions. */

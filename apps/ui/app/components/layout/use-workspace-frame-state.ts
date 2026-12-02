@@ -13,7 +13,7 @@
  * `pending` is the gap between the two: the frame is drawn for the destination while the page's content is still the
  * page being left, which the frame hides.
  */
-import { useContext, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useSyncExternalStore } from 'react';
 import {
   /* The live router read (F11, A15b2): the router's own state, outside the transition its hooks render in. The context
    * still carries `router` on 8.x; `router-context.test.tsx` fails if it stops. */
@@ -21,6 +21,7 @@ import {
   UNSAFE_DataRouterContext,
   useLocation,
 } from 'react-router';
+import { noteNavigationStart } from '#hooks/use-project-open-mark.js';
 
 /** `/w/:workspace/:project`, the URLs the project route matches (`route-classes.ts`, the project class). */
 const projectPathPattern = /^\/w\/[^/.]+\/[^/.]+\/?$/iu;
@@ -58,10 +59,31 @@ export type WorkspaceFrameState = {
 export function useWorkspaceFrameState(): WorkspaceFrameState {
   const committed = useLocation().pathname;
   const router = useContext(UNSAFE_DataRouterContext)?.router;
-  /* The router's own location, read outside React Router's transition: a store update renders synchronously. With
-   * no data router (a suite's memory router) or on the server, it is the committed location. */
+  /* The router's own location, read outside React Router's transition: a store update renders synchronously. The same
+   * subscription hears a navigation to a project start its open as the router starts it, inside the click (STO-25 E0).
+   * With no data router (a suite's memory router) or on the server, it is the committed location. */
+  const subscribe = useCallback(
+    (onChange: () => void): (() => void) => {
+      if (router === undefined) {
+        return subscribeToNothing();
+      }
+      let heard = router.state.location.pathname;
+      return router.subscribe((state) => {
+        const { pathname } = state.navigation.location ?? state.location;
+        if (pathname !== heard) {
+          heard = pathname;
+          if (isProjectPath(pathname)) {
+            noteNavigationStart(pathname, performance.now());
+          }
+        }
+        onChange();
+      });
+    },
+    [router],
+  );
   const destination = useSyncExternalStore(
-    router?.subscribe ?? subscribeToNothing,
+    /* Also records a navigation to a project's start (STO-25 E0). */
+    subscribe,
     () => (router === undefined ? committed : (router.state.navigation.location ?? router.state.location).pathname),
     () => committed,
   );

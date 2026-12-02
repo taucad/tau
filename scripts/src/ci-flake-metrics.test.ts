@@ -5,8 +5,11 @@ import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState, ReleaseTrack } from '#ci-flake-ledger-state.js';
 import {
   debtStats,
+  escalationsIn,
   flakeFailureRuns,
+  hoursToFirstClaim,
   hoursToQuarantine,
+  inboxByState,
   landingStats,
   metricRows,
   originBreakdown,
@@ -14,15 +17,44 @@ import {
   queuePullNumber,
   releaseStats,
   renderMetricsMarkdown,
+  renderInboxStates,
   retryStats,
+  takeoversIn,
   uiAffected,
 } from '#ci-flake-metrics.js';
-import type { Landing, OwnerIssue } from '#ci-flake-metrics.js';
+import type { InboxInputs, Landing, OwnerIssue } from '#ci-flake-metrics.js';
+import { escalationMarker, escalationReasonMarker, parseReviewMarkers, takeovers } from '#ci-flake-metrics-inbox.js';
+import type { InboxComment, InboxIssue } from '#ci-flake-metrics-inbox.js';
 import { operatorLabel, removalMarker, returnMarker } from '#ci-flake-quarantine-release.js';
 import type { Annotation, RunEvidence, WorkflowJob, WorkflowRun } from '#ci-queue-health.js';
 
 const window = { from: '2026-11-19T00:00:00Z', to: '2026-11-26T00:00:00Z' };
 const today = '2026-11-26';
+const automation = new Set(['tau-flake-bot[bot]', 'github-actions[bot]']);
+
+const claimAt = (at: string, session = 'a', attempt = 1): InboxComment => ({
+  body: `Claiming.\n<!-- flake-claim: session=https://claude.ai/code/session_${session} at=${at} attempt=${attempt} -->`,
+  author: 'rifont',
+  at,
+});
+const escalation = (
+  reason: Parameters<typeof escalationReasonMarker>[0],
+  at: string,
+  author = 'tau-flake-bot[bot]',
+): InboxComment => ({
+  body: `${escalationMarker}\n${escalationReasonMarker(reason)}\n@rifont ...`,
+  author,
+  at,
+});
+const inboxIssue = (number: number, overrides: Partial<InboxIssue> = {}): InboxIssue => ({
+  number,
+  state: 'open',
+  createdAt: '2026-11-20T00:00:00Z',
+  labels: ['flake'],
+  body: '',
+  comments: [],
+  ...overrides,
+});
 const sha = (n: number): string => String(n).padStart(40, '0');
 
 const run = (id: number, overrides: Partial<WorkflowRun> = {}): WorkflowRun => ({
@@ -475,6 +507,7 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         quarantines: [],
         issues: [],
         usage: { runs: 4, runnerMinutes: 120 },
+        inbox: { issues: [], reviews: [], refused: 0, automation },
       });
       expect(rows.map((row) => row.metric)).toEqual([
         'Origin failure rate, `ui`-affected entries',
@@ -489,6 +522,12 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         'Share released without a human',
         'Returns within 30 days of release',
         'Stress and agent runner-minutes per week',
+        'Flake inbox by state; oldest in each',
+        'Issue opened → first claim, p50 / longest',
+        'Claims taken over after expiry',
+        'Reviewer verdicts: approved / rejected / refused',
+        'Escalations to the operator, by reason',
+        'Invalid repro runs; runner-minutes spent on them',
       ]);
       for (const row of rows) {
         expect(row.value, row.metric).not.toContain('not measured');
@@ -499,8 +538,20 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
       expect(rows[3]?.value).toContain('20.0 / 20.0 min');
       expect(rows[6]?.value).toBe('0 of 20, 0 test-days, oldest 0 days');
       expect(rows[11]?.value).toBe('120 (4 runs)');
+      expect(rows.slice(12).map((row) => row.value)).toEqual([
+        'empty',
+        'no first claim in the window',
+        '0',
+        '0 / 0 / 0',
+        'none in the window',
+        '0; 0 min',
+      ]);
       const markdown = renderMetricsMarkdown(rows, window);
       expect(markdown).toContain('## Flake quarantine metrics (D9)');
+      // The program's headline measure sits above the table.
+      expect(markdown).toContain(
+        '**Headline: share released without a human:** no release or expiry in the last 30 days',
+      );
       expect(markdown.split('\n').filter((line) => line.startsWith('| '))).toHaveLength(rows.length + 2);
     });
 
@@ -520,6 +571,12 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         '`merged-prs` method',
         '`merged-prs` method',
         'Workflow usage',
+        'Issues',
+        'Claim markers',
+        'Claim markers',
+        '`flake-review` markers',
+        'Escalation markers',
+        'Run markers',
       ]);
       expect(unmeasured[0]?.value).toContain('weekly `ci-queue-health` report');
     });
@@ -530,10 +587,155 @@ describe('flake quarantine metrics (FQ-11, D9)', () => {
         today,
         usage: { runs: 1, runnerMinutes: 10 },
       });
-      expect(rows.at(-1)?.value).toBe('70 (1 run)');
+      expect(rows.find((row) => row.source === 'Workflow usage')?.value).toBe('70 (1 run)');
       expect(
         renderMetricsMarkdown([{ metric: 'a | b', value: 'c', phase2: '', phase3: '', source: '' }], window),
       ).toContain(String.raw`| a \| b |`);
+    });
+  });
+
+  describe('the flake inbox (W10)', () => {
+    const now = new Date(window.to);
+
+    it('should count the open issues by state label and name the oldest in each', () => {
+      const issues = [
+        inboxIssue(1, { createdAt: '2026-11-25T00:00:00Z' }),
+        inboxIssue(2, { createdAt: '2026-11-24T00:00:00Z' }),
+        // In progress since its label was added, not since it opened.
+        inboxIssue(3, { labels: ['flake', 'flake:in-progress'], stateSince: '2026-11-25T22:00:00Z' }),
+        inboxIssue(4, { labels: ['flake', 'flake:needs-operator', 'flake:attempt-2'] }),
+        // Closed issues are not in the inbox.
+        inboxIssue(5, { state: 'closed' }),
+      ];
+      expect([...inboxByState(issues, now)]).toEqual([
+        ['new', { count: 2, oldest: { issue: 2, hours: 48 } }],
+        ['inProgress', { count: 1, oldest: { issue: 3, hours: 2 } }],
+        ['needsOperator', { count: 1, oldest: { issue: 4, hours: 144 } }],
+      ]);
+      expect(renderInboxStates(issues, now)).toBe(
+        'new 2 (oldest #2, 48.0 h); in progress 1 (oldest #3, 2.0 h); needs operator 1 (oldest #4, 144.0 h)',
+      );
+    });
+
+    it('should time each first claim made in the window from the opening of its issue', () => {
+      const issues = [
+        inboxIssue(1, {
+          createdAt: '2026-11-20T00:00:00Z',
+          comments: [claimAt('2026-11-20T01:00:00Z'), claimAt('2026-11-21T00:00:00Z', 'b')],
+        }),
+        inboxIssue(2, { createdAt: '2026-11-21T00:00:00Z', comments: [claimAt('2026-11-21T05:00:00Z')] }),
+        // First claimed before the window.
+        inboxIssue(3, { createdAt: '2026-11-10T00:00:00Z', comments: [claimAt('2026-11-11T00:00:00Z')] }),
+        inboxIssue(4),
+      ];
+      expect(hoursToFirstClaim(issues, window)).toEqual([1, 5]);
+      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      expect(rows.find((row) => row.metric.startsWith('Issue opened'))?.value).toBe('1.0 / 5.0 h (2 issues)');
+    });
+
+    it('should count a claim that names the session it replaces as a takeover, and no other claim', () => {
+      const claims = [
+        claimAt('2026-11-20T00:00:00Z', 'a'),
+        {
+          ...claimAt('2026-11-20T07:00:00Z', 'b'),
+          body: '<!-- flake-claim: session=https://claude.ai/code/session_b at=2026-11-20T07:00:00Z attempt=1 replaces=https://claude.ai/code/session_a -->',
+        },
+        // A new attempt by another session is not one.
+        claimAt('2026-11-21T00:00:00Z', 'c', 2),
+        {
+          ...claimAt('2026-11-21T01:00:00Z', 'd', 2),
+          body: '<!-- flake-claim: session=https://claude.ai/code/session_d at=2026-11-21T01:00:00Z attempt=2 replaces=https://claude.ai/code/session_c -->',
+        },
+      ];
+      const issue = inboxIssue(1, { comments: claims });
+      expect(takeoversIn([issue], window)).toBe(2);
+      expect(takeoversIn([issue], { from: '2026-11-21T00:30:00Z', to: window.to })).toBe(1);
+      expect(takeovers([])).toEqual([]);
+    });
+
+    it('should count the invalid repro runs the fixer recorded in the window, once each, with their minutes', () => {
+      const run = ([id, minutes, valid]: [number, number, boolean], at: string): InboxComment => ({
+        body: `Dispatched.\n<!-- flake-run: id=${id} minutes=${minutes} ref=abc purpose=before valid=${valid} -->`,
+        author: 'rifont',
+        at,
+      });
+      const issues = [
+        inboxIssue(1, {
+          comments: [
+            run([101, 40, false], '2026-11-20T00:00:00Z'),
+            run([102, 60, true], '2026-11-20T01:00:00Z'),
+            // Recorded again: still one run.
+            run([101, 40, false], '2026-11-20T02:00:00Z'),
+          ],
+        }),
+        inboxIssue(2, {
+          comments: [run([103, 25, false], '2026-11-22T00:00:00Z'), run([104, 9, false], '2026-11-01T00:00:00Z')],
+        }),
+      ];
+      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      expect(rows.find((row) => row.metric.startsWith('Invalid repro runs'))?.value).toBe('2; 65 min');
+    });
+
+    it('should count the reviewer verdicts of the window from the workflow account only, and the refusals', () => {
+      const reviews = parseReviewMarkers([
+        {
+          body: '<!-- flake-review: verdict=approve sha=abc session=s1 -->',
+          author: 'github-actions[bot]',
+          at: '2026-11-20T00:00:00Z',
+        },
+        {
+          body: '<!-- flake-review: verdict=reject sha=abd session=s2 -->',
+          author: 'github-actions[bot]',
+          at: '2026-11-21T00:00:00Z',
+        },
+        {
+          body: '<!-- flake-review: verdict=approve sha=abe session=s3 -->',
+          author: 'github-actions[bot]',
+          at: '2026-11-01T00:00:00Z',
+        },
+        // Not the attesting workflow, or not a verdict.
+        {
+          body: '<!-- flake-review: verdict=approve sha=abf session=s4 -->',
+          author: 'rifont',
+          at: '2026-11-21T00:00:00Z',
+        },
+        {
+          body: '<!-- flake-review: verdict=maybe sha=abf session=s4 -->',
+          author: 'github-actions[bot]',
+          at: '2026-11-21T00:00:00Z',
+        },
+      ]);
+      expect(reviews).toHaveLength(3);
+      const inputs: InboxInputs = { issues: [], reviews, refused: 2, automation };
+      const rows = metricRows({ window, today, inbox: inputs });
+      expect(rows.find((row) => row.metric.startsWith('Reviewer verdicts'))?.value).toBe('1 / 1 / 2');
+      expect(
+        metricRows({ window, today, inbox: { ...inputs, refused: undefined } }).find((row) =>
+          row.metric.startsWith('Reviewer verdicts'),
+        )?.value,
+      ).toBe('1 / 1 / unread');
+    });
+
+    it('should count the escalations the automation wrote in the window, by reason', () => {
+      const issues = [
+        inboxIssue(1, {
+          comments: [escalation('attempts', '2026-11-20T00:00:00Z'), escalation('expiry', '2026-11-22T00:00:00Z')],
+        }),
+        inboxIssue(2, {
+          comments: [
+            escalation('attempts', '2026-11-23T00:00:00Z', 'github-actions[bot]'),
+            // Before the window, or not the automation's.
+            escalation('expiry', '2026-11-01T00:00:00Z'),
+            escalation('renewal', '2026-11-23T00:00:00Z', 'rifont'),
+          ],
+        }),
+      ];
+      expect([...escalationsIn(issues, window, automation)]).toEqual([
+        ['expiry', 1],
+        ['attempts', 2],
+      ]);
+      const rows = metricRows({ window, today, inbox: { issues, reviews: [], automation } });
+      expect(rows.find((row) => row.metric.startsWith('Escalations'))?.value).toBe('3: expiry 1, attempts 2');
     });
   });
 });

@@ -88,6 +88,7 @@ import { createDeploymentOwner, initialDeploymentMode } from '#cloud/deployment-
 import type { DeploymentModeSnapshot } from '#cloud/deployment-mode.types.js';
 import { setReportedDeploymentMode } from '#lib/sentry-context.lib.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { chatRecordDependencies } from '#services/chat-record-dependencies.js';
 
 /** The app runtime root actor. @public */
 export type AppRuntime = Actor<typeof appRuntimeMachine>;
@@ -238,15 +239,10 @@ const createChatSessions = (
         : {}
       : { onRejectedEvent: options.onRejectedEvent }),
     dependencies: {
-      getChat: library.getChat,
-      patchChat: library.patchChat,
-      adoptLegacyChatPlacement: library.adoptLegacyChatPlacement,
+      ...chatRecordDependencies(library),
       isPlacementOnThisDevice,
       isPlacementOnThisDeviceNow,
       onPlacementReachabilityChanged,
-      touchChatRecency: library.touchChatRecency,
-      consumeChatStartupRequest: library.consumeChatStartupRequest,
-      commitCancelledDraftRestore: library.commitCancelledDraftRestore,
       /* The project's revision client, wherever its revisions run: this tab's worker or the desktop host. */
       /* Round 27: and it answers whether this device can pull the chat, as its placement's pull does. */
       pullRemote: async (projectId, chatId) => (await peekRevisionClient(projectId)?.pullRemote(chatId)) ?? true,
@@ -364,6 +360,8 @@ const createSessionRuntimeOpener = (
       return openSessionProjectRuntime(input, {
         library: ports.projectLibrary,
         chatSessions: ports.chatSessions,
+        /* E2d: the chat store's outbox, for the input lane (`admissionOrder` flag). */
+        outbox: { chats: ports.chatSessions },
         queryClient: ports.queryClient,
         choices: choicesNow,
         awaitServices: async (fileManager, gone) =>

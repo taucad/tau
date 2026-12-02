@@ -15,8 +15,14 @@
  * `can_approve_pull_request_reviews = false`); such a token still pushes the branch and opens the issues, and each
  * issue names the branch to open. Running CI on the pull request is another matter: events a `GITHUB_TOKEN` causes start
  * no workflow, or one that waits for approval, so landing it without a person needs a token whose pull requests start
- * CI. Either way the token needs the permissions listed under Env. A later run opens the pull request of any entry
- * branch left without one, unless its proposal has expired.
+ * CI. `flake-ledger.yml` therefore passes a `tau-flake-bot` App token when the main-only `flake-bot` environment holds
+ * the App's secrets, and falls back to the workflow token when it does not. Either way the token needs the
+ * permissions listed under Env. A later run opens the pull request of any entry branch left without one, unless its
+ * proposal has expired.
+ *
+ * Issue-comment markers count only when `FLAKE_BOT_LOGIN` (default `tau-flake-bot[bot]`) or `github-actions[bot]`
+ * wrote them ({@link automationComments}): the records written before the App, and on the fallback path, are the
+ * workflow token's.
  *
  * Writes start only when the checkout is the base branch's current commit: a checkout `main` has moved past, or one
  * of another ref, plans against stale `quarantine.json` files, so that run writes nothing and the next one catches up.
@@ -27,7 +33,7 @@
  * `--dry-run` writes nothing to GitHub; `--out` writes the proposed `quarantine.json` files under a directory.
  * `--offline` (with `--state-file`) reads nothing from GitHub either: no open entry branches, test files from disk.
  * Env: GITHUB_TOKEN (`contents: write`, `issues: write`, `pull-requests: write`; read-only for a dry run),
- * GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ * FLAKE_BOT_LOGIN (default `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
  * Exit codes: 0 done, or nothing to enter; 1 API failure; 2 usage, or an invalid `flake-ledger.json`.
  */
 import { execFileSync } from 'node:child_process';
@@ -41,7 +47,7 @@ import { parseArgs } from 'node:util';
 
 import { dayNumber, parseQuarantine, quarantineBounds, splitTest, utcDay } from '@taucad/vitest-ci/quarantine';
 
-import { client, GitHubError } from '#ci-github-client.js';
+import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import { ledgerProblems } from '#ci-flake-ledger.js';
 import type { Ledger } from '#ci-flake-ledger.js';
@@ -54,6 +60,7 @@ import {
   issueBody,
   issueTitle,
   planEntries,
+  proposalStands,
   pullRequestBody,
   pullRequestTitle,
   quarantinePath,
@@ -135,11 +142,17 @@ type Ref = { readonly ref: string; readonly object: { readonly sha: string } };
 type Pull = { readonly number: number; readonly state: string };
 type ComparedFile = { readonly filename: string; readonly status: string };
 
+/** Whether an entry a branch proposes in the `quarantine.json` at `path` still stands (`proposalStands`). */
+export type ProposalCheck = (path: string, entry: Readonly<Record<string, unknown>>) => boolean;
+
 /**
- * The `quarantine.json` files of every entry branch still in play: one with an open pull request, or with none yet.
- * A branch whose pull request was closed or merged holds nothing pending.
+ * The `quarantine.json` files of every entry branch still in play: one with an open pull request, or with none yet
+ * whose every proposed entry still stands (`stands`). A branch whose pull request was closed or merged holds nothing
+ * pending; neither does one left without a pull request that proposes from evidence the state no longer holds. An open
+ * pull request keeps its tests reserved whatever the state, so no test is proposed twice; `reconcileEntryBranches`
+ * names one whose evidence no longer stands.
  */
-export const readPending = async (github: Client, base: string): Promise<QuarantineText[]> => {
+export const readPending = async (github: Client, base: string, stands?: ProposalCheck): Promise<QuarantineText[]> => {
   const repo = `/repos/${github.repository}`;
   const prefix = `refs/heads/${entryBranchPrefix}`;
   const listed = await github.get<Ref[]>(`${repo}/git/matching-refs/${prefix.slice('refs/'.length, -1)}`);
@@ -153,6 +166,11 @@ export const readPending = async (github: Client, base: string): Promise<Quarant
       `${repo}/pulls?state=all&per_page=10&head=${encodeURIComponent(`${owner}:${branch}`)}`,
     );
     if (pulls.some((pull) => pull.state === 'closed')) {
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- a file or two per branch
+    const proposed = stands && pulls.length === 0 ? await proposedEntries(github, base, reference.object.sha) : [];
+    if (stands && proposed.some(({ path, entry }) => !stands(path, entry))) {
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- one compare per branch
@@ -430,12 +448,13 @@ export const pushFiles = async (
 };
 
 /**
- * Hand an owner issue to the operator: label it `flake:needs-operator`, say why, and reopen it last. A return within
- * 30 days of release goes to the operator, not the agent (FQ-9, D5). Each step an earlier run already did (the
- * record's `handoff`) is skipped, so a run that failed half-way is finished by the next and the note, marked with
+ * Hand a returned owner issue back to the flake agent: say why, and reopen it last. A return within 30 days of
+ * release is a new first attempt for the agent, which escalates it only after two failed attempts (autonomous flake
+ * blueprint D13; it no longer labels `flake:needs-operator`). Each step an earlier run already did (the record's
+ * `handoff`) is skipped, so a run that failed half-way is finished by the next and the note, marked with
  * {@link returnMarker}, is written once.
  */
-export const reopenForOperator = async (
+export const reopenForAgent = async (
   github: Client,
   handoff: {
     readonly issue: number;
@@ -446,9 +465,6 @@ export const reopenForOperator = async (
   const repo = `/repos/${github.repository}`;
   const { issue, returned } = handoff;
   const done = returned.handoff;
-  if (done?.labelled !== true) {
-    await github.send('POST', `${repo}/issues/${issue}/labels`, { labels: [operatorLabel] });
-  }
   if (done?.noted !== true) {
     await comment(github, issue, `${returnMarker(returned)}\n${handoff.note}`);
   }
@@ -458,9 +474,14 @@ export const reopenForOperator = async (
   }
 };
 
-/** Whether every step of a return's handoff to the operator is done. */
+/** Where a return goes, as its note says it (autonomous flake blueprint D13). */
+const returnRoute =
+  'It goes back to the flake agent as a new first attempt, which cites the earlier fix and why it was incomplete; ' +
+  'the operator hears of it only after two failed attempts.';
+
+/** Whether every step of a return's handoff to the agent is done: the note written and the issue open. */
 const handedOff = (returned: ReturnRecord | undefined): boolean =>
-  returned?.handoff?.labelled === true && returned.handoff.noted && returned.handoff.open;
+  returned?.handoff?.noted === true && returned.handoff.open;
 
 /** The most pages a list is read to; a longer list fails the run rather than be read in part. */
 const maximumPages = 50;
@@ -479,16 +500,21 @@ export const readPages = async <T>(github: Client, path: string): Promise<T[]> =
   throw new Error(`${path}: more than ${maximumPages * 100} items; not read in part`);
 };
 
-/** An issue comment; `user` is `null` for a deleted account. */
-type IssueComment = { readonly body?: string; readonly user?: { readonly type?: string } };
+/** An issue comment; `user` is `null` for a deleted account, which `?.` reads as no author. */
+type IssueComment = { readonly body?: string; readonly user?: { readonly login?: string } };
 
 /**
- * The comments of an issue that an app wrote, oldest first: the ledger's markers are read only from them, so a
- * person's comment cannot pose as the automation's record (a GitHub App acts as a `Bot` user).
+ * The comments of an issue that the flake automation wrote, oldest first: the ledger's markers are read only from
+ * them. Only the allowlisted accounts count ({@link markerAuthors}: `tau-flake-bot[bot]` and `github-actions[bot]`),
+ * so neither a person's comment nor another App's can pose as the automation's record.
  */
-export const automationComments = async (github: Client, issue: number): Promise<string[]> => {
+export const automationComments = async (
+  github: Client,
+  issue: number,
+  authors: ReadonlySet<string> = markerAuthors(),
+): Promise<string[]> => {
   const comments = await readPages<IssueComment>(github, `/repos/${github.repository}/issues/${issue}/comments`);
-  return comments.filter((entry) => entry.user?.type === 'Bot').map((entry) => entry.body ?? '');
+  return comments.filter((entry) => isMarkerAuthor(entry.user, authors)).map((entry) => entry.body ?? '');
 };
 
 type ReleasedIssue = {
@@ -589,21 +615,21 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     const issue = await ownerIssue(refusal, body);
     issues.set(refusal.id, issue);
   }
-  // A return within 30 days of release goes to the operator, whether it re-enters or not (FQ-9, D5).
+  // A return within 30 days of release goes back to the agent, whether it re-enters or not (D13).
   for (const refusal of plan.refused.filter((entry) => entry.returned !== undefined)) {
     const issue = refusal.returned?.issue ?? 0;
     issues.set(refusal.id, issue);
     if (refusal.returned === undefined || handedOff(refusal.returned)) {
-      outcome.push(`#${issue} is already open for the operator: a return that is not quarantined again.`);
+      outcome.push(`#${issue} is already open for the flake agent: a return that is not quarantined again.`);
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- issues are updated one at a time
-    await reopenForOperator(github, {
+    await reopenForAgent(github, {
       issue,
       returned: refusal.returned,
-      note: `**Returned** within ${returnWindowDays} days of its release on ${refusal.returned.released}: not quarantined again, ${refusal.reason.replaceAll('`', "'")}. It goes to the operator, not the agent.`,
+      note: `**Returned** within ${returnWindowDays} days of its release on ${refusal.returned.released}: not quarantined again, ${refusal.reason.replaceAll('`', "'")}. ${returnRoute}`,
     });
-    outcome.push(`Reopened #${issue} for the operator: a return that is not quarantined again.`);
+    outcome.push(`Reopened #${issue} for the flake agent: a return that is not quarantined again.`);
   }
   const admitted: PlannedEntry[] = [];
   for (const planned of plan.admitted) {
@@ -615,12 +641,12 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     issues.set(planned.id, issue);
     if (planned.returned && !handedOff(planned.returned)) {
       // oxlint-disable-next-line no-await-in-loop -- issues are updated one at a time
-      await reopenForOperator(github, {
+      await reopenForAgent(github, {
         issue,
         returned: planned.returned,
-        note: `**Returned** within ${returnWindowDays} days of its release on ${planned.returned.released}: it re-enters as the same entry (created ${planned.entry.created}, expires ${planned.entry.expires}) and goes to the operator, not the agent (testing policy § 16.3).`,
+        note: `**Returned** within ${returnWindowDays} days of its release on ${planned.returned.released}: it re-enters as the same entry (created ${planned.entry.created}, expires ${planned.entry.expires}). ${returnRoute}`,
       });
-      outcome.push(`Reopened #${issue} for the operator: a return re-enters as the same entry.`);
+      outcome.push(`Reopened #${issue} for the flake agent: a return re-enters as the same entry.`);
     }
     admitted.push({ ...planned, entry: { ...planned.entry, issue } });
   }
@@ -707,18 +733,23 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
 };
 
 /**
- * The entries a branch's commit adds: those of its `quarantine.json` files that the commit it was built on lacks. A
- * returned entry keeps its first `expires` (FQ-9), so a proposal can expire sooner than 14 days after its push.
+ * The entries a branch adds against `base`, with the `quarantine.json` each is in: those its files hold at `sha` that
+ * they lack where the branch left `base`, over every commit of the branch. A returned entry keeps its first `expires`
+ * (FQ-9), so a proposal can expire sooner than 14 days after its push.
  */
-export const proposedEntries = async (github: Client, sha: string): Promise<Array<Record<string, unknown>>> => {
+export const proposedEntries = async (
+  github: Client,
+  base: string,
+  sha: string,
+): Promise<Array<{ readonly path: string; readonly entry: Record<string, unknown> }>> => {
   const repo = `/repos/${github.repository}`;
-  const commit = await github.get<{
-    readonly parents?: ReadonlyArray<{ readonly sha: string }>;
+  const compare = await github.get<{
+    readonly merge_base_commit?: { readonly sha: string };
     readonly files?: ReadonlyArray<{ readonly filename: string; readonly status: string }>;
-  }>(`${repo}/commits/${sha}`);
-  const parent = commit.parents?.[0]?.sha;
-  const added: Array<Record<string, unknown>> = [];
-  for (const file of commit.files ?? []) {
+  }>(`${repo}/compare/${encodeURIComponent(base)}...${sha}?per_page=100`);
+  const parent = compare.merge_base_commit?.sha;
+  const added: Array<{ readonly path: string; readonly entry: Record<string, unknown> }> = [];
+  for (const file of compare.files ?? []) {
     if (baseName(file.filename) !== 'quarantine.json' || file.status === 'removed') {
       continue;
     }
@@ -731,7 +762,7 @@ export const proposedEntries = async (github: Client, sha: string): Promise<Arra
     const known = new Set(parseQuarantine(before).entries.map((entry) => JSON.stringify(entry)));
     for (const entry of parseQuarantine(after).entries) {
       if (typeof entry === 'object' && entry !== null && !known.has(JSON.stringify(entry))) {
-        added.push(entry as Record<string, unknown>);
+        added.push({ path: file.filename, entry: entry as Record<string, unknown> });
       }
     }
   }
@@ -741,10 +772,17 @@ export const proposedEntries = async (github: Client, sha: string): Promise<Arra
 /**
  * Open the pull request of every entry branch that has none: a run whose pull request failed, or a token that may not
  * open one, leaves the branch behind, and `readPending` holds its tests, so a later run with a token that may opens it
- * from the branch's own commit. Auto-merge stays with whoever reviews it: this run did not validate that tree. Returns
- * one line per branch.
+ * from the branch's own commit. Auto-merge stays with whoever reviews it: this run did not validate that tree. A branch
+ * with an entry that no longer stands on the ledger state (`stands`: its events were retracted, or left the entry
+ * rule's window) is never opened: its proposal is stale, and the plan proposes afresh from the state. Returns one line
+ * per branch.
  */
-export const reconcileEntryBranches = async (github: Client, base: string, today: string): Promise<string[]> => {
+export const reconcileEntryBranches = async (
+  github: Client,
+  base: string,
+  options: { readonly today: string; readonly stands?: ProposalCheck | undefined },
+): Promise<string[]> => {
+  const { today, stands } = options;
   const repo = `/repos/${github.repository}`;
   const prefix = `refs/heads/${entryBranchPrefix}`;
   const listed = await github.get<Ref[]>(`${repo}/git/matching-refs/${prefix.slice('refs/'.length, -1)}`);
@@ -756,6 +794,19 @@ export const reconcileEntryBranches = async (github: Client, base: string, today
     const pulls = await github.get<Pull[]>(
       `${repo}/pulls?state=all&per_page=10&head=${encodeURIComponent(`${owner}:${branch}`)}`,
     );
+    const open = pulls.find((pull) => pull.state === 'open');
+    if (open && stands) {
+      // An open pull request is left to its reviewer, and keeps its tests reserved so none is proposed twice; one whose
+      // evidence no longer stands is named, to be closed.
+      // oxlint-disable-next-line no-await-in-loop -- few branches, one at a time
+      const proposed = await proposedEntries(github, base, reference.object.sha);
+      const stale = proposed.filter(({ path, entry }) => !stands(path, entry));
+      if (stale.length > 0) {
+        outcome.push(
+          `\`${branch}\` has open pull request #${open.number}, but the ledger state no longer supports ${stale.length} of its ${proposed.length} entries: close it; its tests stay reserved until it closes.`,
+        );
+      }
+    }
     if (pulls.length > 0) {
       continue;
     }
@@ -770,9 +821,16 @@ export const reconcileEntryBranches = async (github: Client, base: string, today
     const proposed = tooOld
       ? []
       : // oxlint-disable-next-line no-await-in-loop -- few branches, one at a time
-        await proposedEntries(github, reference.object.sha);
-    if (tooOld || proposed.some((entry) => typeof entry['expires'] === 'string' && entry['expires'] < today)) {
+        await proposedEntries(github, base, reference.object.sha);
+    if (tooOld || proposed.some(({ entry }) => typeof entry['expires'] === 'string' && entry['expires'] < today)) {
       outcome.push(`\`${branch}\` holds an expired proposal; it is not opened and reserves nothing.`);
+      continue;
+    }
+    const stale = stands ? proposed.filter(({ path, entry }) => !stands(path, entry)) : [];
+    if (stale.length > 0) {
+      outcome.push(
+        `\`${branch}\` proposes ${stale.length} of ${proposed.length} entries the ledger state no longer supports; it is not opened and reserves nothing.`,
+      );
       continue;
     }
     const [title = `test(root): Quarantine entries from ${branch}`, ...rest] = commit.message.split('\n');
@@ -870,8 +928,10 @@ const main = async (args: readonly string[]): Promise<number> => {
   const workspace = await readWorkspace(root);
   const registry = await readShadowRegistry(root);
   const shadowTargets = new Set(registry.rows.map((row) => `${row.project}:${row.target}`));
-  const reconciled = write ? await reconcileEntryBranches(github, values.base, values.today) : [];
-  const pending = offline ? [] : await readPending(github, baseSha);
+  // An entry branch is opened, and reserves its tests, only while each test it proposes still meets the entry rule.
+  const stands = proposalStands(state, workspace.projects, shadowTargets);
+  const reconciled = write ? await reconcileEntryBranches(github, values.base, { today: values.today, stands }) : [];
+  const pending = offline ? [] : await readPending(github, baseSha, stands);
   const returns = offline ? undefined : await readReturns(github, values.today);
   const planned = planEntries({
     state,

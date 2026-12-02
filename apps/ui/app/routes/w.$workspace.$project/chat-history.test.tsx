@@ -19,6 +19,7 @@ import type { CadChatSubmitInput } from '#chat-clients/use-cad-chat-client.js';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
+import { arriveFirstMessage, departFirstMessage } from '#lib/departing-first-message.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
 
 // `useKernel` must NOT be called from chat-history anymore — guard with a
@@ -86,6 +87,8 @@ const emitDraftReturned = (): void => {
 };
 
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useOptionalChatSessionStore: () => fakeSessionStore }));
+/* The residual line reads the store's residual facts; its own suite covers it (`chat-residual.test.tsx`). */
+vi.mock('#routes/w.$workspace.$project/chat-residual.js', () => ({ ChatResidual: () => null }));
 
 vi.mock('#hooks/use-chat.js', () => ({
   useChatSelector: (selector: (state: unknown) => unknown) => {
@@ -151,13 +154,15 @@ vi.mock('#components/chat/chat-textarea.js', () => ({
     capturedTextarea.onSubmit = properties.onSubmit;
     capturedTextarea.handOff = properties.handOff;
     capturedTextarea.className = properties.className;
-    useImperativeHandle(properties.ref, () => ({ focus: capturedTextarea.focus }), []);
+    useImperativeHandle(properties.ref, () => ({ focus: capturedTextarea.focus, submit: async () => undefined }), []);
     return <div data-testid='chat-textarea' data-collapsible={properties.enableMobileCollapse === true} />;
   },
 }));
 
 // Queue behavior is covered by its view and session-store suites; this leaf fixture owns history composition.
 vi.mock('#components/chat/chat-message-queue.js', () => ({ ChatMessageQueue: () => null }));
+// The credits note reads the Cloud plan; its own suite covers it.
+vi.mock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
   ChatMessagePlanning: () => (
     <div role='status' aria-label='Current activity'>
@@ -198,6 +203,7 @@ vi.mock('#routes/w.$workspace.$project/fork-divider.js', () => ({
 
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => <div data-testid='chat-error-adornment' />,
+  ChatErrorAnnouncement: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-title-bar.js', () => ({
@@ -289,6 +295,7 @@ const capturedVirtuoso: {
   itemContent?: (index: number) => React.ReactNode;
   followOutput?: () => 'auto' | false;
   initialTopMostItemIndex?: { index: string; align: string };
+  totalListHeightChanged?: (height: number) => void;
 } = {};
 const scrollToIndexMock = vi.fn();
 const DefaultScroller = ({ children }: { readonly children?: React.ReactNode }): React.JSX.Element => (
@@ -300,6 +307,7 @@ vi.mock('react-virtuoso', () => ({
     readonly initialTopMostItemIndex: { index: string; align: string };
     readonly itemContent: (index: number, item: unknown) => React.ReactNode;
     readonly followOutput: () => 'auto' | false;
+    readonly totalListHeightChanged?: (height: number) => void;
     readonly ref?: React.Ref<{ scrollToIndex: typeof scrollToIndexMock }>;
     readonly components?: {
       readonly EmptyPlaceholder?: React.ComponentType<{ readonly context?: unknown }>;
@@ -312,6 +320,7 @@ vi.mock('react-virtuoso', () => ({
     capturedVirtuoso.totalCount = properties.data.length;
     capturedVirtuoso.itemContent = async (index) => properties.itemContent(index, properties.data[index]);
     capturedVirtuoso.followOutput = properties.followOutput;
+    capturedVirtuoso.totalListHeightChanged = properties.totalListHeightChanged;
     useImperativeHandle(properties.ref, () => ({ scrollToIndex: scrollToIndexMock }), []);
     const items: React.ReactNode[] = [];
     for (let index = 0; index < properties.data.length; index++) {
@@ -848,9 +857,8 @@ describe('ChatHistory — transcript load (I21)', () => {
  */
 describe('ChatHistory — transcript wait shape (A15d)', () => {
   const history = [message('u1', 'user'), message('a1', 'assistant')];
-  const headerIndicator = (): HTMLElement | undefined =>
-    document.querySelector<HTMLElement>('[data-slot="floating-panel-content-header"] [data-slot="project-wait"]') ??
-    undefined;
+  const feedWait = (): HTMLElement | undefined =>
+    document.querySelector<HTMLElement>('[data-slot="project-wait"][aria-label="Chat"]') ?? undefined;
   const navigationEntry = (name: string): PerformanceEntry => ({
     name,
     entryType: 'navigation',
@@ -860,7 +868,7 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
     toJSON: () => ({ name }),
   });
   const revealDelay = (): number => {
-    const body = headerIndicator()?.querySelector<HTMLElement>('[data-slot="project-wait-skeleton"]');
+    const body = feedWait()?.querySelector<HTMLElement>('[data-slot="project-wait-skeleton"]');
     const revealValue = body?.style.getPropertyValue('--wait-skeleton-delay') ?? '';
     const match = /^calc\((-?[\d.]+)ms \+ var\(--wait-offset, 0ms\)\)$|^(-?[\d.]+)ms$/u.exec(revealValue);
     return Number(match?.[1] ?? match?.[2] ?? Number.NaN);
@@ -889,7 +897,7 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
       vi.spyOn(performance, 'now').mockReturnValue(400);
       renderOverDeferredTranscript(history);
 
-      const indicator = headerIndicator();
+      const indicator = feedWait();
       expect(indicator).toHaveAttribute('data-state', 'waiting');
       expect(indicator).toHaveAttribute('aria-busy', 'true');
       expect(indicator!.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
@@ -961,7 +969,7 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
     vi.spyOn(performance, 'now').mockReturnValue(10_400);
     renderOverDeferredTranscript(history, clock);
 
-    expect(headerIndicator()).toHaveAttribute('data-state', 'waiting');
+    expect(feedWait()).toHaveAttribute('data-state', 'waiting');
     expect(revealDelay()).toBe(300);
   });
 
@@ -999,7 +1007,7 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
     vi.spyOn(performance, 'now').mockReturnValue(5000);
     renderOverDeferredTranscript(history);
 
-    expect(headerIndicator()).toHaveAttribute('data-state', 'waiting');
+    expect(feedWait()).toHaveAttribute('data-state', 'waiting');
     expect(revealDelay()).toBe(300);
   });
 
@@ -1007,7 +1015,7 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
     publishChatState({ messages: history, transcript: 'loaded' });
     render(<ChatHistory />);
 
-    expect(headerIndicator()).toBeUndefined();
+    expect(feedWait()).toBeUndefined();
   });
 
   /* A project reached by a click: the frame's open started at the click, and the lane mounted before the reveal
@@ -1018,5 +1026,70 @@ describe('ChatHistory — transcript wait shape (A15d)', () => {
     renderOverDeferredTranscript(history, undefined, { startedAt: 4200, isRevealed: false });
 
     expect(revealDelay()).toBe(-500);
+  });
+});
+
+/* WP-12 with WP-07 step 5: a new project's first message, on its way from Home, holds the first row's place until the
+ * transcript draws a measured row, so the person's own words never blank through the open. */
+describe('ChatHistory — the first message on its way from Home', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setMockMessages([]);
+    archiveOpen = false;
+    arriveFirstMessage('home/one');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    arriveFirstMessage('home/one');
+  });
+
+  const departingText = (): string | undefined =>
+    document.querySelector('[data-slot=departing-first-message]')?.textContent ?? undefined;
+
+  it('draws it over the loading feed and over an empty answer, never the empty state or the bars', () => {
+    departFirstMessage('home/one', 'A wall bracket');
+    const load = renderOverDeferredTranscript([]);
+
+    expect(departingText()).toBe('A wall bracket');
+    load.resolve();
+    expect(departingText()).toBe('A wall bracket');
+    expect(document.querySelector('[data-slot="panel-empty-state"]')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Chat history' })).toHaveAttribute('aria-busy', 'true');
+    load.unmount();
+  });
+
+  it('leaves once the transcript has measured rows, two frames later', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
+    departFirstMessage('home/one', 'A wall bracket');
+    const load = renderOverDeferredTranscript([message('u1', 'user')]);
+    load.resolve();
+    expect(departingText()).toBe('A wall bracket');
+
+    act(() => {
+      capturedVirtuoso.totalListHeightChanged?.(0);
+      vi.advanceTimersToNextFrame();
+      vi.advanceTimersToNextFrame();
+    });
+    expect(departingText()).toBe('A wall bracket');
+    act(() => {
+      capturedVirtuoso.totalListHeightChanged?.(98);
+      vi.advanceTimersToNextFrame();
+    });
+    expect(departingText()).toBe('A wall bracket');
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    expect(departingText()).toBeUndefined();
+    load.unmount();
+  });
+
+  it("does not draw another project's message", () => {
+    departFirstMessage('home/two', 'Not this one');
+    const load = renderOverDeferredTranscript([]);
+
+    expect(departingText()).toBeUndefined();
+    load.unmount();
+    arriveFirstMessage('home/two');
   });
 });

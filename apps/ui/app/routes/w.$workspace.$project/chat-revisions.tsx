@@ -13,6 +13,7 @@ import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus
 import { Link } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import {
   DropdownMenu,
@@ -782,8 +783,7 @@ function SetupLine({
     <Collapsible asChild open={isOpen} onOpenChange={onOpenChange}>
       <li className='flex flex-col'>
         <CollapsibleTrigger asChild>
-          <button
-            type='button'
+          <ButtonBase
             data-revision-row={rowKey}
             aria-label={`${label}${span === '' ? '' : ` · ${span}`}`}
             className={cn(timelineRowButton, timelineRowHover, 'h-6')}
@@ -813,7 +813,7 @@ function SetupLine({
                 />
               </span>
             </span>
-          </button>
+          </ButtonBase>
         </CollapsibleTrigger>
         {/* The entries mount only while the line is open: each one's files are a query of its own (C52). */}
         <CollapsibleContent className={disclosureMotion}>
@@ -1299,8 +1299,7 @@ function HistoryList(): React.JSX.Element {
         <Collapsible key={key} asChild open={isFoldOpen} onOpenChange={toggle(setOpenFolds, key)}>
           <li className='flex flex-col'>
             <CollapsibleTrigger asChild>
-              <button
-                type='button'
+              <ButtonBase
                 data-revision-row={key}
                 aria-label={`${String(group.revisions.length)} autosaves${span === '' ? '' : ` · ${span}`}`}
                 className={cn(timelineRowButton, timelineRowHover)}
@@ -1318,7 +1317,7 @@ function HistoryList(): React.JSX.Element {
                     />
                   </span>
                 </span>
-              </button>
+              </ButtonBase>
             </CollapsibleTrigger>
             {/* Rows inside a fold mount only while it is open: each one's files are a query of its own (C52). */}
             <CollapsibleContent className={disclosureMotion}>

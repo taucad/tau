@@ -30,6 +30,7 @@
       }
     },
     "test:e2e": {
+      "metadata": { "browsers": ["chromium"], "queueBuild": false },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -48,6 +49,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:bundlers": {
+      "metadata": { "browsers": ["chromium"] },
       "command": "vitest run --config apps/react-e2e/vitest.bundlers.config.ts",
       "cache": false,
       "dependsOn": ["^copy-assets"]
@@ -66,6 +68,7 @@
       ]
     },
     "test:e2e:development": {
+      "metadata": { "browsers": ["chromium"], "queueBuild": false },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -80,6 +83,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:electron:development": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -92,6 +96,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:nextjs": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -105,6 +110,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:nextjs:isolated": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -113,6 +119,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:nextjs:non-isolated": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -121,6 +128,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:nextjs:example": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -129,6 +137,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:react-router": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -142,6 +151,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:react-router:isolated": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -150,6 +160,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:react-router:non-isolated": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -158,6 +169,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:react-router:example": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -166,6 +178,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:electron": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -178,6 +191,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:electron:legacy": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
@@ -186,6 +200,7 @@
       "dependsOn": ["^copy-assets"]
     },
     "test:e2e:electron-example": {
+      "metadata": { "browsers": ["chromium"] },
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",

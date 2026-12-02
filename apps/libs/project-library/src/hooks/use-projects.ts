@@ -6,11 +6,12 @@
  * @module
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { Project } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
-import type { CreatedProject } from '#runtime/project-library-commands.js';
+import type { CreatedProject, PermanentDeleteOutcome } from '#runtime/project-library-commands.js';
+import type { ProjectListing } from '#runtime/project-library-storage.js';
 import { isInProjectScope, projectLibraryEntryToListItem } from '#types/project-library.types.js';
 import type { ProjectScope } from '#types/project-library.types.js';
 
@@ -46,6 +47,9 @@ export type ProjectsInputs = Readonly<{
   viewExceptions: Readonly<{ dropProject: (projectId: string) => void }>;
 }>;
 
+/* The listing before the first answer: one value, so a reader of it does not re-render for a new empty one (U2). */
+const emptyListing: ProjectListing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] };
+
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- let types be inferred
 export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectScope }) {
   const { projectManager, chatSessions, viewExceptions } = inputs;
@@ -72,7 +76,7 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
   } = projectManager;
 
   const {
-    data: listing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] },
+    data: listing = emptyListing,
     isLoading,
     isSuccess,
     error,
@@ -114,24 +118,29 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
   );
 
   const handlePermanentlyDeleteProject = useCallback(
-    async (projectId: string) => {
+    async (projectId: string): Promise<PermanentDeleteOutcome> => {
       /* A session this tab holds is verified through it before it closes; the closed project is then held quiescent
        * by its chat-log lease until its bytes are gone (W30), so no tab can start a run in between. */
       await requireQuiescentProject(projectId);
       await closeProjectSession(projectId);
       const lease = await leaseQuiescentProject(projectId);
+      let outcome: PermanentDeleteOutcome;
       try {
         // Live composer records must stop before their directory is removed, or they write it back (D11).
         await chatSessions.removeProject(projectId);
         if (lease.lost()) {
           throw new Error("Another tab opened one of this project's chats. Close it there before deleting.");
         }
-        await permanentlyDeleteProject(projectId);
+        outcome = await permanentlyDeleteProject(projectId);
       } finally {
         lease.release();
       }
-      // This device's view exceptions for the project go with it; a trashed project keeps them for its restore.
-      viewExceptions.dropProject(projectId);
+      /* This device's view exceptions for the project go with it; a trashed project keeps them for its restore, and so
+       * does one whose delete was cancelled (FW3): nothing was removed. */
+      if (outcome.status === 'deleted') {
+        viewExceptions.dropProject(projectId);
+      }
+      return outcome;
     },
     [
       chatSessions,
@@ -148,9 +157,9 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
    * here. An open session reads the folder its route named, which may be this copy by now, so it closes first, as
    * choosing a folder does. */
   const handleDeleteProjectCopy = useCallback(
-    async (projectId: string, locator: ProjectLocator): Promise<void> => {
+    async (projectId: string, locator: ProjectLocator): Promise<PermanentDeleteOutcome> => {
       await closeProjectSession(projectId);
-      await permanentlyDeleteProject(projectId, locator);
+      return permanentlyDeleteProject(projectId, locator);
     },
     [closeProjectSession, permanentlyDeleteProject],
   );
@@ -189,8 +198,14 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     [updateProject],
   );
 
+  /* Kept while the listing is: a new array on every render re-rendered each reader of it (U2). */
+  const projects = useMemo(
+    () => listing.projects.map(projectLibraryEntryToListItem).filter((project) => isInProjectScope(project, scope)),
+    [listing.projects, scope],
+  );
+
   return {
-    projects: listing.projects.map(projectLibraryEntryToListItem).filter((project) => isInProjectScope(project, scope)),
+    projects,
     conflicts: listing.conflicts,
     recoveries: listing.recoveries,
     workspaceBindingRepairs: listing.workspaceBindingRepairs,

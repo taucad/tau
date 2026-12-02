@@ -1,8 +1,10 @@
 import { useViewerControlSize } from '#cad/viewer-control-size.js';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Info, Pin, PinOff, Trash } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { Label } from '@taucad/ui/components/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -258,6 +260,52 @@ const countLabelOf = (count: number, mode: 'auto' | 'point'): string =>
     : `${count} ${count === 1 ? 'measurement' : 'measurements'}`;
 
 /**
+ * A labelled measuring option: the field's name above a full-width select.
+ * @returns The label and its select.
+ */
+function MeasureSelectField({
+  label,
+  ariaLabel,
+  value,
+  placeholder,
+  onActivate,
+  onValueChange,
+  children,
+}: Readonly<{
+  label: string;
+  ariaLabel: string;
+  value: string;
+  placeholder?: string;
+  /** Called when the select takes focus or opens, before any choice. */
+  onActivate?: () => void;
+  onValueChange: (value: string) => void;
+  children: React.ReactNode;
+}>): React.JSX.Element {
+  const id = useId();
+  return (
+    <div className='grid gap-1'>
+      <Label htmlFor={id} className='text-xs leading-normal font-normal'>
+        {label}
+      </Label>
+      <Select
+        value={value}
+        onValueChange={onValueChange}
+        onOpenChange={(open) => {
+          if (open) {
+            onActivate?.();
+          }
+        }}
+      >
+        <SelectTrigger id={id} aria-label={ariaLabel} className='w-full bg-background' onFocus={onActivate}>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>{children}</SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/**
  * The Measuring row's options: the count, which expands the inline list, and Clear all. A polite live region
  * announces the count as it changes.
  * @public
@@ -321,26 +369,23 @@ export function MeasureOptions({
           aria-label='Measurement targets'
         >
           <div className='grid gap-2'>
-            <label className='text-xs'>
-              Mode
-              <select
-                className='mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:focus-outline'
-                aria-label='Measurement mode'
-                value={mode}
-                onChange={(event) => {
-                  graphicsRef.send({
-                    type: 'setMeasureMode',
-                    mode: event.target.value as typeof mode,
-                  });
-                  if (catalogRequestedRef.current) {
-                    graphicsRef.send({ type: 'requestMeasureCatalog' });
-                  }
-                }}
-              >
-                <option value='auto'>Auto features</option>
-                <option value='point'>Points</option>
-              </select>
-            </label>
+            <MeasureSelectField
+              label='Mode'
+              ariaLabel='Measurement mode'
+              value={mode}
+              onValueChange={(value) => {
+                graphicsRef.send({
+                  type: 'setMeasureMode',
+                  mode: value as typeof mode,
+                });
+                if (catalogRequestedRef.current) {
+                  graphicsRef.send({ type: 'requestMeasureCatalog' });
+                }
+              }}
+            >
+              <SelectItem value='auto'>Auto features</SelectItem>
+              <SelectItem value='point'>Points</SelectItem>
+            </MeasureSelectField>
             <Button
               variant='outline'
               size={isTouch ? 'touch' : 'sm'}
@@ -355,100 +400,90 @@ export function MeasureOptions({
             >
               {snapEnabled ? 'Snap on' : 'Snap off'}
             </Button>
-            <label className='text-xs'>
-              Filter
-              <select
-                className='mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:focus-outline'
-                aria-label='Feature filter'
-                value={filter}
-                onChange={(event) => {
-                  graphicsRef.send({
-                    type: 'setMeasureFilter',
-                    filter: event.target.value as typeof filter,
-                  });
-                  if (catalogRequestedRef.current) {
-                    graphicsRef.send({ type: 'requestMeasureCatalog' });
-                  }
-                }}
-              >
-                <option value='auto'>All features</option>
-                <option value='point'>Points</option>
-                <option value='edge'>Edges</option>
-                <option value='face'>Faces</option>
-                <option value='circle'>Circles</option>
-                <option value='body'>Bodies</option>
-              </select>
-            </label>
-            <label className='text-xs'>
-              Operation
-              <select
-                className='mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:focus-outline'
-                aria-label='Measurement operation'
-                value={operation}
-                onChange={(event) => {
-                  graphicsRef.send({
-                    type: 'setMeasureOperation',
-                    operation: event.target.value as typeof operation,
-                  });
-                }}
-              >
-                <option value='point-distance'>Point distance</option>
-                <option value='minimum-distance'>Minimum distance</option>
-                <option value='center-distance'>Center distance</option>
-                <option value='plane-spacing'>Plane spacing</option>
-                <option value='edge-length'>Edge length</option>
-                <option value='radius'>Radius</option>
-                <option value='diameter'>Diameter</option>
-                <option value='angle'>Angle</option>
-                <option value='extent-x'>X extent</option>
-                <option value='extent-y'>Y extent</option>
-                <option value='extent-z'>Z extent</option>
-              </select>
-            </label>
-            <label className='text-xs'>
-              Frame
-              <select
-                className='mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:focus-outline'
-                aria-label='Measurement frame'
-                value={frame}
-                onChange={(event) => {
-                  graphicsRef.send({
-                    type: 'setMeasureFrame',
-                    frame: event.target.value as typeof frame,
-                  });
-                }}
-              >
-                <option value='tau:root'>Root</option>
-                <option value='selected-local'>Selected feature local</option>
-              </select>
-            </label>
-            <label className='text-xs'>
-              Choose target
-              <select
-                className='mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:focus-outline'
-                aria-label='Choose target'
-                value={activeCandidateId ?? ''}
-                onFocus={() => {
-                  if (!catalogRequestedRef.current) {
-                    catalogRequestedRef.current = true;
-                    graphicsRef.send({ type: 'requestMeasureCatalog' });
-                  }
-                }}
-                onChange={(event) => {
-                  graphicsRef.send({
-                    type: 'chooseMeasureCandidate',
-                    id: event.target.value,
-                  });
-                }}
-              >
-                <option value=''>Select a visible target</option>
-                {candidates.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <MeasureSelectField
+              label='Filter'
+              ariaLabel='Feature filter'
+              value={filter}
+              onValueChange={(value) => {
+                graphicsRef.send({
+                  type: 'setMeasureFilter',
+                  filter: value as typeof filter,
+                });
+                if (catalogRequestedRef.current) {
+                  graphicsRef.send({ type: 'requestMeasureCatalog' });
+                }
+              }}
+            >
+              <SelectItem value='auto'>All features</SelectItem>
+              <SelectItem value='point'>Points</SelectItem>
+              <SelectItem value='edge'>Edges</SelectItem>
+              <SelectItem value='face'>Faces</SelectItem>
+              <SelectItem value='circle'>Circles</SelectItem>
+              <SelectItem value='body'>Bodies</SelectItem>
+            </MeasureSelectField>
+            <MeasureSelectField
+              label='Operation'
+              ariaLabel='Measurement operation'
+              value={operation}
+              onValueChange={(value) => {
+                graphicsRef.send({
+                  type: 'setMeasureOperation',
+                  operation: value as typeof operation,
+                });
+              }}
+            >
+              <SelectItem value='point-distance'>Point distance</SelectItem>
+              <SelectItem value='minimum-distance'>Minimum distance</SelectItem>
+              <SelectItem value='center-distance'>Center distance</SelectItem>
+              <SelectItem value='plane-spacing'>Plane spacing</SelectItem>
+              <SelectItem value='edge-length'>Edge length</SelectItem>
+              <SelectItem value='radius'>Radius</SelectItem>
+              <SelectItem value='diameter'>Diameter</SelectItem>
+              <SelectItem value='angle'>Angle</SelectItem>
+              <SelectItem value='extent-x'>X extent</SelectItem>
+              <SelectItem value='extent-y'>Y extent</SelectItem>
+              <SelectItem value='extent-z'>Z extent</SelectItem>
+            </MeasureSelectField>
+            <MeasureSelectField
+              label='Frame'
+              ariaLabel='Measurement frame'
+              value={frame}
+              onValueChange={(value) => {
+                graphicsRef.send({
+                  type: 'setMeasureFrame',
+                  frame: value as typeof frame,
+                });
+              }}
+            >
+              <SelectItem value='tau:root'>Root</SelectItem>
+              <SelectItem value='selected-local'>Selected feature local</SelectItem>
+            </MeasureSelectField>
+            <MeasureSelectField
+              label='Choose target'
+              ariaLabel='Choose target'
+              // No candidate chosen shows the placeholder: a Radix item cannot carry the empty value.
+              value={activeCandidateId ?? ''}
+              placeholder='Select a visible target'
+              // The catalogue loads on first use, from keyboard focus or from opening the list.
+              onActivate={() => {
+                if (!catalogRequestedRef.current) {
+                  catalogRequestedRef.current = true;
+                  graphicsRef.send({ type: 'requestMeasureCatalog' });
+                }
+              }}
+              onValueChange={(value) => {
+                graphicsRef.send({
+                  type: 'chooseMeasureCandidate',
+                  id: value,
+                });
+              }}
+            >
+              {candidates.map((candidate) => (
+                <SelectItem key={candidate.id} value={candidate.id}>
+                  {candidate.label}
+                </SelectItem>
+              ))}
+            </MeasureSelectField>
             {catalogHasMore && (
               <Button
                 variant='outline'

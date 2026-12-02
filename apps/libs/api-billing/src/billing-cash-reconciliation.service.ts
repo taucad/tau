@@ -110,6 +110,46 @@ export async function assertCollectionNotSpendBlocked(
   }
 }
 
+/** What a Stripe Customer says about the Tau environment that created it. */
+export type CustomerEnvironmentStamp =
+  | { readonly kind: 'stamped'; readonly stamp: string }
+  | { readonly kind: 'unstamped' }
+  | { readonly kind: 'unreadable' };
+
+/**
+ * Reads the `tau_environment` stamp every Tau-created Customer carries. The cash scan and the Stripe source
+ * reconciler both decide "another environment's object" from this one read, so a Customer cannot be foreign on one
+ * side and unexplained on the other. A deleted Customer keeps no metadata, so it reads as unstamped; a failed read
+ * is unreadable, which never proves anything.
+ *
+ * @param stripe - A client that can read Customers.
+ * @param customerId - The Stripe Customer to read.
+ * @returns The stamp, or why there is none.
+ */
+export async function customerEnvironmentStamp(
+  stripe: { readonly customers: Pick<Stripe['customers'], 'retrieve'> },
+  customerId: string,
+): Promise<CustomerEnvironmentStamp> {
+  let customer: Stripe.Customer | Stripe.DeletedCustomer;
+  try {
+    customer = await retrieveStripeCustomer(stripe, customerId);
+  } catch {
+    return { kind: 'unreadable' };
+  }
+  const stamp = 'deleted' in customer && customer.deleted === true ? undefined : customer.metadata['tau_environment'];
+  return typeof stamp === 'string' && stamp.length > 0 ? { kind: 'stamped', stamp } : { kind: 'unstamped' };
+}
+
+/**
+ * Whether a Customer's stamp names a Tau environment other than this one: the shared "foreign" predicate.
+ *
+ * @param stamp - The Customer's stamp, as `customerEnvironmentStamp` read it.
+ * @param environment - This deployment's billing environment.
+ * @returns True only for a readable stamp that differs from `environment`.
+ */
+export const isForeignEnvironmentStamp = (stamp: CustomerEnvironmentStamp, environment: string): boolean =>
+  stamp.kind === 'stamped' && stamp.stamp !== environment;
+
 @Injectable()
 export class BillingCashReconciliationService {
   public constructor(
@@ -675,14 +715,7 @@ export class BillingCashReconciliationService {
   private async belongsToAnotherEnvironment(scan: Scan, evidence: Record<string, unknown>): Promise<boolean> {
     const customerId = evidence['customer'];
     if (scan.livemode || typeof customerId !== 'string' || customerId.length === 0) return false;
-    try {
-      const customer = await retrieveStripeCustomer(this.sourceStripe, customerId);
-      const stamp =
-        'deleted' in customer && customer.deleted === true ? undefined : customer.metadata['tau_environment'];
-      return typeof stamp === 'string' && stamp.length > 0 && stamp !== scan.environment;
-    } catch {
-      return false;
-    }
+    return isForeignEnvironmentStamp(await customerEnvironmentStamp(this.sourceStripe, customerId), scan.environment);
   }
 
   /** The charge a dispute withdrew from; a failed read leaves the case unattributed rather than failing the scan. */
@@ -812,6 +845,10 @@ export class BillingCashReconciliationService {
       accountId === undefined || !attributedCaseKinds.has(kind)
         ? `${kind}:${sourceId}`
         : `${kind}:${sourceId}:${accountId}`;
+    const operatorHeld = sql`(${billingFinancialCase.state} = 'resolved'
+      AND ${billingFinancialCase.accountId} IS NULL
+      AND (${billingFinancialCase.resolutionEvidence} ->> 'reviewActorId') IS NOT NULL
+      AND ${billingFinancialCase.evidence} = excluded.evidence)`;
     await this.databaseService.database.transaction(async (tx) => {
       if (accountId !== undefined) {
         const [account] = await tx
@@ -863,13 +900,17 @@ export class BillingCashReconciliationService {
             billingFinancialCase.kind,
             billingFinancialCase.dedupeKey,
           ],
+          // An operator's review of an unattributed row is final while the source reads the same: foreign cash
+          // never gains a local payment, so the condition re-read by the overlapping daily windows never clears.
+          // A changed source (amount, status, Customer) reopens it, as does any row the scan resolved itself or
+          // one that names an account, where reopening while the condition persists protects the customer.
           set: {
-            state: 'open',
+            state: sql`CASE WHEN ${operatorHeld} THEN ${billingFinancialCase.state} ELSE 'open' END`,
             lastSeenAt: sql`clock_timestamp()`,
-            resolvedAt: null,
-            resolutionEvidence: null,
+            resolvedAt: sql`CASE WHEN ${operatorHeld} THEN ${billingFinancialCase.resolvedAt} ELSE NULL END`,
+            resolutionEvidence: sql`CASE WHEN ${operatorHeld} THEN ${billingFinancialCase.resolutionEvidence} ELSE NULL END`,
             evidence,
-            nextStep: 'qualify_source_and_resolve',
+            nextStep: sql`CASE WHEN ${operatorHeld} THEN ${billingFinancialCase.nextStep} ELSE 'qualify_source_and_resolve' END`,
           },
         });
       if (accountId !== undefined && attributedCaseKinds.has(kind)) {

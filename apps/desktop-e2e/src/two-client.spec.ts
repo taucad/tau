@@ -1526,8 +1526,19 @@ describe('a project on the browser client', () => {
         })
         .toBeGreaterThan(0);
 
-      await client.page.getByRole('button', { name: 'Loaded tools', exact: true }).last().click();
-      await client.page.getByRole('button', { name: 'cad-openscad', exact: true }).last().click();
+      /* Since #2860 a finished turn rests folded behind its "Worked …" line, and
+       * its activity is unmounted until the reader opens it. Since #2816 a group
+       * of one item is that item's own line (design policy), so the sole
+       * `use_skill` call is the "Read cad-openscad skill" row itself, with no
+       * "Loaded tools" header to open first. */
+      const worked = client.page.getByRole('button', { name: /^Worked\b/u }).last();
+      await worked.waitFor({ state: 'visible', timeout: 60_000 });
+      await worked.click();
+      await expect.poll(async () => worked.getAttribute('aria-expanded'), { timeout: 60_000 }).toBe('true');
+      const narrative = client.page.getByRole('region', { name: 'Working narrative' }).last();
+      await narrative.waitFor({ state: 'visible', timeout: 60_000 });
+      await expect(narrative.getByRole('button', { name: 'Loaded tools', exact: true }).count()).resolves.toBe(0);
+      await narrative.getByRole('button', { name: 'cad-openscad', exact: true }).click();
       await client.page.keyboard.press('Control+KeyF');
       await client.page.getByRole('button', { name: 'View source', exact: true }).last().click();
       const skillEditor = client.page.locator('.editor-container:visible .cm-editor').last();
@@ -1672,7 +1683,7 @@ describe('live and automatic', () => {
     }
   }, 120_000);
 
-  /* The connect half of the setup is a row, not `beforeAll`: vitest 4 refuses
+  /* The connect half of the setup is a row, not `beforeAll`: Vitest refuses
    * `expect.poll` outside a test, and every wait below is one. The rows after it
    * need its two connected devices, so it runs first. */
   it('should back up one project from the browser and open it live on the desktop', async () => {
@@ -1949,7 +1960,16 @@ describe('live and automatic', () => {
 
 /** Charter W13/V18 and blueprint S48(15): real close-and-continue in both directions. */
 describe('close and continue', () => {
-  /** The pre-insert page-clock sample, then the close signals W13/V18 require within 1 s. */
+  /**
+   * The last edit, then the close signals W13/V18 require within 1 s of it.
+   *
+   * The tab is hidden while the edit may still be in the editor's save
+   * debounce, as a person who closes within a second of typing does: the close
+   * revision minted at `hidden` must carry it (D17's producer flush), and the
+   * close revision and each row's destination bytes then prove that it did.
+   * Waiting for the debounced write before hiding timed this machine's write
+   * path and frame work, not the close, and left the flush with nothing to do.
+   */
   const editThenHide = async (
     client: BrowserClient,
     options: Readonly<{ slug: string; contents: string; row: string }>,
@@ -1964,13 +1984,6 @@ describe('close and continue', () => {
     await client.page.keyboard.press(`${modifier}+KeyA`);
     const beforeEditInputAt = await client.page.evaluate(() => performance.now());
     await client.page.keyboard.insertText(contents);
-    await expect
-      .poll(async () => readBrowserFile(client, slug, ['main.scad']), {
-        message: `${continuationOwner} ${row}: the product write must put the last-edit marker in main.scad`,
-        timeout: 1000,
-      })
-      .toBe(contents);
-    const persistedAt = await client.page.evaluate(() => performance.now());
     const dispatchedAt = await client.page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       const timestamp = performance.now();
@@ -1982,10 +1995,12 @@ describe('close and continue', () => {
       dispatchedAt - beforeEditInputAt,
       `${continuationOwner} ${row}: hidden must follow the pre-insert page-clock sample within 1 s`,
     ).toBeLessThanOrEqual(1000);
-    expect(
-      dispatchedAt - persistedAt,
-      `${continuationOwner} ${row}: hidden must follow persisted bytes within 1 s`,
-    ).toBeLessThanOrEqual(1000);
+    await expect
+      .poll(async () => readBrowserFile(client, slug, ['main.scad']), {
+        message: `${continuationOwner} ${row}: the close flush must put the last-edit marker in main.scad`,
+        timeout: 120_000,
+      })
+      .toBe(contents);
   };
 
   const awaitCloseRevision = async (
@@ -2307,11 +2322,8 @@ describe('close and continue', () => {
   }, 900_000);
 
   it('should say Not backed up while the API is unreachable and push the queued close head on reconnect', async () => {
-    // Request interception and service-worker delivery cannot jointly own this outage.
-    const client = await launchBrowserClient({
-      oneTimeToken: await mintOneTimeToken(bearer),
-      serviceWorkers: 'block',
-    });
+    // The browser client blocks service workers, so request interception alone owns this outage.
+    const client = await launchBrowserClient({ oneTimeToken: await mintOneTimeToken(bearer) });
     try {
       const accountOwner = required(owner, 'The account was not seeded.');
       const slug = await createProjectInBrowser(client, 'W18 Offline Close');
@@ -2363,10 +2375,11 @@ describe('close and continue', () => {
       await client.context.route(`${desktopE2EApiUrl}/**`, async (route) => route.abort('connectionfailed'));
       /* End the simulated outage even when an assertion fails. */
       let queuedCloseRevisionId = '';
+      const offlineEdit = 'cube([34, 34, 34]); // edited while the API was down\n';
       try {
         await editThenHide(client, {
           slug,
-          contents: 'cube([34, 34, 34]); // edited while the API was down\n',
+          contents: offlineEdit,
           row: 'offline',
         });
         queuedCloseRevisionId = await awaitCloseRevision(client, {
@@ -2405,6 +2418,10 @@ describe('close and continue', () => {
           timeout: 180_000,
         })
         .toBe(queuedCloseRevisionId);
+      expect(
+        await gitOutput(await tauRepository(offlineProjectId), ['show', `${queuedCloseRevisionId}:main.scad`]),
+        `${continuationOwner} offline: the queued close revision must carry the last edit`,
+      ).toBe(offlineEdit.trimEnd());
     } catch (error) {
       await captureAndRethrow(error, 'offline-close-and-reconnect', [client]);
     } finally {

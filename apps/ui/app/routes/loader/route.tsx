@@ -126,6 +126,7 @@ export default function LoaderShowcase(): React.JSX.Element {
     subscriberCount: 0,
     activeCount: 0,
     rendererCount: 0,
+    isFlat: false,
     isLooping: false,
     sourceSize: 0,
     backend: undefined,
@@ -366,7 +367,9 @@ export default function LoaderShowcase(): React.JSX.Element {
               <dd className='tabular-nums'>
                 {spinnerDiagnostics.subscriberCount === 0
                   ? 'None mounted'
-                  : `${spinnerDiagnostics.subscriberCount} sharing ${spinnerDiagnostics.rendererCount} context`}
+                  : spinnerDiagnostics.isFlat
+                    ? `${spinnerDiagnostics.subscriberCount} flat, no WebGPU`
+                    : `${spinnerDiagnostics.subscriberCount} sharing ${spinnerDiagnostics.rendererCount} context`}
               </dd>
               <dt className='text-muted-foreground'>Spinners in unison</dt>
               <dd className='tabular-nums'>

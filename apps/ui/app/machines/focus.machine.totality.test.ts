@@ -39,7 +39,7 @@ const samples: Samples = {
   leaveFlushSettled: [{ type: 'leaveFlushSettled', requestId: 'flush:2', ok: false }],
   moduleLoaded: [{ type: 'moduleLoaded' }],
   openSettled: [{ type: 'openSettled', requestId: 'open:1', result: 'live' }],
-  sessionFacts: [{ type: 'sessionFacts', projectId: 'a', status: 'live', chatReady: true, availability: 'settled' }],
+  sessionFacts: [{ type: 'sessionFacts', projectId: 'a', status: 'live' }],
   focusedChatResolved: [{ type: 'focusedChatResolved', projectId: 'a', chatId: 'c' }],
   openRequested: [{ type: 'openRequested', projectId: 'a' }],
   retry: [{ type: 'retry' }],

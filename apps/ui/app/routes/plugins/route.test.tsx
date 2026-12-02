@@ -643,14 +643,14 @@ describe('PluginsRoute', () => {
 
     await user.type(search, 'github');
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Featured']);
-    expect(screen.getByRole('status')).toHaveTextContent(/^1 of \d+ match$/);
+    expect(screen.getByRole('status')).toMatchTextContent(/^1 of \d+ match$/);
 
     await user.clear(search);
     await user.type(search, 'no such plugin');
     expect(screen.queryByRole('heading', { level: 2, name: 'Featured' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: 'Skills' })).not.toBeInTheDocument();
     expect(screen.getByText('No plugins match “no such plugin”')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^0 of \d+ match$/);
+    expect(screen.getByRole('status')).toMatchTextContent(/^0 of \d+ match$/);
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(search).toHaveValue('');
@@ -660,7 +660,7 @@ describe('PluginsRoute', () => {
       'System',
       'Skills',
     ]);
-    expect(screen.getByRole('status')).toHaveTextContent(/^\d+ plugins and skills$/);
+    expect(screen.getByRole('status')).toMatchTextContent(/^\d+ plugins and skills$/);
   });
 
   it('should name and title each row by its true state, a shadowed skill included', async () => {

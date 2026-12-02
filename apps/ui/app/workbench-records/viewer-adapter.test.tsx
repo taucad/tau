@@ -4,6 +4,7 @@
  * real Dockview. The phone rows are the M2 diagnosis: the phone's viewer is shown the record's arrangement only once
  * the record is read, so until then its dock is empty (`project-open-order.test.tsx` pins what it shows meanwhile).
  */
+import { useMemo } from 'react';
 import { act, render } from '@testing-library/react';
 import { DockviewReact } from 'dockview-react';
 import type { DockviewApi } from 'dockview-react';
@@ -35,7 +36,27 @@ import {
   isViewerPanelParameters,
   selectViewerDockAdapter,
 } from '#workbench-records/viewer-adapter.js';
+import { isChangingQuietly } from '#components/panes/dockview-announcements.js';
 import type { ViewerAdapterFacts, ViewerAdapterInput } from '#workbench-records/viewer-adapter.js';
+import { admissionLogic, selectAdmissionOutputs, urgentKey } from '#machines/admission.logic.js';
+import { admissionRefContext } from '#hooks/use-admission.js';
+import { admissionKitOf } from '#runtime/project-runtime.admission.js';
+import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
+import { useEmptyDockCommitRef } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
+
+/* The page's admission context over a bare fold, as the project's provider gives it. */
+function FoldProvider({
+  fold,
+  children,
+}: {
+  readonly fold: AdmissionRef | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const kit = useMemo(() => (fold === undefined ? undefined : admissionKitOf(fold)), [fold]);
+  return <admissionRefContext.Provider value={kit}>{children}</admissionRefContext.Provider>;
+}
 
 const group = (...views: string[]): ViewerNode => ({
   kind: 'group',
@@ -62,7 +83,7 @@ function mountDock(): DockviewApi {
   let api: DockviewApi | undefined;
   const rendered = render(
     <DockviewReact
-      components={{ viewer: () => <div>Model</div> }}
+      components={{ viewer: () => <div>Model</div>, newTab: () => <div>Launcher</div> }}
       onReady={(event) => {
         api = event.api;
       }}
@@ -121,6 +142,10 @@ function mountLayout(device: WorkbenchLayoutDevice) {
     controller,
     commands,
     received,
+    /** The record child's own report. */
+    report(event: WorkbenchLayoutEvent) {
+      record.send!(event);
+    },
     publish(viewer: ViewerNode, refusal?: RecordRefusal) {
       const next = layoutOf(viewer);
       record.send!({
@@ -189,6 +214,11 @@ function startAdapter(input: ViewerAdapterInput) {
   return adapter;
 }
 
+/* The project's workspace, as far as the viewer dock reads it: its layout controller. */
+const workspaceOf = (
+  layoutController: ProjectWorkspaceContextValue['layoutController'],
+): ProjectWorkspaceContextValue => ({ layoutController }) as unknown as ProjectWorkspaceContextValue;
+
 const viewIds = (api: DockviewApi): string[] => api.panels.map((panel) => panel.id).sort();
 
 describe('viewer adapter (A8d)', () => {
@@ -216,6 +246,116 @@ describe('viewer adapter (A8d)', () => {
     // The phone's workbench is attached only while its editor tab shows: until then nothing is acknowledged (rule 4).
     expect(selectAppliedLayoutDigest(harness.layout.getSnapshot())).toBeUndefined();
   });
+
+  it.each([
+    ['a view', group('front'), ['front']],
+    ['no view', group(), []],
+  ])(
+    "should report the viewer arranged only once the record's arrangement landed in this dock, with %s (E2c)",
+    async (_name, viewer, shown) => {
+      const harness = mountLayout('desktop');
+      const api = mountDock();
+      const project = mountProject();
+      const facts = createViewerAdapterFactsPort(baseFacts());
+      const changes = vi.fn();
+      harness.controller.subscribe(changes);
+      await act(async () => {
+        startAdapter({
+          api,
+          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        });
+      });
+      /* Attached, but the record has not arranged this dock: its emptiness is the attach's, not the record's. */
+      expect(viewIds(api)).toEqual([]);
+      expect(harness.controller.viewerArranged?.()).toBe(false);
+
+      await act(async () => {
+        harness.publish(viewer);
+      });
+      /* With no view, the arrangement's one group lands its launcher. */
+      expect(api.panels.filter((panel) => isViewerPanelParameters(panel.params)).map((panel) => panel.id)).toEqual(
+        shown,
+      );
+      expect(harness.controller.viewerArranged?.()).toBe(true);
+      expect(changes).toHaveBeenCalled();
+    },
+  );
+
+  it.each<[string, WorkbenchLayoutEvent]>([
+    [
+      'is missing',
+      {
+        type: 'recordPublished',
+        layout: undefined,
+        digest: 'missing',
+        origin: 'foreign',
+        refusal: undefined,
+        owed: false,
+      },
+    ],
+    [
+      'is refused',
+      {
+        type: 'recordPublished',
+        layout: undefined,
+        digest: 'sha256:bad',
+        origin: 'foreign',
+        refusal: { code: 'INVALID_RECORD', message: 'Not a layout' },
+        owed: false,
+      },
+    ],
+    [
+      'cannot be read',
+      {
+        type: 'recordHealthChanged',
+        health: { read: 'unavailable', unconfirmed: false, writing: false, error: 'EIO' },
+      },
+    ],
+  ])(
+    'should let the empty dock end the viewer unit once the first read settles with no arrangement: the record %s (E2c)',
+    async (_name, settled) => {
+      const harness = mountLayout('desktop');
+      const api = mountDock();
+      const project = mountProject();
+      const facts = createViewerAdapterFactsPort(baseFacts());
+      await act(async () => {
+        startAdapter({
+          api,
+          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        });
+      });
+      const admission = createActor(admissionLogic).start();
+      admission.send({
+        type: 'admission.facts',
+        facts: { route: 'ok', chunk: 'ready', checkout: 'c1', readiness: 'entryReady' },
+      });
+      admission.send({
+        type: 'admission.urgentCommitted',
+        outputs: urgentKey(selectAdmissionOutputs(admission.getSnapshot().context)),
+      });
+      function EmptyDock(): React.JSX.Element | undefined {
+        const commitRef = useEmptyDockCommitRef(api, 'dock.empty');
+        return commitRef === undefined ? undefined : <span hidden ref={commitRef} />;
+      }
+      const workspace = workspaceOf(harness.controller);
+      render(
+        <ProjectWorkspaceContext.Provider value={workspace}>
+          <FoldProvider fold={admission}>
+            <EmptyDock />
+          </FoldProvider>
+        </ProjectWorkspaceContext.Provider>,
+      );
+      /* The first read has not settled: the dock is empty only because nothing has arranged it yet. */
+      expect(admission.getSnapshot().context.units.viewer).toBe('running');
+
+      await act(async () => {
+        harness.report(settled);
+      });
+      /* No arrangement will reach the dock: its emptiness is the record's, so the empty state ends the unit. */
+      expect(harness.controller.viewerArranged?.()).toBe(true);
+      expect(admission.getSnapshot().context.units.viewer).toBe('committed');
+    },
+  );
 
   it("should not report an apply as the person's edit, and report the person's rearrangement once", async () => {
     const harness = mountLayout('desktop');
@@ -707,6 +847,16 @@ describe('viewer adapter (A8d)', () => {
     const api = seeded!;
     api.layout(900, 600);
     const seededGroup = api.groups[0];
+    // Staging QA 2026-11-27: Dockview announced each landed view by its raw id ("v-xxxx opened").
+    const loudAdds: string[] = [];
+    const added = api.onDidAddPanel((panel) => {
+      if (!isChangingQuietly(api)) {
+        loudAdds.push(panel.id);
+      }
+    });
+    stops.push(() => {
+      added.dispose();
+    });
     const personViewerChanged = vi.spyOn(harness.controller, 'personViewerChanged');
     const project = mountProject();
     const facts = createViewerAdapterFactsPort(baseFacts());
@@ -724,6 +874,7 @@ describe('viewer adapter (A8d)', () => {
     expect(viewIds(api)).toEqual(['front', 'iso']);
     expect(api.groups[0]?.panels.map((panel) => panel.id)).toEqual(['front', 'iso']);
     expect(api.activePanel?.id).toBe('iso');
+    expect(loudAdds).toEqual([]);
     expect(api.groups).toHaveLength(1);
     expect(api.groups[0]).toBe(seededGroup);
     expect(headers.size).toBe(1);

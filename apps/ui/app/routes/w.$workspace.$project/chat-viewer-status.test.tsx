@@ -99,7 +99,7 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     render(<ChatViewerStatus />);
 
     expect(indicator()).toHaveTextContent('Rendering…');
-    expect(indicator()).not.toHaveTextContent(/connecting/iu);
+    expect(indicator()).not.toMatchTextContent(/connecting/iu);
     expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
   });
 

@@ -1,16 +1,36 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { loadWorkspace } = vi.hoisted(() => ({
-  loadWorkspace: vi.fn(),
-}));
+type WorkspaceModule = Record<string, unknown>;
 
-vi.mock('#routes/w.$workspace.$project/project-live-sessions.js', () => {
-  loadWorkspace();
-  const liveProjectSessions = () => null;
-  return {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Mock the React component's exported name.
-    LiveProjectSessions: liveProjectSessions,
+const { loadWorkspace, standInWorkspace, workspaceMock } = vi.hoisted(() => {
+  const load = vi.fn();
+  /** The workspace module's stand-in, which counts its loads. */
+  const standIn = (): WorkspaceModule => {
+    load();
+    const liveProjectSessions = () => null;
+    return {
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Mock the React component's exported name.
+      LiveProjectSessions: liveProjectSessions,
+    };
   };
+  /**
+   * The module the one registered mock builds: the stand-in, or a row's own. A row swaps this rather than calling
+   * `vi.doMock` again: Vitest resolves the queued registrations of an id in parallel and keeps whichever resolves
+   * last, so a row's second registration could lose to `beforeEach`'s and the row would import the stand-in (#2964).
+   */
+  const mock: { build: () => Promise<WorkspaceModule> | WorkspaceModule } = { build: standIn };
+  return { loadWorkspace: load, standInWorkspace: standIn, workspaceMock: mock };
+});
+
+vi.mock('#routes/w.$workspace.$project/project-live-sessions.js', async () => workspaceMock.build());
+
+beforeEach(() => {
+  /* Each row starts with no workspace import: the module holds the one shared import. */
+  vi.resetModules();
+  /* A fresh factory too: a mock module's result outlives `resetModules`, and the stand-in counts its own loads. */
+  workspaceMock.build = standInWorkspace;
+  vi.doMock('#routes/w.$workspace.$project/project-live-sessions.js', async () => workspaceMock.build());
+  loadWorkspace.mockClear();
 });
 
 describe('warmProjectWorkspace', () => {
@@ -43,10 +63,9 @@ describe('loadProjectWorkspace', () => {
 
 describe('openProjectWorkspace', () => {
   it('warms the layout through the shell once it loads, while link intent warms only the shell', async () => {
-    vi.resetModules();
     const order: string[] = [];
     let settleShell: (() => void) | undefined;
-    vi.doMock('#routes/w.$workspace.$project/project-live-sessions.js', async () => {
+    workspaceMock.build = async () => {
       order.push('shell requested');
       await new Promise<void>((resolve) => {
         settleShell = resolve;
@@ -59,25 +78,21 @@ describe('openProjectWorkspace', () => {
           order.push('layout');
         },
       };
-    });
-    try {
-      const { openProjectWorkspace, warmProjectWorkspace } = await import('#lib/project-workspace-warmup.js');
+    };
+    const { openProjectWorkspace, warmProjectWorkspace } = await import('#lib/project-workspace-warmup.js');
 
-      warmProjectWorkspace();
-      await vi.waitFor(() => {
-        expect(order).toEqual(['shell requested']);
-      });
-
-      const load = openProjectWorkspace();
+    warmProjectWorkspace();
+    await vi.waitFor(() => {
       expect(order).toEqual(['shell requested']);
+    });
 
-      settleShell?.();
-      await load;
-      await vi.waitFor(() => {
-        expect(order).toEqual(['shell requested', 'shell loaded', 'layout']);
-      });
-    } finally {
-      vi.doUnmock('#routes/w.$workspace.$project/project-live-sessions.js');
-    }
+    const load = openProjectWorkspace();
+    expect(order).toEqual(['shell requested']);
+
+    settleShell?.();
+    await load;
+    await vi.waitFor(() => {
+      expect(order).toEqual(['shell requested', 'shell loaded', 'layout']);
+    });
   });
 });

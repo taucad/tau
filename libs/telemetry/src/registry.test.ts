@@ -8,7 +8,7 @@ describe('TauMetrics', () => {
   const metrics = Object.values(TauMetrics);
 
   it('should define all canonical metrics', () => {
-    expect(metrics).toHaveLength(215);
+    expect(metrics).toHaveLength(218);
   });
 
   /* Hosted Remote Storage DA2/OB2: the W14 catalogue's names, exported as the Prometheus series it lists. */
@@ -376,6 +376,9 @@ describe('TauMetrics', () => {
     expect(TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'fully_fetched', cache: 'warm' }).success).toBe(
       true,
     );
+    expect(
+      TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'model_rendered', cache: 'warm' }).success,
+    ).toBe(true);
     expect(TauMetrics.projectOpenDuration.attributes.safeParse({ phase: 'first_view', cache: 'partial' }).success).toBe(
       false,
     );
@@ -598,6 +601,32 @@ describe('TauMetrics', () => {
         expect(gauge.attributes.safeParse({ kind: 'missing_local_payment', attributed }).success).toBe(true);
       }
       expect(gauge.attributes.safeParse({ kind: 'missing_local_payment', attributed: 'unknown' }).success).toBe(false);
+    }
+  });
+
+  it("should report Stripe sources in attention and the oldest one's age per source type and parked outcome", () => {
+    expect(TauMetrics.billingStripeSourceAttention).toMatchObject({
+      name: 'tau.billing.stripe_source_attention',
+      unit: '{source}',
+      type: 'gauge',
+    });
+    expect(TauMetrics.billingStripeSourceAttentionAge).toMatchObject({
+      name: 'tau.billing.stripe_source_attention_age_seconds',
+      unit: 's',
+      type: 'gauge',
+    });
+    expect(toPrometheusName(TauMetrics.billingStripeSourceAttention.name, 'gauge')).toBe(
+      'tau_billing_stripe_source_attention',
+    );
+    expect(toPrometheusName(TauMetrics.billingStripeSourceAttentionAge.name, 'gauge')).toBe(
+      'tau_billing_stripe_source_attention_age_seconds',
+    );
+    for (const gauge of [TauMetrics.billingStripeSourceAttention, TauMetrics.billingStripeSourceAttentionAge]) {
+      expect(Object.keys(gauge.attributes.shape).sort()).toEqual(['outcome', 'source_type']);
+      for (const outcome of ['waiting', 'attention', 'error']) {
+        expect(gauge.attributes.safeParse({ source_type: 'invoice', outcome }).success).toBe(true);
+      }
+      expect(gauge.attributes.safeParse({ source_type: 'invoice', outcome: 'settled' }).success).toBe(false);
     }
   });
 

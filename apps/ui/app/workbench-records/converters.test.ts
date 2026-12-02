@@ -105,7 +105,18 @@ describe('workbench Dockview converters', () => {
     const layout = toDockview(
       'workbench',
       { kind: 'group', tabs },
-      { dimensions: { width: 800, height: 600 }, launcherId: 'pane_launcher' },
+      {
+        dimensions: { width: 800, height: 600 },
+        placeholders: [
+          {
+            id: 'pane_launcher',
+            group: 'workbench-group-root',
+            title: 'New tab',
+            params: { mode: 'launcher' },
+            active: false,
+          },
+        ],
+      },
     );
     const restored = mount(layout);
     if (!Array.isArray(restored.grid.root.data)) {
@@ -120,6 +131,39 @@ describe('workbench Dockview converters', () => {
     expect(fromDockview('workbench', restored)).toEqual({ kind: 'group', size: undefined, tabs });
   });
 
+  it('keeps each placeholder in its group, so landing the same layout again adds no launcher (WP7)', () => {
+    const node: WorkbenchLaneNode = {
+      kind: 'split',
+      direction: 'row',
+      children: [
+        { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
+        { kind: 'group', tabs: [] },
+      ],
+    };
+    const dimensions = { width: 800, height: 600 };
+    const first = toDockview('workbench', node, { dimensions });
+    const launchersOf = (layout: typeof first) =>
+      Object.values(layout.panels).filter((panel) => panel.contentComponent === 'newTab');
+    const [launcher] = launchersOf(first);
+    if (launcher === undefined) {
+      throw new TypeError('Expected the empty group to project a launcher');
+    }
+    const again = toDockview('workbench', node, {
+      dimensions,
+      placeholders: [
+        {
+          id: launcher.id,
+          group: 'workbench-group-root-1',
+          title: 'New tab',
+          params: { mode: 'launcher' },
+          active: false,
+        },
+      ],
+    });
+
+    expect(launchersOf(again).map((panel) => panel.id)).toEqual([launcher.id]);
+  });
+
   it('gives later empty groups their own launcher instead of the window launcher', () => {
     const node: WorkbenchLaneNode = {
       kind: 'split',
@@ -131,7 +175,15 @@ describe('workbench Dockview converters', () => {
     };
     const layout = toDockview('workbench', node, {
       dimensions: { width: 800, height: 600 },
-      launcherId: 'pane_launcher',
+      placeholders: [
+        {
+          id: 'pane_launcher',
+          group: 'workbench-group-root',
+          title: 'New tab',
+          params: { mode: 'launcher' },
+          active: false,
+        },
+      ],
     });
     const launchers = Object.values(layout.panels).filter((panel) => panel.contentComponent === 'newTab');
     expect(launchers).toHaveLength(2);

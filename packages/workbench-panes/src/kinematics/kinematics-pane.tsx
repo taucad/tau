@@ -16,7 +16,7 @@ import type { DegreeOfFreedom, JointLimits, Mechanism } from '@taucad/kinematics
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
 import { Button } from '@taucad/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
@@ -378,19 +378,13 @@ const FollowerRow = memo(function FollowerRow({
       </span>
       <span className='flex min-w-14 shrink-0 items-center justify-end gap-1 text-sm text-muted-foreground tabular-nums'>
         {isAtLimit ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* A button only so the tooltip has a keyboard path; it does nothing on its own. */}
-              <button
-                type='button'
-                aria-label='Outside its limits'
-                className='inline-flex rounded-sm outline-none focus-visible:focus-outline'
-              >
-                <CircleAlert aria-hidden className='size-3.5 text-warning' />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Outside its limits</TooltipContent>
-          </Tooltip>
+          <InfoTooltip
+            label='Outside its limits'
+            icon={<CircleAlert aria-hidden className='size-3.5 text-warning' />}
+            className='size-auto'
+          >
+            Outside its limits
+          </InfoTooltip>
         ) : null}
         <span>
           {formatNumber(value * getDisplayFactors(mechanism)[dof.kind])}

@@ -31,11 +31,12 @@ export default defineConfig({
     hookTimeout: 300_000,
     retry: testRetry(),
     fileParallelism: false,
+    // Artifact requirement: child-context and Electron trace attachments must survive target teardown.
+    api: { allowWrite: true },
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
-      // Artifact requirement: child-context and Electron trace attachments must survive target teardown.
-      api: { allowWrite: true },
       provider: playwright({ actionTimeout: 120_000, launchOptions: { channel: 'chromium' } }),
       commands: {
         reactCaptureTargetDiagnostics,

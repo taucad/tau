@@ -1,10 +1,11 @@
-import { projectIdSchema } from '@taucad/types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type {
   AuthorityCheckedFileWrite,
   CheckedFileWriteResult,
   FileWritePrecondition,
   FileStat,
   FileSystemBackend,
+  ProjectId,
 } from '@taucad/types';
 import type {
   FileSystemProvider,
@@ -43,6 +44,7 @@ import type {
   MountConfig,
   MountResolution,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfiguration,
   ProjectRootConfigurationResult,
   RootStatus,
@@ -57,10 +59,20 @@ import type {
 } from '#mount-table.js';
 /* The project-directory lifecycle is its own module (D5/W7); the authority
  * keeps the four public calls and owns nothing of the manifest. */
-import { ProjectDirectories } from '#project-directories.js';
+import { ProjectDirectories, discoveryAuditIntervalMilliseconds } from '#project-directories.js';
+import { ProjectDirectoryIndex } from '#project-directory-index.js';
 import type { ImportStagingPort } from '#importer/staging.js';
 import type { HostImportSourcePort } from '#importer/sources.js';
-import type { ProjectDiscoveryResult, ProjectRouteVerification, ResolvedDiscoveryRoot } from '#project-directories.js';
+import type {
+  ProjectAbsence,
+  VerifyAbsentLane,
+  ProjectDirectoryProbe,
+  ProjectDirectoryProbeRequest,
+  ProjectDirectoryReading,
+  ProjectDiscoveryResult,
+  ProjectRouteVerification,
+  ResolvedDiscoveryRoot,
+} from '#project-directories.js';
 import { assertRootedPath, joinRelativePath, parentDirectory, resolveAuthorityPath } from '@taucad/utils/path';
 import { MissingWorkspaceHandleError, WorkspaceMutationError } from '#workspace-errors.js';
 import { fileMetadataFields } from '#content-metadata.js';
@@ -68,9 +80,13 @@ import { archive } from '#content-ops/archive.js';
 import { asMarkedRow, readAsMarked } from '#pending-content.js';
 import type { PendingObjectSource } from '#pending-content.js';
 import { checkoutRoute, nodeModulesRoute, parseRoute, projectRoute } from '#project-routes.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 
 /** Milliseconds. */
 const kernelCoalescingWindow = 75;
+
+/** How often the discovery audit re-reads its share of every warm directory (A4). */
+const auditTickMilliseconds = 15_000;
 
 /** One project or checkout route staged for installation, before its provider is resolved. */
 type StagedRouteMount = {
@@ -153,7 +169,8 @@ const canonicalRoute = (prefix: string): string | undefined => {
 
 /** Raised when a logical project route is used before an exact locator is bound. @public */
 export class UnboundProjectRouteError extends Error {
-  public readonly projectId: string;
+  /** The route that is not bound, `/projects/<routeId>`. */
+  public readonly route: string;
 
   /**
    * Error code for unbound routes.
@@ -164,10 +181,10 @@ export class UnboundProjectRouteError extends Error {
     return 'UNBOUND_PROJECT_ROUTE';
   }
 
-  public constructor(projectId: string) {
-    super(`Project route is not bound: ${projectId}`);
+  public constructor(route: string) {
+    super(`Project route is not bound: ${route}`);
     this.name = 'UnboundProjectRouteError';
-    this.projectId = projectId;
+    this.route = route;
   }
 }
 
@@ -243,9 +260,17 @@ export class WorkspaceFileService {
   private _publishedRootFingerprint = '[]';
   private readonly _pipeline: MutationPipeline;
   private readonly _rootedViews: RootedViews;
+  /** The `trust` option (E1b), fixed for this service's life. */
+  private readonly _trust: TrustMode;
   private readonly _projectDirectories: ProjectDirectories;
   private readonly _externalChanges: ExternalChangeIngest;
   private readonly _remoteChanges: RemoteChanges;
+  /** The discovery index (FW2): a listing cache that nominates; storage decides. */
+  private readonly _discoveryIndex: ProjectDirectoryIndex<ProjectDirectoryReading>;
+  /** The audit's timer, started by the first discovery pass. */
+  private _auditTimer: ReturnType<typeof setInterval> | undefined;
+  /** When the audit last ran, and when it last finished a whole cycle. */
+  private readonly _audit = { tickedAt: 0, cycledAt: 0, running: false };
 
   /**
    * Create a {@link WorkspaceFileService} with injected dependencies.
@@ -267,7 +292,16 @@ export class WorkspaceFileService {
     policy?: PathPolicy;
     /** How long a read of a pending entry waits for its object; see {@link pendingStallMilliseconds}. */
     pendingStallMilliseconds?: number;
+    /** The discovery index, for a test that drives it; a fresh one by default. @internal */
+    discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
+    /**
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Read once, at
+     * construction: a change applies to the next session. @internal
+     */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
+    this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;
     this._resourceQueue = options.resourceQueue;
@@ -280,12 +314,15 @@ export class WorkspaceFileService {
     this._crossTabCoordinator = options.crossTabCoordinator ?? new CrossTabCoordinator();
     this._mountTable = options.mountTable;
     this._policy = options.policy;
+    this._registry.trustPolicy ??= options.policy;
     const coordinator = this._crossTabCoordinator;
     this._projectIndexes = new ProjectIndexes({
       mountPrefixes: () => this._mountTable.prefixes,
       resolve: (root) => this._indexRoot(root),
       policy: options.policy,
       tab: () => ({ tabId: coordinator.tabId, seq: coordinator.seq }),
+      trust: this._trust,
+      remove: async (path) => this.unlink(path),
     });
     this._pipeline = new MutationPipeline({
       mountTable: this._mountTable,
@@ -293,6 +330,7 @@ export class WorkspaceFileService {
       eventBus: this._eventBus,
       crossTabCoordinator: this._crossTabCoordinator,
       projectIndexes: this._projectIndexes,
+      trust: this._trust,
     });
     this._rootedViews = new RootedViews({
       mountTable: this._mountTable,
@@ -300,6 +338,8 @@ export class WorkspaceFileService {
       watchRegistry: this._watchRegistry,
       projectIndexes: this._projectIndexes,
       pendingSource: () => this._pendingSource,
+      inBackground: (provider, signal) => this._registry.backgroundCalls(provider, signal),
+      trust: this._trust,
       ...(options.pendingStallMilliseconds === undefined
         ? {}
         : { pendingStallMilliseconds: options.pendingStallMilliseconds }),
@@ -322,6 +362,18 @@ export class WorkspaceFileService {
           return state;
         }
         return this._externalChanges.isProbePending(storageRootKey) ? 'pending' : (state ?? 'pending');
+      },
+      index: this._discoveryIndex,
+      rootChannels: (storageRootKey) => this._externalChanges.channels(storageRootKey),
+      validateRoot: async (storageRootKey) => this._externalChanges.validate(storageRootKey),
+      channelsArmed: async (storageRootKey) => this._externalChanges.armed(storageRootKey),
+      onAuditChange: (storageRootKey) => {
+        /* What the audit found moves the page's epoch like any discovery change (A4). */
+        this._pipeline.emitChangeEvent({
+          type: 'directoryChanged',
+          path: '/',
+          backend: this._discoveryRoots.find((root) => root.storageRootKey === storageRootKey)?.scope.backend ?? 'opfs',
+        });
       },
       revokeProjectRoute: (path, notifyPeers, boundTo) => {
         const mount = this._mountTable.getExactMount(path);
@@ -351,6 +403,7 @@ export class WorkspaceFileService {
         // async-iife: bootstrap -- a late admission arrives on the ingest's own settlement, not a caller's.
         void this._enqueueTopologyFollowUp(async () => this._attachLateRoots());
       },
+      discovery: this._discoveryIndex,
     });
     this._remoteChanges = new RemoteChanges({
       registry: this._registry,
@@ -362,7 +415,10 @@ export class WorkspaceFileService {
       revokeProjectRoute: (path, notifyPeers) => {
         this._revokeProjectRoute(path, notifyPeers);
       },
+      discovery: this._discoveryIndex,
     });
+    /* This authority's own writes, tapped where the bytes move (A2 a). */
+    this._registry.setWriteTap((storageRootKey, paths) => this._discoveryIndex.beginWrite(storageRootKey, paths));
     this._crossTabCoordinator.onRemoteChange((notification) => {
       this._remoteChanges.apply(notification);
     });
@@ -372,6 +428,32 @@ export class WorkspaceFileService {
       const backend: FileSystemBackend = storageRootKey.startsWith('webaccess:') ? 'webaccess' : 'opfs';
       this._pipeline.publishRecoveredRemovals(storageRootKey, backend, providerPaths);
     });
+    /* A dead node host disposed its roots' providers: their routes stop serving the dead ones and the roots are
+     * published `unreachable`, so a re-check admits them again from the next host instead of every read failing on
+     * a closed channel until reload. */
+    this._registry.setRootsLostListener((storageRootKeys) => {
+      for (const storageRootKey of storageRootKeys) {
+        this._externalChanges.loseRoot(storageRootKey);
+      }
+      // async-iife: bootstrap -- a host dies on its channel's close, not a caller's.
+      void this._enqueueTopologyFollowUp(async () => {
+        try {
+          await this._reconcileRouteMounts();
+        } finally {
+          this._publishRootStatusesIfChanged();
+        }
+      });
+    });
+  }
+
+  /**
+   * The `trust` option this service was made with (E1b): fixed for its life, so a change applies to the next session.
+   *
+   * @internal
+   * @returns `'on'` or `'off'`.
+   */
+  public get trust(): TrustMode {
+    return this._trust;
   }
 
   /**
@@ -1150,12 +1232,21 @@ export class WorkspaceFileService {
    * Subscribe to filesystem changes matching the request.
    * Identical requests share one underlying subscription (ref-counted).
    *
+   * Each path is resolved as a mount prefix is (`resolveAuthorityPath`): `.`
+   * and `..` segments are resolved.
+   *
    * @param request - paths, recursive, includes/excludes, and filter
    * @param handler - callback for matching WatchEvents
    * @returns unsubscribe function
+   * @throws `VirtualPathError` (`@taucad/utils/path`) for an empty, relative, `//`-prefixed,
+   * backslash or control-character path, or one that escapes `/`.
    */
   public watch(request: WatchRequest, handler: (event: WatchEvent) => void): () => void {
-    return this._watchRegistry.watch(request, handler);
+    /* Spelled as mount prefixes are, so a path with `.` or `..` is reset by the routes it resolves into (FW5). */
+    return this._watchRegistry.watch(
+      { ...request, paths: request.paths.map((path) => resolveAuthorityPath(path)) },
+      handler,
+    );
   }
 
   /**
@@ -1169,6 +1260,10 @@ export class WorkspaceFileService {
    */
   public async pollExternalChanges(root?: string): Promise<boolean> {
     const nativelyObserved = await this._externalChanges.poll(root);
+    if (root === undefined) {
+      /* The same moments run the audit at once when its last whole cycle is older than its interval (A4). */
+      this._auditTick(true);
+    }
     /* The same moments — a poll, a tab regaining visibility — compare the warm
      * Project Indexes of the roots other programs edit (D5); a root only Tau
      * writes learns every change from its own hooks and is never compared here. */
@@ -1233,12 +1328,13 @@ export class WorkspaceFileService {
   }
 
   /**
-   * Verify only the current exact project binding, without scanning or repairing storage.
-   * @param input - Durable project identity to verify.
+   * Verify only the current exact project binding, without scanning or repairing storage: the route at
+   * `/projects/<routeId>`, whose directory must hold `projectId`.
+   * @param input - The route to verify and the project its directory must hold.
    * @returns A verified project, discovery fallback, unavailable storage, or superseded authority.
    */
-  public async verifyProjectRoute(input: { projectId: string }): Promise<ProjectRouteVerification> {
-    if (!projectIdSchema.safeParse(input.projectId).success) {
+  public async verifyProjectRoute(input: ProjectRouteKeys): Promise<ProjectRouteVerification> {
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: input.routeId, projectId: input.projectId }).success) {
       return { status: 'discovery-required' };
     }
     const configuration = this._projectConfigurationTail;
@@ -1249,12 +1345,13 @@ export class WorkspaceFileService {
     if (this._projectConfigurationFailed) {
       return { status: 'unavailable' };
     }
-    const route = projectRoute(input.projectId);
+    const route = projectRoute(input.routeId);
     const mount = this._mountTable.getExactMount(route);
     if (!this._projectRoutes.has(route) || mount?.kind !== 'project' || mount.storageRootKey === undefined) {
       return { status: 'discovery-required' };
     }
     const result = await this._projectDirectories.verifyProjectRoute({
+      routeId: input.routeId,
       projectId: input.projectId,
       provider: mount.provider,
       directory: mount.providerBasePath,
@@ -1273,7 +1370,38 @@ export class WorkspaceFileService {
    * @returns Manifests and per-root completeness from the configured physical roots.
    */
   public async listProjectManifests(): Promise<ProjectDiscoveryResult> {
+    this._startAudit();
     return this._projectDirectories.listProjectManifests();
+  }
+
+  /**
+   * Prove from storage whether any configured root still carries a project id: every root available, every
+   * directory's identity record read, under the project's lock. The discovery index is never asked (A1).
+   *
+   * The caller says whether a person waits on it (FW4): `sweep`, the default, runs in its own bounded window behind
+   * interactive calls; `background` (the orphan sweep) yields to interactive calls until it holds the id's lock.
+   *
+   * @param projectId - The id.
+   * @param options - The sweep's lane.
+   * @returns `absent`, `present` with the directories that carry it, or `unknown`.
+   */
+  public async verifyAbsent(
+    projectId: ProjectId,
+    options?: Readonly<{ lane?: VerifyAbsentLane }>,
+  ): Promise<ProjectAbsence> {
+    return this._projectDirectories.verifyAbsent(projectId, { lane: options?.lane ?? 'sweep' });
+  }
+
+  /**
+   * Read known locations of a project id from storage under its locks (fast-path FW3, `probe`): the caller's locators
+   * and the discovery index's, each answered `held`, `vacant` or `unknown`; and, with `root`, that root's child names
+   * listed afresh. The index only nominates.
+   *
+   * @param request - The id, its nominations and the location to leave out; the root whose names to list.
+   * @returns Each location's answer, and the root's names when they could be listed.
+   */
+  public async probeProjectDirectories(request: ProjectDirectoryProbeRequest): Promise<ProjectDirectoryProbe> {
+    return this._projectDirectories.probeProjectDirectories(request);
   }
 
   /**
@@ -1287,7 +1415,7 @@ export class WorkspaceFileService {
    * product's manifest (boundary rule `project-manifest`). */
   public async adoptProjectDirectory(
     locator: ProjectLocator,
-    options?: { readonly id?: string },
+    options?: { readonly id?: ProjectId },
   ): ReturnType<ProjectDirectories['adoptProjectDirectory']> {
     return this._projectDirectories.adoptProjectDirectory(locator, options);
   }
@@ -1433,6 +1561,7 @@ export class WorkspaceFileService {
         changed.push(mount.prefix);
       }
     }
+    this._discoveryIndex.drop(storageRootKey);
     const retainedDiscoveryRoots = this._discoveryRoots.filter((root) => root.storageRootKey !== storageRootKey);
     if (retainedDiscoveryRoots.length !== this._discoveryRoots.length) {
       this._discoveryRoots = retainedDiscoveryRoots;
@@ -1465,6 +1594,8 @@ export class WorkspaceFileService {
 
   /** Release all resources: watches, providers, caches, and event bus. */
   public dispose(): void {
+    clearInterval(this._auditTimer);
+    this._auditTimer = undefined;
     this._projectDirectories.dispose();
     this._externalChanges.dispose();
     this._projectIndexes.dispose();
@@ -1476,6 +1607,55 @@ export class WorkspaceFileService {
     this._watchRegistry.dispose();
     this._registry.disposeAll();
     this._eventBus.dispose();
+  }
+
+  /** Start the discovery audit's timer once a pass has warmed the index: one rolling cycle per interval (A4). */
+  private _startAudit(): void {
+    if (this._auditTimer !== undefined) {
+      return;
+    }
+    this._audit.tickedAt = Date.now();
+    this._audit.cycledAt = Date.now();
+    this._auditTimer = setInterval(() => {
+      this._auditTick(false);
+    }, auditTickMilliseconds);
+    /* A Node host must not stay alive for the audit alone. */
+    (this._auditTimer as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * One audit tick: a share of every warm directory, so one whole cycle takes the interval; a whole cycle at once when
+   * the last one is older than the interval, as after a freeze or a hidden page. Background work: never awaited.
+   */
+  private _auditTick(onlyWhenOverdue: boolean): void {
+    const now = Date.now();
+    /* One and a half intervals: the rolling cycle wraps within one, so its wrap never meets the threshold (review N3). */
+    const overdue = now - this._audit.cycledAt > 1.5 * discoveryAuditIntervalMilliseconds;
+    if (this._audit.running || this._auditTimer === undefined || (onlyWhenOverdue && !overdue)) {
+      return;
+    }
+    const share = Math.min(1, Math.max(0, now - this._audit.tickedAt) / discoveryAuditIntervalMilliseconds);
+    this._audit.tickedAt = now;
+    this._audit.running = true;
+    // async-iife: bootstrap -- the audit is background work on its own timer, never a caller's.
+    void (async () => {
+      try {
+        /* The audit reports when every warm root last completed a whole cycle, rolling or not, so an overdue cycle runs
+         * only when the rolling one fell behind (review M3). */
+        const cycledAt = await this._projectDirectories.auditDiscovery(overdue ? undefined : share);
+        if (cycledAt !== undefined) {
+          this._audit.cycledAt = Math.max(this._audit.cycledAt, cycledAt);
+        }
+        /* An overdue whole cycle runs at most once per interval, whatever a root that keeps failing reports (review N1). */
+        if (overdue) {
+          this._audit.cycledAt = Math.max(this._audit.cycledAt, now);
+        }
+      } catch {
+        /* A failed audit leaves its directories as they were; the next tick tries again. */
+      } finally {
+        this._audit.running = false;
+      }
+    })();
   }
 
   /* A row as a rooted view's stat answers it: settled as its mount's marks say, a pending entry as its object (D9). */
@@ -1628,6 +1808,11 @@ export class WorkspaceFileService {
        * have moved any route's physical bytes, so no index is trustworthy. */
       changed.push('/');
     }
+    for (const storageRootKey of this._discoveryIndex.storageRootKeys()) {
+      if (!stagedRoots.some((root) => root.storageRootKey === storageRootKey)) {
+        this._discoveryIndex.drop(storageRootKey);
+      }
+    }
     this._discoveryRoots = stagedRoots;
     this._rootEntries = rootEntries;
     this._stagedRoutes = { projects: stagedInputs, checkouts: stagedCheckoutInputs };
@@ -1729,14 +1914,22 @@ export class WorkspaceFileService {
     const stagedPrefixes = new Set<string>();
     const staged: StagedRouteMount[] = [];
     for (const config of projects) {
+      /* The report names the route the entry asked for beside its project, both as sent. */
       const skip = (reason: SkippedConfigurationEntry['reason']): void => {
-        skipped.push({ kind: 'project', reason, projectId: config.projectId });
+        skipped.push({
+          kind: 'project',
+          reason,
+          routeId: config.routeId,
+          projectId: config.projectId,
+        });
       };
-      if (!projectIdSchema.safeParse(config.projectId).success) {
+      /* The two keys are checked together: a minted route id, or the project id's own migrated key (OQ3). The bridge
+       * passes an entry whose keys do not parse as it was sent (B3), so this check is what skips and reports it. */
+      if (!workingCopyKeysSchema.safeParse({ workingCopyId: config.routeId, projectId: config.projectId }).success) {
         skip('invalid-project-id');
         continue;
       }
-      const prefix = projectRoute(config.projectId);
+      const prefix = projectRoute(config.routeId);
       if (resolveAuthorityPath(prefix) !== prefix || stagedPrefixes.has(prefix)) {
         skip('duplicate-route');
         continue;
@@ -2077,14 +2270,11 @@ export class WorkspaceFileService {
     if (mount !== undefined) {
       this._pipeline.emitChangeEvent({ type: 'directoryDeleted', path, backend: mount.backend });
     }
-    if (notifyPeers) {
-      const projectId = parseRoute(path).id;
-      if (projectId && mount?.storageRootKey !== undefined) {
-        this._crossTabCoordinator.notifyProjectUnavailable(projectId, {
-          storageRootKey: mount.storageRootKey,
-          providerBasePath: mount.providerBasePath,
-        });
-      }
+    if (notifyPeers && parseRoute(path).id !== undefined && mount?.storageRootKey !== undefined) {
+      this._crossTabCoordinator.notifyProjectUnavailable(path, {
+        storageRootKey: mount.storageRootKey,
+        providerBasePath: mount.providerBasePath,
+      });
     }
   }
 
@@ -2093,13 +2283,15 @@ export class WorkspaceFileService {
    * every watcher of a moved route needs.
    *
    * @param prefixes - The mount prefixes that changed. Each evicts its own index
-   * and the one that now covers it; every other root stays warm (W7c).
+   * and the one that now covers it; every other root stays warm (W7c). Each
+   * resets only the watches that can see it (fast-path FW5); `/`, a changed
+   * discovery-root set, resets every watch.
    */
   private _resetTopologyState(prefixes: readonly string[]): void {
     for (const prefix of prefixes) {
       this._projectIndexes.evict(prefix);
     }
-    this._watchRegistry.emitResetAll();
+    this._watchRegistry.emitReset(prefixes);
   }
 
   private async _statToTreeNode(
@@ -2133,6 +2325,7 @@ export class WorkspaceFileService {
    */
   private _indexRoot(root: string): {
     provider: FileSystemProvider;
+    background: () => FileSystemProvider;
     path: string;
     persist?: { lockName: string };
   } {
@@ -2145,6 +2338,7 @@ export class WorkspaceFileService {
       provider.capabilities.trustworthyMtime === true;
     return {
       provider,
+      background: () => this._registry.backgroundOperation(provider),
       path,
       ...(persists ? { persist: { lockName: `tau-index:${entry.storageRootKey}:${path}` } } : {}),
     };
@@ -2219,12 +2413,9 @@ export class WorkspaceFileService {
   }
 
   private _assertBoundProjectRoute(path: string): void {
-    const route = parseRoute(resolveAuthorityPath(path));
-    if (route.kind !== 'project' || route.id === undefined) {
-      return;
-    }
-    if (this._mountTable.getExactMount(projectRoute(route.id))?.kind !== 'project') {
-      throw new UnboundProjectRouteError(route.id);
+    const { kind, head } = parseRoute(resolveAuthorityPath(path));
+    if (kind === 'project' && head !== undefined && this._mountTable.getExactMount(head)?.kind !== 'project') {
+      throw new UnboundProjectRouteError(head);
     }
   }
 

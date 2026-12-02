@@ -8,6 +8,17 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChats, useProjectChatUsage } from '#hooks/use-chats.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { generatePrefixedId } from '@taucad/utils/id';
+import { idPrefix } from '@taucad/types/constants';
+
+/* A listed row's working copy, with a minted key distinct from its project id (project identity W3). */
+const healthyCopy = {
+  workingCopyId: workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)),
+  projectId: projectIdSchema.parse('proj_healthy00000000000000'),
+};
+/* A project route's key: still its project id's migrated key until W5 keys routes by working copy. */
+const routeKey = 'proj_project00000000000000';
 
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: vi.fn() }));
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: vi.fn() }));
@@ -27,12 +38,12 @@ it('does not expose another project metadata failure on a healthy scoped chat qu
   const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const view = renderHook(() => useChats('healthy-project'), { wrapper });
+  const view = renderHook(() => useChats(healthyCopy), { wrapper });
   try {
     await waitFor(() => {
       expect(view.result.current.isLoading).toBe(false);
     });
-    expect(manager.getChatsForResource).toHaveBeenCalledWith('healthy-project', { includeDeleted: false });
+    expect(manager.getChatsForResource).toHaveBeenCalledWith(healthyCopy.workingCopyId, { includeDeleted: false });
     expect(view.result.current.chats).toEqual([]);
     expect(view.result.current.error).toBeUndefined();
   } finally {
@@ -54,16 +65,16 @@ it('stops a live writer before purging and invalidates collection and row caches
   const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(() => useChats('project', { enabled: false }), { wrapper });
+  const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
   const purge = result.current.purgeChat('chat');
   expect(store.removeChat).toHaveBeenCalledWith('chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
   await purge;
-  expect(manager.purgeChat).toHaveBeenCalledWith('chat');
+  expect(manager.purgeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.getChatsForResource).not.toHaveBeenCalled();
   expect(invalidate.mock.calls).toEqual([
-    [{ queryKey: ['chats', 'project'] }],
+    [{ queryKey: ['chats', routeKey] }],
     [{ queryKey: ['all-chats'] }],
     [{ queryKey: ['chat', 'chat'] }],
   ]);
@@ -86,7 +97,7 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
   const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(() => useChats('project', { enabled: false }), { wrapper });
+  const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
   await expect(result.current.purgeChat('chat')).rejects.toThrow(`${failure} failed`);
   if (failure === 'stop') {
     expect(manager.purgeChat).not.toHaveBeenCalled();

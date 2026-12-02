@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectIdSchema } from '@taucad/types';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { act, render, screen } from '@testing-library/react';
@@ -9,6 +10,7 @@ import type { Chat } from '@taucad/chat';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import * as questionTool from '@taucad/chat-ui/utils/question-tool';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import type { ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
@@ -31,7 +33,7 @@ import {
   useProjectSidebarRow,
   useSidebarCommands,
 } from '#hooks/use-sidebar-status.js';
-import type { ProjectSidebarRow, useLiveNow } from '#hooks/use-sidebar-status.js';
+import type { ChatSidebarStatus, ProjectSidebarRow, useLiveNow } from '#hooks/use-sidebar-status.js';
 import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import { toSnapshotCallback } from '@taucad/ui-core/lib/xstate-test.utils';
 import type { SnapshotListener } from '@taucad/ui-core/lib/xstate-test.utils';
@@ -140,20 +142,16 @@ const idleWindowMilliseconds = 30 * 60 * 1000;
 const registrySend = vi.fn();
 const sessionSend = vi.fn();
 
-const sidebarProject: ProjectListItem = {
-  $schema: 'https://tau.new/schemas/tau-v1.json',
-  id: 'enclosure',
+const sidebarProject: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_enclosure000000000000'),
   name: 'Enclosure',
   description: 'Enclosure',
-  tags: [],
-  assets: { main: { entryPath: 'main.ts' } },
-  lastActivityAt: 0,
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/enclosure' },
   slugs: { workspaceSlug: 'home', projectSlug: 'enclosure' },
-};
+});
 const sidebarChat: Chat = {
   id: 'sweep',
-  resourceId: sidebarProject.id,
+  resourceId: sidebarProject.projectId,
   name: 'Wall thickness sweep',
   messages: [],
   createdAt: 0,
@@ -221,6 +219,9 @@ const sessionRefFor = (projectId: string): ProjectSessionActorRef =>
     },
   }) as unknown as ProjectSessionActorRef;
 
+/** The chats whose transient cause the store says has held (HA-I8). */
+const reconnecting = new Set<string>();
+
 /** The chat store's roots, as the sidebar reads them (PV-S5). */
 const fakeChats = {
   chatRootsOf: (projectId: string) => new Map(Object.entries(fakeRegistry.chatReferences[projectId] ?? {})),
@@ -229,6 +230,7 @@ const fakeChats = {
   subscribeProjection: () => () => undefined,
   subscribeMembership: () => () => undefined,
   isUnread: (chatId: string) => fakeRegistry.unread.has(chatId),
+  isReconnecting: (chatId: string) => reconnecting.has(chatId),
   subscribeUnread: () => () => undefined,
 } as unknown as ChatSessionStore;
 
@@ -274,7 +276,6 @@ const liveProject = (projectId: string, status: Partial<SessionsProjectStatus> =
     dirty: false,
     pushed: true,
     pending: 0,
-    chatReady: true,
     availability: 'settled',
     ...status,
   };
@@ -350,6 +351,7 @@ beforeEach(() => {
     getProjection: fakeChats.getProjection,
     subscribeProjection: fakeChats.subscribeProjection,
     isUnread: fakeChats.isUnread,
+    isReconnecting: fakeChats.isReconnecting,
     subscribeUnread: fakeChats.subscribeUnread,
   } as unknown as ReturnType<typeof useChatSessionStore>);
   vi.mocked(useSessions).mockImplementation(() => fakeRegistry.actor);
@@ -665,6 +667,23 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       { type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' },
     ]);
     expect(chatStatusLabel(selectChatStatus(actor.getSnapshot(), false))).toBe('Failed · kernel crashed while meshing');
+  });
+
+  /* HA-I8: the row says "Reconnecting…" exactly while the store's transient cause fact holds, and its run state else. */
+  it('should read Reconnecting… only while the store says a transient cause holds', () => {
+    liveProject(sidebarProject.id);
+    driveChat(sidebarProject.id, sidebarChat.id, [{ type: 'runLifecycle', phase: 'running' }]);
+    const chatOf = (): ChatSidebarStatus | undefined =>
+      readProjectStatus(fakeRegistry.actor, fakeChats, sidebarProject.id).chats.get(sidebarChat.id);
+    expect(chatOf()?.state).toBe('working');
+    reconnecting.add(sidebarChat.id);
+    try {
+      expect(chatOf()?.state).toBe('reconnecting');
+      expect(selectChatFacts(chatOf()!)).toEqual({ mark: 'running', sentence: 'Reconnecting…' });
+    } finally {
+      reconnecting.delete(sidebarChat.id);
+    }
+    expect(chatOf()?.state).toBe('working');
   });
 
   /* D16: the count hangs off the disc; the disc keeps the slot's centre. */

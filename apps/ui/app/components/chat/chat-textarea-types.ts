@@ -1,3 +1,4 @@
+import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
 import type { CadReference } from '@taucad/chat/references';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import {
@@ -20,7 +21,13 @@ import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 import type { DraftAttachmentOptions } from '#hooks/use-chat.js';
 import type { DraftAttachment, DraftAttachmentSource, PendingDraftImage } from '@taucad/chat-ui/hooks/draft.machine';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
-import { attachmentModelForExecution, attachmentSendBlockReason } from '#utils/chat.utils.js';
+import { usePinPictureInFlight } from '#components/comments/pin-pictures-in-flight.js';
+import {
+  attachmentModelForExecution,
+  attachmentSendBlockReason,
+  hasCommentWords,
+  hasDraftContent,
+} from '#utils/chat.utils.js';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import { homeComposerAttachmentDirectory, useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
 import type { ResolvedModel } from '#hooks/use-models.js';
@@ -34,6 +41,7 @@ import { getClipboardImageFiles, handleClipboardImagePaste } from '@taucad/chat-
 import { readAttachmentFile } from '@taucad/chat-ui/utils/attachment-intake';
 import type { AttachmentIntakeRefusal } from '@taucad/chat-ui/utils/attachment-intake';
 import type { ClipboardPasteEvent } from '@taucad/chat-ui/components/chat-paste-handler';
+import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
 import {
   attachmentTranscodeSourcesSnapshot,
   loadAttachmentTranscodeSources,
@@ -66,6 +74,8 @@ export type ChatTextareaSubmitPayload = {
   readonly references?: readonly CadReference[];
   /** The draft's comments and annotated pictures; present only when there are some. */
   readonly annotations?: MessageAnnotations;
+  /** Aborts a send not yet handed to the chat: a replayed queued send the person cancelled. */
+  readonly signal?: AbortSignal;
 };
 
 /** Count a file intake refused and say so, naming its format and the next step. */
@@ -164,6 +174,8 @@ const parseFileDragPaths = (raw: string): string[] => {
 
 export type ChatTextareaHandle = {
   focus: () => void;
+  /** Send the draft as the composer's own Send would; nothing happens when the composer cannot send it. */
+  submit: () => Promise<void>;
 };
 
 export type ChatTextareaProperties = {
@@ -189,8 +201,8 @@ export type ChatTextareaProperties = {
   readonly className?: string;
   readonly enableContextActions?: boolean;
   readonly enableKernelSelector?: boolean;
-  /** Where a project created from this draft goes: Home's location control, in the bar. */
-  readonly creationLocationControl?: React.ReactNode;
+  /** Where a project created from this draft goes: Home's location, chosen in the + menu. */
+  readonly creationLocation?: ProjectCreationLocationState;
   /** Blocks every submit path while external prerequisites are unresolved. */
   readonly isSubmitDisabled?: boolean;
   readonly mode?: 'main' | 'edit';
@@ -214,6 +226,23 @@ export type ChatTextareaLogicOptions = Pick<
   readonly onViewerScreenshotDrop?: (entryPath: string) => void;
   /** Called when an editor tab or file-tree row is dropped — the host should insert file-link chips. */
   readonly onAddContextChips?: (paths: string[]) => void;
+};
+
+/**
+ * Each marked up image of a draft with what its tile draws: its record and the comments pinned on it.
+ *
+ * @param annotations - The draft's annotations.
+ * @returns The tiles' mark up, by attachment URL.
+ */
+const tileMarkupOf = (annotations: MessageAnnotations | undefined): ReadonlyMap<string, TileMarkupInput> => {
+  const markup = new Map<string, TileMarkupInput>();
+  for (const image of annotations?.images ?? []) {
+    const comments = (annotations?.comments ?? []).filter((comment) => comment.image === image.id);
+    if (image.attachment !== undefined && (comments.length > 0 || image.marks.length > 0)) {
+      markup.set(image.attachment, { image, comments });
+    }
+  }
+  return markup;
 };
 
 /**
@@ -276,7 +305,11 @@ export function useChatTextareaLogic({
   containerReference: React.RefObject<HTMLDivElement | null>;
 
   // Handlers
-  handleSubmit: (finalizedText?: string, references?: readonly CadReference[]) => Promise<void>;
+  handleSubmit: (
+    finalizedText?: string,
+    references?: readonly CadReference[],
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ) => Promise<void>;
   handleCancelClick: () => void;
   handleTextareaKeyDown: (event: React.KeyboardEvent) => void;
   handleDragOver: (event: ChatDragEvent) => void;
@@ -297,6 +330,10 @@ export function useChatTextareaLogic({
   removeAttachment: (index: number) => void;
   /** This composer's draft holds at least one comment. */
   hasDraftComments: boolean;
+  /** At least one of the draft's comments has words, so it is something to send on its own. */
+  hasCommentWords: boolean;
+  /** The comment numbers pinned on each draft image, by attachment URL, for its tile. */
+  markupByAttachment: ReadonlyMap<string, TileMarkupInput>;
   setDraftToolChoice: (choice: ToolSelection) => void;
   setShowContextMenu: (show: boolean) => void;
   setAtSymbolPosition: (position: number) => void;
@@ -326,6 +363,7 @@ export function useChatTextareaLogic({
     resume,
     attachmentSource,
     agentActivity,
+    draftActorRef,
   } = useChatComposer();
   /* A turn being admitted, or a send leaving for one, is stoppable before any byte streams: Stop puts it back. */
   const canStop =
@@ -378,7 +416,12 @@ export function useChatTextareaLogic({
     mode === 'main' ? state.draftAnnotations : state.editDraftAnnotations,
   );
   const sendBlockReason = attachmentSendBlockReason(attachments, attachmentModel);
-  const isAttaching = useDraftSelector((state) => (mode === 'main' ? state.attachingMain : state.attachingEdit));
+  const markupByAttachment = useMemo(() => tileMarkupOf(annotations), [annotations]);
+  /* A comment's picture is rendered before it joins the attachment queue: Send waits for it as for any attachment. */
+  const isPicturing = usePinPictureInFlight(mode === 'main' ? draftActorRef : undefined);
+  const isAttaching =
+    useDraftSelector((state) => (mode === 'main' ? state.attachingMain : state.attachingEdit)) || isPicturing;
+  const hasWords = hasCommentWords(annotations);
   const pendingImages = useDraftSelector((state) => (mode === 'main' ? state.pendingMain : state.pendingEdit));
   const canResume =
     mode === 'main' &&
@@ -387,6 +430,7 @@ export function useChatTextareaLogic({
     status !== 'submitted' &&
     inputText.trim().length === 0 &&
     attachments.length === 0 &&
+    !hasWords &&
     !isAttaching &&
     !isSubmitting &&
     !isSubmitDisabled;
@@ -520,7 +564,11 @@ export function useChatTextareaLogic({
   ]);
 
   const handleSubmit = useCallback(
-    async (finalizedText?: string, references?: readonly CadReference[]): Promise<void> => {
+    async (
+      finalizedText?: string,
+      references?: readonly CadReference[],
+      options?: Readonly<{ signal?: AbortSignal }>,
+    ): Promise<void> => {
       if (
         isSubmittingRef.current ||
         submitInFlightRef.current ||
@@ -532,7 +580,13 @@ export function useChatTextareaLogic({
       }
 
       const content = finalizedText ?? inputTextRef.current;
-      if (content.trim().length === 0 && attachmentsRef.current.length === 0) {
+      if (
+        !hasDraftContent({
+          text: content,
+          attachments: attachmentsRef.current,
+          annotations: annotationsRef.current,
+        })
+      ) {
         resumeRef.current?.();
         return;
       }
@@ -545,6 +599,7 @@ export function useChatTextareaLogic({
           attachments: attachmentsRef.current,
           ...(references === undefined || references.length === 0 ? {} : { references }),
           ...(annotationsRef.current === undefined ? {} : { annotations: annotationsRef.current }),
+          ...(options?.signal === undefined ? {} : { signal: options.signal }),
         });
       } finally {
         submitInFlightRef.current = false;
@@ -707,8 +762,11 @@ export function useChatTextareaLogic({
     }
   }, [textareaReference]);
 
-  // Expose focus method via ref
-  useImperativeHandle(ref, () => ({ focus: focusInput }), [focusInput]);
+  // Expose focus and Send via ref
+  useImperativeHandle(ref, () => ({ focus: focusInput, submit: async () => handleSubmit() }), [
+    focusInput,
+    handleSubmit,
+  ]);
 
   const handlePaste = useCallback(
     (event: ClipboardPasteEvent): boolean => {
@@ -937,6 +995,8 @@ export function useChatTextareaLogic({
     focusInput,
     removeAttachment,
     hasDraftComments: (annotations?.comments.length ?? 0) > 0,
+    hasCommentWords: hasWords,
+    markupByAttachment,
     setDraftToolChoice,
     setShowContextMenu,
     setAtSymbolPosition,

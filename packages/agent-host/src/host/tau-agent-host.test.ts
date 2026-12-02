@@ -171,6 +171,99 @@ describe('createTauAgentHost', () => {
     await host.close();
   });
 
+  // WP-10 step B: a driver's rows answer once ordered; the request and the run's end wait for them to be durable.
+  it('should send no request and settle no run until the driver rows are durable', async () => {
+    const file = createMemoryLogFile();
+    const flush = Promise.withResolvers<void>();
+    let waits = 0;
+    const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
+      yield { type: 'text-delta', text: 'hello' };
+      yield { type: 'completed', stopReason: 'stop' };
+    });
+    const host = createTauAgentHost(
+      hostOptions({
+        openEventLog: async () => {
+          const log = await file.open();
+          return {
+            ...log,
+            appendOrdered: log.appendMany!,
+            durable: async () => {
+              waits += 1;
+              await flush.promise;
+            },
+          };
+        },
+        transport: { funding: fundedFacet(), stream },
+        toolRegistry: tools(async () => ({ content: null, isError: false })),
+        idPrefix: 'barrier',
+      }),
+    );
+    /* Its answer waits for the committed turn, so for the flush too. */
+    const admitted = host.admit({
+      chatId: 'chat-barrier',
+      runId: 'run-barrier',
+      trigger: 'submit',
+      message: { id: 'turn-barrier', role: 'user', content: 'Go.' },
+    });
+    await vi.waitFor(() => {
+      expect(waits).toBeGreaterThan(0);
+    });
+    await expect(readLog(file)).resolves.toContainEqual(expect.objectContaining({ type: 'model.invocation-prepared' }));
+    expect(stream).not.toHaveBeenCalled();
+    await expect(host.snapshot('chat-barrier')).resolves.toMatchObject({ state: 'running' });
+
+    flush.resolve();
+    await admitted;
+    await vi.waitFor(async () => {
+      await expect(host.snapshot('chat-barrier')).resolves.toMatchObject({ state: 'completed' });
+    });
+    expect(stream).toHaveBeenCalledTimes(1);
+    await host.close();
+  });
+
+  it('should fail the run when its rows cannot be made durable', async () => {
+    const file = createMemoryLogFile();
+    let waits = 0;
+    const host = createTauAgentHost(
+      hostOptions({
+        openEventLog: async () => {
+          const log = await file.open();
+          return {
+            ...log,
+            appendOrdered: log.appendMany!,
+            /* The request's barrier passes; every flush after the reply fails. */
+            durable: async () => {
+              waits += 1;
+              if (waits > 2) {
+                throw Object.assign(new Error('flush failed'), { code: 'LOG_POISONED' });
+              }
+            },
+          };
+        },
+        transport: {
+          funding: fundedFacet(),
+          async *stream(): AsyncGenerator<ModelStreamEvent> {
+            yield { type: 'text-delta', text: 'hello' };
+            yield { type: 'completed', stopReason: 'stop' };
+          },
+        },
+        toolRegistry: tools(async () => ({ content: null, isError: false })),
+        idPrefix: 'undurable',
+      }),
+    );
+    await host.admit({
+      chatId: 'chat-undurable',
+      runId: 'run-undurable',
+      trigger: 'submit',
+      message: { id: 'turn-undurable', role: 'user', content: 'Go.' },
+    });
+    await vi.waitFor(async () => {
+      await expect(host.snapshot('chat-undurable')).resolves.not.toMatchObject({ state: 'running' });
+    });
+    await expect(host.snapshot('chat-undurable')).resolves.not.toMatchObject({ state: 'completed' });
+    await host.close();
+  });
+
   it('publishes live deltas before their durable assistant completion', async () => {
     const order: string[] = [];
     const file = createMemoryLogFile();
@@ -1379,8 +1472,14 @@ the cancelled tools left the system unchanged.
     await vi.waitFor(async () => {
       await expect(host.snapshot(chatId)).resolves.toMatchObject({ state: 'paused' });
     });
-    const [pending] = await host.pendingInterrupts(runId);
-    return { host, file, chatId, runId, interruptId: pending!.interruptId, epochs, hooks, held: held.promise, release };
+    /* From the log, not `pendingInterrupts`: that answers behind the chat's writes, and `hold` keeps one in flight. */
+    const rows = await readLog(file);
+    const [interruptId] = rows.flatMap((event) =>
+      event.type === 'interrupt.recorded' && event.runId === runId && event.phase === 'requested'
+        ? [event.interruptId]
+        : [],
+    );
+    return { host, file, chatId, runId, interruptId: interruptId!, epochs, hooks, held: held.promise, release };
   };
 
   /*
@@ -3175,6 +3274,87 @@ the cancelled tools left the system unchanged.
     await host.close();
   });
 
+  /* Windows flushes slowly (`FlushFileBuffers`): an external agent that asks and dies before the request's batch is
+   * durable must still have its request settled by the ending, or the approval stays pending for good (#2398). */
+  it('should settle an external request whose rows are still flushing when the agent dies', async () => {
+    let held: PromiseWithResolvers<void> | undefined;
+    const file = createMemoryLogFile({
+      sync: async () => {
+        await held?.promise;
+      },
+    });
+    const died = Promise.withResolvers<void>();
+    const externalPort: ExternalAgentPort = {
+      list: () => ['stub-agent'],
+      run: async (turn) => {
+        /* Every flush from here on waits for the test: the request's batch is written, not yet durable. */
+        held = Promise.withResolvers<void>();
+        // async-iife: bootstrap -- the agent asks and never waits for the answer: it dies first.
+        void (async (): Promise<void> => {
+          try {
+            await turn.approve({ prompt: 'write hello.txt' });
+          } catch {
+            /* The run ended without an answer. */
+          }
+        })();
+        await died.promise;
+        throw new Error('The agent died with its request outstanding.');
+      },
+    };
+    const host = createTauAgentHost({
+      ...hostOptions({
+        openEventLog: file.open,
+        transport: {
+          funding: { type: 'unfunded' },
+          stream: () => {
+            throw new Error('An external turn must never reach the Tau model.');
+          },
+        },
+        toolRegistry: tools(async () => ({ content: null, isError: false })),
+        idPrefix: 'external-unflushed',
+      }),
+      externalRunners: { acp: externalPort },
+    });
+    const runId = 'run-external-unflushed';
+    const read = async (): Promise<readonly AgentLogEvent[]> => {
+      const log = await file.open();
+      return log.read();
+    };
+
+    await host.admit({
+      chatId: 'chat-external-unflushed',
+      runId,
+      trigger: 'submit',
+      message: { id: 'turn-external-unflushed', role: 'user', content: 'Run this elsewhere.' },
+      config: {
+        systemPrompt: 'unused by an external turn',
+        toolChoice: 'none',
+        agent: { kind: 'acp', id: 'stub-agent' },
+      },
+    });
+    await vi.waitFor(async () => {
+      const events = await read();
+      expect(events.some((event) => event.type === 'interrupt.recorded' && event.phase === 'requested')).toBe(true);
+    });
+    /* The agent dies while the request's flush is held, so its ending reaches M1 before the request's commit. */
+    died.resolve();
+    await flush();
+    held!.resolve();
+
+    await vi.waitFor(async () => {
+      const events = await read();
+      expect(events.some((event) => event.type === 'run.lifecycle' && event.state === 'failed')).toBe(true);
+    });
+    const events = await read();
+    const interrupts = events.flatMap((event) => (event.type === 'interrupt.recorded' ? [event] : []));
+    const requested = interrupts.find((event) => event.phase === 'requested');
+    expect(interrupts.filter((event) => event.phase === 'resolved')).toMatchObject([
+      { interruptId: requested?.interruptId, reason: 'cancelled' },
+    ]);
+    expect(await host.pendingInterrupts(runId)).toEqual([]);
+    await host.close();
+  });
+
   it.each([
     ['a retry the agent offers', ['retry'], true],
     // A usage limit: nothing helps *now*, and what clears it is time.
@@ -4721,6 +4901,37 @@ describe('reservation release and chat exclusivity (W0.5–W0.7)', () => {
       }),
     );
   }
+
+  // WP-11 item 4 (HP-04): the admission asks the client for its context, and the turn's first driver reuses it.
+  it('should ask the client for its context once in a turn', async () => {
+    const file = createMemoryLogFile();
+    let asked = 0;
+    const host = createTauAgentHost({
+      ...hostOptions({
+        openEventLog: file.open,
+        transport: okTransport,
+        toolRegistry: tools(async () => ({ content: null, isError: false })),
+        idPrefix: 'context-once',
+      }),
+      clientContext: async () => {
+        asked++;
+        return {};
+      },
+    });
+
+    await host.admit({
+      chatId: 'chat-context-once',
+      runId: 'run-1',
+      trigger: 'submit',
+      message: { id: 'turn-1', role: 'user', content: 'First.' },
+    });
+    await vi.waitFor(async () => {
+      expect(await host.snapshot('chat-context-once')).toMatchObject({ state: 'completed' });
+    });
+
+    expect(asked).toBe(1);
+    await host.close();
+  });
 
   const externalAgent = { kind: 'acp', id: 'stub-agent' } as const;
 

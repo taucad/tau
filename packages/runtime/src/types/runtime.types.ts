@@ -480,6 +480,11 @@ export type RenderCapability<
   content?: ContentCapability<RenderContentFor<Kernels, Middleware, Kernel>>;
   /** Cooperative cancellation support for in-flight renders. */
   cancellation?: 'cooperative';
+  /**
+   * The schema and defaults of the kernel's evaluate options; absent when it declares none. A request-scoped export
+   * opens its document with the export's own values for these keys, so its first evaluation is the export's build.
+   */
+  evaluateOptions?: { schema: JSONSchema7; defaults: Record<string, unknown> };
 };
 // oxlint-enable @typescript-eslint/no-explicit-any
 
@@ -523,6 +528,8 @@ export type CapabilitiesManifest<
       content?: ContentCapability<RenderContentFor<Kernels, Middleware, K>>;
       /** Cooperative cancellation support for in-flight renders. */
       cancellation?: 'cooperative';
+      /** The schema and defaults of the kernel's evaluate options; absent when it declares none. */
+      evaluateOptions?: { schema: JSONSchema7; defaults: Record<string, unknown> };
     };
   };
 };

@@ -51,7 +51,7 @@
  * is nowhere for a replayed update to go.
  */
 
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -144,6 +144,24 @@ const maskedPath = (message: string): Error => Object.assign(new Error(message),
 
 /** ACP protocol version this client speaks. @internal */
 export const protocolVersion = 1;
+
+/**
+ * The `.agents` directory under a session or skill root, in this platform's separators.
+ *
+ * @param directory - The root.
+ * @returns `<directory>/.agents`.
+ * @internal
+ */
+export const agentsDirectoryOf = (directory: string): string => join(directory, '.agents');
+
+/**
+ * The `.agents/skills` directory under a session or skill root, in this platform's separators.
+ *
+ * @param directory - The root.
+ * @returns `<directory>/.agents/skills`.
+ * @internal
+ */
+export const agentsSkillsDirectoryOf = (directory: string): string => join(directory, '.agents', 'skills');
 
 /** JSON-RPC code both pinned adapters answer with when the user is logged out. @internal */
 export const authRequiredCode = -32_000;
@@ -1240,7 +1258,7 @@ export const modelChoice = (
   | {
       readonly configId: string;
       readonly currentValue: string | undefined;
-      readonly models: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+      readonly models: ReadonlyArray<{ readonly id: string; readonly name: string; readonly description?: string }>;
       readonly values: readonly string[];
     }
   | undefined => {
@@ -1249,11 +1267,16 @@ export const modelChoice = (
     return undefined;
   }
   const listed = option.options.flatMap((entry) =>
-    ('options' in entry ? entry.options : [entry]).map((value) => ({ id: value.value, name: value.name })),
+    ('options' in entry ? entry.options : [entry]).map((value) => ({
+      id: value.value,
+      name: value.name,
+      /* A default alias names its target here ("Opus 5.5"), which the picker resolves. */
+      ...(value.description ? { description: value.description.slice(0, 256) } : {}),
+    })),
   );
   const counts = Map.groupBy(listed, (model) => model.name);
   const models = listed.map((model) =>
-    (counts.get(model.name)?.length ?? 0) > 1 ? { id: model.id, name: distinctModelName(model) } : model,
+    (counts.get(model.name)?.length ?? 0) > 1 ? { ...model, name: distinctModelName(model) } : model,
   );
   return {
     configId: option.id,

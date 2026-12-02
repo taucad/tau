@@ -9,6 +9,10 @@ import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import type { ProjectRootConfiguration } from '#mount-table.js';
 import type { ExternalChangeFact, FileSystemProvider, WatchEvent } from '#types.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
+import { racyTimestampMilliseconds } from '#external-change-ingest.js';
+import { backgroundIoConcurrency } from '#io-scheduler.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 type ObserverRecord = {
   readonly type: 'appeared' | 'disappeared' | 'modified' | 'moved' | 'unknown' | 'errored';
@@ -40,8 +44,8 @@ const fileHandle = (name: string): FileSystemFileHandle => {
   return handle as FileSystemFileHandle;
 };
 
-const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 const alphaPhysicalRoot = 'alpha-project';
 const betaPhysicalRoot = 'beta-project';
 
@@ -54,8 +58,8 @@ const webAccessConfiguration = (
   const scope = { backend: 'webaccess', directoryHandle, workspaceId } as const;
   return {
     projects: [
-      { backend: 'webaccess', workspaceId, projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-      { backend: 'webaccess', workspaceId, projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
     ],
     roots: [scope],
   };
@@ -68,6 +72,7 @@ afterEach(() => {
   TestFileSystemObserver.instances.length = 0;
   TestFileSystemObserver.observeHook = undefined;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function createWebAccessService(options?: {
@@ -267,7 +272,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
     expect(service.createRootedFileSystem(`/projects/${alphaProjectId}`).hashFiles).toBeUndefined();
   });
 
-  it('reads external snapshot file metadata with bounded concurrency', async () => {
+  it('reads external snapshot file metadata through the background lane (FW4)', async () => {
     let inFlight = 0;
     let maxInFlight = 0;
     const instrumentedFile = (name: string): FileSystemFileHandle =>
@@ -300,7 +305,8 @@ describe('WorkspaceFileService external webaccess observation', () => {
     });
     await service.pollExternalChanges(`/projects/${alphaProjectId}`);
 
-    expect(maxInFlight).toBe(16);
+    /* A snapshot poll is background work: the lane admits four of its browser calls at once, where sixteen ran before. */
+    expect(maxInFlight).toBe(backgroundIoConcurrency);
   });
 
   it('retains one observer and provider across wrappers for the same directory entry', async () => {
@@ -423,7 +429,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
         {
           backend: 'webaccess',
           workspaceId,
-          projectId: alphaProjectId,
+          ...migratedRouteKeys(alphaProjectId),
           providerBasePath: alphaPhysicalRoot,
         },
       ],
@@ -842,6 +848,10 @@ describe('WorkspaceFileService external webaccess observation', () => {
     await service.pollExternalChanges();
     expect(globalEvents).toEqual([]);
     await provider.writeFile('dropped-project/tau.json', '{}');
+    /* Past the racy window, so the write is settled when the poll captures it: a row inside the window is reported
+     * changed again by the next poll (discovery index A3), which `the racy guard` tests cover. */
+    const settledAt = Date.now() + racyTimestampMilliseconds + 1000;
+    vi.spyOn(Date, 'now').mockReturnValue(settledAt);
     await service.pollExternalChanges();
 
     expect(globalEvents).toEqual([{ type: 'reset' }, { type: 'reset' }, { type: 'reset' }]);
@@ -866,9 +876,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
   const alphaRoute = `/projects/${alphaProjectId}`;
   const betaRoute = `/projects/${betaProjectId}`;
 
-  const createCapabilityService = async (): Promise<{
+  const createCapabilityService = async (
+    armed = true,
+  ): Promise<{
     service: WorkspaceFileService;
     deliver: (facts: readonly ExternalChangeFact[]) => void;
+    recover: (facts: readonly ExternalChangeFact[]) => void;
   }> => {
     const fixtures = new ProviderRegistry();
     const observing = await fixtures.getProvider({ backend: 'memory', storageRootKey: 'memory:pin-observing' });
@@ -878,11 +891,22 @@ describe('WorkspaceFileService observation by declared capability', () => {
     await silent.writeFile(`${betaPhysicalRoot}/main.ts`, 'beta');
 
     let listener: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
+    let recovery: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
     Object.assign(observing, {
       observe: async (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
         listener = facts;
         return () => {
           listener = undefined;
+        };
+      },
+    });
+    /* Reports its recovery's changes; unarmed, it cannot observe itself (OPFS without FileSystemObserver). */
+    Object.assign(observing, {
+      ...(armed ? {} : { observe: async () => undefined }),
+      observeRecovery: (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
+        recovery = facts;
+        return () => {
+          recovery = undefined;
         };
       },
     });
@@ -906,8 +930,8 @@ describe('WorkspaceFileService observation by declared capability', () => {
     activeServices.push(service);
     await service.configureProjectRoots({
       projects: [
-        { backend: 'indexeddb', projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-        { backend: 'opfs', projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+        { backend: 'indexeddb', ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+        { backend: 'opfs', ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
       ],
       roots: [{ backend: 'indexeddb' }, { backend: 'opfs' }],
     });
@@ -918,6 +942,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
           throw new Error('The provider declared observe() but the authority never armed it.');
         }
         listener(facts);
+      },
+      recover: (facts) => {
+        if (recovery === undefined) {
+          throw new Error('The provider declared observeRecovery() but the authority never subscribed.');
+        }
+        recovery(facts);
       },
     };
   };
@@ -931,6 +961,17 @@ describe('WorkspaceFileService observation by declared capability', () => {
     deliver([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
 
     await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
+    });
+  });
+
+  it('ingests a replace the provider’s recovery completed, though the provider cannot observe itself (E1a-R3)', async () => {
+    const { service, recover } = await createCapabilityService(false);
+    const events: WatchEvent[] = [];
+    service.createRootedFileSystem(alphaRoute).watch({ paths: ['main.ts'] }, (event) => events.push(event));
+
+    await vi.waitFor(() => {
+      recover([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
       expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
     });
   });

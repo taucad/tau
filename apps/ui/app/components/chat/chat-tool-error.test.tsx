@@ -107,7 +107,7 @@ describe('ChatToolError parsed errors', () => {
     renderParsed(createError('TOOL_EXECUTION_ERROR', { message }));
 
     const trigger = screen.getByRole('button');
-    expect(trigger).toHaveTextContent(
+    expect(trigger).toMatchTextContent(
       /^Attempted file read · Cannot read file "main\.scad" \(IO_ERROR: HTTP 502\) detail/u,
     );
     expect(trigger.textContent).toHaveLength('Attempted file read · '.length + 121);
@@ -201,7 +201,7 @@ describe('ChatToolError unparseable fallback', () => {
   it('should render the fallback inside a collapsible whose closed line carries the plain text', () => {
     render(<ChatToolError errorText='raw error blob' icon={TriangleAlert} noun='file read' />);
 
-    expect(screen.getByRole('button')).toHaveTextContent(/^Attempted file read · raw error blob$/u);
+    expect(screen.getByRole('button')).toMatchTextContent(/^Attempted file read · raw error blob$/u);
     expect(screen.queryByText('raw error blob')).not.toBeInTheDocument();
   });
 
@@ -210,7 +210,7 @@ describe('ChatToolError unparseable fallback', () => {
     (errorText) => {
       render(<ChatToolError errorText={errorText} icon={TriangleAlert} noun='file read' />);
 
-      expect(screen.getByRole('button')).toHaveTextContent(/^Attempted file read$/u);
+      expect(screen.getByRole('button')).toMatchTextContent(/^Attempted file read$/u);
     },
   );
 

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { useSelector } from '@xstate/react';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   Drawer,
   DrawerAction,
@@ -178,7 +179,7 @@ function ChatSwitcherSheet({
       }}
     >
       <DrawerTrigger asChild>
-        <button
+        <ButtonBase
           ref={triggerRef}
           type='button'
           data-slot='chat-title-button'
@@ -193,7 +194,7 @@ function ChatSwitcherSheet({
             {name}
           </span>
           <ChevronDown aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
-        </button>
+        </ButtonBase>
       </DrawerTrigger>
       <DrawerContent
         onCloseAutoFocus={(event) => {
@@ -299,12 +300,14 @@ export function ChatTitleBar({ closeButton }: { readonly closeButton?: ReactNode
   const { chats, isLoading: isChatsLoading } = useChatRecords(projectId);
   const { applyGeneratedChatName, updateChatName } = useChats(projectId, { enabled: false });
   const firstMessage = useChatSelector((state) => state.messages[0]);
+  const isAwaitingFirstStep = useChatSelector((state) => state.status === 'submitted');
   const activeChat = useMemo(() => chats.find((chat) => chat.id === activeChatId), [chats, activeChatId]);
   const isGeneratingName = useActiveChatNaming({
     activeChat,
     firstMessage,
     isProjectLoading,
     isChatsLoading,
+    isAwaitingFirstStep,
     applyGeneratedChatName,
   });
   const [isRenaming, setIsRenaming] = useState(false);

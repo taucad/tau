@@ -1,6 +1,7 @@
 /* oxlint-disable max-params, no-await-in-loop, no-eval, no-restricted-imports, tau-lint/no-bare-time-identifier, typescript/consistent-type-definitions, typescript/no-restricted-types -- Vitest command callbacks add their context parameter to the explicit external-target contract, and config-time modules cannot use test aliases. `no-eval` is the external-target contract itself: `evaluateTarget`, `evaluateTargetLocator` and `waitForTarget` take a function SOURCE across the browser↔node command boundary — nothing else survives that serialization — and the page reconstitutes it. The sources are spec literals, never page-derived input. */
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -11,8 +12,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import type { BrowserCommand, BrowserCommandContext } from 'vitest/node';
-import { captureChatLogs, chatLogDestination, writeChatLogs } from '@taucad/formal/capture';
-import type { CapturedChatLog } from '@taucad/formal/capture';
+import { captureChatLogs, chatLogDestination, writeChatLog } from '@taucad/formal/capture';
 import { localDatabaseName } from '@taucad/utils/worktree-database';
 import type {
   AgentHostGatewayFixtureOptions,
@@ -53,6 +53,8 @@ import { completeGithubAuthorization } from './github-identity.ts';
 import { flagStateInitScript, flagStateVariable, resolveFlagState } from './flag-state.ts';
 import type { FlagStateName } from './flag-state.ts';
 import { startLinkedGithubFixture } from './linked-github-fixture.ts';
+import { startCloudRepositoryStandIn } from './cloud-repository-stand-in.ts';
+import type { CloudRepositoryStandIn } from './cloud-repository-stand-in.ts';
 import {
   cloudLoadTierVariable,
   cloudStandInBody,
@@ -66,6 +68,8 @@ import type {
   CloudStandInDelays,
   CloudStandInEndpoint,
   CloudStandInFailures,
+  CloudRepositoryRecord,
+  CloudRepositoryServed,
 } from './cloud-stand-ins.ts';
 import type { LinkedGithubFixture } from './linked-github-fixture.ts';
 import type { GatewayScriptTurn, GatewayScriptWalk, GatewayTurnCount } from './agent-host-gateway-script.ts';
@@ -157,11 +161,15 @@ type Session = {
   agentHostGatewayWalk?: GatewayScriptWalk;
   /** The GitHub-linked project's far side, while a spec has one (R15). */
   linkedGithub?: LinkedGithubFixture;
+  /** The stand-in project's Tau Cloud repository, while a spec serves one (WP10). */
+  cloudRepository?: CloudRepositoryStandIn;
   /** The stand-in API serving the model catalog on the API origin, while a spec has one. */
   modelCatalogApi?: Server;
   /** What `uiSetTargetOffline` last said, so a routed fixture answers offline too. */
   offline?: boolean;
   secondary?: TargetPage;
+  /** The context of a secondary page opened with its own storage (`uiOpenIsolatedSecondaryTarget`), closed with it. */
+  secondaryContext?: ProviderContext;
   testUserEmail?: string;
   tracing: boolean;
 };
@@ -369,6 +377,15 @@ const disposeSession = async (session: Session): Promise<void> => {
       errors.push(error);
     }
   }
+  if (session.cloudRepository) {
+    const repository = session.cloudRepository;
+    session.cloudRepository = undefined;
+    try {
+      await repository.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
   if (session.tracing) {
     try {
       await session.context.tracing.stop();
@@ -376,6 +393,15 @@ const disposeSession = async (session: Session): Promise<void> => {
       errors.push(error);
     }
     session.tracing = false;
+  }
+  if (session.secondaryContext) {
+    const isolated = session.secondaryContext;
+    session.secondaryContext = undefined;
+    try {
+      await isolated.close();
+    } catch (error) {
+      errors.push(error);
+    }
   }
   try {
     await session.context.close();
@@ -518,15 +544,29 @@ export const uiOpenTarget: BrowserCommand<
   sessions.set(commandContext.sessionId, session);
 };
 
+/** The page stopped answering mid-capture (closed or navigated away); not a capture fault. */
+class ChatLogPageReadError extends Error {
+  public constructor(cause: unknown) {
+    super('The page closed while its chat logs were captured.', { cause });
+  }
+}
+
+/** Bytes of one chat log moved per page round trip, so no log is ever held whole in this process. */
+const chatLogChunkBytes = 1_048_576;
+
 /**
- * Every `.tau/chats/<chatId>/events.jsonl` in the page's OPFS, the same walk
- * `readHomeGlobText` does. A closed or navigated-away page yields nothing: capture
- * is evidence for `formal:logs`, never a reason to fail teardown.
+ * Copies every `.tau/chats/<chatId>/events.jsonl` in the page's OPFS, the same walk
+ * `readHomeGlobText` does, to `destination`. Each log is streamed in bounded chunks: a
+ * 1000-turn history is over 130 MB, and returning it from one `page.evaluate` held several
+ * copies of it in this process at once (e2e-nightly 46302771008 ran out of memory there).
+ * A closed or navigated-away page yields nothing: capture is evidence for `formal:logs`,
+ * never a reason to fail teardown.
  */
-const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> => {
+const captureOpfsChatLogs = async (page: TargetPage, destination: string): Promise<void> => {
+  let logs: Array<{ chatId: string; size: number }>;
   try {
-    return await page.evaluate(async () => {
-      const found: Array<{ chatId: string; text: string }> = [];
+    logs = await page.evaluate(async () => {
+      const found: Array<{ chatId: string; file: File }> = [];
       const walk = async (directory: FileSystemDirectoryHandle, depth: number): Promise<void> => {
         for await (const handle of directory.values()) {
           if (handle.kind !== 'directory') {
@@ -538,8 +578,7 @@ const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> =>
               const file =
                 chat.kind === 'directory' ? await chat.getFileHandle('events.jsonl').catch(() => undefined) : undefined;
               if (file) {
-                const blob = await file.getFile();
-                found.push({ chatId: chat.name, text: await blob.text() });
+                found.push({ chatId: chat.name, file: await file.getFile() });
               }
             }
           } else if (depth > 0) {
@@ -548,10 +587,57 @@ const readOpfsChatLogs = async (page: TargetPage): Promise<CapturedChatLog[]> =>
         }
       };
       await walk(await navigator.storage.getDirectory(), 3);
-      return found;
+      (globalThis as typeof globalThis & { __tauChatLogCapture?: File[] }).__tauChatLogCapture = found.map(
+        ({ file }) => file,
+      );
+      return found.map(({ chatId, file }) => ({ chatId, size: file.size }));
     });
   } catch {
-    return [];
+    return;
+  }
+  const chunks = async function* (index: number, size: number): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+    for (let offset = 0; offset < size; offset += chatLogChunkBytes) {
+      const dataUrl = await page
+        .evaluate(
+          async ({ index: fileIndex, start, end }) => {
+            const file = (globalThis as typeof globalThis & { __tauChatLogCapture: File[] }).__tauChatLogCapture[
+              fileIndex
+            ]!;
+            return new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.addEventListener('load', () => {
+                resolve(reader.result as string);
+              });
+              reader.addEventListener('error', () => {
+                reject(reader.error ?? new Error('Chat log chunk read failed.'));
+              });
+              reader.readAsDataURL(file.slice(start, end));
+            });
+          },
+          { index, start: offset, end: Math.min(offset + chatLogChunkBytes, size) },
+        )
+        .catch((error: unknown) => {
+          throw new ChatLogPageReadError(error);
+        });
+      const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+      yield new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+  };
+  try {
+    for (const [index, { chatId, size }] of logs.entries()) {
+      await writeChatLog(destination, chatId, chunks(index, size));
+    }
+  } catch (error) {
+    // A page that closed mid-capture yields no further logs (writeChatLog removed the partial one); a write fault still fails.
+    if (!(error instanceof ChatLogPageReadError)) {
+      throw error;
+    }
+  } finally {
+    await page
+      .evaluate(() => {
+        delete (globalThis as typeof globalThis & { __tauChatLogCapture?: File[] }).__tauChatLogCapture;
+      })
+      .catch(() => undefined);
   }
 };
 
@@ -565,7 +651,7 @@ export const uiCloseTarget: BrowserCommand = async (commandContext) => {
    * session wrote, from OPFS and from the daemon's workspace, before disposal
    * removes them. `formal:logs` validates the copies against ChatLog.tla. */
   const logs = chatLogDestination('ui-e2e', commandContext.testPath);
-  await writeChatLogs(logs, await readOpfsChatLogs(session.primary));
+  await captureOpfsChatLogs(session.primary, logs);
   const daemon = tauServeFixtures.get(commandContext.sessionId);
   if (daemon) {
     await captureChatLogs(daemon.workspace, logs);
@@ -1100,6 +1186,33 @@ export const uiReadCloudRequestCounts: BrowserCommand<[reset?: boolean], CloudRe
   return counts;
 };
 
+/**
+ * Serve the stand-in project's Tau Cloud repository on the API origin for this target (WP10): smart HTTP by
+ * `git http-backend`, and its catalogue as 404 (`cloud-repository-stand-in.ts`). Call it after
+ * `uiInstallCloudStandIns` and before the first navigation.
+ */
+export const uiServeCloudStandInRepository: BrowserCommand<[], CloudRepositoryServed> = async (commandContext) => {
+  const session = sessionFor(commandContext);
+  if (session.cloudRepository) {
+    throw new Error('This target already serves the stand-in repository.');
+  }
+  session.cloudRepository = await startCloudRepositoryStandIn({
+    context: session.context,
+    apiOrigin: new URL(tauApiUrl).origin,
+    pageOrigin: new URL(testBaseURL).origin,
+  });
+  return session.cloudRepository.served;
+};
+
+/** Every request event the stand-in repository recorded so far, oldest first, and the API requests left unanswered. */
+export const uiReadCloudRepositoryRecord: BrowserCommand<[], CloudRepositoryRecord> = (commandContext) => {
+  const repository = sessionFor(commandContext).cloudRepository;
+  if (!repository) {
+    throw new Error('This target serves no stand-in repository; call uiServeCloudStandInRepository first.');
+  }
+  return repository.record();
+};
+
 /** CDP sessions holding a page's CPU throttle; the rate lasts only while its session stays attached. */
 const cpuThrottlingSessions = new WeakMap<TargetPage, CdpSession>();
 
@@ -1610,10 +1723,23 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
 ) => {
   const session = sessionFor(commandContext);
   session.agentHostApiRequests.length = 0;
+  await routeTauServeStack(session, session.context);
+  const fixture = await startTauServeFixture(options);
+  tauServeFixtures.set(commandContext.sessionId, fixture);
+  return { origin: fixture.origin, workspace: fixture.workspace };
+};
+
+/**
+ * Route one browser context as a `tau serve` page's stack needs: no Tau API, and the model catalog stubbed.
+ *
+ * @param session - Where the page's `/v1/chat/*` attempts are recorded.
+ * @param context - The context to route: the session's, or an isolated secondary one.
+ */
+const routeTauServeStack = async (session: Session, context: ProviderContext): Promise<void> => {
   /* The API is absent from this stack by construction: a rung-1 turn goes
    * daemon-direct. Record any `/v1/chat/*` the page still tries so the vertical
    * can assert on the absence rather than on a silent 503. */
-  await session.context.route(/\/v1\/chat\//u, async (route) => {
+  await context.route(/\/v1\/chat\//u, async (route) => {
     session.agentHostApiRequests.push(new URL(route.request().url()).pathname);
     await route.fulfill({
       status: 503,
@@ -1625,7 +1751,7 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
    * resolved provider wire on the admission it is handed, and no API runs in
    * this stack. Stubbing it leaves the AV-4 assertion — that no `/v1/chat/*`
    * request is ever made — untouched. */
-  await session.context.route(/\/v1\/models(?:\?|$)/u, async (route) => {
+  await context.route(/\/v1\/models(?:\?|$)/u, async (route) => {
     const request = route.request();
     /* `getModels` fetches with `credentials: 'include'`, and a credentialed
      * response may not answer `*` — it must echo the requesting origin and
@@ -1677,9 +1803,6 @@ export const uiStartTauServeFixture: BrowserCommand<[options?: TauServeFixtureOp
       ]),
     });
   });
-  const fixture = await startTauServeFixture(options);
-  tauServeFixtures.set(commandContext.sessionId, fixture);
-  return { origin: fixture.origin, workspace: fixture.workspace };
 };
 
 export const uiReleaseTauServeGateway: BrowserCommand = (commandContext) => {
@@ -1697,6 +1820,11 @@ export const uiReadTauServeFile: BrowserCommand<[relativePath: string], string |
 
 export const uiListTauServeChats: BrowserCommand<[], readonly string[]> = async (commandContext) =>
   listTauServeChats(tauServeFor(commandContext).workspace);
+
+/** HA3: unplug and replug the daemon; the page keeps its document while the daemon is gone. */
+export const uiRestartTauServeFixture: BrowserCommand = async (commandContext) => {
+  await tauServeFor(commandContext).restart();
+};
 
 export const uiStopTauServeFixture: BrowserCommand = async (commandContext) => {
   const fixture = tauServeFixtures.get(commandContext.sessionId);
@@ -2176,39 +2304,50 @@ export const uiReadTarget: BrowserCommand<
   [selector: string, options?: TargetReadOptions, surface?: TargetSurface],
   TargetState
 > = async (commandContext, selector, options, surface) => {
-  const page = pageFor(sessionFor(commandContext), surface);
-  const locator = page.locator(selector);
-  const count = await locator.count();
-  if (count === 0) {
-    return {
-      attributes: {},
-      className: '',
-      count,
-      focused: false,
-      text: null,
-      visible: false,
-    };
-  }
-  const first = locator.first();
-  const attributes = Object.fromEntries(
-    await Promise.all((options?.attributes ?? []).map(async (name) => [name, await first.getAttribute(name)] as const)),
-  );
-  let value: string | undefined;
+  /*
+   * One read never waits. Every spec polls this, mostly for a change: an element appearing, leaving or re-rendering.
+   * Locator getters such as `getAttribute` wait up to the context's 10 s action timeout for the selector to match
+   * again, so a read that counted an element which then left blocked for 10 s and threw. Vitest 4's `expect.poll`
+   * waited for it and then made one more attempt past its deadline; Vitest 5 rejects at the deadline instead, so the
+   * blocked read failed the wait (#3077). The read takes the matches present now as handles and reads the first one.
+   */
+  const handles = await pageFor(sessionFor(commandContext), surface).locator(selector).elementHandles();
+  const [first] = handles;
   try {
-    value = await first.inputValue();
-  } catch {
-    // Non-input elements have no value.
+    if (!first) {
+      return {
+        attributes: {},
+        className: '',
+        count: 0,
+        focused: false,
+        text: null,
+        visible: false,
+      };
+    }
+    const attributes = Object.fromEntries(
+      await Promise.all(
+        (options?.attributes ?? []).map(async (name) => [name, await first.getAttribute(name)] as const),
+      ),
+    );
+    let value: string | undefined;
+    try {
+      value = await first.inputValue();
+    } catch {
+      // Non-input elements have no value.
+    }
+    return {
+      attributes,
+      boundingBox: (await first.boundingBox()) ?? undefined,
+      className: (await first.getAttribute('class')) ?? '',
+      count: handles.length,
+      focused: await first.evaluate((element) => element === document.activeElement),
+      text: await first.textContent(),
+      value,
+      visible: await first.isVisible(),
+    };
+  } finally {
+    await Promise.all(handles.map(async (handle) => handle.dispose()));
   }
-  return {
-    attributes,
-    boundingBox: (await first.boundingBox()) ?? undefined,
-    className: (await first.getAttribute('class')) ?? '',
-    count,
-    focused: await first.evaluate((element) => element === document.activeElement),
-    text: await first.textContent(),
-    value,
-    visible: await first.isVisible(),
-  };
 };
 
 export const uiEvaluateTarget: BrowserCommand<
@@ -3425,6 +3564,39 @@ export const uiCloseSecondaryTarget: BrowserCommand = async (commandContext) => 
   const session = sessionFor(commandContext);
   await session.secondary?.close();
   session.secondary = undefined;
+  await session.secondaryContext?.close();
+  session.secondaryContext = undefined;
+};
+
+/**
+ * Open a secondary page in a context of its own: a cold browser profile, with none of the primary page's storage,
+ * cookies or service worker (served-folder TS-3: "a second browser context opens the same URL and finds it"). A
+ * `tau serve` fixture's routes are installed on it too, so its page sees the stack the primary does.
+ *
+ * @param commandContext - The Vitest browser command context.
+ * @param url - An absolute URL to open.
+ */
+export const uiOpenIsolatedSecondaryTarget: BrowserCommand<[url: string]> = async (commandContext, url) => {
+  const session = sessionFor(commandContext);
+  await session.secondary?.close();
+  await session.secondaryContext?.close();
+  const browser = commandContext.context.browser();
+  if (!browser) {
+    throw new Error('Vitest Playwright browser is unavailable.');
+  }
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  context.setDefaultTimeout(10_000);
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+  });
+  await context.addInitScript({ content: flagStateInitScript(resolveFlagState(process.env[flagStateVariable])) });
+  if (tauServeFixtures.has(commandContext.sessionId)) {
+    await routeTauServeStack(session, context);
+  }
+  session.secondaryContext = context;
+  session.secondary = await context.newPage();
+  observePage(session, session.secondary);
+  await session.secondary.goto(url);
 };
 
 /**
@@ -3896,13 +4068,15 @@ export const uiWriteArtifactChunk: BrowserCommand<
   } finally {
     await file.close();
   }
-  if (
-    finalSha256 !== undefined &&
-    createHash('sha256')
-      .update(await readFile(destination))
-      .digest('hex') !== finalSha256
-  ) {
-    throw new Error('Fixture artifact final byte proof failed.');
+  if (finalSha256 !== undefined) {
+    // Stream the proof: reading the whole artifact back would hold every byte in native memory at once.
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(destination, { highWaterMark: 65_536 })) {
+      hash.update(chunk as Buffer);
+    }
+    if (hash.digest('hex') !== finalSha256) {
+      throw new Error('Fixture artifact final byte proof failed.');
+    }
   }
 };
 
@@ -4176,6 +4350,8 @@ export const uiBrowserCommands = {
   uiSetCloudStandInFailures,
   uiReleaseCloudStandIn,
   uiReadCloudRequestCounts,
+  uiServeCloudStandInRepository,
+  uiReadCloudRepositoryRecord,
   uiInstallPostHogFixture,
   uiReadAgentHostApiRequests,
   uiReadLinkedGithubFixture,
@@ -4191,6 +4367,7 @@ export const uiBrowserCommands = {
   uiMouseMove,
   uiMouseUp,
   uiNavigateTarget,
+  uiOpenIsolatedSecondaryTarget,
   uiOpenSecondaryTarget,
   uiOpenTarget,
   uiSetFlagState,
@@ -4228,6 +4405,7 @@ export const uiBrowserCommands = {
   uiProjectionImportWork,
   uiWorkerCatchUpFlow,
   uiStopTauServeFixture,
+  uiRestartTauServeFixture,
   uiReleaseTauServeGateway,
   uiIsTauServeGatewayHeld,
   uiReadTauServeFile,

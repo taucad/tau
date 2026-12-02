@@ -113,6 +113,28 @@ export const picovoxelOptionsSchema = z.object({
     .describe(
       "Bytes above which a runtime is recycled after its render: its WebAssembly heap, which never shrinks, plus what PicoVoxel's grid pager parked in its far store outside the heap. Defaults to 1.5 GiB; a host on a memory-constrained device passes a lower one.",
     ),
+  /**
+   * Live operation tier switch. Omitted, the tier runs whenever the runtime's compute reuse is on; `false` is a real
+   * off arm that keeps no session between renders and builds no key.
+   */
+  computeReuse: z
+    .boolean()
+    .optional()
+    .describe(
+      "Live operation tier: on a rebuild, PicoVoxel operations whose inputs repeat are answered from the previous builds' grids, held in one resident session per artifact, lane and voxel size. Omitted, it follows the runtime's compute reuse; false turns it off.",
+    ),
+  /**
+   * Estimated bytes the live operation tier keeps resident (`memUsage` of its grids). Defaults to half of
+   * `recycleHeapBytes`. Beyond it the least recently used entries are released when a build ends.
+   */
+  computeReuseBytes: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      'Bytes of grids the live operation tier keeps resident across renders. Defaults to half of recycleHeapBytes; beyond it the least recently used grids are released when a build ends.',
+    ),
 });
 
 /** Validated PicoVoxel kernel options, with `wasm` resolved to a concrete artifact. @public */

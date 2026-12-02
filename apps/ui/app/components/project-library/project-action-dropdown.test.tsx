@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectActionDropdown } from '#components/project-library/project-action-dropdown.js';
 import type { ProjectActions } from '#components/project-library/project-library.js';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type * as NativeFileManager from '#hooks/use-native-file-manager.js';
 
@@ -31,21 +32,16 @@ vi.mock('#hooks/use-sidebar-status.js', () => ({
   useSidebarCommands: () => ({ closeProject: mockCloseProject }),
 }));
 
-const project = {
-  ...createProjectFixture({
-    id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
-    name: 'Readable Project',
-    description: '',
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
+const project: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+  name: 'Readable Project',
   lastActivityAt: 1,
   locator: {
     backend: 'indexeddb',
     storageRootKey: 'indexeddb:tau',
     relativeDirectory: '/readable-project',
   },
-} satisfies ProjectListItem;
+});
 
 const createActions = (): ProjectActions => ({
   handleDelete: vi.fn(),
@@ -165,7 +161,13 @@ describe('ProjectActionDropdown', () => {
           project={{
             ...project,
             deletedAt,
-            cloud: { id: project.id, name: project.name, role: 'owner', canDeleteCloud: true, cloudState: 'active' },
+            cloud: {
+              id: project.projectId,
+              name: project.name,
+              role: 'owner',
+              canDeleteCloud: true,
+              cloudState: 'active',
+            },
           }}
           actions={actions}
         />,

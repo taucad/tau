@@ -71,11 +71,19 @@ vi.mock('#lib/tau-cloud-intent.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   canOpenCloudProject: () => true,
 }));
-vi.mock('#hooks/use-revision-status.js', () => ({
-  useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
-  useRevisionClient: () => undefined,
-  useRevisionStatus: () => ({ sync: sync.current, remote: { phase: 'connected' }, readiness: readiness.current }),
-}));
+vi.mock('#hooks/use-revision-status.js', () => {
+  const mocked = {
+    useRevisionCommands: () => ({ connectRemote: vi.fn(), syncNow: vi.fn() }),
+    useRevisionClient: () => undefined,
+    useRevisionStatus: () => ({ sync: sync.current, remote: { phase: 'connected' }, readiness: readiness.current }),
+  };
+  return {
+    ...mocked,
+    /* A facet reads the projection the stand-in returns. */
+    useRevisionStatusFacet: <Facet,>(select: (status: ReturnType<typeof mocked.useRevisionStatus>) => Facet): Facet =>
+      select(mocked.useRevisionStatus()),
+  };
+});
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({
     client: { overrideUnit: vi.fn() },

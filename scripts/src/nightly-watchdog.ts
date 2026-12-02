@@ -16,6 +16,9 @@
  * or whose gate jobs are not all green, is a problem like a red nightly. WD-1c adds the second gate the same run holds:
  * each such candidate must also have a green "Packaged desktop gate" (the `desktop-packaged.yml` call that runs the
  * packaged suite on the candidate commit after the shell gate, DS-3 #1810). Each gate is reported as its own row.
+ * Those rows judge tags that exist, so a gate that turns every cut red leaves nothing to judge; the "Desktop staging
+ * cadence" row fails when the newest tag is more than 12 hours old and at least two cuts after it failed in the last 36
+ * hours (Brain `research/desktop-staging-cd.md`, R1).
  *
  * The daily drift check (`drift-check.yml`, Q-7) is watched as any scheduled workflow is (WD-1b): it waits for every
  * workflow it dispatches and fails on a red one, so its newest scheduled run being green and in the 36-hour window
@@ -46,16 +49,20 @@
  * Exit codes: 0 every scheduled workflow is healthy or the alert was delivered; 1 a problem with no delivered alert,
  * or a delivery failure; 2 usage.
  */
-import { execFileSync } from 'node:child_process';
-import { appendFile, readFile, readdir } from 'node:fs/promises';
-import { posix, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { execFileSync } from "node:child_process";
+import { appendFile, readFile, readdir } from "node:fs/promises";
+import { posix, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { load } from 'js-yaml';
+import { load } from "js-yaml";
 
-import { neverQuarantineArea, parseQuarantine, quarantineBounds } from '@taucad/vitest-ci/quarantine';
+import {
+  neverQuarantineArea,
+  parseQuarantine,
+  quarantineBounds,
+} from "@taucad/vitest-ci/quarantine";
 
-import { client } from '#ci-github-client.js';
+import { client } from "#ci-github-client.js";
 import {
   claimExpiryHours,
   claimLive,
@@ -66,13 +73,13 @@ import {
   readInbox,
   stateLabels,
   unclaimedSince,
-} from '#ci-flake-metrics-inbox.js';
-import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
-import type { LedgerState } from '#ci-flake-ledger-state.js';
-import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
-import { readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
-import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
-import { identityMarker } from '#flake-regression.js';
+} from "#ci-flake-metrics-inbox.js";
+import type { InboxIssue } from "#ci-flake-metrics-inbox.js";
+import type { LedgerState } from "#ci-flake-ledger-state.js";
+import { branchStore, stateBranch } from "#ci-flake-ledger-store.js";
+import { readWorkspace } from "#ci-flake-quarantine-entry-cli.js";
+import type { WorkspaceProject } from "#ci-flake-quarantine-entry.js";
+import { identityMarker } from "#flake-regression.js";
 
 /** A workflow file with at least one cron schedule. */
 export type ScheduledWorkflow = {
@@ -91,7 +98,7 @@ export type ScheduledRun = {
 
 export type Verdict = {
   readonly workflow: ScheduledWorkflow;
-  readonly state: 'ok' | 'pending' | 'failed' | 'missing';
+  readonly state: "ok" | "pending" | "failed" | "missing";
   readonly detail: string;
   readonly url?: string;
 };
@@ -99,28 +106,34 @@ export type Verdict = {
 const hour = 60 * 60 * 1000;
 
 /** Conclusions that mean the scheduled work passed or had nothing to do. */
-const passing = new Set(['success', 'skipped', 'neutral']);
+const passing = new Set(["success", "skipped", "neutral"]);
 
 /** A cron runs weekly or less often when its day-of-month or day-of-week field is set. */
 /** Milliseconds. */
 export const maxAge = (crons: readonly string[]): number => {
   const daily = crons.some((cron) => {
     const fields = cron.trim().split(/\s+/u);
-    return fields[2] === '*' && fields[4] === '*';
+    return fields[2] === "*" && fields[4] === "*";
   });
   return daily ? 36 * hour : 8 * 24 * hour;
 };
 
 /** Read every workflow file and keep those with a cron schedule. */
-export const scheduledWorkflows = async (directory: string): Promise<ScheduledWorkflow[]> => {
+export const scheduledWorkflows = async (
+  directory: string,
+): Promise<ScheduledWorkflow[]> => {
   const entries = await readdir(directory);
   const files = entries.filter((file) => /\.ya?ml$/u.test(file)).sort();
   const parsed = await Promise.all(
     files.map(async (file) => {
-      const workflow = load(await readFile(resolve(directory, file), 'utf8')) as
+      const workflow = load(
+        await readFile(resolve(directory, file), "utf8"),
+      ) as
         | {
             readonly name?: string;
-            readonly on?: { readonly schedule?: ReadonlyArray<{ readonly cron?: string }> };
+            readonly on?: {
+              readonly schedule?: ReadonlyArray<{ readonly cron?: string }>;
+            };
           }
         | undefined;
       const crons = (workflow?.on?.schedule ?? [])
@@ -134,18 +147,36 @@ export const scheduledWorkflows = async (directory: string): Promise<ScheduledWo
 };
 
 /** Judge one workflow from its newest scheduled run on `main`. */
-export const judge = (workflow: ScheduledWorkflow, run: ScheduledRun | undefined, now: Date): Verdict => {
+export const judge = (
+  workflow: ScheduledWorkflow,
+  run: ScheduledRun | undefined,
+  now: Date,
+): Verdict => {
   const limit = maxAge(workflow.crons);
   if (!run || now.getTime() - Date.parse(run.created_at) > limit) {
-    return { workflow, state: 'missing', detail: `no scheduled run in the last ${Math.round(limit / hour)} h` };
+    return {
+      workflow,
+      state: "missing",
+      detail: `no scheduled run in the last ${Math.round(limit / hour)} h`,
+    };
   }
-  if (run.status !== 'completed') {
-    return { workflow, state: 'pending', detail: run.status, url: run.html_url };
+  if (run.status !== "completed") {
+    return {
+      workflow,
+      state: "pending",
+      detail: run.status,
+      url: run.html_url,
+    };
   }
   if (run.conclusion && passing.has(run.conclusion)) {
-    return { workflow, state: 'ok', detail: run.conclusion, url: run.html_url };
+    return { workflow, state: "ok", detail: run.conclusion, url: run.html_url };
   }
-  return { workflow, state: 'failed', detail: run.conclusion ?? 'no conclusion', url: run.html_url };
+  return {
+    workflow,
+    state: "failed",
+    detail: run.conclusion ?? "no conclusion",
+    url: run.html_url,
+  };
 };
 
 /** How far back a red scheduled run behind a newer one is still reported: one watchdog day, so none is reported twice. */
@@ -157,9 +188,13 @@ export const recentWindow = 24 * hour;
  * newer run passed or is still running: a workflow scheduled more than once a day (the release gate's three daily
  * runs, CI scaling review C3) cannot hide a red run behind a later green one.
  */
-export const judgeRuns = (workflow: ScheduledWorkflow, runs: readonly ScheduledRun[], now: Date): Verdict => {
+export const judgeRuns = (
+  workflow: ScheduledWorkflow,
+  runs: readonly ScheduledRun[],
+  now: Date,
+): Verdict => {
   const newest = judge(workflow, runs[0], now);
-  if (newest.state === 'failed' || newest.state === 'missing') {
+  if (newest.state === "failed" || newest.state === "missing") {
     return newest;
   }
   const red = runs
@@ -167,14 +202,14 @@ export const judgeRuns = (workflow: ScheduledWorkflow, runs: readonly ScheduledR
     .find(
       (run) =>
         now.getTime() - Date.parse(run.created_at) <= recentWindow &&
-        run.status === 'completed' &&
+        run.status === "completed" &&
         !(run.conclusion && passing.has(run.conclusion)),
     );
   if (red) {
     return {
       workflow,
-      state: 'failed',
-      detail: `${red.conclusion ?? 'no conclusion'} (an earlier run of the last 24 h; the newest is ${newest.detail})`,
+      state: "failed",
+      detail: `${red.conclusion ?? "no conclusion"} (an earlier run of the last 24 h; the newest is ${newest.detail})`,
       url: red.html_url,
     };
   }
@@ -192,68 +227,96 @@ export type QuarantineFile = { readonly path: string; readonly text: string };
 export const judgeQuarantine = (
   files: readonly QuarantineFile[],
   today: string,
-  repository = 'taucad/tau',
+  repository = "taucad/tau",
 ): Verdict[] =>
   files.flatMap((file) =>
     parseQuarantine(file.text).entries.flatMap((entry): Verdict[] => {
-      if (typeof entry !== 'object' || entry === null) {
+      if (typeof entry !== "object" || entry === null) {
         return [];
       }
-      const { test, expires, issue, renewal } = entry as Record<string, unknown>;
-      if (typeof test !== 'string' || typeof expires !== 'string' || expires > today) {
+      const { test, expires, issue, renewal } = entry as Record<
+        string,
+        unknown
+      >;
+      if (
+        typeof test !== "string" ||
+        typeof expires !== "string" ||
+        expires > today
+      ) {
         return [];
       }
-      const owner = typeof issue === 'number' ? ` (owner issue #${issue})` : '';
+      const owner = typeof issue === "number" ? ` (owner issue #${issue})` : "";
       return [
         {
-          workflow: { file: file.path, name: 'Flake quarantine expiry', crons: [] },
-          state: 'failed',
+          workflow: {
+            file: file.path,
+            name: "Flake quarantine expiry",
+            crons: [],
+          },
+          state: "failed",
           detail:
-            `${test.replaceAll(/\s+/gu, ' ').slice(0, 200)}${owner} ${expires === today ? 'expires today' : `expired on ${expires}`}: ` +
-            `the flake ledger removes the entry and the test gates again${renewal === undefined ? '; the operator may renew it once, to 28 days' : ''}`,
-          ...(typeof issue === 'number' ? { url: `https://github.com/${repository}/issues/${issue}` } : {}),
+            `${test.replaceAll(/\s+/gu, " ").slice(0, 200)}${owner} ${expires === today ? "expires today" : `expired on ${expires}`}: ` +
+            `the flake ledger removes the entry and the test gates again${renewal === undefined ? "; the operator may renew it once, to 28 days" : ""}`,
+          ...(typeof issue === "number"
+            ? { url: `https://github.com/${repository}/issues/${issue}` }
+            : {}),
         },
       ];
     }),
   );
 
 /** The flake ledger's workflow, under which its job's verdict is reported. */
-export const ledgerWorkflow: ScheduledWorkflow = { file: 'flake-ledger.yml', name: 'Flake ledger job', crons: [] };
+export const ledgerWorkflow: ScheduledWorkflow = {
+  file: "flake-ledger.yml",
+  name: "Flake ledger job",
+  crons: [],
+};
 
 /** A `flake-ledger.yml` run, as the Actions API lists it. */
 export type LedgerRun = ScheduledRun & { readonly event?: string | undefined };
 
 /** Conclusions that make the ledger job red. A cancelled run is one the concurrency group replaced, not a failure. */
-const redLedger = new Set(['failure', 'timed_out', 'startup_failure']);
+const redLedger = new Set(["failure", "timed_out", "startup_failure"]);
 
 /**
  * The ledger job's row: red when a run of the last 24 hours, started by a CI run or by hand, failed. Its scheduled
  * runs are left to the scheduled-workflow row, so a red schedule is reported once.
  */
-export const judgeLedgerJob = (runs: readonly LedgerRun[], now: Date): Verdict => {
+export const judgeLedgerJob = (
+  runs: readonly LedgerRun[],
+  now: Date,
+): Verdict => {
   const red = runs
     .filter(
       (run) =>
-        run.event !== 'schedule' &&
+        run.event !== "schedule" &&
         now.getTime() - Date.parse(run.created_at) <= recentWindow &&
-        run.status === 'completed' &&
-        redLedger.has(run.conclusion ?? ''),
+        run.status === "completed" &&
+        redLedger.has(run.conclusion ?? ""),
     )
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const [newest] = red;
   if (!newest) {
-    return { workflow: ledgerWorkflow, state: 'ok', detail: 'no red ledger run in the last 24 h' };
+    return {
+      workflow: ledgerWorkflow,
+      state: "ok",
+      detail: "no red ledger run in the last 24 h",
+    };
   }
   return {
     workflow: ledgerWorkflow,
-    state: 'failed',
-    detail: `${red.length} red ledger run${red.length === 1 ? '' : 's'} in the last 24 h (newest ${newest.conclusion ?? 'no conclusion'}): the ledger stops counting, entering, releasing and expiring until it runs green`,
+    state: "failed",
+    detail: `${red.length} red ledger run${red.length === 1 ? "" : "s"} in the last 24 h (newest ${newest.conclusion ?? "no conclusion"}): the ledger stops counting, entering, releasing and expiring until it runs green`,
     url: newest.html_url,
   };
 };
 
 /** The name the quarantine debt is reported under. */
-export const debtWorkflow: ScheduledWorkflow = { file: 'quarantine.json', name: 'Flake quarantine debt', crons: [] };
+export const debtWorkflow: ScheduledWorkflow = {
+  file: "quarantine.json",
+  name: "Flake quarantine debt",
+  crons: [],
+};
 
 /**
  * The quarantine debt's row: failed when the workspace holds its cap of entries or one file holds a project's, so the
@@ -264,34 +327,38 @@ export const judgeDebt = (files: readonly QuarantineFile[]): Verdict => {
   const counts = files
     .map((file) => ({
       path: file.path,
-      entries: parseQuarantine(file.text).entries.filter((entry) => typeof entry === 'object' && entry !== null).length,
+      entries: parseQuarantine(file.text).entries.filter(
+        (entry) => typeof entry === "object" && entry !== null,
+      ).length,
     }))
     .sort((a, b) => b.entries - a.entries || a.path.localeCompare(b.path));
   const total = counts.reduce((sum, file) => sum + file.entries, 0);
-  const full = counts.filter((file) => file.entries >= quarantineBounds.projectEntries);
+  const full = counts.filter(
+    (file) => file.entries >= quarantineBounds.projectEntries,
+  );
   const [fullest] = counts;
   const workspace = `${total} of ${quarantineBounds.workspaceEntries} entries in the workspace`;
   if (total < quarantineBounds.workspaceEntries && full.length === 0) {
     return {
       workflow: debtWorkflow,
-      state: 'ok',
-      detail: `${workspace}${fullest && fullest.entries > 0 ? `; fullest ${fullest.path} ${fullest.entries} of ${quarantineBounds.projectEntries}` : ''}`,
+      state: "ok",
+      detail: `${workspace}${fullest && fullest.entries > 0 ? `; fullest ${fullest.path} ${fullest.entries} of ${quarantineBounds.projectEntries}` : ""}`,
     };
   }
   return {
     workflow: debtWorkflow,
-    state: 'failed',
+    state: "failed",
     detail:
       `the quarantine debt is full: ${workspace}` +
-      `${full.map((file) => `; ${file.path} ${file.entries} of ${quarantineBounds.projectEntries}`).join('')}` +
-      ': a new qualifying flake is refused and keeps gating; the fix loop is behind',
+      `${full.map((file) => `; ${file.path} ${file.entries} of ${quarantineBounds.projectEntries}`).join("")}` +
+      ": a new qualifying flake is refused and keeps gating; the fix loop is behind",
   };
 };
 
 /** The name a never-quarantine flake is reported under. */
 export const neverQuarantineWorkflow: ScheduledWorkflow = {
-  file: 'flake-ledger',
-  name: 'Never-quarantine flake',
+  file: "flake-ledger",
+  name: "Never-quarantine flake",
   crons: [],
 };
 
@@ -309,27 +376,44 @@ const ownerIssueVerdict = (
   now: Date,
 ): { readonly page: boolean; readonly detail: string } => {
   if (issues === undefined) {
-    return { page: true, detail: 'the agent owes a class within 24 hours' };
+    return { page: true, detail: "the agent owes a class within 24 hours" };
   }
   const marker = identityMarker(flake.id);
-  const issue = issues.find((entry) => entry.state === 'open' && entry.body.includes(marker));
+  const issue = issues.find(
+    (entry) => entry.state === "open" && entry.body.includes(marker),
+  );
   if (issue === undefined) {
     const hours = hoursSince(flake.newestEvent, now);
     return hours > neverQuarantineClaimHours
-      ? { page: true, detail: `no open owner issue ${hours.toFixed(1)} h after the event` }
-      : { page: false, detail: 'the entry job opens its owner issue' };
+      ? {
+          page: true,
+          detail: `no open owner issue ${hours.toFixed(1)} h after the event`,
+        }
+      : { page: false, detail: "the entry job opens its owner issue" };
   }
-  if (inboxState(issue) === 'needsOperator') {
-    return { page: true, detail: `escalated to the operator (#${issue.number}, \`${stateLabels.needsOperator}\`)` };
+  if (inboxState(issue) === "needsOperator") {
+    return {
+      page: true,
+      detail: `escalated to the operator (#${issue.number}, \`${stateLabels.needsOperator}\`)`,
+    };
   }
   const since = unclaimedSince(issue, now);
   if (since === undefined) {
-    return { page: false, detail: `claimed by the flake agent (#${issue.number}, ${inboxState(issue)})` };
+    return {
+      page: false,
+      detail: `claimed by the flake agent (#${issue.number}, ${inboxState(issue)})`,
+    };
   }
   const hours = hoursSince(since, now);
   return hours > neverQuarantineClaimHours
-    ? { page: true, detail: `unclaimed for ${hours.toFixed(1)} h (#${issue.number}): the fixer is not running` }
-    : { page: false, detail: `waiting for the fixer's next run (#${issue.number}, unclaimed ${hours.toFixed(1)} h)` };
+    ? {
+        page: true,
+        detail: `unclaimed for ${hours.toFixed(1)} h (#${issue.number}): the fixer is not running`,
+      }
+    : {
+        page: false,
+        detail: `waiting for the fixer's next run (#${issue.number}, unclaimed ${hours.toFixed(1)} h)`,
+      };
 };
 
 /**
@@ -342,60 +426,84 @@ const ownerIssueVerdict = (
 export const judgeNeverQuarantine = (
   state: LedgerState | undefined,
   projects: ReadonlyMap<string, WorkspaceProject>,
-  context: { readonly now: Date; readonly issues?: readonly InboxIssue[] | undefined },
+  context: {
+    readonly now: Date;
+    readonly issues?: readonly InboxIssue[] | undefined;
+  },
 ): Verdict[] => {
   const { now, issues } = context;
   if (!state) {
-    return [{ workflow: neverQuarantineWorkflow, state: 'ok', detail: 'no ledger state yet' }];
-  }
-  const problems = Object.entries(state.identities).flatMap(([id, identity]): Verdict[] => {
-    const project = projects.get(identity.project);
-    if (!project || identity.file === undefined) {
-      return [];
-    }
-    const area = neverQuarantineArea(posix.join(project.root, identity.file), project.tags);
-    const events = identity.events.filter(
-      (event) => event.shadow !== true && now.getTime() - Date.parse(event.at) <= recentWindow,
-    );
-    if (area === undefined || events.length === 0) {
-      return [];
-    }
-    const runs = [...new Set(events.map((event) => event.failedRun))];
-    const newestEvent =
-      events
-        .map((event) => event.at)
-        .sort()
-        .at(-1) ?? now.toISOString();
-    const owner = ownerIssueVerdict({ id, newestEvent }, issues, now);
     return [
       {
         workflow: neverQuarantineWorkflow,
-        state: owner.page ? 'failed' : 'ok',
-        detail:
-          `${id.replaceAll(/\s+/gu, ' ').slice(0, 200)} (${area}): ${events.length} flake event${events.length === 1 ? '' : 's'} in the last 24 h, ` +
-          `failing run${runs.length === 1 ? '' : 's'} ${runs.slice(0, 5).join(', ')}: it keeps gating; ${owner.detail}`,
+        state: "ok",
+        detail: "no ledger state yet",
       },
     ];
-  });
+  }
+  const problems = Object.entries(state.identities).flatMap(
+    ([id, identity]): Verdict[] => {
+      const project = projects.get(identity.project);
+      if (!project || identity.file === undefined) {
+        return [];
+      }
+      const area = neverQuarantineArea(
+        posix.join(project.root, identity.file),
+        project.tags,
+      );
+      const events = identity.events.filter(
+        (event) =>
+          event.shadow !== true &&
+          now.getTime() - Date.parse(event.at) <= recentWindow,
+      );
+      if (area === undefined || events.length === 0) {
+        return [];
+      }
+      const runs = [...new Set(events.map((event) => event.failedRun))];
+      const newestEvent =
+        events
+          .map((event) => event.at)
+          .sort()
+          .at(-1) ?? now.toISOString();
+      const owner = ownerIssueVerdict({ id, newestEvent }, issues, now);
+      return [
+        {
+          workflow: neverQuarantineWorkflow,
+          state: owner.page ? "failed" : "ok",
+          detail:
+            `${id.replaceAll(/\s+/gu, " ").slice(0, 200)} (${area}): ${events.length} flake event${events.length === 1 ? "" : "s"} in the last 24 h, ` +
+            `failing run${runs.length === 1 ? "" : "s"} ${runs.slice(0, 5).join(", ")}: it keeps gating; ${owner.detail}`,
+        },
+      ];
+    },
+  );
   return problems.length > 0
     ? problems
     : [
         {
           workflow: neverQuarantineWorkflow,
-          state: 'ok',
-          detail: 'no flake event of a never-quarantine test in the last 24 h',
+          state: "ok",
+          detail: "no flake event of a never-quarantine test in the last 24 h",
         },
       ];
 };
 
 /** The limits of the inbox rows (W10), in hours. */
-export const inboxLimits = { unclaimed: 6, awaitingReview: 6, expiredClaim: 12 } as const;
+export const inboxLimits = {
+  unclaimed: 6,
+  awaitingReview: 6,
+  expiredClaim: 12,
+} as const;
 
 /** The names the inbox rows are reported under. */
 export const inboxWorkflows = {
-  unclaimed: { file: 'flake inbox', name: 'Flake issue unclaimed', crons: [] },
-  awaitingReview: { file: 'flake inbox', name: 'Flake fix awaiting review', crons: [] },
-  expiredClaim: { file: 'flake inbox', name: 'Flake claim expired', crons: [] },
+  unclaimed: { file: "flake inbox", name: "Flake issue unclaimed", crons: [] },
+  awaitingReview: {
+    file: "flake inbox",
+    name: "Flake fix awaiting review",
+    crons: [],
+  },
+  expiredClaim: { file: "flake inbox", name: "Flake claim expired", crons: [] },
 } as const satisfies Record<string, ScheduledWorkflow>;
 
 /**
@@ -404,16 +512,22 @@ export const inboxWorkflows = {
  * `flake:in-progress` under a claim that expired more than 12 hours ago; one healthy row per kind with none. Without
  * an inbox (it could not be read) each kind is one problem row.
  */
-export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date): Verdict[] => {
+export const judgeInbox = (
+  issues: readonly InboxIssue[] | undefined,
+  now: Date,
+): Verdict[] => {
   if (issues === undefined) {
     return Object.values(inboxWorkflows).map((workflow) => ({
       workflow,
-      state: 'failed',
-      detail: 'the open flake issues could not be read',
+      state: "failed",
+      detail: "the open flake issues could not be read",
     }));
   }
-  const open = issues.filter((issue) => issue.state === 'open' && issue.labels.includes(inboxLabel));
-  const link = (issue: InboxIssue): { url?: string } => (issue.url ? { url: issue.url } : {});
+  const open = issues.filter(
+    (issue) => issue.state === "open" && issue.labels.includes(inboxLabel),
+  );
+  const link = (issue: InboxIssue): { url?: string } =>
+    issue.url ? { url: issue.url } : {};
   const unclaimed = open.flatMap((issue): Verdict[] => {
     const since = unclaimedSince(issue, now);
     const hours = since === undefined ? 0 : hoursSince(since, now);
@@ -421,7 +535,7 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
       ? [
           {
             workflow: inboxWorkflows.unclaimed,
-            state: 'failed',
+            state: "failed",
             detail: `#${issue.number} has waited ${hours.toFixed(1)} h for a claim: the fixer task is not running or not claiming`,
             ...link(issue),
           },
@@ -430,11 +544,12 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
   });
   const awaiting = open.flatMap((issue): Verdict[] => {
     const hours = hoursSince(issue.stateSince ?? issue.createdAt, now);
-    return inboxState(issue) === 'awaitingReview' && hours > inboxLimits.awaitingReview
+    return inboxState(issue) === "awaitingReview" &&
+      hours > inboxLimits.awaitingReview
       ? [
           {
             workflow: inboxWorkflows.awaitingReview,
-            state: 'failed',
+            state: "failed",
             detail: `#${issue.number} has waited ${hours.toFixed(1)} h for the reviewer: the reviewer task is not running or not reviewing`,
             ...link(issue),
           },
@@ -443,7 +558,11 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
   });
   const expired = open.flatMap((issue): Verdict[] => {
     const claim = parseClaims(issue.comments).at(-1);
-    if (inboxState(issue) !== 'inProgress' || claim === undefined || claimLive(claim, now)) {
+    if (
+      inboxState(issue) !== "inProgress" ||
+      claim === undefined ||
+      claimLive(claim, now)
+    ) {
       return [];
     }
     const hours = hoursSince(claim.at, now) - claimExpiryHours;
@@ -451,62 +570,88 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
       ? [
           {
             workflow: inboxWorkflows.expiredClaim,
-            state: 'failed',
+            state: "failed",
             detail: `#${issue.number}'s claim by ${claim.session} expired ${hours.toFixed(1)} h ago and nobody took it over`,
             ...link(issue),
           },
         ]
       : [];
   });
-  const healthy = (workflow: ScheduledWorkflow, detail: string): Verdict[] => [{ workflow, state: 'ok', detail }];
+  const healthy = (workflow: ScheduledWorkflow, detail: string): Verdict[] => [
+    { workflow, state: "ok", detail },
+  ];
   return [
     ...(unclaimed.length > 0
       ? unclaimed
-      : healthy(inboxWorkflows.unclaimed, `no issue unclaimed for more than ${inboxLimits.unclaimed} h`)),
+      : healthy(
+          inboxWorkflows.unclaimed,
+          `no issue unclaimed for more than ${inboxLimits.unclaimed} h`,
+        )),
     ...(awaiting.length > 0
       ? awaiting
-      : healthy(inboxWorkflows.awaitingReview, `no fix awaiting review for more than ${inboxLimits.awaitingReview} h`)),
+      : healthy(
+          inboxWorkflows.awaitingReview,
+          `no fix awaiting review for more than ${inboxLimits.awaitingReview} h`,
+        )),
     ...(expired.length > 0
       ? expired
-      : healthy(inboxWorkflows.expiredClaim, `no claim expired for more than ${inboxLimits.expiredClaim} h`)),
+      : healthy(
+          inboxWorkflows.expiredClaim,
+          `no claim expired for more than ${inboxLimits.expiredClaim} h`,
+        )),
   ];
 };
 
 /** Every tracked `quarantine.json` under `root`. */
-export const readQuarantineFiles = async (root: string): Promise<QuarantineFile[]> => {
-  const paths = execFileSync('git', ['ls-files', '-z', '--', ':(glob)**/quarantine.json'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter((path) => path !== '')
+export const readQuarantineFiles = async (
+  root: string,
+): Promise<QuarantineFile[]> => {
+  const paths = execFileSync(
+    "git",
+    ["ls-files", "-z", "--", ":(glob)**/quarantine.json"],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  )
+    .split("\0")
+    .filter((path) => path !== "")
     .sort();
-  return Promise.all(paths.map(async (path) => ({ path, text: await readFile(resolve(root, path), 'utf8') })));
+  return Promise.all(
+    paths.map(async (path) => ({
+      path,
+      text: await readFile(resolve(root, path), "utf8"),
+    })),
+  );
 };
 
 /** Grafana IRM formatted-webhook fields. */
 export type AlertPayload = {
   alert_uid: string;
   readonly title: string;
-  readonly state: 'alerting';
+  readonly state: "alerting";
   readonly link_to_upstream_details: string;
   readonly message: string;
 };
 
 /** The Grafana IRM formatted-webhook payload for one day's problems. */
-export const alertPayload = (problems: readonly Verdict[], now: Date, runUrl: string): AlertPayload => ({
+export const alertPayload = (
+  problems: readonly Verdict[],
+  now: Date,
+  runUrl: string,
+): AlertPayload => ({
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Grafana IRM formatted-webhook field.
   alert_uid: `tau-nightly-${now.toISOString().slice(0, 10)}`,
-  title: `${problems.length} Tau nightly workflow${problems.length === 1 ? '' : 's'} need attention`,
-  state: 'alerting',
+  title: `${problems.length} Tau nightly workflow${problems.length === 1 ? "" : "s"} need attention`,
+  state: "alerting",
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Grafana IRM formatted-webhook field.
   link_to_upstream_details: runUrl,
   message: problems
     .map(
       (problem) =>
-        `${problem.workflow.name} (${problem.workflow.file}): ${problem.state}, ${problem.detail}${problem.url ? ` ${problem.url}` : ''}`,
+        `${problem.workflow.name} (${problem.workflow.file}): ${problem.state}, ${problem.detail}${problem.url ? ` ${problem.url}` : ""}`,
     )
-    .join('\n'),
+    .join("\n"),
 });
 
 /** A `release-desktop-staging.yml` run, as the Actions API reports it. */
@@ -515,22 +660,29 @@ export type CandidateRun = {
   readonly run_number: number;
   readonly created_at: string;
   readonly html_url: string;
+  /** `completed` once every job ended; the cadence judge counts only completed runs. */
+  readonly status?: string;
+  readonly conclusion?: string;
 };
 
 /** A job of a run, as the Actions API reports it. */
-export type RunJob = { readonly name: string; readonly status: string; readonly conclusion: string | undefined };
+export type RunJob = {
+  readonly name: string;
+  readonly status: string;
+  readonly conclusion: string | undefined;
+};
 
 /** The workflow that cuts candidates, under which candidate shell gate verdicts are reported. */
 export const candidateWorkflow: ScheduledWorkflow = {
-  file: 'release-desktop-staging.yml',
-  name: 'Candidate shell gate',
+  file: "release-desktop-staging.yml",
+  name: "Candidate shell gate",
   crons: [],
 };
 
 /** The same workflow, under which candidate packaged gate verdicts are reported (WD-1c). */
 export const candidatePackagedWorkflow: ScheduledWorkflow = {
-  file: 'release-desktop-staging.yml',
-  name: 'Candidate packaged gate',
+  file: "release-desktop-staging.yml",
+  name: "Candidate packaged gate",
   crons: [],
 };
 
@@ -538,9 +690,12 @@ export const candidatePackagedWorkflow: ScheduledWorkflow = {
  * The gates every candidate run must pass, by the job-name prefix GitHub gives a reusable workflow's jobs
  * (`<caller job name> / <callee job name>`): `shell` and `packaged` in `release-desktop-staging.yml`.
  */
-export const candidateGates: ReadonlyArray<{ readonly prefix: string; readonly workflow: ScheduledWorkflow }> = [
-  { prefix: 'Shell gate', workflow: candidateWorkflow },
-  { prefix: 'Packaged desktop gate', workflow: candidatePackagedWorkflow },
+export const candidateGates: ReadonlyArray<{
+  readonly prefix: string;
+  readonly workflow: ScheduledWorkflow;
+}> = [
+  { prefix: "Shell gate", workflow: candidateWorkflow },
+  { prefix: "Packaged desktop gate", workflow: candidatePackagedWorkflow },
 ];
 
 /** The build number a candidate tag carries: `desktop-staging@<version>-staging.<run number>`. */
@@ -577,7 +732,11 @@ export const judgeCandidates = ({
     const run = byNumber.get(number);
     if (!run) {
       if (number > newest) {
-        verdicts.push({ workflow: candidateWorkflow, state: 'missing', detail: `${tag}: no release run cut it` });
+        verdicts.push({
+          workflow: candidateWorkflow,
+          state: "missing",
+          detail: `${tag}: no release run cut it`,
+        });
       }
       continue;
     }
@@ -589,15 +748,18 @@ export const judgeCandidates = ({
       const gate = jobs.filter((job) => job.name.startsWith(prefix));
       const green =
         gate.length > 0 &&
-        gate.every((job) => job.status === 'completed' && passing.has(job.conclusion ?? '')) &&
-        gate.some((job) => job.conclusion === 'success');
+        gate.every(
+          (job) =>
+            job.status === "completed" && passing.has(job.conclusion ?? ""),
+        ) &&
+        gate.some((job) => job.conclusion === "success");
       const label = prefix.toLowerCase();
       verdicts.push({
         workflow,
-        state: green ? 'ok' : 'failed',
+        state: green ? "ok" : "failed",
         detail: green
           ? `${tag}: ${gate.length} ${label} jobs green`
-          : `${tag}: ${label} not green (${gate.map((job) => job.conclusion ?? job.status).join(', ') || 'no gate jobs'})`,
+          : `${tag}: ${label} not green (${gate.map((job) => job.conclusion ?? job.status).join(", ") || "no gate jobs"})`,
         url: run.html_url,
       });
     }
@@ -605,12 +767,108 @@ export const judgeCandidates = ({
   return verdicts;
 };
 
+/** The verdict row for the staging cadence: whether automatic candidates still reach a tag. */
+export const stagingCadenceWorkflow: ScheduledWorkflow = {
+  file: "release-desktop-staging.yml",
+  name: "Desktop staging cadence",
+  crons: [],
+};
+
+/**
+ * Hours since the newest tag after which failed cuts mean staging has stopped. Outside outages the longest gap between
+ * automatic tags from 2026-11-16 to 12-02 was 7.9 h (Brain `research/desktop-staging-cd.md`, Finding 5).
+ */
+export const stagingStallHours = 12;
+
+/** The caller job names of every gate `release-desktop-staging.yml` runs before it tags. */
+const candidateGatePrefixes = [
+  "Shell gate",
+  "Native benchmark gate",
+  "Intel native gate",
+  "Packaged desktop gate",
+  "Rehearsal gate",
+];
+
+/** Failed cuts in the 36-hour window that, with no tag for `stagingStallHours`, mean staging has stopped. */
+export const stagingStallCuts = 2;
+
+/**
+ * Judge whether desktop staging still tags. A run is a cut when any of its gate jobs ran (not skipped); it failed when
+ * it completed without success. The newest `desktop-staging@*` tag is dated by the run with its build number, or is
+ * older than every listed run when none has it. Staging has stopped (`failed`) when that tag is more than
+ * `stagingStallHours` old and at least `stagingStallCuts` cuts newer than it failed in the 36-hour window: the tag
+ * judge above sees no tag at all then, so without this row a red gate on every cut pages no one. A quiet day (no
+ * cuts) is `ok`, and so is a single failed cut, which the next green push retries.
+ */
+export const judgeStagingCadence = ({
+  tags,
+  runs,
+  jobsOf,
+  now,
+}: {
+  readonly tags: readonly string[];
+  readonly runs: readonly CandidateRun[];
+  readonly jobsOf: (run: CandidateRun) => readonly RunJob[];
+  readonly now: Date;
+}): Verdict => {
+  const numbers = tags
+    .map((tag) => candidateRunNumber(tag))
+    .filter((number) => number !== undefined);
+  const newestNumber = Math.max(0, ...numbers);
+  const newestTag = tags.find(
+    (tag) => candidateRunNumber(tag) === newestNumber,
+  );
+  const tagRun = runs.find((run) => run.run_number === newestNumber);
+  const oldestListed = Math.min(
+    ...runs.map((run) => Date.parse(run.created_at)),
+  );
+  const taggedAt = tagRun
+    ? Date.parse(tagRun.created_at)
+    : Math.min(oldestListed, now.getTime());
+  const age = (now.getTime() - taggedAt) / hour;
+  const ageText = `${tagRun ? "" : "over "}${Math.floor(age)} h`;
+  const isGate = (job: RunJob): boolean =>
+    candidateGatePrefixes.some((prefix) => job.name.startsWith(`${prefix} /`));
+  const failedCuts = runs
+    .filter(
+      (run) =>
+        run.run_number > newestNumber &&
+        now.getTime() - Date.parse(run.created_at) <= 36 * hour,
+    )
+    .filter((run) => run.status === "completed" && run.conclusion !== "success")
+    .map((run) => ({ run, gates: jobsOf(run).filter((job) => isGate(job)) }))
+    .filter(({ gates }) => gates.some((job) => job.conclusion !== "skipped"))
+    .sort((left, right) => right.run.run_number - left.run.run_number);
+  const last = newestTag ?? "no desktop-staging tag";
+  if (age <= stagingStallHours || failedCuts.length < stagingStallCuts) {
+    return {
+      workflow: stagingCadenceWorkflow,
+      state: "ok",
+      detail: `newest ${last} ${ageText} ago; ${failedCuts.length} failed cuts since in the last 36 h`,
+    };
+  }
+  const [newest] = failedCuts;
+  const red =
+    newest?.gates.filter(
+      (job) => job.status === "completed" && !passing.has(job.conclusion ?? ""),
+    ) ?? [];
+  const gates =
+    [...new Set(red.map((job) => job.name.split(" / ")[0]))].join(", ") ||
+    "no red gate job";
+  return {
+    workflow: stagingCadenceWorkflow,
+    state: "failed",
+    detail: `no tag for ${ageText} (newest ${last}); ${failedCuts.length} cuts failed since in the last 36 h, newest ${newest?.run.run_number} red in ${gates}`,
+    url: newest?.run.html_url,
+  };
+};
+
 const githubGet = async <T>(path: string, token: string): Promise<T> => {
   const response = await fetch(`https://api.github.com/${path}`, {
     headers: {
       authorization: `Bearer ${token}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
     },
   });
   if (!response.ok) {
@@ -619,17 +877,25 @@ const githubGet = async <T>(path: string, token: string): Promise<T> => {
   return (await response.json()) as T;
 };
 
-const candidateVerdicts = async (repository: string, token: string, now: Date): Promise<Verdict[]> => {
+const candidateVerdicts = async (
+  repository: string,
+  token: string,
+  now: Date,
+): Promise<Verdict[]> => {
   const references = await githubGet<ReadonlyArray<{ readonly ref: string }>>(
     `repos/${repository}/git/matching-refs/tags/desktop-staging@`,
     token,
   );
-  const tags = references.map((ref) => ref.ref.replace(/^refs\/tags\//u, ''));
-  const { workflow_runs: runs } = await githubGet<{ readonly workflow_runs: readonly CandidateRun[] }>(
+  const tags = references.map((ref) => ref.ref.replace(/^refs\/tags\//u, ""));
+  const { workflow_runs: runs } = await githubGet<{
+    readonly workflow_runs: readonly CandidateRun[];
+  }>(
     `repos/${repository}/actions/workflows/${candidateWorkflow.file}/runs?per_page=100`,
     token,
   );
-  const recent = runs.filter((run) => now.getTime() - Date.parse(run.created_at) <= 36 * hour);
+  const recent = runs.filter(
+    (run) => now.getTime() - Date.parse(run.created_at) <= 36 * hour,
+  );
   const jobs = new Map(
     await Promise.all(
       recent.map(async (run) => {
@@ -641,7 +907,12 @@ const candidateVerdicts = async (repository: string, token: string, now: Date): 
       }),
     ),
   );
-  return judgeCandidates({ tags, runs, jobsOf: (run) => jobs.get(run.id) ?? [], now });
+  const jobsOf = (run: CandidateRun): readonly RunJob[] =>
+    jobs.get(run.id) ?? [];
+  return [
+    ...judgeCandidates({ tags, runs, jobsOf, now }),
+    judgeStagingCadence({ tags, runs, jobsOf, now }),
+  ];
 };
 
 /** The newest scheduled runs of a workflow on `main`, newest first: enough to cover a day of several crons. */
@@ -654,19 +925,24 @@ const recentScheduledRuns = async (
   const response = await fetch(url, {
     headers: {
       authorization: `Bearer ${token}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
     },
   });
   if (!response.ok) {
     throw new Error(`${file}: GitHub API ${response.status}`);
   }
-  const body = (await response.json()) as { readonly workflow_runs: readonly ScheduledRun[] };
+  const body = (await response.json()) as {
+    readonly workflow_runs: readonly ScheduledRun[];
+  };
   return body.workflow_runs;
 };
 
 /** One page of a workflow's runs, as the Actions API lists it. */
-export type LedgerRunPage = { readonly total_count: number; readonly workflow_runs: readonly LedgerRun[] };
+export type LedgerRunPage = {
+  readonly total_count: number;
+  readonly workflow_runs: readonly LedgerRun[];
+};
 
 /** The most results the runs API returns for one filtered listing. */
 const listingCap = 1000;
@@ -676,18 +952,24 @@ const listingCap = 1000;
  * reports 0). A listing at the API's 1,000-result cap (it may be cut there), or one whose pages end before that count, throws: a partial
  * list could hide a red run, so it fails closed.
  */
-export const readAllRuns = async (getPage: (page: number) => Promise<LedgerRunPage>): Promise<LedgerRun[]> => {
+export const readAllRuns = async (
+  getPage: (page: number) => Promise<LedgerRunPage>,
+): Promise<LedgerRun[]> => {
   const first = await getPage(1);
   const total = first.total_count;
   if (total >= listingCap) {
-    throw new Error(`${total} ledger runs in a day, at or over the listing cap of ${listingCap}; not read in part`);
+    throw new Error(
+      `${total} ledger runs in a day, at or over the listing cap of ${listingCap}; not read in part`,
+    );
   }
   const runs: LedgerRun[] = [...first.workflow_runs];
   for (let page = 2; runs.length < total; page += 1) {
     // oxlint-disable-next-line no-await-in-loop -- pages are read in order until the count is reached
     const body = await getPage(page);
     if (body.workflow_runs.length === 0) {
-      throw new Error(`the listing ended at ${runs.length} of ${total} runs; not read in part`);
+      throw new Error(
+        `the listing ended at ${runs.length} of ${total} runs; not read in part`,
+      );
     }
     runs.push(...body.workflow_runs);
   }
@@ -695,7 +977,11 @@ export const readAllRuns = async (getPage: (page: number) => Promise<LedgerRunPa
 };
 
 /** The ledger job's completed runs of the last 24 hours, any event; the judge picks the red ones. */
-const recentLedgerRuns = async (repository: string, token: string, now: Date): Promise<LedgerRun[]> => {
+const recentLedgerRuns = async (
+  repository: string,
+  token: string,
+  now: Date,
+): Promise<LedgerRun[]> => {
   const since = `${new Date(now.getTime() - recentWindow).toISOString().slice(0, 19)}Z`;
   return readAllRuns(async (page) =>
     githubGet<LedgerRunPage>(
@@ -709,13 +995,16 @@ const recentLedgerRuns = async (repository: string, token: string, now: Date): P
  * The ledger job's row from its runs, or a problem row when they cannot be read: a failed read never stops the other
  * rows from being reported and delivered.
  */
-export const ledgerJobVerdict = async (read: () => Promise<readonly LedgerRun[]>, now: Date): Promise<Verdict> => {
+export const ledgerJobVerdict = async (
+  read: () => Promise<readonly LedgerRun[]>,
+  now: Date,
+): Promise<Verdict> => {
   try {
     return judgeLedgerJob(await read(), now);
   } catch (error) {
     return {
       workflow: ledgerWorkflow,
-      state: 'failed',
+      state: "failed",
       detail: `the ledger job's runs could not be read: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
@@ -735,13 +1024,18 @@ const neverQuarantineVerdicts = async (options: {
   const { repository, token, root, now, issues } = options;
   let state: LedgerState | undefined;
   try {
-    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 10 });
+    const github = client({
+      api: "https://api.github.com",
+      token,
+      repository,
+      maxRequests: 10,
+    });
     state = await branchStore(github, stateBranch).read();
   } catch (error) {
     return [
       {
         workflow: neverQuarantineWorkflow,
-        state: 'failed',
+        state: "failed",
         detail: `the ledger state could not be read: ${error instanceof Error ? error.message : String(error)}`,
       },
     ];
@@ -751,10 +1045,22 @@ const neverQuarantineVerdicts = async (options: {
 };
 
 /** The open owner issues with their comments and state times, or `undefined` when they cannot be read. */
-const openInbox = async (repository: string, token: string): Promise<InboxIssue[] | undefined> => {
+const openInbox = async (
+  repository: string,
+  token: string,
+): Promise<InboxIssue[] | undefined> => {
   try {
-    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 300 });
-    return await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
+    const github = client({
+      api: "https://api.github.com",
+      token,
+      repository,
+      maxRequests: 300,
+    });
+    return await readInbox(github, {
+      state: "open",
+      label: inboxLabel,
+      stateSince: true,
+    });
   } catch {
     return undefined;
   }
@@ -764,48 +1070,73 @@ const main = async (args: readonly string[]): Promise<number> => {
   let summary: string | undefined;
   let testAlert = false;
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--summary' && args[index + 1]) {
+    if (args[index] === "--summary" && args[index + 1]) {
       summary = args[++index];
-    } else if (args[index] === '--test-alert') {
+    } else if (args[index] === "--test-alert") {
       testAlert = true;
     } else {
       return 2;
     }
   }
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
+  const {
+    GITHUB_TOKEN: token,
+    GITHUB_REPOSITORY: repository,
+    CI_ALERT_WEBHOOK_URL: webhook,
+  } = process.env;
   if (!token || !repository) {
     return 2;
   }
-  const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
+  const runUrl = `${process.env["GITHUB_SERVER_URL"] ?? "https://github.com"}/${repository}/actions/runs/${process.env["GITHUB_RUN_ID"] ?? ""}`;
   const now = new Date();
 
-  const root = resolve(import.meta.dirname, '../..');
-  const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
+  const root = resolve(import.meta.dirname, "../..");
+  const workflows = await scheduledWorkflows(
+    resolve(root, ".github/workflows"),
+  );
   const quarantineFiles = await readQuarantineFiles(root);
   const inbox = await openInbox(repository, token);
   const verdicts = [
     ...(await Promise.all(
       workflows.map(async (workflow) =>
-        judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now),
+        judgeRuns(
+          workflow,
+          await recentScheduledRuns(repository, workflow.file, token),
+          now,
+        ),
       ),
     )),
     ...(await candidateVerdicts(repository, token, now)),
-    ...judgeQuarantine(quarantineFiles, now.toISOString().slice(0, 10), repository),
-    await ledgerJobVerdict(async () => recentLedgerRuns(repository, token, now), now),
+    ...judgeQuarantine(
+      quarantineFiles,
+      now.toISOString().slice(0, 10),
+      repository,
+    ),
+    await ledgerJobVerdict(
+      async () => recentLedgerRuns(repository, token, now),
+      now,
+    ),
     judgeDebt(quarantineFiles),
-    ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
+    ...(await neverQuarantineVerdicts({
+      repository,
+      token,
+      root,
+      now,
+      issues: inbox,
+    })),
     ...judgeInbox(inbox, now),
   ];
-  const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
+  const problems = verdicts.filter(
+    (verdict) => verdict.state === "failed" || verdict.state === "missing",
+  );
 
   const table = [
-    '| Workflow | State | Detail |',
-    '| --- | --- | --- |',
+    "| Workflow | State | Detail |",
+    "| --- | --- | --- |",
     ...verdicts.map(
       (verdict) =>
         `| ${verdict.workflow.name} (\`${verdict.workflow.file}\`) | ${verdict.state} | ${verdict.url ? `[${verdict.detail}](${verdict.url})` : verdict.detail} |`,
     ),
-  ].join('\n');
+  ].join("\n");
   console.log(table);
   if (summary) {
     await appendFile(summary, `## Nightly watchdog\n\n${table}\n`);
@@ -814,9 +1145,13 @@ const main = async (args: readonly string[]): Promise<number> => {
   const toSend: readonly Verdict[] = testAlert
     ? [
         {
-          workflow: { file: 'nightly-watchdog.yml', name: 'Nightly watchdog', crons: [] },
-          state: 'failed',
-          detail: 'test alert, no action needed',
+          workflow: {
+            file: "nightly-watchdog.yml",
+            name: "Nightly watchdog",
+            crons: [],
+          },
+          state: "failed",
+          detail: "test alert, no action needed",
         },
       ]
     : problems;
@@ -824,7 +1159,7 @@ const main = async (args: readonly string[]): Promise<number> => {
     return 0;
   }
   if (!webhook) {
-    console.error('CI_ALERT_WEBHOOK_URL is not set: nothing was delivered.');
+    console.error("CI_ALERT_WEBHOOK_URL is not set: nothing was delivered.");
     return 1;
   }
   const payload = alertPayload(toSend, now, runUrl);
@@ -832,8 +1167,8 @@ const main = async (args: readonly string[]): Promise<number> => {
     payload.alert_uid = `tau-nightly-test-${now.toISOString()}`;
   }
   const response = await fetch(webhook, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    method: "POST",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
@@ -844,6 +1179,6 @@ const main = async (args: readonly string[]): Promise<number> => {
   return 0;
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   process.exitCode = await main(process.argv.slice(2));
 }

@@ -112,6 +112,14 @@ export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; 
  */
 export type RowIds = Readonly<{ blobOid: string; sha256?: string } | { blobOid?: string; sha256: string }>;
 
+/**
+ * What a writer read back of one keyed path it recorded (E1b-VI): the ids it carried and the row version its own
+ * record stamped.
+ *
+ * @internal
+ */
+export type ConfirmedIds = Readonly<{ path: string; ids: RowIds; version: number }>;
+
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
   root: string;
@@ -124,6 +132,12 @@ export type TrustRow = Readonly<{
   flag?: RowFlag;
   /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
   ids?: RowIds;
+  /**
+   * The ids a changeset carried for the bytes it wrote, held back until its writer has read those bytes back
+   * (E1b-VI, ruling 22): no reader takes them, so the row means "measure" until {@link TrustTable.confirmIds} makes
+   * them its `ids`. A writer that dies first, or finds other bytes, leaves the row measuring.
+   */
+  heldIds?: RowIds;
 }>;
 
 /**
@@ -195,6 +209,8 @@ export type RowChange = Readonly<{
   flag?: RowFlag;
   /** The file's raw ids, when the writer knew them; missing means "measure" (E1b). */
   ids?: RowIds;
+  /** Ids the writer has not yet verified against the bytes it wrote: kept as the row's `heldIds` (E1b-VI). */
+  heldIds?: RowIds;
   /**
    * The path holds a directory now (E1b): the record writes its removal only over a live file row there (the file it
    * replaced had nothing under it), and otherwise writes nothing, since a row at a directory reads as its subtree's.
@@ -408,6 +424,28 @@ export type TrustTable = Readonly<{
    * it was kept.
    */
   keepAnswered?: (input: Readonly<{ root: string; row: AnsweredRow; signal?: AbortSignal }>) => Promise<boolean>;
+  /**
+   * Make each keyed path's held ids its `ids` (E1b-VI): its writer read the bytes back and they are the ones the ids
+   * name. In one transaction, and only for a row that is still the writer's own record: held ids equal, field by
+   * field, to the ones it carried, at the version its record stamped, with no flag and no open mark naming the path.
+   * A row any other record, measure or recovery wrote since, even one holding the same ids, is never confirmed. The
+   * root version stays as it is: the ids describe the content the record at that version wrote, as a measure's do
+   * (ruling 19). Resolves, in order, whether each was confirmed.
+   */
+  confirmIds?: (
+    input: Readonly<{ root: string; entries: readonly ConfirmedIds[]; signal?: AbortSignal }>,
+  ) => Promise<boolean[]>;
+  /**
+   * Strip each keyed path's ids, held or not (E1b-VI, rulings 22, 27 and 28): a write could not verify the bytes they
+   * name. In one transaction; each row keeps its stat, version and flag and reads as "measure" from then on, in every
+   * realm. When it strips any, it raises the root's version, so no answered row computed from the stripped ids holds
+   * and no keep of one computed before the void commits after it (`keepAnswered`). The rows' own versions stay, so a
+   * dead writer's open mark is still recovered over them. Resolves the raised version, or `undefined` when no row had
+   * ids.
+   */
+  voidIds?: (
+    input: Readonly<{ root: string; paths: readonly string[]; signal?: AbortSignal }>,
+  ) => Promise<number | undefined>;
 }>;
 
 const settle = async <Result>(request: IDBRequest<Result>): Promise<Result> =>
@@ -456,7 +494,7 @@ type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
  * version that removed it, so a dead writer's older mark is never recovered over a later removal; or, with a flag, the
  * flag, so it lasts. A change without ids drops the old row's: they described the old content (E1b).
  */
-const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChange, stamp: RowStamp): void => {
+const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids, heldIds }: RowChange, stamp: RowStamp): void => {
   store.put({
     root,
     path,
@@ -465,6 +503,7 @@ const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids }: RowChang
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
     ...(stat !== undefined && hasId(ids) ? { ids } : {}),
+    ...(stat !== undefined && hasId(heldIds) ? { heldIds } : {}),
   } satisfies TrustRow);
 };
 
@@ -1075,6 +1114,56 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
           answered: { ...current?.answered, [row.checkoutId]: parsed },
         } satisfies RootRecord);
         return true;
+      }),
+    confirmIds: async ({ root, entries, signal }) =>
+      run(['rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
+        const rowStore = transaction.objectStore('rows');
+        const marks = (await settle(transaction.objectStore('marks').index('root').getAll(root))) as TrustMark[];
+        const named = new Set(marks.flatMap((mark) => [...mark.paths, ...mark.prefixes]));
+        const confirmed: boolean[] = [];
+        for (const { path, ids, version } of entries) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const row = (await settle(rowStore.get([root, path]))) as TrustRow | undefined;
+          if (
+            row?.version === version &&
+            row.flag === undefined &&
+            hasId(row.heldIds) &&
+            row.heldIds.blobOid === ids.blobOid &&
+            row.heldIds.sha256 === ids.sha256 &&
+            !marksPath(named, path)
+          ) {
+            const { heldIds, ...rest } = row;
+            rowStore.put({ ...rest, ids: heldIds } satisfies TrustRow);
+            confirmed.push(true);
+          } else {
+            confirmed.push(false);
+          }
+        }
+        return confirmed;
+      }),
+    voidIds: async ({ root, paths, signal }) =>
+      run(['roots', 'rows'], { mode: 'readwrite', signal }, async (transaction) => {
+        const rowStore = transaction.objectStore('rows');
+        const stripped: TrustRow[] = [];
+        for (const path of paths) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
+          const row = (await settle(rowStore.get([root, path]))) as TrustRow | undefined;
+          if (row !== undefined && (hasId(row.ids) || hasId(row.heldIds))) {
+            const { ids: _ids, heldIds: _held, ...rest } = row;
+            stripped.push(rest);
+          }
+        }
+        if (stripped.length === 0) {
+          return undefined;
+        }
+        const roots = transaction.objectStore('roots');
+        const current = (await settle(roots.get(root))) as RootRecord | undefined;
+        const version = (current?.version ?? 0) + 1;
+        roots.put({ ...current, root, version } satisfies RootRecord);
+        for (const row of stripped) {
+          rowStore.put(row);
+        }
+        return version;
       }),
   };
 };

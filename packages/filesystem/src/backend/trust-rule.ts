@@ -376,9 +376,12 @@ export const rulesHold = async (
   { root, keyedAs, epoch, signal }: Readonly<{ root: string; keyedAs: string; epoch: number; signal?: AbortSignal }>,
 ): Promise<boolean> => {
   try {
+    /* Rule 2 under the table's deadline, like rule 1: one that misses it trusts nothing. The epoch is read only after
+     * rule 2 answered: rule 2 can hold again once a reset planted its canary, and only an epoch read after it sees the
+     * reset. */
     return (
       (await rootIdOf(context, root)) === keyedAs &&
-      (await noUnmarkedWriter({ table: context.table, store: context.store })) &&
+      (await withinTrustDeadline(async () => abortable(noUnmarkedWriter(context), signal))) &&
       (await epochOf(context.table, signal)) === epoch
     );
   } catch (error) {

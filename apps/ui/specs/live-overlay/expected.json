@@ -123,15 +123,10 @@
       "expect": "pass",
       "ref": "Chat reconnect charter D5 and D6, I5 and I7: every rule on, the writer's own worker, with fences and new generations; safety only"
     },
-    "LiveResume.target-wide.cfg": {
-      "tier": "nightly",
-      "expect": "pass",
-      "ref": "The relay target with two blocks"
-    },
     "LiveResume.target-direct-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "The direct target at the spec plan's content bound of three units, with fences and new generations"
+      "ref": "The direct target's safety properties at the spec plan's content bound of three units, with fences and new generations (about 230 s locally; its liveness check took 790 s and is left to target-direct)"
     },
     "LiveResume.relay-fence-ShownIsPrefix.cfg": {
       "tier": "pr",

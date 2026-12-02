@@ -35,8 +35,8 @@ Rule knobs, `TRUE` in the target: `KeepTail` (the spec plan's `Tail`, renamed be
 
 | Configuration                            | Expect                         | Meaning                                                                                          |
 | ---------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `LiveResume.target`                      | pass                           | Every rule on, a relaying worker: the safety properties and `Converges`                          |
-| `LiveResume.target-direct`               | pass                           | Every rule on, the writer's own worker, two blocks                                               |
+| `LiveResume.target`                      | pass                           | Every rule on, a relaying worker, holders that appear, change, leave or are replaced, no fence   |
+| `LiveResume.target-direct`               | pass                           | Every rule on, the writer's own worker, two blocks, one live generation                          |
 | `LiveResume.today-Converges`             | violates `Converges`           | As built: the parked step's text never reaches a late subscriber (#2297); fixed by W2            |
 | `LiveResume.today-ShownIsPrefix`         | violates `ShownIsPrefix`       | As built: a late subscriber's first delta lands as the block's beginning; fixed by W4            |
 | `LiveResume.tail-only-ShownIsPrefix`     | violates `ShownIsPrefix`       | Witness: past the cap the tail alone leaves an unanchored delta                                  |
@@ -46,11 +46,16 @@ Rule knobs, `TRUE` in the target: `KeepTail` (the spec plan's `Tail`, renamed be
 | `LiveResume.kept-tail-TailOnlyAtWriter`  | violates `TailOnlyAtWriter`    | Witness: a tail that outlives its writer                                                         |
 | `LiveResume.refed-ShownIsPrefix`         | violates `ShownIsPrefix`       | Witness: a tail rebuilt from later deltas after a fence claims a suffix starts at 0              |
 | `LiveResume.overflow`                    | pass                           | A dropped tail degrades to nothing more until the block ends, with one resubscription per block |
+| `LiveResume.target-handover`             | pass                           | Every rule on, the writer's own worker, with fences and new generations: safety only            |
+| `LiveResume.relay-fence-ShownIsPrefix`   | violates `ShownIsPrefix`       | Found by W1b in D7, returned to the charter owner (see below)                                    |
+| `LiveResume.target-direct-wide`          | pass (nightly)                 | `target-direct`'s safety properties at three units of content, with fences                       |
 | `LiveResume.export`                      | pass                           | The labelled graph export behind `LiveResume/graph.json` and `LiveResume/suite.json`             |
 
-The `pr` configurations are sized for the 3-minute family budget (one block on a relaying worker, two on the writer's own; two units of content; two subscriptions; one change of generation). The spec plan's wider bounds (three units, three subscriptions) are the `nightly` configurations `LiveResume.target-wide` and `LiveResume.target-direct-wide`.
+The `pr` configurations are sized for the 3-minute family budget (one block on a relaying worker, two on the writer's own; two units of content; two subscriptions; one change of generation). `LiveResume.target-direct-wide` checks the safety properties at the spec plan's content bound of three units in the `nightly` tier. Two blocks on a relaying worker outgrow TLC's 1 GB heap even for safety alone, and the relay's rules act per block, so the relay is checked with one.
 
 What the model leaves out, and where it is covered: tool parts (a late subscriber gets a call's start, no input deltas and the whole input on its end, all idempotent: W2's and W4's rows); ACP deltas (they state their offsets and take the rule of a replayed delta); the page's fold of a checkpoint row (a checkpoint here decides only retirement); pauses (they retire and publish nothing); and the attachment's resubscription after an unknown-run hold or a staging overflows (the model's one run is known from the start: W4's rows). Conflation is not an action: it merges only offset-less deltas of one block, so a merged delta applies as its parts would. A holder's release and this worker's claim are ordered behind everything the old holder posted on the channel.
+
+**Returned to the charter owner.** With every rule on, a fence on the holder breaks D7: a subscriber that joined a relaying worker before the holder was heard is registered at once and anchors a block from relayed frames; on the first heartbeat it asks the holder and discards frames until the `lt`; the fenced generation's tail holds nothing of that block, so the `lt` brings nothing for it, the block stays anchored, and its next delta is appended at the wrong position. A tail dropped at the cap leads to the same. `relay-fence-ShownIsPrefix` records it, and `target` has no fence until the charter rules on it. The same ask after a change of holder is safe, because the old holder's blocks get nothing more.
 
 ### Correspondence to implementation
 

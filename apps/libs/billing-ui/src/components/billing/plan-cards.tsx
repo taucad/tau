@@ -40,7 +40,13 @@ const subscriptionNotOpenMessage = (action: WirePaymentAction): string => {
   }
 };
 
-function SubscribeButton({ label }: { readonly label: string }): React.JSX.Element {
+function SubscribeButton({
+  label,
+  offlineDescribedBy,
+}: {
+  readonly label: string;
+  readonly offlineDescribedBy: string | undefined;
+}): React.JSX.Element {
   const { apiBaseUrl, environment, userId } = useBillingSession();
   const binding = apiBaseUrl && environment && userId ? { apiBaseUrl, environment, ownerId: userId } : undefined;
   const { isResolved, paymentCollectionAvailable } = useEntitlements();
@@ -114,7 +120,8 @@ function SubscribeButton({ label }: { readonly label: string }): React.JSX.Eleme
     <div className='flex flex-col gap-1'>
       <Button
         className='w-full'
-        disabled={isUnavailable || (stateIsCurrent && (isStarting || isPending))}
+        disabled={isUnavailable || offlineDescribedBy !== undefined || (stateIsCurrent && (isStarting || isPending))}
+        aria-describedby={offlineDescribedBy}
         aria-busy={stateIsCurrent && isStarting}
         onClick={async () => {
           await start();
@@ -136,9 +143,11 @@ function SubscribeButton({ label }: { readonly label: string }): React.JSX.Eleme
 function PlanCta({
   entry,
   isCurrent,
+  offlineDescribedBy,
 }: {
   readonly entry: PlanCatalogEntry;
   readonly isCurrent: boolean;
+  readonly offlineDescribedBy: string | undefined;
 }): React.JSX.Element {
   if (isCurrent) {
     // A label, not a disabled button: a disabled button reads as broken.
@@ -161,7 +170,7 @@ function PlanCta({
       );
     }
     case 'subscribe': {
-      return <SubscribeButton label={entry.cta.label} />;
+      return <SubscribeButton label={entry.cta.label} offlineDescribedBy={offlineDescribedBy} />;
     }
     case 'contact-sales': {
       return (
@@ -179,6 +188,11 @@ type PlanCardsProps = {
   readonly className?: string;
   /** Keeps long feature lists bounded inside compact surfaces such as Settings. */
   readonly isFeatureListScrollable?: boolean;
+  /**
+   * Set while the page is offline: the `aria-describedby` value naming the line that says why, which every action here
+   * that would send a request carries while it is disabled. What the card already shows stays on it.
+   */
+  readonly offlineDescribedBy?: string;
 };
 
 /**
@@ -190,13 +204,16 @@ export function PlanCards({
   currentTier,
   className,
   isFeatureListScrollable = false,
+  offlineDescribedBy,
 }: PlanCardsProps): React.JSX.Element {
   return (
     <SharedPlanCards
       entries={tauPlanCatalog}
       className={className}
       isFeatureListScrollable={isFeatureListScrollable}
-      renderCta={(entry: PlanCatalogEntry) => <PlanCta entry={entry} isCurrent={currentTier === entry.id} />}
+      renderCta={(entry: PlanCatalogEntry) => (
+        <PlanCta entry={entry} isCurrent={currentTier === entry.id} offlineDescribedBy={offlineDescribedBy} />
+      )}
     />
   );
 }

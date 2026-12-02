@@ -298,6 +298,8 @@ describe('AccountClosureSettings', () => {
       const { setOffline } = renderClosure(binding, vi.fn(), offlineCopy);
       const row = screen.getByRole('group', { name: 'Close account' });
       expect(within(row).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      // The disabled control says why, as Improve Tau's row does.
+      expect(within(row).getByRole('button', { name: 'Close account' })).toHaveAccessibleDescription(offlineCopy);
       expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
       // A read that cannot reach the server would only say "Reload the page".
       expect(current).not.toHaveBeenCalled();
@@ -320,6 +322,7 @@ describe('AccountClosureSettings', () => {
       expect(row).toHaveAccessibleDescription('One step left. Deleting your account is permanent.');
       const remove = within(row).getByRole('button', { name: 'Delete account' });
       expect(remove).toBeDisabled();
+      expect(remove).toHaveAccessibleDescription(offlineCopy);
       expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
       await userEvent.click(remove);
       expect(deleteUser).not.toHaveBeenCalled();
@@ -358,6 +361,7 @@ describe('AccountClosureSettings', () => {
       expect(screen.getByRole('alertdialog')).toBe(dialog);
       expect(within(dialog).getByRole('checkbox')).toBeChecked();
       expect(within(dialog).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toHaveAccessibleDescription(offlineCopy);
       expect(within(dialog).getByText(offlineCopy)).toBeInTheDocument();
       expect(prepare).not.toHaveBeenCalled();
 
@@ -384,6 +388,73 @@ describe('AccountClosureSettings', () => {
       expect(prepare.mock.calls[0]?.[1]).toBe('request-a');
     });
 
+    it('should ignore a reconnect read that a newer prepare result overtook (stale answer, MC-R18)', async () => {
+      let settlePrepare: (value: unknown) => void = () => undefined;
+      prepare.mockReturnValue(
+        new Promise((resolve) => {
+          settlePrepare = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await prepareClosure();
+      let settleRead: (value: unknown) => void = () => undefined;
+      current.mockReturnValue(
+        new Promise((resolve) => {
+          settleRead = resolve;
+        }),
+      );
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        settlePrepare({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(await screen.findByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      // The read was asked before the prepare answered: its older view must not replace the newer result.
+      await act(async () => {
+        settleRead(undefined);
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+    });
+
+    it('should ignore a reconnect read that a newer Check again result overtook (stale answer, MC-R18)', async () => {
+      current.mockResolvedValue({ state: 'closing', closureId: 'closure-a' });
+      let settleCheck: (value: unknown) => void = () => undefined;
+      getClosure.mockReturnValue(
+        new Promise((resolve) => {
+          settleCheck = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+      let settleRead: (value: unknown) => void = () => undefined;
+      current.mockReturnValue(
+        new Promise((resolve) => {
+          settleRead = resolve;
+        }),
+      );
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        settleCheck({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(await screen.findByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      // The read was asked before Check again answered: its older view must not replace the newer result.
+      await act(async () => {
+        settleRead({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+    });
+
     it('should keep a purchase notice offline but disable Go to purchase, which would start a payment', async () => {
       refuseFor({ state: 'redirect_required' });
       const review = vi.fn();
@@ -396,6 +467,7 @@ describe('AccountClosureSettings', () => {
       );
       const goToPurchase = screen.getByRole('button', { name: 'Go to purchase' });
       expect(goToPurchase).toBeDisabled();
+      expect(goToPurchase).toHaveAccessibleDescription(offlineCopy);
       await userEvent.click(goToPurchase);
       expect(review).not.toHaveBeenCalled();
     });

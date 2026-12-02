@@ -3,13 +3,18 @@
 // oxlint-disable-next-line import/no-unassigned-import -- registers DOM matchers for this test module
 import '@testing-library/jest-dom/vitest';
 import { act, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SettingsAuthGate } from '#components/settings/settings-auth-gate.js';
 import { SettingsNeedConnection } from '#components/settings/settings-offline-notice.js';
 import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
 
+type TestSession = { readonly data: { readonly user: { readonly id: string } } | undefined; readonly isPending: false };
+const auth = vi.hoisted((): { session: TestSession } => ({
+  session: { data: { user: { id: 'user-a' } }, isPending: false },
+}));
 vi.mock('@better-auth-ui/react', () => ({
-  useSession: () => ({ data: { user: { id: 'user-a' } }, isPending: false }),
+  useSession: () => auth.session,
 }));
 vi.mock('#lib/auth-client.js', () => ({ authClient: {} }));
 vi.mock('#hooks/use-auth-links.js', () => ({ useAuthLinks: () => ({ signIn: '/auth/sign-in' }) }));
@@ -95,5 +100,65 @@ describe('settings that need the server, offline', () => {
     );
 
     expect(screen.getByText('Account details')).toBeInTheDocument();
+  });
+
+  describe('a section that stays mounted offline once open (Billing)', () => {
+    const mounts = { count: 0 };
+    /** Stands in for Billing: counts its mounts, so a remount (which drops a payment in flight) shows. */
+    function Billing(): React.JSX.Element {
+      useEffect(() => {
+        mounts.count += 1;
+      }, []);
+      return <p>Billing details</p>;
+    }
+    const goOnline = (onLine: boolean): void => {
+      setOnline(onLine);
+      act(() => {
+        globalThis.dispatchEvent(new Event(onLine ? 'online' : 'offline'));
+      });
+    };
+
+    afterEach(() => {
+      mounts.count = 0;
+      auth.session = { data: { user: { id: 'user-a' } }, isPending: false };
+    });
+
+    it('should keep a section opened online mounted when the page goes offline, without the notice', () => {
+      setOnline(true);
+      render(
+        <SettingsAuthGate shouldStayMountedOffline>
+          <Billing />
+        </SettingsAuthGate>,
+      );
+      expect(mounts.count).toBe(1);
+
+      goOnline(false);
+      // Unmounting would drop a payment result in flight and its request id; the section disables what needs the
+      // server itself.
+      expect(screen.getByText('Billing details')).toBeInTheDocument();
+      expect(mounts.count).toBe(1);
+      expect(screen.queryByText(settingsNeedConnectionCopy[1])).not.toBeInTheDocument();
+
+      goOnline(true);
+      expect(mounts.count).toBe(1);
+    });
+
+    it('should show the offline notice for a section first opened offline, with no session to render it for', () => {
+      auth.session = { data: undefined, isPending: false };
+      setOnline(false);
+      render(
+        <SettingsAuthGate shouldStayMountedOffline>
+          <Billing />
+        </SettingsAuthGate>,
+      );
+      expect(screen.queryByText('Billing details')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sign in required')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));
+
+      auth.session = { data: { user: { id: 'user-a' } }, isPending: false };
+      goOnline(true);
+      expect(screen.getByText('Billing details')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
   });
 });

@@ -7,17 +7,16 @@
  * the realm's life: asking again for the same specifier fails again, without a request (Finding 9). So this owner
  * never retries in place. It hands the failure, once, to the realm's recovery (the page installs the stale-build
  * recovery, which reloads the document into the live build within its guard, budget and no-input window, or offers
- * the reload) and rethrows it, so the caller's own error path runs: a panel then offers Reload, or offline the WP4
- * words and Try again (`readCodeLoadFailureOutcome`), never an in-place retry. Optional code
+ * the reload) and rethrows it, so the caller's own error path runs: a panel keeps the failure and asks
+ * `readCodeLoadFailureOutcome` at render with the network it reads now, offering Reload online, or offline the WP4
+ * words and a disabled Try again, never an in-place retry. Optional code
  * ({@link LoadCodeOptions.optional}) degrades instead: the recovery hears of it, never reloads for it, and the caller
  * falls back.
  *
- * Realm-neutral and depends only on `page-offline`: the page installs its recovery through
+ * Realm-neutral and depends on nothing: the page installs its recovery through
  * {@link setCodeLoadFailureSink}; a dedicated module worker tells its page by default
  * ({@link workerCodeLoadFailureType}, FP10), and the page replaces the worker, since a new worker is a new realm.
  */
-
-import { pageReadsOffline } from '#lib/page-offline.js';
 
 /** How the realm's recovery should treat a failed load: code the caller needs, or code it can do without. */
 export type CodeLoadKind = 'required' | 'optional';
@@ -86,21 +85,27 @@ export const isCodeLoadFailure = (error: unknown): boolean => {
 };
 
 /**
- * What a surface says for code that did not load (offline PWA blueprint WP4): `offline` when the browser failed to load
- * a module while it reports no network, so the code is not on this device and a reload cannot fetch it; `failed` for
- * anything else, where a new realm (Reload) is the way out (FP9).
+ * What a surface says for code that did not load (offline PWA blueprint WP4, O4): `offline` while the page reads
+ * offline, so a reload cannot fetch the code and the surface shows the offline words with a disabled Try again;
+ * `failed` online, where a new realm (Reload) is the way out (FP9).
  */
 export type CodeLoadFailureOutcome = 'offline' | 'failed';
 
 /**
- * Decide, once, what a caught load failure means for the person: the one place a surface asks, so none decides for
- * itself whether "Reload" can work.
+ * Decide what a caught load failure means for the person now: the one place a surface asks, so none decides for itself
+ * whether "Reload" can work. A surface keeps the failure and asks at render with the network it reads then (the app's
+ * `useNetworkConnectivity`), so the words, label and state follow the network both ways without an effect.
  *
- * @param failure - The value the load rejected with.
- * @returns `offline` for a module load failure while the browser reports no network, else `failed`.
+ * Offline every failure reads `offline`, whatever its class (operator ruling: a surface never says "Reload to
+ * continue" offline, since a reload while offline loads nothing new). The failure is still passed, so the decision
+ * stays here if a class ever needs its own outcome.
+ *
+ * @param _failure - The value the load rejected with.
+ * @param isOnline - Whether the page reads online now.
+ * @returns `offline` while the page reads offline, else `failed`.
  */
-export const readCodeLoadFailureOutcome = (failure: unknown): CodeLoadFailureOutcome =>
-  isCodeLoadFailure(failure) && pageReadsOffline() ? 'offline' : 'failed';
+export const readCodeLoadFailureOutcome = (_failure: unknown, isOnline: boolean): CodeLoadFailureOutcome =>
+  isOnline ? 'failed' : 'offline';
 
 /**
  * The message a module worker's realm posts to the page when code it needs failed to load (PL7 staging defects

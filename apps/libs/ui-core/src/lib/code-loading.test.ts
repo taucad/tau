@@ -177,32 +177,28 @@ describe('loadCode in a dedicated module worker (FP10)', () => {
   });
 });
 
-describe('readCodeLoadFailureOutcome (offline PWA blueprint WP4)', () => {
+describe('readCodeLoadFailureOutcome (offline PWA blueprint WP4, O4)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('should read a module that failed to load while the browser reports no network as offline', () => {
-    vi.stubGlobal('navigator', { onLine: false });
-
-    expect(readCodeLoadFailureOutcome(chromium())).toBe('offline');
+  it('should read a module that failed to load as offline when the caller reads the page offline', () => {
+    expect(readCodeLoadFailureOutcome(chromium(), false)).toBe('offline');
   });
 
-  it('should read the same failure online as failed, which a reload recovers', () => {
+  it('should read the same failure as failed, which a reload recovers, when the caller reads the page online', () => {
+    expect(readCodeLoadFailureOutcome(chromium(), true)).toBe('failed');
+  });
+
+  it('should read any failure offline as offline, so no surface says Reload while offline (operator ruling)', () => {
+    expect(readCodeLoadFailureOutcome(new Error('settings exploded'), false)).toBe('offline');
+    expect(readCodeLoadFailureOutcome(new Error('settings exploded'), true)).toBe('failed');
+  });
+
+  it('should decide from the network reading it is given, not from navigator at call time', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(readCodeLoadFailureOutcome(chromium(), true)).toBe('failed');
     vi.stubGlobal('navigator', { onLine: true });
-
-    expect(readCodeLoadFailureOutcome(chromium())).toBe('failed');
-  });
-
-  it('should read an error the module threw while evaluating as failed, offline too', () => {
-    vi.stubGlobal('navigator', { onLine: false });
-
-    expect(readCodeLoadFailureOutcome(new Error('settings exploded'))).toBe('failed');
-  });
-
-  it('should read failed where there is no navigator', () => {
-    vi.stubGlobal('navigator', undefined);
-
-    expect(readCodeLoadFailureOutcome(chromium())).toBe('failed');
+    expect(readCodeLoadFailureOutcome(chromium(), false)).toBe('offline');
   });
 });

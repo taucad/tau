@@ -24,8 +24,9 @@ import { DeploymentSettingsProvider } from '#components/settings/deployment-sett
  * only when this deployment offers them, so the section receives the gated catalogue.
  *
  * Offline, what reads the server shows Tau's offline notice in place (the auth gate, which wraps
- * `SettingsNeedConnection`): Account, Security, Repositories, Billing and Compute's Tau host row; Data controls'
- * Improve Tau and Close account rows are disabled and say so in their own descriptions. Every other section keeps its
+ * `SettingsNeedConnection`): Account, Security, Repositories and Compute's Tau host row. Billing shows the notice only
+ * when first opened offline; opened online it stays mounted and disables what would send a request, saying so once.
+ * Data controls' Improve Tau and Close account rows are disabled and say so in their own descriptions. Every other section keeps its
  * settings on this device and works offline: General, Browser, the rest of Data controls, Viewer, Compute reuse,
  * Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the shell carries and says it
  * is offline only when that catalog has no rows (`ModelSettings`).
@@ -75,7 +76,8 @@ function SectionContent({ section }: { readonly section: SettingsSection }): Rea
     }
     case 'billing': {
       return (
-        <SettingsAuthGate>
+        // Billing stays mounted offline once open, so a payment the Add credits dialog follows keeps its result.
+        <SettingsAuthGate shouldStayMountedOffline>
           <CloudBillingSettings />
         </SettingsAuthGate>
       );

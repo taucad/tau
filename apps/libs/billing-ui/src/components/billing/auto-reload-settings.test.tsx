@@ -337,4 +337,33 @@ describe('AutoReloadSettings', () => {
       expect.objectContaining({ requestId: 'request-a' }),
     );
   });
+
+  it('keeps a known consent on the card offline with Turn off disabled, naming the line that says why', async () => {
+    getReloadConsent.mockResolvedValue(consentIn('enabled'));
+    const queryClient = new QueryClient();
+    const view = renderSettings(queryClient);
+    expect(await screen.findByRole('button', { name: 'Turn off' })).toBeEnabled();
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <AutoReloadSettings binding={binding} offlineDescribedBy='offline-line' />
+      </QueryClientProvider>,
+    );
+    const turnOff = screen.getByRole('button', { name: 'Turn off' });
+    expect(turnOff).toBeDisabled();
+    expect(turnOff).toHaveAccessibleDescription(
+      'You’re offline. This setting needs a connection. Go online to change it.',
+    );
+    expect(screen.getByText('On')).toBeInTheDocument();
+  });
+
+  it('disables Set up offline', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <AutoReloadSettings binding={binding} offlineDescribedBy='offline-line' />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeDisabled();
+  });
 });

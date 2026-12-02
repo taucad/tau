@@ -184,6 +184,12 @@ type TopupModalProps = {
   readonly defaultAmountCents?: number;
   /** A line under the amount when payment leaves the page for Stripe, such as that the chat keeps the person's message. */
   readonly returnNote?: string;
+  /**
+   * Set while the page is offline: the one line said in place of the steps that would send a request (pay, check out,
+   * change the card, go back or cancel, continue or recover a payment page), which are disabled. The dialog stays open
+   * with what it already shows, Close stays enabled, and a payment already settling keeps being followed.
+   */
+  readonly offlineCopy?: string;
 };
 
 /** The Add credits dialog: choose an amount, review, pay, and see the result, with recovery for a purchase left open. */
@@ -192,7 +198,9 @@ export function TopupModal({
   onOpenChange,
   defaultAmountCents = 2500,
   returnNote,
+  offlineCopy,
 }: TopupModalProps): React.JSX.Element {
+  const isOffline = offlineCopy !== undefined;
   const entitlements = useEntitlements();
   const canPurchase = entitlements.isResolved && entitlements.paymentCollectionAvailable;
   const queryClient = useQueryClient();
@@ -215,6 +223,10 @@ export function TopupModal({
   const [isChecking, setIsChecking] = useState(false);
   const amountFieldId = useId();
   const amountHintId = useId();
+  const offlineLineId = useId();
+  /* The owner whose unfinished purchase this open has read: the read runs once per open and owner, so going offline
+   * and online again neither repeats it nor clears what it found. */
+  const openReadOwnerRef = useRef<string>(undefined);
   const busyGenerationRef = useRef(generationValue);
   const requestIdRef = useRef(createPaymentRequestId());
 
@@ -268,11 +280,18 @@ export function TopupModal({
   );
 
   useEffect(() => {
-    if (!isOpen || !apiBaseUrl || !environment || !userId) {
+    if (!isOpen) {
+      openReadOwnerRef.current = undefined;
+      return;
+    }
+    const owner = `${apiBaseUrl ?? ''}|${environment ?? ''}|${userId ?? ''}`;
+    // Offline the read cannot be sent: it runs once the page is online again while the dialog is open.
+    if (!apiBaseUrl || !environment || !userId || isOffline || openReadOwnerRef.current === owner) {
       return;
     }
     const currentBinding = { apiBaseUrl, environment, ownerId: userId };
     let active = true;
+    let settled = false;
     // oxlint-disable-next-line react/set-state-in-effect -- hide the prior identity's financial state before the owned GET
     setAction(undefined);
     // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- visible recovery loading state
@@ -296,8 +315,10 @@ export function TopupModal({
           toast.warning('Couldn’t check for an unfinished payment. Close this window and try again.');
         }
       } finally {
+        settled = true;
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
         if (active) {
+          openReadOwnerRef.current = owner;
           setIsBusy(false);
           setIsChecking(false);
         }
@@ -305,8 +326,13 @@ export function TopupModal({
     })();
     return () => {
       active = false;
+      if (!settled) {
+        // A read left behind (closed, offline, or another owner) frees the dialog; the next open or reconnect reads.
+        setIsBusy(false);
+        setIsChecking(false);
+      }
     };
-  }, [apiBaseUrl, environment, isOpen, userId]);
+  }, [apiBaseUrl, environment, isOffline, isOpen, userId]);
 
   const startNew = (): void => {
     requestIdRef.current = createPaymentRequestId();
@@ -369,7 +395,10 @@ export function TopupModal({
   const amountIsOutOfRange = isOther && customDollars.trim() !== '' && !amountIsValid;
   const savedCard = entitlements.paymentMethod;
   const purchasesUnavailable = entitlements.isResolved && !entitlements.paymentCollectionAvailable;
-  const cannotStart = visibleBusy || !amountIsValid || binding === undefined || !canPurchase;
+  const cannotStart = visibleBusy || isOffline || !amountIsValid || binding === undefined || !canPurchase;
+  // A step on an action already open sends a request too: offline it waits for the network.
+  const stepDisabled = visibleBusy || isOffline;
+  const offlineDescription = isOffline ? offlineLineId : undefined;
   const prepare = async (method: 'saved_card' | 'checkout'): Promise<void> => {
     await run(async () =>
       prepareTopup(binding!, {
@@ -553,6 +582,7 @@ export function TopupModal({
                       variant='ghost'
                       size='xs'
                       disabled={cannotStart}
+                      aria-describedby={offlineDescription}
                       onClick={async () => {
                         await prepare('checkout');
                       }}
@@ -563,6 +593,7 @@ export function TopupModal({
                   <Button
                     disabled={cannotStart}
                     aria-busy={visibleBusy}
+                    aria-describedby={offlineDescription}
                     onClick={async () => {
                       await prepare('saved_card');
                     }}
@@ -577,6 +608,7 @@ export function TopupModal({
                 <Button
                   disabled={cannotStart}
                   aria-busy={visibleBusy}
+                  aria-describedby={offlineDescription}
                   onClick={async () => {
                     await prepare('checkout');
                   }}
@@ -621,7 +653,13 @@ export function TopupModal({
                 <div className='flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm'>
                   <PaymentMethod method={frozen.paymentMethod} />
                   {visibleAction.state === 'prepared' && !automatic ? (
-                    <Button variant='ghost' size='xs' disabled={visibleBusy} onClick={discardQuote}>
+                    <Button
+                      variant='ghost'
+                      size='xs'
+                      disabled={stepDisabled}
+                      aria-describedby={offlineDescription}
+                      onClick={discardQuote}
+                    >
                       Change
                     </Button>
                   ) : undefined}
@@ -632,12 +670,18 @@ export function TopupModal({
 
           {visibleAction?.state === 'prepared' && !automatic ? (
             <div className='flex flex-wrap gap-2'>
-              <Button variant='outline' disabled={visibleBusy} onClick={discardQuote}>
+              <Button
+                variant='outline'
+                disabled={stepDisabled}
+                aria-describedby={offlineDescription}
+                onClick={discardQuote}
+              >
                 Back
               </Button>
               <Button
                 className='flex-1'
-                disabled={visibleBusy}
+                disabled={stepDisabled}
+                aria-describedby={offlineDescription}
                 onClick={async () => {
                   await run(async () => confirmPaymentAction(visibleBinding!, visibleAction.actionId));
                 }}
@@ -655,10 +699,20 @@ export function TopupModal({
           ) : undefined}
           {visibleAction?.state === 'redirect_required' ? (
             <div className='flex flex-wrap gap-2'>
-              <Button variant='outline' disabled={visibleBusy} onClick={discardQuote}>
+              <Button
+                variant='outline'
+                disabled={stepDisabled}
+                aria-describedby={offlineDescription}
+                onClick={discardQuote}
+              >
                 Cancel purchase
               </Button>
-              <Button className='flex-1' disabled={visibleBusy} onClick={() => followPaymentRedirect(visibleAction)}>
+              <Button
+                className='flex-1'
+                disabled={stepDisabled}
+                aria-describedby={offlineDescription}
+                onClick={() => followPaymentRedirect(visibleAction)}
+              >
                 Continue to payment
                 <ExternalLink aria-hidden='true' className='size-3' />
               </Button>
@@ -666,7 +720,8 @@ export function TopupModal({
           ) : undefined}
           {canContinueHosted ? (
             <Button
-              disabled={visibleBusy}
+              disabled={stepDisabled}
+              aria-describedby={offlineDescription}
               onClick={async () => {
                 await run(async () => recoverPaymentAction(visibleBinding!, visibleAction.actionId));
               }}
@@ -696,6 +751,11 @@ export function TopupModal({
             >
               {succeeded ? 'Done' : visibleAction.state === 'failed' ? 'Try again' : 'Add credits'}
             </Button>
+          ) : undefined}
+          {isOffline ? (
+            <p id={offlineLineId} className='text-xs text-muted-foreground'>
+              {offlineCopy}
+            </p>
           ) : undefined}
           {copy.hasLegalLine && !purchasesUnavailable ? <LegalLine /> : undefined}
         </div>

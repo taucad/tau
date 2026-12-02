@@ -1,7 +1,8 @@
 /**
  * Whether the page reads offline: the browser reports no network (`navigator.onLine` is `false`), so a request to
  * another origin could only fail. A page that reads online may still be cut off; only a request finds that out.
- * The one offline predicate: requests refused offline and `readCodeLoadFailureOutcome` both read it.
+ * The offline predicate for code outside React: requests refused offline read it. A rendered surface reads the network
+ * through the app's `useNetworkConnectivity` instead and hands that reading to `readCodeLoadFailureOutcome`.
  *
  * @returns `true` while the browser reports no network; `false` without a navigator (a server render).
  * @public

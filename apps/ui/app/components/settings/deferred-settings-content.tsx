@@ -4,7 +4,7 @@ import { Button } from '@taucad/ui/components/button';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { SettingsPageSkeleton } from '@taucad/settings-ui/components/settings/settings-item';
 import type { SettingsContent } from '#components/settings/settings-content.js';
-import { isCodeLoadFailure, loadCode } from '@taucad/ui-core/lib/code-loading';
+import { loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 
@@ -14,7 +14,7 @@ const loadSettingsContent = async (): Promise<{ SettingsContent: typeof Settings
 type ContentState =
   | { status: 'loading' }
   | { status: 'ready'; Content: typeof SettingsContent }
-  | { status: 'failed'; codeLoadFailure: boolean };
+  | { status: 'failed'; failure: unknown };
 
 /** Load settings controls only inside an open settings surface, keeping navigation available on failure. */
 export function DeferredSettingsContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
@@ -31,7 +31,7 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
         }
       } catch (error) {
         if (!controller.signal.aborted) {
-          setState({ status: 'failed', codeLoadFailure: isCodeLoadFailure(error) });
+          setState({ status: 'failed', failure: error });
         }
       }
     })();
@@ -44,9 +44,9 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
     return <state.Content section={section} />;
   }
   if (state.status === 'failed') {
-    // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4). The failure's kind is
-    // kept and the network read at render time, so copy, label and state agree whichever way the network moves.
-    const codeNotOnDevice = state.codeLoadFailure && !isOnline;
+    // Offline a reload fetches nothing new, so the owner reads `offline` and the panel says so (WP4, O4). The failure is
+    // kept and the owner asked at render with the network read now, so copy, label and state agree either way.
+    const codeNotOnDevice = readCodeLoadFailureOutcome(state.failure, isOnline) === 'offline';
     const [title, description] = codeNotOnDevice
       ? codeNotOnDeviceCopy
       : [undefined, 'Settings did not finish loading. Reload to continue.'];

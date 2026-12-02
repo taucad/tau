@@ -125,13 +125,23 @@ describe('deferred settings controls', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
   });
 
-  it('should keep the online copy and Reload offline when the failure was not a code-load failure', async () => {
+  it('should give the offline words and a disabled Try again offline whatever the failure, never Reload to continue', async () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     await renderDeferred();
     await act(async () => {
       pending.reject(new Error('settings exploded'));
     });
     const notice = await screen.findByRole('alert', { name: 'Settings unavailable' });
+    // Offline a reload loads nothing new, so no surface asks for one (operator ruling, O4).
+    expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
+    expect(notice).not.toHaveTextContent('Reload to continue');
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
     expect(notice).toHaveTextContent('Settings did not finish loading. Reload to continue.');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
   });

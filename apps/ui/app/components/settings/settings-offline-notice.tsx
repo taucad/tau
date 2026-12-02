@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
@@ -57,4 +58,23 @@ export function SettingsOfflineRegion({
 export function SettingsNeedConnection({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   const isOnline = useNetworkConnectivity();
   return <SettingsOfflineRegion isOffline={!isOnline}>{children}</SettingsOfflineRegion>;
+}
+
+/**
+ * Settings that need the server to open, which stay mounted once open: the offline notice only while they have never
+ * been open online here (a cold offline open, with no session to render them for); once open online, going offline
+ * keeps them mounted, so a request they sent still lands and its request id is kept, and they disable only what would
+ * send a new request, saying so in place.
+ *
+ * @param props - The settings that need the server to open.
+ * @returns The settings, or the offline notice until they first open online.
+ */
+export function SettingsNeedConnectionToOpen({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  const isOnline = useNetworkConnectivity();
+  const [hasOpenedOnline, setHasOpenedOnline] = useState(isOnline);
+  if (isOnline && !hasOpenedOnline) {
+    // Adjusting state during render: the network reading is the only input, and it only ever turns this on.
+    setHasOpenedOnline(true);
+  }
+  return <SettingsOfflineRegion isOffline={!hasOpenedOnline && !isOnline}>{children}</SettingsOfflineRegion>;
 }

@@ -91,4 +91,20 @@ describe('CancelPlanSettings', () => {
 
     expect(screen.getByRole('button', { name: 'Cancel plan' })).toBeDisabled();
   });
+
+  it('disables Cancel plan offline and names the line that says why', async () => {
+    render(
+      <>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <CancelPlanSettings binding={binding} offlineDescribedBy='offline-line' />
+      </>,
+    );
+    const cancel = screen.getByRole('button', { name: 'Cancel plan' });
+    expect(cancel).toBeDisabled();
+    expect(cancel).toHaveAccessibleDescription(
+      'You’re offline. This setting needs a connection. Go online to change it.',
+    );
+    await userEvent.click(cancel);
+    expect(createPortalAction).not.toHaveBeenCalled();
+  });
 });

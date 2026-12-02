@@ -6,17 +6,28 @@ import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { SettingsPageSkeleton } from '@taucad/settings-ui/components/settings/settings-item';
 import { authClient } from '#lib/auth-client.js';
-import { SettingsNeedConnection } from '#components/settings/settings-offline-notice.js';
+import { SettingsNeedConnection, SettingsNeedConnectionToOpen } from '#components/settings/settings-offline-notice.js';
 
 /**
  * Wraps settings content that requires authentication, which reads and writes the server: offline, Tau's offline
  * notice in its place; signed out, a prompt to sign in instead of redirecting to the auth page.
+ *
+ * With `shouldStayMountedOffline`, the notice stands in only for a section first opened offline (no session to render it
+ * for); a section opened online stays mounted offline and disables what would send a new request itself (Billing,
+ * whose Add credits dialog may be following a payment).
  */
-export function SettingsAuthGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+export function SettingsAuthGate({
+  children,
+  shouldStayMountedOffline = false,
+}: {
+  readonly children: React.ReactNode;
+  readonly shouldStayMountedOffline?: boolean;
+}): React.JSX.Element {
+  const Gate = shouldStayMountedOffline ? SettingsNeedConnectionToOpen : SettingsNeedConnection;
   return (
-    <SettingsNeedConnection>
+    <Gate>
       <SignedInGate>{children}</SignedInGate>
-    </SettingsNeedConnection>
+    </Gate>
   );
 }
 

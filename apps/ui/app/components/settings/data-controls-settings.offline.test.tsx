@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -67,11 +67,18 @@ vi.mock('@taucad/billing-ui/components/billing/use-billing-binding', () => ({
   useBillingBinding: () => ({ apiBaseUrl: 'https://api.tau.test', environment: 'staging', ownerId: 'user-a' }),
 }));
 /** The Add credits dialog has its own tests; here it only has to stay open, and mounted once, across the network. */
-const topup = vi.hoisted(() => ({ mounts: 0 }));
+const topup = vi.hoisted(() => ({ mounts: 0, offlineCopy: undefined as string | undefined }));
 vi.mock('@taucad/billing-ui/components/billing/topup-modal', async () => {
   const { useEffect } = await import('react');
   return {
-    TopupModal: ({ isOpen }: { readonly isOpen: boolean }): ReactElement | undefined => {
+    TopupModal: ({
+      isOpen,
+      offlineCopy,
+    }: {
+      readonly isOpen: boolean;
+      readonly offlineCopy?: string;
+    }): ReactElement | undefined => {
+      topup.offlineCopy = offlineCopy;
       useEffect(() => {
         topup.mounts += 1;
       }, []);
@@ -124,13 +131,15 @@ afterEach(() => {
 });
 
 describe('DataControlsSettings offline, with account closure on the page', () => {
-  it('disables Close account and says it needs a connection, in place, keeping the other rows usable', () => {
+  it('disables Close account and says it needs a connection, in place, keeping the other rows usable', async () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     render(<DataControlsSettings />, { wrapper: Providers });
 
     const row = screen.getByRole('group', { name: 'Close account' });
     expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Close account' })).toBeDisabled();
+    // The disabled control says why in its own description, as Improve Tau's row does.
+    expect(within(row).getByRole('button', { name: 'Close account' })).toHaveAccessibleDescription(offlineCopy);
     // The rest of Data controls keeps working on this device.
     expect(screen.getByRole('switch', { name: 'Share usage and diagnostics' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Manage' })).toBeEnabled();
@@ -138,6 +147,11 @@ describe('DataControlsSettings offline, with account closure on the page', () =>
     setOnline(true);
     expect(within(row).getByRole('button', { name: 'Close account' })).toBeEnabled();
     expect(within(row).queryByText(offlineCopy)).not.toBeInTheDocument();
+    // Online again the row reads the closure status; the test waits for that read to land.
+    await waitFor(() => {
+      expect(lifecycle.current).toHaveBeenCalledOnce();
+    });
+    expect(await screen.findByRole('group', { name: 'Close account' })).toBeInTheDocument();
   });
 
   it('keeps a known closure state on the row offline, with the step that needs the server disabled', async () => {
@@ -149,6 +163,7 @@ describe('DataControlsSettings offline, with account closure on the page', () =>
     setOnline(false);
     const row = screen.getByRole('group', { name: 'Your plan is canceled' });
     expect(within(row).getByRole('button', { name: 'Delete account' })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: 'Delete account' })).toHaveAccessibleDescription(offlineCopy);
     expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
   });
 
@@ -174,6 +189,12 @@ describe('DataControlsSettings offline, with account closure on the page', () =>
     expect(await screen.findByRole('group', { name: 'Closing your account' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeDisabled();
     setOnline(true);
+    // Online again the row reads the closure status once more (mount, then reconnect); wait for it to land.
+    await waitFor(() => {
+      expect(lifecycle.current).toHaveBeenCalledTimes(2);
+    });
+    // This server stand-in answers that no closure is open, and the row shows that answer once it lands.
+    expect(await screen.findByRole('group', { name: 'Close account' })).toBeInTheDocument();
     expect(lifecycle.prepare).toHaveBeenCalledOnce();
   });
 
@@ -190,9 +211,12 @@ describe('DataControlsSettings offline, with account closure on the page', () =>
     await userEvent.click(await screen.findByRole('button', { name: 'Go to purchase' }));
     expect(screen.getByRole('dialog', { name: 'Add credits' })).toBeInTheDocument();
 
+    expect(topup.offlineCopy).toBeUndefined();
     setOnline(false);
     expect(screen.getByRole('dialog', { name: 'Add credits' })).toBeInTheDocument();
     expect(topup.mounts).toBe(1);
+    // The dialog is told the page is offline, so it disables paying and says why.
+    expect(topup.offlineCopy).toBe(offlineCopy);
   });
 
   it('renders no Close account row or offline notice offline while the funded basis is unconfirmed', () => {

@@ -7,7 +7,7 @@
 /** The title of every offline notice. */
 export const offlineTitle = 'You’re offline';
 
-/** Code the page needs did not load while offline (`readCodeLoadFailureOutcome` reads `offline`). */
+/** Code the page needs did not load and the page reads offline now (`readCodeLoadFailureOutcome` reads `offline`). */
 export const codeNotOnDeviceCopy: readonly [string, string] = [
   offlineTitle,
   'This part of Tau isn’t on this device yet. Go online, then try again.',

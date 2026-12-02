@@ -1,7 +1,7 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { SettingsItem, SettingsSectionCard } from '@taucad/settings-ui/components/settings/settings-item';
 import { WebHandOffRow } from '@taucad/settings-ui/components/settings/web-hand-off-row';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, LoaderCircle, Plus } from 'lucide-react';
 import {
@@ -62,6 +62,7 @@ const formatBalance = (atoms: bigint): string =>
 export function BillingSettings({
   accountNotice,
   webBillingUrl,
+  offlineCopy,
 }: {
   readonly accountNotice?: React.ReactNode;
   /**
@@ -69,7 +70,16 @@ export function BillingSettings({
    * the desktop's sign-in may not change them (desktop sign-in ruling D1=A). Top up and Choose a plan stay here.
    */
   readonly webBillingUrl?: string;
+  /**
+   * Set while the page is offline: the line said once at the top, in place of the actions that would send a request
+   * (the subscription page, a plan, auto-reload, cancellation, a balance retry, and paying in Add credits), which are
+   * disabled and name it. The page stays mounted, so what it shows stays, and a payment the Add credits dialog is
+   * following keeps its result.
+   */
+  readonly offlineCopy?: string;
 }): React.JSX.Element {
+  const offlineLineId = useId();
+  const offlineDescription = offlineCopy === undefined ? undefined : offlineLineId;
   const entitlements = useEntitlements();
   const credits = useCredits();
   const availableBalance = credits?.balance ?? undefined;
@@ -154,7 +164,8 @@ export function BillingSettings({
     webBillingUrl === undefined ? (
       <Button
         variant='outline'
-        disabled={isPortalBusy}
+        disabled={isPortalBusy || offlineDescription !== undefined}
+        aria-describedby={offlineDescription}
         onClick={async () => {
           await openPortal();
         }}
@@ -173,6 +184,11 @@ export function BillingSettings({
 
   return (
     <div className='flex flex-col gap-8 pb-4'>
+      {offlineCopy === undefined ? undefined : (
+        <p id={offlineLineId} className='text-sm text-muted-foreground'>
+          {offlineCopy}
+        </p>
+      )}
       {accountNotice}
       {isPastDue ? (
         <BillingNotice tone='warning' role='alert' action={portalButton('Update payment method')}>
@@ -252,7 +268,12 @@ export function BillingSettings({
             ) : undefined}
             {entitlements.isResolved && entitlements.tier === 'free' ? (
               // The free state shows the full plan grid: the same component and catalogue as the public pricing page.
-              <PlanCards currentTier='free' className='pt-2' isFeatureListScrollable />
+              <PlanCards
+                currentTier='free'
+                className='pt-2'
+                isFeatureListScrollable
+                offlineDescribedBy={offlineDescription}
+              />
             ) : undefined}
           </CardContent>
         </SettingsSectionCard>
@@ -331,6 +352,8 @@ export function BillingSettings({
                 {availableBalance !== undefined || isBalanceLoading ? undefined : (
                   <Button
                     variant='outline'
+                    disabled={offlineDescription !== undefined}
+                    aria-describedby={offlineDescription}
                     onClick={() => {
                       void queryClient.invalidateQueries({
                         queryKey: ['billing', 'credits'],
@@ -353,7 +376,7 @@ export function BillingSettings({
 
       {webBillingUrl === undefined ? (
         <SettingsItem settingId='automatic-reload'>
-          <AutoReloadSettings binding={binding} />
+          <AutoReloadSettings binding={binding} offlineDescribedBy={offlineDescription} />
         </SettingsItem>
       ) : (
         <SettingsSectionCard>
@@ -369,7 +392,11 @@ export function BillingSettings({
       )}
       {entitlements.tier === 'pro' && !entitlements.cancelAtPeriodEnd ? (
         webBillingUrl === undefined ? (
-          <CancelPlanSettings binding={binding} paidThrough={entitlements.paidThrough} />
+          <CancelPlanSettings
+            binding={binding}
+            paidThrough={entitlements.paidThrough}
+            offlineDescribedBy={offlineDescription}
+          />
         ) : (
           <SettingsSectionCard>
             <CardContent>
@@ -384,7 +411,7 @@ export function BillingSettings({
         )
       ) : undefined}
 
-      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} />
+      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} offlineCopy={offlineCopy} />
     </div>
   );
 }

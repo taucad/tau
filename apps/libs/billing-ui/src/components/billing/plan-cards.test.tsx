@@ -188,4 +188,18 @@ describe('PlanCards', () => {
     );
     expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeEnabled();
   });
+
+  it('disables Upgrade to Pro offline and names the line that says why', () => {
+    render(
+      <MemoryRouter>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <PlanCards offlineDescribedBy='offline-line' />
+      </MemoryRouter>,
+    );
+    const upgrade = screen.getByRole('button', { name: 'Upgrade to Pro' });
+    expect(upgrade).toBeDisabled();
+    expect(upgrade).toHaveAccessibleDescription(
+      'You’re offline. This setting needs a connection. Go online to change it.',
+    );
+  });
 });

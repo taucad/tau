@@ -720,3 +720,91 @@ describe('TopupModal', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
   });
 });
+
+describe('TopupModal offline', () => {
+  const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
+  const renderWith = (copy: string | undefined) => (
+    <TestHost>
+      <TopupModal isOpen onOpenChange={vi.fn()} offlineCopy={copy} />
+    </TestHost>
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.getUnresolvedPaymentActions.mockResolvedValue([]);
+    client.getPaymentAction.mockResolvedValue(wireAction('processing'));
+    entitlements.current = {
+      isResolved: true,
+      paymentCollectionAvailable: true,
+      paymentMethod: { brand: 'visa', last4: '4242' },
+    };
+    session.current = { apiBaseUrl: 'https://api.tau.new', environment: 'development', userId: 'user-a' };
+  });
+
+  it('disables every way to pay once the page goes offline, says why, and keeps Close', async () => {
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use a different card' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription(offlineCopy);
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+    // Choosing an amount sends nothing, so it stays usable.
+    expect(screen.getByRole('button', { name: '$50' })).toBeEnabled();
+  });
+
+  it('disables Pay, Back and Change on a reviewed purchase offline, keeping the quote on screen', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled();
+    expect(screen.getByText('Total')).toBeInTheDocument();
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+  });
+
+  it('disables Cancel purchase and Continue to payment on an open payment page offline', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([
+      { ...wireAction('redirect_required'), redirectUrl: 'https://checkout.example/resume' },
+    ]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Cancel purchase' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Cancel purchase' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeDisabled();
+  });
+
+  it('does not read for an unfinished purchase while offline, and reads once when the page is online again', async () => {
+    const view = render(renderWith(offlineCopy));
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+    expect(client.getUnresolvedPaymentActions).not.toHaveBeenCalled();
+
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    expect(screen.queryByText(offlineCopy)).toBeNull();
+  });
+
+  it('keeps a purchase result it already read across going offline and online, without reading again', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+});

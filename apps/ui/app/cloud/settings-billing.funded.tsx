@@ -19,10 +19,13 @@ const accountClosureServices: AccountClosureServices = {
 };
 
 export function CloudBillingSettings(): React.JSX.Element {
+  const isOnline = useNetworkConnectivity();
   return (
     <BillingSettings
       accountNotice={<EmailDeliverabilityBanner />}
       webBillingUrl={isDesktopTarget() ? cloudWebSettingsUrl('billing') : undefined}
+      // Offline Billing stays mounted with what it shows; only what would send a request is disabled, and says why.
+      offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}
     />
   );
 }
@@ -62,7 +65,11 @@ export function CloudAccountClosure(): React.JSX.Element | undefined {
           }}
         />
       </SettingsGroup>
-      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} />
+      <TopupModal
+        isOpen={isTopupOpen}
+        onOpenChange={setIsTopupOpen}
+        offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}
+      />
     </>
   );
 }

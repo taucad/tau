@@ -360,6 +360,8 @@ const config: KnipConfig = {
         'app/components/project-library/project-cloud-delete.vitest.browser.config.ts',
         // The project-open browser suite selects this nested config with --config.
         'app/machines/project-open.vitest.browser.config.ts',
+        // The precache cache-lock browser suite registers this file as its service worker, by URL.
+        'app/offline/precache-cache-lock.worker.browser.test.ts',
       ],
       ignore: ['public/**'],
       // The desktop and serve builds are separate React Router apps (`build:desktop`,

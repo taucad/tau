@@ -400,19 +400,21 @@ export const waitForOfflineShell = async (timeout = 120_000): Promise<string> =>
 
 /**
  * The entries of the build's precache list (`uiPrecacheUrls`, which the build under test wrote) the worker's precache
- * does not hold, read from the page's origin; every entry while no precache exists (offline PWA blueprint WP1). Read
- * it after {@link waitForOfflineShell}: the worker's install stores what it can fetch, reports the rest and never fails
- * on an entry, so a caller polls this until it returns no entry, bounded, and treats an entry still missing as its
- * setup fault, never the defect it pins.
+ * does not hold, read from the page's origin; every entry while the current build's precache does not exist (offline PWA
+ * blueprint WP1). Read it after {@link waitForOfflineShell}: the worker's install stores what it can fetch, reports the
+ * rest and never fails on an entry, so a caller treats an entry still missing as its setup fault, never the defect it
+ * pins.
  *
  * @returns The URLs not held, in the list's order.
  */
 export const readMissingPrecacheEntries = async (): Promise<readonly string[]> =>
   target.evaluate(
     async (expected: readonly string[]) => {
-      const names = await caches.keys();
-      const name = names.find((cacheName) => cacheName.startsWith('tau-precache-'));
-      if (name === undefined) {
+      /* The current build's precache, `tau-precache-v3-<scope>` (`pwa-messages.ts`): an older worker's precache may
+         still sit beside it. */
+      const { scope } = await navigator.serviceWorker.ready;
+      const name = `tau-precache-v3-${scope}`;
+      if (!(await caches.has(name))) {
         return [...expected];
       }
       const cache = await caches.open(name);

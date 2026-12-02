@@ -385,8 +385,8 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
    * hidden, and the empty live regions are not one, and a revealed strip still counts. The row reads neither the panes
    * nor the viewer.
    *
-   * Turned green by the whole-catalogue precache, the first package of the offline PWA blueprint's revision 6 (course
-   * review R1 and R4): it holds the file service's workers, whose absence is the alert this row reads today.
+   * Turned green by the whole-catalogue precache (offline blueprint revision 6's first package, course review R1/R4;
+   * replaces WP2a): it holds the file service's workers, whose absence is the alert this row reads today.
    */
   cloudDefectRow(
     {
@@ -405,10 +405,10 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
          Under this tier's routing only the precache serves the offline reload: the first-use cache stores nothing. */
       await target.navigate('/projects');
       expect(await waitForOfflineShell(), 'the offline shell never installed').toMatch(/^tau-precache-/u);
-      /* Up to 60 s for the precache to hold every entry of the build's list (WP1), so an install that retries a
-         missing entry is read once it has. An entry it still lacks then is a setup fault, never the defect: the row
-         reads the product offline. */
-      let missing: readonly string[] = [];
+      /* The precache must hold every entry of the build's list, read for up to 60 s as WP1 words the bound. The
+         worker fills it once, during install, so after activation the reading does not change. An entry it lacks, or
+         a list that cannot be read, is a setup fault, never the defect: the row reads the product offline. */
+      let missing: readonly string[] | undefined;
       await expect
         .poll(
           async () => {
@@ -420,8 +420,10 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
         .toBe(0)
         .catch(() => undefined);
       precondition(
-        missing.length === 0,
-        `the precache lacks ${String(missing.length)} entries of the build's list, first ${missing.slice(0, 10).join(', ')}`,
+        missing?.length === 0,
+        missing === undefined
+          ? 'the precache list could not be read'
+          : `the precache lacks ${String(missing.length)} entries of the build's list, first ${missing.slice(0, 10).join(', ')}`,
       );
       await target.navigate(route);
       await waitForSettledProject();

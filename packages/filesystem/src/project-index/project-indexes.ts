@@ -469,21 +469,28 @@ export class ProjectIndexes {
    * @param root - Absolute root.
    * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
    *   `vouch: false` leaves the racy paths as the stat compare found them, with no read of the trust rule: for a caller
-   *   that reads the rule itself (the view's `trustedEntries`, so one answer takes one snapshot).
+   *   that reads the rule itself (the view's `trustedEntries`, so one answer takes one snapshot). `fresh: true` lists
+   *   only after this call: an open already under way is awaited, then the root is compared again, since that open's
+   *   walk may have listed a path before the caller's earlier reads (the trust rule's stat pass follows its marks).
    * @returns What changed and what is racy.
    */
   public async compare(
     root: string,
-    options?: Readonly<{ lane?: IoLane; vouch?: boolean }>,
+    options?: Readonly<{ lane?: IoLane; vouch?: boolean; fresh?: boolean }>,
   ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
     const decide = async (result: IndexCompareResult): Promise<IndexCompareResult> =>
       options?.vouch === false ? result : this._vouchRacy(key, result);
     const state = this._states.get(key);
     if (state?.index.isComplete !== true) {
-      /* Opening a root is its compare, and a reader waits on it. */
+      /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
+      const joined = this._opening.has(key);
       await this.ready(key);
-      return decide(this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
+      const opened = this._states.get(key);
+      if (options?.fresh === true && joined && opened?.index.isComplete === true) {
+        return decide(await this._observe(key, opened.index, '', options.lane));
+      }
+      return decide(opened?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
     }
     return decide(await this._observe(key, state.index, '', options?.lane));
   }

@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
-import { openTrustTable } from '#backend/trust-table.js';
+import { openTrustTable, TrustDeadlineError } from '#backend/trust-table.js';
 import type { AnsweredRow, RowChange, RowIds, TrustTable } from '#backend/trust-table.js';
 import { resetEpoch } from '#backend/canary.js';
 import type { Changeset } from '#changeset.js';
@@ -57,6 +57,12 @@ const recordRows = async (table: TrustTable, rows: ReadonlyArray<Omit<RowChange,
   return table.record({ own, rows: rows.map((row) => ({ root: 'r', ...row })), prefixes: [] });
 };
 
+/** A table call that never settles, as a stalled IndexedDB leaves one. */
+const never = async (): Promise<never> =>
+  new Promise<never>(() => {
+    /* Never settles. */
+  });
+
 const versionOf = async (table: TrustTable, root = 'r'): Promise<number> => {
   const snapshot = await table.snapshot(root);
   return snapshot.version;
@@ -94,12 +100,13 @@ describe('E1b-VI: held ids in the table', () => {
     /* A tombstone never keeps ids, held or not. */
     expect(await table.row('r', 'gone.ts')).not.toHaveProperty('heldIds');
 
-    await expect(table.confirmIds!({ root: 'r', paths: ['a.ts', 'b.ts', 'gone.ts', 'none.ts'] })).resolves.toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
+    const at = held!.version;
+    await expect(
+      table.confirmIds!({
+        root: 'r',
+        entries: ['a.ts', 'b.ts', 'gone.ts', 'none.ts'].map((path) => ({ path, ids: { blobOid }, version: at })),
+      }),
+    ).resolves.toEqual([true, false, false, false]);
 
     const confirmed = await table.row('r', 'a.ts');
     expect(confirmed).toMatchObject({ ids: { blobOid }, version: held!.version, size: 1, mtimeMs: 1 });
@@ -110,7 +117,7 @@ describe('E1b-VI: held ids in the table', () => {
 
   it('confirms nothing a later record, a flag or an open mark owns now', async () => {
     const { table } = await newSeededTable();
-    await recordRows(
+    const recorded = await recordRows(
       table,
       ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => ({
         path,
@@ -133,16 +140,58 @@ describe('E1b-VI: held ids in the table', () => {
     });
     await table.mark({ realm: 'realm-c', requests: [{ root: 'r', paths: ['c.ts'], prefixes: [] }], origin: 'edit' });
 
-    await expect(table.confirmIds!({ root: 'r', paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts'] })).resolves.toEqual([
-      false,
-      false,
-      false,
-      true,
-    ]);
+    const at = recorded!.get('r')!;
+    await expect(
+      table.confirmIds!({
+        root: 'r',
+        entries: ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => ({ path, ids: { blobOid }, version: at })),
+      }),
+    ).resolves.toEqual([false, false, false, true]);
     await expect(idsAt(table, 'a.ts')).resolves.toBeUndefined();
     await expect(idsAt(table, 'b.ts')).resolves.toBeUndefined();
     await expect(idsAt(table, 'c.ts')).resolves.toBeUndefined();
     await expect(idsAt(table, 'd.ts')).resolves.toEqual({ blobOid });
+  });
+
+  it('confirms no row another realm’s record held since, whether it holds the same ids or others', async () => {
+    const { table } = await newSeededTable();
+    const other = 'd'.repeat(40);
+    /* Realm a records held ids for both paths and reads its bytes back fine. */
+    const recorded = await recordRows(
+      table,
+      ['same.ts', 'other.ts'].map((path) => ({ path, stat: { size: 1, mtimeMs: 1 }, heldIds: { blobOid } })),
+    );
+    const at = recorded!.get('r')!;
+    /* Realm b writes both paths before a's confirm and dies before its read-back: the same ids at one, others at the
+     * other, each with its own stat. */
+    await recordRows(
+      table,
+      [
+        { path: 'same.ts', stat: { size: 2, mtimeMs: 2 }, heldIds: { blobOid } },
+        { path: 'other.ts', stat: { size: 2, mtimeMs: 2 }, heldIds: { blobOid: other } },
+      ],
+      'realm-b',
+    );
+
+    await expect(
+      table.confirmIds!({
+        root: 'r',
+        entries: ['same.ts', 'other.ts'].map((path) => ({ path, ids: { blobOid }, version: at })),
+      }),
+    ).resolves.toEqual([false, false]);
+    await expect(idsAt(table, 'same.ts')).resolves.toBeUndefined();
+    await expect(idsAt(table, 'other.ts')).resolves.toBeUndefined();
+    /* Nor at b's version with a's ids, or with ids that differ in one field only. */
+    const later = (await table.row('r', 'other.ts'))!.version;
+    await expect(
+      table.confirmIds!({
+        root: 'r',
+        entries: [
+          { path: 'other.ts', ids: { blobOid }, version: later },
+          { path: 'same.ts', ids: { blobOid, sha256 }, version: later },
+        ],
+      }),
+    ).resolves.toEqual([false, false]);
   });
 
   it('voids ids, held or not, keeping each row’s stat, version and flag, and raises the root version once', async () => {
@@ -244,8 +293,25 @@ const trustedProject = async () => {
   return { storage, table, name, session };
 };
 
+/**
+ * Apply a tree write of `files` through `view`, and what its confirm names: each path, the ids it carried, and the
+ * version its receipt says its record stamped.
+ */
+const written = async (
+  view: RootedFileSystem,
+  files: Readonly<Record<string, string>>,
+): Promise<Array<Readonly<{ path: string; ids: RowIds; version: number }>>> => {
+  const changeset = await treeWrite(files);
+  const receipt = await view.apply!(changeset);
+  const version: unknown = Reflect.get(receipt, Symbol.for('tau.fs.receipt.recordedVersion'));
+  expect(version).toBeTypeOf('number');
+  return Object.entries(changeset[entryIdsKey]).map(([path, ids]) => ({ path, ids, version: version as number }));
+};
+
 /** A changeset writing `files`, carrying each file's blob id as apply-tree does. */
-const treeWrite = async (files: Readonly<Record<string, string>>): Promise<Changeset> => {
+const treeWrite = async (
+  files: Readonly<Record<string, string>>,
+): Promise<Changeset & { [entryIdsKey]: Record<string, RowIds> }> => {
   const ids: Record<string, RowIds> = {};
   for (const [path, text] of Object.entries(files)) {
     // oxlint-disable-next-line no-await-in-loop -- a few files, in order.
@@ -268,13 +334,13 @@ describe('E1b-VI: held ids through the rule, across sessions', () => {
   it('trusts a written path’s ids in no session until its writer confirms them, then in every session', async () => {
     const { session } = await trustedProject();
     const writer = session();
-    await writer.apply!(await treeWrite({ 'main.ts': 'one\n' }));
+    const own = await written(writer, { 'main.ts': 'one\n' });
     const other = session();
 
     await expect(untrustedReason(writer, 'main.ts')).resolves.toBe('no-ids');
     await expect(untrustedReason(other, 'main.ts')).resolves.toBe('no-ids');
 
-    await expect(writer.confirmIds!(['main.ts'])).resolves.toEqual(['main.ts']);
+    await expect(writer.confirmIds!(own)).resolves.toEqual(['main.ts']);
 
     const { blobOid: blob } = await idsOf(encoder.encode('one\n'));
     for (const view of [writer, other, session()]) {
@@ -284,11 +350,37 @@ describe('E1b-VI: held ids through the rule, across sessions', () => {
     }
   });
 
+  it('confirms nothing another session’s tree write recorded since, with other ids or the same', async () => {
+    const { session } = await trustedProject();
+    const writer = session();
+    const first = await written(writer, { 'a.ts': 'one\n', 'b.ts': 'one\n' });
+    /* Another tab's write lands both paths before the first confirms, and dies before its own read-back. */
+    await written(session(), { 'a.ts': 'two\n', 'b.ts': 'one\n' });
+
+    await expect(writer.confirmIds!(first)).resolves.toEqual([]);
+    await expect(untrustedReason(session(), 'a.ts')).resolves.toBe('no-ids');
+    await expect(untrustedReason(session(), 'b.ts')).resolves.toBe('no-ids');
+  });
+
+  it('rejects at the table’s deadline when the table never settles a confirm or a void, holding no caller', async () => {
+    const { table, session } = await trustedProject();
+    const stalled: TrustTable = {
+      ...table,
+      confirmIds: never,
+      voidIds: never,
+    };
+    const writer = session(stalled);
+    const own = await written(writer, { 'main.ts': 'one\n' });
+
+    await expect(writer.confirmIds!(own)).rejects.toBeInstanceOf(TrustDeadlineError);
+    await expect(writer.voidIds!(['main.ts'])).rejects.toBeInstanceOf(TrustDeadlineError);
+    await expect(untrustedReason(session(), 'main.ts')).resolves.toBe('no-ids');
+  });
+
   it('voids a confirmed path’s ids for every session, and the row then reads as must-measure', async () => {
     const { session } = await trustedProject();
     const writer = session();
-    await writer.apply!(await treeWrite({ 'main.ts': 'one\n', 'other.ts': 'two\n' }));
-    await writer.confirmIds!(['main.ts', 'other.ts']);
+    await writer.confirmIds!(await written(writer, { 'main.ts': 'one\n', 'other.ts': 'two\n' }));
     const { version: before } = await writer.trustedEntries!();
 
     await expect(writer.voidIds!(['main.ts'])).resolves.toBe(before + 1);

@@ -14,6 +14,7 @@ import { createActor } from 'xstate';
 import {
   applyChangesetToProvider,
   ChangeEventBus,
+  changesetReceipt,
   maximumChangesetEntries,
   MountTable,
   ProviderRegistry,
@@ -123,12 +124,14 @@ const materializer = (
     objectFormat?: () => Promise<ObjectFormat>;
     capture?: () => void;
     unverified?: (paths: readonly string[]) => void;
+    landed?: () => void;
+    released?: () => void;
   }> = {},
 ) => {
   let temporary = 0;
   return createApplyTreeEffects({
     useFileSystem: async (_place, operation) => operation(checkout),
-    onApplyingTree: undefined,
+    onApplyingTree: extra.released === undefined ? undefined : () => extra.released,
     capture: async (_place, modeBasis) => {
       extra.capture?.();
       return captureRevisionTree(checkout, {
@@ -155,6 +158,7 @@ const materializer = (
     },
     ...(extra.objectFormat === undefined ? {} : { objectFormat: extra.objectFormat }),
     ...(extra.unverified === undefined ? {} : { unverified: extra.unverified }),
+    ...(extra.landed === undefined ? {} : { landed: extra.landed }),
   }).materializeTree;
 };
 
@@ -882,7 +886,8 @@ describe('ids a failed write may have carried for bytes the disk does not hold',
 });
 
 describe('the ids of a fill and of a format that could not be read', () => {
-  it('should carry a filled object’s SHA-256 beside its blob id when the fill writes its bytes', async () => {
+  /* E1b-VI: the pointer's SHA-256 is not of bytes this write hashed, so it is not carried (a measure fills it in). */
+  it('should carry only the blob id it hashed when a fill writes an object’s bytes, never the pointer’s SHA-256', async () => {
     const part = encode('solid part\n'.repeat(512));
     const { pointer, bytes: pointerBytes } = lfsPointerFor(part);
     const tree = await treeOf({});
@@ -895,7 +900,8 @@ describe('the ids of a fill and of a format that could not be read', () => {
       { before: new ImmutableRevisionTree([['models/a.step', pointerBytes]]), purpose: 'fill' },
     );
 
-    expect(idsOf(changesets)).toEqual({ 'models/a.step': { blobOid: blobOid(part, 'sha1'), sha256: pointer.oid } });
+    expect(pointer.oid).toHaveLength(64);
+    expect(idsOf(changesets)).toEqual({ 'models/a.step': { blobOid: blobOid(part, 'sha1') } });
   });
 
   it('should ask the format again after it could not be read, not keep the failure', async () => {
@@ -1165,25 +1171,47 @@ describe('the observation a cut starts from after a tree write', () => {
 });
 
 /* E1b-VI (rulings 22, 27, 28): the ids a tree write carries are held in its rows until its read-back; it confirms them
- * once every path is proven, and on a failure voids them in the table, before any rollback, and confirms none. */
+ * once every path is proven, each at the version its own record stamped, and on a failure voids them in the table,
+ * before any rollback, and confirms none. */
 describe('the table calls that settle a tree write’s carried ids', () => {
-  const settling = (checkout: RevisionFileSystem, order: string[]) => {
-    const confirmIds = vi.fn(async (paths: readonly string[]) => {
+  const recordedVersionKey = Symbol.for('tau.fs.receipt.recordedVersion');
+  type Settled = Readonly<{ confirm?: () => Promise<readonly string[]>; void?: () => Promise<number | undefined> }>;
+  /* A checkout view with the trust table's two calls, each logged in `order` before it settles as `settled` says. */
+  const settling = (checkout: RevisionFileSystem, order: string[], settled: Settled = {}) => {
+    const confirmIds = vi.fn(async (entries: ReadonlyArray<Readonly<{ path: string }>>) => {
       order.push('confirm');
-      return paths;
+      return settled.confirm === undefined ? entries.map(({ path }) => path) : settled.confirm();
     });
-    const voidIds = vi.fn(async () => {
+    const voidIds = vi.fn(async (_paths: readonly string[]) => {
       order.push('void');
-      return 1;
+      return settled.void === undefined ? 1 : settled.void();
     });
-    const view = Object.assign(Object.create(checkout) as RevisionFileSystem, { confirmIds, voidIds });
-    return { view, confirmIds, voidIds };
+    const declarePending = vi.fn(async () => undefined);
+    const view = Object.assign(Object.create(checkout) as RevisionFileSystem, {
+      confirmIds,
+      voidIds,
+      declarePending,
+    });
+    return { view, confirmIds, voidIds, declarePending };
   };
+  /* The authority route's receipt: the version its record stamped, `version` for each changeset in turn. */
+  const recordedAt =
+    (order: string[], version = (): number => 7, tamper?: (path: string) => boolean) =>
+    async (changeset: Changeset, provider: NodeFsProvider): Promise<ChangesetReceipt> => {
+      order.push('apply');
+      const entries = changeset.entries.map((entry) =>
+        tamper !== undefined && entry.op === 'write' && tamper(entry.path)
+          ? { ...entry, data: encode('tampered\n') }
+          : entry,
+      );
+      const receipt = await applyChangesetToProvider(provider, { ...changeset, entries });
+      return Object.assign(receipt, { [recordedVersionKey]: version() });
+    };
 
-  it('should confirm every path it proved before it resolves, and void none', async () => {
+  it('should confirm every path it proved with the ids it carried at its record’s version, and void none', async () => {
     const tree = await treeOf({ 'main.ts': 'old\n' });
     const order: string[] = [];
-    const { checkout } = surfaceOver(tree);
+    const { checkout } = surfaceOver(tree, { applying: recordedAt(order) });
     const { view, confirmIds, voidIds } = settling(checkout, order);
 
     await materializer(view, { objectFormat: async () => 'sha1' })(
@@ -1196,38 +1224,177 @@ describe('the table calls that settle a tree write’s carried ids', () => {
     );
 
     expect(confirmIds).toHaveBeenCalledTimes(1);
-    expect([...confirmIds.mock.calls[0]![0]].sort()).toEqual(['main.ts', 'src/added.ts']);
+    expect([...confirmIds.mock.calls[0]![0]].sort((left, right) => left.path.localeCompare(right.path))).toEqual([
+      { path: 'main.ts', ids: { blobOid: blobOid(encode('new\n'), 'sha1') }, version: 7 },
+      { path: 'src/added.ts', ids: { blobOid: blobOid(encode('added\n'), 'sha1') }, version: 7 },
+    ]);
     expect(voidIds).not.toHaveBeenCalled();
   });
 
-  it('should void, durably and before the rollback, the paths a failed write could not verify, and confirm none', async () => {
+  it('should confirm nothing for a changeset whose receipt names no recorded version (the bare route)', async () => {
     const tree = await treeOf({ 'main.ts': 'old\n' });
     const order: string[] = [];
-    const { checkout } = surfaceOver(tree, {
-      applying: async (changeset, provider) => {
-        if (order.includes('void')) {
-          order.push('rollback');
-        }
-        const tampered = changeset.entries.map((entry) =>
-          entry.op === 'write' && entry.path === 'main.ts' && entry.data instanceof Uint8Array
-            ? { ...entry, data: encode('tampered\n') }
-            : entry,
-        );
-        return applyChangesetToProvider(provider, { ...changeset, entries: tampered });
+    const { checkout } = surfaceOver(tree);
+    const { view, confirmIds } = settling(checkout, order);
+
+    await materializer(view, { objectFormat: async () => 'sha1' })(
+      liveCheckout,
+      new ImmutableRevisionTree([['main.ts', 'new\n']]),
+      { before: new ImmutableRevisionTree([['main.ts', 'old\n']]) },
+    );
+
+    expect(confirmIds).not.toHaveBeenCalled();
+  });
+
+  it('should not confirm a resumed write’s own earlier landing, which it did not record now', async () => {
+    /* The stopped write landed `landed.ts`; its row is not this write's record. */
+    const tree = await treeOf({ 'landed.ts': 'landed\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree, { applying: recordedAt(order) });
+    const { view, confirmIds } = settling(checkout, order);
+
+    const result = await materializer(view, { objectFormat: async () => 'sha1' })(
+      liveCheckout,
+      new ImmutableRevisionTree([
+        ['landed.ts', 'landed\n'],
+        ['owed.ts', 'owed\n'],
+      ]),
+      { before: new ImmutableRevisionTree([]) },
+    );
+
+    expect(result.paths).toEqual(['landed.ts', 'owed.ts']);
+    expect(confirmIds.mock.calls.flatMap(([entries]) => entries.map(({ path }) => path))).toEqual(['owed.ts']);
+  });
+
+  it('should void, before the rollback, the paths a failed write could not verify, then tell `unverified`', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n', 'other.ts': 'old\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree, { applying: recordedAt(order, undefined, (path) => path === 'main.ts') });
+    const { view, confirmIds, voidIds } = settling(checkout, order);
+    const unverified = vi.fn(() => {
+      order.push('unverified');
+    });
+
+    await expect(
+      materializer(view, { objectFormat: async () => 'sha1', unverified })(
+        liveCheckout,
+        new ImmutableRevisionTree([
+          ['main.ts', 'new\n'],
+          ['other.ts', 'new\n'],
+        ]),
+        {
+          before: new ImmutableRevisionTree([
+            ['main.ts', 'old\n'],
+            ['other.ts', 'old\n'],
+          ]),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+
+    /* The write, the void, the hook, then the rollback's changesets, which put `other.ts` back. */
+    expect(order.slice(0, 3)).toEqual(['apply', 'void', 'unverified']);
+    expect(order.lastIndexOf('apply')).toBeGreaterThan(order.indexOf('unverified'));
+    expect(voidIds).toHaveBeenCalledWith(['main.ts']);
+    expect(unverified).toHaveBeenCalledWith(['main.ts']);
+    /* Only the rollback, a write of its own that verified what it put back, confirms: `other.ts` at its old bytes. */
+    expect(order.indexOf('confirm')).toBeGreaterThan(order.indexOf('unverified'));
+    expect(confirmIds.mock.calls.flatMap(([entries]) => entries)).toEqual([
+      { path: 'other.ts', ids: { blobOid: blobOid(encode('old\n'), 'sha1') }, version: 7 },
+    ]);
+    await expect(tree.readFile('other.ts', 'utf8')).resolves.toBe('old\n');
+  });
+
+  it('should still roll back, tell `unverified`, release and throw its own error when the void is refused', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n', 'other.ts': 'old\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree, { applying: recordedAt(order, undefined, (path) => path === 'main.ts') });
+    const { view } = settling(checkout, order, {
+      void: async () => {
+        throw new Error('the trust table missed its deadline');
       },
     });
+    const unverified = vi.fn();
+    const released = vi.fn();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(
+      materializer(view, { objectFormat: async () => 'sha1', unverified, released })(
+        liveCheckout,
+        new ImmutableRevisionTree([
+          ['main.ts', 'new\n'],
+          ['other.ts', 'new\n'],
+        ]),
+        {
+          before: new ImmutableRevisionTree([
+            ['main.ts', 'old\n'],
+            ['other.ts', 'old\n'],
+          ]),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+
+    expect(unverified).toHaveBeenCalledWith(['main.ts']);
+    expect(released).toHaveBeenCalled();
+    expect(order.filter((step) => step === 'apply')).toHaveLength(2);
+    await expect(tree.readFile('other.ts', 'utf8')).resolves.toBe('old\n');
+  });
+
+  it('should void exactly the first changeset’s paths when the second is refused, and confirm none', async () => {
+    const paths = Array.from(
+      { length: maximumChangesetEntries + 1 },
+      (_, index) => `src/${String(index).padStart(4, '0')}.ts`,
+    );
+    const tree = await treeOf({});
+    const order: string[] = [];
+    const record = recordedAt(order);
+    const { checkout, changesets } = surfaceOver(tree, {
+      /* The second changeset is refused whole: nothing of it is written. */
+      applying: async (changeset, provider) =>
+        changesets.length > 1
+          ? changesetReceipt(
+              changeset.entries.map((_, index) => ({ index, outcome: 'failed', error: new Error('refused') })),
+            )
+          : record(changeset, provider),
+    });
     const { view, confirmIds, voidIds } = settling(checkout, order);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     await expect(
       materializer(view, { objectFormat: async () => 'sha1' })(
         liveCheckout,
-        new ImmutableRevisionTree([['main.ts', 'new\n']]),
-        { before: new ImmutableRevisionTree([['main.ts', 'old\n']]) },
+        new ImmutableRevisionTree(paths.map((path) => [path, `${path}\n`])),
+        { before: new ImmutableRevisionTree([]) },
       ),
-    ).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+    ).rejects.toBeDefined();
 
-    expect(voidIds).toHaveBeenCalledWith(['main.ts']);
+    const first = changesets[0]!.entries.flatMap((entry) => ('path' in entry ? [entry.path] : []));
+    expect(voidIds).toHaveBeenCalledTimes(1);
+    expect(voidIds.mock.calls[0]![0]).toEqual([...first].sort());
     expect(confirmIds).not.toHaveBeenCalled();
-    expect(order[0]).toBe('void');
+  });
+
+  it('should resolve, and tell `landed` and declare its placeholders, when the confirm is refused', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree, { applying: recordedAt(order) });
+    const { view, confirmIds, declarePending } = settling(checkout, order, {
+      confirm: async () => {
+        throw new Error('the trust table missed its deadline');
+      },
+    });
+    const landed = vi.fn();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const result = await materializer(view, { objectFormat: async () => 'sha1', landed })(
+      liveCheckout,
+      new ImmutableRevisionTree([['main.ts', 'new\n']]),
+      { before: new ImmutableRevisionTree([['main.ts', 'old\n']]) },
+    );
+
+    expect(result.paths).toEqual(['main.ts']);
+    expect(confirmIds).toHaveBeenCalledTimes(1);
+    expect(landed).toHaveBeenCalledTimes(1);
+    expect(declarePending).toHaveBeenCalledTimes(1);
+    await expect(tree.readFile('main.ts', 'utf8')).resolves.toBe('new\n');
   });
 });

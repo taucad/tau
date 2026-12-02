@@ -112,6 +112,14 @@ export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; 
  */
 export type RowIds = Readonly<{ blobOid: string; sha256?: string } | { blobOid?: string; sha256: string }>;
 
+/**
+ * What a writer read back of one keyed path it recorded (E1b-VI): the ids it carried and the row version its own
+ * record stamped.
+ *
+ * @internal
+ */
+export type ConfirmedIds = Readonly<{ path: string; ids: RowIds; version: number }>;
+
 /** One recorded file. @internal */
 export type TrustRow = Readonly<{
   root: string;
@@ -418,13 +426,14 @@ export type TrustTable = Readonly<{
   keepAnswered?: (input: Readonly<{ root: string; row: AnsweredRow; signal?: AbortSignal }>) => Promise<boolean>;
   /**
    * Make each keyed path's held ids its `ids` (E1b-VI): its writer read the bytes back and they are the ones the ids
-   * name. In one transaction, and only for a row that still holds them, carries no flag and no open mark names (a
-   * later record, measure or removal replaced the row, or a writer is at it now). The root version stays as it is:
-   * the ids describe the content the record at that version wrote, as a measure's do (ruling 19). Resolves, in order,
-   * whether each was confirmed.
+   * name. In one transaction, and only for a row that is still the writer's own record: held ids equal, field by
+   * field, to the ones it carried, at the version its record stamped, with no flag and no open mark naming the path.
+   * A row any other record, measure or recovery wrote since, even one holding the same ids, is never confirmed. The
+   * root version stays as it is: the ids describe the content the record at that version wrote, as a measure's do
+   * (ruling 19). Resolves, in order, whether each was confirmed.
    */
   confirmIds?: (
-    input: Readonly<{ root: string; paths: readonly string[]; signal?: AbortSignal }>,
+    input: Readonly<{ root: string; entries: readonly ConfirmedIds[]; signal?: AbortSignal }>,
   ) => Promise<boolean[]>;
   /**
    * Strip each keyed path's ids, held or not (E1b-VI, rulings 22, 27 and 28): a write could not verify the bytes they
@@ -1106,16 +1115,23 @@ export const openTrustTable = (databaseName = 'tau-fs-trust'): TrustTable | unde
         } satisfies RootRecord);
         return true;
       }),
-    confirmIds: async ({ root, paths, signal }) =>
+    confirmIds: async ({ root, entries, signal }) =>
       run(['rows', 'marks'], { mode: 'readwrite', signal }, async (transaction) => {
         const rowStore = transaction.objectStore('rows');
         const marks = (await settle(transaction.objectStore('marks').index('root').getAll(root))) as TrustMark[];
         const named = new Set(marks.flatMap((mark) => [...mark.paths, ...mark.prefixes]));
         const confirmed: boolean[] = [];
-        for (const path of paths) {
+        for (const { path, ids, version } of entries) {
           // oxlint-disable-next-line no-await-in-loop -- one transaction, read in order.
           const row = (await settle(rowStore.get([root, path]))) as TrustRow | undefined;
-          if (row !== undefined && row.flag === undefined && hasId(row.heldIds) && !marksPath(named, path)) {
+          if (
+            row?.version === version &&
+            row.flag === undefined &&
+            hasId(row.heldIds) &&
+            row.heldIds.blobOid === ids.blobOid &&
+            row.heldIds.sha256 === ids.sha256 &&
+            !marksPath(named, path)
+          ) {
             const { heldIds, ...rest } = row;
             rowStore.put({ ...rest, ids: heldIds } satisfies TrustRow);
             confirmed.push(true);

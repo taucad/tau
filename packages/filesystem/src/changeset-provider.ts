@@ -244,7 +244,8 @@ export const applyChangesetToProvider = async (
           [entryIdsKey]: Object.fromEntries(
             Object.entries(given).flatMap(([path, value]) => (sole.has(trimmed(path)) ? [[trimmed(path), value]] : [])),
           ),
-          /* Held until the writer reads its bytes back (E1b-VI). */
+          /* Held until the writer reads its bytes back (E1b-VI). This route has no view, so nothing confirms them and
+           * its rows measure; production tree writes go through the rooted view's `apply`. */
           idsHeld: true,
         };
   /* An edit's phases are a scope each; a tree write's are one scope, so its origin is checked once (E1a). */

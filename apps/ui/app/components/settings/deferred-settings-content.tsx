@@ -45,9 +45,10 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
     return <state.Content section={section} />;
   }
   if (state.status === 'failed') {
-    // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4).
+    // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4). Read at render time, so
+    // once the page is online again the notice gives the online copy beside the enabled button.
     const [title, description] =
-      state.outcome === 'offline'
+      state.outcome === 'offline' && !isOnline
         ? codeNotOnDeviceCopy
         : [undefined, 'Settings did not finish loading. Reload to continue.'];
     return (

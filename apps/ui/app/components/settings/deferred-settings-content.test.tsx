@@ -98,4 +98,23 @@ describe('deferred settings controls', () => {
     await userEvent.click(tryAgain);
     expect(reload).toHaveBeenCalledOnce();
   });
+
+  it('should show the online failed-load copy once a load that failed offline reads online again', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    await renderDeferred();
+    await act(async () => {
+      pending.reject(new TypeError('Failed to fetch dynamically imported module'));
+    });
+    const notice = await screen.findByRole('alert', { name: 'Settings unavailable' });
+    expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
+    // Online again, "You're offline" would be false: the notice says what is true now, beside the enabled button.
+    expect(notice).toHaveTextContent('Settings did not finish loading. Reload to continue.');
+    expect(notice).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
 });

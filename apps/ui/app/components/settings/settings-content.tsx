@@ -25,9 +25,10 @@ import { DeploymentSettingsProvider } from '#components/settings/deployment-sett
  *
  * Offline, what reads the server shows Tau's offline notice in place (the auth gate, which wraps
  * `SettingsNeedConnection`): Account, Security, Repositories, Billing and Compute's Tau host row; Data controls'
- * Improve Tau row says so in its own description. Every other section keeps its settings on this device and works offline: General, Browser, Data controls,
- * Viewer, Compute reuse, Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the
- * shell carries and says it is offline only when that catalog has no rows (`ModelSettings`).
+ * Improve Tau and Close account rows are disabled and say so in their own descriptions. Every other section keeps its
+ * settings on this device and works offline: General, Browser, the rest of Data controls, Viewer, Compute reuse,
+ * Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the shell carries and says it
+ * is offline only when that catalog has no rows (`ModelSettings`).
  */
 export function SettingsContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
   return (

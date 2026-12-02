@@ -498,9 +498,9 @@ export const prepare = ({
 }): void => {
   pnpm(['nx', 'run', `${identity.project}:${identity.target}`, `--graph=${graphPath}`], root, true);
   const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as {
-    tasks?: { dependencies?: Record<string, string[]> };
+    tasks?: { dependencies?: Record<string, Array<{ id: string }>> };
   };
-  for (const task of graph.tasks?.dependencies?.[`${identity.project}:${identity.target}`] ?? []) {
+  for (const { id: task } of graph.tasks?.dependencies?.[`${identity.project}:${identity.target}`] ?? []) {
     console.log(`→ prepare: nx run ${task}`);
     pnpm(['nx', 'run', task, '--outputStyle=static'], root, false);
   }

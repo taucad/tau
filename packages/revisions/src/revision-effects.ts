@@ -1316,7 +1316,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
     const known = subtreeIdsOf(store.memo.treeObjectOfEntries(candidate, store.format));
     const listed = await port.listTreeExcept!(revisionId(head), known);
-    return listed === undefined ? undefined : mergedListing(candidate, listed);
+    if (listed === undefined) {
+      return undefined;
+    }
+    workerTimings.count('compare.listing-objects', listed.treesRead);
+    return mergedListing(candidate, listed);
   };
   /*
    * The ignored paths the row path leaves out. A path the head tracks is never ignored (Git's rule, and the port's:

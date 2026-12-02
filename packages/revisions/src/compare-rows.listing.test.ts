@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
 import type { RootedFileSystem, TrustedEntry } from '@taucad/filesystem';
+import type * as FilesystemModuleNamespace from '@taucad/filesystem';
 import { MemoryProvider } from '@taucad/filesystem/backend';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -29,6 +30,24 @@ import { largeObjectThresholdBytes } from '#workspace-config.js';
  * `tsconfig.spec.json`. */
 import { bindRealm, newSeededTable, seedTrustReader, trustStorageRootKey } from 'filesystem-testing/trust-rows';
 import { resetEpoch } from 'filesystem-testing/canary';
+
+type FilesystemModule = typeof FilesystemModuleNamespace;
+
+/* What the revision effects count, heard through the package entry they import (the recorder itself is frozen). */
+const counted = vi.hoisted(() => vi.fn<(counter: string, amount?: number) => void>());
+vi.mock('@taucad/filesystem', async (importOriginal) => {
+  const original = await importOriginal<FilesystemModule>();
+  return {
+    ...original,
+    workerTimings: {
+      ...original.workerTimings,
+      count: (counter: Parameters<typeof original.workerTimings.count>[0], amount?: number) => {
+        counted(counter, amount);
+        original.workerTimings.count(counter, amount);
+      },
+    },
+  };
+});
 
 const textEncoder = new TextEncoder();
 const live = checkoutIdSchema.parse('live');
@@ -240,6 +259,10 @@ const threeWays = async (project: Project) => {
   };
 };
 
+/* Each `compare.listing-objects` count a spy on the worker's timings saw. */
+const listingObjects = (count: { mock: { calls: ReadonlyArray<readonly unknown[]> } }): unknown[] =>
+  count.mock.calls.filter(([counter]) => counter === 'compare.listing-objects').map(([, amount]) => amount);
+
 /* Every row given its ids, by a first reopen that measures what no writer recorded. */
 const settle = async (project: Project) => {
   await run(project.open().checkout.captureTree, { checkoutId: 'live' });
@@ -252,6 +275,7 @@ describe('the row path’s head listing, pruned by subtree id', () => {
     await settle(project);
     await bump(project);
     const spied = spiedPort(project.port);
+    counted.mockClear();
     const reads = countingReads(project.rooted);
 
     const compared = await run<{ treeId: string }>(project.open(spied.port, reads.view).checkout.captureTree, {
@@ -262,6 +286,7 @@ describe('the row path’s head listing, pruned by subtree id', () => {
     expect(spied.listTree).not.toHaveBeenCalled();
     expect(spied.listTreeExcept).toHaveBeenCalledTimes(1);
     expect(spied.pruned).toEqual([{ entries: [], same: [''], treesRead: 0 }]);
+    expect(listingObjects(counted)).toEqual([0]);
     expect(reads.read.mock.calls).toEqual([]);
     const truth = await run<{ treeId: string }>(project.open().checkout.cut, {
       checkoutId: 'live',
@@ -276,12 +301,11 @@ describe('the row path’s head listing, pruned by subtree id', () => {
     await settle(project);
     await bump(project);
     await settle(project);
-    /* Kept off the comparison's path. */
+    /* Kept off the comparison's path: the second keep, at the root's version after the bump, not the first's row. */
+    const { version } = await project.rooted.trustedEntries!();
     await vi.waitFor(async () => {
-      await expect(project.rooted.answered!(live)).resolves.toMatchObject({
-        treeId: head.treeId,
-      });
-    }, 10_000);
+      await expect(project.rooted.answered!(live)).resolves.toMatchObject({ treeId: head.treeId, version });
+    });
     const spied = spiedPort(project.port);
 
     const compared = await run<{ treeId: string }>(project.open(spied.port).checkout.captureTree, {
@@ -399,6 +423,7 @@ describe('the row path’s head listing, pruned by subtree id', () => {
     await project.rooted.writeFile('main.ts', 'export const width = 30;\n');
     await project.rooted.writeFile('src/lib/deep.ts', 'export const deep = 3;\n');
 
+    counted.mockClear();
     const { pruned, listed, truth, spied } = await threeWays(project);
 
     expect(listed).toBe(pruned);
@@ -406,6 +431,8 @@ describe('the row path’s head listing, pruned by subtree id', () => {
     expect(pruned).not.toBe(head.treeId);
     /* The root, `src` and `src/lib`; nothing else. */
     expect(spied.pruned.map(({ treesRead }) => treesRead)).toEqual([3]);
+    /* Counted beside `compare.trusted`: the pruned run's trees; the full listing's are not counted. */
+    expect(listingObjects(counted)).toEqual([3]);
   }, 30_000);
 });
 

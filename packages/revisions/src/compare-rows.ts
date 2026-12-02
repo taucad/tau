@@ -704,9 +704,10 @@ export const mergedListing = (
     }
     return same.has('');
   };
-  for (const [path, { oid }] of candidate) {
-    if (shared(path)) {
-      listing.set(path, { path, oid, mode: '100644' });
+  /* Only checkout files, as `listTree` lists them: a candidate's symlink or gitlink under an equal tree is not one. */
+  for (const [path, { oid, mode }] of candidate) {
+    if (shared(path) && (mode === '100644' || mode === '100755')) {
+      listing.set(path, { path, oid, mode });
     }
   }
   return listing;

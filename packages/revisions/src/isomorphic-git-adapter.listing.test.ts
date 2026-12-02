@@ -14,7 +14,9 @@ import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionTreeListing } from '#revision-port.js';
 import { recordedBy } from '#test/identity.js';
 import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
-import type { TreeEntryId } from '#tree-id-memo.js';
+import type { TreeEntryId, TreeObject } from '#tree-id-memo.js';
+import type { ObjectStore } from '#object-store/object-store.js';
+import { writeTreeObject } from '#object-store/tree-codec.js';
 
 const encoder = new TextEncoder();
 const provenance = {
@@ -224,6 +226,71 @@ describe('a head listing pruned by subtree id', () => {
       // oxlint-disable-next-line no-await-in-loop -- as above.
       expect(asRows(mergedListing(candidate, pruned).values())).toEqual(asRows((await port.listTree!(head))!));
     }
+  });
+
+  it('should never hide a symlink or a gitlink behind an equal tree id, and list neither', async () => {
+    const filesystem = new MemoryProvider();
+    providers.push(filesystem);
+    let objects: ObjectStore | undefined;
+    const port = createIsomorphicGitRevisionPort({
+      filesystem,
+      onObjectStore: (store) => {
+        objects = store;
+      },
+    });
+    await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+    const written = await port.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([['main.ts', contentOf(1)]]),
+      provenance,
+      summary: { generated: 'Head' },
+    });
+    /* A head no writer of this store makes: `src/link` a symlink to `part.ts`, `vendor/lib` a submodule. */
+    const blob = (seed: number) => blobOid(contentOf(seed), 'sha1');
+    const linkTarget = blobOid(encoder.encode('part.ts'), 'sha1');
+    const headFiles = new Map<string, TreeEntryId>([
+      ['main.ts', { mode: '100644', oid: blob(1) }],
+      ['src/part.ts', { mode: '100644', oid: blob(2) }],
+      ['src/link', { mode: '120000', oid: linkTarget }],
+      ['vendor/lib', { mode: '160000', oid: blob(3) }],
+      ['vendor/README.md', { mode: '100644', oid: blob(4) }],
+    ]);
+    const tree = createTreeIdMemo().treeObjectOfEntries(headFiles, 'sha1');
+    const store = async (object: TreeObject): Promise<void> => {
+      for (const entry of object.entries) {
+        if (entry.type === 'tree') {
+          // oxlint-disable-next-line no-await-in-loop -- children first, as the writer stores them.
+          await store(entry.tree);
+        }
+      }
+      await writeTreeObject(objects!, object);
+    };
+    await store(tree);
+    const commit = (await objects!.read(written.commitId))!;
+    const body = new TextDecoder().decode(commit.data).replace(/^tree [0-9a-f]{40}/u, `tree ${tree.oid}`);
+    const [headId] = await objects!.writeLoose([{ type: 'commit', data: encoder.encode(body) }]);
+    const head = revisionId(headId!);
+    const full = asRows((await port.listTree!(head))!);
+    expect(full.map(({ path }) => path)).toEqual(['main.ts', 'src/part.ts', 'vendor/README.md']);
+
+    /* What rows give: `src/link` a regular file of the same bytes, no submodule. Both trees differ, and are read. */
+    const fromRows = new Map<string, TreeEntryId>([
+      ['main.ts', { mode: '100644', oid: blob(1) }],
+      ['src/part.ts', { mode: '100644', oid: blob(2) }],
+      ['src/link', { mode: '100644', oid: linkTarget }],
+      ['vendor/README.md', { mode: '100644', oid: blob(4) }],
+    ]);
+    const read = (await port.listTreeExcept!(
+      head,
+      subtreeIdsOf(createTreeIdMemo().treeObjectOfEntries(fromRows, 'sha1')),
+    ))!;
+    expect(read).toMatchObject({ same: [], treesRead: 3 });
+    expect(asRows(mergedListing(fromRows, read).values())).toEqual(full);
+
+    /* A candidate holding the head's very entries prunes everything, and the merge still lists only checkout files. */
+    const exact = (await port.listTreeExcept!(head, subtreeIdsOf(tree)))!;
+    expect(exact).toEqual({ entries: [], same: [''], treesRead: 0 });
+    expect(asRows(mergedListing(headFiles, exact).values())).toEqual(full);
   });
 
   it('should answer undefined for a revision the store does not hold', async () => {

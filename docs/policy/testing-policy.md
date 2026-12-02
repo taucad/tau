@@ -3,7 +3,7 @@ title: 'Testing Policy'
 description: 'Writing high-quality tests across the Tau monorepo. Assert observable behavior, error assertions, resource cleanup, mock factories, and async patterns. Covers Vitest, kernel tests, and API tests.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-30'
+updated: '2026-12-02'
 related:
   - docs/policy/react-testing-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -219,6 +219,8 @@ filesystem.mocks.exists.mockResolvedValue(true);
 Prefer `await expect(promise).rejects.toThrow()` over try/catch for simple rejection tests. Use try/catch only when inspecting multiple error properties. Both forms are the examples in § 3.
 
 For fake timers with async operations, start the call without awaiting it, advance with `await vi.advanceTimersByTimeAsync(...)`, then await the assertion on the pending promise, and restore real timers in `finally`. The § 1 example shows the whole sequence.
+
+A config whose code under test imports `node:timers` or `node:timers/promises` sets `fakeTimers: { fakeNodeBuiltins: true }`, so `vi.useFakeTimers()` also fakes those imports (Vitest 6's planned default). Without it, a named import such as `import { setTimeout } from 'node:timers/promises'` keeps real time under fake timers and the test waits on the clock. It is set in the Node configs of `agent-host`, `revisions`, `host`, `cli`, `desktop`, `api-database`, `api-git-core` and `api-git-mirror`.
 
 ## 7. Immutability and Side-Effect Checks
 
@@ -478,6 +480,39 @@ describe('RevisionPort conformance', { shuffle: false }, () => {
     const created = await port.tag({ name: 'Ready for print', revisionId: child });
     expect(created.number).toBe(2); // 3 when another test tagged first
   });
+});
+```
+
+## 17. Local Test Loop
+
+These Vitest 5.1 tools shorten the diagnosis of a red `nx test`, locally, in an agent session or in CI logs. They never replace the root-cause and evidence rules of § 16: a local run is never flake evidence (§ 16.5).
+
+### 17.1 Rerun Only the Last Failures
+
+After a red run, rerun only the tests that failed with `--last-failed`, then run the whole target once before you push.
+
+```bash
+pnpm nx test <project> --skip-nx-cache -- --last-failed
+```
+
+- **Where the list lives.** Vitest reads the failures from its results cache (`node_modules/.vite/vitest/<hash>/results.json` next to the config) and selects them by full test name; the other tests in those files are skipped. The cache belongs to the config's directory, so rerun the same project and config that failed.
+- **Skip the Nx cache.** A green `--last-failed` run is cached by Nx, and an identical later call replays it instead of running Vitest. Pass `--skip-nx-cache` while you iterate.
+- **A renamed test is not rerun.** The cache selects tests by full name, so a failing test renamed (or moved into another `describe`) since the red run no longer matches and is skipped, and the rerun can go green without it. After a rename, run the file or the whole target without `--last-failed`.
+- **No failures recorded.** With no failure in the cache, Vitest prints `No failed tests found` and exits 1. That means the previous run was green, or ran another project or config; run the whole target.
+
+### 17.2 Wait Timelines
+
+`experimental.traceTimeline` makes a failing Node test print its `expect.poll`, `vi.waitFor` and `vi.waitUntil` steps with their start, duration and location under the error, so a timed-out wait shows which wait it was and how long it ran. Steps of passing tests are dropped. Browser Mode records its own steps with `browser.traceView`, so the option has no effect there.
+
+It is enabled in the Node configs of `packages/agent-host` and `packages/revisions`. To enable it in another Node suite that waits heavily, add it to that config's `test` block:
+
+```typescript
+export default defineConfig({
+  test: {
+    experimental: { traceTimeline: true },
+    reporters: testReporters('verbose'),
+    retry: testRetry(),
+  },
 });
 ```
 

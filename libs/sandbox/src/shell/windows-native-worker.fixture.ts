@@ -837,6 +837,7 @@ export const autoInheritedStoreConformance = async (context: NativeWorkerContext
         "if (-not [ImagedAcl]::SetFileSecurityW($env:NW14_PROFILE, 4, $bytes)) { throw 'SetFileSecurityW failed' }",
       ].join('; '),
     ],
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- an environment name
     { encoding: 'utf8', windowsHide: true, env: { ...process.env, NW14_PROFILE: profile } },
   );
 

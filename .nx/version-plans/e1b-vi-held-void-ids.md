@@ -1,6 +1,6 @@
 ---
 filesystem: minor
-revisions: patch
+revisions: minor
 ---
 
 A tree write's ids reach the trust table's rows only for bytes it verified, and ids it could not verify are voided durably, for every session and tab (STO-25 E1b-VI, rulings 22, 27 and 28). Trust stays off by default; with it off nothing a reader sees changes.

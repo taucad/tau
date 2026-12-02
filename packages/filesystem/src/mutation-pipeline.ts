@@ -96,7 +96,7 @@ import { changedFileError, firstChangedFile, soleWrites, treeWriteExpected, tree
 import { rowAnswers } from '#backend/trust-rule.js';
 import type { TrustMode } from '#backend/trust-switch.js';
 import type { MarkOperation, RowIds, WriteOrigin } from '#backend/trust-table.js';
-import { entryIdsKey } from '#entry-ids.js';
+import { entryIdsKey, recordedVersionKey } from '#entry-ids.js';
 import type { EntryIdsCarrier } from '#entry-ids.js';
 import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
@@ -211,7 +211,8 @@ const changesetWriteScopes = (
       prefixes,
       ...(origin === undefined ? {} : { origin }),
       ...(named.length === 0 ? {} : { operations: Object.fromEntries(named) }),
-      ...(entryIds === undefined ? {} : { [entryIdsKey]: entryIds }),
+      /* Held until the tree write reads its bytes back (E1b-VI). */
+      ...(entryIds === undefined ? {} : { [entryIdsKey]: entryIds, idsHeld: true }),
     });
   }
   return scopes;
@@ -2033,7 +2034,10 @@ export class MutationPipeline {
       return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
     }
     this._recordChangeset(prepared, { receipts, batches, context, version });
-    return changesetReceipt(receipts);
+    /* The version its rows were stamped at, for a tree write's confirm (E1b-VI). */
+    const receipt = changesetReceipt(receipts);
+    const recorded = { ...receipt, [recordedVersionKey]: version };
+    return version === undefined ? receipt : recorded;
   }
 
   /**

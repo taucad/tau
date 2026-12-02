@@ -546,6 +546,10 @@ const main = async (): Promise<void> => {
     const installedA = await driver.install(candidate(0));
     if (route !== 'linux-apt') {
       for (const [index, input] of candidates.entries()) {
+        if (diagnostic && index > 0) {
+          feeds.push(feeds[0]!);
+          continue;
+        }
         const feed = await qualificationFeed({
           candidate: input,
           route,

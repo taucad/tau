@@ -276,7 +276,7 @@ describe('ImageCarouselDialog', () => {
     }
   });
 
-  it('should hand the shown image to mark up and close, when mark up is offered', async () => {
+  it('should hand the shown image to mark up and stay open, when mark up is offered', async () => {
     const user = userEvent.setup();
     const onMarkUp = vi.fn();
     const onOpenChange = vi.fn();
@@ -291,7 +291,29 @@ describe('ImageCarouselDialog', () => {
       />,
     );
     await user.click(await screen.findByRole('button', { name: 'Mark up this image' }));
-    expect(onMarkUp).toHaveBeenCalledWith({ src: 'data:image/svg+xml,item-2', mediaType: 'image/svg+xml' });
+    expect(onMarkUp).toHaveBeenCalledWith({ src: 'data:image/svg+xml,item-2', mediaType: 'image/svg+xml' }, 1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('should become the mark up surface in place while mark up is given', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={items}
+        onOpenChange={onOpenChange}
+        onMarkUp={vi.fn()}
+        markup={<p>Mark up surface</p>}
+      />,
+    );
+    expect(await screen.findByRole('dialog', { name: 'Mark up image' })).toHaveTextContent('Mark up surface');
+    expect(screen.queryByRole('button', { name: 'Mark up this image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /next slide/iu })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close image preview' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

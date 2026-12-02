@@ -26,13 +26,16 @@ export type MarkUpSource = Readonly<{ src: string; mediaType: string }>;
 
 /**
  * Mark up of an image from the transcript or a file pane (charter I1): it is copied into the new message's draft
- * first, then marked up there, and finishing says "Add to chat".
+ * first, then marked up there, and finishing says "Add to chat". The host's image viewer shows the mark up in place.
  *
- * @returns `markUp`, or `undefined` while mark up is not offered here, and the dialog to render beside the host.
+ * @param onFinish - Runs when "Add to chat" is pressed, after mark up ends: the host closes its viewer.
+ * @returns `markUp`, or `undefined` while mark up is not offered here; the viewer's mark up mode while one is open;
+ *   and `endMarkUp`, for the host to call when its viewer closes.
  */
-export function useMarkUpCopy(): Readonly<{
+export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   markUp: ((source: MarkUpSource) => Promise<void>) | undefined;
-  dialog: React.ReactNode;
+  markup: React.ReactNode;
+  endMarkUp: () => void;
 }> {
   const isOn = useFeatureState('commentPins') === 'on';
   const composer = useOptionalChatComposer();
@@ -77,19 +80,28 @@ export function useMarkUpCopy(): Readonly<{
     [draftRef, execution, selectedModel],
   );
   const isOffered = isOn && draftRef !== undefined && directories !== undefined;
+  const finish = useRef(onFinish);
+  useEffect(() => {
+    finish.current = onFinish;
+  });
+  const done = useCallback((): void => {
+    setOpened(undefined);
+    finish.current?.();
+  }, []);
   return {
     markUp: isOffered ? markUp : undefined,
-    dialog:
-      opened === undefined || opened.draft !== draftRef || directories === undefined ? null : (
+    markup:
+      opened === undefined || opened.draft !== draftRef || directories === undefined ? undefined : (
         <Suspense fallback={null}>
           <DraftImageMarkup
             mode='main'
             attachmentIndex={opened.index}
             directory={[directories.composer, directories.transcript]}
             finishLabel='Add to chat'
-            onClose={close}
+            onDone={done}
           />
         </Suspense>
       ),
+    endMarkUp: close,
   };
 }

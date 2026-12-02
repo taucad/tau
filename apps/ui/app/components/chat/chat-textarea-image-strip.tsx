@@ -1,5 +1,5 @@
-import { memo, Suspense, useMemo, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { memo, Suspense, useCallback, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 import { cn } from '@taucad/ui/utils/cn';
@@ -36,8 +36,11 @@ type ChatTextareaAttachmentRailProperties = {
   /** The block reason's element id, so Send can point at it. */
   readonly blockReasonId?: string;
   readonly onRemove: (index: number) => void;
-  /** Opens mark up on an image; without it, images have no pencil. */
-  readonly onMarkUp?: (index: number) => void;
+  /**
+   * Mark up of an image by attachment index, shown in place by the image viewer from its top-right mark up button;
+   * without it, the viewer offers no mark up.
+   */
+  readonly renderMarkUp?: (index: number, onDone: () => void) => React.ReactNode;
   /** Each marked up image's record and pinned comments, by attachment URL: its pins and marks are drawn on its tile. */
   readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
   readonly size: ChatTextareaAttachmentRailSize;
@@ -89,12 +92,23 @@ export const ChatTextareaAttachmentRail = memo(function ({
   blockReason,
   blockReasonId,
   onRemove,
-  onMarkUp,
+  renderMarkUp,
   markupByAttachment,
   size,
 }: ChatTextareaAttachmentRailProperties): React.JSX.Element | undefined {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewInitialIndex, setPreviewInitialIndex] = useState(0);
+  // The attachment the viewer is marking up, if any.
+  const [markingUp, setMarkingUp] = useState<number>();
+  const changePreviewOpen = useCallback((isOpen: boolean): void => {
+    setPreviewOpen(isOpen);
+    if (!isOpen) {
+      setMarkingUp(undefined);
+    }
+  }, []);
+  const finishMarkUp = useCallback((): void => {
+    changePreviewOpen(false);
+  }, [changePreviewOpen]);
   const entries = useMemo(
     () =>
       attachments.map((attachment, index) => ({
@@ -223,23 +237,6 @@ export const ChatTextareaAttachmentRail = memo(function ({
                 >
                   <X className='size-3' />
                 </Button>
-                {onMarkUp === undefined ? null : (
-                  <Button
-                    variant='outline'
-                    size='icon-xs'
-                    className={cn(tileActionClassName, 'bottom-1')}
-                    aria-label={`Mark up uploaded image ${imageIndex + 1}`}
-                    onPointerDown={(event) => {
-                      event.stopPropagation();
-                    }}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMarkUp(entry.index);
-                    }}
-                  >
-                    <Pencil className='size-3' />
-                  </Button>
-                )}
                 <TilePinNumbers numbers={markup?.comments.map(({ number }) => number)} />
               </div>
             );
@@ -274,7 +271,15 @@ export const ChatTextareaAttachmentRail = memo(function ({
         initialIndex={previewInitialIndex}
         isOpen={previewOpen}
         items={carouselItems}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={changePreviewOpen}
+        {...(renderMarkUp
+          ? {
+              onMarkUp(_image: unknown, imageIndex: number) {
+                setMarkingUp(images[imageIndex]?.index);
+              },
+            }
+          : {})}
+        {...(renderMarkUp && markingUp !== undefined ? { markup: renderMarkUp(markingUp, finishMarkUp) } : {})}
       />
     </>
   );

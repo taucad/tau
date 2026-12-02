@@ -297,9 +297,9 @@ test('opens every sidebar menu in a drawer above the sheet on a real tap, and ea
     'Recents',
     { name: 'Close 1 idle project', role: 'button' },
   );
-  // More is marked with vertical dots, like the rows' actions.
+  // More is marked with horizontal dots, like the rows' actions.
   const more = sheet.getByRole('button', { name: 'More', exact: true });
-  await target.expectCount(more.getByCss('svg.lucide-ellipsis-vertical'), 1);
+  await target.expectCount(more.getByCss('svg.lucide-ellipsis'), 1);
   await expectMenuDrawer(more, 'More', { name: 'Community', role: 'link' });
   await expectMenuDrawer(sheet.getByRole('button', { name: 'Account', exact: true }), 'Account', {
     name: 'Sign in',

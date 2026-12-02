@@ -230,6 +230,15 @@ const snapshotObjects = async (root: string, prefix = ''): Promise<Map<string, Q
   }
   return result;
 };
+/* PROBE BRANCH ONLY: a B or C identity the app admits (its own tag and version, the prerelease number raised), which
+ * the diagnostic never installs. */
+const diagnosticIdentity = (
+  identity: { tag: string; version: string; sourceCommit: string },
+  raise: number,
+): { tag: string; version: string; sourceCommit: string } => {
+  const version = identity.version.replace(/(\d+)$/u, (number) => String(Number(number) + raise));
+  return { ...identity, tag: identity.tag.replace(identity.version, version), version };
+};
 const main = async (): Promise<void> => {
   assertDisposableQualificationHost();
   /* PROBE BRANCH ONLY (claude/windows-inapp-probe, never merged): a diagnostic run installs one signed candidate,
@@ -709,8 +718,8 @@ const main = async (): Promise<void> => {
         startedAt: Date.now(),
         a: identity(0),
         /* PROBE BRANCH ONLY: the app admits three distinct versions; the diagnostic never reaches B or C. */
-        b: diagnostic ? { ...identity(1), version: `${identity(1).version}-diagnostic-b` } : identity(1),
-        c: diagnostic ? { ...identity(2), version: `${identity(2).version}-diagnostic-c` } : identity(2),
+        b: diagnostic ? diagnosticIdentity(identity(1), 100_000) : identity(1),
+        c: diagnostic ? diagnosticIdentity(identity(2), 200_000) : identity(2),
       });
       let consumerLaunches = 0;
       const launch = async (): Promise<void> => {

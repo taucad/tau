@@ -35,7 +35,8 @@ import { digestHex } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
 import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
-import type { TreeEntryId, TreeIdMemo } from '#tree-id-memo.js';
+import type { TreeEntryId, TreeIdMemo, TreeObject } from '#tree-id-memo.js';
+import type { RevisionTreeListing, RevisionTreeListingExcept } from '#revision-port.js';
 import {
   generatedGitattributesContent,
   generatedGitattributesPath,
@@ -619,4 +620,94 @@ export const answeredHolds = (row: AnsweredRow | undefined, now: AnsweredNow): r
     answer.untrusted.every(({ reason }) => reason === 'no-ids') &&
     row.entries === answeredEntriesDigest(answer)
   );
+};
+
+/**
+ * A guess at the head's files from the trust answer, only to recognise the head's subtrees equal to it (HL-M, ruling
+ * 30): each trusted row as a `100644` file, its entry the row's `blobOid`, or the blob of the LFS pointer built from its
+ * `sha256` where the store pointerises and the path looks large. A subtree whose id the head shares holds exactly
+ * these entries, by hash equality; any other wrong guess only costs the tree objects read under it. `undefined` for a
+ * store in any format but `sha1`, which no row id is in.
+ *
+ * @param answer - The trust rule's answer.
+ * @param rules - The store's format, whether it pointerises, and paths to leave out of the guess.
+ * @returns The candidate's entries by path, or `undefined` for no pruning.
+ * @internal
+ */
+export const candidateEntries = (
+  answer: Pick<TrustAnswer, 'trusted'>,
+  rules: Readonly<{ format: ObjectFormat; largeObjects: boolean; exclude?: (path: string) => boolean }>,
+): Map<string, TreeEntryId> | undefined => {
+  if (rules.format !== 'sha1') {
+    return undefined;
+  }
+  const entries = new Map<string, TreeEntryId>();
+  for (const { path, size, ids } of answer.trusted) {
+    const { sha256 } = ids;
+    const pointer =
+      rules.largeObjects &&
+      !isAttributesPath(path) &&
+      (isLargeObjectPath(path) || size >= largeObjectThresholdBytes) &&
+      sha256 !== undefined &&
+      sha256Pattern.test(sha256)
+        ? sha256
+        : undefined;
+    const oid = pointer === undefined ? ids.blobOid : blobOid(lfsPointerBytesOf(pointer, size), 'sha1');
+    if (oid !== undefined && sha1Pattern.test(oid) && isTreePath(path) && rules.exclude?.(path) !== true) {
+      entries.set(path, { mode: '100644', oid });
+    }
+  }
+  return entries;
+};
+
+/**
+ * Every tree's id in a tree object graph by its directory path, `''` for the root: what `listTreeExcept` prunes by.
+ *
+ * @param root - The root tree object.
+ * @returns Tree ids by directory path.
+ * @internal
+ */
+export const subtreeIdsOf = (root: TreeObject): Map<string, string> => {
+  const known = new Map<string, string>();
+  const visit = (tree: TreeObject, prefix: string): void => {
+    known.set(prefix, tree.oid);
+    for (const entry of tree.entries) {
+      if (entry.type === 'tree') {
+        visit(entry.tree, prefix === '' ? entry.name : `${prefix}/${entry.name}`);
+      }
+    }
+  };
+  visit(root, '');
+  return known;
+};
+
+/**
+ * The head's exact listing from a pruned one: what `listTreeExcept` read, and the candidate's own entries under each
+ * directory whose id the head shares. Path, blob id and mode only; no size.
+ *
+ * @param candidate - The entries the subtree ids were taken from.
+ * @param listed - What the pruned listing read and which directories it found equal.
+ * @returns The head's files by path, as `listTree` lists them.
+ * @internal
+ */
+export const mergedListing = (
+  candidate: ReadonlyMap<string, TreeEntryId>,
+  listed: Pick<RevisionTreeListingExcept, 'entries' | 'same'>,
+): Map<string, RevisionTreeListing> => {
+  const listing = new Map(listed.entries.map((entry) => [entry.path, entry]));
+  const same = new Set(listed.same);
+  const shared = (path: string): boolean => {
+    for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1)) {
+      if (same.has(path.slice(0, at))) {
+        return true;
+      }
+    }
+    return same.has('');
+  };
+  for (const [path, { oid }] of candidate) {
+    if (shared(path)) {
+      listing.set(path, { path, oid, mode: '100644' });
+    }
+  }
+  return listing;
 };

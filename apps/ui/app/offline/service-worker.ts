@@ -40,12 +40,12 @@ import type { PrecacheEntry } from 'workbox-precaching';
 import {
   activatesWorker,
   answerNavigation,
+  answerVersionState,
   installMessage,
   isCachedOnFirstUse,
   isSafeModeNavigation,
   isShellInBounds,
   isVersionStateQuery,
-  isVersionWhole,
   navigationCandidate,
   navigationNetworkTimeout,
   readBuildFloorMessage,
@@ -65,11 +65,10 @@ import {
   precacheNamePart,
   stateCacheName,
   stopCachingMessageType,
-  versionStateMessageType,
 } from '#offline/pwa-messages.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
-import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-messages.js';
+import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** A `FetchEvent`, which the DOM library does not declare. */
 type FetchEventLike = LifecycleEvent & {
@@ -321,19 +320,18 @@ scope.addEventListener('message', (event) => {
     return;
   }
   if (isVersionStateQuery(event.data)) {
-    // R7: tells the page reporting a failed code load whether this worker holds its whole version. Read from the
-    // precache as it is now, so a file deleted since the index loaded counts as missing.
+    // R7: tells the page reporting a failed code load whether this worker's precache list is fully stored, and which
+    // build it is, since the page may be another build's. Read from the precache as it is now, so a file deleted since
+    // the index loaded counts as missing.
     event.waitUntil(
       settle(
         (async () => {
           await indexReady;
           const cache = await openExisting(precacheName);
           const stored = await readStoredUrls(cache === undefined ? [] : [cache]);
-          const answer: VersionStateAnswer = {
-            type: versionStateMessageType,
-            whole: isVersionWhole(precache.getURLsToCacheKeys().values(), stored),
-          };
-          event.ports?.[0]?.postMessage(answer);
+          event.ports?.[0]?.postMessage(
+            answerVersionState(precache.getURLsToCacheKeys().values(), stored, workerBuildId),
+          );
         })(),
       ),
     );

@@ -61,13 +61,18 @@ export const stopCachingMessageType = 'tau-stop-caching';
 
 /**
  * `type` of the question a page asks the worker that controls it, on a message port, when it reports a failed code load
- * (offline-first course review R7), and of the worker's answer on that port: whether the worker holds every entry of
- * its own version's precache list. Instrumentation only: nothing acts on the answer.
+ * (offline-first course review R7), and of the worker's answer on that port: whether the worker's precache list is
+ * fully stored, and which build that list belongs to. The list is the precached tier (today the T1 closure), not every
+ * file of the version, and the worker may be another build than the page's. Instrumentation only: nothing acts on the
+ * answer.
  */
 export const versionStateMessageType = 'tau-version-state';
 
-/** The worker's answer to {@link versionStateMessageType}. */
-export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean }>;
+/**
+ * The worker's answer to {@link versionStateMessageType}: `whole` when every entry of its precache list is stored, and
+ * `buildId`, the build that list belongs to (the worker's own, which the page compares with its own).
+ */
+export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean; buildId: number }>;
 
 /** `type` of every message the worker posts to its pages. */
 export const serviceWorkerMessageType = 'tau-service-worker';

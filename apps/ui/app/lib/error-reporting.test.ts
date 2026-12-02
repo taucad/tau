@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 
 const sentry = vi.hoisted(() => ({
   loads: 0,
@@ -181,6 +182,46 @@ describe('error reporting', () => {
     // Scrubbed as `beforeSend` scrubs: no query, fragment or invitation token.
     expect(envelope?.event.request?.url).not.toMatch(/secret-token|code=|#frag/u);
   });
+
+  it.each([
+    ['a visible page, once its tags settle', false],
+    ['a hidden page, at once', true],
+  ])(
+    'should send a failure without the SDK from a page whose service worker cannot be read (storage blocked), uncontrolled, on %s (R7)',
+    async (_case, isHidden) => {
+      const posted = stubIngest();
+      const page = await load();
+      // As the stale-build recovery describes a code-load failure for the path without the SDK.
+      page.setErrorDescriber({
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        now: () => ({ ...readCodeLoadWorkerTagsNow(), stale_build: 'undecided' }),
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        settled: async () => ({ ...(await readCodeLoadWorkerTags()), stale_build: 'current' }),
+      });
+      sentry.failNextLoad = true;
+      await page.startErrorReporting();
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        get: () => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+      try {
+        if (isHidden) {
+          vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        }
+
+        void page.reportUiError(new TypeError('Importing a module script failed.'));
+        await settle();
+
+        expect(posted).toHaveLength(1);
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        expect(posted[0]?.event.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown' });
+      } finally {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      }
+    },
+  );
 
   it('should store nothing on the device', async () => {
     stubIngest();

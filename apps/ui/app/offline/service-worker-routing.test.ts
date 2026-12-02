@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activatesWorker,
   answerNavigation,
+  answerVersionState,
   installMessage,
   isCachedOnFirstUse,
   isSafeModeNavigation,
@@ -293,5 +294,20 @@ describe('the version-state question (R7)', () => {
     expect(isVersionWhole(keys, new Set([...keys, 'https://tau.new/assets/older-0.js']))).toBe(true);
     expect(isVersionWhole(keys, new Set([keys[0]!]))).toBe(false);
     expect(isVersionWhole([], new Set())).toBe(true);
+  });
+
+  it('should answer the question with whether its list is stored and the build it belongs to', () => {
+    const keys = ['https://tau.new/?__WB_REVISION__=a', 'https://tau.new/assets/entry-1.js'];
+
+    expect(answerVersionState(keys, new Set(keys), 1_792_730_113_029)).toStrictEqual({
+      type: versionStateMessageType,
+      whole: true,
+      buildId: 1_792_730_113_029,
+    });
+    expect(answerVersionState(keys, new Set([keys[0]!]), 1_792_730_113_029)).toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: 1_792_730_113_029,
+    });
   });
 });

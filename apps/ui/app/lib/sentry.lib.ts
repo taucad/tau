@@ -85,11 +85,12 @@ export const beforeSendSentryEvent = (event: ErrorEvent, hint?: EventHint): Erro
  * own fingerprint) at level `info`, for operators to filter.
  *
  * It also tags the event with the page's service worker (offline-first course review R7): `controlled`, and
- * `version_whole` once the worker answers (bounded), so operators can check that a page opened from a version the
- * device wholly holds sees no module-load error.
+ * `version_whole`, whether the worker of the page's own build has its precache list fully stored, once it answers
+ * (bounded, and never past the page being hidden, which may freeze it or end it before the event goes), so operators
+ * can check that a page opened from a version the device wholly holds sees no module-load error.
  *
  * @param describe - The failure's tag once its decision settles, bounded, asking nothing (`classifyStaleBuildFailure`).
- * @param describeWorker - The page's service worker tags, bounded (`readCodeLoadWorkerTags`).
+ * @param describeWorker - The page's service worker tags, bounded and ended by a hide (`readCodeLoadWorkerTags`).
  * @returns The hook to pass to `Sentry.init`.
  * @public
  */

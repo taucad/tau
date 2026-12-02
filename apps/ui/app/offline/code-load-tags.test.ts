@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/naming-convention -- `version_whole` is a Sentry tag name, filtered on by operators. */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
-import type { WorkerContainer } from '#offline/code-load-tags.js';
+import type { PageHide, WorkerContainer } from '#offline/code-load-tags.js';
 import { versionStateMessageType } from '#offline/pwa-messages.js';
+
+/** The page's own build. */
+const pageBuild = 1_792_730_113_029;
 
 /** A controlling worker that answers the question on its port, as `service-worker.ts` does, or never. */
 const controlledBy = (answer: ((port: MessagePort) => void) | undefined): WorkerContainer => ({
@@ -13,6 +16,45 @@ const controlledBy = (answer: ((port: MessagePort) => void) | undefined): Worker
       answer?.(transfer[0] as MessagePort);
     }),
   },
+});
+
+/** A page that stays visible until `hide` is called. */
+const visiblePage = (): PageHide & { hide: () => void } => {
+  let hidden = false;
+  const listeners = new Set<() => void>();
+  return {
+    isHidden: () => hidden,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    hide: () => {
+      hidden = true;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+  };
+};
+
+/** A browser with site storage blocked: reading `navigator.serviceWorker` throws. */
+const blockServiceWorker = (): void => {
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    get: () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    },
+  });
+};
+
+const unblockServiceWorker = (): void => {
+  Reflect.deleteProperty(navigator, 'serviceWorker');
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('the service worker tags on a code-load failure (R7)', () => {
@@ -28,16 +70,30 @@ describe('the service worker tags on a code-load failure (R7)', () => {
   it.each([
     [true, 'true'],
     [false, 'false'],
-  ] as const)('should tag a controlled page with the worker’s answer, whole %s', async (whole, tag) => {
+  ] as const)('should tag a controlled page with its own build’s worker’s answer, whole %s', async (whole, tag) => {
     const container = controlledBy((port) => {
-      port.postMessage({ type: versionStateMessageType, whole });
+      port.postMessage({ type: versionStateMessageType, whole, buildId: pageBuild });
     });
 
-    await expect(readCodeLoadWorkerTags({ container })).resolves.toStrictEqual({
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild })).resolves.toStrictEqual({
       controlled: 'true',
       version_whole: tag,
     });
   });
+
+  it.each([true, false])(
+    'should tag a page another build’s worker controls as other_build, never whole, whole %s',
+    async (whole) => {
+      const container = controlledBy((port) => {
+        port.postMessage({ type: versionStateMessageType, whole, buildId: pageBuild + 1 });
+      });
+
+      await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild })).resolves.toStrictEqual({
+        controlled: 'true',
+        version_whole: 'other_build',
+      });
+    },
+  );
 
   it('should say unknown when the worker does not answer within the wait', async () => {
     const container = controlledBy(undefined);
@@ -48,12 +104,15 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     });
   });
 
-  it('should say unknown for an answer that is not the worker’s', async () => {
+  it.each([
+    ['a whole that is not a boolean', { type: versionStateMessageType, whole: 'yes', buildId: pageBuild }],
+    ['no build', { type: versionStateMessageType, whole: true }],
+  ])('should say unknown for an answer that is not the worker’s: %s', async (_case, answer) => {
     const container = controlledBy((port) => {
-      port.postMessage({ type: versionStateMessageType, whole: 'yes' });
+      port.postMessage(answer);
     });
 
-    await expect(readCodeLoadWorkerTags({ container })).resolves.toStrictEqual({
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild })).resolves.toStrictEqual({
       controlled: 'true',
       version_whole: 'unknown',
     });
@@ -64,5 +123,65 @@ describe('the service worker tags on a code-load failure (R7)', () => {
 
     expect(readCodeLoadWorkerTagsNow(container)).toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
     expect(container.controller?.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('should tag a hidden page with what it knows now, asking nothing', async () => {
+    const container = controlledBy(undefined);
+    const page = visiblePage();
+    page.hide();
+
+    await expect(readCodeLoadWorkerTags({ container, hide: page })).resolves.toStrictEqual({
+      controlled: 'true',
+      version_whole: 'unknown',
+    });
+    expect(container.controller?.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('should stop waiting for the worker when the page is hidden', async () => {
+    const container = controlledBy(undefined);
+    const page = visiblePage();
+
+    // A wait far past the test's own timeout: only the hide can end it.
+    const reading = readCodeLoadWorkerTags({ container, hide: page, wait: 60_000 });
+    page.hide();
+
+    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+  });
+
+  it('should stop waiting for the worker when the page goes, by default', async () => {
+    const container = controlledBy(undefined);
+
+    const reading = readCodeLoadWorkerTags({ container, wait: 60_000 });
+    globalThis.dispatchEvent(new Event('pagehide'));
+
+    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+  });
+
+  it('should ask the worker once for failures that arrive while it answers', async () => {
+    let asked: MessagePort | undefined;
+    const container = controlledBy((port) => {
+      asked = port;
+    });
+
+    const first = readCodeLoadWorkerTags({ container, buildId: pageBuild });
+    const second = readCodeLoadWorkerTags({ container, buildId: pageBuild });
+    asked?.postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
+
+    const expected = { controlled: 'true', version_whole: 'true' };
+    await expect(Promise.all([first, second])).resolves.toStrictEqual([expected, expected]);
+    expect(container.controller?.postMessage).toHaveBeenCalledOnce();
+  });
+
+  it('should tag a page whose service worker cannot be read (storage blocked) as uncontrolled', async () => {
+    blockServiceWorker();
+    try {
+      expect(readCodeLoadWorkerTagsNow()).toStrictEqual({ controlled: 'false', version_whole: 'unknown' });
+      await expect(readCodeLoadWorkerTags()).resolves.toStrictEqual({
+        controlled: 'false',
+        version_whole: 'unknown',
+      });
+    } finally {
+      unblockServiceWorker();
+    }
   });
 });

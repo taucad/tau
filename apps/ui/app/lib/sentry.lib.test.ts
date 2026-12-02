@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ErrorEvent } from '@sentry/react';
 import * as Sentry from '@sentry/react';
 import { GraphicsContextUnavailableError } from '@taucad/viewer/graphics/graphics-backend';
+import { notePageHide, notePageShow } from '@taucad/ui-core/lib/page-visibility';
+import { readCodeLoadWorkerTags } from '#offline/code-load-tags.js';
 import type { StaleBuildTag } from '#lib/stale-build-recovery.js';
 import {
   beforeSendSentryEvent,
@@ -233,6 +235,27 @@ const moduleImportEvent = (): ErrorEvent => ({
 
 const moduleImportFailure = new TypeError('Importing a module script failed.');
 
+/** The events a Sentry client started with `beforeSend` hands its transport. */
+const startSentry = (beforeSend: ReturnType<typeof createBeforeSend>): ErrorEvent[] => {
+  const sent: ErrorEvent[] = [];
+  Sentry.init({
+    dsn: 'https://public@o0.ingest.sentry.io/0',
+    defaultIntegrations: false,
+    transport: () => ({
+      send: async (envelope) => {
+        sent.push((envelope as [unknown, Array<[{ type: string }, ErrorEvent]>])[1][0]![1]);
+        return {};
+      },
+      flush: async () => true,
+    }),
+    beforeSend,
+  });
+  return sent;
+};
+
+/** A worker that controls the page and never answers. */
+const silentController = { controller: { postMessage: (): void => undefined } };
+
 describe('createBeforeSend', () => {
   it('should keep a module import failure a deploy explains, tagged and grouped apart at level info', async () => {
     const describeFailure = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
@@ -287,6 +310,50 @@ describe('createBeforeSend', () => {
       expect(events[0]?.[1].tags).toMatchObject({ stale_build: 'superseded' });
       expect(events[0]?.[1].level).toBe('info');
     } finally {
+      await Sentry.close();
+    }
+  });
+
+  it('should deliver a failure on a hidden page that exits without waiting for a worker that never answers (R7)', async () => {
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const sent = startSentry(
+      createBeforeSend(
+        async () => 'undecided',
+        async () => readCodeLoadWorkerTags({ container: silentController }),
+      ),
+    );
+    try {
+      Sentry.captureException(new TypeError('Importing a module script failed.'));
+      notePageHide(false);
+      globalThis.dispatchEvent(new Event('pagehide'));
+      // Far less than the worker's wait: a page that exits does not run for long.
+      await Sentry.flush(200);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.tags).toMatchObject({ controlled: 'true', version_whole: 'unknown', stale_build: 'undecided' });
+    } finally {
+      notePageShow();
+      hidden.mockRestore();
+      await Sentry.close();
+    }
+  });
+
+  it('should deliver a failure on a page whose service worker cannot be read (storage blocked), uncontrolled (R7)', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      get: () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      },
+    });
+    const sent = startSentry(createBeforeSend(async () => 'current'));
+    try {
+      Sentry.captureException(new TypeError('Importing a module script failed.'));
+      await Sentry.flush(1000);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown', stale_build: 'current' });
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
       await Sentry.close();
     }
   });

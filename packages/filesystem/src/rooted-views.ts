@@ -1506,15 +1506,20 @@ export class RootedViews {
                 context: trust,
                 root: trustRoot,
                 ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
-                /* The D5 stat compare of every entry, then the index's files as the provider just answered them. */
+                /* The D5 stat compare of every entry, listed only after the rule's first reads and once every
+                 * observation begun before has merged (none merges over it), then the index's files as the
+                 * provider just answered them. The rule judges every file here, so the compare reads no rule of its
+                 * own: one answer, one snapshot. */
                 files: async () => {
-                  await this._projectIndexes.compare(root);
+                  await this._projectIndexes.compare(root, { rule: true });
                   const index = await this._projectIndexes.ready(root);
                   assertCurrent();
                   trustOptions?.signal?.throwIfAborted();
                   const entries = index
                     .statTree('', trustOptions?.admits === undefined ? {} : { admits: trustOptions.admits })
-                    .filter((entry) => entry.type === 'file');
+                    .filter((entry) => entry.type === 'file')
+                    /* A path a notice left unknown may have changed since it was listed: no stat matches a row. */
+                    .map((entry) => (index.isStale(entry.path) ? { ...entry, size: Number.NaN } : entry));
                   return ruleFiles(trust, captured.providerBasePath, entries);
                 },
               });

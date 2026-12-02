@@ -383,7 +383,8 @@ export const readShellCaches = async (
 /**
  * Waits until the web app's service worker (progressive loading PL7) has installed its precache, activated and taken
  * control of the page. The install stores what it can fetch and never fails on an entry, so an activated controller
- * has finished its install but may lack entries ({@link readMissingPrecacheEntries}). Call it from a page outside a project workspace, where the page registers the worker (B-27).
+ * may still lack entries ({@link readMissingPrecacheEntries}). Call it from a page outside a project workspace, where
+ * the page registers the worker (B-27).
  *
  * @param timeout - How long to wait.
  * @returns The precache's cache name.
@@ -399,10 +400,10 @@ export const waitForOfflineShell = async (timeout = 120_000): Promise<string> =>
 
 /**
  * The entries of the build's precache list (`uiPrecacheUrls`, which the build under test wrote) the worker's precache
- * does not hold, read once from the page's origin; every entry while no precache exists (offline PWA blueprint WP1).
- * Read it after {@link waitForOfflineShell}: the worker's install stores what it can fetch, reports the rest and never
- * fails on an entry, and nothing retries a missing entry afterwards (`service-worker.ts`, header), so once the
- * controller is activated one read is final. An entry missing then is the row's setup fault, never the defect it pins.
+ * does not hold, read from the page's origin; every entry while no precache exists (offline PWA blueprint WP1). Read
+ * it after {@link waitForOfflineShell}: the worker's install stores what it can fetch, reports the rest and never fails
+ * on an entry, so a caller polls this until it returns no entry, bounded, and treats an entry still missing as its
+ * setup fault, never the defect it pins.
  *
  * @returns The URLs not held, in the list's order.
  */

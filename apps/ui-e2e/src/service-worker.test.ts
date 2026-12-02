@@ -59,7 +59,10 @@ const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/vites
 const kernelFixture = '/s/builtin~replicad.hollow-box';
 /** A kernel request: the kernel host (`runtime.worker`), replicad's glue and wasm, and the bundler's esbuild. */
 const kernelRequest = /^\/assets\/(?:runtime\.worker|replicad|esbuild)[\w.-]*\.(?:js|wasm)$/u;
-/** The kernel's wasm: replicad's (`replicad_single-*.wasm`) and the bundler's esbuild. */
+/**
+ * The kernel's wasm: replicad's (`replicad_multi-*.wasm` in this cross-origin-isolated profile, whose `wasm: 'auto'`
+ * resolves to multi; `replicad_single-*.wasm` elsewhere) and the bundler's esbuild.
+ */
 const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
@@ -159,39 +162,42 @@ const waitForRenderedModel = async (page: Page): Promise<void> => {
 };
 
 /**
- * The files of `urls` the device does not hold: neither in a cache the page can read nor answerable from the HTTP cache
- * (an `only-if-cached` fetch, which adds no download).
+ * The files of `urls` the service worker does not hold: in none of the origin's caches, which the worker's first-use
+ * cache is one of. An HTTP-cache copy is not the worker's. `caches.match` reads Cache Storage directly and makes no
+ * request, so the probe never reaches the worker and cannot start the first-use copy it waits for.
  */
 const readUnheldFiles = async (page: Page, urls: readonly string[]): Promise<readonly string[]> =>
   page.evaluate(async (files) => {
-    const isHeld = async (url: string): Promise<boolean> => {
-      if ((await caches.match(url)) !== undefined) {
-        return true;
-      }
-      return fetch(url, { cache: 'only-if-cached', mode: 'same-origin' }).then(
-        (response) => response.ok,
-        () => false,
-      );
-    };
-    const held = await Promise.all(files.map(async (url) => isHeld(url)));
+    const held = await Promise.all(files.map(async (url) => (await caches.match(url)) !== undefined));
     return files.filter((_url, index) => !held[index]);
   }, urls);
 
-/** The U24 probe's verdict from what it read. */
+/**
+ * The U24 probe's verdict from what it read. Conclusive only when the worker answered the navigation; an error after a
+ * navigation that succeeded (reading it, or removing the route) is inconclusive, never a broken navigation.
+ */
 const readProbeVerdict = (reading: {
   setupError: string | undefined;
   navigationError: string | undefined;
+  readError: string | undefined;
   navigationPreload: NavigationPreloadState | undefined;
+  fromServiceWorker: boolean | undefined;
   routed: number;
 }): string => {
   if (reading.setupError !== undefined) {
     return 'inconclusive: the probe could not install the worker';
   }
+  if (reading.navigationPreload?.enabled !== true) {
+    return 'inconclusive: navigation preload was not enabled';
+  }
   if (reading.navigationError !== undefined) {
     return 'a context route breaks the preload navigation';
   }
-  if (reading.navigationPreload?.enabled !== true) {
-    return 'inconclusive: navigation preload was not enabled';
+  if (reading.readError !== undefined) {
+    return 'inconclusive: the probe could not read the navigation';
+  }
+  if (reading.fromServiceWorker !== true) {
+    return 'inconclusive: the worker did not answer the navigation';
   }
   return reading.routed > 0
     ? 'a context route sees the navigation: U24 can be forced by a route'
@@ -374,20 +380,22 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         const onlineWasm = new Set<string>();
         const failedKernelRequests: string[] = [];
         const offlineKernelWasm: Array<{ path: string; status: number; fromServiceWorker: boolean }> = [];
+        /* The worker's own fetches (its copies from the HTTP cache, which an earlier miss schedules up to 30 s later) are
+           not the page's: they neither satisfy nor fail the row. */
         persistent.on('request', (request) => {
-          if (offlineCommitted) {
+          if (offlineCommitted && request.serviceWorker() === null) {
             offlineRequests.add(request);
           }
         });
         persistent.on('requestfailed', (request) => {
           const { pathname } = new URL(request.url());
-          if (offlineRequests.has(request) && kernelRequest.test(pathname)) {
+          if (request.serviceWorker() === null && offlineRequests.has(request) && kernelRequest.test(pathname)) {
             failedKernelRequests.push(`${pathname} ${request.failure()?.errorText ?? 'failed'}`);
           }
         });
         persistent.on('response', (response) => {
           const { pathname } = new URL(response.url());
-          if (!kernelRequest.test(pathname)) {
+          if (response.request().serviceWorker() !== null || !kernelRequest.test(pathname)) {
             return;
           }
           if (!offlineRequests.has(response.request())) {
@@ -417,8 +425,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await page.locator(workspace).waitFor({ timeout: 60_000 });
         await waitForRenderedModel(page);
 
-        /* The worker copies a kernel file from the HTTP cache after the page's own request: wait until replicad's and
-           esbuild's wasm are held, so the row does not race that copy. */
+        /* The worker copies a kernel file from the HTTP cache into its first-use cache after the page's own request:
+           wait until that copy holds replicad's and esbuild's wasm, so the row does not race it. */
         const wasmUrls = [...onlineWasm];
         expect(
           wasmUrls.map((url) => new URL(url).pathname),
@@ -441,15 +449,23 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         };
         await persistent.setOffline(true);
         page.on('framenavigated', onCommit);
+        /* A kernel that fails offline also stops the render: the failed requests are asserted first, so the row names
+           the files rather than the render's timeout. */
+        let renderError: Error | undefined;
         try {
           await page.reload();
           await page.locator(workspace).waitFor({ timeout: 60_000 });
           await waitForRenderedModel(page);
+        } catch (error) {
+          renderError = error instanceof Error ? error : new Error(String(error));
         } finally {
           page.off('framenavigated', onCommit);
           await persistent.setOffline(false);
         }
         expect(failedKernelRequests).toStrictEqual([]);
+        if (renderError !== undefined) {
+          throw renderError;
+        }
         expect(offlineKernelWasm, 'no replicad wasm arrived offline from the device').not.toStrictEqual([]);
       } finally {
         await persistent?.close();
@@ -484,6 +500,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     };
     let setupError: string | undefined;
     let navigationError: string | undefined;
+    let readError: string | undefined;
+    let unrouteError: string | undefined;
     let navigationPreload: NavigationPreloadState | undefined;
     let opened: Awaited<ReturnType<typeof readOpen>> | undefined;
     let serverRequests = 0;
@@ -501,24 +519,38 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     }
     if (page !== undefined && setupError === undefined) {
       const asked = server?.requested.length ?? 0;
+      let response: PageResponse | undefined;
       try {
         await context?.route(matches, observe);
-        const response = await page.goto(`${origin()}${probed}`);
-        if (response === null) {
+        const answer = await page.goto(`${origin()}${probed}`);
+        if (answer === null) {
           navigationError = 'the navigation had no response';
         } else {
-          opened = await readOpen(page, response);
+          response = answer;
         }
       } catch (error) {
         navigationError = describeError(error);
-      } finally {
-        await context?.unroute(matches, observe).catch((error: unknown) => {
-          navigationError ??= `unroute: ${describeError(error)}`;
-        });
       }
+      if (response !== undefined) {
+        try {
+          opened = await readOpen(page, response);
+        } catch (error) {
+          readError = describeError(error);
+        }
+      }
+      await context?.unroute(matches, observe).catch((error: unknown) => {
+        unrouteError = describeError(error);
+      });
       serverRequests = (server?.requested ?? []).slice(asked).filter((path) => path === probed).length;
     }
-    const verdict = readProbeVerdict({ setupError, navigationError, navigationPreload, routed: routed.length });
+    const verdict = readProbeVerdict({
+      setupError,
+      navigationError,
+      readError,
+      navigationPreload,
+      fromServiceWorker: opened?.fromServiceWorker,
+      routed: routed.length,
+    });
     const reading = {
       path: probed,
       navigationPreload,
@@ -529,6 +561,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       status: opened?.status,
       setupError,
       navigationError,
+      readError,
+      unrouteError,
       verdict,
     };
     await page?.close().catch(() => undefined);

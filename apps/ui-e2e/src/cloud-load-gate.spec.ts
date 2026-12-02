@@ -405,10 +405,20 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
          Under this tier's routing only the precache serves the offline reload: the first-use cache stores nothing. */
       await target.navigate('/projects');
       expect(await waitForOfflineShell(), 'the offline shell never installed').toMatch(/^tau-precache-/u);
-      /* The install stores what it can fetch and nothing retries a missing entry afterwards (`service-worker.ts`,
-         header), so one read after activation is final. An entry it lacks is a setup fault, never the defect: the row
+      /* Up to 60 s for the precache to hold every entry of the build's list (WP1), so an install that retries a
+         missing entry is read once it has. An entry it still lacks then is a setup fault, never the defect: the row
          reads the product offline. */
-      const missing = await readMissingPrecacheEntries();
+      let missing: readonly string[] = [];
+      await expect
+        .poll(
+          async () => {
+            missing = await readMissingPrecacheEntries();
+            return missing.length;
+          },
+          { timeout: 60_000, interval: 500 },
+        )
+        .toBe(0)
+        .catch(() => undefined);
       precondition(
         missing.length === 0,
         `the precache lacks ${String(missing.length)} entries of the build's list, first ${missing.slice(0, 10).join(', ')}`,

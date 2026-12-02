@@ -1,0 +1,74 @@
+# Branch-only diagnostic probe (Windows closure self-test under a shell launch's denial). Never merged to main.
+name: Windows NW14 probe
+
+on:
+  push:
+    branches: [claude/windows-nw14-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: WIN-X64 rows (probe)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TAU_SHELL_CONFORMANCE_ROW: WIN-X64
+      TAU_SHELL_EVIDENCE: fresh
+      TAU_SHELL_TIER: full
+    steps:
+      - name: Preserve source bytes on Windows
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Install the pinned Rust toolchain
+        working-directory: libs/sandbox/windows-sandbox
+        run: |
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw "rustup toolchain install exited $LASTEXITCODE" }
+
+      - name: Build the Windows sandbox helper
+        timeout-minutes: 20
+        run: |
+          pnpm nx run sandbox:build:windows-sandbox --skip-nx-cache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Set up the sandbox for a standard user (elevated)
+        timeout-minutes: 15
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File libs/sandbox/scripts/shell-conformance-windows.ps1 setup
+
+      - name: Run the conformance target as the standard user
+        timeout-minutes: 45
+        env:
+          TAU_SHELL_CONFORMANCE_RECEIPT: ${{ github.workspace }}/out/test-results/shell-conformance/WIN-X64/receipt.json
+        run: |
+          $env:GITHUB_SHA = (git rev-parse HEAD)
+          pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File libs/sandbox/scripts/shell-conformance-windows.ps1 run -TimeoutMinutes 40
+          exit $LASTEXITCODE
+
+      - name: Upload the receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-conformance-WIN-X64
+          path: out/test-results/shell-conformance/WIN-X64/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Revoke the sandbox and remove the standard user (elevated)
+        if: always()
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File libs/sandbox/scripts/shell-conformance-windows.ps1 revoke
+

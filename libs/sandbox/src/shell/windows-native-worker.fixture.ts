@@ -20,7 +20,7 @@ import {
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { openWindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
 import type { WindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
@@ -801,6 +801,100 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
   }
 };
 
+/** The control flags of a DACL in SDDL (`P`, `AI`, `AR`), as written after `D:`. */
+const daclFlags = (sddl: string): string => /D:([A-Z]*)/u.exec(sddl)?.[1] ?? '';
+
+/**
+ * Run NW14: Tau's dependency store on an imaged profile whose folders are not auto-inherited, such as a hosted
+ * runner's. Every object Tau creates there starts without `SE_DACL_AUTO_INHERITED`; a launch's restore gave that back,
+ * and an object created while the next launch's propagation walked its folder came out protected, so the seal's grant
+ * never reached it (route qualification run 46861860425; in-app probe run 46955267421). The host makes the store
+ * auto-inherited through the helper's `auto-inherit` when it opens it. Then a launch that denies user data, during
+ * which the closure gains a folder, leaves every store object auto-inherited and unprotected, and a worker granted the
+ * closure reads what was there before and what was added.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ */
+export const autoInheritedStoreConformance = async (context: NativeWorkerContext): Promise<void> => {
+  const { helperPath, recordHelperDiagnostic, sddlOf } = context;
+  const setup = concurrencySetup(context, 'nw14');
+  const madeA = setup.folders('a');
+  const profile = join(setup.base, 'imaged-profile');
+  mkdirSync(profile, { recursive: true });
+  /* A protected DACL written as given, without auto-inheritance, as an imaged profile carries it. */
+  const imaged = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      [
+        "$ErrorActionPreference = 'Stop'",
+        '$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+        '$sd = New-Object System.Security.AccessControl.RawSecurityDescriptor("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")',
+        '$bytes = New-Object byte[] $sd.BinaryLength',
+        '$sd.GetBinaryForm($bytes, 0)',
+        'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class ImagedAcl { [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurityW(string path, uint information, byte[] descriptor); }\'',
+        "if (-not [ImagedAcl]::SetFileSecurityW($env:NW14_PROFILE, 4, $bytes)) { throw 'SetFileSecurityW failed' }",
+      ].join('; '),
+    ],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, NW14_PROFILE: profile } },
+  );
+
+  assert.equal(imaged.status, 0, imaged.stderr);
+  const userData = join(profile, 'user-data');
+  const store = join(userData, 'config', 'dependencies');
+  const root = join(store, 'tmp', 'attempt', '0');
+  const before = join(root, 'Lib', 'package', 'module.py');
+  mkdirSync(join(root, 'Lib', 'package'), { recursive: true });
+  writeFileSync(before, 'BEFORE = 1\n');
+
+  /* Sanity: the store starts as the runner's does, without auto-inheritance. */
+  assert.equal(daclFlags(sddlOf([store])[store] ?? '').includes('AI'), false);
+  const inherited = spawnSync(helperPath, ['auto-inherit', '--path', realpathSync.native(store)], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  recordHelperDiagnostic(
+    `NW14 auto-inherit: ${inherited.status} ${inherited.stdout.trim()} ${inherited.stderr.trim()}`,
+  );
+
+  assert.equal(inherited.status, 0, inherited.stderr);
+  const denying = await setup.start('a', madeA, { denied: [realpathSync.native(userData)] });
+  /* Unpacked while the denial holds, as first use unpacks beside the shell's start-up launches. */
+  const added = join(root, 'Lib', 'added', 'module.py');
+  mkdirSync(dirname(added), { recursive: true });
+  writeFileSync(added, 'ADDED = 1\n');
+  await setup.finish(denying);
+  const walked = [store, root, join(root, 'Lib'), dirname(before), before, dirname(added), added];
+  const after = sddlOf(walked);
+  recordHelperDiagnostic(`NW14 after: ${JSON.stringify(after)}`);
+
+  assert.deepEqual(
+    Object.entries(after)
+      .filter(([, sddl]) => !daclFlags(sddl).includes('AI') || daclFlags(sddl).includes('P'))
+      .map(([path, sddl]) => `${path}: ${sddl}`),
+    [],
+  );
+  const reader = await setup.start('b', {
+    own: realpathSync.native(root),
+    artifacts: setup.folders('b').artifacts,
+    secret: before,
+    nonce: randomUUID(),
+  });
+
+  assertMatches(
+    await setup.ask(reader, [
+      { op: 'read', path: before },
+      { op: 'read', path: added },
+    ]),
+    [
+      { op: 'read', ok: true, text: 'BEFORE = 1\n' },
+      { op: 'read', ok: true, text: 'ADDED = 1\n' },
+    ],
+  );
+  await setup.finish(reader);
+};
+
 /**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
@@ -854,6 +948,11 @@ export const nativeWorkerRows = (
     'NW08',
     "a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it",
     async () => writableGrantDuringDenialConformance(context()),
+  ],
+  [
+    'NW14',
+    "on an imaged profile whose folders are not auto-inherited, the dependency store the host made auto-inherited stays so through a launch's denial of user data, objects added meanwhile included, and a worker granted the closure reads them",
+    async () => autoInheritedStoreConformance(context()),
   ],
 ];
 

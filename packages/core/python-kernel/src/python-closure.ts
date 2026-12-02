@@ -227,31 +227,50 @@ export const windowsDenialPaths = (root: string, output: string): readonly strin
   return [...new Set(paths)];
 };
 
-/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Owner and DACL as SDDL, the mandatory
- * label from icacls (reading it through Get-Acl would need the audit privilege), names only. */
+/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Per path: whether it exists and its
+ * attributes, owner and DACL as SDDL, and the mandatory label from icacls (reading it through Get-Acl would need the
+ * audit privilege). Then the sandbox launches whose journals the helper's ledger
+ * (`%LOCALAPPDATA%\Tau\windows-sandbox\live`) holds at this moment: each journal's launcher and the paths it grants or
+ * denies, with which of them deny the sandbox group. Names and descriptors only. */
 const describeScript = [
   "$ErrorActionPreference = 'Stop'",
   String.raw`$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"`,
   '$described = foreach ($path in @($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
   '  try {',
+  '    $item = Get-Item -LiteralPath $path -Force',
   '    $acl = Get-Acl -LiteralPath $path',
   String.raw`    $label = @(& $icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } })`,
-  '    [ordered]@{ path = $path; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
+  '    [ordered]@{ path = $path; attributes = [string]$item.Attributes; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
   '  } catch {',
-  '    [ordered]@{ path = $path; unavailable = $_.Exception.Message }',
+  '    [ordered]@{ path = $path; exists = (Test-Path -LiteralPath $path); unavailable = $_.Exception.Message }',
   '  }',
   '}',
-  'ConvertTo-Json -Compress -Depth 3 -InputObject @($described)',
+  '$live = @()',
+  String.raw`$ledger = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Tau\windows-sandbox\live' }`,
+  'if ($ledger -and (Test-Path -LiteralPath $ledger)) {',
+  "  $live = foreach ($pointer in @(Get-ChildItem -LiteralPath $ledger -Filter '*.journal' -File)) {",
+  '    try {',
+  '      $journal = (Get-Content -LiteralPath $pointer.FullName -Raw).Trim()',
+  '      $header = Get-Content -LiteralPath $journal -TotalCount 1 | ConvertFrom-Json',
+  `      $roots = @(Select-String -LiteralPath $journal -SimpleMatch -Pattern '{"kind":"root"' | ForEach-Object { $root = $_.Line | ConvertFrom-Json; [ordered]@{ path = $root.path; group = [bool]$root.group; account = [bool]$root.account; labeled = [bool]$root.labeled } })`,
+  '      [ordered]@{ launch = $pointer.BaseName; launcherPid = $header.launcherPid; journal = $journal; roots = $roots }',
+  '    } catch {',
+  '      [ordered]@{ launch = $pointer.BaseName; unavailable = $_.Exception.Message }',
+  '    }',
+  '  }',
+  '}',
+  'ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ paths = @($described); live = @($live) })',
 ].join('\n');
 
 /**
  * Describe paths on Windows through the system's own PowerShell (`%SystemRoot%`, never `PATH`), unsandboxed as the
- * person, like the seal's other host-side reads: owner and DACL as SDDL and the mandatory label, as compact JSON.
+ * person, like the seal's other host-side reads: whether each exists, its owner and DACL as SDDL and its mandatory
+ * label, and the sandbox launches live at that moment with the paths each grants or denies, as compact JSON.
  *
  * @param paths - Absolute paths.
  * @returns The JSON, or why it could not be read.
  */
-const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
+export const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
   const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
   const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return new Promise((resolve) => {
@@ -260,7 +279,11 @@ const describeWindowsPaths = async (paths: readonly string[]): Promise<string> =
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', describeScript],
       {
         // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
-        env: { SystemRoot: systemRoot, TAU_DENIAL_PATHS: JSON.stringify(paths) },
+        env: {
+          SystemRoot: systemRoot,
+          ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
+          TAU_DENIAL_PATHS: JSON.stringify(paths),
+        },
         timeout: 20_000,
         windowsHide: true,
         maxBuffer: 1024 * 1024,

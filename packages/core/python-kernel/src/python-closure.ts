@@ -288,19 +288,21 @@ const describeScript = [
 export const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
   const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
   const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  /* eslint-disable @typescript-eslint/naming-convention -- environment names */
+  const environment: NodeJS.ProcessEnv = {
+    SystemRoot: systemRoot,
+    // Without it PowerShell will not run icacls.exe ("Cannot run a document in the middle of a pipeline").
+    PATHEXT: '.COM;.EXE',
+    ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
+    TAU_DENIAL_PATHS: JSON.stringify(paths),
+  };
+  /* eslint-enable @typescript-eslint/naming-convention -- the rest follows the convention */
   return new Promise((resolve) => {
     execFile(
       powershell,
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', describeScript],
       {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
-        env: {
-          SystemRoot: systemRoot,
-          // Without it PowerShell will not run icacls.exe ("Cannot run a document in the middle of a pipeline").
-          PATHEXT: '.COM;.EXE',
-          ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
-          TAU_DENIAL_PATHS: JSON.stringify(paths),
-        },
+        env: environment,
         // A cold Windows PowerShell with this environment took 26.4 s to read one descriptor on a hosted windows-2025
         // runner (probe run 46878824314); 20 s answered nothing but the timeout.
         timeout: 60_000,

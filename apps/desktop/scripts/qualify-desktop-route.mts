@@ -708,8 +708,9 @@ const main = async (): Promise<void> => {
         mirrorOrigin: transport.origin,
         startedAt: Date.now(),
         a: identity(0),
-        b: identity(1),
-        c: identity(2),
+        /* PROBE BRANCH ONLY: the app admits three distinct versions; the diagnostic never reaches B or C. */
+        b: diagnostic ? { ...identity(1), version: `${identity(1).version}-diagnostic-b` } : identity(1),
+        c: diagnostic ? { ...identity(2), version: `${identity(2).version}-diagnostic-c` } : identity(2),
       });
       let consumerLaunches = 0;
       const launch = async (): Promise<void> => {

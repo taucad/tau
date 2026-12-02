@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { linuxInstallation } from '#shared/linux-installation.js';
+import { stagingPackageVersion } from '#shared/desktop-release.js';
 import { createWindowsPowerShellEnvironment } from '#main/windows-signature.js';
 import { promisify } from 'node:util';
 import { defaultDependencyStore } from '@taucad/host';
@@ -236,8 +237,12 @@ const diagnosticIdentity = (
   identity: { tag: string; version: string; sourceCommit: string },
   raise: number,
 ): { tag: string; version: string; sourceCommit: string } => {
-  const version = identity.version.replace(/(\d+)$/u, (number) => String(Number(number) + raise));
-  return { ...identity, tag: identity.tag.replace(identity.version, version), version };
+  const sequence = Number(/-staging\.(\d+)$/u.exec(identity.tag)![1]) + raise;
+  return {
+    ...identity,
+    tag: identity.tag.replace(/-staging\.\d+$/u, `-staging.${String(sequence)}`),
+    version: stagingPackageVersion(sequence),
+  };
 };
 const main = async (): Promise<void> => {
   assertDisposableQualificationHost();

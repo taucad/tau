@@ -37,13 +37,22 @@ const sentryLibrary = async () => {
   return { initSentry: sentry.initSentry, stopSentry: sentry.stopSentry, captureUiError: sentry.captureUiError };
 };
 
+/**
+ * The early-error buffers of the pages loaded by the current case. Each fresh page's buffer listens on `window` from
+ * the moment it is imported; a case that never starts reporting would leave its listeners there for every later case.
+ */
+let earlyBuffers: Array<{ readonly drainEarlyErrors: () => readonly unknown[] }> = [];
+
 /** A fresh page: whether reporting has started, and the SDK load, are module-level. */
 const load = async () => {
   vi.resetModules();
   vi.doMock('#lib/sentry.lib.js', sentryLibrary);
   // The SDK's stack parser is a chunk of its own (PL5); these cases are about delivery, not frames.
   vi.doMock('#lib/sentry-stack-parser.js', () => ({ parseSentryStack: () => [] }));
-  return import('#lib/error-reporting.js');
+  const page = await import('#lib/error-reporting.js');
+  // The same instance the page imported: the registry was reset above, not since.
+  earlyBuffers.push(await import('@taucad/ui-core/lib/early-error-buffer'));
+  return page;
 };
 
 type Envelope = {
@@ -94,6 +103,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const buffer of earlyBuffers) {
+    buffer.drainEarlyErrors();
+  }
+  earlyBuffers = [];
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -713,10 +726,19 @@ describe('error reporting', () => {
     await settle();
 
     expect(sentry.captureUiError.mock.calls).toStrictEqual([[early], [rejected]]);
-    // The SDK's own handlers own what comes later: the buffer's listeners are gone.
-    globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
-    await page.startErrorReporting();
-    await settle();
+    // The SDK's own handlers own what comes later: the buffer's listeners are gone. The mocked SDK installs no
+    // handler, so this case stands in for it; with no listener at all, the runner would report the event as an
+    // uncaught error.
+    const sdkHandler = vi.fn<(event: ErrorEvent) => void>();
+    globalThis.addEventListener('error', sdkHandler);
+    try {
+      globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
+      await page.startErrorReporting();
+      await settle();
+    } finally {
+      globalThis.removeEventListener('error', sdkHandler);
+    }
+    expect(sdkHandler).toHaveBeenCalledOnce();
     expect(sentry.captureUiError).toHaveBeenCalledTimes(2);
   });
 

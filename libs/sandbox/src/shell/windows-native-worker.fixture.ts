@@ -849,13 +849,13 @@ export const sealInsideShellDenialConformance = async (
         [
           '$ErrorActionPreference = "Stop"',
           '$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
-          '$acl = Get-Acl -LiteralPath $env:LEGACY',
-          '$acl.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")',
-          // SetAccessControl writes through SetSecurityInfo, which marks the DACL auto-inherited; a handle write does not.
-          'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class K { [DllImport("advapi32.dll", SetLastError=true)] public static extern bool SetFileSecurityW(string p, uint i, byte[] sd); }\'',
-          '$bytes = $acl.GetSecurityDescriptorBinaryForm()',
+          '$sd = New-Object System.Security.AccessControl.RawSecurityDescriptor("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")',
+          '$bytes = New-Object byte[] $sd.BinaryLength',
+          '$sd.GetBinaryForm($bytes, 0)',
+          // SetFileSecurityW writes the DACL as given, not auto-inherited, as an imaged profile carries it.
+          'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class K { [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurityW(string p, uint i, byte[] sd); }\'',
           'if (-not [K]::SetFileSecurityW($env:LEGACY, 4, $bytes)) { throw "SetFileSecurityW failed" }',
-          '(Get-Acl -LiteralPath $env:LEGACY).Sddl',
+          '(New-Object System.Security.AccessControl.DirectorySecurity($env:LEGACY, "Access")).GetSecurityDescriptorSddlForm("Access")',
         ].join('; '),
       ],
       { encoding: 'utf8', env: { ...process.env, LEGACY: parent } },
@@ -969,7 +969,7 @@ export const sealInsideShellDenialConformance = async (
         [
           '-NoProfile',
           '-Command',
-          '$n = 0; Get-ChildItem -LiteralPath $env:ROOT -Recurse -Force | ForEach-Object { $s = (Get-Acl -LiteralPath $_.FullName).Sddl; if ($s -match "D:P") { $n++; if ($n -le 3) { "$($_.FullName) $s" } } }; "protected: $n"',
+          '$n = 0; foreach ($p in [System.IO.Directory]::EnumerateFileSystemEntries($env:ROOT, "*", "AllDirectories")) { $sec = if ([System.IO.Directory]::Exists($p)) { New-Object System.Security.AccessControl.DirectorySecurity($p, "Access") } else { New-Object System.Security.AccessControl.FileSecurity($p, "Access") }; $s = $sec.GetSecurityDescriptorSddlForm("Access"); if ($s -match "D:P") { $n++; if ($n -le 3) { "$p $s" } } }; "protected: $n"',
         ],
         { encoding: 'utf8', env: { ...process.env, ROOT: root } },
       );

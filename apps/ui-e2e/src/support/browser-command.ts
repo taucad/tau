@@ -2644,7 +2644,7 @@ export const uiCloudChunkPaths: BrowserCommand<[], readonly string[]> = async ()
 
 /**
  * The served build's service worker precache list, as URL paths (`service-worker-precache.json`, written beside the
- * client output and never served): `TAU_E2E_UI_BUILD_DIRECTORY` under `apps/ui`, else `build`. A row waits until the
+ * client output and never served): `TAU_E2E_UI_BUILD_DIRECTORY` under `apps/ui`, else `build`. A row checks that the
  * worker holds every one before it reads anything offline (offline PWA blueprint WP1).
  */
 export const uiPrecacheUrls: BrowserCommand<[], readonly string[]> = async () => {

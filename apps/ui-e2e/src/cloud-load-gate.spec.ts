@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import type { CloudLoadRecord, CloudRequestCounts, CloudStandInDelays } from '#support/cloud-stand-ins.js';
-import { setTargetOffline, waitForOfflineShell, waitForWholePrecache } from '#support/billing-usage-fixture.js';
+import { readMissingPrecacheEntries, setTargetOffline, waitForOfflineShell } from '#support/billing-usage-fixture.js';
 import {
   cloudDefectRow,
   cloudLoadProbe,
@@ -401,13 +401,17 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
       await openSignedIn();
       const route = await seedLocalProject();
       await waitForSettledProject();
-      /* The page registers the service worker outside a project workspace (B-27); the project then opens under it,
-         which caches its deferred files on first use. */
+      /* The page registers the service worker outside a project workspace (B-27); the project then opens under it.
+         Under this tier's routing only the precache serves the offline reload: the first-use cache stores nothing. */
       await target.navigate('/projects');
       expect(await waitForOfflineShell(), 'the offline shell never installed').toMatch(/^tau-precache-/u);
-      /* The install still in progress is a setup fault, never the defect: the row reads the product offline. */
-      const missing = await waitForWholePrecache();
-      precondition(missing.length === 0, `the precache never held ${missing.join(', ')}`);
+      /* An activated worker has finished its last install, so one read is final. An entry it lacks is a setup fault,
+         never the defect: the row reads the product offline. */
+      const missing = await readMissingPrecacheEntries();
+      precondition(
+        missing.length === 0,
+        `the precache lacks ${String(missing.length)} entries of the build's list, first ${missing.slice(0, 10).join(', ')}`,
+      );
       await target.navigate(route);
       await waitForSettledProject();
       await setTargetOffline(true);
@@ -443,6 +447,11 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
       } finally {
         await setTargetOffline(false);
       }
+      /* The frame draws offline today: its loss is a regression, never the standing defect, so it fails the row. */
+      precondition(
+        offline.frame,
+        `F14: the workspace frame did not draw after an offline reload of ${route} (${reloadError || 'the reload resolved'})`,
+      );
       await defect(() => {
         expect(
           { frame: offline.frame, workspace: offline.workspace, alerts: offline.alerts },

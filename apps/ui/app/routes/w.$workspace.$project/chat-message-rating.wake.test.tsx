@@ -7,8 +7,6 @@
  * Page 1 ends at `endCursor = terminal`, not the probe's constant end, because the store shows the transcript only when
  * caught up: the turn must be on screen before its run ends for the control to be under it.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity } from '@taucad/chat';
@@ -21,6 +19,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatSessionStoreProvider } from '#hooks/chat-session-store-provider.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
+import recordedLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -59,13 +58,7 @@ afterEach(() => {
 const projectId = 'project_rating';
 const chatId = 'chat_rating';
 
-const recordedRows = readFileSync(
-  path.join(
-    import.meta.dirname,
-    '../../../../../packages/agent-host/specs/ChatLog/recorded/in-project-ping-pong-turn.jsonl',
-  ),
-  'utf8',
-)
+const recordedRows = recordedLog
   .trim()
   .split('\n')
   .map((line) => JSON.parse(line) as Record<string, unknown>);

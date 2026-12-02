@@ -8,7 +8,7 @@ import { useChatActions, useChatContext, useChatSelector } from '#hooks/use-chat
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
 import { cn } from '@taucad/ui/utils/cn';
-import { isCodeLoadFailure } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { admissionCauseKey, chatHistoryTidyFailureMessage } from '@taucad/chat-ui/utils/error.utils';
 import { cardOf, pageHeadlineOf, waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
 import {
@@ -297,7 +297,9 @@ function codedErrorCard({
   /* FP10 (R9): the agent host's own code failed to load and the page has already replaced its worker as often as it
    * will. Sending again would meet the same failure in this page, so the card offers Reload, never Try again. */
   if (code === 'WORKER_LOAD_FAILED' || category === 'reload' || isCodeLoadFailure(new Error(error.message))) {
-    return <ChatResidualLine className={className} residual={{ kind: 'R9', cause: 'load' }} />;
+    // Offline the code is not on this device, so the line says so instead of Reload (WP4).
+    const offline = readCodeLoadFailureOutcome(new Error(error.message)) === 'offline';
+    return <ChatResidualLine className={className} residual={{ kind: 'R9', cause: 'load', offline }} />;
   }
   /* R9: a desktop chat placed on the page's own Tau, which the desktop app never runs; this computer runs it. */
   if (code === 'BROWSER_HOST_UNAVAILABLE') {

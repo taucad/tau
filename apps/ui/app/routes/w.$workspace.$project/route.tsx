@@ -15,7 +15,9 @@ import { ProjectRouteNotice } from '#routes/w.$workspace.$project/project-route-
 import type { Handle } from '#types/matches.types.js';
 import { ProjectRouteProviders, projectRouteHandle } from '#routes/w.$workspace.$project/project-route.js';
 import type { ProjectChatRoute } from '#routes/w.$workspace.$project/project-live-sessions.js';
-import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import type { CodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 
 // Module-level for a stable component identity across HMR.
 function RouteProvider({ children }: { readonly children?: React.ReactNode }): React.JSX.Element {
@@ -31,7 +33,7 @@ export const handle: Handle = {
 
 type EditorState =
   | { readonly status: 'loading' }
-  | { readonly status: 'failed' }
+  | { readonly status: 'failed'; readonly outcome: CodeLoadFailureOutcome }
   | { readonly status: 'ready'; readonly Content: typeof ProjectChatRoute };
 
 const loadProjectChatRoute = async (): Promise<{ ProjectChatRoute: typeof ProjectChatRoute }> =>
@@ -51,7 +53,7 @@ function DeferredProjectChatRoute(): React.JSX.Element {
       } catch (error) {
         if (!controller.signal.aborted) {
           recoverFromCaughtError(error);
-          setState({ status: 'failed' });
+          setState({ status: 'failed', outcome: readCodeLoadFailureOutcome(error) });
         }
       }
     })();
@@ -67,14 +69,22 @@ function DeferredProjectChatRoute(): React.JSX.Element {
     return (
       // This page keeps a module that failed to load failed, so only a reload can load it (FP9): no in-place retry.
       <div role='alert' aria-label='Workspace unavailable' className='flex flex-col items-start gap-3 p-6'>
-        <p>The workspace did not finish loading. Reload to continue.</p>
+        {state.outcome === 'offline' ? (
+          // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4).
+          <>
+            <p className='font-medium'>{codeNotOnDeviceCopy[0]}</p>
+            <p>{codeNotOnDeviceCopy[1]}</p>
+          </>
+        ) : (
+          <p>The workspace did not finish loading. Reload to continue.</p>
+        )}
         <Button
           variant='outline'
           onClick={() => {
             globalThis.location.reload();
           }}
         >
-          Reload
+          {state.outcome === 'offline' ? offlineRetryLabel : 'Reload'}
         </Button>
       </div>
     );

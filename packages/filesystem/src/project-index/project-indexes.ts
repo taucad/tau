@@ -494,7 +494,8 @@ export class ProjectIndexes {
       /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
       const joined = this._opening.has(key);
       index = await this.ready(key);
-      walk = fresh && joined && index.isComplete;
+      /* `ready` answers only a complete index: an open whose listing fails rejects. */
+      walk = fresh && joined;
     }
     if (fresh) {
       await index!.observed();
@@ -2112,7 +2113,7 @@ export class ProjectIndexes {
       } catch (error) {
         if (!isNotFoundError(error)) {
           /* Not an absence: the observation ends unmerged and the path stays unknown, so a reader measures it. */
-          index.completeObservation(start, path, undefined);
+          index.completeObservation(start, path);
           continue;
         }
       }
@@ -2158,7 +2159,7 @@ export class ProjectIndexes {
         prefix,
       );
     } catch (error) {
-      index.completeObservation(start, prefix, undefined);
+      index.completeObservation(start, prefix);
       throw error;
     }
     workerTimings.count('index.compare', 1);

@@ -863,11 +863,7 @@ export class ProjectIndex {
    *   only; rows for `''` complete the index. `undefined` for a failed listing.
    * @returns What changed and what is racy.
    */
-  public completeObservation(
-    start: number,
-    prefix: string,
-    rows: readonly ObservedRow[] | undefined,
-  ): IndexCompareResult {
+  public completeObservation(start: number, prefix: string, rows?: readonly ObservedRow[]): IndexCompareResult {
     try {
       if (rows === undefined) {
         return { checked: 0, mismatched: [], racy: [] };

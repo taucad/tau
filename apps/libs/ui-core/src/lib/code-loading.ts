@@ -16,6 +16,8 @@
  * the worker, since a new worker is a new realm.
  */
 
+import { pageReadsOffline } from '#lib/page-offline.js';
+
 /** How the realm's recovery should treat a failed load: code the caller needs, or code it can do without. */
 export type CodeLoadKind = 'required' | 'optional';
 
@@ -97,9 +99,7 @@ export type CodeLoadFailureOutcome = 'offline' | 'failed';
  * @returns `offline` for a module load failure while the browser reports no network, else `failed`.
  */
 export const readCodeLoadFailureOutcome = (failure: unknown): CodeLoadFailureOutcome =>
-  isCodeLoadFailure(failure) && (globalThis.navigator as Navigator | undefined)?.onLine === false
-    ? 'offline'
-    : 'failed';
+  isCodeLoadFailure(failure) && pageReadsOffline() ? 'offline' : 'failed';
 
 /**
  * The message a module worker's realm posts to the page when code it needs failed to load (PL7 staging defects

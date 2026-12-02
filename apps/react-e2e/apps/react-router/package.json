@@ -3,7 +3,17 @@
     "tags": [
       "scope:shared",
       "type:e2e"
-    ]
+    ],
+    "targets": {
+      "typecheck": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "options": {
+          "cwd": "apps/react-e2e/apps/react-router",
+          "command": "tsc --noEmit"
+        }
+      }
+    }
   },
   "name": "@taucad/react-e2e-react-router",
   "private": true,

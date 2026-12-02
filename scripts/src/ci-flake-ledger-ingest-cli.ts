@@ -341,6 +341,28 @@ const timeShadowRows = async (
   return timed;
 };
 
+/**
+ * The staging candidate gate (staging CD R5): `release-desktop-staging.yml` calls the shell and native rows, which upload
+ * `test-outcomes-*` as the CI lanes do. Its runs have no queue or push lineage, so only flake events inside one run count
+ * (a test that failed and passed on retry), and they never count toward a quarantine release bar.
+ */
+export const gateWorkflow = 'release-desktop-staging.yml';
+
+/**
+ * The wall time below which a gate run selected nothing: a selection that found the candidate busy, released or
+ * unaffected ends in 1–3 minutes, and a run its concurrency group replaced never starts; a cut runs its gates for 25
+ * minutes or more (Brain research/desktop-staging-cd.md, Methodology).
+ */
+export const gateCutMinutes = 10;
+
+/** Whether a completed gate run on `branch` cut a candidate, so its artifacts may hold outcome rows. */
+export const isGateCut = (
+  run: Pick<IngestRun, 'head_branch' | 'created_at' | 'updated_at'> & { readonly run_started_at?: string },
+  branch: string,
+): boolean =>
+  run.head_branch === branch &&
+  Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at) >= gateCutMinutes * 60 * 1000;
+
 const runsToIngest = async (
   github: Client,
   options: { workflow: string; branch: string; lookbackHours: number; runs: readonly number[]; now: Date },
@@ -354,11 +376,16 @@ const runsToIngest = async (
     from: new Date(options.now.getTime() - options.lookbackHours * 60 * 60 * 1000).toISOString().slice(0, 19) + 'Z',
     to: options.now.toISOString().slice(0, 19) + 'Z',
   };
-  const [queue, push] = await Promise.all([
+  const [queue, push, gate] = await Promise.all([
     listRuns(github, { workflow: options.workflow, event: 'merge_group', status: 'completed', ...window }),
     listRuns(github, { workflow: options.workflow, event: 'push', status: 'completed', ...window }),
+    listRuns(github, { workflow: gateWorkflow, status: 'completed', ...window }),
   ]);
-  return [...queue, ...push.filter((run) => run.head_branch === options.branch)] as IngestRun[];
+  return [
+    ...queue,
+    ...push.filter((run) => run.head_branch === options.branch),
+    ...(gate as IngestRun[]).filter((run) => isGateCut(run, options.branch)),
+  ] as IngestRun[];
 };
 
 const main = async (args: readonly string[]): Promise<number> => {

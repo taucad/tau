@@ -43,7 +43,10 @@
  *   runs hourly); `flake:awaiting-review` for more than 6 hours (so does the reviewer); `flake:in-progress` under a
  *   claim that expired more than 12 hours ago (a dead session nobody took over).
  *
- * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert]
+ * With `--cadence-only` it judges only the desktop staging cadence row and alerts under its own daily id: the 6-hourly
+ * crons run it so a stopped staging pipeline pages within hours (staging CD R2).
+ *
+ * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
  * problem, so the run itself turns red), GITHUB_SERVER_URL, GITHUB_RUN_ID (for the alert's link).
  * Exit codes: 0 every scheduled workflow is healthy or the alert was delivered; 1 a problem with no delivered alert,
@@ -679,7 +682,10 @@ export const judgeStagingCadence = ({
     };
   }
   const [newest] = failedCuts;
-  const red = newest?.gates.filter((job) => job.status === 'completed' && !passing.has(job.conclusion ?? '')) ?? [];
+  const ended = newest?.gates.filter((job) => job.status === 'completed' && !passing.has(job.conclusion ?? '')) ?? [];
+  // A red gate ends the cut early (staging CD R7), which leaves the gates beside it `cancelled`: name the failed one.
+  const failed = ended.filter((job) => job.conclusion === 'failure');
+  const red = failed.length > 0 ? failed : ended;
   const gates = [...new Set(red.map((job) => job.name.split(' / ')[0]))].join(', ') || 'no red gate job';
   return {
     workflow: stagingCadenceWorkflow,
@@ -688,6 +694,16 @@ export const judgeStagingCadence = ({
     url: newest?.run.html_url,
   };
 };
+
+/**
+ * The rows a `--cadence-only` run judges: the staging cadence alone (staging CD R2). The 6-hourly crons of
+ * `nightly-watchdog.yml` run it so a stopped staging pipeline pages within hours; the 18:30 run still judges everything.
+ */
+export const cadenceVerdicts = (verdicts: readonly Verdict[]): Verdict[] =>
+  verdicts.filter((verdict) => verdict.workflow === stagingCadenceWorkflow);
+
+/** One IRM alert group per day for a stopped staging pipeline, apart from the daily run's own alert. */
+export const cadenceAlertUid = (now: Date): string => `tau-staging-cadence-${now.toISOString().slice(0, 10)}`;
 
 const githubGet = async <T>(path: string, token: string): Promise<T> => {
   const response = await fetch(`https://api.github.com/${path}`, {
@@ -845,30 +861,13 @@ const openInbox = async (repository: string, token: string): Promise<InboxIssue[
   }
 };
 
-const main = async (args: readonly string[]): Promise<number> => {
-  let summary: string | undefined;
-  let testAlert = false;
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--summary' && args[index + 1]) {
-      summary = args[++index];
-    } else if (args[index] === '--test-alert') {
-      testAlert = true;
-    } else {
-      return 2;
-    }
-  }
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
-  if (!token || !repository) {
-    return 2;
-  }
-  const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
-  const now = new Date();
-
+/** Every row of the daily run: scheduled workflows, candidate gates and cadence, and the flake quarantine. */
+const everyVerdict = async (repository: string, token: string, now: Date): Promise<Verdict[]> => {
   const root = resolve(import.meta.dirname, '../..');
   const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
   const quarantineFiles = await readQuarantineFiles(root);
   const inbox = await openInbox(repository, token);
-  const verdicts = [
+  return [
     ...(await Promise.all(
       workflows.map(async (workflow) =>
         judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now),
@@ -881,6 +880,33 @@ const main = async (args: readonly string[]): Promise<number> => {
     ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
     ...judgeInbox(inbox, now),
   ];
+};
+
+const main = async (args: readonly string[]): Promise<number> => {
+  let summary: string | undefined;
+  let testAlert = false;
+  let cadenceOnly = false;
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--summary' && args[index + 1]) {
+      summary = args[++index];
+    } else if (args[index] === '--test-alert') {
+      testAlert = true;
+    } else if (args[index] === '--cadence-only') {
+      cadenceOnly = true;
+    } else {
+      return 2;
+    }
+  }
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
+  if (!token || !repository) {
+    return 2;
+  }
+  const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
+  const now = new Date();
+
+  const verdicts = cadenceOnly
+    ? cadenceVerdicts(await candidateVerdicts(repository, token, now))
+    : await everyVerdict(repository, token, now);
   const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
 
   const table = [
@@ -913,6 +939,9 @@ const main = async (args: readonly string[]): Promise<number> => {
     return 1;
   }
   const payload = alertPayload(toSend, now, runUrl);
+  if (cadenceOnly) {
+    payload.alert_uid = cadenceAlertUid(now);
+  }
   if (testAlert) {
     payload.alert_uid = `tau-nightly-test-${now.toISOString()}`;
   }

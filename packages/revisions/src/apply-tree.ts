@@ -103,6 +103,10 @@ const treeWriteExpectedKey = Symbol.for('tau.fs.treeWrite.expected');
  * hold until the write's read-back; a path it cannot verify is told to `unverified` before any rollback.
  */
 const entryIdsKey = Symbol.for('tau.fs.entry.ids');
+/* The version a changeset's record stamped on its rows, on its receipt (`@taucad/filesystem`, `entry-ids.ts`). */
+const recordedVersionKey = Symbol.for('tau.fs.receipt.recordedVersion');
+/** What one path's own record held: the ids its changeset carried, and the row version the record stamped. */
+type HeldIds = Readonly<{ ids: RowIds; version: number }>;
 
 type ExpectedFile = Readonly<{ content: Uint8Array<ArrayBuffer>; mode: FileMode }>;
 type Expectation = ExpectedFile | Readonly<{ absent: true; creating?: ExpectedFile }>;
@@ -752,7 +756,7 @@ export const createApplyTreeEffects = (
    * @param changesets - Each changeset's entries, every one within the bound.
    * @param options - `signal`: abort stops later changesets and later phases. `recovering`: a put-back or clean-up
    *   runs every changeset; any other write stops at the first changeset with an entry that did not apply, and skips
-   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo. `identify`:
+   *   the rest. `written`: where the paths this write wrote itself are kept, all a rollback may undo. `identify.ids`:
    *   the ids of what one changeset's entries write, by path, which the changeset carries under `entryIdsKey`.
    * @returns Every entry's receipt, in the order given.
    */
@@ -763,7 +767,13 @@ export const createApplyTreeEffects = (
       signal?: AbortSignal | undefined;
       recovering?: boolean;
       written?: Set<string>;
-      identify?: ((entries: readonly ChangesetEntry[]) => Promise<Readonly<Record<string, RowIds>>>) | undefined;
+      identify?:
+        | Readonly<{
+            ids: (entries: readonly ChangesetEntry[]) => Promise<Readonly<Record<string, RowIds>>>;
+            /* Each path whose entry applied, with the ids it carried and the version its record stamped (E1b-VI). */
+            held: Map<string, HeldIds>;
+          }>
+        | undefined;
     }> = {},
   ): Promise<ChangesetEntryReceipt[]> => {
     const { signal, recovering = false, written, identify } = options;
@@ -799,7 +809,7 @@ export const createApplyTreeEffects = (
        * edits. E4c sets `Symbol.for('tau.fs.treeWrite.origin')` here, `{ treeWrite, generation }` from that row, and
        * the seam then marks them only for the row's owner at its generation (`@taucad/filesystem`, `tree-write.ts`). */
       // oxlint-disable-next-line no-await-in-loop -- each changeset's ids are of the bytes it is about to write.
-      const ids = await identify?.(entries);
+      const ids = await identify?.ids(entries);
       const changeset = {
         entries,
         ...(signal === undefined ? {} : { signal }),
@@ -815,6 +825,14 @@ export const createApplyTreeEffects = (
         throw error;
       }
       noteWritten(entries, (index) => ['applied', 'uncertain'].includes(receipt.entries[index]?.outcome ?? ''));
+      /* Only an entry this changeset's own record wrote: an own landing found later was not recorded now (E1b-VI). */
+      const version: unknown = Reflect.get(receipt, recordedVersionKey);
+      for (const [index, entry] of entries.entries()) {
+        const carried = entry.op === 'write' ? ids?.[entry.path] : undefined;
+        if (typeof version === 'number' && carried !== undefined && receipt.entries[index]?.outcome === 'applied') {
+          identify?.held.set((entry as Readonly<{ path: string }>).path, { ids: carried, version });
+        }
+      }
       // oxlint-disable-next-line no-await-in-loop -- read only for a create refused, before the next changeset.
       const landed = await ownLandings(live, entries, receipt.entries);
       receipts.push(...landed);
@@ -1056,15 +1074,6 @@ export const createApplyTreeEffects = (
         }
       };
       const hashing = createBlobHashing();
-      /*
-       * A fill writes a placeholder's object as bytes: the pointer it replaces names the object's SHA-256, which the
-       * fill fetched by and the store checked.
-       */
-      const filledObject = (path: string, data: Uint8Array<ArrayBuffer>): string | undefined => {
-        const pointer =
-          purpose === 'fill' ? readLfsPointer(liveFiles.get(path)?.content ?? new Uint8Array()) : undefined;
-        return pointer?.size === data.byteLength ? pointer.oid : undefined;
-      };
       const identify = async (entries: readonly ChangesetEntry[]): Promise<Readonly<Record<string, RowIds>>> => {
         const ids: Record<string, RowIds> = {};
         /* Owed until the read-back proves it, whatever the id is: a write that fails first tells every one. */
@@ -1086,14 +1095,16 @@ export const createApplyTreeEffects = (
               ids[path] = { blobOid: listed };
               continue;
             }
-            const sha256 = filledObject(path, data);
+            /*
+             * Only the blob id hashed from these bytes, which the read-back compares whole. A fill's pointer names a
+             * SHA-256 nothing here hashed, so it is not carried: a measure fills it in (E1b-VI; verifying a fetched
+             * object is ruling 27, fact 3).
+             */
             // oxlint-disable-next-line no-await-in-loop -- one format, asked once.
             const known = await objectFormat();
             if (known !== undefined) {
               // oxlint-disable-next-line no-await-in-loop -- one file's digest at a time bounds what is in flight.
-              ids[path] = { blobOid: await hashing.blobOid(data, known), ...(sha256 === undefined ? {} : { sha256 }) };
-            } else if (sha256 !== undefined) {
-              ids[path] = { sha256 };
+              ids[path] = { blobOid: await hashing.blobOid(data, known) };
             }
           } else if (typeof data === 'object' && 'largeObject' in data && sourced.get(path)?.oid === data.largeObject) {
             ids[path] = { sha256: data.largeObject };
@@ -1101,6 +1112,7 @@ export const createApplyTreeEffects = (
         }
         return owing();
       };
+      const identified = { ids: identify, held: new Map<string, HeldIds>() };
       /**
        * Write `files` as bounded changesets. A held tree's go out as
        * `splitChangeset` bounds them. A deferred file counts at its size, and
@@ -1122,7 +1134,7 @@ export const createApplyTreeEffects = (
           return applyChangesets(live, splitChangeset(files.map((file) => entryFor(file, file.content!))), {
             signal,
             written,
-            identify: outsideWriters ? undefined : identify,
+            identify: outsideWriters ? undefined : identified,
           });
         }
         const chunks: TargetFile[][] = [];
@@ -1179,7 +1191,7 @@ export const createApplyTreeEffects = (
             const landed = await applyChangesets(
               live,
               [chunk.map((file) => entryFor(file, file.content ?? contents.get(file.path) ?? new Uint8Array()))],
-              { signal, written, identify: outsideWriters ? undefined : identify },
+              { signal, written, identify: outsideWriters ? undefined : identified },
             );
             receipts.push(...landed);
             /* A changeset that did not land whole stops the write: the later ones are skipped, never read. */
@@ -1565,6 +1577,7 @@ export const createApplyTreeEffects = (
         ].sort();
         /* What the read-back proved is owed no more; what it could not prove stays owed and is told. */
         const unproven = new Set(unverified);
+        const proven = writtenPaths.filter((path) => owed.has(path) && !unproven.has(path));
         for (const path of writtenPaths) {
           if (!unproven.has(path)) {
             owed.delete(path);
@@ -1575,6 +1588,25 @@ export const createApplyTreeEffects = (
             'ENGINE_FAILED',
             `The files you have open did not keep the paths this change wrote: ${unverified.join(', ')}`,
           );
+        }
+        /*
+         * Ids reach a row only for bytes the write verified (ruling 22): the record held the ids it carried, and only
+         * now, every path read back, do they become the rows' own (E1b-VI), each only while its row is still this
+         * write's own record (its ids, at its record's version). A path this write did not record now (an own landing)
+         * is not confirmed. A large object's SHA-256 is the one the provider hashed before its rename. A write that
+         * fails or dies first leaves its rows measuring, in every realm; a confirm that fails or misses the table's
+         * deadline leaves them so too: a measure, never a wrong id.
+         */
+        const confirming = proven.flatMap((path) => {
+          const own = identified.held.get(path);
+          return own === undefined ? [] : [{ path, ...own }];
+        });
+        if (confirming.length > 0) {
+          try {
+            await live.confirmIds?.(confirming);
+          } catch (error) {
+            console.warn('[revisions] verified ids not confirmed', error);
+          }
         }
         /* A fill flush that removes nothing never told the host's observation before either: its next cut walks. */
         if (purpose !== 'fill' || removedPaths.length > 0) {
@@ -1612,8 +1644,15 @@ export const createApplyTreeEffects = (
         /* Before any rollback: the ids carried for these paths may name bytes the disk does not hold. */
         const voided = failed ? [...new Set([...unverified, ...[...owed].filter((path) => written.has(path))])] : [];
         if (voided.length > 0) {
+          voided.sort();
+          /* Durably, in the trust table (rulings 27 and 28): held ids are never confirmed, and any the rows hold go. */
           try {
-            await dependencies.unverified?.(voided.sort());
+            await live.voidIds?.(voided);
+          } catch (error) {
+            console.warn('[revisions] unverified ids not voided', error);
+          }
+          try {
+            await dependencies.unverified?.(voided);
           } catch (error) {
             console.warn('[revisions] the paths a failed write could not verify were not told', error);
           }

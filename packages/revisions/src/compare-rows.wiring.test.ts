@@ -44,6 +44,13 @@ import { bindRealm, newSeededTable, seedTrustReader, trustStorageRootKey } from 
 import { resetEpoch } from 'filesystem-testing/canary';
 
 const textEncoder = new TextEncoder();
+/** A table call that never settles, as a stalled IndexedDB leaves one. */
+const never = async (): Promise<never> =>
+  new Promise<never>(() => {
+    /* Never settles. */
+  });
+/** The filesystem's trust table, as its test support opens one. */
+type TrustTable = Awaited<ReturnType<typeof newSeededTable>>['table'];
 const settles: Array<() => Promise<void>> = [];
 const restores: Array<() => void> = [];
 
@@ -73,10 +80,14 @@ const run = async <Output>(actor: unknown, input: unknown): Promise<Output> =>
   });
 
 /** A project at `/proj` of a memory storage, its realm bound to a real trust table (no id-recording stand-in). */
-const trustedProject = async (trust: 'on' | 'off' = 'on') => {
+const trustedProject = async (
+  trust: 'on' | 'off' = 'on',
+  wrap: (table: TrustTable) => TrustTable = (table) => table,
+) => {
   restores.push(seedTrustReader());
   const storage = new MemoryProvider();
-  const { table } = await newSeededTable();
+  const { table: seeded } = await newSeededTable();
+  const table = wrap(seeded);
   await resetEpoch({ table, store: storage });
   /* One tab's service over the storage, its realm bound to the table: a reload is another (`reopen`). */
   let realms = 0;
@@ -699,5 +710,148 @@ describe('a checkout comparison from rows, through the revision effects', () => 
     expect(elsewhere.treeId).not.toBe(truth.treeId);
     expect(compared.treeId).toBe(truth.treeId);
     expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('main.ts');
+  }, 30_000);
+});
+
+/*
+ * Ruling 27, fact 1 (the voidIds lane): a restart probe over the real table, seam and rule. A restore's write lands
+ * other bytes of the same size at `README.md`, new against the head; the entry is `applied`, the scope records the row
+ * holding the target's blob id and closes its marks. A fresh session, which never saw `unverified`, must not trust that
+ * row: it must measure `README.md` and answer the tree a capture reaches. Held ids keep it green (E1b-VI): the record
+ * keeps the target's id as `heldIds`, which no reader takes, and the write, finding other bytes, never confirms it (it
+ * also voids it). It was red at cf1a1d003a, before held ids, when the record put the id in `ids`.
+ */
+describe('restart probe (ruling 27, fact 1)', () => {
+  it('should not trust, in a fresh session, the ids a failed write recorded for bytes it did not land', async () => {
+    const project = await trustedProject();
+    const { rooted, open } = project;
+    const { first, session } = await savedTwice(project);
+    /* `README.md` is new against the head (R2 removed it); the write lands `# PART\n`, as long as `# part\n`. */
+    const tampering = new Proxy(rooted, {
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'apply' && typeof value === 'function') {
+          return async (changeset: Changeset, ...rest: unknown[]) =>
+            (value as (...values: unknown[]) => Promise<unknown>).call(
+              target,
+              // oxlint-disable-next-line typescript/no-restricted-types -- as the probe is written (runs/e1b/voidids-restart-probe.md).
+              Object.assign(Object.create(Object.getPrototypeOf(changeset) as object) as Changeset, changeset, {
+                entries: changeset.entries.map((entry) =>
+                  entry.op === 'write' && entry.path === 'README.md'
+                    ? { ...entry, data: textEncoder.encode('# PART\n') }
+                    : entry,
+                ),
+              }),
+              ...rest,
+            );
+        }
+        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const writer = open(tampering);
+    const plan = await run<{ planId: string }>(writer.restore.computePlan, {
+      checkoutId: 'live',
+      target: first.revisionId,
+    });
+    await run(writer.restore.applyPlan, { checkoutId: 'live', planId: plan.planId }).catch(() => undefined);
+    await expect(rooted.readFile('README.md', 'utf8')).resolves.toBe('# PART\n');
+    const measure = vi.spyOn(rooted, 'measure');
+
+    /* A fresh session: a reload or another tab. */
+    const compared = await run<{ treeId: string }>(open().checkout.captureTree, { checkoutId: 'live' });
+
+    const truth = await run<{ treeId: string }>(session.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('README.md');
+    expect(compared.treeId).toBe(truth.treeId);
+  }, 30_000);
+
+  /*
+   * E1b-VI (rulings 25, 28): a durable void of a path an answered row was computed from. The row stops holding in a
+   * fresh session, which measures that path alone and answers the capture's tree.
+   */
+  it('should not hold, in a fresh session, an answered row a later void of one of its paths made stale', async () => {
+    const project = await trustedProject();
+    const { rooted, open } = project;
+    const { first, restore } = await savedTwice(project);
+    await restore(first.revisionId);
+    await run(open().checkout.captureTree, { checkoutId: 'live' });
+    await vi.waitFor(async () => {
+      await expect(rooted.answered!(live)).resolves.toMatchObject({ treeId: first.treeId });
+    });
+    await expect(rooted.voidIds!(['main.ts'])).resolves.toBeTypeOf('number');
+    const spied = measuring(rooted);
+
+    const compared = await run<{ treeId: string }>(open(spied.view).checkout.captureTree, { checkoutId: 'live' });
+
+    /* Without the void the answered row holds and nothing is measured (the first test of this file). */
+    expect(spied.measured()).toEqual(['main.ts']);
+    const truth = await run<{ treeId: string }>(open().checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(compared.treeId).toBe(truth.treeId);
+  }, 30_000);
+
+  /*
+   * E1b-VI, fix round 1: a trust table that never settles a confirm or a void holds neither the write nor its checkout.
+   * Each call ends at the table's deadline; the write then resolves or fails as it would, and the ids stay held.
+   */
+  it('should resolve a restore whose confirm never settles, and measure its paths in a fresh session', async () => {
+    const stalled = (table: TrustTable): TrustTable => ({
+      ...table,
+      confirmIds: never,
+    });
+    const project = await trustedProject('on', stalled);
+    const { rooted, open } = project;
+    const { first, restore } = await savedTwice(project);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await restore(first.revisionId);
+
+    await expect(rooted.readFile('main.ts', 'utf8')).resolves.toBe('export const width = 10;\n');
+    const spied = measuring(rooted);
+    const compared = await run<{ treeId: string }>(open(spied.view).checkout.captureTree, { checkoutId: 'live' });
+    expect(spied.measured()).toContain('main.ts');
+    expect(compared.treeId).toBe(first.treeId);
+  }, 30_000);
+
+  it('should fail a write whose void never settles with its own error, and trust none of its ids', async () => {
+    const stalled = (table: TrustTable): TrustTable => ({
+      ...table,
+      voidIds: never,
+    });
+    const project = await trustedProject('on', stalled);
+    const { rooted, open } = project;
+    const { first, session } = await savedTwice(project);
+    const tampering = new Proxy(rooted, {
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'apply' && typeof value === 'function') {
+          return async (changeset: Changeset) =>
+            (value as (changeset: Changeset) => Promise<unknown>).call(target, {
+              ...changeset,
+              entries: changeset.entries.map((entry) =>
+                entry.op === 'write' && entry.path === 'README.md'
+                  ? { ...entry, data: textEncoder.encode('# PART\n') }
+                  : entry,
+              ),
+            });
+        }
+        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const writer = open(tampering);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const plan = await run<{ planId: string }>(writer.restore.computePlan, {
+      checkoutId: 'live',
+      target: first.revisionId,
+    });
+
+    await expect(run(writer.restore.applyPlan, { checkoutId: 'live', planId: plan.planId })).rejects.toThrow(
+      'did not keep the paths this change wrote: README.md',
+    );
+
+    const spied = measuring(rooted);
+    const compared = await run<{ treeId: string }>(open(spied.view).checkout.captureTree, { checkoutId: 'live' });
+    expect(spied.measured()).toContain('README.md');
+    const truth = await run<{ treeId: string }>(session.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(compared.treeId).toBe(truth.treeId);
   }, 30_000);
 });

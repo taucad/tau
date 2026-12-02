@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
 import type { ClosureReceipt, InstalledFile, SealClosureInput } from '@taucad/runtime/preparation/node';
@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPythonSeal,
+  describeWindowsPaths,
   pythonInterpreterPath,
   pythonLaunchSet,
   pythonOptionsFromClosure,
@@ -316,6 +317,60 @@ describe('createPythonSeal', () => {
       ]);
     });
 
+    it('should name the last traced module and a missing module folder up to the closure root for a refused import', () => {
+      const site = `${root}\\python\\Lib\\site-packages`;
+      // Route qualification run 46861860425: the import self-test could not list fontTools and named the package missing.
+      const output = [
+        String.raw`Failed to find real location of ${root}\python\python.exe`,
+        'Traceback (most recent call last):',
+        '  File "<string>", line 1, in <module>',
+        `  File "${site}\\build123d\\__init__.py", line 3, in <module>`,
+        `  File "${site}\\build123d\\text.py", line 20, in <module>`,
+        "ModuleNotFoundError: No module named 'fontTools.ttLib'",
+      ].join('\r\n');
+
+      expect(windowsDenialPaths(root, output)).toEqual([
+        `${site}\\build123d\\text.py`,
+        `${site}\\build123d`,
+        site,
+        `${root}\\python\\Lib`,
+        `${root}\\python`,
+        `${site}\\fontTools\\ttLib\\__init__.py`,
+        `${site}\\fontTools\\ttLib`,
+        `${site}\\fontTools`,
+        `${root}\\python\\Lib\\encodings`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should append what the describer reports to a refused Windows import self-test', async () => {
+      const paths: Array<readonly string[]> = [];
+      const describeDenial = async (named: readonly string[]): Promise<string> => {
+        paths.push(named);
+        return '[{"path":"y","sddl":"D:(A;;FA;;;SY)"}]';
+      };
+      const input = closure(['python/python.exe']);
+      const { run } = runner([() => exited(0), () => exited(1, "ModuleNotFoundError: No module named 'example'")]);
+
+      await expect(
+        createPythonSeal({ worker, selfTestImports: ['example'], describeDenial }, run, 'win32')(input),
+      ).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringMatching(
+          /does not import on this host[\s\S]*\nWindows descriptors: \[\{"path":"y","sddl":"D:\(A;;FA;;;SY\)"\}\]$/u,
+        ) as string,
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toContain(
+        win32.join(realpathSync(input.root), 'python', 'Lib', 'site-packages', 'example', '__init__.py'),
+      );
+    });
+
     it('should append what the describer reports to a Windows refusal, before the staging is removed', async () => {
       const paths: Array<readonly string[]> = [];
       const describeDenial = async (named: readonly string[]): Promise<string> => {
@@ -350,6 +405,67 @@ describe('createPythonSeal', () => {
       ).rejects.toThrow(/exited 1: boom$/u);
       expect(describeDenial).not.toHaveBeenCalled();
     });
+  });
+
+  describe.runIf(process.platform === 'win32')('the Windows describer, on Windows', () => {
+    const local = process.env['LOCALAPPDATA'];
+
+    afterEach(() => {
+      process.env['LOCALAPPDATA'] = local;
+    });
+
+    // The system's PowerShell starts cold for each description.
+    it(
+      'should report whether each path exists with its descriptor, and every live launch in the ledger with its roots',
+      { timeout: 150_000 },
+      async () => {
+        const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-describe-')));
+        try {
+          process.env['LOCALAPPDATA'] = join(base, 'local');
+          const ledger = join(base, 'local', 'Tau', 'windows-sandbox', 'live');
+          mkdirSync(ledger, { recursive: true });
+          const journal = join(base, 'shell.acl.json');
+          const userData = join(base, 'user-data');
+          const lines = [
+            { kind: 'header', version: 7, launcherPid: 4242, packageName: 'tau.sandbox.a' },
+            { kind: 'root', path: join(base, 'home'), sddl: 'D:', account: true, labeled: true },
+            { kind: 'child', path: join(base, 'home', 'file'), sddl: 'D:' },
+            { kind: 'root', path: userData, sddl: 'D:', group: true },
+            { kind: 'end', roots: 2, children: 1 },
+          ];
+          writeFileSync(journal, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+          writeFileSync(join(ledger, 'tau.sandbox.a.journal'), journal);
+          const present = join(base, 'present.py');
+          writeFileSync(present, 'x = 1\n');
+
+          const raw = await describeWindowsPaths([present, join(base, 'missing')]);
+
+          expect(raw).toMatch(/^\{/u);
+          const described = JSON.parse(raw) as {
+            paths: Array<Record<string, unknown>>;
+            live: Array<Record<string, unknown>>;
+          };
+
+          expect(described.paths).toEqual([
+            expect.objectContaining({ path: present, sddl: expect.stringMatching(/^O:/u) as string }),
+            expect.objectContaining({ path: join(base, 'missing'), exists: false }),
+          ]);
+          expect(described.live).toEqual([
+            {
+              launch: 'tau.sandbox.a',
+              launcherPid: 4242,
+              journal,
+              roots: [
+                { path: join(base, 'home'), group: false, account: true, labeled: true },
+                { path: userData, group: true, account: false, labeled: false },
+              ],
+            },
+          ]);
+        } finally {
+          rmSync(base, { recursive: true, force: true });
+        }
+      },
+    );
   });
 
   describe('a file the Windows compile is denied', () => {

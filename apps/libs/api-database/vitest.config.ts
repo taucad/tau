@@ -25,6 +25,8 @@ export default defineConfig({
       tsconfig: './tsconfig.spec.json',
       ignoreSourceErrors: true,
     },
+    /* Fakes `node:timers` and `node:timers/promises` too (Vitest 6's default): code under test here imports them. */
+    fakeTimers: { fakeNodeBuiltins: true },
     reporters: testReporters('default'),
     retry: testRetry(),
     coverage: {

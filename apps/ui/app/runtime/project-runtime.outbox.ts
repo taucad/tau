@@ -43,6 +43,8 @@ const handOffBoxAttribute = 'data-hand-off-box';
 const queuedSendAttribute = 'data-queued-send';
 const earlyTextAttribute = 'data-early-text';
 const queuedSendStatusSlot = 'queued-send-status';
+/* `hand-off.ts`'s `queuedSendEventName`: a tap on the box's Send queued a send (on a phone, the only way to). */
+const queuedSendEventName = 'tauhandoffsend';
 
 /** The composer-binding deadline (design: 30 s, started on `chatsOnce`). Milliseconds. @public */
 export const composerBindingDeadline = 30_000;
@@ -237,11 +239,13 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
     const next = isAttached ? (ports.served ?? servedInput)() : undefined;
     if (next !== element) {
       element?.removeEventListener('keydown', onKeyDown);
+      element?.removeEventListener(queuedSendEventName, trySend);
       if (element?.tauHandOff !== undefined) {
         delete element.tauHandOff.unbound;
       }
       element = next;
       element?.addEventListener('keydown', onKeyDown);
+      element?.addEventListener(queuedSendEventName, trySend);
       if (element?.tauHandOff !== undefined) {
         /* Its text is unbound: the composer that adopts it keeps the chat's stored draft too. */
         element.tauHandOff.unbound = true;
@@ -364,6 +368,7 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       deadlineSubscription.unsubscribe();
       deadline.stop();
       element?.removeEventListener('keydown', onKeyDown);
+      element?.removeEventListener(queuedSendEventName, trySend);
       editorSubscription.unsubscribe();
       foldSubscription.unsubscribe();
       unwatch?.();

@@ -14,7 +14,7 @@ import { draftHintReaderSource } from '#lib/frame-hint-draft.js';
  *
  * A surface that queues a send can also draw it (A15d, C10): inside a box marked {@link handOffBoxAttribute} the
  * recorder marks the box while a send is queued ({@link queuedSendAttribute}) and while the input holds text
- * ({@link earlyTextAttribute}), and cancels the send on Escape as on an edit, writing
+ * ({@link earlyTextAttribute}), queues one on a tap on the box's Send ({@link handOffSendAttribute}) as on Enter, and cancels the send on Escape as on an edit, writing
  * {@link queuedSendCancelledStatus} into the box's status slot. A queued send itself is not said: while a project opens
  * only its cancellation is (Progressive Loading Policy rule 22); Send's pending state and the box's mark show it. A box that also carries {@link draftHintAttribute} has the served input paint the stored draft
  * (the draft hint) into an empty input before first paint, as prefilled text rather than an edit; only the served
@@ -91,6 +91,17 @@ export const queuedSendAttribute = 'data-queued-send';
 export const earlyTextAttribute = 'data-early-text';
 /** On the box: the served input paints the stored draft (the draft hint) into an empty input before first paint. */
 export const draftHintAttribute = 'data-draft-hint';
+/**
+ * Marks the box's Send: a tap or click on it queues a send as plain Enter does (operator decision 2026-12-02, Brain
+ * `research/cloud-open-loading-states.md`). Under a coarse pointer return is a line break (Q15), so on a phone this
+ * Send is the only way to queue one before the adopter is here.
+ */
+export const handOffSendAttribute = 'data-hand-off-send';
+/**
+ * Dispatched on the input when a tap on the box's Send has queued a send, for a listener that acts on a queued send
+ * as it is made (the input lane), as it does on Enter's `keydown`.
+ */
+export const queuedSendEventName = 'tauhandoffsend';
 /** The box's status slot, which says a queued send's cancellation aloud. */
 export const queuedSendStatusSlot = 'queued-send-status';
 /** What the status says once Escape cancels a queued send: an emptied status says nothing. The next edit clears it. */
@@ -105,8 +116,10 @@ const boxScript =
   `const bx=()=>input.closest('[${handOffBoxAttribute}]');const b0=bx();` +
   `if(b0&&b0.hasAttribute('${draftHintAttribute}')&&input.value===''){const h=(${draftHintReaderSource})(location);if(h.text!==''){input.value=h.text;state.prefill=h.text;state.prefillChat=h.chatId}}` +
   `const q=(v,c)=>{state.submitQueued=v;const box=bx();if(!box)return;const st=box.querySelector('[data-slot=${queuedSendStatusSlot}]');if(st)st.textContent=c?${JSON.stringify(queuedSendCancelledStatus)}:'';if(v)box.setAttribute('${queuedSendAttribute}','');else box.removeAttribute('${queuedSendAttribute}')};` +
-  `const tx=()=>{const box=bx();if(!box)return;if(input.value.trim()==='')box.removeAttribute('${earlyTextAttribute}');else box.setAttribute('${earlyTextAttribute}','')};tx();` +
-  `input.addEventListener('input',()=>{tx();if(bx())q(false)});`;
+  `const tx=()=>{const box=bx();if(!box)return;const e=input.value.trim()==='';if(e)box.removeAttribute('${earlyTextAttribute}');else box.setAttribute('${earlyTextAttribute}','');const sd=box.querySelector('[${handOffSendAttribute}]');if(sd)sd.setAttribute('aria-disabled',String(e))};tx();` +
+  `if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tx,{once:true});` +
+  `input.addEventListener('input',()=>{tx();if(bx())q(false)});` +
+  `document.addEventListener('click',(event)=>{const t=event.target;const s=t&&t.closest?t.closest('[${handOffSendAttribute}]'):null;const box=bx();if(!s||!box||!box.contains(s))return;q(input.value.trim()!=='');if(state.submitQueued)input.dispatchEvent(new Event('${queuedSendEventName}'))});`;
 
 /** Where the served script finds its input: the element just before it, or the one textarea inside that element. */
 export type HandOffScriptTarget = 'previous-sibling' | 'within-previous-sibling';
@@ -208,9 +221,14 @@ const drawQueuedSend = (box: Element | undefined, isQueued: boolean, isCancelled
   box.toggleAttribute(queuedSendAttribute, isQueued);
 };
 
-/** Mark the box while the input holds text, as the served script does. */
+/**
+ * Mark the box while the input holds text, as the served script does, and say whether its Send has anything to send.
+ * The served script also runs this once the document is parsed: it runs right after the input, before the bar's Send.
+ */
 const markText = (element: HTMLTextAreaElement, box: Element | undefined): void => {
-  box?.toggleAttribute(earlyTextAttribute, element.value.trim() !== '');
+  const isEmpty = element.value.trim() === '';
+  box?.toggleAttribute(earlyTextAttribute, !isEmpty);
+  box?.querySelector(`[${handOffSendAttribute}]`)?.setAttribute('aria-disabled', String(isEmpty));
 };
 
 /**
@@ -249,6 +267,18 @@ export const installHandOffTracker = (element: HandOffElement, options: HandOffO
       markText(element, boxOf());
       if (boxOf() !== undefined) {
         setQueued(false);
+      }
+    });
+    /* A tap on the box's Send, wherever the box is now: the listener is the document's, as the input can move. */
+    document.addEventListener('click', (event) => {
+      const send = event.target instanceof Element ? event.target.closest(`[${handOffSendAttribute}]`) : null;
+      const box = boxOf();
+      if (send === null || box === undefined || !box.contains(send)) {
+        return;
+      }
+      setQueued(element.value.trim() !== '');
+      if (state.submitQueued) {
+        element.dispatchEvent(new Event(queuedSendEventName));
       }
     });
     element.addEventListener('keydown', (event) => {

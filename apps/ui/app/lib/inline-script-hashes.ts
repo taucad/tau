@@ -28,9 +28,9 @@ export const tauInlineScriptHashes = {
   /** `buildFrameHintScript()` (`#lib/frame-hint`), in every document's `<head>`. */
   frameHint: "'sha256-c1yuMu36JC6Rjm5i9FWflnZafwYOl3izf/jvtkgs8WE='",
   /** The hand-off recorder served in a `HandOffSlot` of the `project-composer` surface. */
-  handOffProjectComposer: "'sha256-H/eYqWo0qludtYIygWu1RAz97s5gLHHkoeV1b/5C474='",
+  handOffProjectComposer: "'sha256-P3eEUpkd95uK/E/Arfqn6zLvJiMEd8q3Dq5GT8IEJwk='",
   /** The hand-off recorder served after Home's early chat input (`earlyInputScript`). */
-  earlyChatInput: "'sha256-wNv7SHXhj8owYLuvIWuuZ4bimEMJd5g+kx55UfSEcF8='",
+  earlyChatInput: "'sha256-CS8zlCAxMaiing9BLI2FDO/nDfDH/ZHymH4ci2BgTig='",
   /** The new-project page's name-field focus script (`focusProjectNameScript`). */
   focusProjectName: "'sha256-krFFxd6XBrbV2JhsS5gQwSQO5RrhqFDZXtxHkLZLXyc='",
   /** The web boot watchdog (`buildBootWatchdogScript`, `#lib/boot-watchdog`), in every web document's `<body>`. */

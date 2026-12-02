@@ -28,8 +28,15 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
 }));
 vi.mock('#utils/chat.utils.js', () => ({ attachmentModelForExecution: () => ({ id: 'model' }) }));
 vi.mock('#components/comments/draft-image-markup.js', () => ({
-  DraftImageMarkup: (props: { attachmentIndex: number; finishLabel: string; directory: readonly string[] }) => (
-    <div data-testid='markup'>{`${props.attachmentIndex} ${props.finishLabel} ${props.directory.join(',')}`}</div>
+  DraftImageMarkup: (props: {
+    attachmentIndex: number;
+    finishLabel: string;
+    directory: readonly string[];
+    onDone: () => void;
+  }) => (
+    <button type='button' data-testid='markup' onClick={props.onDone}>
+      {`${props.attachmentIndex} ${props.finishLabel} ${props.directory.join(',')}`}
+    </button>
   ),
 }));
 
@@ -51,7 +58,7 @@ describe('useMarkUpCopy', () => {
     const [event] = state.send.mock.calls[0] as [{ type: string; dataUrl: string }];
     expect(event.type).toBe('addDraftAttachment');
     expect(event.dataUrl).toMatch(/^data:image\/png;base64,/u);
-    render(<div>{result.current.dialog}</div>);
+    render(<div>{result.current.markup?.content}</div>);
     expect(await screen.findByTestId('markup')).toHaveTextContent('1 Add to chat /composer,/transcript');
   });
 
@@ -61,15 +68,30 @@ describe('useMarkUpCopy', () => {
     await act(async () => {
       await result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
     });
-    render(<div>{result.current.dialog}</div>);
+    render(<div>{result.current.markup?.content}</div>);
     expect(await screen.findByTestId('markup')).toMatchTextContent(/^2 /u);
     state.queue = [];
+  });
+
+  it('should end mark up and let the host close its viewer when Add to chat is pressed', async () => {
+    const onFinish = vi.fn();
+    const { result } = renderHook(() => useMarkUpCopy(onFinish));
+    await act(async () => {
+      await result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
+    });
+    expect(result.current.markup?.title).toBe('Mark up image');
+    render(<div>{result.current.markup?.content}</div>);
+    act(() => {
+      screen.getByTestId('markup').click();
+    });
+    expect(onFinish).toHaveBeenCalledOnce();
+    expect(result.current.markup).toBeUndefined();
   });
 
   it('should offer nothing while the flag is off', () => {
     state.flag = 'off';
     const { result } = renderHook(() => useMarkUpCopy());
     expect(result.current.markUp).toBeUndefined();
-    expect(result.current.dialog).toBeNull();
+    expect(result.current.markup).toBeUndefined();
   });
 });

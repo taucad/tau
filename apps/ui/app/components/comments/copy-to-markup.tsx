@@ -5,6 +5,8 @@ import { readFileAsDataUrl } from '@taucad/chat-ui/utils/attachment-intake';
 import { toast } from '@taucad/ui/components/sonner';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
+import { imageMarkupMode } from '#components/comments/markup-mode.js';
+import type { ImageCarouselMarkup } from '#components/ui/image-carousel-dialog.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { attachmentModelForExecution } from '#utils/chat.utils.js';
@@ -26,13 +28,16 @@ export type MarkUpSource = Readonly<{ src: string; mediaType: string }>;
 
 /**
  * Mark up of an image from the transcript or a file pane (charter I1): it is copied into the new message's draft
- * first, then marked up there, and finishing says "Add to chat".
+ * first, then marked up there, and finishing says "Add to chat". The host's image viewer shows the mark up in place.
  *
- * @returns `markUp`, or `undefined` while mark up is not offered here, and the dialog to render beside the host.
+ * @param onFinish - Runs when "Add to chat" is pressed, after mark up ends: the host closes its viewer.
+ * @returns `markUp`, or `undefined` while mark up is not offered here; the viewer's mark up mode while one is open;
+ *   and `endMarkUp`, for the host to call when its viewer closes.
  */
-export function useMarkUpCopy(): Readonly<{
+export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   markUp: ((source: MarkUpSource) => Promise<void>) | undefined;
-  dialog: React.ReactNode;
+  markup: ImageCarouselMarkup | undefined;
+  endMarkUp: () => void;
 }> {
   const isOn = useFeatureState('commentPins') === 'on';
   const composer = useOptionalChatComposer();
@@ -77,19 +82,30 @@ export function useMarkUpCopy(): Readonly<{
     [draftRef, execution, selectedModel],
   );
   const isOffered = isOn && draftRef !== undefined && directories !== undefined;
+  const finish = useRef(onFinish);
+  useEffect(() => {
+    finish.current = onFinish;
+  });
+  const done = useCallback((): void => {
+    setOpened(undefined);
+    finish.current?.();
+  }, []);
   return {
     markUp: isOffered ? markUp : undefined,
-    dialog:
-      opened === undefined || opened.draft !== draftRef || directories === undefined ? null : (
-        <Suspense fallback={null}>
-          <DraftImageMarkup
-            mode='main'
-            attachmentIndex={opened.index}
-            directory={[directories.composer, directories.transcript]}
-            finishLabel='Add to chat'
-            onClose={close}
-          />
-        </Suspense>
-      ),
+    markup:
+      opened === undefined || opened.draft !== draftRef || directories === undefined
+        ? undefined
+        : imageMarkupMode(
+            <Suspense fallback={null}>
+              <DraftImageMarkup
+                mode='main'
+                attachmentIndex={opened.index}
+                directory={[directories.composer, directories.transcript]}
+                finishLabel='Add to chat'
+                onDone={done}
+              />
+            </Suspense>,
+          ),
+    endMarkUp: close,
   };
 }

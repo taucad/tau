@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import type * as AttachmentSource from '@taucad/chat-ui/hooks/use-attachment-source';
+import type * as UseMobile from '@taucad/ui/hooks/use-mobile';
 import { ImageMarkupDialog } from '#components/comments/image-markup-dialog.js';
 
 const url = `attachments/${'a'.repeat(64)}.png`;
@@ -26,11 +28,15 @@ const store = vi.hoisted(() => {
   };
 });
 
-vi.mock('@taucad/chat-ui/hooks/use-attachment-source', () => ({
+vi.mock('@taucad/chat-ui/hooks/use-attachment-source', async (importOriginal) => ({
+  ...(await importOriginal<typeof AttachmentSource>()),
   useAttachmentSource: () => ({ status: 'ready', src: 'data:image/png;base64,AAAA' }),
 }));
 const phone = vi.hoisted(() => ({ isPhone: false }));
-vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => phone.isPhone }));
+vi.mock('@taucad/ui/hooks/use-mobile', async (importOriginal) => ({
+  ...(await importOriginal<typeof UseMobile>()),
+  useIsMobile: () => phone.isPhone,
+}));
 vi.mock('#components/dictation/use-dictation.js', () => ({
   useDictation: () => ({ available: false, phase: 'idle', transcript: '', waveform: [] }),
 }));
@@ -124,7 +130,12 @@ describe('ImageMarkupDialog', () => {
   it('should draw a pen stroke, and undo and redo it', async () => {
     const user = userEvent.setup();
     const surface = renderDialog();
-    await user.click(screen.getByRole('button', { name: 'Pen (P)' }));
+    expect(screen.getByRole('radio', { name: 'Comment (C)' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Pen (P)' }));
+    // The chosen tool shows as chosen, and the pointer over the picture is the pen's own.
+    expect(screen.getByRole('radio', { name: 'Pen (P)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Comment (C)' })).not.toBeChecked();
+    expect(surface.style.cursor).toMatch(/^url\("data:image\/svg\+xml,.+\) 3 23, crosshair$/u);
     drag(surface, [0.1, 0.1], [0.4, 0.3]);
     expect(marks()).toEqual([
       {
@@ -145,7 +156,7 @@ describe('ImageMarkupDialog', () => {
   it('should draw an arrow by click and click as well as by a drag', async () => {
     const user = userEvent.setup();
     const surface = renderDialog();
-    await user.click(screen.getByRole('button', { name: 'Arrow (A)' }));
+    await user.click(screen.getByRole('radio', { name: 'Arrow (A)' }));
     click(surface, [0.1, 0.5]);
     expect(marks()).toEqual([]);
     act(() => {
@@ -259,7 +270,7 @@ describe('ImageMarkupDialog', () => {
     const surface = renderDialog();
     click(surface, [0.25, 0.5]);
     fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Here' } });
-    await user.click(screen.getByRole('button', { name: 'Arrow (A)' }));
+    await user.click(screen.getByRole('radio', { name: 'Arrow (A)' }));
     click(surface, [0.6, 0.6]);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Comment 1' })).not.toBeInTheDocument();

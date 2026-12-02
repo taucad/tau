@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Download, Maximize2, Minus, Pencil, Plus } from 'lucide-react';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
+import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import type { FileViewerRenderRequest } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
 import type { NativeImageFormat } from '@taucad/project-workspace/utils/native-image-format';
 import { sniffNativeImageFormat } from '@taucad/project-workspace/utils/native-image-format';
@@ -46,6 +47,7 @@ function NativeImageViewerContent({ name, format, readAll, renderPane }: NativeI
   const markUpCopy = useMarkUpCopy();
   // A drawing's vector source is not a picture a model reads, so only raster images are marked up.
   const markUp = format.id === 'svg' ? undefined : markUpCopy.markUp;
+  const { markup, endMarkUp } = markUpCopy;
 
   useEffect(() => {
     let active = true;
@@ -196,7 +198,19 @@ function NativeImageViewerContent({ name, format, readAll, renderPane }: NativeI
             />
           </div>
         </div>
-        {markUpCopy.dialog}
+        {/* The image viewer, opened straight into mark up: the same viewer every other image marks up in. */}
+        <ImageCarouselDialog
+          directory={undefined}
+          initialIndex={0}
+          isOpen={markup !== undefined}
+          items={[{ id: resource.url, src: resource.url, mediaType: format.mimeType, alt: name, downloadName: name }]}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) {
+              endMarkUp();
+            }
+          }}
+          {...(markup ? { markup } : {})}
+        />
       </section>
     ),
   });

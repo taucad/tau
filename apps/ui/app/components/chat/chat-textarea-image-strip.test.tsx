@@ -57,15 +57,39 @@ afterEach(() => {
 const pinnedUrl = `attachments/${'2'.repeat(64)}.png`;
 
 describe('ChatTextareaAttachmentRail', () => {
-  it('should offer mark up on each image and show the numbers of the comments pinned on it', () => {
-    const onMarkUp = vi.fn();
+  it('should mark up an image in place from the viewer, with no pencil on its tile', async () => {
+    const renderMarkUp = vi.fn((index: number, onDone: () => void) => (
+      <button type='button' onClick={onDone}>{`Marking up ${index}`}</button>
+    ));
     render(
       <ChatTextareaAttachmentRail
         attachments={[images[0]!, pdf, images[1]!]}
         directory={directory}
         size='desktop'
         onRemove={vi.fn()}
-        onMarkUp={onMarkUp}
+        renderMarkUp={renderMarkUp}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /^Mark up/u })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 2' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark up this image' }));
+    // The same viewer turns into mark up, on the attachment it showed.
+    const marking = await screen.findByRole('button', { name: 'Marking up 2' });
+    expect(screen.getByRole('dialog', { name: 'Mark up image' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark up this image' })).not.toBeInTheDocument();
+    fireEvent.click(marking);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('should show the numbers of the comments pinned on an image', () => {
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={[images[0]!, pdf, images[1]!]}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
         markupByAttachment={
           new Map([
             [
@@ -82,9 +106,6 @@ describe('ChatTextareaAttachmentRail', () => {
         }
       />,
     );
-    expect(screen.queryByRole('button', { name: /Mark up bracket-spec/u })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Mark up uploaded image 2' }));
-    expect(onMarkUp).toHaveBeenCalledWith(2);
     expect(screen.getByLabelText('Comments 1, 3')).toBeInTheDocument();
   });
 

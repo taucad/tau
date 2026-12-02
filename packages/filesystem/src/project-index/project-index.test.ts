@@ -201,6 +201,43 @@ describe('ProjectIndex', () => {
   });
 
   describe('observation merge (D5)', () => {
+    it('should never let an older observation overwrite what a later-begun one merged (E1b-2P)', () => {
+      const index = observed([file('a.ts', 4, 1000), file('kept.ts', 1, 1)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      /* The later one lists a.ts rewritten, a new file, and no kept.ts. */
+      index.completeObservation(later, '', [file('a.ts', 8, 2000), file('new.ts', 2, 2000)]);
+      /* The older one, merging last, listed the root as it was before. */
+      const result = index.completeObservation(older, '', [file('a.ts', 4, 1000), file('kept.ts', 1, 1)]);
+
+      expect(result.mismatched).toEqual([]);
+      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'new.ts']);
+    });
+
+    it('should never let an older observation overwrite a path a later-begun path observation merged (E1b-2P)', () => {
+      const index = observed([file('a.ts', 4, 1000), directory('src'), file('src/b.ts', 1, 1)]);
+      const older = index.beginObservation();
+      const present = index.beginObservation();
+      const absent = index.beginObservation();
+      index.completePathObservation(present, 'a.ts', file('a.ts', 8, 2000));
+      index.completePathObservation(absent, 'src', undefined);
+      index.completeObservation(older, '', [file('a.ts', 4, 1000), directory('src'), file('src/b.ts', 1, 1)]);
+
+      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
+      expect(paths(index.statTree(''))).toEqual(['a.ts']);
+    });
+
+    it('should let a later-begun observation merging last replace an older one’s listing', () => {
+      const index = observed([file('a.ts', 4, 1000)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completeObservation(older, '', [file('a.ts', 4, 1000)]);
+      index.completeObservation(later, '', [file('a.ts', 8, 2000)]);
+
+      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
+    });
+
     it('should keep a write recorded during a scan and the rest of the scan', () => {
       const index = new ProjectIndex();
       const start = index.beginObservation();

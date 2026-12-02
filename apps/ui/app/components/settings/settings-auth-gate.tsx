@@ -6,13 +6,21 @@ import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { SettingsPageSkeleton } from '@taucad/settings-ui/components/settings/settings-item';
 import { authClient } from '#lib/auth-client.js';
+import { SettingsNeedConnection } from '#components/settings/settings-offline-notice.js';
 
 /**
- * Wraps settings content that requires authentication.
- * When the user is signed out, shows a prompt to sign in
- * instead of redirecting to the auth page.
+ * Wraps settings content that requires authentication, which reads and writes the server: offline, Tau's offline
+ * notice in its place; signed out, a prompt to sign in instead of redirecting to the auth page.
  */
 export function SettingsAuthGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  return (
+    <SettingsNeedConnection>
+      <SignedInGate>{children}</SignedInGate>
+    </SettingsNeedConnection>
+  );
+}
+
+function SignedInGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   const { data: session, isPending } = useSession(authClient);
   const { signIn } = useAuthLinks();
 

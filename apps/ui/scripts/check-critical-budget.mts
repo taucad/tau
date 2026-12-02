@@ -28,8 +28,8 @@
  * prefetches once idle, after the warming page's own interactive tier.
  *
  * The service worker's precache list (PL7, shell invariant 8, `scripts/build-service-worker.ts`): it equals the list
- * generated from the registry (each answered class's document, its references and its interactive tier), so nothing
- * was added by hand; it holds each guarded class's measured closure; no entry is a wasm file, a worker or runtime
+ * generated from the registry (each answered class's document, its references, its interactive tier and the modules
+ * the worker holds beyond it, `workerHeldRoots`), so nothing was added by hand; it holds each guarded class's measured closure; no entry is a wasm file, a worker or runtime
  * asset, or a chunk holding any heavy module family; hashed `/assets/*` entries carry no revision, every other entry
  * carries one, and none carries an `integrity`. It also reports the precache's size. A build with the kill switch
  * (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, read here as the build read it) must list nothing.
@@ -60,7 +60,7 @@ import { criticalRouteClasses, heavyFamilyOfModuleId } from '#scripts/critical-p
 import { rootKeys, staticClosure } from '#scripts/interactive-closure.ts';
 import type { ViteManifest } from '#scripts/interactive-closure.ts';
 /* oxlint-disable no-restricted-imports -- Native Node scripts read the registry without bundler aliases. */
-import { routeClasses, workerRouteClasses } from '../app/lib/route-classes.ts';
+import { routeClasses, workerHeldRoots, workerRouteClasses } from '../app/lib/route-classes.ts';
 import { resolveServiceWorkerKillSwitch, serviceWorkerKillSwitchVariable } from '../build-environment.ts';
 import { collectPrecacheFiles, isHashedUrl, precacheListFile, readNamedFiles } from './precache-list.ts';
 import type { ClientBuildView, PrecacheDocument } from './precache-list.ts';
@@ -625,7 +625,7 @@ const main = (): void => {
   problems.push(
     ...findPrecacheProblems({
       entries: precache,
-      expected: collectPrecacheFiles(precacheDocuments, clientView),
+      expected: collectPrecacheFiles(precacheDocuments, clientView, workerHeldRoots),
       closures,
       workerClassIds: workerClasses.map((workerClass) => workerClass.routeClass.id),
       manifest,

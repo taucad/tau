@@ -127,6 +127,20 @@ describe('DataControlsSettings', () => {
     expect(mockUpdatePreferences).toHaveBeenCalledWith({ allowsAiTraining: true });
   });
 
+  it('says the choice needs a connection, in place, while the page reads offline', () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      render(<DataControlsSettings />, { wrapper: DeploymentSettingsProvider });
+
+      expect(screen.getByRole('switch', { name: improve })).toBeDisabled();
+      expect(screen.getByRole('group', { name: improve })).toHaveAccessibleDescription(
+        'You’re offline. These settings need a connection. Go online to change them.',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('asks a signed-out visitor to sign in before choosing', () => {
     mockSession = undefined;
     render(<DataControlsSettings />, { wrapper: DeploymentSettingsProvider });

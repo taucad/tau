@@ -4,12 +4,17 @@ import { Button } from '@taucad/ui/components/button';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { SettingsPageSkeleton } from '@taucad/settings-ui/components/settings/settings-item';
 import type { SettingsContent } from '#components/settings/settings-content.js';
-import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import type { CodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 
 const loadSettingsContent = async (): Promise<{ SettingsContent: typeof SettingsContent }> =>
   loadCode(async () => import('#components/settings/settings-content.js'));
 
-type ContentState = { status: 'loading' } | { status: 'ready'; Content: typeof SettingsContent } | { status: 'failed' };
+type ContentState =
+  | { status: 'loading' }
+  | { status: 'ready'; Content: typeof SettingsContent }
+  | { status: 'failed'; outcome: CodeLoadFailureOutcome };
 
 /** Load settings controls only inside an open settings surface, keeping navigation available on failure. */
 export function DeferredSettingsContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
@@ -23,9 +28,9 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
         if (!controller.signal.aborted) {
           setState({ status: 'ready', Content });
         }
-      } catch {
+      } catch (error) {
         if (!controller.signal.aborted) {
-          setState({ status: 'failed' });
+          setState({ status: 'failed', outcome: readCodeLoadFailureOutcome(error) });
         }
       }
     })();
@@ -38,10 +43,16 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
     return <state.Content section={section} />;
   }
   if (state.status === 'failed') {
+    // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4).
+    const [title, description] =
+      state.outcome === 'offline'
+        ? codeNotOnDeviceCopy
+        : [undefined, 'Settings did not finish loading. Reload to continue.'];
     return (
       // This page keeps a module that failed to load failed, so only a reload can load it (FP9): no in-place retry.
       <div role='alert' aria-label='Settings unavailable' className='flex flex-col items-start gap-3'>
-        <p>Settings did not finish loading. Reload to continue.</p>
+        {title === undefined ? null : <p className='font-medium'>{title}</p>}
+        <p>{description}</p>
         <Button
           variant='outline'
           onClick={() => {
@@ -49,7 +60,7 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
           }}
         >
           <RefreshCcw className='size-4' />
-          Reload
+          {state.outcome === 'offline' ? offlineRetryLabel : 'Reload'}
         </Button>
       </div>
     );

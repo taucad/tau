@@ -83,6 +83,25 @@ export const isCodeLoadFailure = (error: unknown): boolean => {
 };
 
 /**
+ * What a surface says for code that did not load (offline PWA blueprint WP4): `offline` when the browser failed to load
+ * a module while it reports no network, so the code is not on this device and a reload cannot fetch it; `failed` for
+ * anything else, where a new realm (Reload) is the way out (FP9).
+ */
+export type CodeLoadFailureOutcome = 'offline' | 'failed';
+
+/**
+ * Decide, once, what a caught load failure means for the person: the one place a surface asks, so none decides for
+ * itself whether "Reload" can work.
+ *
+ * @param failure - The value the load rejected with.
+ * @returns `offline` for a module load failure while the browser reports no network, else `failed`.
+ */
+export const readCodeLoadFailureOutcome = (failure: unknown): CodeLoadFailureOutcome =>
+  isCodeLoadFailure(failure) && (globalThis.navigator as Navigator | undefined)?.onLine === false
+    ? 'offline'
+    : 'failed';
+
+/**
  * The message a module worker's realm posts to the page when code it needs failed to load (PL7 staging defects
  * FP10): the page's module-worker factory (`@taucad/ui-core/lib/worker-factory`) takes it off the worker's own channel
  * and replaces the worker, since that realm can never load the module again.

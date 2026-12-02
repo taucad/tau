@@ -1,0 +1,23 @@
+/**
+ * What Tau says when the page reads offline and something needs what it cannot reach: code that is not on this device
+ * yet, or a part of Tau that needs the server (Progressive Loading Policy rule 19; offline PWA blueprint WP4). Each
+ * surface reads its words here, so none tells an offline person to reload, which fetches nothing new.
+ */
+
+/** The title of every offline notice. */
+export const offlineTitle = 'You’re offline';
+
+/** Code the page needs did not load while offline (`readCodeLoadFailureOutcome` reads `offline`). */
+export const codeNotOnDeviceCopy: readonly [string, string] = [
+  offlineTitle,
+  'This part of Tau isn’t on this device yet. Go online, then try again.',
+];
+
+/** A part of Settings that reads or writes the server, in place of its controls while offline. */
+export const settingsNeedConnectionCopy: readonly [string, string] = [
+  offlineTitle,
+  'These settings need a connection. Go online to change them.',
+];
+
+/** The one action after code did not load offline: a new realm once the page is online (FP9: no retry in place). */
+export const offlineRetryLabel = 'Try again';

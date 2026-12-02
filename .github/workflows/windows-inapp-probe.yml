@@ -72,6 +72,7 @@ jobs:
       # Who changes the permissions of the staged closure: audit every DACL change under the runner's Roaming folder
       # (Security event 4670 names the process, the object and its old and new descriptors).
       - name: Audit permission changes under Roaming
+        if: false
         shell: pwsh
         run: |
           wevtutil sl Security /ms:2147483648

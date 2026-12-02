@@ -382,6 +382,27 @@ describe('nightly watchdog', () => {
       ).toBe('ok');
     });
 
+    it('should count a cut a red gate ended early (R7) and name the gate that failed, not those it cancelled', () => {
+      const failFast = [
+        job('Select the staging desktop candidate', 'success'),
+        job('Shell gate / Shell conformance on LNX-U (stock ubuntu guest)', 'success'),
+        job("Rehearsal gate / Rehearsal over the base release's profile (T-REH.2)", 'failure'),
+        job('Packaged desktop gate / Packaged desktop end-to-end (darwin-arm64)', 'cancelled'),
+        job('End the cut on a red rehearsal gate', 'success'),
+        job('Tag the staging desktop candidate', 'skipped'),
+      ];
+      const runs = [
+        cut(1995, '2026-11-08T00:00:00Z', 'success'),
+        cut(2008, '2026-11-08T06:00:00Z', 'cancelled'),
+        cut(2040, '2026-11-08T12:00:00Z', 'cancelled'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = { 2008: failFast, 2040: failFast };
+      const verdict = judgeStagingCadence({ tags, runs, jobsOf: (run) => jobs[run.id] ?? [], now });
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toContain('2 cuts failed since in the last 36 h, newest 2040 red in Rehearsal gate');
+      expect(verdict.detail).not.toContain('Packaged desktop gate');
+    });
+
     it('should count cuts that failed in the 36-hour window when the newest tag is older than every listed run', () => {
       const runs = [
         cut(2100, '2026-11-06T00:00:00Z', 'failure'),

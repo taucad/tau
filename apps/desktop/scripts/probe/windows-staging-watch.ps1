@@ -79,7 +79,7 @@ while ((Get-Date) -lt $deadline) {
     $labelled = (Get-Date) -ge $nextLabel
     if ($labelled) { $nextLabel = (Get-Date).AddSeconds(2) }
     foreach ($root in @(Get-ChildItem -LiteralPath $tmp -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName '0' })) {
-      foreach ($relative in @('', 'python', 'python\Lib', 'python\Lib\encodings', 'python\Lib\encodings\__init__.py', 'python\Lib\encodings\aliases.py', 'python\Lib\site-packages', 'python\Lib\site-packages\OCP', 'python\Lib\site-packages\PIL', 'python\Lib\site-packages\psutil', 'python\Lib\site-packages\jedi', 'python\Lib\site-packages\jedi\__init__.py', 'python\Lib\site-packages\numpy', 'python\Lib\site-packages\fontTools')) {
+      foreach ($relative in @('', 'python', 'python\Lib', 'python\Lib\encodings', 'python\Lib\encodings\__init__.py', 'python\Lib\encodings\aliases.py', 'python\Lib\site-packages', 'python\Lib\site-packages\OCP', 'python\Lib\site-packages\PIL', 'python\Lib\site-packages\psutil', 'python\Lib\site-packages\jedi', 'python\Lib\site-packages\jedi\__init__.py', 'python\Lib\site-packages\numpy', 'python\Lib\site-packages\fontTools', 'python\Lib\site-packages\pygments', 'python\Lib\site-packages\pyparsing', 'python\Lib\site-packages\requests', 'python\Lib\site-packages\stack_data', 'python\Lib\site-packages\requests\__init__.py')) {
         $path = if ($relative) { Join-Path $root $relative } else { $root }
         $now = try {
           $acl = Get-Acl -LiteralPath $path -ErrorAction Stop

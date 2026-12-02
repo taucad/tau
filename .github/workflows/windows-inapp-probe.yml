@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   ai-experiment:
+    if: false
     name: Auto-inherit experiment
     runs-on: windows-2025
     timeout-minutes: 15
@@ -32,7 +33,6 @@ jobs:
           "APPDATA chain:"; foreach ($p in @($env:USERPROFILE, (Split-Path $env:APPDATA), $env:APPDATA)) { "$p | $((Get-Acl -LiteralPath $p).Sddl)" }
           pwsh -NoProfile -File apps/desktop/scripts/probe/ai-experiment.ps1
   render:
-    if: false
     name: In-app first render (job ${{ matrix.n }})
     runs-on: windows-2025
     timeout-minutes: 60

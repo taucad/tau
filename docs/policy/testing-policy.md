@@ -497,6 +497,7 @@ pnpm nx test <project> --skip-nx-cache -- --last-failed
 
 - **Where the list lives.** Vitest reads the failures from its results cache (`node_modules/.vite/vitest/<hash>/results.json` next to the config) and selects them by full test name; the other tests in those files are skipped. The cache belongs to the config's directory, so rerun the same project and config that failed.
 - **Skip the Nx cache.** A green `--last-failed` run is cached by Nx, and an identical later call replays it instead of running Vitest. Pass `--skip-nx-cache` while you iterate.
+- **A renamed test is not rerun.** The cache selects tests by full name, so a failing test renamed (or moved into another `describe`) since the red run no longer matches and is skipped, and the rerun can go green without it. After a rename, run the file or the whole target without `--last-failed`.
 - **No failures recorded.** With no failure in the cache, Vitest prints `No failed tests found` and exits 1. That means the previous run was green, or ran another project or config; run the whole target.
 
 ### 17.2 Wait Timelines

@@ -444,7 +444,7 @@ describe('RetryPolicyReporter', () => {
     );
     reporter.onTestRunEnd();
     expect(lines).toEqual([
-      'Error: b.test.ts: thrice ran 3 attempts; CI allows 2',
+      'Error: b.test.ts: thrice used up to 3 attempts per repeat; CI allows 2 per repeat',
       'Error: 1 test was retried more than 1 time (RT-1): no suite sets a higher retry',
     ]);
     expect(changedFiles).not.toHaveBeenCalled();
@@ -462,7 +462,9 @@ describe('RetryPolicyReporter', () => {
       }),
     );
     github.reporter.onTestRunEnd();
-    expect(github.lines[0]).toBe('::error file=b.test.ts,title=Retry over policy::x ran 3 attempts; CI allows 2');
+    expect(github.lines[0]).toBe(
+      '::error file=b.test.ts,title=Retry over policy::x used up to 3 attempts per repeat; CI allows 2 per repeat',
+    );
 
     const local = reporterWith({}, { kind: 'none' });
     local.reporter.onTestCaseResult(
@@ -547,7 +549,7 @@ describe('RetryPolicyReporter', () => {
     // The first error line of each attempt is cut to 200 characters; an error without a message shows its name.
     const cut = `${'long '.repeat(40).slice(0, 199)}…`;
     expect(thrice.lines[0]).toBe(
-      `Error: b.test.ts: thrice ran 3 attempts; CI allows 2 (attempt 1 failed in 1 ms (${cut}), attempt 2 failed in 1 ms (Error), attempt 3 failed in 1 ms (AbortError))`,
+      `Error: b.test.ts: thrice used up to 3 attempts per repeat; CI allows 2 per repeat (attempt 1 failed in 1 ms (${cut}), attempt 2 failed in 1 ms (Error), attempt 3 failed in 1 ms (AbortError))`,
     );
     expect(thrice.fail).toHaveBeenCalledOnce();
   });

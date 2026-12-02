@@ -431,7 +431,7 @@ export class RetryPolicyReporter implements Reporter {
     }
     for (const test of verdict.overRetried) {
       const attempts = test.attempts.length === 0 ? '' : ` (${describeAttempts(test.attempts)})`;
-      const message = `${test.name} ran ${test.retryCount + 1} attempts; CI allows ${retryBudget.retries + 1}${attempts}`;
+      const message = `${test.name} used up to ${test.retryCount + 1} attempts per repeat; CI allows ${retryBudget.retries + 1} per repeat${attempts}`;
       write(
         github
           ? `::error file=${escapeProperty(display(test.file))},title=Retry over policy::${escapeData(message)}`

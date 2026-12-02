@@ -1506,8 +1506,8 @@ export class RootedViews {
                 context: trust,
                 root: trustRoot,
                 ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
-                /* The D5 stat compare of every entry, listed only after the rule's first reads (never an open's walk
-                 * already under way, and no walk begun earlier merges over it), then the index's files as the
+                /* The D5 stat compare of every entry, listed only after the rule's first reads and once every
+                 * observation begun before has merged (none merges over it), then the index's files as the
                  * provider just answered them. The rule judges every file here, so the compare reads no rule of its
                  * own: one answer, one snapshot. */
                 files: async () => {

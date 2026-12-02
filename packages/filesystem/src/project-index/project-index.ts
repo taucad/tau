@@ -384,12 +384,7 @@ export class ProjectIndex {
   private readonly _trustworthyMtime: boolean;
   private _generation: number;
   private _complete = false;
-  /**
-   * Paths changed while an observation is in flight, each with a stamp on {@link ProjectIndex._clock}: what a mutation
-   * touched (stamped when it happened), and what an observation merged (stamped when that observation began, so one
-   * begun earlier never overwrites it; STO-25 E1b-2P). An observation keeps its own view of every path at or under one
-   * stamped after it began.
-   */
+  /** Paths a mutation touched while an observation is in flight, each with its stamp on {@link ProjectIndex._clock}. */
   private readonly _touched = new Map<string, number>();
   /**
    * Paths an external fact left unknown while an observation is in flight, stamped when it happened. An observation
@@ -397,8 +392,8 @@ export class ProjectIndex {
    * predate it.
    */
   private readonly _invalidated = new Map<string, number>();
-  /** The observations in flight, by the stamp each began at. */
-  private readonly _observing = new Set<number>();
+  /** The observations in flight, by the stamp each began at, each with what settles once it ends. */
+  private readonly _observing = new Map<number, PromiseWithResolvers<void>>();
   /** Stamps in the order things happened: an observation's beginning, a mutation, an external fact. */
   private _clock = 0;
   /** Paths an external fact left unknown; the next refresh re-observes them. */
@@ -840,20 +835,27 @@ export class ProjectIndex {
    *   greater tokens.
    */
   public beginObservation(): number {
-    this._observing.add(++this._clock);
+    this._observing.set(++this._clock, Promise.withResolvers());
     return this._clock;
+  }
+
+  /**
+   * Once every observation in flight now has ended (merged or failed): what a listing begun after it merges then
+   * replaces everything those listed (STO-25 E1b-2P; the trust rule's stat pass lists only after its earlier reads).
+   *
+   * @returns Once they have ended.
+   */
+  public async observed(): Promise<void> {
+    await Promise.all([...this._observing.values()].map(async ({ promise }) => promise));
   }
 
   /**
    * Merge what an observation listed under `prefix` with what changed meanwhile.
    *
-   * A path a mutation touched after the observation began keeps what the
-   * mutation recorded, and a path an observation begun later already merged
-   * keeps what that one listed (merges are monotone in the order observations
-   * began, so a slow older listing never replaces a newer one's); every other
-   * listed row replaces the index's view of that path, keeping its facts only
-   * while `(size, mtimeMs)` is unchanged; an indexed path the observation did
-   * not list is removed. Ends the observation either way.
+   * A path a mutation touched after `start` keeps what the mutation recorded;
+   * every other listed row replaces the index's view of that path, keeping its
+   * facts only while `(size, mtimeMs)` is unchanged; an indexed path the
+   * observation did not list is removed. Ends the observation either way.
    *
    * @param start - What {@link ProjectIndex.beginObservation} returned.
    * @param prefix - The subtree the rows completely describe; `''` for the root.
@@ -870,9 +872,7 @@ export class ProjectIndex {
       if (rows === undefined) {
         return { checked: 0, mismatched: [], racy: [] };
       }
-      const result = this._merge(start, prefix, rows);
-      this._touch(prefix, start);
-      return result;
+      return this._merge(start, prefix, rows);
     } finally {
       this._endObservation(start);
     }
@@ -891,8 +891,6 @@ export class ProjectIndex {
       if (this._touchedSince(path, start)) {
         return;
       }
-      /* What it found, a file, a directory or nothing, is newer than anything an earlier observation lists there. */
-      this._touch(path, start);
       this._unstale(path, start);
       const node = this._resolve(segmentsOf(path));
       if (row === undefined) {
@@ -1205,7 +1203,7 @@ export class ProjectIndex {
     /* Indexed paths the provider no longer lists. */
     const gone: string[] = [];
     for (const entry of this.walk(prefix)) {
-      if (!listed.has(entry.path) && !this._touchedSince(entry.path, start, true)) {
+      if (!listed.has(entry.path) && !touchedSince(entry.path)) {
         gone.push(entry.path);
       }
     }
@@ -1289,33 +1287,14 @@ export class ProjectIndex {
     return { checked: rows.length, mismatched, racy: racy.filter((path) => !mismatched.includes(path)) };
   }
 
-  /**
-   * Whether a stamp after `start` names `path` or an ancestor; with `under`, or a descendant of it.
-   *
-   * @param path - Root-relative path.
-   * @param start - The stamp an observation began at.
-   * @param under - Whether a stamped descendant counts too (gone detection).
-   * @returns Whether the observation keeps its own view of the path.
-   */
-  private _touchedSince(path: string, start: number, under = false): boolean {
+  /** Whether a mutation after the observation `start` began touched `path` or an ancestor. */
+  private _touchedSince(path: string, start: number): boolean {
     for (const [touched, stamp] of this._touched) {
-      if (stamp > start && (isUnder(path, touched) || (under && isUnder(touched, path)))) {
+      if (stamp > start && isUnder(path, touched)) {
         return true;
       }
     }
     return false;
-  }
-
-  /**
-   * Stamp `path` at `stamp` (the later of two), while an observation is in flight.
-   *
-   * @param path - Root-relative path.
-   * @param stamp - Its stamp: now, or the stamp the merging observation began at.
-   */
-  private _touch(path: string, stamp = ++this._clock): void {
-    if (this._observing.size > 0) {
-      this._touched.set(path, Math.max(stamp, this._touched.get(path) ?? 0));
-    }
   }
 
   /**
@@ -1324,8 +1303,9 @@ export class ProjectIndex {
    * @param start - The stamp the observation began at.
    */
   private _endObservation(start: number): void {
+    this._observing.get(start)?.resolve();
     this._observing.delete(start);
-    const least = Math.min(...this._observing);
+    const least = Math.min(...this._observing.keys());
     for (const stamps of [this._touched, this._invalidated]) {
       for (const [path, stamp] of stamps) {
         if (stamp <= least) {
@@ -1399,7 +1379,9 @@ export class ProjectIndex {
   }
 
   private _bump(path: string): number {
-    this._touch(path);
+    if (this._observing.size > 0) {
+      this._touched.set(path, ++this._clock);
+    }
     return ++this._generation;
   }
 

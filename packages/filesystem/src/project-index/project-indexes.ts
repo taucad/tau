@@ -470,8 +470,8 @@ export class ProjectIndexes {
    * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
    *   `vouch: false` leaves the racy paths as the stat compare found them, with no read of the trust rule: for a caller
    *   that reads the rule itself (the view's `trustedEntries`, so one answer takes one snapshot). `fresh: true` lists
-   *   only after this call: an open already under way is awaited, then the root is compared again, since that open's
-   *   walk may have listed a path before the caller's earlier reads (the trust rule's stat pass follows its marks).
+   *   only after this call and after every observation of the root in flight at it has ended (an open included), so
+   *   nothing listed before the call merges after this walk (the trust rule's stat pass follows its marks).
    * @returns What changed and what is racy.
    */
   public async compare(
@@ -482,15 +482,20 @@ export class ProjectIndexes {
     const state = this._states.get(key);
     let result: IndexCompareResult;
     if (state?.index.isComplete === true) {
+      if (options?.fresh === true) {
+        await state.index.observed();
+      }
       result = await this._observe(key, state.index, '', options?.lane);
     } else {
       /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
       const joined = this._opening.has(key);
       const index = await this.ready(key);
-      result =
-        options?.fresh === true && joined && index.isComplete
-          ? await this._observe(key, index, '', options.lane)
-          : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
+      if (options?.fresh === true && joined && index.isComplete) {
+        await index.observed();
+        result = await this._observe(key, index, '', options.lane);
+      } else {
+        result = this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] };
+      }
     }
     return options?.vouch === false ? result : this._vouchRacy(key, result);
   }

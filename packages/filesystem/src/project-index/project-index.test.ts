@@ -201,53 +201,6 @@ describe('ProjectIndex', () => {
   });
 
   describe('observation merge (D5)', () => {
-    it('should never let an older observation overwrite what a later-begun one merged (E1b-2P)', () => {
-      const index = observed([file('a.ts', 4, 1000), file('kept.ts', 1, 1)]);
-      const older = index.beginObservation();
-      const later = index.beginObservation();
-      /* The later one lists a.ts rewritten, a new file, and no kept.ts. */
-      index.completeObservation(later, '', [file('a.ts', 8, 2000), file('new.ts', 2, 2000)]);
-      /* The older one, merging last, listed the root as it was before. */
-      const result = index.completeObservation(older, '', [file('a.ts', 4, 1000), file('kept.ts', 1, 1)]);
-
-      expect(result.mismatched).toEqual([]);
-      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
-      expect(paths(index.statTree(''))).toEqual(['a.ts', 'new.ts']);
-    });
-
-    it('should never let an older observation overwrite a path a later-begun path observation merged (E1b-2P)', () => {
-      const index = observed([file('a.ts', 4, 1000), directory('src'), file('src/b.ts', 1, 1)]);
-      const older = index.beginObservation();
-      const present = index.beginObservation();
-      const absent = index.beginObservation();
-      index.completePathObservation(present, 'a.ts', file('a.ts', 8, 2000));
-      index.completePathObservation(absent, 'src', undefined);
-      index.completeObservation(older, '', [file('a.ts', 4, 1000), directory('src'), file('src/b.ts', 1, 1)]);
-
-      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
-      expect(paths(index.statTree(''))).toEqual(['a.ts']);
-    });
-
-    it('should keep a file a later path observation found where an older listing has a directory (E1b-2P)', () => {
-      const index = observed([directory('p'), file('p/x', 1, 1)]);
-      const older = index.beginObservation();
-      const later = index.beginObservation();
-      index.completePathObservation(later, 'p', file('p', 8, 2000));
-      index.completeObservation(older, '', [directory('p'), file('p/x', 1, 1)]);
-
-      expect(index.statTree('').map(({ path, type, size }) => [path, type, size])).toEqual([['p', 'file', 8]]);
-    });
-
-    it('should never remove as gone a directory holding a path a later observation found (E1b-2P)', () => {
-      const index = observed([directory('d'), file('d/f', 1, 1)]);
-      const older = index.beginObservation();
-      const later = index.beginObservation();
-      index.completePathObservation(later, 'd/f', file('d/f', 8, 2000));
-      index.completeObservation(older, '', []);
-
-      expect(paths(index.statTree(''))).toEqual(['d/f']);
-    });
-
     it('should keep a path unknown when an external fact lands while a listing of it is in flight (E1b-2P)', () => {
       const index = observed([file('a.ts', 4, 1000)]);
       index.recordFacts('a.ts', { contentKind: 'text', lineCount: 1 }, { size: 4, mtimeMs: 1000, observedAt: 10_000 });
@@ -310,6 +263,47 @@ describe('ProjectIndex', () => {
       expect(touched()).toBeLessThanOrEqual(2);
       index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
       expect(touched()).toBe(0);
+    });
+
+    it('should merge an older-begun listing’s row under a directory a later stat found (E1b-2P)', () => {
+      const index = observed([directory('d'), file('d/f', 1, 1)]);
+      const walk = index.beginObservation();
+      const stat = index.beginObservation();
+      index.completePathObservation(stat, 'd', directory('d'));
+      index.completeObservation(walk, '', [directory('d'), file('d/f', 8, 2)]);
+
+      expect(index.entry('d/f')).toMatchObject({ size: 8, mtimeMs: 2 });
+    });
+
+    it('should remove a directory an older-begun listing no longer has, whatever a later stat found under it (E1b-2P)', () => {
+      const index = observed([directory('d'), file('d/f', 1, 1)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completePathObservation(later, 'd/f', undefined);
+      index.completeObservation(older, '', []);
+
+      expect(index.entry('d')).toBeUndefined();
+    });
+
+    it('should settle `observed` once the observations in flight at the call end, not later ones (E1b-2P)', async () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const first = index.beginObservation();
+      const steps: string[] = [];
+      const observing = (async () => {
+        await index.observed();
+        steps.push('observed');
+      })();
+      /* Begun after the call: not waited for. */
+      index.beginObservation();
+      /* A turn of the event loop: still waiting for the first. */
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+      steps.push('first ends');
+      index.completeObservation(first, '', [file('a.ts', 1, 1)]);
+      await observing;
+
+      expect(steps).toEqual(['first ends', 'observed']);
     });
 
     it('should let a later-begun observation merging last replace an older one’s listing', () => {

@@ -980,6 +980,47 @@ describe('the rooted view with trust on', () => {
     expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
     expect(first).toBeDefined();
   });
+  it('answers for a file another tab created whose notice lands while the answer lists and re-reads it (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(1);
+      /* Another tab creates c.ts, marked and recorded. */
+      const other = bindRealm({ storage: world.storage, policy: tauPathPolicy }, 'realm-other', { table: world.table });
+      await withWriteScope(other, { paths: ['proj/c.ts'] }, async () => other.writeFile('proj/c.ts', 'cccc'));
+      /* Its notice lands while the answer's walk lists the root, and again while the answer re-reads c.ts. */
+      const index = (service as unknown as { _projectIndexes: ProjectIndexes })._projectIndexes.get('/proj')!;
+      const notices: string[] = [];
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          index.invalidate('c.ts');
+          notices.push('during the walk');
+        }
+        return listed;
+      });
+      const stat = world.storage.stat.bind(world.storage);
+      vi.spyOn(world.storage, 'stat').mockImplementation(async (path) => {
+        const read = await stat(path);
+        if (path === 'proj/c.ts' && notices.length === 1) {
+          index.invalidate('c.ts');
+          notices.push('during the re-read');
+        }
+        return read;
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(notices).toEqual(['during the walk', 'during the re-read']);
+      expect([...answer.trusted, ...answer.untrusted].map(({ path }) => path).toSorted()).toEqual(['a.ts', 'c.ts']);
+    } finally {
+      service.dispose();
+    }
+  });
 });
 
 describe('the recording table (test support)', () => {

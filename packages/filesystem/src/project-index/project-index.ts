@@ -386,11 +386,17 @@ export class ProjectIndex {
   private _complete = false;
   /**
    * Paths changed while an observation is in flight, each with a stamp on {@link ProjectIndex._clock}: what a mutation
-   * or an external fact touched (stamped when it happened), and what an observation merged (stamped when that
-   * observation began, so one begun earlier never overwrites it; STO-25 E1b-2P). An observation keeps its own view of
-   * every path at or under one stamped after it began.
+   * touched (stamped when it happened), and what an observation merged (stamped when that observation began, so one
+   * begun earlier never overwrites it; STO-25 E1b-2P). An observation keeps its own view of every path at or under one
+   * stamped after it began.
    */
   private readonly _touched = new Map<string, number>();
+  /**
+   * Paths an external fact left unknown while an observation is in flight, stamped when it happened. An observation
+   * still merges what it listed there, but leaves the path unknown when the fact came after it began: the listing may
+   * predate it.
+   */
+  private readonly _invalidated = new Map<string, number>();
   /** The observations in flight, by the stamp each began at. */
   private readonly _observing = new Set<number>();
   /** Stamps in the order things happened: an observation's beginning, a mutation, an external fact. */
@@ -819,7 +825,9 @@ export class ProjectIndex {
   public invalidate(path: string): void {
     this._stale.add(path);
     /* An observation in flight may have listed it before the fact: its merge keeps the path unknown. */
-    this._touch(path);
+    if (this._observing.size > 0) {
+      this._invalidated.set(path, ++this._clock);
+    }
     if (!this._trustworthyMtime) {
       this._dropFacts(this._resolve(segmentsOf(path)));
     }
@@ -885,7 +893,7 @@ export class ProjectIndex {
       }
       /* What it found, a file, a directory or nothing, is newer than anything an earlier observation lists there. */
       this._touch(path, start);
-      this._stale.delete(path);
+      this._unstale(path, start);
       const node = this._resolve(segmentsOf(path));
       if (row === undefined) {
         if (node !== undefined) {
@@ -1269,10 +1277,10 @@ export class ProjectIndex {
       mismatched.push(row.path);
     }
     /* The listing answered every unknown path under the prefix, except one a
-     * mutation made unknown after the listing began. */
+     * mutation or an external fact made unknown after the listing began. */
     for (const stale of this._stale) {
       if (isUnder(stale, prefix) && !touchedSince(stale)) {
-        this._stale.delete(stale);
+        this._unstale(stale, start);
       }
     }
     if (prefix === '') {
@@ -1318,10 +1326,24 @@ export class ProjectIndex {
   private _endObservation(start: number): void {
     this._observing.delete(start);
     const least = Math.min(...this._observing);
-    for (const [path, stamp] of this._touched) {
-      if (stamp <= least) {
-        this._touched.delete(path);
+    for (const stamps of [this._touched, this._invalidated]) {
+      for (const [path, stamp] of stamps) {
+        if (stamp <= least) {
+          stamps.delete(path);
+        }
       }
+    }
+  }
+
+  /**
+   * Clear a path's unknown mark, unless an external fact named it after the observation `start` began.
+   *
+   * @param path - A stale path.
+   * @param start - The stamp the observation began at.
+   */
+  private _unstale(path: string, start: number): void {
+    if (!((this._invalidated.get(path) ?? 0) > start)) {
+      this._stale.delete(path);
     }
   }
 

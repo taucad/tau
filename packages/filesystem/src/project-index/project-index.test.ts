@@ -261,6 +261,41 @@ describe('ProjectIndex', () => {
       expect(index.trusted('a.ts')).toBe(false);
     });
 
+    it('should still place what a scan listed at a path an external fact named during it (E1b-2P)', () => {
+      const index = new ProjectIndex({ trustworthyMtime: true });
+      const start = index.beginObservation();
+      index.invalidate('src/new.ts');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), directory('src'), file('src/new.ts', 2, 2)]);
+
+      expect(index.isComplete).toBe(true);
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'src/new.ts']);
+      expect(index.stalePaths).toEqual(['src/new.ts']);
+    });
+
+    it('should still place a whole scan when an external fact named the root during it (E1b-2P)', () => {
+      const index = new ProjectIndex({ trustworthyMtime: true });
+      const start = index.beginObservation();
+      index.invalidate('');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), file('b.ts', 2, 2)]);
+
+      expect(index.isComplete).toBe(true);
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'b.ts']);
+      expect(index.stalePaths).toEqual(['']);
+    });
+
+    it('should add a file another tab created, noticed while a compare listing it is in flight (E1b-2P)', () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const start = index.beginObservation();
+      index.invalidate('c.ts');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), file('c.ts', 3, 3)]);
+      const path = index.beginObservation();
+      index.invalidate('c.ts');
+      index.completePathObservation(path, 'c.ts', file('c.ts', 3, 3));
+
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'c.ts']);
+      expect(index.entry('c.ts')).toMatchObject({ size: 3, mtimeMs: 3 });
+    });
+
     it('should keep only the stamps an observation still in flight began before (E1b-2P)', () => {
       const index = observed([file('a.ts', 1, 1)]);
       const touched = (): number => (index as unknown as { _touched: ReadonlyMap<string, number> })._touched.size;

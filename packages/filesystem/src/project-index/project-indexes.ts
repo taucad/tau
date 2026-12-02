@@ -488,7 +488,7 @@ export class ProjectIndexes {
       const joined = this._opening.has(key);
       const index = await this.ready(key);
       result =
-        options?.fresh === true && joined
+        options?.fresh === true && joined && index.isComplete
           ? await this._observe(key, index, '', options.lane)
           : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
     }

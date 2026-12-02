@@ -399,28 +399,40 @@ export const waitForOfflineShell = async (timeout = 120_000): Promise<string> =>
 };
 
 /**
- * The entries of the build's precache list (`uiPrecacheUrls`, which the build under test wrote) the worker's precache
- * does not hold, read from the page's origin; every entry while the current build's precache does not exist (offline PWA
- * blueprint WP1). Read it after {@link waitForOfflineShell}: the worker's install stores what it can fetch, reports the
- * rest and never fails on an entry, so a caller treats an entry still missing as its setup fault, never the defect it
- * pins.
- *
- * @returns The URLs not held, in the list's order.
+ * What the current build's precache holds of the build's precache list, read by {@link readMissingPrecacheEntries}:
+ * the entries it lacks, or, when no cache of the current build's precache name exists, that name and the
+ * `tau-precache-*` caches the origin does hold.
  */
-export const readMissingPrecacheEntries = async (): Promise<readonly string[]> =>
+export type PrecacheReading =
+  | { readonly cache: 'found'; readonly missing: readonly string[] }
+  | { readonly cache: 'absent'; readonly expected: string; readonly present: readonly string[] };
+
+/**
+ * The entries of the build's precache list (`uiPrecacheUrls`, which the build under test wrote) the worker's precache
+ * does not hold, read from the page's origin (offline PWA blueprint WP1). When the current build's precache does not
+ * exist, it says so and names the `tau-precache-*` caches present, so a caller reports a cache name that did not match,
+ * not a precache lacking every entry. Read it after {@link waitForOfflineShell}: the worker's install stores what it
+ * can fetch, reports the rest and never fails on an entry, so a caller treats an entry still missing as its setup
+ * fault, never the defect it pins.
+ *
+ * @returns The URLs not held, in the list's order, or the absent cache's name and the precaches present.
+ */
+export const readMissingPrecacheEntries = async (): Promise<PrecacheReading> =>
   target.evaluate(
-    async (expected: readonly string[]) => {
-      /* The current build's precache, `tau-precache-v3-<scope>` (`pwa-messages.ts`): an older worker's precache may
-         still sit beside it. */
+    async (expected: readonly string[]): Promise<PrecacheReading> => {
+      /* The current build's precache, `tau-precache-v3-<scope>`: `v3` is `cacheVersion` in `pwa-messages.ts`, kept
+         in step by hand as `tau-assets-v3` is. An older worker's precache may still sit beside it. */
       const { scope } = await navigator.serviceWorker.ready;
       const name = `tau-precache-v3-${scope}`;
       if (!(await caches.has(name))) {
-        return [...expected];
+        const names = await caches.keys();
+        const present = names.filter((cacheName) => cacheName.startsWith('tau-precache-'));
+        return { cache: 'absent', expected: name, present };
       }
       const cache = await caches.open(name);
       const requests = await cache.keys();
       const held = new Set(requests.map((request) => new URL(request.url).pathname));
-      return expected.filter((url) => !held.has(url));
+      return { cache: 'found', missing: expected.filter((url) => !held.has(url)) };
     },
     await target.commands.uiPrecacheUrls(),
   );

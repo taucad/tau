@@ -33,7 +33,6 @@ import { chromium } from 'playwright';
 import type {
   Browser,
   BrowserContext,
-  Frame,
   Page,
   Request as PageRequest,
   Response as PageResponse,
@@ -67,15 +66,22 @@ const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
 
+/** A request the test server received: its path, and whether the browser sent it as a navigation preload request. */
+type ServerRequest = { readonly path: string; readonly navigationPreload: boolean };
+
 const startServer = async (
   build: ServerBuild,
-): Promise<{ origin: string; requested: readonly string[]; close: () => Promise<void> }> => {
+): Promise<{ origin: string; requested: readonly ServerRequest[]; close: () => Promise<void> }> => {
   const app = express();
-  const requested: string[] = [];
+  const requested: ServerRequest[] = [];
   app.disable('x-powered-by');
-  // Every path the server was asked for, in order: the U24 probe reads whether a navigation reached it.
+  /* Every request the server was asked for, in order: the U24 probe reads whether a navigation reached it, and whether
+     as navigation preload, which the browser marks with the `Service-Worker-Navigation-Preload` request header. */
   app.use((request, _response, next) => {
-    requested.push(request.path);
+    requested.push({
+      path: request.path,
+      navigationPreload: request.get('service-worker-navigation-preload') !== undefined,
+    });
     next();
   });
   app.use(coiMiddleware());
@@ -105,9 +111,9 @@ const startServer = async (
  * Wait until the worker controls the page and is activated: its precache install has completed. The predicate is
  * synchronous: `waitForFunction` would take an unsettled promise for a truthy answer.
  */
-const waitForControllingWorker = async (page: Page): Promise<void> => {
+const waitForControllingWorker = async (page: Page, timeout = 60_000): Promise<void> => {
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', undefined, {
-    timeout: 60_000,
+    timeout,
     polling: 250,
   });
 };
@@ -175,8 +181,8 @@ const readUnheldFiles = async (page: Page, urls: readonly string[]): Promise<rea
 /**
  * The U24 probe's verdict from what it read. Conclusive only when the worker answered the navigation; a route that could
  * not be installed, or an error after a navigation that succeeded (reading it, or removing the route), is inconclusive,
- * never a broken navigation. Only routed navigation requests decide it, and it says when the worker itself sent every
- * one of them (its fallback fetch, with no preload response).
+ * never a broken navigation. Every request the route saw for the probed path decides it, classified only by whether the
+ * worker sent it; the navigation preload requests the server received are measured at the server, never inferred.
  */
 const readProbeVerdict = (reading: {
   setupError: string | undefined;
@@ -185,7 +191,8 @@ const readProbeVerdict = (reading: {
   readError: string | undefined;
   navigationPreload: NavigationPreloadState | undefined;
   fromServiceWorker: boolean | undefined;
-  routed: ReadonlyArray<{ navigation: boolean; fromServiceWorker: boolean }>;
+  routed: ReadonlyArray<{ fromServiceWorker: boolean }>;
+  serverPreloadRequests: number;
 }): string => {
   if (reading.setupError !== undefined) {
     return 'inconclusive: the probe could not install the worker';
@@ -205,13 +212,46 @@ const readProbeVerdict = (reading: {
   if (reading.fromServiceWorker !== true) {
     return 'inconclusive: the worker did not answer the navigation';
   }
-  const navigations = reading.routed.filter((entry) => entry.navigation);
-  if (navigations.length === 0) {
-    return 'no context route sees the navigation: U24 must hold the document at a stand-in server';
+  if (reading.routed.length === 0) {
+    return 'no context route sees a request for the navigation: U24 must hold the document at a stand-in server';
   }
-  return navigations.every((entry) => entry.fromServiceWorker)
-    ? 'a context route sees the navigation only as the worker’s own fetch, with no preload response: U24 can be forced by a route'
-    : 'a context route sees the navigation: U24 can be forced by a route';
+  if (reading.routed.some((entry) => !entry.fromServiceWorker)) {
+    return 'a context route sees the page’s request for the navigation: U24 can be forced by a route';
+  }
+  return reading.serverPreloadRequests === 0
+    ? 'a context route sees only the worker’s own fetch, and the server received no navigation preload request: U24 can be forced by a route'
+    : 'inconclusive: a context route sees only the worker’s own fetch, and the server also received a navigation preload request the route did not see';
+};
+
+/**
+ * Settles with `work`, or rejects once `ms` pass, so a step that hangs is recorded, not the test's timeout. `work` is
+ * awaited inside, so a rejection that comes after the bound is handled, never unhandled.
+ */
+const within = async <T>(work: Promise<T>, ms: number, what: string): Promise<T> => {
+  const settled = (async (): Promise<{ value: T } | { error: unknown }> => {
+    try {
+      return { value: await work };
+    } catch (error) {
+      return { error };
+    }
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const outcome = await Promise.race([
+      settled,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${what} did not settle within ${String(ms)} ms`));
+        }, ms);
+      }),
+    ]);
+    if ('error' in outcome) {
+      throw outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error));
+    }
+    return outcome.value;
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 const isolatedFromCache = {
@@ -383,11 +423,12 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await persistent.addInitScript(() => {
           Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
         });
-        /* Counting starts when the offline reload commits, which is the main frame's first commit after the reload's
-           navigation request was sent (a same-document navigation sends none): a request the previous document made
-           (and the reload aborts) is not the offline render's. It stops before the browser goes back online. */
+        /* Counting starts at the response to the offline reload's own navigation request: the first main-frame
+           navigation request the page sends once the reload starts. A same-document navigation (pushState,
+           replaceState) sends no request, so it cannot start counting early, and a request the previous document made
+           (and the reload aborts) is not the offline render's. Counting stops before the browser goes back online. */
         let reloading = false;
-        let reloadSent = false;
+        let reloadRequest: PageRequest | undefined;
         let offlineCommitted = false;
         const offlineRequests = new WeakSet<PageRequest>();
         const onlineWasm = new Set<string>();
@@ -401,11 +442,12 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           }
           if (
             reloading &&
+            reloadRequest === undefined &&
             request.serviceWorker() === null &&
             request.isNavigationRequest() &&
             request.frame().parentFrame() === null
           ) {
-            reloadSent = true;
+            reloadRequest = request;
           }
         });
         persistent.on('requestfailed', (request) => {
@@ -415,6 +457,11 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           }
         });
         persistent.on('response', (response) => {
+          // Only while offline: a reload answered after the browser is back online starts no offline count.
+          if (reloading && reloadRequest !== undefined && response.request() === reloadRequest) {
+            offlineCommitted = true;
+            return;
+          }
           const { pathname } = new URL(response.url());
           if (response.request().serviceWorker() !== null || !kernelRequest.test(pathname)) {
             return;
@@ -463,13 +510,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           })
           .toStrictEqual([]);
 
-        const onCommit = (frame: Frame): void => {
-          if (frame === page.mainFrame() && reloadSent) {
-            offlineCommitted = true;
-          }
-        };
         await persistent.setOffline(true);
-        page.on('framenavigated', onCommit);
         reloading = true;
         /* A kernel that fails offline also stops the render: the failed requests are asserted first, so the row names
            the files rather than the render's timeout. */
@@ -481,7 +522,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         } catch (error) {
           renderError = error instanceof Error ? error : new Error(String(error));
         } finally {
-          page.off('framenavigated', onCommit);
+          reloading = false;
           // No wasm that arrives once the browser is back online counts as an offline arrival.
           offlineCommitted = false;
           await persistent.setOffline(false);
@@ -504,9 +545,10 @@ describe('the web app’s service worker on a built app (PL7)', () => {
    * `main` at its setup check, no request held. Since FP1 every network answer to a navigation is the navigation
    * preload response (`service-worker.ts`, `readNavigation`), which a route may never see. The probe opens `/projects`,
    * which has no worker class and so passes through as the navigation preload response, as `/usage` does, with a route
-   * on its URL that lets every request go on, and records whether the route saw it. Its reading goes to an artifact and
-   * a notice for U24's owner, the loading thread that owns S-shell (#2116); whatever it reads, including a navigation
-   * that fails, is recorded, and only writing the artifact or the notice can fail it.
+   * on its URL that lets every request go on, and records what the route saw and whether the server received the
+   * navigation as navigation preload (its request header). Its reading goes to an artifact and a notice for U24's
+   * owner, the loading thread that owns S-shell (#2116); whatever it reads, including a navigation that fails, is
+   * recorded, and only writing the artifact or the notice can fail it.
    */
   it('U24 probe, report only: records whether a context route sees a navigation the worker answers through navigation preload', async ({
     annotate,
@@ -522,6 +564,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       });
       await route.fallback();
     };
+    /* Every step is bounded, so the worst case stays under the test's 120 s and a hang is recorded, not a timeout:
+       setup 15 s open + 45 s worker + 5 s preload state, then 5 s route + 15 s navigation + 5 s read + 5 s unroute +
+       5 s close, 100 s in all, before the artifact and the notice are written. */
     let setupError: string | undefined;
     let routeError: string | undefined;
     let navigationError: string | undefined;
@@ -530,26 +575,34 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     let navigationPreload: NavigationPreloadState | undefined;
     let opened: Awaited<ReturnType<typeof readOpen>> | undefined;
     let serverRequests = 0;
+    let serverPreloadRequests = 0;
     let page: Page | undefined;
     try {
       page = await newPage();
-      await page.goto(`${origin()}${probed}`);
-      await waitForControllingWorker(page);
-      navigationPreload = await page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.ready;
-        return registration.navigationPreload.getState();
-      });
+      await page.goto(`${origin()}${probed}`, { timeout: 15_000 });
+      await waitForControllingWorker(page, 45_000);
+      navigationPreload = await within(
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.ready;
+          return registration.navigationPreload.getState();
+        }),
+        5000,
+        'reading the navigation preload state',
+      );
     } catch (error) {
       setupError = describeError(error);
     }
     if (page !== undefined && setupError === undefined) {
       const asked = server?.requested.length ?? 0;
       let response: PageResponse | undefined;
-      routeError = await context?.route(matches, observe).then(() => undefined, describeError);
+      routeError = await within(
+        (context ?? expect.fail('the browser did not start')).route(matches, observe),
+        5000,
+        'installing the route',
+      ).then(() => undefined, describeError);
       if (routeError === undefined) {
         try {
-          // Bounded below the test's 120 s with the setup's waits, so a slow navigation is recorded, not a timeout.
-          const answer = await page.goto(`${origin()}${probed}`, { timeout: 20_000 });
+          const answer = await page.goto(`${origin()}${probed}`, { timeout: 15_000 });
           if (answer === null) {
             navigationError = 'the navigation had no response';
           } else {
@@ -561,15 +614,21 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       }
       if (response !== undefined) {
         try {
-          opened = await readOpen(page, response);
+          opened = await within(readOpen(page, response), 5000, 'reading the navigation');
         } catch (error) {
           readError = describeError(error);
         }
       }
-      await context?.unroute(matches, observe).catch((error: unknown) => {
+      await within(
+        (context ?? expect.fail('the browser did not start')).unroute(matches, observe),
+        5000,
+        'removing the route',
+      ).catch((error: unknown) => {
         unrouteError = describeError(error);
       });
-      serverRequests = (server?.requested ?? []).slice(asked).filter((path) => path === probed).length;
+      const probedRequests = (server?.requested ?? []).slice(asked).filter((entry) => entry.path === probed);
+      serverRequests = probedRequests.length;
+      serverPreloadRequests = probedRequests.filter((entry) => entry.navigationPreload).length;
     }
     const verdict = readProbeVerdict({
       setupError,
@@ -579,12 +638,14 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       navigationPreload,
       fromServiceWorker: opened?.fromServiceWorker,
       routed,
+      serverPreloadRequests,
     });
     const reading = {
       path: probed,
       navigationPreload,
       routed,
       serverRequests,
+      serverPreloadRequests,
       fromServiceWorker: opened?.fromServiceWorker,
       servedFromCache: opened?.servedFromCache,
       status: opened?.status,
@@ -595,7 +656,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       unrouteError,
       verdict,
     };
-    await page?.close().catch(() => undefined);
+    if (page !== undefined) {
+      await within(page.close(), 5000, 'closing the page').catch(() => undefined);
+    }
     await mkdir(join(outputRoot, 'service-worker'), { recursive: true });
     await writeFile(
       join(outputRoot, 'service-worker/u24-navigation-preload-probe.json'),

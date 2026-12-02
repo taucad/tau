@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import type { CloudLoadRecord, CloudRequestCounts, CloudStandInDelays } from '#support/cloud-stand-ins.js';
+import type { PrecacheReading } from '#support/billing-usage-fixture.js';
 import { readMissingPrecacheEntries, setTargetOffline, waitForOfflineShell } from '#support/billing-usage-fixture.js';
 import {
   cloudDefectRow,
@@ -56,6 +57,16 @@ const precondition = (condition: boolean, message: string): void => {
   if (!condition) {
     throw new Error(message);
   }
+};
+/** F14's precondition message for a precache reading that is not complete. */
+const describePrecacheFault = (reading: PrecacheReading | undefined): string => {
+  if (reading === undefined) {
+    return 'the precache list could not be read';
+  }
+  if (reading.cache === 'absent') {
+    return `the precache cache name did not match: no ${reading.expected}; tau-precache caches present: ${reading.present.join(', ') || 'none'}`;
+  }
+  return `the precache lacks ${String(reading.missing.length)} entries of the build's list, first ${reading.missing.slice(0, 10).join(', ')}`;
 };
 const workspace = selectors.getByCss('[data-project-workspace]');
 /** How long K-f holds the usage document, as the audit's 17 to 19 s stalls held it. Milliseconds. */
@@ -385,8 +396,8 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
    * hidden, and the empty live regions are not one, and a revealed strip still counts. The row reads neither the panes
    * nor the viewer.
    *
-   * Turned green by the whole-catalogue precache (offline blueprint revision 6's first package, course review R1/R4;
-   * replaces WP2a): it holds the file service's workers, whose absence is the alert this row reads today.
+   * Turned green by the whole-catalogue precache (offline blueprint revision 6's first package, course review R1/R4,
+   * operator-adopted 2026-12-01; replaces WP2a): it holds the file service's workers, whose absence is the alert this row reads today.
    */
   cloudDefectRow(
     {
@@ -408,23 +419,18 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
       /* The precache must hold every entry of the build's list, read for up to 60 s as WP1 words the bound. The
          worker fills it once, during install, so after activation the reading does not change. An entry it lacks, or
          a list that cannot be read, is a setup fault, never the defect: the row reads the product offline. */
-      let missing: readonly string[] | undefined;
+      let precached: PrecacheReading | undefined;
       await expect
         .poll(
           async () => {
-            missing = await readMissingPrecacheEntries();
-            return missing.length;
+            precached = await readMissingPrecacheEntries();
+            return precached.cache === 'found' ? precached.missing.length : undefined;
           },
           { timeout: 60_000, interval: 500 },
         )
         .toBe(0)
         .catch(() => undefined);
-      precondition(
-        missing?.length === 0,
-        missing === undefined
-          ? 'the precache list could not be read'
-          : `the precache lacks ${String(missing.length)} entries of the build's list, first ${missing.slice(0, 10).join(', ')}`,
-      );
+      precondition(precached?.cache === 'found' && precached.missing.length === 0, describePrecacheFault(precached));
       await target.navigate(route);
       await waitForSettledProject();
       await setTargetOffline(true);

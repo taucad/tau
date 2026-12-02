@@ -384,7 +384,10 @@ describe('createPythonSeal', () => {
           const present = join(base, 'present.py');
           writeFileSync(present, 'x = 1\n');
 
-          const described = JSON.parse(await describeWindowsPaths([present, join(base, 'missing')])) as {
+          const raw = await describeWindowsPaths([present, join(base, 'missing')]);
+
+          expect(raw).toMatch(/^\{/u);
+          const described = JSON.parse(raw) as {
             paths: Array<Record<string, unknown>>;
             live: Array<Record<string, unknown>>;
           };

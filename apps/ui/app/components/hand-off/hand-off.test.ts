@@ -634,6 +634,66 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     expect(statusOf(box)).toBe('');
   });
 
+  /* Send activated from the keyboard keeps focus: Escape there, still in the box, cancels as it does in the input. */
+  it.each([
+    { name: 'the served script', make: serveInBox },
+    { name: 'the tracker', make: trackInBox },
+  ])('should cancel a queued send on Escape while Send has focus, from $name, leaving focus on Send', ({ make }) => {
+    const { box, input } = make();
+    const send = box.querySelector<HTMLButtonElement>(`[${handOffSendAttribute}]`)!;
+    play(input, [{ kind: 'type', text: 'Make a bracket.' }]);
+    send.focus();
+    send.click();
+    expect(captureHandOff(input).submitQueued).toBe(true);
+
+    send.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(false);
+    expect(statusOf(box)).toBe('Send cancelled.');
+    expect(captureHandOff(input).submitQueued).toBe(false);
+    expect(document.activeElement).toBe(send);
+    expect(input.value).toBe('Make a bracket.');
+  });
+
+  it('should leave a queued send alone on Escape outside its box', () => {
+    const { box, input } = trackInBox();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    play(input, [{ kind: 'type', text: 'Make a bracket.' }, { kind: 'send' }]);
+    outside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(true);
+    expect(captureHandOff(input).submitQueued).toBe(true);
+  });
+
+  /* A removed box must not stay reachable from the document: one shared listener serves every input. */
+  it('should add at most one document listener for any number of inputs, served or tracked', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    serveInBox();
+    serveInBox();
+    trackInBox();
+    trackInBox();
+    const types = added.mock.calls.map(([type]) => type).filter((type) => type !== 'DOMContentLoaded');
+    expect(types.filter((type) => type === 'click').length).toBeLessThanOrEqual(1);
+    expect(types.filter((type) => type === 'keydown').length).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    { name: 'the served script', make: serveInBox },
+    { name: 'the tracker', make: trackInBox },
+  ])('should follow an input from $name into another box: only its new box’s Send queues it', ({ make }) => {
+    const first = make();
+    const second = trackInBox();
+    const moved = first.input;
+    second.input.remove();
+    second.box.append(moved);
+    play(moved, [{ kind: 'type', text: 'Make a bracket.' }]);
+    first.box.querySelector<HTMLElement>(`[${handOffSendAttribute}]`)?.click();
+    expect(captureHandOff(moved).submitQueued).toBe(false);
+    second.box.querySelector<HTMLElement>(`[${handOffSendAttribute}]`)?.click();
+    expect(captureHandOff(moved).submitQueued).toBe(true);
+    expect(Object.hasOwn(second.box.dataset, 'queuedSend')).toBe(true);
+    expect(Object.hasOwn(first.box.dataset, 'queuedSend')).toBe(false);
+  });
+
   it("should queue only the input in the tapped Send's own box", () => {
     const served = serveInBox();
     const tracked = trackInBox();

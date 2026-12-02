@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { walkConcurrent } from '#concurrency.js';
+import { walkConcurrent } from '#project-index/project-indexes.js';
 
 type Tree = Readonly<Record<string, readonly string[]>>;
 

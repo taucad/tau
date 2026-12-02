@@ -953,7 +953,7 @@ export class ProjectIndex {
    */
   public trusted(path: string, vouch?: Vouch): boolean {
     const entry = this.entry(path);
-    if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this._isStale(path)) {
+    if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this.isStale(path)) {
       return false;
     }
     if (vouch !== undefined) {
@@ -971,7 +971,7 @@ export class ProjectIndex {
    * @returns Whether a read may record facts here.
    */
   public settled(path: string): boolean {
-    return this._complete && this._observing.size === 0 && !this._isStale(path);
+    return this._complete && this._observing.size === 0 && !this.isStale(path);
   }
 
   /**
@@ -999,7 +999,7 @@ export class ProjectIndex {
     const previous = node.factsAt;
     const mergeable =
       previous !== undefined &&
-      !this._isStale(path) &&
+      !this.isStale(path) &&
       at.observedAt >= previous.observedAt &&
       previous.mtimeMs !== undefined &&
       previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds;
@@ -1178,6 +1178,21 @@ export class ProjectIndex {
     return pending;
   }
 
+  /**
+   * Whether an external fact left the path, or an ancestor, unknown since it was last observed.
+   *
+   * @param path - Root-relative path.
+   * @returns Whether it is unknown.
+   */
+  public isStale(path: string): boolean {
+    for (const stale of this._stale) {
+      if (isUnder(path, stale)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /*
    * An arriving entry lands: its bytes are at its path now, pending when they are its placeholder's. Only bytes the
    * tree's size could be land it: a failed step's move-back puts the old file there, which is not the tree (I7).
@@ -1315,15 +1330,6 @@ export class ProjectIndex {
         }
       }
     }
-  }
-
-  private _isStale(path: string): boolean {
-    for (const stale of this._stale) {
-      if (isUnder(path, stale)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private _validFacts(entry: NodeFacts): ContentFacts | undefined {

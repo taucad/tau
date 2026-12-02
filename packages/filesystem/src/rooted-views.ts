@@ -1517,7 +1517,9 @@ export class RootedViews {
                   trustOptions?.signal?.throwIfAborted();
                   const entries = index
                     .statTree('', trustOptions?.admits === undefined ? {} : { admits: trustOptions.admits })
-                    .filter((entry) => entry.type === 'file');
+                    .filter((entry) => entry.type === 'file')
+                    /* A path a notice left unknown may have changed since it was listed: no stat matches a row. */
+                    .map((entry) => (index.isStale(entry.path) ? { ...entry, size: Number.NaN } : entry));
                   return ruleFiles(trust, captured.providerBasePath, entries);
                 },
               });

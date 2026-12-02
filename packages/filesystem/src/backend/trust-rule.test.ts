@@ -1159,7 +1159,7 @@ describe('the rooted view with trust on', () => {
     }
   });
 
-  it('keeps a file in the answer when a notice lands during the walk and its re-stat fails other than absent (E1b-2P)', async () => {
+  it('keeps a file in the answer, untrusted, when a notice lands during the walk and its re-stat fails other than absent (E1b-2P)', async () => {
     const world = await newTrustWorld({ policy: tauPathPolicy });
     await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
     await withWriteScope(world.live, { paths: ['proj/b.ts'] }, async () => world.live.writeFile('proj/b.ts', 'bbbb'));
@@ -1191,7 +1191,9 @@ describe('the rooted view with trust on', () => {
       const answer = await view.trustedEntries!({ admits });
 
       expect(failures).toEqual(['proj/b.ts']);
-      expect([...answer.trusted, ...answer.untrusted].map(({ path }) => path).toSorted()).toEqual(['a.ts', 'b.ts']);
+      /* Kept, and not trusted: the notice says it may have changed after the walk listed it. */
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['a.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'b.ts', reason: 'stat' }]);
     } finally {
       service.dispose();
     }

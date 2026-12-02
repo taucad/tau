@@ -82,4 +82,21 @@ $daclA = ((Get-Acl -LiteralPath $a).Sddl -replace '^.*?D:[A-Z]*', '') -replace '
 $c = Join-Path $a 'C'; New-Item -ItemType Directory -Force -Path $c | Out-Null; Set-Content -LiteralPath (Join-Path $c 'f.txt') -Value x
 $paths = @($a, $c, (Join-Path $c 'f.txt'))
 & $show 'new-child under AI parent'
+# V6: the app's order. A deny on A propagates (every object auto-inherited), is removed, and restore gives B (which
+# the launch journaled before it was auto-inherited) its original flags back without AI, while B's child C keeps AI.
+# Then the next launch's deny on A propagates.
+$a = Join-Path $base 'mixed\A'; $b = Join-Path $a 'B'; $c = Join-Path $b 'C'; $f = Join-Path $c 'file.txt'
+New-Item -ItemType Directory -Force -Path $c | Out-Null; Set-Content -LiteralPath $f -Value x
+$paths = @($a, $b, $c, $f)
+$daclA = ((Get-Acl -LiteralPath $a).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+[Sd]::Named($a, "D:(D;OICI;FA;;;$guests)$daclA")
+[Sd]::Named($a, "D:$daclA")
+& $show 'mixed restored'
+$daclB = ((Get-Acl -LiteralPath $b).Sddl -replace '^.*?D:[A-Z]*', '') -replace 'S:.*$', ''
+[Sd]::Kernel($b, "D:$daclB")
+& $show 'mixed B settled without AI'
+[Sd]::Named($a, "D:(D;OICI;FA;;;$guests)$daclA")
+& $show 'mixed next deny'
+[Sd]::Named($a, "D:(A;OICI;0x1200a9;;;S-1-5-32-545)(D;OICI;FA;;;$guests)$daclA")
+& $show 'mixed then grant'
 Remove-Item -LiteralPath $base -Recurse -Force

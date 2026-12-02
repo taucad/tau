@@ -220,6 +220,8 @@ Prefer `await expect(promise).rejects.toThrow()` over try/catch for simple rejec
 
 For fake timers with async operations, start the call without awaiting it, advance with `await vi.advanceTimersByTimeAsync(...)`, then await the assertion on the pending promise, and restore real timers in `finally`. The § 1 example shows the whole sequence.
 
+A config whose code under test imports `node:timers` or `node:timers/promises` sets `fakeTimers: { fakeNodeBuiltins: true }`, so `vi.useFakeTimers()` also fakes those imports (Vitest 6's planned default). Without it, a named import such as `import { setTimeout } from 'node:timers/promises'` keeps real time under fake timers and the test waits on the clock. It is set in the Node configs of `agent-host`, `revisions`, `host`, `cli`, `desktop`, `api-database`, `api-git-core` and `api-git-mirror`.
+
 ## 7. Immutability and Side-Effect Checks
 
 When a function must not mutate its inputs, verify the original values are unchanged after the call. Verify that outputs are new references.

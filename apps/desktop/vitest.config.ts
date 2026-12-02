@@ -30,6 +30,8 @@ export default defineConfig({
     execArgv: process.versions.v8.startsWith('13.')
       ? ['--wasm-wrapper-tiering-budget=1000000000', '--no-wasm-code-gc']
       : [],
+    /* Fakes `node:timers` and `node:timers/promises` too (Vitest 6's default): code under test here imports them. */
+    fakeTimers: { fakeNodeBuiltins: true },
     reporters: testReporters('verbose'),
     retry: testRetry(),
     coverage: {

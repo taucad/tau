@@ -18,7 +18,8 @@
  * - **The build floor** a page handed the worker is kept in a cache of its own ({@link storeBuildFloor}), so a worker
  *   started later knows it without the network (FP2).
  */
-import { isQuotaError } from '#offline/service-worker-routing.js';
+import { answerVersionState, isQuotaError } from '#offline/service-worker-routing.js';
+import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** A cache as the store uses it. */
 export type StoreCache = Pick<Cache, 'keys' | 'match' | 'put' | 'delete'>;
@@ -49,6 +50,22 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
   const lists = await Promise.all(caches.map(async (cache) => cache.keys()));
   return new Set(lists.flat().map((request) => request.url));
 };
+
+/**
+ * The worker's answer to the version-state question (R7), read from its precache as it is now: a file deleted since
+ * the in-memory index loaded counts as missing, and the index is not consulted, so the answer never waits for it.
+ *
+ * @param precache - The worker's precache, or `undefined` when it does not exist (deleted, or never created).
+ * @param cacheKeys - The cache key of every entry of the worker's precache list.
+ * @param buildId - The worker's own build.
+ * @returns The answer to post on the asking page's port.
+ */
+export const readVersionState = async (
+  precache: StoreCache | undefined,
+  cacheKeys: Iterable<string>,
+  buildId: number,
+): Promise<VersionStateAnswer> =>
+  answerVersionState(cacheKeys, await readStoredUrls(precache === undefined ? [] : [precache]), buildId);
 
 /**
  * A hashed file's copy in the HTTP cache, read without a network request, or `undefined` on a miss.

@@ -3,7 +3,7 @@ title: 'Testing Policy'
 description: 'Writing high-quality tests across the Tau monorepo. Assert observable behavior, error assertions, resource cleanup, mock factories, and async patterns. Covers Vitest, kernel tests, and API tests.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-30'
+updated: '2026-12-02'
 related:
   - docs/policy/react-testing-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -480,6 +480,22 @@ describe('RevisionPort conformance', { shuffle: false }, () => {
   });
 });
 ```
+
+## 17. Local Test Loop
+
+These are Vitest 5.1 tools for a local or agent run after a red `nx test`. They never replace the root-cause and evidence rules of § 16: a local run is never flake evidence (§ 16.5).
+
+### 17.1 Rerun Only the Last Failures
+
+After a red run, rerun only the tests that failed with `--last-failed`, then run the whole target once before you push.
+
+```bash
+pnpm nx test <project> --skip-nx-cache -- --last-failed
+```
+
+- **Where the list lives.** Vitest reads the failures from its results cache (`node_modules/.vite/vitest/<hash>/results.json` next to the config) and selects them by full test name; the other tests in those files are skipped. The cache belongs to the config's directory, so rerun the same project and config that failed.
+- **Skip the Nx cache.** A green `--last-failed` run is cached by Nx, and an identical later call replays it instead of running Vitest. Pass `--skip-nx-cache` while you iterate.
+- **No failures recorded.** With no failure in the cache, Vitest prints `No failed tests found` and exits 1. That means the previous run was green, or ran another project or config; run the whole target.
 
 ## Summary Checklist
 

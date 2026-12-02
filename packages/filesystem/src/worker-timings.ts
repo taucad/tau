@@ -117,6 +117,8 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
  * - `compare.trusted` / `compare.measured`: paths a checkout comparison took from trusted rows, and those it measured
  *   (E1b; not counted yet).
+ * - `compare.listing-objects`: head tree objects a checkout comparison read for its listing pruned by subtree id (0
+ *   when its rows are the head's; E1b-HL).
  * - `trust.measure-refused`: measures whose record the trust table refused: the epoch or the row's version moved, or a
  *   mark named the path (E1b; not counted yet).
  *
@@ -186,6 +188,7 @@ export const workerTimingCounters = [
   /* Trust from rows (E1b): paths a comparison trusted and measured, and measures whose record was refused. */
   'compare.trusted',
   'compare.measured',
+  'compare.listing-objects',
   'trust.measure-refused',
 ] as const;
 

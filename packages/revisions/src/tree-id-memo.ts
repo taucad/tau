@@ -303,6 +303,15 @@ export type TreeIdMemo = Readonly<{
    * @returns Lowercase hexadecimal tree object id.
    */
   treeIdOfEntries: (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat) => string;
+  /**
+   * {@link TreeIdMemo.treeIdOfEntries} as the object graph, every subtree's id on it (HL-M): what a head listing is
+   * pruned against. Its blobs have no bytes.
+   *
+   * @param files - Each file's mode and blob id, by its tree path.
+   * @param format - The store's recorded object hash, as for {@link TreeIdMemo.treeIdOfEntries}.
+   * @returns The root tree object.
+   */
+  treeObjectOfEntries: (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat) => TreeObject;
 }>;
 
 /** One file of a tree, known by its mode and blob id alone. @internal */
@@ -415,11 +424,14 @@ export const createTreeIdMemo = (): TreeIdMemo => {
     return held[format];
   };
 
+  /* A file known by its id alone (E1b) is never hashed, and has no bytes to write. */
+  const treeObjectOfEntries = (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat): TreeObject =>
+    hashTree(files, format, (file: TreeEntryId) => ({ oid: file.oid, content: noBytes }));
+
   return {
     treeId: (tree, format) => treeObject(tree, format).oid,
     treeObject,
-    /* A file known by its id alone (E1b) is never hashed, and has no bytes to write. */
-    treeIdOfEntries: (files, format) =>
-      hashTree(files, format, (file: TreeEntryId) => ({ oid: file.oid, content: noBytes })).oid,
+    treeIdOfEntries: (files, format) => treeObjectOfEntries(files, format).oid,
+    treeObjectOfEntries,
   };
 };

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02T10:54:29.532Z",
+  "updatedAt": "2026-12-02T11:00:41.151Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -15763,6 +15763,19 @@
       "counted": 1788,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 46865922315,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "9a17c782fb758588451b8fd1fee354b4eac351c5",
+      "at": "2026-12-02T11:00:28Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -16109,14 +16122,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 284,
-      "tests": 284,
+      "executions": 285,
+      "tests": 285,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-02T10:29:34Z",
+      "lastSeen": "2026-12-02T11:00:28Z",
       "targets": {
-        "vitest linux-x64 project=suites": 251
+        "vitest linux-x64 project=suites": 252
       }
     },
     "archive-core:test": {
@@ -151282,6 +151295,15 @@
           "passes": 1
         }
       ]
+    },
+    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #3283 2026-12-02": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
+      "since": "2026-12-02T11:00:41.151Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #3234 2026-12-01": {
       "path": "packages/host/quarantine.json",

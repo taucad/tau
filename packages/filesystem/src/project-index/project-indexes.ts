@@ -17,7 +17,7 @@
 import { joinRelativePath, normalizePath } from '@taucad/utils/path';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { factsConcurrency, getFileContentMetadata, measureContentFacts } from '#content-metadata.js';
-import { directoryConcurrency, mapConcurrent, statConcurrency, walkConcurrent } from '#concurrency.js';
+import { directoryConcurrency, mapConcurrent, statConcurrency } from '#concurrency.js';
 import type { IoLane } from '#io-scheduler.js';
 import { workerTimings } from '#worker-timings.js';
 import type { ContentFacts, ContentFactsOptions, FileStatEntry, FileSystemProvider, PathPolicy } from '#types.js';
@@ -334,6 +334,59 @@ const landingOf = (expected: ReadonlyMap<string, ExpectedAnswer>, removed: reado
 };
 
 /**
+ * Visit a tree from `start`, each visit answering the nodes it found under its own, with at most `limit` visits in
+ * flight: a rolling pool, not level by level, so a slow directory holds up only what lies under it (STO-25 E1b-2P: the
+ * trust rule's stat pass over 2,000 files in 1,340 directories took 307 ms level by level in Chromium, 194 ms so).
+ * A node is visited only after the visit that found it, so a parent's visit always precedes its children's. The first
+ * visit to fail rejects the walk once the visits in flight have settled; nothing more is started after it.
+ *
+ * @internal
+ * @param start - The first node.
+ * @param limit - Maximum number of visits in flight; one when it is below one or not a number.
+ * @param visit - One node's visit: the nodes it found.
+ * @returns Once every visit has settled; the first failure, if any.
+ */
+export async function walkConcurrent<Node>(
+  start: Node,
+  limit: number,
+  visit: (node: Node) => Promise<readonly Node[]>,
+): Promise<void> {
+  const queue = [start];
+  const done = Promise.withResolvers<void>();
+  let running = 0;
+  let failure: Readonly<{ error: unknown }> | undefined;
+  /* Start what the free slots allow (a limit below one, or not a number, is one); once nothing runs, the walk ends. */
+  const next = (): void => {
+    while (queue.length > 0 && (running < limit || running === 0)) {
+      if (failure) {
+        break;
+      }
+      running += 1;
+      void run(queue.shift()!);
+    }
+    if (running === 0) {
+      if (failure) {
+        done.reject(failure.error);
+      } else {
+        done.resolve();
+      }
+    }
+  };
+  /* One slot: its visit, then the next starts once it settles. */
+  const run = async (node: Node): Promise<void> => {
+    try {
+      queue.push(...(await visit(node)));
+    } catch (error) {
+      failure ??= { error };
+    }
+    running -= 1;
+    next();
+  };
+  next();
+  return done.promise;
+}
+
+/**
  * The set of Project Indexes, one per root.
  *
  * @public
@@ -479,20 +532,20 @@ export class ProjectIndexes {
     options?: Readonly<{ lane?: IoLane; vouch?: boolean; fresh?: boolean }>,
   ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
-    const decide = async (result: IndexCompareResult): Promise<IndexCompareResult> =>
-      options?.vouch === false ? result : this._vouchRacy(key, result);
     const state = this._states.get(key);
-    if (state?.index.isComplete !== true) {
+    let result: IndexCompareResult;
+    if (state?.index.isComplete === true) {
+      result = await this._observe(key, state.index, '', options?.lane);
+    } else {
       /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
       const joined = this._opening.has(key);
-      await this.ready(key);
-      const opened = this._states.get(key);
-      if (options?.fresh === true && joined && opened?.index.isComplete === true) {
-        return decide(await this._observe(key, opened.index, '', options.lane));
-      }
-      return decide(opened?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
+      const index = await this.ready(key);
+      result =
+        options?.fresh === true && joined
+          ? await this._observe(key, index, '', options.lane)
+          : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
     }
-    return decide(await this._observe(key, state.index, '', options?.lane));
+    return options?.vouch === false ? result : this._vouchRacy(key, result);
   }
 
   /**

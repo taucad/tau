@@ -17,7 +17,7 @@
 import { joinRelativePath, normalizePath } from '@taucad/utils/path';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { factsConcurrency, getFileContentMetadata, measureContentFacts } from '#content-metadata.js';
-import { directoryConcurrency, mapConcurrent, statConcurrency } from '#concurrency.js';
+import { directoryConcurrency, mapConcurrent, statConcurrency, walkConcurrent } from '#concurrency.js';
 import type { IoLane } from '#io-scheduler.js';
 import { workerTimings } from '#worker-timings.js';
 import type { ContentFacts, ContentFactsOptions, FileStatEntry, FileSystemProvider, PathPolicy } from '#types.js';
@@ -2137,30 +2137,28 @@ export class ProjectIndexes {
     return result;
   }
 
-  /** Every entry under `prefix` with head metadata, one listing per directory level. */
+  /**
+   * Every entry under `prefix` with head metadata: one listing per directory, at most {@link directoryConcurrency} in
+   * flight, each directory listed as soon as its parent's listing found it (a parent's row precedes its children's).
+   */
   private async _list(resolution: IndexRootResolution, prefix: string): Promise<ObservedRow[]> {
     const { provider, path: base } = resolution;
     const rows: ObservedRow[] = [];
-    let level = [prefix];
-    while (level.length > 0) {
-      // oxlint-disable-next-line no-await-in-loop -- one level at a time bounds the listings in flight.
-      const listed = await mapConcurrent(level, directoryConcurrency, async (directory) => {
-        const providerPath = joinRelativePath(base, directory);
-        const children = await this._listDirectory(provider, providerPath);
-        return children.map((child) => ({ ...child, path: joinRelativePath(directory, child.name) }));
-      });
-      const next: string[] = [];
-      for (const child of listed.flat()) {
-        if (this._excluded(child.path)) {
+    await walkConcurrent(prefix, directoryConcurrency, async (directory) => {
+      const children = await this._listDirectory(provider, joinRelativePath(base, directory));
+      const found: string[] = [];
+      for (const child of children) {
+        const path = joinRelativePath(directory, child.name);
+        if (this._excluded(path)) {
           continue;
         }
-        rows.push({ path: child.path, kind: child.kind, size: child.size, mtimeMs: child.mtimeMs });
+        rows.push({ path, kind: child.kind, size: child.size, mtimeMs: child.mtimeMs });
         if (child.kind === 'dir') {
-          next.push(child.path);
+          found.push(path);
         }
       }
-      level = next;
-    }
+      return found;
+    });
     return rows;
   }
 

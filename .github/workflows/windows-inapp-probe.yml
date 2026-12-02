@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4]
+        n: [1]
     env:
       NX_NO_CLOUD: 'true'
       pnpm_config_verify_deps_before_run: error

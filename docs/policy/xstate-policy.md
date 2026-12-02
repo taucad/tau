@@ -3,7 +3,7 @@ title: 'XState Policy'
 description: 'State machine design, actor lifecycle, and React integration using XState v6. setup() schemas, transition functions, enqueue effects, invoke/spawn, useActorRef, cleanup patterns.'
 status: active
 created: '2026-03-04'
-updated: '2026-11-12'
+updated: '2026-12-02'
 related:
   - docs/research/xstate-patterns.md
   - docs/research/xstate-v6-migration-blueprint.md
@@ -257,7 +257,7 @@ These gaps are accepted debt, each with the change that retires it:
 - `environment` is the only sequencer of the ordered unload flush: every producer settles before any session's close cut (charter D26).
 - A long-lived machine the programme created or rewrote has a root `onError` that keeps the first fault (MC-R12, charter D23; `sessions.machine` is the D23 debt below). Among them, the runtime's own actors (focus, the session file check, the project session, the project runtime, the project, the leases, the file manager host and the runtime root) also report it once through `reportAppRuntimeFault`; the library discovery, recovery and access machines and the workbench layout keep it in context only. Library access's per-query child (`library-access-query`) answers its query with an error result instead. These machines hold host objects (a worker, the `DockviewApi`, the `QueryClient`, `document`) in callback-actor closures, never in context (charter D4; the two older machines are the D4 debt below). Time is `after` on the actor's clock (charter I15); the runtime forwards the `clock` it was created with.
 
-The programme retired these debts: the counted React effects, refs and timers that ran project and session orchestration, the project library and workbench layout (the event layer and the ratchet count zero in those files, with the two boundaries of React policy 5.5; effects that orchestrate through a helper the counter cannot see are recorded there as debt); the session hosts' own unload registrations; the open that carried only a project id (`open` carries its request; focus is its only outside sender, D7, and the registry re-raises a pending open with the request it held); the rebuild of the registry, the library and the chat store on an owner change (B9); and the last-fault handling of `project-session.machine`, `project-manager.machine` and `workspace-connection.machine`, which now keep the first fault.
+The programme retired these debts: the counted React effects, refs and timers that ran project and session orchestration, the project library and workbench layout (the event layer and the ratchet count zero in those files, with the two boundaries of React policy 5.5; effects that orchestrate through a helper the counter cannot see are debt under its rule there); the session hosts' own unload registrations; the open that carried only a project id (`open` carries its request; focus is its only outside sender, D7, and the registry re-raises a pending open with the request it held); the rebuild of the registry, the library and the chat store on an owner change (B9); and the last-fault handling of `project-session.machine`, `project-manager.machine` and `workspace-connection.machine`, which now keep the first fault.
 
 These are accepted debts, each with the change that retires it:
 

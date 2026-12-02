@@ -64,7 +64,7 @@ export async function mapConcurrent<Item, Result>(
  *
  * @internal
  * @param start - The first node.
- * @param limit - Maximum number of visits in flight.
+ * @param limit - Maximum number of visits in flight; one when it is below one or not a number.
  * @param visit - One node's visit: the nodes it found.
  */
 export async function walkConcurrent<Node>(
@@ -72,6 +72,9 @@ export async function walkConcurrent<Node>(
   limit: number,
   visit: (node: Node) => Promise<readonly Node[]>,
 ): Promise<void> {
+  /* A limit that is not a number of at least one visits one node at a time, never none (a walk that starts none never
+   * ends). */
+  const slots = Number.isNaN(limit) || limit < 1 ? 1 : limit;
   const queue: Node[] = [start];
   /* Each visit in flight, by a key it removes itself under once it settles. */
   const inFlight = new Map<symbol, Promise<void>>();
@@ -93,7 +96,7 @@ export async function walkConcurrent<Node>(
     );
   };
   while (failed() === undefined && (queue.length > 0 || inFlight.size > 0)) {
-    while (failed() === undefined && queue.length > 0 && inFlight.size < Math.max(1, limit)) {
+    while (failed() === undefined && queue.length > 0 && inFlight.size < slots) {
       begin(queue.shift()!);
     }
     if (inFlight.size > 0) {

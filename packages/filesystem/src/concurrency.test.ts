@@ -93,4 +93,50 @@ describe('walkConcurrent', () => {
     await expect(walking).rejects.toThrow('listing failed');
     expect(visited).not.toContain('ok/child');
   });
+
+  it('should reject only once the visits in flight have settled', async () => {
+    const events: string[] = [];
+    const failed = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const walking = walkConcurrent('', 4, async (node) => {
+      if (node === 'bad') {
+        failed.resolve();
+        throw new Error('listing failed');
+      }
+      if (node === 'slow') {
+        await held.promise;
+        events.push('slow settled');
+      }
+      return node === '' ? ['bad', 'slow'] : [];
+    });
+    const settled = (async () => {
+      try {
+        await walking;
+      } catch (error) {
+        events.push('rejected');
+        throw error;
+      }
+    })();
+    await failed.promise;
+    /* A turn of the event loop after the failure: the walk is still waiting for `slow`. */
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    expect(events).toEqual([]);
+
+    held.resolve();
+
+    await expect(settled).rejects.toThrow('listing failed');
+    expect(events).toEqual(['slow settled', 'rejected']);
+  });
+
+  it.each([0, -1, Number.NaN])('should visit one node at a time, every node, for a limit of %s', async (limit) => {
+    const tree: Tree = { '': ['a', 'b'], a: ['a/1'] };
+    const { events, visit, most } = walkOf(tree);
+
+    await walkConcurrent('', limit, visit);
+
+    expect(most()).toBe(1);
+    expect(events.filter((event) => event.startsWith('start ')).length).toBe(4);
+  });
 });

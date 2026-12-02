@@ -50,6 +50,8 @@
 (*                   it. The fold causes no resubscription. FALSE: the     *)
 (*                   fold anchors the block, as the spec plan had it       *)
 (*                   (`checkpoint-fold-ShownIsPrefix`)                     *)
+(*   DropAtCap       past the cap the writer drops the message's tail;     *)
+(*                   FALSE: it keeps growing (`no-cap-TailBounded`)        *)
 (* Environment switches: Relay (the subscriber is on a worker that only    *)
 (* relays), AllowHandover (fences and new generations happen), TailCap     *)
 (* (below NBlocks * MaxLen the tail overflows), FoldCheckpoint (the page   *)
@@ -64,11 +66,13 @@
 (* resubscription after an unknown-run hold overflows (the model's one run *)
 (* is known from the start). W2 and W4 cover those with rows.              *)
 (*                                                                         *)
-(* Bounds: the `pr` configurations hold one block and one subscription on  *)
-(* a relaying worker and up to two blocks and two subscriptions on the     *)
-(* writer's own, one or two units of content; `target-wide` checks the     *)
-(* relay at two subscriptions and `target-direct-wide` and                 *)
-(* `target-handover-wide` check safety at two blocks in the nightly tier.  *)
+(* Bounds: the passing relay configuration (`target`) holds one block,     *)
+(* one subscription and one change of holder; the passing configurations   *)
+(* on the writer's own worker hold up to two blocks and two                *)
+(* subscriptions, one to three units of content. In the nightly tier       *)
+(* `target-wide` checks the relay at two subscriptions, `target-long` at   *)
+(* three units, and `target-direct-wide` and `target-handover-wide` check  *)
+(* safety at two blocks.                                                   *)
 (*                                                                         *)
 (* Correspondence:                                                         *)
 (*   Start/Produce/EndBlock  `onLiveEvent` -> `createFanOut` `publish`      *)
@@ -90,11 +94,11 @@ CONSTANTS NBlocks,        \* blocks of the step's one message
           MaxGens,        \* changes of writer generation or holder
           TailCap,        \* the tail's cap, in content units
           KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk, FoldSparesAnchored,
-          Relay, AllowHandover, FoldCheckpoint, Labelled
+          DropAtCap, Relay, AllowHandover, FoldCheckpoint, Labelled
 
 ASSUME /\ NBlocks \in Nat \ {0} /\ MaxLen \in Nat \ {0} /\ MaxSubs \in Nat /\ MaxGens \in Nat /\ TailCap \in Nat
        /\ \A k \in {KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk,
-                    FoldSparesAnchored, Relay, AllowHandover, FoldCheckpoint, Labelled} : k \in BOOLEAN
+                    FoldSparesAnchored, DropAtCap, Relay, AllowHandover, FoldCheckpoint, Labelled} : k \in BOOLEAN
 
 Blocks == 1..NBlocks
 NoOffset == -1
@@ -245,7 +249,7 @@ Start(b) ==
 
 \* One delta. It extends the block's entry while the generation is live; without StartOnly a delta for a block with
 \* no entry creates one at its own position (a tail rebuilt from the middle of a block). Past the cap the message's
-\* tail is dropped and stays dropped.
+\* tail is dropped and stays dropped; without DropAtCap it keeps growing.
 Produce(b) ==
   /\ Writer /\ Open(b) /\ produced[b] < MaxLen
   /\ LET p == produced[b]
@@ -254,7 +258,7 @@ Produce(b) ==
                   ELSE IF KeepTail /\ gen = "live" /\ ~StartOnly /\ tail[b].st \in {"absent", "dropped"}
                   THEN [tail EXCEPT ![b] = [st |-> "entry", base |-> p, len |-> 1]]
                   ELSE tail
-         spill == TailSize(grown) > TailCap
+         spill == DropAtCap /\ TailSize(grown) > TailCap
      IN /\ tail' = IF spill THEN [c \in Blocks |-> IF grown[c].st = "entry" THEN Dropped ELSE grown[c]] ELSE grown
         /\ msgDropped' = (msgDropped \/ spill)
         /\ disturbed' = (disturbed \/ spill)
@@ -610,7 +614,7 @@ FairSpec ==
 \* I5: the page shows a prefix of what the host produced, and nothing twice.
 ShownIsPrefix == ~misplaced /\ ~over /\ \A b \in Blocks : shown[b] <= produced[b]
 
-\* I7: the tail never exceeds its cap.
+\* I7: the tail never exceeds its cap (`no-cap-TailBounded` is its witness).
 TailBounded == TailSize(tail) <= TailCap
 
 \* I7 and D5: a tail exists only while its writer's generation is live. The relaying worker has no tail at all.

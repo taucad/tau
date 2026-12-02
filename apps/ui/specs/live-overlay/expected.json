@@ -39,7 +39,12 @@
     "LiveResume.target-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target with two subscriptions (the page detaches and attaches again), the checkpoint fold under the ruling, a relaying worker, no fence; every property including Converges (about 120 s wall, 175 s CPU on a loaded machine)"
+      "ref": "target with two subscriptions (the page detaches and attaches again), the checkpoint fold under the ruling, a relaying worker, no fence; every property including Converges (about 145 s wall, 160 s CPU at W1b round 2)"
+    },
+    "LiveResume.target-long.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target at three units of content (the spec plan's length), the checkpoint fold under the ruling, one subscription on a relaying worker, no fence; every property including Converges (about 90 s wall, 130 s CPU at W1b round 2)"
     },
     "LiveResume.target-direct.cfg": {
       "tier": "pr",
@@ -121,22 +126,22 @@
     "LiveResume.export.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "The labelled graph export (graphs.LiveResume): one block of two units, a direct subscriber, two subscriptions, no handover"
+      "ref": "The labelled graph export (graphs.LiveResume): one block of two units, a direct subscriber, two subscriptions, the checkpoint fold under the ruling, no handover"
     },
     "LiveResume.target-handover.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 and D6, I5 and I7: every rule on, the checkpoint fold under the ruling, the writer's own worker, with fences and new generations, one block (two in target-handover-wide); safety only"
+      "ref": "Chat reconnect charter D5 and D6, I5 and I7: every rule on, the checkpoint fold under the ruling, the writer's own worker, with fences and new generations, one block of three units and two changes of generation (the spec plan's three units with fences; two blocks in target-handover-wide); safety only"
     },
     "LiveResume.target-direct-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-direct's safety properties at two units of content per block, the checkpoint fold under the ruling, one live generation (about 100 s wall, 165 s CPU on a loaded machine). The spec plan's three units with fences do not finish with the fold on"
+      "ref": "target-direct's safety properties at two blocks of two units, the checkpoint fold under the ruling, one live generation (about 120 s wall, 155 s CPU at W1b round 2). Two blocks of two units with fences do not finish within the 900 s nightly watchdog (about 980 s CPU when it fires)"
     },
     "LiveResume.target-handover-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 65 s wall, 120 s CPU)"
+      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 90 s wall, 120 s CPU at W1b round 2)"
     },
     "LiveResume.relay-fence-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -163,11 +168,36 @@
       },
       "kind": "witness",
       "ref": "W1b review, defect 2: a relaying worker that asks the holder again on every live frame sends more asks than holders it heard"
+    },
+    "LiveResumeRelayGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The relay graph export (graphs.LiveResumeRelayGraph): one block of one unit, one subscription on a relaying worker that may hear the holder late, every rule on, the checkpoint fold under the ruling, no change of holder, no fence; without Lost, Unsubscribe, Finalise and RunEnds, which the first export takes, so the graph stays under 1 MB"
+    },
+    "LiveResume.relay-nosync-NoGivingUpWithATail.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoGivingUpWithATail"
+      },
+      "kind": "witness",
+      "ref": "W1b review round 2: relay-Converges' knobs (a relaying worker that does not ask the holder) as an invariant: a subscriber registered at once withholds the relayed deltas, spends its one resubscription, and the block waits for its end while the holder's tail holds it"
+    },
+    "LiveResume.no-cap-TailBounded.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TailBounded"
+      },
+      "kind": "witness",
+      "ref": "W1b review round 2: a writer that keeps its tail growing past the cap (DropAtCap = FALSE) breaks I7"
     }
   },
   "graphs": {
     "LiveResume": {
       "config": "LiveResume.export.cfg",
+      "phase": "sub"
+    },
+    "LiveResumeRelayGraph": {
+      "config": "LiveResumeRelayGraph.export.cfg",
       "phase": "sub"
     }
   }

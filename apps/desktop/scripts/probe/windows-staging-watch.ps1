@@ -2,13 +2,47 @@
 # Records, with UTC times: every delete or rename under the dependency store's tmp folder (a concurrent removal leaves
 # delete-pending files that refuse opens as access denied), watcher overflows, and every 2 s the Tau, helper, Python
 # and PowerShell processes. Names and times only.
-param([Parameter(Mandatory)] [string] $Out, [int] $Minutes = 40)
+param([Parameter(Mandatory)] [string] $Out, [int] $Minutes = 40, [switch] $Treat)
 $ErrorActionPreference = 'Continue'
 $tmp = Join-Path $env:APPDATA 'Tau Staging\config\dependencies\tmp'
 $stamp = { (Get-Date).ToUniversalTime().ToString('o') }
 $write = { param($line) Add-Content -LiteralPath $Out -Value "$(& $stamp) $line" }
-& $write "watch start; tmp=$tmp"
+& $write "watch start; tmp=$tmp; treat=$Treat"
 $deadline = (Get-Date).AddMinutes($Minutes)
+# Option C, as the host would do it: the moment the app creates its dependency store, write the store root's DACL
+# through SetNamedSecurityInfoW, unprotected, keeping only its explicit ACEs. Windows recomputes the inherited ones,
+# marks the root and every object under it auto-inherited, and objects created there later inherit that.
+$store = Join-Path $env:APPDATA 'Tau Staging\config\dependencies'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+public static class StoreAcl {
+  [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s, uint rev, out IntPtr sd, IntPtr size);
+  [DllImport("advapi32.dll", SetLastError=true)]
+  static extern bool GetSecurityDescriptorDacl(IntPtr sd, out bool present, out IntPtr dacl, out bool def);
+  [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  static extern uint SetNamedSecurityInfoW(string p, int type, uint info, IntPtr o, IntPtr g, IntPtr dacl, IntPtr sacl);
+  public static void AutoInherit(string path, string explicitDacl) {
+    IntPtr sd; if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(explicitDacl, 1, out sd, IntPtr.Zero)) throw new Win32Exception();
+    bool present, def; IntPtr dacl; GetSecurityDescriptorDacl(sd, out present, out dacl, out def);
+    uint r = SetNamedSecurityInfoW(path, 1, 4 | 0x20000000 /* DACL | UNPROTECTED_DACL */, IntPtr.Zero, IntPtr.Zero, dacl, IntPtr.Zero);
+    if (r != 0) throw new Win32Exception((int)r);
+  }
+}
+'@
+if ($Treat) {
+  while (-not (Test-Path -LiteralPath $store) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 50 }
+  $before = (Get-Acl -LiteralPath $store).Sddl
+  $explicit = (@([regex]::Matches(($before -replace '^.*?D:[A-Z]*', '' -replace 'S:.*$', ''), '\([^)]*\)') | ForEach-Object { $_.Value } | Where-Object { $_ -notmatch '^\([AD]L?;[A-Z]*ID' })) -join ''
+  [StoreAcl]::AutoInherit($store, "D:$explicit")
+  & $write "TREAT store $store before $before"
+  & $write "TREAT store after $((Get-Acl -LiteralPath $store).Sddl)"
+} else {
+  while (-not (Test-Path -LiteralPath $store) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 50 }
+  & $write "CONTROL store $((Get-Acl -LiteralPath $store).Sddl)"
+}
 while (-not (Test-Path -LiteralPath $tmp) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
 & $write "tmp exists=$(Test-Path -LiteralPath $tmp)"
 # Every file and folder of a closure: whether the person can open it shared for read, write and delete (a holder that
@@ -18,7 +52,7 @@ $scans = 0
 $scan = {
   param($root, $why)
   $started = Get-Date
-  $found = 0; $count = 0
+  $found = 0; $count = 0; $protected = 0
   foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue)) {
     $count++
     $path = $item.FullName
@@ -31,13 +65,14 @@ $scan = {
       $dacl = ($sddl -replace '^.*?D:', '' -replace 'S:.*$', '')
       $flags = ($dacl -replace '\(.*$', '')
       $explicit = @([regex]::Matches($dacl, '\(([AD]);([A-Z]*);') | Where-Object { $_.Groups[2].Value -notmatch 'ID' })
+      if ($flags -match 'P') { $protected++ }
       if ($flags -match 'P' -or $flags -notmatch 'AI' -or $explicit.Count -gt 0) {
         if ($path -ne $root -and $found -lt 40) { & $write "SCAN acl $path : $sddl" }
         if ($path -ne $root) { $found++ }
       }
     } catch { if ($found -lt 40) { & $write "SCAN acl $path : $($_.Exception.Message)" }; $found++ }
   }
-  & $write "SCAN done $root ($why): $count objects, $found findings in $([int]((Get-Date) - $started).TotalSeconds) s"
+  & $write "SCAN done $root ($why): $count objects, $protected protected, $found findings in $([int]((Get-Date) - $started).TotalSeconds) s"
 }
 $watcher = [System.IO.FileSystemWatcher]::new($tmp)
 $watcher.IncludeSubdirectories = $true
@@ -62,7 +97,7 @@ while ((Get-Date) -lt $deadline) {
         $gone = $event.SourceEventArgs.FullPath
         if ($deleted -le 400 -or ($deleted % 1000) -eq 0) { & $write "DELETED #$deleted $gone" }
         # A seal launch just ended (its staged compiler or its self-test folder went): scan the closure it used.
-        if ($scans -lt 6 -and $gone -match '\\(?<attempt>[0-9a-f]{12})\\seal-[^\\]+\\tau-[\w-]+-(compile|seal)-[^\\]+$') {
+        if ($scans -lt 8 -and $gone -match '\\(?<attempt>[0-9a-f]{12})\\seal-[^\\]+\\tau-[\w-]+-(compile|seal)-[^\\]+$') {
           $scans++
           & $scan (Join-Path (Join-Path $tmp $Matches['attempt']) '0') "after $gone"
         }

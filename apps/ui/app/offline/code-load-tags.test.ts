@@ -126,12 +126,24 @@ describe('the service worker tags on a code-load failure (R7)', () => {
   );
 
   it('should say unknown when the worker does not answer within the wait', async () => {
+    vi.useFakeTimers();
     const container = controlledBy(undefined);
+    const page = visiblePage();
+    try {
+      const reading = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, hide: page, wait: 20 }));
+      expect(container.controller?.postMessage).toHaveBeenCalledOnce();
 
-    await expect(readCodeLoadWorkerTags({ container, wait: 20 })).resolves.toStrictEqual({
-      controlled: 'true',
-      version_whole: 'unknown',
-    });
+      await vi.advanceTimersByTimeAsync(19);
+      expect(reading.settled()).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+
+      expect(reading.settled()).toBe(true);
+      await expect(reading.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    } finally {
+      // A read the wait failed to end stops on the hide, not on the next test's clock.
+      page.hide();
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -160,7 +172,7 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const page = visiblePage();
     page.hide();
 
-    await expect(readCodeLoadWorkerTags({ container, hide: page })).resolves.toStrictEqual({
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild, hide: page })).resolves.toStrictEqual({
       controlled: 'true',
       version_whole: 'unknown',
     });
@@ -224,20 +236,28 @@ describe('the service worker tags on a code-load failure (R7)', () => {
 
     // A, the page's first worker, has not answered when `controllerchange` hands the page to B.
     // Waits far past the test's own timeout: only the answers can end them.
-    let firstSettled = false;
-    const first = (async () => {
-      const tags = await readCodeLoadWorkerTags({ container, buildId: pageBuild, wait: 60_000 });
-      firstSettled = true;
-      return tags;
-    })();
+    const first = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, wait: 60_000 }));
     container.controller = controllerB;
-    const second = readCodeLoadWorkerTags({ container, buildId: pageBuild, wait: 60_000 });
+    const second = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, wait: 60_000 }));
+    const answerA = { type: versionStateMessageType, whole: true, buildId: pageBuild };
+    try {
+      // B answers over a real MessagePort: poll, bounded, for the read to settle on it.
+      await vi.waitFor(() => {
+        expect(second.settled()).toBe(true);
+      });
+      await expect(second.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'false' });
+      expect(first.settled()).toBe(false);
+      expect(controllerB.postMessage).toHaveBeenCalledOnce();
 
-    await expect(second).resolves.toStrictEqual({ controlled: 'true', version_whole: 'false' });
-    expect(firstSettled).toBe(false);
-    expect(controllerB.postMessage).toHaveBeenCalledOnce();
-    askedA?.postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
-    await expect(first).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
+      askedA?.postMessage(answerA);
+      await vi.waitFor(() => {
+        expect(first.settled()).toBe(true);
+      });
+      await expect(first.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
+    } finally {
+      // A failed row leaves no read waiting on A: its answer ends it.
+      askedA?.postMessage(answerA);
+    }
   });
 
   it.each([true, false])(

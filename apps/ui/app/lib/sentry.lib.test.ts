@@ -339,7 +339,8 @@ describe('createBeforeSend', () => {
     } finally {
       notePageShow();
       vi.restoreAllMocks();
-      await Sentry.close();
+      // Bounded: an unbounded close waits for the event a regression holds, past the test's own timeout.
+      await Sentry.close(1000);
     }
   });
 
@@ -359,7 +360,7 @@ describe('createBeforeSend', () => {
       expect(sent[0]?.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown', stale_build: 'current' });
     } finally {
       Reflect.deleteProperty(navigator, 'serviceWorker');
-      await Sentry.close();
+      await Sentry.close(1000);
     }
   });
 

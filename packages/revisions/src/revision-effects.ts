@@ -26,7 +26,7 @@
 
 import { parseProjectManifestBytes } from '@taucad/project-core';
 import { mapConcurrent, ResourceQueue, timestampGranularityMilliseconds, workerTimings } from '@taucad/filesystem';
-import type { FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
+import type { FileStatEntry, IndexChanges, MeasuredFile, TrustAnswer, WorkerTimingSpan } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
 import {
   captureRevisionTree,
@@ -62,7 +62,10 @@ import { checkoutIdOfBranch } from '#checkout-id.js';
 import { createChatEffects, storageRefusalOf } from '#chat-effects.js';
 import { revisionTreeId } from '#git-tree-id.js';
 import { createHandles } from '#handle-table.js';
-import { createTreeIdMemo, hasBlobOid, recordBlobOid } from '#tree-id-memo.js';
+import { blobOid as blobOidOf, createTreeIdMemo, hasBlobOid, recordBlobOid } from '#tree-id-memo.js';
+import { answerAfterMeasures, answeredEntriesDigest, answeredHolds, treeIdFromEntries } from '#compare-rows.js';
+import type { EntryTreeRules } from '#compare-rows.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeIdMemo } from '#tree-id-memo.js';
 import {
   conflictLabels,
@@ -220,6 +223,7 @@ import type {
   RevisionRecord,
   RevisionRef,
   RevisionTag,
+  RevisionTreeListing,
   UpdateRevisionRefInput,
   UpdateRevisionRefResult,
   WriteRevisionInput,
@@ -243,7 +247,12 @@ import type {
 } from '#turn.machine.js';
 import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
 
-import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
+import type {
+  ApplyingTreeOutcome,
+  RevisionActorsOptions,
+  RevisionFileSystem,
+  UseCheckoutFileSystem,
+} from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
 import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
@@ -1247,6 +1256,255 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * captures for one save (B1). A walk whose actor left for any other reason,
    * a moved head, finishes and is the next capture's starting tree.
    */
+  /*
+   * STO-25 E1b-3: a checkout's comparison from the trust table's rows. Taken only where the view has the trust rule
+   * (`trustedEntries`, so trust is on for its realm) and the provider reports no file modes (OPFS): rows carry no mode,
+   * so a provider that reports one would answer a mode change no row records (ruling 26). Everything else runs today's
+   * path unchanged (ruling 1).
+   */
+  const takesRowPath = (rooted: RevisionFileSystem): boolean =>
+    rooted.trustedEntries !== undefined && rooted.getFileMode === undefined;
+  /* Each head's tree listing by path, blob ids and modes only: no blob is read (`listTree`). */
+  const headListings = new Map<string, Promise<ReadonlyMap<string, RevisionTreeListing> | undefined>>();
+  const headListingOf = async (head: string): Promise<ReadonlyMap<string, RevisionTreeListing> | undefined> => {
+    let held = headListings.get(head);
+    if (held === undefined) {
+      held = (async () => {
+        const listing = await port.listTree?.(revisionId(head));
+        return listing === undefined ? undefined : new Map(listing.map((entry) => [entry.path, entry]));
+      })();
+      // oxlint-disable-next-line promise/prefer-await-to-then -- a listing that failed is asked again next time.
+      held.catch(() => headListings.delete(head));
+      headListings.set(head, held);
+      /* ponytail: the head and the one before it are live at once. */
+      if (headListings.size > 2) {
+        headListings.delete(headListings.keys().next().value!);
+      }
+    }
+    return held;
+  };
+  /*
+   * The ignored paths the row path leaves out. A path the head tracks is never ignored (Git's rule, and the port's:
+   * `ignoredPaths` never lists one), so only the paths the head does not track are asked about, by name, which reads
+   * only their own directories' rules. After a fill from the head every path is tracked, and nothing is asked.
+   */
+  const rowIgnoredListing = async (
+    place: Checkout,
+    answer: TrustAnswer,
+    tracked: ReadonlyMap<string, RevisionTreeListing> | undefined,
+  ): Promise<ReadonlySet<string>> => {
+    if (port.ignoredPaths === undefined) {
+      return new Set();
+    }
+    const untracked = [...answer.trusted, ...answer.untrusted]
+      .map(({ path }) => path)
+      .filter((path) => tracked?.has(path) !== true);
+    if (untracked.length === 0) {
+      return new Set();
+    }
+    return new Set((await port.ignoredPaths(place.kind === 'live' ? undefined : place.root, untracked)) ?? []);
+  };
+  /* The checkouts whose comparison record a measured pass removed, by the epoch it ran in (ruling 9). */
+  const recordsRemoved = new Map<string, number>();
+  /* Paths a failed tree write could not verify whose measure was refused: measured again before their ids are trusted. */
+  const voidedIds = new Map<string, Set<string>>();
+  /*
+   * The bytes of the files the row path must read (`mustRead`): an attributes file, or a pointer-sized tracked file.
+   * From the object store where the row's blob id is the head's at that path, which is no content read (ruling 23);
+   * from the checkout otherwise.
+   */
+  const rowReads = async (
+    rooted: RevisionFileSystem,
+    paths: readonly string[],
+    rows: Readonly<{
+      head: string | undefined;
+      listing: ReadonlyMap<string, RevisionTreeListing> | undefined;
+      format: ObjectFormat;
+      ids: (path: string) => string | undefined;
+    }>,
+  ): Promise<Map<string, Uint8Array<ArrayBuffer>>> => {
+    const held = new Map<string, Uint8Array<ArrayBuffer>>();
+    const stored =
+      rows.format === 'sha1' && rows.head !== undefined
+        ? paths.filter((path) => {
+            const oid = rows.ids(path);
+            return oid !== undefined && rows.listing?.get(path)?.oid === oid;
+          })
+        : [];
+    if (stored.length > 0 && rows.head !== undefined) {
+      const tree = await port.readTree(revisionId(rows.head), { paths: stored, largeObjects: 'local' });
+      for (const path of stored) {
+        const content = tree?.get(path);
+        /* Only bytes whose id is the row's: anything else is read from the checkout. */
+        if (content !== undefined && blobOidOf(content, 'sha1') === rows.ids(path)) {
+          held.set(path, content);
+        }
+      }
+    }
+    await mapConcurrent(
+      paths.filter((path) => !held.has(path)),
+      captureModeConcurrency,
+      async (path) => {
+        held.set(path, await rooted.readFile(path));
+      },
+    );
+    return held;
+  };
+  /*
+   * The row path itself: the tree id from the trust rule's answer, or `undefined` for today's capture. The answered
+   * row answers with no tree built when it still holds; otherwise one round of measures and reads, never more (a
+   * clash, a path no capture holds or a recurring untrusted path would only be named again), and the answer kept as
+   * the checkout's answered row once every path in it is trusted.
+   */
+  const compareFromRows = async (
+    place: Checkout,
+    rooted: RevisionFileSystem,
+    signal: AbortSignal,
+  ): Promise<string | undefined> => {
+    const { trustedEntries } = rooted;
+    if (trustedEntries === undefined) {
+      return undefined;
+    }
+    const checkoutId = checkoutIdSchema.parse(place.id);
+    const [head, rules, format, descriptor] = await Promise.all([
+      headOf(place),
+      compareRules(),
+      formatOf(),
+      describePort(),
+    ]);
+    /* The head's listing is read beside the rule's answer: an answered row that holds never waits on it. */
+    const listed = head === undefined ? undefined : headListingOf(head);
+    // oxlint-disable-next-line promise/prefer-await-to-then -- awaited below only when the row path builds a tree.
+    listed?.catch(() => undefined);
+    const [ignores, answer] = await Promise.all([
+      port.ignoredPaths === undefined ? '' : port.ignoreContext?.(place.kind === 'live' ? undefined : place.root),
+      trustedEntries.call(rooted, { admits: versionedAdmits, signal }),
+    ]);
+    signal.throwIfAborted();
+    /*
+     * A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row: not by the
+     * answered row either, which then cannot hold (rulings 22 and 27). Session-local until the table voids those ids
+     * itself (ruling 27, fact 1).
+     */
+    const voided = voidedIds.get(place.id);
+    const distrusted: TrustAnswer =
+      voided === undefined || voided.size === 0
+        ? answer
+        : {
+            ...answer,
+            trusted: answer.trusted.filter(({ path }) => !voided.has(path)),
+            untrusted: [
+              ...answer.untrusted,
+              ...answer.trusted
+                .filter(({ path }) => voided.has(path))
+                .map(({ path }): TrustAnswer['untrusted'][number] => ({ path, reason: 'stat' })),
+            ],
+          };
+    const now = {
+      checkoutId,
+      head: head === undefined ? undefined : revisionId(head),
+      rules: rules ?? '',
+      ignores,
+      answer: distrusted,
+    };
+    const kept = rules === undefined ? undefined : await rooted.answered?.(checkoutId);
+    if (answeredHolds(kept, now)) {
+      workerTimings.count('compare.trusted', answer.trusted.length);
+      checkFill(place);
+      return kept.treeId;
+    }
+    const listing = await listed;
+    /* Without the head's listing its modes are unknown here: today's capture takes them from its tree. */
+    if (head !== undefined && listing === undefined) {
+      return undefined;
+    }
+    const ignored = await rowIgnoredListing(place, distrusted, listing);
+    const treeRules: EntryTreeRules = {
+      format,
+      exclude: (path) => !policy.classify(path).versioned || coveredByIgnoreListing(ignored, path),
+      inheritedMode: (path) => listing?.get(path)?.mode,
+      ...(descriptor.largeObjects
+        ? {
+            largeObjects: {
+              /* The head's representation of each path, from the listing already read (`largeObjectBasisFor`'s). */
+              basis: listing === undefined ? undefined : largeObjectBasisOf(format, listing.values()),
+              ignoreCase: descriptor.ignoreCase === true,
+            },
+          }
+        : {}),
+    };
+    const { treeIds: memo } = memosOf(place.id);
+    const first = treeIdFromEntries({ answer: distrusted }, treeRules, memo);
+    let { treeId } = first;
+    let measured: readonly MeasuredFile[] = [];
+    if (first.treeId === undefined) {
+      if (first.mustMeasure.length > 0) {
+        if (rooted.measure === undefined) {
+          return undefined;
+        }
+        measured = await rooted.measure(first.mustMeasure, { signal });
+        workerTimings.count('compare.measured', measured.length);
+        for (const file of measured) {
+          if (file.recorded) {
+            voided?.delete(file.path);
+          }
+        }
+        /* The first measured pass in each epoch removes what the old comparison record kept (ruling 9). */
+        if (recordsRemoved.get(place.id) !== answer.epoch) {
+          recordsRemoved.set(place.id, answer.epoch);
+          /* Off this comparison's path: the removal waits for any keep still running, which needs the checkout this
+           * comparison holds. Its pending keep is dropped at once. */
+          // oxlint-disable-next-line promise/prefer-await-to-then -- the removal is evidence-keeping, never awaited here.
+          forgetComparison(place.id).catch(() => undefined);
+        }
+      }
+      const idsOf = new Map<string, string | undefined>([
+        ...distrusted.trusted.map(({ path, ids }) => [path, ids.blobOid] as const),
+        ...measured.map(({ path, ids }) => [path, ids?.blobOid] as const),
+      ]);
+      const reads = { head, listing, format, ids: (path: string) => idsOf.get(path) };
+      const held = await rowReads(rooted, first.mustRead, reads);
+      signal.throwIfAborted();
+      let second = treeIdFromEntries({ answer: distrusted, measured, held }, treeRules, memo);
+      /* What a measure told can name a read (a pointer-sized file now known to be tracked): one more, then no more. */
+      if (second.treeId === undefined && second.mustMeasure.length === 0 && second.mustRead.length > 0) {
+        for (const [path, content] of await rowReads(rooted, second.mustRead, reads)) {
+          held.set(path, content);
+        }
+        signal.throwIfAborted();
+        second = treeIdFromEntries({ answer: distrusted, measured, held }, treeRules, memo);
+      }
+      treeId = second.treeId;
+    }
+    if (treeId === undefined) {
+      return undefined;
+    }
+    workerTimings.count('compare.trusted', distrusted.trusted.length);
+    /*
+     * Evidence for the next comparison, kept only over an answer every path of which is now trusted (ruling 25), and
+     * off this comparison's path: the table keeps it only while the root's version is still the answer's.
+     */
+    const completed = distrusted === answer ? answerAfterMeasures(answer, measured) : undefined;
+    if (rules !== undefined && ignores !== undefined && completed !== undefined) {
+      rooted
+        .keepAnswered?.({
+          checkoutId,
+          treeId,
+          epoch: answer.epoch,
+          version: answer.version,
+          head: now.head,
+          rules,
+          ignores,
+          entries: answeredEntriesDigest(completed),
+        })
+        // oxlint-disable-next-line promise/prefer-await-to-then -- evidence for the next comparison, never awaited here.
+        .catch(() => false);
+    }
+    /* The placeholder check, a background task of its own, once the comparison is answered (D4). */
+    checkFill(place);
+    return treeId;
+  };
+
   const compareCheckout = async (input: CheckoutCaptureTreeActorInput): Promise<CheckoutCaptureTreeActorOutput> => {
     const memos = memosOf(input.checkoutId);
     if (memos.comparing !== undefined && memos.comparing.generation !== input.generation) {
@@ -1259,6 +1517,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       try {
         const place = await placeOf(input.checkoutId);
         return await useFileSystem(place, async (rooted) => {
+          if (takesRowPath(rooted)) {
+            /* The row path, then today's capture where it cannot answer: the old record seeds nothing here (ruling 9). */
+            const fromRows = await compareFromRows(place, rooted, signal).catch((error: unknown) => {
+              if (signal.aborted) {
+                throw error;
+              }
+              return undefined;
+            });
+            if (fromRows !== undefined) {
+              return { treeId: fromRows };
+            }
+            const tree = await captureOpened(place, rooted, {
+              bypassMemo: false,
+              changed: { paths: input.changedPaths },
+              signal,
+            });
+            return { treeId: await checkoutTreeId(input.checkoutId, tree), tree };
+          }
           /* A session that has captured nothing yet asks the record an earlier one left first, and once it has
            * answered, the index's changes since (Tau #2013). */
           if (memos.last === undefined) {
@@ -2716,6 +2992,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return record?.treeId;
   };
 
+  /* The checkouts a tree write began in and has not yet landed verified: those a failed write's unverified paths name. */
+  const applyingPlaces = new Map<string, { readonly place: Checkout; writes: number }>();
   /* Tree writes per checkout: a fill started for an older tree after a newer one began never speaks for the newer one. */
   const treeWrites = new Map<string, number>();
   const {
@@ -2730,6 +3008,21 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     onApplyingTree: (place, paths, bracket) => {
       /* Where captures stood as the write began: one that begins during it may hold an edit its feed then forgets. */
       writeStarts.set(place.id, captureSequence);
+      /* Held from the write's start until its bracket is released, whatever its end: landed, failed or a no-op fill. */
+      const applying = applyingPlaces.get(place.id) ?? { place, writes: 0 };
+      applying.writes += 1;
+      applyingPlaces.set(place.id, applying);
+      let ended = false;
+      const ending = (): void => {
+        if (ended) {
+          return;
+        }
+        ended = true;
+        applying.writes -= 1;
+        if (applying.writes === 0 && applyingPlaces.get(place.id) === applying) {
+          applyingPlaces.delete(place.id);
+        }
+      };
       if (bracket?.purpose === 'tree') {
         treeWrites.set(place.id, (treeWrites.get(place.id) ?? 0) + 1);
         /* The write owns its generation's word (`fillSoon`): no check meanwhile starts a second fill. */
@@ -2738,7 +3031,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         cancelFillRetry(place.id);
         largeObjects.forget(place.id);
       }
-      return options.onApplyingTree?.(place, paths, bracket);
+      const release = options.onApplyingTree?.(place, paths, bracket);
+      return (outcome?: ApplyingTreeOutcome): void => {
+        ending();
+        if (typeof release === 'function') {
+          release(outcome);
+        }
+      };
     },
     policy,
     withCheckoutFence,
@@ -2747,6 +3046,22 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     unlinkIfPresent,
     attributesReading,
     objectFormat: formatOf,
+    /*
+     * Rulings 22 and 27: the ids a failed write carried for paths it could not verify may name bytes the disk does not
+     * hold. The table has no call that voids a row's ids, so the row path measures each such path before it trusts it
+     * again, and keeps distrusting it while a measure is refused (`compareFromRows`). The hook names no checkout, so
+     * every checkout a tree write began in since its last verified landing takes the paths: a measure too many is
+     * harmless. Not measured here: the write still holds its checkout.
+     */
+    unverified: (paths) => {
+      for (const id of applyingPlaces.keys()) {
+        const voided = voidedIds.get(id) ?? new Set<string>();
+        for (const path of paths) {
+          voided.add(path);
+        }
+        voidedIds.set(id, voided);
+      }
+    },
     /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
     landed: (place, { written, removed }) => {
       const memos = memosOf(place.id);

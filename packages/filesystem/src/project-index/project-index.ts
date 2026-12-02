@@ -846,7 +846,7 @@ export class ProjectIndex {
    * @returns Once they have ended.
    */
   public async observed(): Promise<void> {
-    await Promise.all([...this._observing.values()].map(async ({ promise }) => promise));
+    await Promise.all([...this._observing.values()].map(async (observing) => observing.promise));
   }
 
   /**

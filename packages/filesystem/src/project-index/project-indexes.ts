@@ -624,8 +624,11 @@ export class ProjectIndexes {
         digests.length === 0
           ? [await this._measure(resolution.provider, file, { lineCount, byteCap }), true]
           : await this._digest(resolution.provider, file, { digests, byteCap });
-      /* Not over an entry that changed since the stat: it is newer than what was measured (E1b-2P). */
-      const recorded = facts !== undefined && keyed && index.entry(path)?.generation === (entry?.generation ?? -1);
+      /* Not over an entry that changed since the stat: it is newer than what was measured (E1b-2P). A new size raises
+       * the generation; an adopted mtime does not. */
+      const now = index.entry(path);
+      const recorded =
+        facts !== undefined && keyed && now?.generation === (entry?.generation ?? -1) && now.mtimeMs === entry!.mtimeMs;
       if (recorded) {
         index.recordFacts(path, facts, { size: stat.size, mtimeMs: stat.mtimeMs, observedAt });
       }

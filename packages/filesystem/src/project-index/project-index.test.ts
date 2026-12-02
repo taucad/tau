@@ -641,6 +641,43 @@ describe('ProjectIndexes', () => {
     expect(index.factsFor('a.ts')).toBeUndefined();
   });
 
+  it('should record no facts over a pending mtime a merge adopted while the measure read (E1b-2P)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    /* A local write the index knows by size, its mtime still pending. */
+    vi.setSystemTime(1_000_500);
+    index.recordFile('a.ts', { size: 4 });
+    const read = MemoryProvider.prototype.readFile.bind(provider);
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    vi.spyOn(provider, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+      const bytes = await read(path, ...rest);
+      if (path === 'project/a.ts') {
+        reading.resolve();
+        await release.promise;
+      }
+      return bytes;
+    }) as FileSystemProvider['readFile']);
+    const measuring = indexes.facts('/p', ['a.ts'], { digests: ['blobOid'] });
+    await reading.promise;
+    /* A same-size rewrite no mark records; a compare adopts its mtime, which keeps the generation. */
+    vi.setSystemTime(1_001_000);
+    await provider.writeFile('project/a.ts', 'bbbb');
+    const { generation } = index.entry('a.ts')!;
+    await indexes.compare('/p');
+    expect(index.entry('a.ts')).toMatchObject({ size: 4, mtimeMs: 1_001_000, generation });
+    release.resolve();
+    await measuring;
+    vi.useRealTimers();
+
+    expect(index.entry('a.ts')).toMatchObject({ size: 4, mtimeMs: 1_001_000 });
+    expect(index.factsFor('a.ts')).toBeUndefined();
+  });
+
   it('should answer lazy facts once, within the byte cap, and cache them by (size, mtime)', async () => {
     const { provider, reads } = await durableRoot();
     await provider.writeFile('project/small.ts', 'one\ntwo');

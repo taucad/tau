@@ -891,7 +891,10 @@ export class ProjectIndex {
       if (this._touchedSince(path, start)) {
         return;
       }
-      this._unstale(path, start);
+      /* Still unknown when an external fact named it after the observation began. */
+      if ((this._invalidated.get(path) ?? 0) <= start) {
+        this._stale.delete(path);
+      }
       const node = this._resolve(segmentsOf(path));
       if (row === undefined) {
         if (node !== undefined) {
@@ -1011,7 +1014,9 @@ export class ProjectIndex {
       node.size = at.size;
       node.mtimeMs = at.mtimeMs;
       delete node.pendingMtime;
-      node.generation = this._bump(path);
+      /* A new generation, not a mutation's stamp: the measure's stat predates any listing begun after it, and that
+       * listing merges over it (STO-25 E1b-2P). */
+      node.generation = ++this._generation;
     }
     const merged = mergeable && node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
     node.facts = merged ? { ...node.facts, ...facts } : facts;
@@ -1277,8 +1282,8 @@ export class ProjectIndex {
     /* The listing answered every unknown path under the prefix, except one a
      * mutation or an external fact made unknown after the listing began. */
     for (const stale of this._stale) {
-      if (isUnder(stale, prefix) && !touchedSince(stale)) {
-        this._unstale(stale, start);
+      if (isUnder(stale, prefix) && !touchedSince(stale) && (this._invalidated.get(stale) ?? 0) <= start) {
+        this._stale.delete(stale);
       }
     }
     if (prefix === '') {
@@ -1312,18 +1317,6 @@ export class ProjectIndex {
           stamps.delete(path);
         }
       }
-    }
-  }
-
-  /**
-   * Clear a path's unknown mark, unless an external fact named it after the observation `start` began.
-   *
-   * @param path - A stale path.
-   * @param start - The stamp the observation began at.
-   */
-  private _unstale(path: string, start: number): void {
-    if ((this._invalidated.get(path) ?? 0) <= start) {
-      this._stale.delete(path);
     }
   }
 

@@ -306,6 +306,18 @@ describe('ProjectIndex', () => {
       expect(steps).toEqual(['first ends', 'observed']);
     });
 
+    it('should let a walk begun after a measure’s stat merge over what the measure recorded (E1b-2P)', () => {
+      const index = observed([file('a', 4, 50)]);
+      /* A local write, its mtime still pending; a measure stats it at mtime 100, then a walk begins. */
+      index.recordFile('a', { size: 4 });
+      const walk = index.beginObservation();
+      index.recordFacts('a', { contentKind: 'text' }, { size: 4, mtimeMs: 100, observedAt: 100 });
+      index.completeObservation(walk, '', [file('a', 4, 200)]);
+
+      expect(index.entry('a')).toMatchObject({ size: 4, mtimeMs: 200 });
+      expect(index.factsFor('a')).toBeUndefined();
+    });
+
     it('should let a later-begun observation merging last replace an older one’s listing', () => {
       const index = observed([file('a.ts', 4, 1000)]);
       const older = index.beginObservation();

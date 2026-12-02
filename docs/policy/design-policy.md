@@ -98,7 +98,7 @@ measurements remain explicit.
   models; the microphone and Send sit at the end (Mobile UI Policy Rule 12).
   Its controls are ghost under a fine pointer and filled, outline-free shapes
   under touch at any width, where no hover shows where a control begins; their
-  drawn size follows the viewport, so a touch tablet at desktop width keeps the
+  layout follows the viewport, so a touch tablet at desktop width keeps the
   desktop layout ([Mobile UI Policy](mobile-ui-policy.md) Rules 2, 4 and 10).
   As the row narrows, measured labels give
   way to their glyphs; the reasoning level stays. Readiness may be summarized in

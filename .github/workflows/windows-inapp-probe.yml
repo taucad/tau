@@ -17,7 +17,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ai-experiment:
+    name: Auto-inherit experiment
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/desktop/scripts/probe
+      - name: Run the experiment as the runner admin
+        shell: pwsh
+        run: |
+          "APPDATA chain:"; foreach ($p in @($env:USERPROFILE, (Split-Path $env:APPDATA), $env:APPDATA)) { "$p | $((Get-Acl -LiteralPath $p).Sddl)" }
+          pwsh -NoProfile -File apps/desktop/scripts/probe/ai-experiment.ps1
   render:
+    if: false
     name: In-app first render (job ${{ matrix.n }})
     runs-on: windows-2025
     timeout-minutes: 60

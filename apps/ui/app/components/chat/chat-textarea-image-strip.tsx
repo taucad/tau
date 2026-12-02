@@ -1,7 +1,6 @@
 import { memo, Suspense, useCallback, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
-import { imageMarkupMode } from '#components/comments/markup-mode.js';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
@@ -280,9 +279,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
               },
             }
           : {})}
-        {...(renderMarkUp && markingUp !== undefined
-          ? { markup: imageMarkupMode(renderMarkUp(markingUp, finishMarkUp)) }
-          : {})}
+        {...(renderMarkUp && markingUp !== undefined ? { markup: renderMarkUp(markingUp, finishMarkUp) } : {})}
       />
     </>
   );

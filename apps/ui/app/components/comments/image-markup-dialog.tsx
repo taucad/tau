@@ -33,7 +33,6 @@ import { cn } from '@taucad/ui/utils/cn';
 import { randomUuid } from '@taucad/utils/id';
 import { ViewerLayerPortal } from '@taucad/ui-kit/components/viewer-layer';
 import { ImageCarouselDialog, imageCarouselOverlayControlProps } from '#components/ui/image-carousel-dialog.js';
-import { imageMarkupMode } from '#components/comments/markup-mode.js';
 import { drawAnnotations, pinsOnImage } from '#components/comments/annotation-painter.js';
 import { CommentCard } from '#components/comments/comment-card.js';
 import { useKeyboardInset } from '#components/comments/comment-sheet.js';
@@ -258,7 +257,7 @@ type ImageMarkupProps = Readonly<{
 
 /**
  * Mark up of an image on its own: the image viewer, opened straight into mark up. Hosts that already show the image in
- * a viewer pass `imageMarkupMode` to it instead, so the same viewer turns into mark up.
+ * a viewer pass the surface as its `markup` instead, so the same viewer turns into mark up.
  *
  * @param props - The image, or `undefined` while closed, its record, and how to close.
  * @returns The viewer in mark up mode.
@@ -291,7 +290,7 @@ export function ImageMarkupDialog({
       {...(image === undefined
         ? {}
         : {
-            markup: imageMarkupMode(
+            markup: (
               <ImageMarkup
                 key={image.url}
                 url={image.url}
@@ -300,7 +299,7 @@ export function ImageMarkupDialog({
                 record={record}
                 finishLabel={finishLabel}
                 onDone={onClose}
-              />,
+              />
             ),
           })}
     />

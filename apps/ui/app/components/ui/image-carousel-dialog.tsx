@@ -47,13 +47,10 @@ type ImageCarouselDialogProperties = {
    * Mark up in place: while set, this viewer becomes the mark up surface. Its slides, arrows, count, download and mark
    * up button give way to the content, and a press on the backdrop no longer closes it. Close and Escape still do.
    */
-  readonly markup?: ImageCarouselMarkup;
+  readonly markup?: React.ReactNode;
   /** Additional props to spread onto the dialog backdrop and content (e.g., focus trap attributes). */
   readonly dialogProps?: React.HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string>;
 };
-
-/** The viewer's mark up mode: what it shows, and what it is called for assistive technology. */
-type ImageCarouselMarkup = { readonly content: React.ReactNode; readonly title: string; readonly description: string };
 
 const imageCarouselOverlayControlAttribute = 'data-image-carousel-overlay-control';
 
@@ -340,12 +337,14 @@ function ImageCarouselDialog({
               contentClassName,
             )}
           >
-            <DialogTitle className='sr-only'>{markup?.title ?? 'Image preview carousel'}</DialogTitle>
+            <DialogTitle className='sr-only'>{isMarkingUp ? 'Mark up image' : 'Image preview carousel'}</DialogTitle>
             <DialogDescription className='sr-only'>
-              {markup?.description ?? 'Use the previous and next controls or arrow keys to review images.'}
+              {isMarkingUp
+                ? 'Pin comments on the image and draw on it. The marks are sent with your next message.'
+                : 'Use the previous and next controls or arrow keys to review images.'}
             </DialogDescription>
             {isMarkingUp ? (
-              <div className='pointer-events-auto flex size-full min-h-0 min-w-0'>{markup.content}</div>
+              <div className='pointer-events-auto flex size-full min-h-0 min-w-0'>{markup}</div>
             ) : (
               <Carousel
                 ref={carouselReference}
@@ -421,4 +420,4 @@ function ImageCarouselDialog({
 }
 
 export { ImageCarouselDialog, imageCarouselControlClassName, imageCarouselOverlayControlProps };
-export type { ImageCarouselDialogItem, ImageCarouselMarkup };
+export type { ImageCarouselDialogItem };

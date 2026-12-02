@@ -5,8 +5,6 @@ import { readFileAsDataUrl } from '@taucad/chat-ui/utils/attachment-intake';
 import { toast } from '@taucad/ui/components/sonner';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
-import { imageMarkupMode } from '#components/comments/markup-mode.js';
-import type { ImageCarouselMarkup } from '#components/ui/image-carousel-dialog.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { attachmentModelForExecution } from '#utils/chat.utils.js';
@@ -36,7 +34,7 @@ export type MarkUpSource = Readonly<{ src: string; mediaType: string }>;
  */
 export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   markUp: ((source: MarkUpSource) => Promise<void>) | undefined;
-  markup: ImageCarouselMarkup | undefined;
+  markup: React.ReactNode;
   endMarkUp: () => void;
 }> {
   const isOn = useFeatureState('commentPins') === 'on';
@@ -93,19 +91,17 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   return {
     markUp: isOffered ? markUp : undefined,
     markup:
-      opened === undefined || opened.draft !== draftRef || directories === undefined
-        ? undefined
-        : imageMarkupMode(
-            <Suspense fallback={null}>
-              <DraftImageMarkup
-                mode='main'
-                attachmentIndex={opened.index}
-                directory={[directories.composer, directories.transcript]}
-                finishLabel='Add to chat'
-                onDone={done}
-              />
-            </Suspense>,
-          ),
+      opened === undefined || opened.draft !== draftRef || directories === undefined ? undefined : (
+        <Suspense fallback={null}>
+          <DraftImageMarkup
+            mode='main'
+            attachmentIndex={opened.index}
+            directory={[directories.composer, directories.transcript]}
+            finishLabel='Add to chat'
+            onDone={done}
+          />
+        </Suspense>
+      ),
     endMarkUp: close,
   };
 }

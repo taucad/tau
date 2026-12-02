@@ -58,7 +58,7 @@ describe('useMarkUpCopy', () => {
     const [event] = state.send.mock.calls[0] as [{ type: string; dataUrl: string }];
     expect(event.type).toBe('addDraftAttachment');
     expect(event.dataUrl).toMatch(/^data:image\/png;base64,/u);
-    render(<div>{result.current.markup?.content}</div>);
+    render(<div>{result.current.markup}</div>);
     expect(await screen.findByTestId('markup')).toHaveTextContent('1 Add to chat /composer,/transcript');
   });
 
@@ -68,7 +68,7 @@ describe('useMarkUpCopy', () => {
     await act(async () => {
       await result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
     });
-    render(<div>{result.current.markup?.content}</div>);
+    render(<div>{result.current.markup}</div>);
     expect(await screen.findByTestId('markup')).toMatchTextContent(/^2 /u);
     state.queue = [];
   });
@@ -79,8 +79,7 @@ describe('useMarkUpCopy', () => {
     await act(async () => {
       await result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
     });
-    expect(result.current.markup?.title).toBe('Mark up image');
-    render(<div>{result.current.markup?.content}</div>);
+    render(<div>{result.current.markup}</div>);
     // The surface loads lazily: wait for it, whichever test loads it first.
     const surface = await screen.findByTestId('markup');
     act(() => {

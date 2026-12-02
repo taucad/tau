@@ -306,7 +306,7 @@ describe('ImageCarouselDialog', () => {
         items={items}
         onOpenChange={onOpenChange}
         onMarkUp={vi.fn()}
-        markup={{ content: <p>Mark up surface</p>, title: 'Mark up image', description: 'Draw on it.' }}
+        markup={<p>Mark up surface</p>}
       />,
     );
     expect(await screen.findByRole('dialog', { name: 'Mark up image' })).toHaveTextContent('Mark up surface');

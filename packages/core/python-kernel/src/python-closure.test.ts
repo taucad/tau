@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
 import type { ClosureReceipt, InstalledFile, SealClosureInput } from '@taucad/runtime/preparation/node';
@@ -314,6 +314,60 @@ describe('createPythonSeal', () => {
         String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
         String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
       ]);
+    });
+
+    it('should name the last traced module and a missing module folder up to the closure root for a refused import', () => {
+      const site = `${root}\\python\\Lib\\site-packages`;
+      // Route qualification run 46861860425: the import self-test could not list fontTools and named the package missing.
+      const output = [
+        String.raw`Failed to find real location of ${root}\python\python.exe`,
+        'Traceback (most recent call last):',
+        '  File "<string>", line 1, in <module>',
+        `  File "${site}\\build123d\\__init__.py", line 3, in <module>`,
+        `  File "${site}\\build123d\\text.py", line 20, in <module>`,
+        "ModuleNotFoundError: No module named 'fontTools.ttLib'",
+      ].join('\r\n');
+
+      expect(windowsDenialPaths(root, output)).toEqual([
+        `${site}\\build123d\\text.py`,
+        `${site}\\build123d`,
+        site,
+        `${root}\\python\\Lib`,
+        `${root}\\python`,
+        `${site}\\fontTools\\ttLib\\__init__.py`,
+        `${site}\\fontTools\\ttLib`,
+        `${site}\\fontTools`,
+        `${root}\\python\\Lib\\encodings`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should append what the describer reports to a refused Windows import self-test', async () => {
+      const paths: Array<readonly string[]> = [];
+      const describeDenial = async (named: readonly string[]): Promise<string> => {
+        paths.push(named);
+        return '[{"path":"y","sddl":"D:(A;;FA;;;SY)"}]';
+      };
+      const input = closure(['python/python.exe']);
+      const { run } = runner([() => exited(0), () => exited(1, "ModuleNotFoundError: No module named 'example'")]);
+
+      await expect(
+        createPythonSeal({ worker, selfTestImports: ['example'], describeDenial }, run, 'win32')(input),
+      ).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringMatching(
+          /does not import on this host[\s\S]*\nWindows descriptors: \[\{"path":"y","sddl":"D:\(A;;FA;;;SY\)"\}\]$/u,
+        ) as string,
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toContain(
+        win32.join(realpathSync(input.root), 'python', 'Lib', 'site-packages', 'example', '__init__.py'),
+      );
     });
 
     it('should append what the describer reports to a Windows refusal, before the staging is removed', async () => {

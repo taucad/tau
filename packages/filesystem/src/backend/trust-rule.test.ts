@@ -1120,6 +1120,83 @@ describe('the rooted view with trust on', () => {
     }
   });
 
+  it('never trusts an old row for a file rewritten at its size when a read ends its pending mark during the walk (E1b-2P)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(1);
+      const { indexes, index } = await captured();
+      index.markPending('a.ts', { oid: 'f'.repeat(64), size: 1234 });
+      /* A rewrite at the same size and a later mtime that no mark records: rule 4 alone guards it. */
+      vi.setSystemTime(1_001_000);
+      await world.storage.writeFile('proj/a.ts', 'zzzz');
+      const steps: string[] = [];
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          /* A read of a.ts finds no pointer: the pending mark ends while the answer's walk is in flight. */
+          indexes.endPending('/proj/a.ts');
+          steps.push('pending mark ended during the walk');
+        }
+        return listed;
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(steps).toEqual(['pending mark ended during the walk']);
+      expect(answer.trusted).toEqual([]);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      vi.useRealTimers();
+      service.dispose();
+    }
+  });
+
+  it('keeps a file in the answer when a notice lands during the walk and its re-stat fails other than absent (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/b.ts'] }, async () => world.live.writeFile('proj/b.ts', 'bbbb'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(2);
+      const { index } = await captured();
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          index.invalidate('b.ts');
+        }
+        return listed;
+      });
+      const stat = world.storage.stat.bind(world.storage);
+      const failures: string[] = [];
+      vi.spyOn(world.storage, 'stat').mockImplementation(async (path) => {
+        if (path === 'proj/b.ts' && failures.length === 0) {
+          failures.push(path);
+          throw new DOMException('busy', 'NotReadableError');
+        }
+        return stat(path);
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(failures).toEqual(['proj/b.ts']);
+      expect([...answer.trusted, ...answer.untrusted].map(({ path }) => path).toSorted()).toEqual(['a.ts', 'b.ts']);
+    } finally {
+      service.dispose();
+    }
+  });
+
   it('answers for a file another tab created whose notice lands while the answer lists and re-reads it (E1b-2P)', async () => {
     const world = await newTrustWorld({ policy: tauPathPolicy });
     await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));

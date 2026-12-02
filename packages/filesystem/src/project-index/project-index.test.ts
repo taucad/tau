@@ -318,6 +318,16 @@ describe('ProjectIndex', () => {
       expect(index.factsFor('a')).toBeUndefined();
     });
 
+    it('should let a listing in flight merge a path whose pending mark ended meanwhile (E1b-2P)', () => {
+      const index = observed([file('a', 4, 1)]);
+      index.markPending('a', { oid: 'f'.repeat(64), size: 1234 });
+      const walk = index.beginObservation();
+      index.declarePending(new Map(), { paths: ['a'] });
+      index.completeObservation(walk, '', [file('a', 4, 2)]);
+
+      expect(index.entry('a')).toMatchObject({ size: 4, mtimeMs: 2 });
+    });
+
     it('should let a later-begun observation merging last replace an older one’s listing', () => {
       const index = observed([file('a.ts', 4, 1000)]);
       const older = index.beginObservation();
@@ -688,6 +698,29 @@ describe('ProjectIndexes', () => {
 
     expect(index.entry('a.ts')).toMatchObject({ size: 4, mtimeMs: 1_001_000 });
     expect(index.factsFor('a.ts')).toBeUndefined();
+  });
+
+  it('should keep a path unknown, not remove it, when its re-stat fails other than absent (E1b-2P)', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    index.invalidate('a.ts');
+    const stat = MemoryProvider.prototype.stat.bind(provider);
+    const failures: string[] = [];
+    vi.spyOn(provider, 'stat').mockImplementation(async (path) => {
+      if (path === 'project/a.ts' && failures.length === 0) {
+        failures.push(path);
+        throw new DOMException('busy', 'NotReadableError');
+      }
+      return stat(path);
+    });
+
+    await indexes.ready('/p');
+
+    expect(failures).toEqual(['project/a.ts']);
+    expect(index.entry('a.ts')).toMatchObject({ size: 4 });
+    expect(index.stalePaths).toEqual(['a.ts']);
   });
 
   it('should answer lazy facts once, within the byte cap, and cache them by (size, mtime)', async () => {

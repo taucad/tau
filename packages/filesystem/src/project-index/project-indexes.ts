@@ -20,7 +20,15 @@ import { factsConcurrency, getFileContentMetadata, measureContentFacts } from '#
 import { directoryConcurrency, mapConcurrent, statConcurrency } from '#concurrency.js';
 import type { IoLane } from '#io-scheduler.js';
 import { workerTimings } from '#worker-timings.js';
-import type { ContentFacts, ContentFactsOptions, FileStatEntry, FileSystemProvider, PathPolicy } from '#types.js';
+import { isNotFoundError } from '#workspace-errors.js';
+import type {
+  ContentFacts,
+  ContentFactsOptions,
+  FileStat,
+  FileStatEntry,
+  FileSystemProvider,
+  PathPolicy,
+} from '#types.js';
 import { ProjectIndex, timestampGranularityMilliseconds } from '#project-index/project-index.js';
 import type {
   DeclaredPlaceholder,
@@ -468,18 +476,18 @@ export class ProjectIndexes {
    *
    * @param root - Absolute root.
    * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
-   *   `vouch: false` leaves the racy paths as the stat compare found them, with no read of the trust rule: for a caller
-   *   that reads the rule itself (the view's `trustedEntries`, so one answer takes one snapshot). `fresh: true` lists
-   *   only after this call and after every observation of the root in flight at it has ended (an open included), so
-   *   nothing listed before the call merges after this walk (the trust rule's stat pass follows its marks).
+   *   `rule: true` is the trust rule's stat pass (the view's `trustedEntries`): it lists only after this call and
+   *   after every observation of the root in flight at it has ended (an open included), so nothing listed before the
+   *   call merges after this walk (the pass follows the rule's marks); and it leaves the racy paths as the compare
+   *   found them, with no read of the rule, since the caller reads it (one answer, one snapshot).
    * @returns What changed and what is racy.
    */
   public async compare(
     root: string,
-    options?: Readonly<{ lane?: IoLane; vouch?: boolean; fresh?: boolean }>,
+    options?: Readonly<{ lane?: IoLane; rule?: boolean }>,
   ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
-    const fresh = options?.fresh === true;
+    const fresh = options?.rule === true;
     let index = this._states.get(key)?.index;
     let walk = index?.isComplete === true;
     if (!walk) {
@@ -488,13 +496,13 @@ export class ProjectIndexes {
       index = await this.ready(key);
       walk = fresh && joined && index.isComplete;
     }
-    if (walk && fresh) {
+    if (fresh) {
       await index!.observed();
     }
     const result = walk
       ? await this._observe(key, index!, '', options?.lane)
       : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
-    return options?.vouch === false ? result : this._vouchRacy(key, result);
+    return fresh ? result : this._vouchRacy(key, result);
   }
 
   /**
@@ -628,7 +636,11 @@ export class ProjectIndexes {
        * the generation; an adopted mtime does not. */
       const now = index.entry(path);
       const recorded =
-        facts !== undefined && keyed && now?.generation === (entry?.generation ?? -1) && now.mtimeMs === entry!.mtimeMs;
+        facts !== undefined &&
+        keyed &&
+        now !== undefined &&
+        now.generation === entry?.generation &&
+        now.mtimeMs === entry.mtimeMs;
       if (recorded) {
         index.recordFacts(path, facts, { size: stat.size, mtimeMs: stat.mtimeMs, observedAt });
       }
@@ -2093,8 +2105,17 @@ export class ProjectIndexes {
         continue;
       }
       const start = index.beginObservation();
-      // oxlint-disable-next-line no-await-in-loop -- scoped refreshes are few and ordered.
-      const stat = await resolution.provider.stat(joinRelativePath(resolution.path, path)).catch(() => undefined);
+      let stat: FileStat | undefined;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- scoped refreshes are few and ordered.
+        stat = await resolution.provider.stat(joinRelativePath(resolution.path, path));
+      } catch (error) {
+        if (!isNotFoundError(error)) {
+          /* Not an absence: the observation ends unmerged and the path stays unknown, so a reader measures it. */
+          index.completeObservation(start, path, undefined);
+          continue;
+        }
+      }
       index.completePathObservation(
         start,
         path,

@@ -1511,7 +1511,7 @@ export class RootedViews {
                  * provider just answered them. The rule judges every file here, so the compare reads no rule of its
                  * own: one answer, one snapshot. */
                 files: async () => {
-                  await this._projectIndexes.compare(root, { vouch: false, fresh: true });
+                  await this._projectIndexes.compare(root, { rule: true });
                   const index = await this._projectIndexes.ready(root);
                   assertCurrent();
                   trustOptions?.signal?.throwIfAborted();

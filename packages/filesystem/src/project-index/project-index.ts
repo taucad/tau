@@ -1044,7 +1044,8 @@ export class ProjectIndex {
       return;
     }
     node.pending = object;
-    node.generation = this._bump(path);
+    /* A new generation, not a mutation's stamp: a mark is no write, and a listing in flight still merges the path. */
+    node.generation = ++this._generation;
   }
 
   /**
@@ -1072,7 +1073,7 @@ export class ProjectIndex {
       const node = this._resolve(segmentsOf(path));
       if (node?.pending !== undefined && !declared.has(path)) {
         delete node.pending;
-        node.generation = this._bump(path);
+        node.generation = ++this._generation;
         changed = true;
       }
     }
@@ -1084,7 +1085,7 @@ export class ProjectIndex {
         (node.pending?.oid !== object.oid || node.pending.size !== object.size)
       ) {
         node.pending = object;
-        node.generation = this._bump(path);
+        node.generation = ++this._generation;
         changed = true;
       }
     }

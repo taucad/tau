@@ -81,8 +81,10 @@ describe('useMarkUpCopy', () => {
     });
     expect(result.current.markup?.title).toBe('Mark up image');
     render(<div>{result.current.markup?.content}</div>);
+    // The surface loads lazily: wait for it, whichever test loads it first.
+    const surface = await screen.findByTestId('markup');
     act(() => {
-      screen.getByTestId('markup').click();
+      surface.click();
     });
     expect(onFinish).toHaveBeenCalledOnce();
     expect(result.current.markup).toBeUndefined();

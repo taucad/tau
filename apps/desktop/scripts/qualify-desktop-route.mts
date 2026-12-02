@@ -6,7 +6,7 @@
 /* oxlint-disable no-await-in-loop -- Native install/restart stages and evidence reads are intentionally ordered. */
 /* eslint-disable @typescript-eslint/naming-convention -- Child process environment uses its external names. */
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createReadStream } from 'node:fs';
+import { createReadStream, mkdirSync, openSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, stat, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -748,9 +748,21 @@ const main = async (): Promise<void> => {
           route === 'linux-apt' || route === 'linux-appimage' ? installationPath : installedA.executablePath,
           [`--tau-route-qualification=${nonce}`, ...graphicsArguments],
           {
-            env: { ...process.env, TAU_DESKTOP_UPDATE_FEED: transport.origin },
+            env: {
+              ...process.env,
+              TAU_DESKTOP_UPDATE_FEED: transport.origin,
+              ...(diagnostic ? { ELECTRON_ENABLE_LOGGING: '1', ELECTRON_ENABLE_STACK_DUMPING: '1' } : {}),
+            },
             // Keep native loader/FUSE/sandbox startup errors in the disposable Linux job log.
-            stdio: process.platform === 'linux' ? ['ignore', 'ignore', 'inherit'] : 'ignore',
+            stdio: diagnostic
+              ? (() => {
+                  mkdirSync('out/probe', { recursive: true });
+                  const output = openSync('out/probe/app-stdio.log', 'a');
+                  return ['ignore', output, output];
+                })()
+              : process.platform === 'linux'
+                ? ['ignore', 'ignore', 'inherit']
+                : 'ignore',
           },
         );
         await new Promise<void>((resolve, reject) => {

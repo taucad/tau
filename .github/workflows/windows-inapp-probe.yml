@@ -74,6 +74,9 @@ jobs:
               ForEach-Object { $_.Line } | Set-Content -Encoding utf8 out/probe/native-events.log
             Get-Content out/probe/native-events.log
           } else { 'no desktop.log' }
+          $profile = Join-Path $env:APPDATA 'Tau Staging'
+          if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
+          if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
           if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -NotMatch '^\S+ PROCS ' | Select-Object -First 300 }
       - name: Upload the evidence

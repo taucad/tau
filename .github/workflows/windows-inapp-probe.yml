@@ -78,7 +78,7 @@ jobs:
           if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
           if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
-          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -NotMatch '^\S+ PROCS ' | Select-Object -First 300 }
+          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -NotMatch ' PROCS | DELETED #' | Select-Object -First 400 }
       - name: Upload the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

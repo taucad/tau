@@ -371,7 +371,10 @@ export type WrittenPrecacheEntry = Readonly<{
   integrity?: string;
 }>;
 
-/** The violations of one precache entry: a deferred-tier, wasm, worker or runtime file, or a wrong revision. */
+/**
+ * The violations of one precache entry: a heavy-family, wasm, worker or runtime file, or a wrong revision. Code loaded
+ * on demand may be precached only through `workerHeldRoots`, whose closure the generated list already carries.
+ */
 const precacheEntryProblems = (
   entry: WrittenPrecacheEntry,
   input: Readonly<{
@@ -679,7 +682,7 @@ const main = (): void => {
     process.exit(1);
   }
   console.info(
-    'Critical budget OK; no document preloads a kernel, wasm or worker asset; the precache holds no deferred-tier asset; no route module is split',
+    'Critical budget OK; no document preloads a kernel, wasm or worker asset; the precache holds no heavy family, wasm, kernel or worker asset; no route module is split',
   );
 };
 

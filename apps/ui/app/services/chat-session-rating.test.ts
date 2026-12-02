@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadAnswer } from '@taucad/agent-host/wire';
 import { ChatSessionStore } from '#services/chat-session-store.js';
-import type { RunRating } from '#services/chat-session-store.js';
 import { selectRatableRun } from '#services/chat-rating.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
@@ -36,29 +35,23 @@ const observed = async (events: ReadonlyArray<Record<string, unknown>>) => {
     endCursor: events.length,
     events: events as Extract<ReadAnswer, { status: 'batch' }>['events'],
   };
-  const rated = vi.fn<(rating: RunRating) => Promise<void>>(async () => undefined);
-  const unpublish = store.publishProjectHostConnector(
-    'project_1',
-    async () => ({
-      catchUp: writerOwnedCatchUp,
-      read: async (): Promise<ReadAnswer> => batch,
-      subscribe: (...parameters: Parameters<AgentHostClient['subscribe']>) => {
-        queueMicrotask(() => {
-          parameters[3]?.(batch);
-        });
-        return () => undefined;
-      },
-      hostCommand: unusedHostCommand,
-      close: async () => undefined,
-    }),
-    { rated },
-  );
+  const unpublish = store.publishProjectHostConnector('project_1', async () => ({
+    catchUp: writerOwnedCatchUp,
+    read: async (): Promise<ReadAnswer> => batch,
+    subscribe: (...parameters: Parameters<AgentHostClient['subscribe']>) => {
+      queueMicrotask(() => {
+        parameters[3]?.(batch);
+      });
+      return () => undefined;
+    },
+    hostCommand: unusedHostCommand,
+    close: async () => undefined,
+  }));
   await vi.waitFor(() => {
     expect(store.getProjection('chat_rated')?.ledger.position.cursor).toBe(events.length);
   });
   return {
     store,
-    rated,
     close: () => {
       unpublish();
       release();
@@ -67,23 +60,11 @@ const observed = async (events: ReadonlyArray<Record<string, unknown>>) => {
 };
 
 describe('ChatSessionStore ratings', () => {
-  it('rates the ended run that answered a turn once, through the project host', async () => {
-    const { store, rated, close } = await observed(rows(true));
+  it('offers the ended run that answered a turn, and no run for another turn', async () => {
+    const { store, close } = await observed(rows(true));
     try {
       expect(selectRatableRun(store.getProjection('chat_rated'), 'turn-1')).toBe('run_1');
       expect(selectRatableRun(store.getProjection('chat_rated'), 'turn-other')).toBeUndefined();
-
-      expect(store.rateRun('chat_rated', 'run_1', 'negative')).toBe('negative');
-      expect(store.rateRun('chat_rated', 'run_1', 'positive')).toBe('negative');
-
-      expect(store.ratingOf('chat_rated', 'run_1')).toBe('negative');
-      expect(rated).toHaveBeenCalledTimes(1);
-      expect(rated).toHaveBeenCalledWith({
-        chatId: 'chat_rated',
-        runId: 'run_1',
-        value: 'negative',
-        at: expect.any(Number) as unknown,
-      });
     } finally {
       close();
     }

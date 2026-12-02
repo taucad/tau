@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { KeyedMutex } from '@taucad/utils/keyed-mutex';
+import { chatRatingPath } from '@taucad/chat-ui/db/chat-rating-store';
+import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
-import { selectRatableRun } from '#services/chat-rating.js';
+import { ChatRatings, selectRatableRun, selectRunRating } from '#services/chat-rating.js';
+import type { RatingAnswer, RatingDelivery, RunRating } from '#services/chat-rating.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 
 const chatId = 'chat_rated';
@@ -71,5 +75,220 @@ describe('selectRatableRun', () => {
 
     publishLogPage(store, chatId, log.slice(4), { cursor: 4, endCursor: log.length });
     expect(selectRatableRun(store.getProjection(chatId), 'turn-1')).toBe('run_1');
+  });
+});
+
+/** This device's Home filesystem, which outlives a page: a new `ChatRatings` over it is a reload. */
+const device = () => {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
+  const writes: string[] = [];
+  const client = {
+    readFile: async (path: string) => {
+      const bytes = files.get(path);
+      if (!bytes) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }
+      return bytes;
+    },
+    writeFile: vi.fn(async (path: string, bytes: Uint8Array<ArrayBuffer>) => {
+      writes.push(path);
+      files.set(path, bytes);
+    }),
+  };
+  const mutex = new KeyedMutex<string>();
+  return {
+    client,
+    writes,
+    /** What the record on disk says, read without any page. */
+    stored: () => {
+      const bytes = files.get(chatRatingPath(composerRecordPaths.project('project_1')));
+      return bytes === undefined ? undefined : (JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+    },
+    open: () => new ChatRatings({ client: () => client, lock: mutex.run.bind(mutex), now: () => 1000 }),
+  };
+};
+
+const run = { chatId, runId: 'run1' } as const;
+
+/** A project's hosts, answering each delivery with `answers` (one per host), and recording what each was given. */
+const hosts = (...answers: RatingAnswer[]) => {
+  const delivered: RunRating[] = [];
+  const deliver = vi.fn<RatingDelivery>(async (rating) => {
+    delivered.push(rating);
+    return answers;
+  });
+  return { deliver, delivered };
+};
+
+/** Every delivery pass this page started has settled. */
+const settled = async (ratings: ChatRatings, check: () => void): Promise<void> => {
+  await vi.waitFor(check);
+  /* A further pass queues behind any in flight. */
+  await ratings.publishDelivery('other_project', async () => []).redeliver();
+};
+
+describe('ChatRatings', () => {
+  it('should show a rating after a reload, from the device record alone', async () => {
+    const disk = device();
+    const page = disk.open();
+
+    await expect(page.rateRun('project_1', run, 'negative')).resolves.toBe('negative');
+
+    const reloaded = disk.open();
+    const woken = vi.fn();
+    reloaded.subscribe('project_1', woken);
+    await vi.waitFor(() => {
+      expect(woken).toHaveBeenCalled();
+    });
+    expect(selectRunRating(reloaded.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+  });
+
+  it('should change nothing on a second rating of the same run', async () => {
+    const disk = device();
+    const { deliver } = hosts('held');
+    const page = disk.open();
+    page.publishDelivery('project_1', deliver);
+    await page.rateRun('project_1', run, 'negative');
+    await settled(page, () => {
+      expect(deliver).toHaveBeenCalledOnce();
+    });
+    const before = disk.stored();
+
+    await expect(page.rateRun('project_1', run, 'positive')).resolves.toBe('negative');
+    await expect(disk.open().rateRun('project_1', run, 'positive')).resolves.toBe('negative');
+
+    expect(disk.stored()).toEqual(before);
+    expect(deliver).toHaveBeenCalledOnce();
+  });
+
+  it('should write the rating before any delivery, and leave it undelivered when the delivery throws', async () => {
+    const disk = device();
+    const page = disk.open();
+    const deliver = vi.fn<RatingDelivery>(async () => {
+      expect(disk.stored()).toMatchObject({ chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
+      throw new Error('worker gone');
+    });
+    page.publishDelivery('project_1', deliver);
+
+    await page.rateRun('project_1', run, 'positive');
+    await settled(page, () => {
+      expect(deliver).toHaveBeenCalledOnce();
+    });
+
+    expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
+  });
+
+  it('should not record or deliver a rating whose write failed', async () => {
+    const disk = device();
+    const { deliver } = hosts('held');
+    const page = disk.open();
+    page.publishDelivery('project_1', deliver);
+    disk.client.writeFile.mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(page.rateRun('project_1', run, 'positive')).rejects.toThrow('disk full');
+
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBeUndefined();
+    expect(disk.stored()).toBeUndefined();
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('should leave a rating a host holds as pending undelivered, and deliver it again on the next connection', async () => {
+    const disk = device();
+    const page = disk.open();
+    const pending = hosts('held', 'pending');
+    const withdraw = page.publishDelivery('project_1', pending.deliver);
+    await page.rateRun('project_1', run, 'negative');
+    await settled(page, () => {
+      expect(pending.deliver).toHaveBeenCalledOnce();
+    });
+    expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'negative', at: 1000 } } } });
+    withdraw.withdraw();
+
+    /* The project's host connector is published again: a new worker, or the page reloaded. */
+    const held = hosts('held', 'held');
+    const next = disk.open();
+    next.publishDelivery('project_1', held.deliver);
+    await settled(next, () => {
+      expect(held.delivered).toEqual([{ ...run, value: 'negative', at: 1000 }]);
+    });
+
+    expect(disk.stored()).toEqual({
+      version: 1,
+      chats: { [chatId]: { run1: { value: 'negative', at: 1000, delivered: true } } },
+    });
+    /* Delivered: a later connection does not deliver it again. */
+    const later = hosts('held');
+    disk.open().publishDelivery('project_1', later.deliver);
+    await settled(next, () => {
+      expect(later.deliver).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should keep a rating an older desktop host answered nothing for undelivered, and still show it', async () => {
+    const disk = device();
+    const page = disk.open();
+    /* The desktop bridge answers `pending` for a shell that answers nothing. */
+    const { deliver } = hosts('held', 'pending');
+    page.publishDelivery('project_1', deliver);
+
+    await page.rateRun('project_1', run, 'positive');
+    await settled(page, () => {
+      expect(deliver).toHaveBeenCalledOnce();
+    });
+
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
+  });
+
+  it('should record a rating made while no host of the project is open, and deliver it when one opens', async () => {
+    const disk = device();
+    const page = disk.open();
+    /* The connector is published, but the project's browser host has not opened yet: it answers `pending`. */
+    let opened = false;
+    const deliver = vi.fn<RatingDelivery>(async () => [opened ? 'held' : 'pending']);
+    const delivery = page.publishDelivery('project_1', deliver);
+
+    await page.rateRun('project_1', run, 'positive');
+    await settled(page, () => {
+      expect(deliver).toHaveBeenCalledOnce();
+    });
+    expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
+
+    opened = true;
+    await delivery.redeliver();
+
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(disk.stored()).toMatchObject({ chats: { [chatId]: { run1: { delivered: true } } } });
+  });
+
+  it('should deliver a rating made with no connector published once one is', async () => {
+    const disk = device();
+    const page = disk.open();
+    await page.rateRun('project_1', run, 'negative');
+    const { deliver, delivered } = hosts('held');
+
+    await page.publishDelivery('project_1', deliver).redeliver();
+
+    expect(delivered).toEqual([{ ...run, value: 'negative', at: 1000 }]);
+    expect(disk.stored()).toMatchObject({ chats: { [chatId]: { run1: { delivered: true } } } });
+  });
+
+  it('should keep nothing about a rating in the page: the store keeps no rating of its own', async () => {
+    const disk = device();
+    /* Only the record calls reach this client. */
+    type Files = NonNullable<NonNullable<ConstructorParameters<typeof ChatSessionStore>[0]>['files']>;
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- a record client standing in for the worker's.
+    const files = { get: () => ({ client: disk.client }), subscribe: () => () => undefined } as unknown as Files;
+    const store = new ChatSessionStore({ files });
+
+    await store.ratings.rateRun('project_1', run, 'positive');
+
+    expect(disk.writes).toEqual([chatRatingPath(composerRecordPaths.project('project_1'))]);
+    expect('rateRun' in store || 'ratingOf' in store).toBe(false);
+    const reloaded = new ChatSessionStore({ files });
+    reloaded.ratings.subscribe('project_1', () => undefined);
+    await vi.waitFor(() => {
+      expect(selectRunRating(reloaded.ratings.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    });
   });
 });

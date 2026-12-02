@@ -70,7 +70,7 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import type { HostEvidence, RunRating } from '@taucad/agent-observability/host-evidence';
+import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
 import type { ForwardEntry, WorkerTelemetry } from '#telemetry/worker-forwarding.js';
@@ -129,8 +129,11 @@ export type BrowserProjectHost = Readonly<{
   stoppability: (chatId: string) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
   presented: (chatId: string, runId: string, at: number) => void;
-  /** The account rated a run; reported only on the feedback plane, when ratings are allowed (T12). */
-  rated: (rating: RunRating) => void;
+  /**
+   * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
+   * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
+   */
+  rated: (rating: RunRating) => Promise<RatingAnswer>;
   /** Serve one stream; closing it only detaches (D17). */
   connect: (port: MessagePort) => void;
   /** Swap in fresh bridges, as after a file-manager restart; the launcher and its runs stay (RV1-F1). */
@@ -1263,9 +1266,7 @@ const composeProjectHost = async (
     presented: (chatId, runId, at) => {
       evidence?.onPresented(chatId, runId, at);
     },
-    rated: (rating) => {
-      evidence?.onRated(rating);
-    },
+    rated: async (rating) => (evidence === undefined ? 'held' : evidence.rate(rating)),
     connect: (port) => {
       const channel = serveAgentChannel(port, launcher, {
         build: agentHostWorkerBuild,

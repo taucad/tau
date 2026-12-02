@@ -264,7 +264,10 @@ export type AgentHostWorkerProtocol = {
       readonly result: undefined;
       readonly wireResult: unknown;
     };
-    /** The account rated a run (T12): the host reports it on the feedback plane when ratings are allowed. */
+    /**
+     * The account rated a run (T12): the host reports it on the feedback plane at once and answers `held` once its
+     * reporter settled it, else `pending`; no open host of the project answers `pending` (chat reconnect D11).
+     */
     readonly runRated: {
       readonly args: {
         readonly projectId: string;
@@ -273,7 +276,7 @@ export type AgentHostWorkerProtocol = {
         readonly value: 'positive' | 'negative';
         readonly at: number;
       };
-      readonly result: undefined;
+      readonly result: 'held' | 'pending';
       readonly wireResult: unknown;
     };
     /** The page's visibility: a hidden page never queues for a chat's lock (RH-R16). */

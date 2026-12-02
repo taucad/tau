@@ -363,7 +363,7 @@ describe('createPythonSeal', () => {
     // The system's PowerShell starts cold for each description.
     it(
       'should report whether each path exists with its descriptor, and every live launch in the ledger with its roots',
-      { timeout: 60_000 },
+      { timeout: 150_000 },
       async () => {
         const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-describe-')));
         try {

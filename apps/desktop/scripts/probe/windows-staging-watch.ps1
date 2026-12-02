@@ -56,9 +56,11 @@ while ((Get-Date) -lt $deadline) {
     $ledger = Join-Path $env:LOCALAPPDATA 'Tau\windows-sandbox\live'
     $live = if (Test-Path -LiteralPath $ledger) {
       @(Get-ChildItem -LiteralPath $ledger -Filter '*.journal' -File | ForEach-Object {
-        $journal = (Get-Content -LiteralPath $_.FullName -Raw).Trim()
-        $roots = @(Select-String -LiteralPath $journal -SimpleMatch -Pattern '{"kind":"root"' -ErrorAction SilentlyContinue | ForEach-Object {
-          $r = $_.Line | ConvertFrom-Json; "$($r.path)[$(if ($r.group) {'deny'} elseif ($r.labeled) {'write'} else {'read'})]" })
+        # Shared for delete: the launch deletes its journal at teardown, and a reader without that share fails it.
+        $read = { param($file) $stream = [System.IO.File]::Open($file, 'Open', 'Read', [System.IO.FileShare]'ReadWrite, Delete'); try { [System.IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() } }
+        $journal = (& $read $_.FullName).Trim()
+        $roots = @((& $read $journal) -split "`n" | Where-Object { $_.StartsWith('{"kind":"root"') } | ForEach-Object {
+          $r = $_ | ConvertFrom-Json; "$($r.path)[$(if ($r.group) {'deny'} elseif ($r.labeled) {'write'} else {'read'})]" })
         "$($_.BaseName): $($roots -join '; ')"
       }) -join ' || '
     } else { 'no ledger' }

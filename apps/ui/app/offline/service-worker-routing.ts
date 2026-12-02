@@ -28,6 +28,7 @@ import {
   buildFloorMessageType,
   serviceWorkerMessageType,
   skipWaitingMessageType,
+  versionStateMessageType,
 } from '#offline/pwa-messages.js';
 import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
@@ -240,4 +241,29 @@ export const activatesWorker = (data: unknown, buildId: number): boolean => {
     return true;
   }
   return type === activateIfBuildMessageType && buildId !== 0 && pageBuildId === buildId;
+};
+
+/**
+ * Whether a message asks this worker whether its version is whole (`versionStateMessageType`, R7).
+ *
+ * @param data - The message.
+ * @returns `true` for the question.
+ */
+export const isVersionStateQuery = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as { type?: unknown }).type === versionStateMessageType;
+
+/**
+ * Whether the worker holds its whole version: every cache key of its precache list is stored (R7's `version_whole`).
+ *
+ * @param cacheKeys - The cache key of every entry of the worker's list.
+ * @param stored - The keys the precache holds.
+ * @returns `true` when none is missing.
+ */
+export const isVersionWhole = (cacheKeys: Iterable<string>, stored: ReadonlySet<string>): boolean => {
+  for (const key of cacheKeys) {
+    if (!stored.has(key)) {
+      return false;
+    }
+  }
+  return true;
 };

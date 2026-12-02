@@ -59,6 +59,16 @@ export const buildFloorMessageType = 'tau-build-floor';
  */
 export const stopCachingMessageType = 'tau-stop-caching';
 
+/**
+ * `type` of the question a page asks the worker that controls it, on a message port, when it reports a failed code load
+ * (offline-first course review R7), and of the worker's answer on that port: whether the worker holds every entry of
+ * its own version's precache list. Instrumentation only: nothing acts on the answer.
+ */
+export const versionStateMessageType = 'tau-version-state';
+
+/** The worker's answer to {@link versionStateMessageType}. */
+export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean }>;
+
 /** `type` of every message the worker posts to its pages. */
 export const serviceWorkerMessageType = 'tau-service-worker';
 

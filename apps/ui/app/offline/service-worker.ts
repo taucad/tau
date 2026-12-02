@@ -44,6 +44,8 @@ import {
   isCachedOnFirstUse,
   isSafeModeNavigation,
   isShellInBounds,
+  isVersionStateQuery,
+  isVersionWhole,
   navigationCandidate,
   navigationNetworkTimeout,
   readBuildFloorMessage,
@@ -63,10 +65,11 @@ import {
   precacheNamePart,
   stateCacheName,
   stopCachingMessageType,
+  versionStateMessageType,
 } from '#offline/pwa-messages.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
-import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
+import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** A `FetchEvent`, which the DOM library does not declare. */
 type FetchEventLike = LifecycleEvent & {
@@ -314,6 +317,25 @@ scope.addEventListener('message', (event) => {
         // Answered once no write of this worker can follow, so the page's sweep is the last word (FP5).
         event.ports?.[0]?.postMessage({ type: stopCachingMessageType });
       })(),
+    );
+    return;
+  }
+  if (isVersionStateQuery(event.data)) {
+    // R7: tells the page reporting a failed code load whether this worker holds its whole version. Read from the
+    // precache as it is now, so a file deleted since the index loaded counts as missing.
+    event.waitUntil(
+      settle(
+        (async () => {
+          await indexReady;
+          const cache = await openExisting(precacheName);
+          const stored = await readStoredUrls(cache === undefined ? [] : [cache]);
+          const answer: VersionStateAnswer = {
+            type: versionStateMessageType,
+            whole: isVersionWhole(precache.getURLsToCacheKeys().values(), stored),
+          };
+          event.ports?.[0]?.postMessage(answer);
+        })(),
+      ),
     );
     return;
   }

@@ -21,6 +21,8 @@ import {
   usesSentryTunnel,
 } from '#lib/sentry-event.lib.js';
 import { classifyStaleBuildFailure, isStaleModuleError } from '#lib/stale-build-recovery.js';
+import { readCodeLoadWorkerTags } from '#offline/code-load-tags.js';
+import type { CodeLoadWorkerTags } from '#offline/code-load-tags.js';
 import {
   nameSpansByRoute,
   scrubTransaction,
@@ -82,16 +84,24 @@ export const beforeSendSentryEvent = (event: ErrorEvent, hint?: EventHint): Erro
  * (`stale_build` = `superseded` | `current` | `unknown`); one a deploy explains is grouped apart (its
  * own fingerprint) at level `info`, for operators to filter.
  *
+ * It also tags the event with the page's service worker (offline-first course review R7): `controlled`, and
+ * `version_whole` once the worker answers (bounded), so operators can check that a page opened from a version the
+ * device wholly holds sees no module-load error.
+ *
  * @param describe - The failure's tag once its decision settles, bounded, asking nothing (`classifyStaleBuildFailure`).
+ * @param describeWorker - The page's service worker tags, bounded (`readCodeLoadWorkerTags`).
  * @returns The hook to pass to `Sentry.init`.
  * @public
  */
-export const createBeforeSend = (describe: (failure: unknown) => Promise<StaleBuildTag>) => {
+export const createBeforeSend = (
+  describe: (failure: unknown) => Promise<StaleBuildTag>,
+  describeWorker: () => Promise<CodeLoadWorkerTags> = readCodeLoadWorkerTags,
+) => {
   // oxlint-disable-next-line typescript/no-restricted-types -- Sentry's beforeSend drops an event by returning null.
   const tagged = async (event: ErrorEvent, hint?: EventHint): Promise<ErrorEvent | null> => {
     // Held until the failure's decision settles (bounded): the tracker hears a failure before it is decided.
-    const tag = await describe(hint?.originalException);
-    const annotated = decorateForStaleBuild(event, tag);
+    const [tag, worker] = await Promise.all([describe(hint?.originalException), describeWorker()]);
+    const annotated = decorateForStaleBuild({ ...event, tags: { ...event.tags, ...worker } }, tag);
     return beforeSendSentryEvent(annotated, hint);
   };
   // oxlint-disable-next-line typescript/no-restricted-types -- Sentry's beforeSend drops an event by returning null.

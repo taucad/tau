@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 /**
  * Probe F5's row (chat reconnect charter W7, D10, I11): the rating control is woken by the log. A recorded turn is read
- * through the real attachment in the probe's three pages, so its terminal row is folded on a page that is not the log's
- * last; the control is drawn through the real chat selector over the real store, and it appears when the last page
- * arrives, although that page changes neither the chat's status nor the turn the control is under.
+ * through the store's host-read ingress in the probe's three pages, so its terminal row is folded on a page that is not
+ * the log's last; the control is drawn through the real chat selector over the real store, and it appears when the last
+ * page arrives, although that page changes neither the chat's status nor the turn the control is under.
+ * Page 1 ends at `endCursor = terminal`, not the probe's constant end, because the store shows the transcript only when
+ * caught up: the turn must be on screen before its run ends for the control to be under it.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,9 +16,8 @@ import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import type { ActiveChatSessionContextValue } from '#hooks/active-chat-provider.js';
 import type * as ActiveChatProviderModule from '#hooks/active-chat-provider.js';
 import { chatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
-import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
+import { publishLogPage } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatSessionStoreProvider } from '#hooks/chat-session-store-provider.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
@@ -59,7 +60,10 @@ const projectId = 'project_rating';
 const chatId = 'chat_rating';
 
 const recordedRows = readFileSync(
-  path.join(import.meta.dirname, '../../../../../packages/agent-host/specs/ChatLog/recorded/in-project-ping-pong-turn.jsonl'),
+  path.join(
+    import.meta.dirname,
+    '../../../../../packages/agent-host/specs/ChatLog/recorded/in-project-ping-pong-turn.jsonl',
+  ),
   'utf8',
 )
   .trim()
@@ -120,26 +124,9 @@ const createStore = (): ChatSessionStore => {
   return store;
 };
 
-type Answer = NonNullable<Parameters<AgentHostClient['subscribe']>[3]>;
-
 describe('ChatMessageRating wake (probe F5)', () => {
-  it('should render the control when the last page arrives after the page that folded the run end', async () => {
-    const hold: { onAnswer?: Answer } = {};
-    const host = async (): Promise<AgentHostClient> =>
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the host surface the attachment calls
-      ({
-        hostCommand: vi.fn(),
-        catchUp: writerOwnedCatchUp,
-        read: vi.fn(),
-        subscribe: (...parameters: Parameters<AgentHostClient['subscribe']>) => {
-          hold.onAnswer = parameters[3];
-          return vi.fn();
-        },
-        close: vi.fn(async () => undefined),
-      }) as unknown as AgentHostClient;
+  it('should render the control when the last page arrives after the page that folded the run end', () => {
     const store = createStore();
-    const unpublish = store.publishProjectHostConnector(projectId, host);
-    const unobserve = store.observe(chatId, projectId);
     const session = store.acquire(chatId, projectId);
     active.value = {
       activeChatId: chatId,
@@ -148,32 +135,16 @@ describe('ChatMessageRating wake (probe F5)', () => {
       composerRecordRef: session.composerRecordRef,
     };
     try {
-      await vi.waitFor(
-        () => {
-          expect(hold.onAnswer).toBeDefined();
-        },
-        { timeout: 2000 },
-      );
       const terminal = recordedRows.findIndex((row) => row['type'] === 'run.lifecycle' && row['state'] === 'completed');
       const runId = recordedRows[terminal]?.['runId'];
       /* Probe F5's three pages. The first is the log's end when it is read, so the turn is shown while its run runs. */
-      const page = async (cursor: number, slice: readonly unknown[], endCursor: number): Promise<void> => {
-        await act(async () => {
-          hold.onAnswer?.({
-            status: 'batch',
-            sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
-            chatId,
-            cursor,
-            nextCursor: cursor + slice.length,
-            endCursor,
-            events: [...slice],
-          } as never);
-          await vi.waitFor(() => {
-            expect(store.getProjection(chatId)?.ledger.position.cursor).toBe(cursor + slice.length);
-          });
+      const page = (cursor: number, slice: readonly unknown[], endCursor: number): void => {
+        act(() => {
+          publishLogPage(store, chatId, slice, { cursor, endCursor });
         });
+        expect(store.getProjection(chatId)?.ledger.position.cursor).toBe(cursor + slice.length);
       };
-      await page(0, recordedRows.slice(0, terminal), terminal);
+      page(0, recordedRows.slice(0, terminal), terminal);
       const group = store.getMessagePresentation(chatId).groups.at(0);
       expect(group?.messageIds.length).toBeGreaterThan(1);
       render(
@@ -184,18 +155,16 @@ describe('ChatMessageRating wake (probe F5)', () => {
       expect(screen.queryByRole('button', { name: 'Good reply' })).toBeNull();
 
       /* The run's end is folded on a page that is not the log's last: the status settles, the log is not read yet. */
-      await page(terminal, recordedRows.slice(terminal, terminal + 1), recordedRows.length);
+      page(terminal, recordedRows.slice(terminal, terminal + 1), recordedRows.length);
       expect(store.getProjection(chatId)?.ledger.runs[String(runId)]?.lifecycle).toBe('completed');
       expect(screen.queryByRole('button', { name: 'Good reply' })).toBeNull();
 
       /* The last page changes neither the status nor the turn the control is under; the log, read to its end, does. */
-      await page(terminal + 1, recordedRows.slice(terminal + 1), recordedRows.length);
+      page(terminal + 1, recordedRows.slice(terminal + 1), recordedRows.length);
       expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('false');
       expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('false');
     } finally {
       store.release(chatId);
-      unobserve();
-      unpublish();
     }
   });
 });

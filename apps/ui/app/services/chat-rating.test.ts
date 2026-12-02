@@ -58,7 +58,7 @@ describe('selectRatableRun', () => {
     expect(selectRatableRun(ended, 'turn-1')).toBe('run_2');
   });
 
-  it('should select the run only once the log is read past the page that folded its end (probe F5)', () => {
+  it('should select the run only once the log is read past the page that folded its end', () => {
     const store = new ChatSessionStore();
     const log = [...rows(true), logRow(4, { type: 'turn.finalized', turnId: 'turn-1' })];
 

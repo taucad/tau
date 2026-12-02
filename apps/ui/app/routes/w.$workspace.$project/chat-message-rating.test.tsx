@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { messageRole } from '@taucad/chat/constants';
 import type { MyUIMessage } from '@taucad/chat';
+import type { ChatProjection } from '#machines/chat-projection.logic.js';
+import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
+import { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 
 type SelectorState = {
   status: 'streaming' | 'ready';
-  projection: { readonly label: string };
+  projection: ChatProjection | undefined;
   messagesById: Map<string, MyUIMessage>;
   turnGroups: Array<{ messageIds: string[] }>;
 };
@@ -15,9 +18,28 @@ const message = (id: string, role: MyUIMessage['role']): MyUIMessage =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- minimal MyUIMessage shape for test
   ({ id, role, parts: [], metadata: { createdAt: 0 } }) as unknown as MyUIMessage;
 
+/** The projection of a log read to its end, in which `run_1` answered the turn `user-1` and has ended or not. */
+const projectionOf = (ended: boolean): ChatProjection | undefined => {
+  const reader = new ChatSessionStore();
+  publishLogRows(reader, 'chat-1', [
+    lifecycleRow(0, 'admitted'),
+    logRow(1, {
+      type: 'turn.history-projection-committed',
+      retainedMessageIds: [],
+      message: { id: 'user-1', role: 'user', content: 'hello' },
+      context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
+    }),
+    lifecycleRow(2, 'running'),
+    ...(ended ? [lifecycleRow(3, 'completed')] : []),
+  ]);
+  return reader.getProjection('chat-1');
+};
+const endedProjection = projectionOf(true);
+const openProjection = projectionOf(false);
+
 const state: SelectorState = {
   status: 'ready',
-  projection: { label: 'the chat projection' },
+  projection: endedProjection,
   messagesById: new Map([
     ['user-1', message('user-1', messageRole.user)],
     ['reply-1', message('reply-1', messageRole.assistant)],
@@ -26,9 +48,6 @@ const state: SelectorState = {
   turnGroups: [{ messageIds: ['user-1', 'reply-1', 'reply-2'] }],
 };
 
-const selectRatableRun = vi.hoisted(() =>
-  vi.fn<(projection: SelectorState['projection'] | undefined, turnId: string) => string | undefined>(),
-);
 const store = {
   ratingOf: vi.fn<(chatId: string, runId: string) => 'positive' | 'negative' | undefined>(),
   rateRun: vi.fn((_chatId: string, _runId: string, value: 'positive' | 'negative') => value),
@@ -45,7 +64,6 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector(state);
   },
 }));
-vi.mock('#services/chat-rating.js', () => ({ selectRatableRun }));
 vi.mock('#hooks/use-privacy-preferences.js', () => ({
   usePrivacyPreferences: () => ({
     preferences: allowsAiTraining === undefined ? undefined : { allowsAiTraining, allowsUsageMetrics: true },
@@ -70,7 +88,7 @@ describe('ChatMessageRating', () => {
     canDecide = true;
     allowsAiTraining = true;
     decide.mockClear();
-    selectRatableRun.mockReset().mockReturnValue('run-1');
+    state.projection = endedProjection;
     store.ratingOf.mockReset().mockReturnValue(undefined);
     store.rateRun.mockClear();
   });
@@ -80,8 +98,7 @@ describe('ChatMessageRating', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bad reply' }));
 
-    expect(selectRatableRun).toHaveBeenCalledWith(state.projection, 'user-1');
-    expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run-1', 'negative');
+    expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run_1', 'negative');
     expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', true);
   });
@@ -94,7 +111,7 @@ describe('ChatMessageRating', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
 
     await waitFor(() => {
-      expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run-1', 'positive');
+      expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run_1', 'positive');
     });
     expect(decide).toHaveBeenCalledWith([{ purpose: 'feedback', granted: true }]);
     expect(decide.mock.invocationCallOrder[0]).toBeLessThan(store.rateRun.mock.invocationCallOrder[0] ?? 0);
@@ -133,11 +150,15 @@ describe('ChatMessageRating', () => {
     expect(container.childElementCount).toBe(0);
 
     allowed = true;
-    selectRatableRun.mockReturnValue(undefined);
+    state.projection = undefined;
     rerender(<ChatMessageRating messageId='reply-2' />);
     expect(container.childElementCount).toBe(0);
 
-    selectRatableRun.mockReturnValue('run-1');
+    state.projection = openProjection;
+    rerender(<ChatMessageRating messageId='reply-2' />);
+    expect(container.childElementCount).toBe(0);
+
+    state.projection = endedProjection;
     rerender(<ChatMessageRating messageId='reply-1' />);
     expect(container.childElementCount).toBe(0);
     expect(store.rateRun).not.toHaveBeenCalled();

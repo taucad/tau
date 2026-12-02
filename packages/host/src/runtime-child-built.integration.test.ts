@@ -17,16 +17,21 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { WebSocket } from 'ws';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createRuntimeClient } from '@taucad/runtime';
+import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { fromNodeFs } from '@taucad/runtime/filesystem/node';
+import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
 import { webSocketTransport } from '@taucad/runtime/transport/websocket';
 
+import { createHostToolRegistry } from '#agent-tools.js';
+import type { HostRuntimeClient } from '#agent-tools.js';
 import { startRuntimeChild } from '#runtime-child-supervisor.js';
+import { rendererUnavailable } from '#fixtures/renderer-availability.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
 
 const execFileAsync = promisify(execFile);
@@ -34,6 +39,17 @@ const execFileAsync = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../..');
 const builtChildPath = resolve(repoRoot, 'packages/cli/dist/bin/host-runtime-child.mjs');
+const builtImageRuntimePath = resolve(repoRoot, 'packages/cli/dist/bin/image-runtime-worker.mjs');
+
+/** The built child's WebSocket client, as the daemon dials it (`host-daemon.ts`, `agentRuntimes`). */
+const childClient = (started: RuntimeChildHandle) =>
+  createRuntimeClient({
+    transport: webSocketTransport({
+      url: started.url,
+      fileSystem: fromNodeFs(workspaceRoot),
+      createSocket: (url) => new WebSocket(url, { headers: { authorization: `Bearer ${started.authorizationToken}` } }),
+    }),
+  });
 
 const replicadBox = "import { makeBaseBox } from 'replicad';\nexport default () => makeBaseBox(10, 20, 30);\n";
 
@@ -73,14 +89,7 @@ describe('runtime child render (built, sandboxed)', () => {
   it('renders a replicad model without worker threads', { timeout: 120_000 }, async () => {
     const started = await startRuntimeChild({ modulePath: builtChildPath });
     child = started;
-    const client = createRuntimeClient({
-      transport: webSocketTransport({
-        url: started.url,
-        fileSystem: fromNodeFs(workspaceRoot),
-        createSocket: (url) =>
-          new WebSocket(url, { headers: { authorization: `Bearer ${started.authorizationToken}` } }),
-      }),
-    });
+    const client = childClient(started);
     const document = client.open({ source: { path: 'main.ts' }, watch: false });
     try {
       const outcome = await document.view().rendering();
@@ -95,4 +104,60 @@ describe('runtime child render (built, sandboxed)', () => {
       await client.shutdown();
     }
   });
+
+  /* PERF-10: `screenshot` under `tau serve` failed with "the native render addon did not load", because the image
+   * transcode ran in this child, which may not load addons. The daemon now renders on an image-only runtime thread of
+   * its own (`HostDaemonOptions.imageRuntime`), and the child keeps its sandbox. */
+  it('refuses the native raster addon, so it cannot render images itself', { timeout: 120_000 }, async () => {
+    child = await startRuntimeChild({ modulePath: builtChildPath });
+    const client = childClient(child);
+    try {
+      const result = await client.transcode({
+        from: 'glb',
+        to: 'webp',
+        files: [{ name: 'render.glb', mimeType: 'model/gltf-binary', bytes: new Uint8Array(64) }],
+        options: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.issues)).toContain('native render addon did not load');
+    } finally {
+      await client.shutdown();
+    }
+  });
+
+  it.skipIf(rendererUnavailable !== undefined)(
+    'answers screenshot on the image runtime while the child evaluates the model',
+    { timeout: 180_000 },
+    async () => {
+      const started = await startRuntimeChild({ modulePath: builtChildPath });
+      child = started;
+      const client = childClient(started);
+      const images = createRuntimeClient({
+        transport: nodeWorkerTransport({ url: pathToFileURL(builtImageRuntimePath), fileSystem: fromMemoryFs() }),
+      });
+      try {
+        const registry = createHostToolRegistry({
+          workspaceRoot,
+          // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the daemon casts the same way (host-daemon.ts).
+          runtimeClient: async () => client as unknown as HostRuntimeClient,
+          imageClient: async () => images,
+          geospecRunner: false,
+        });
+
+        const outcome = await registry.invoke({
+          toolCallId: 'built-screenshot',
+          toolName: 'screenshot',
+          input: { targetFile: 'main.ts', mode: 'single' },
+          signal: new AbortController().signal,
+        });
+
+        expect(outcome.isError, JSON.stringify(outcome.content)).toBe(false);
+        expect(JSON.stringify(outcome.content)).toContain('data:image/webp;base64,');
+      } finally {
+        await images.shutdown();
+        await client.shutdown();
+      }
+    },
+  );
 });

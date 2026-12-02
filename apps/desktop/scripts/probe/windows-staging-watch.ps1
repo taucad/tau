@@ -23,6 +23,8 @@ $watcher.EnableRaisingEvents = $true
 $next = Get-Date
 $sample = Get-Date
 $seen = @{}
+$labels = @{}
+$nextLabel = Get-Date
 $lastLive = ''
 while ((Get-Date) -lt $deadline) {
   foreach ($event in @(Get-Event -ErrorAction SilentlyContinue)) {
@@ -36,13 +38,16 @@ while ((Get-Date) -lt $deadline) {
   # Each second: the descriptors (owner, DACL, label) of the staged closure's interpreter path and the live sandbox
   # launches in the helper ledger, each written only when it changed.
   if ((Get-Date) -ge $sample) {
-    $sample = (Get-Date).AddSeconds(1)
+    $sample = (Get-Date).AddMilliseconds(250)
+    $labelled = (Get-Date) -ge $nextLabel
+    if ($labelled) { $nextLabel = (Get-Date).AddSeconds(2) }
     foreach ($root in @(Get-ChildItem -LiteralPath $tmp -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName '0' })) {
       foreach ($relative in @('', 'python', 'python\Lib', 'python\Lib\encodings', 'python\Lib\encodings\__init__.py', 'python\Lib\encodings\aliases.py')) {
         $path = if ($relative) { Join-Path $root $relative } else { $root }
         $now = try {
           $acl = Get-Acl -LiteralPath $path -ErrorAction Stop
-          $label = @(& icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } }) -join ','
+          $label = if ($labelled) { @(& icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } }) -join ',' } else { $labels[$path] }
+          $labels[$path] = $label
           "$($acl.Sddl) label=$label"
         } catch { "unavailable: $($_.Exception.Message)" }
         if ($seen[$path] -ne $now) { $seen[$path] = $now; & $write "SDDL $path => $now" }

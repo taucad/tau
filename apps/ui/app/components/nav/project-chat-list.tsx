@@ -246,7 +246,7 @@ export function ProjectChatList({
         <SidebarMenuSubItem>
           <SidebarMenuButton
             type='button'
-            className={sidebarDisclosureButtonClass}
+            className={cn(sidebarDisclosureButtonClass, 'ml-0.25')}
             onClick={() => {
               setVisibleCount((count) => count + chatsPerPage);
             }}

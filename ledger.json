@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02T10:29:51.359Z",
+  "updatedAt": "2026-12-02T10:31:40.882Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -10594,6 +10594,30 @@
       "rejected": 0
     },
     {
+      "run": 46391681119,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "12c9505a02f8f90d4a2c9fa84ade5a35a5e3f235",
+      "at": "2026-11-30T09:48:26Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46391813062,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "12c9505a02f8f90d4a2c9fa84ade5a35a5e3f235",
+      "at": "2026-11-30T11:04:43Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 312,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46391848248,
       "attempt": 1,
       "event": "push",
@@ -10616,6 +10640,30 @@
       "conclusion": "success",
       "artifacts": 60,
       "counted": 51042,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46394012092,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "6599f1105aff69fd47f41c1b9d41e198e1670af2",
+      "at": "2026-11-30T12:05:59Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 312,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46394183031,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "6599f1105aff69fd47f41c1b9d41e198e1670af2",
+      "at": "2026-11-30T11:02:43Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 312,
       "replayed": 0,
       "rejected": 0
     },
@@ -10655,6 +10703,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46397543829,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "b36366cfcf3216568e0444f73338b7cd1de4931d",
+      "at": "2026-11-30T10:51:36Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -10711,6 +10771,18 @@
       "rejected": 0
     },
     {
+      "run": 46403894127,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "6db0211db97d230f11d2e68da9fc6b085fe08388",
+      "at": "2026-11-30T11:01:54Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46404619020,
       "attempt": 1,
       "event": "push",
@@ -10724,6 +10796,18 @@
       "rejected": 0
     },
     {
+      "run": 46405466894,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "f8fd3d69863c2264362965c0a629d3773c20b691",
+      "at": "2026-11-30T11:22:37Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46406256286,
       "attempt": 1,
       "event": "push",
@@ -10733,6 +10817,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46408748322,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "b581c0da4d5dba8205523d6be4b24d652ecf3a27",
+      "at": "2026-11-30T11:37:24Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -10763,6 +10859,30 @@
       "rejected": 0
     },
     {
+      "run": 46411016686,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "4446090bde85704f400bd849db249e88d89fcd16",
+      "at": "2026-11-30T11:47:30Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46411051965,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "4446090bde85704f400bd849db249e88d89fcd16",
+      "at": "2026-11-30T12:06:32Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 312,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46412041889,
       "attempt": 1,
       "event": "merge_group",
@@ -10772,6 +10892,18 @@
       "conclusion": "success",
       "artifacts": 60,
       "counted": 51099,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46412529858,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "4446090bde85704f400bd849db249e88d89fcd16",
+      "at": "2026-11-30T12:06:06Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -10815,6 +10947,30 @@
       "rejected": 0
     },
     {
+      "run": 46415680809,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "f8a59b9f8eb90fb838f99b394ad5a769f76b8c9d",
+      "at": "2026-11-30T13:44:38Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 312,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46416170352,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "f8a59b9f8eb90fb838f99b394ad5a769f76b8c9d",
+      "at": "2026-11-30T13:45:36Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 312,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46416271731,
       "attempt": 1,
       "event": "push",
@@ -10824,6 +10980,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46417122875,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "e0a3617aabaaee89481e02dfc3b0278820577558",
+      "at": "2026-11-30T13:02:31Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -10867,6 +11035,18 @@
       "rejected": 0
     },
     {
+      "run": 46424392867,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "7fbbf6901ce9d1e72ed6127616f58f49e1cdffd4",
+      "at": "2026-11-30T13:14:40Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46424922063,
       "attempt": 1,
       "event": "merge_group",
@@ -10889,6 +11069,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46426418868,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "7b0bc6c283461d73db1882cd2c9c155c15eaa9cb",
+      "at": "2026-11-30T13:36:54Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -10928,6 +11120,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46443731925,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "340669007a7cd49eb2419018c5a416a5bfccfc6a",
+      "at": "2026-11-30T16:21:23Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 312,
       "replayed": 0,
       "rejected": 0
     },
@@ -10980,6 +11184,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46453898098,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "e4d5cbdad9e561d71b5ad95cb45aa5cb7233a0a9",
+      "at": "2026-11-30T16:21:31Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -11101,6 +11317,30 @@
       "rejected": 0
     },
     {
+      "run": 46472913428,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "f3c5761a5f9d219a637f80cf5324f579162ad2de",
+      "at": "2026-11-30T18:59:51Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 315,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46473925755,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "f3c5761a5f9d219a637f80cf5324f579162ad2de",
+      "at": "2026-11-30T18:06:49Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46474683268,
       "attempt": 1,
       "event": "merge_group",
@@ -11166,6 +11406,18 @@
       "rejected": 0
     },
     {
+      "run": 46480705488,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "3f61110d576bae8d7ed526f5102945b7028ab8d7",
+      "at": "2026-11-30T18:20:16Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46482060647,
       "attempt": 1,
       "event": "push",
@@ -11175,6 +11427,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46483163666,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "625be622244b349c36176819c33e915c866a05a5",
+      "at": "2026-11-30T20:44:20Z",
+      "conclusion": "failure",
+      "artifacts": 3,
+      "counted": 217,
       "replayed": 0,
       "rejected": 0
     },
@@ -11214,6 +11478,30 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46492764471,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "cea0723be88a464b8edbdfb1d8b809f53c58ffd3",
+      "at": "2026-11-30T19:51:26Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46496951917,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "cea0723be88a464b8edbdfb1d8b809f53c58ffd3",
+      "at": "2026-11-30T20:06:45Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 315,
       "replayed": 0,
       "rejected": 0
     },
@@ -11309,6 +11597,30 @@
       "rejected": 0
     },
     {
+      "run": 46499787237,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "edbf057decfe8c14f2edecd01c10b3ee0656b807",
+      "at": "2026-11-30T20:04:45Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46500080568,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "edbf057decfe8c14f2edecd01c10b3ee0656b807",
+      "at": "2026-11-30T21:30:58Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 315,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46501107689,
       "attempt": 1,
       "event": "push",
@@ -11335,6 +11647,18 @@
       "rejected": 0
     },
     {
+      "run": 46502897591,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "sha": "29700fa445302a19a7d5d07fed6720bd552a797a",
+      "at": "2026-11-30T20:45:23Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 315,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46503843662,
       "attempt": 1,
       "event": "merge_group",
@@ -11344,6 +11668,18 @@
       "conclusion": "cancelled",
       "artifacts": 21,
       "counted": 31010,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46503861896,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "29700fa445302a19a7d5d07fed6720bd552a797a",
+      "at": "2026-11-30T20:43:38Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -11435,6 +11771,18 @@
       "conclusion": "success",
       "artifacts": 54,
       "counted": 20182,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46509173137,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "29700fa445302a19a7d5d07fed6720bd552a797a",
+      "at": "2026-11-30T21:24:35Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 316,
       "replayed": 0,
       "rejected": 0
     },
@@ -11721,6 +12069,18 @@
       "conclusion": "success",
       "artifacts": 48,
       "counted": 17673,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46518820555,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "108b0721e8dd928272b8a53aa5d393525dad63a9",
+      "at": "2026-11-30T23:03:10Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 316,
       "replayed": 0,
       "rejected": 0
     },
@@ -15186,8 +15546,8 @@
       }
     },
     "build123d:test": {
-      "executions": 696,
-      "tests": 67247,
+      "executions": 709,
+      "tests": 68521,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
@@ -15195,7 +15555,7 @@
       "targets": {
         "test linux-x64": 418,
         "test linux-arm64": 229,
-        "test darwin-x64": 12
+        "test darwin-x64": 25
       }
     },
     "build123d:test:native-darwin": {
@@ -15508,15 +15868,15 @@
       }
     },
     "desktop-services-host:test:terminal-conformance": {
-      "executions": 101,
-      "tests": 1414,
-      "failures": 0,
+      "executions": 129,
+      "tests": 1806,
+      "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 84,
-        "test:terminal-conformance darwin-x64": 12
+        "test:terminal-conformance darwin-arm64": 98,
+        "test:terminal-conformance darwin-x64": 26
       }
     },
     "desktop-terminal:test": {
@@ -15531,15 +15891,15 @@
       }
     },
     "desktop-terminal:test:terminal-conformance": {
-      "executions": 69,
-      "tests": 966,
+      "executions": 97,
+      "tests": 1358,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 55,
-        "test:terminal-conformance darwin-x64": 12
+        "test:terminal-conformance darwin-arm64": 69,
+        "test:terminal-conformance darwin-x64": 26
       }
     },
     "desktop:test": {
@@ -15755,27 +16115,27 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 121,
-      "tests": 363,
+      "executions": 149,
+      "tests": 447,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 104,
-        "test:shell-conformance darwin-x64": 12
+        "test:shell-conformance darwin-arm64": 118,
+        "test:shell-conformance darwin-x64": 26
       }
     },
     "host:test:shell-qualification": {
-      "executions": 89,
-      "tests": 3497,
+      "executions": 117,
+      "tests": 4589,
       "failures": 7,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:shell-qualification darwin-arm64": 72,
-        "test:shell-qualification darwin-x64": 12
+        "test:shell-qualification darwin-arm64": 86,
+        "test:shell-qualification darwin-x64": 26
       }
     },
     "ids:test": {
@@ -16301,16 +16661,16 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 75,
-      "tests": 1644,
+      "executions": 117,
+      "tests": 2507,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 26,
-        "test:shell-conformance win32-x64": 33,
-        "test:shell-conformance darwin-x64": 12
+        "test:shell-conformance darwin-arm64": 40,
+        "test:shell-conformance win32-x64": 47,
+        "test:shell-conformance darwin-x64": 26
       }
     },
     "scripts:test": {
@@ -16369,15 +16729,15 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 91,
-      "tests": 637,
+      "executions": 119,
+      "tests": 833,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 77,
-        "test:shell-conformance darwin-x64": 12
+        "test:shell-conformance darwin-arm64": 91,
+        "test:shell-conformance darwin-x64": 26
       }
     },
     "skills:test": {
@@ -30470,6 +30830,60 @@
       "aliases": [],
       "lastOutcome": "passed"
     },
+    "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T03: Ctrl-C interrupts the foreground job and the shell survives": {
+      "project": "desktop-services-host",
+      "targetKey": "test:terminal-conformance",
+      "file": "src/services-host.terminal.conformance.test.ts",
+      "firstSeen": "2026-11-30T20:45:23Z",
+      "lastSeen": "2026-11-30T23:03:10Z",
+      "lastFailure": "2026-11-30T20:45:23Z",
+      "executions": 6,
+      "failures": 1,
+      "retriedPasses": 0,
+      "passStreak": 5,
+      "variants": {
+        "darwin-x64": {
+          "executions": 3,
+          "failures": 1,
+          "events": 0,
+          "lastSeen": "2026-11-30T23:03:10Z",
+          "stableBefore": 23
+        },
+        "darwin-arm64": {
+          "executions": 3,
+          "failures": 0,
+          "events": 0,
+          "lastSeen": "2026-11-30T23:03:10Z",
+          "stableBefore": 95
+        }
+      },
+      "events": [],
+      "openFailures": [
+        {
+          "run": 46502897591,
+          "attempt": 1,
+          "at": "2026-11-30T20:45:23Z",
+          "hash": "6823854253614755771",
+          "variant": "darwin-x64",
+          "sha": "29700fa445302a19a7d5d07fed6720bd552a797a",
+          "execution": 1,
+          "variantExecution": 1,
+          "error": "Error: timed out waiting for INT-130-25; output so far: \"^Cecho \\\"INT-$?-$((5*5))\\\"\\r\\n\""
+        }
+      ],
+      "passHashes": [
+        "darwin-arm64 6823854253614755771",
+        "darwin-x64 12197223185284142421",
+        "darwin-arm64 12197223185284142421",
+        "darwin-arm64 12376303591607112271",
+        "darwin-x64 12376303591607112271"
+      ],
+      "failureShas": [
+        "29700fa445302a19a7d5d07fed6720bd552a797a"
+      ],
+      "aliases": [],
+      "lastOutcome": "passed"
+    },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
@@ -30477,23 +30891,23 @@
       "firstSeen": "2026-12-01T08:31:43Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "lastFailure": "2026-12-01T08:31:43Z",
-      "executions": 28,
+      "executions": 56,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 27,
+      "passStreak": 55,
       "variants": {
         "darwin-arm64": {
-          "executions": 16,
+          "executions": 30,
           "failures": 0,
           "events": 1,
           "lastSeen": "2026-12-02T10:16:44Z",
           "stableBefore": 39
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
@@ -30514,14 +30928,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-x64 15641578149102483677",
-        "darwin-arm64 15899241448264171643",
-        "darwin-arm64 3531145526762620509",
-        "darwin-x64 8930026262585393272",
-        "darwin-x64 4055797339660255731",
-        "darwin-arm64 6568317852531477421",
-        "darwin-x64 17421597119032974956",
-        "darwin-arm64 15202174424860451010"
+        "darwin-x64 17409070927526019288",
+        "darwin-arm64 16812531824372629933",
+        "darwin-x64 5631160383993562926",
+        "darwin-arm64 285801306497301294",
+        "darwin-x64 17449920531217092002",
+        "darwin-arm64 17304221212656306957",
+        "darwin-arm64 12631612682109190767",
+        "darwin-x64 9447842152541813845"
       ],
       "failureShas": [],
       "aliases": [],
@@ -31154,25 +31568,25 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-11-30T10:40:35Z",
+      "lastSeen": "2026-11-30T23:03:10Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 24,
+      "executions": 52,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 23,
+      "passStreak": 51,
       "variants": {
         "darwin-arm64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
@@ -31191,14 +31605,14 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 14127947766339135484",
-        "darwin-arm64 17542288410927476640",
-        "darwin-arm64 447336849319986563",
-        "darwin-x64 8986556026797870081",
-        "darwin-x64 17373406343713125610",
-        "darwin-arm64 1441854272743071584",
-        "darwin-x64 15808656986361887105",
-        "darwin-arm64 18030494752111743871"
+        "darwin-x64 9222581719930022122",
+        "darwin-arm64 7974186463617969366",
+        "darwin-x64 7576496810512519047",
+        "darwin-arm64 12794271306510952366",
+        "darwin-x64 11193751540479216043",
+        "darwin-arm64 4134839105788366851",
+        "darwin-arm64 12370039419655868328",
+        "darwin-x64 12525105432664489763"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
@@ -31213,23 +31627,23 @@
       "firstSeen": "2026-11-30T21:10:25Z",
       "lastSeen": "2026-11-30T23:32:42Z",
       "lastFailure": "2026-11-30T22:25:49Z",
-      "executions": 27,
+      "executions": 55,
       "failures": 3,
       "retriedPasses": 0,
-      "passStreak": 23,
+      "passStreak": 51,
       "variants": {
         "darwin-arm64": {
-          "executions": 15,
+          "executions": 29,
           "failures": 3,
           "events": 0,
           "lastSeen": "2026-11-30T23:32:42Z",
           "stableBefore": 44
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
@@ -31274,14 +31688,14 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 14127947766339135484",
-        "darwin-arm64 17542288410927476640",
-        "darwin-arm64 447336849319986563",
-        "darwin-x64 8986556026797870081",
-        "darwin-x64 17373406343713125610",
-        "darwin-arm64 1441854272743071584",
-        "darwin-x64 15808656986361887105",
-        "darwin-arm64 18030494752111743871"
+        "darwin-x64 9222581719930022122",
+        "darwin-arm64 7974186463617969366",
+        "darwin-x64 7576496810512519047",
+        "darwin-arm64 12794271306510952366",
+        "darwin-x64 11193751540479216043",
+        "darwin-arm64 4134839105788366851",
+        "darwin-arm64 12370039419655868328",
+        "darwin-x64 12525105432664489763"
       ],
       "failureShas": [
         "3f8b55416dbaea68d3657947ffd9e1ec1e910fa9",
@@ -31296,25 +31710,25 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-11-30T10:40:35Z",
+      "lastSeen": "2026-11-30T23:03:10Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 24,
+      "executions": 52,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 23,
+      "passStreak": 51,
       "variants": {
         "darwin-arm64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
@@ -31333,14 +31747,14 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 14127947766339135484",
-        "darwin-arm64 17542288410927476640",
-        "darwin-arm64 447336849319986563",
-        "darwin-x64 8986556026797870081",
-        "darwin-x64 17373406343713125610",
-        "darwin-arm64 1441854272743071584",
-        "darwin-x64 15808656986361887105",
-        "darwin-arm64 18030494752111743871"
+        "darwin-x64 9222581719930022122",
+        "darwin-arm64 7974186463617969366",
+        "darwin-x64 7576496810512519047",
+        "darwin-arm64 12794271306510952366",
+        "darwin-x64 11193751540479216043",
+        "darwin-arm64 4134839105788366851",
+        "darwin-arm64 12370039419655868328",
+        "darwin-x64 12525105432664489763"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
@@ -31353,25 +31767,25 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-11-30T10:40:35Z",
+      "lastSeen": "2026-11-30T23:03:10Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 24,
+      "executions": 52,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 23,
+      "passStreak": 51,
       "variants": {
         "darwin-arm64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
@@ -31390,14 +31804,14 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 14127947766339135484",
-        "darwin-arm64 17542288410927476640",
-        "darwin-arm64 447336849319986563",
-        "darwin-x64 8986556026797870081",
-        "darwin-x64 17373406343713125610",
-        "darwin-arm64 1441854272743071584",
-        "darwin-x64 15808656986361887105",
-        "darwin-arm64 18030494752111743871"
+        "darwin-x64 9222581719930022122",
+        "darwin-arm64 7974186463617969366",
+        "darwin-x64 7576496810512519047",
+        "darwin-arm64 12794271306510952366",
+        "darwin-x64 11193751540479216043",
+        "darwin-arm64 4134839105788366851",
+        "darwin-arm64 12370039419655868328",
+        "darwin-x64 12525105432664489763"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
@@ -31412,37 +31826,37 @@
       "firstSeen": "2026-11-27T10:11:37Z",
       "lastSeen": "2026-12-02T10:16:44Z",
       "lastFailure": "2026-11-27T10:11:37Z",
-      "executions": 70,
+      "executions": 98,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 69,
+      "passStreak": 97,
       "variants": {
         "darwin-arm64": {
-          "executions": 58,
+          "executions": 72,
           "failures": 1,
           "events": 0,
           "lastSeen": "2026-12-02T10:16:44Z",
           "stableBefore": 14
         },
         "darwin-x64": {
-          "executions": 12,
+          "executions": 26,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-11-30T10:40:35Z",
+          "lastSeen": "2026-11-30T23:03:10Z",
           "stableBefore": 0
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-x64 14127947766339135484",
-        "darwin-arm64 17542288410927476640",
-        "darwin-arm64 447336849319986563",
-        "darwin-x64 8986556026797870081",
-        "darwin-x64 17373406343713125610",
-        "darwin-arm64 1441854272743071584",
-        "darwin-x64 15808656986361887105",
-        "darwin-arm64 18030494752111743871"
+        "darwin-x64 9222581719930022122",
+        "darwin-arm64 7974186463617969366",
+        "darwin-x64 7576496810512519047",
+        "darwin-arm64 12794271306510952366",
+        "darwin-x64 11193751540479216043",
+        "darwin-arm64 4134839105788366851",
+        "darwin-arm64 12370039419655868328",
+        "darwin-x64 12525105432664489763"
       ],
       "failureShas": [
         "c41bb16713a5492f9b4a5eb721c91266bff34b7f"

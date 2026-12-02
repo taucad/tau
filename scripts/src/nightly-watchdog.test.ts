@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 import {
   alertPayload,
+  cadenceAlertUid,
+  cadenceVerdicts,
   candidateRunNumber,
   judge,
   judgeCandidates,
@@ -18,7 +22,7 @@ import {
   scheduledWorkflows,
   judgeInbox,
 } from '#nightly-watchdog.js';
-import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow } from '#nightly-watchdog.js';
+import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow, Verdict } from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
@@ -403,6 +407,28 @@ describe('nightly watchdog', () => {
       expect(verdict.detail).toBe(
         'no tag for over 66 h (newest desktop-staging@0.6.0-staging.1995); 2 cuts failed since in the last 36 h, newest 2102 red in Rehearsal gate',
       );
+    });
+  });
+
+  describe('the 6-hourly cadence-only run (staging CD R2)', () => {
+    it('should keep only the staging cadence row and alert under its own daily id', () => {
+      const cadence = judgeStagingCadence({ tags: [], runs: [], jobsOf: () => [], now });
+      const gateRow: Verdict = { workflow: daily, state: 'failed', detail: 'failure' };
+      expect(cadenceVerdicts([gateRow, cadence])).toEqual([cadence]);
+      expect(cadenceAlertUid(now)).toBe('tau-staging-cadence-2026-11-08');
+      expect(cadenceAlertUid(now)).not.toBe(alertPayload([gateRow], now, '').alert_uid);
+    });
+
+    it('should run cadence-only from the 6-hourly crons and everything from the 18:30 one', () => {
+      const workflow = load(
+        readFileSync(resolve(import.meta.dirname, '../../.github/workflows/nightly-watchdog.yml'), 'utf8'),
+      ) as {
+        readonly on: { readonly schedule: ReadonlyArray<{ readonly cron: string }> };
+        readonly jobs: { readonly watch: { readonly steps: ReadonlyArray<{ readonly env?: Record<string, string> }> } };
+      };
+      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *']);
+      const env = workflow.jobs.watch.steps.find((step) => step.env?.['CADENCE_ONLY'])?.env;
+      expect(env?.['CADENCE_ONLY']).toContain("github.event.schedule == '47 0,6,12 * * *' && '--cadence-only'");
     });
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Ellipsis, ListRestart, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Copy, ListRestart, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { LucideIcon } from 'lucide-react';
 import {
   AlertDialog,
@@ -236,7 +237,7 @@ function ProfileMenu({
                 title='Manage profiles'
                 disabled={settings.selectionBlocked}
               >
-                <Ellipsis aria-hidden />
+                <MoreIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
           }

@@ -451,7 +451,7 @@ describe('ProjectChatList', () => {
 
   /* D1, D8, D16: one leading mark inside the rail; the sentence is the
    * link's tooltip and description; branch facts are not the sidebar's (D4). */
-  it('leads the row with its mark and says its sentence on the link', () => {
+  it('trails the name with its mark, swapped for the actions on reach, and says its sentence on the link', () => {
     mockChatStatus.mockImplementation((_projectId: string, chatId: string) =>
       chatId === 'chat_12'
         ? status({ state: 'approval', pendingApprovalCount: 1, branch: 'sweep', unread: true })
@@ -466,7 +466,12 @@ describe('ProjectChatList', () => {
     expect(screen.queryByText('sweep')).not.toBeInTheDocument();
     const row = link.closest<HTMLElement>('[data-slot=chat-trigger]');
     const slot = row?.querySelector<HTMLElement>('[data-slot=chat-status]');
-    expect(row?.firstElementChild).toBe(slot);
+    /* The mark rests in the actions slot after the name and hides once the row is reached. */
+    const actions = row?.querySelector<HTMLElement>('[data-slot=row-actions]');
+    expect(actions?.contains(slot ?? null)).toBe(true);
+    expect(link.compareDocumentPosition(slot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slot?.parentElement).toHaveClass('pointer-fine:group-hover/row:hidden');
+    expect(actions).toHaveClass('flex');
     expect(slot?.dataset['glyph']).toBe('attention');
     expect(slot?.querySelector('.absolute')).toHaveTextContent('1');
     /* No bold for unread: the mark says it (D2). */
@@ -492,13 +497,11 @@ describe('ProjectChatList', () => {
     );
   });
 
-  it('keeps an empty status column and no sentence for a chat with no state at all', () => {
+  it('draws no mark and no sentence for a chat with no state at all', () => {
     render(<ProjectChatList project={project} isProjectActive />);
     expect(mockObserve).toHaveBeenCalledWith('chat_12', project.id);
     expect(screen.getByRole('link', { name: 'Chat 12' })).not.toHaveAttribute('aria-describedby');
-    const slots = document.querySelectorAll<HTMLElement>('[data-slot=chat-status]');
-    expect(slots).toHaveLength(5);
-    expect([...slots].every((slot) => slot.dataset['glyph'] === 'none' && slot.childElementCount === 0)).toBe(true);
+    expect(document.querySelectorAll('[data-slot=chat-status]')).toHaveLength(0);
   });
 
   /* D20: in flight is a pulsing muted disc that stops under reduced motion. */

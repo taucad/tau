@@ -27,6 +27,7 @@ export * from '#components/input.js';
 export * from '#components/label.js';
 export * from '#components/menu-item-button.js';
 export * from '#components/menu.variants.js';
+export * from '#components/more-icon.js';
 export * from '#components/nested-action.variants.js';
 export * from '#components/navigation-menu.js';
 export * from '#components/popover.variants.js';

@@ -1,15 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  Box,
-  CopyMinus,
-  CopyPlus,
-  Download,
-  EllipsisVertical,
-  FileCode,
-  SlidersHorizontal,
-  X as CloseIcon,
-} from 'lucide-react';
+import { Box, CopyMinus, CopyPlus, Download, FileCode, SlidersHorizontal, X as CloseIcon } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
 import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters';
@@ -573,7 +565,7 @@ function ParametersPanelHeader({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <PaneviewHeaderAction aria-label='Compilation unit actions' tooltip='More actions'>
-                  <EllipsisVertical />
+                  <MoreIcon />
                 </PaneviewHeaderAction>
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end' side='bottom'>

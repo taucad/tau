@@ -8,13 +8,13 @@ import {
   Box,
   CircleAlert,
   Download,
-  Ellipsis,
   EyeOff,
   FileBox,
   Focus,
   Target,
   X,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { ActionButton } from '@taucad/ui/components/actions';
 import {
@@ -506,7 +506,7 @@ function PartSheet({
             <ActionButton verb='Focus on part' icon={Focus} onClick={andClose(actions.focusComponent)} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <ActionButton verb='More' icon={Ellipsis} aria-label={`More actions for ${part.name}`} />
+                <ActionButton verb='More' icon={MoreIcon} aria-label={`More actions for ${part.name}`} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end'>
                 <DropdownMenuItem onSelect={andClose(actions.toggleIsolation)}>

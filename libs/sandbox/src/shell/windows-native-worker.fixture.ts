@@ -1109,7 +1109,27 @@ export const pythonSealInsideShellDenialConformance = async (
     }
   };
   list('');
-  recordHelperDiagnostic(`NW12 ${order}: CPython ${home}, ${String(sources.length)} files`);
+  /* The closure's scale: python-build-standalone with Build123d's wheels unpacks about 24,000 files. */
+  const synthetic: string[] = [];
+  for (let library = 0; library < 40; library += 1) {
+    for (let sub = 0; sub < 10; sub += 1) {
+      for (let module = 0; module < 50; module += 1) {
+        synthetic.push(
+          join(
+            'Lib',
+            'site-packages',
+            `synth${String(library)}`,
+            `sub${String(sub)}`,
+            module === 0 ? '__init__.py' : `mod${String(module)}.py`,
+          ),
+        );
+      }
+    }
+    synthetic.push(join('Lib', 'site-packages', `synth${String(library)}`, '__init__.py'));
+  }
+  recordHelperDiagnostic(
+    `NW12 ${order}: CPython ${home}, ${String(sources.length)} files and ${String(synthetic.length)} synthetic`,
+  );
   const failures: string[] = [];
   const evidence = new Set<string>();
   const unpack = async (root: string, files: readonly string[]): Promise<void> => {
@@ -1117,7 +1137,9 @@ export const pythonSealInsideShellDenialConformance = async (
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, as an unpacker writes them.
       await mkdir(dirname(join(root, file)), { recursive: true });
       // oxlint-disable-next-line no-await-in-loop -- see above.
-      await copyFile(join(home, file), join(root, file));
+      await (file.includes('synth')
+        ? writeFile(join(root, file), `VALUE = ${JSON.stringify(file)}\n`)
+        : copyFile(join(home, file), join(root, file)));
     }
   };
   const decode = (worker_: Worker): string =>
@@ -1150,7 +1172,8 @@ export const pythonSealInsideShellDenialConformance = async (
     const root = join(attempt, '0');
     // oxlint-disable-next-line no-await-in-loop -- the attempt's folders exist before any launch, as the host makes them.
     await mkdir(root, { recursive: true });
-    const half = Math.floor(sources.length / 2);
+    const everything = [...sources, ...synthetic];
+    const half = Math.floor(everything.length / 2);
     const note = (phase: string, outcome: { code: unknown; stdout: string; stderr: string }): void => {
       const line = `NW12 ${order} round ${String(round)} ${phase}: exit ${String(outcome.code)}; stdout ${tail(outcome.stdout)}; stderr ${tail(outcome.stderr)}`;
       recordHelperDiagnostic(line);
@@ -1220,6 +1243,10 @@ export const pythonSealInsideShellDenialConformance = async (
       'import email.mime.text, xml.etree.ElementTree, asyncio, http.client, logging.handlers, unittest.mock',
       'import concurrent.futures, importlib.metadata, sqlite3, ctypes, decimal, multiprocessing.pool, urllib.request',
       'import zipfile, tomllib, encodings.idna, xml.dom.minidom, email.parser, json.decoder, html.parser',
+      'import importlib',
+      'for library in range(40):',
+      '    for sub in range(10):',
+      '        importlib.import_module(f"synth{library}.sub{sub}.mod{1 + (library + sub) % 49}")',
       'failed = []',
       'count = 0',
       'for folder, _, files in os.walk(sys.argv[1], onerror=lambda e: failed.append(f"list {e.filename}: {e}")):',
@@ -1254,11 +1281,11 @@ export const pythonSealInsideShellDenialConformance = async (
       // oxlint-disable-next-line no-await-in-loop -- one attempt at a time.
       const probe = await setup.start(`probe-${String(round)}`, madeProbe, { denied });
       // oxlint-disable-next-line no-await-in-loop -- the probe restores while the first half unpacks.
-      await Promise.all([unpack(root, sources.slice(0, half)), setup.finish(probe)]);
+      await Promise.all([unpack(root, everything.slice(0, half)), setup.finish(probe)]);
       // oxlint-disable-next-line no-await-in-loop -- the build denies while the second half unpacks.
       const [build] = await Promise.all([
         setup.start(`build-${String(round)}`, madeBuild, { denied }),
-        unpack(root, sources.slice(half)),
+        unpack(root, everything.slice(half)),
       ]);
       // oxlint-disable-next-line no-await-in-loop -- see above.
       await compile();
@@ -1270,7 +1297,7 @@ export const pythonSealInsideShellDenialConformance = async (
       await selfTest('self-test after restore');
     } else if (order === 'extract-before-denial') {
       // oxlint-disable-next-line no-await-in-loop -- see above.
-      await unpack(root, sources);
+      await unpack(root, everything);
       // oxlint-disable-next-line no-await-in-loop -- see above.
       const build = await setup.start(`build-${String(round)}`, madeBuild, { denied });
       // oxlint-disable-next-line no-await-in-loop -- see above.
@@ -1281,7 +1308,7 @@ export const pythonSealInsideShellDenialConformance = async (
       await setup.finish(build);
     } else {
       // oxlint-disable-next-line no-await-in-loop -- see above.
-      await unpack(root, sources);
+      await unpack(root, everything);
       // oxlint-disable-next-line no-await-in-loop -- see above.
       await compile();
       // oxlint-disable-next-line no-await-in-loop -- see above.
@@ -1370,7 +1397,7 @@ export const nativeWorkerRows = (
   [
     'NW12',
     "CPython's compile and import self-test of a closure unpacked while the shell's probe and build launches deny user data and its config folder succeed, before and after the build restores",
-    async () => pythonSealInsideShellDenialConformance(context(), 'extract-during-denial'),
+    async () => pythonSealInsideShellDenialConformance(context(), 'extract-during-denial', 2),
   ],
   [
     'NW12b',

@@ -469,7 +469,7 @@ describe('ProjectChatList', () => {
     /* The mark rests in the actions slot after the name and hides once the row is reached. */
     const actions = row?.querySelector<HTMLElement>('[data-slot=row-actions]');
     expect(actions?.contains(slot ?? null)).toBe(true);
-    expect(link.compareDocumentPosition(slot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row?.lastElementChild).toBe(actions);
     expect(slot?.parentElement).toHaveClass('pointer-fine:group-hover/row:hidden');
     expect(actions).toHaveClass('flex');
     expect(slot?.dataset['glyph']).toBe('attention');

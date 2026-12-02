@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sharedRead } from '#harness/harness.fixture.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
+import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import type { ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
@@ -215,6 +216,26 @@ const textShapes = (events: readonly SourceLiveEvent[]): Array<Record<string, un
 
 const chatId = 'chat-live-resume';
 
+/** The assistant rows of `events` that are checkpoints of a message still streaming (`streamState: 'checkpoint'`). */
+const checkpointRows = (events: readonly AgentLogEvent[]): ProviderMessage[] =>
+  events
+    .flatMap((event) =>
+      event.type === 'message.appended' && event.message.role === 'assistant'
+        ? [event.message]
+        : event.type === 'message.envelope-replaced' && event.replacement.role === 'assistant'
+          ? [event.replacement]
+          : [],
+    )
+    .filter((row) => {
+      const marker = row.metadata?.tauInternal;
+      return (
+        marker !== undefined &&
+        typeof marker === 'object' &&
+        !Array.isArray(marker) &&
+        marker['streamState'] === 'checkpoint'
+      );
+    });
+
 const start = async (host: AgentLauncher): ReturnType<AgentLauncher['execute']> =>
   host.execute({
     type: 'start',
@@ -251,6 +272,7 @@ const joinMidBlock = async (): Promise<{
 const joinAfterCheckpoint = async (): Promise<{
   answer: Awaited<ReturnType<AgentLauncher['execute']>>;
   beforeJoin: SourceLiveEvent[];
+  checkpoints: ProviderMessage[];
   received: SourceLiveEvent[];
 }> => {
   const stub = checkpointedModel();
@@ -261,10 +283,12 @@ const joinAfterCheckpoint = async (): Promise<{
   await vi.waitFor(() => {
     expect(stub.invoke).toHaveBeenCalled();
   });
+  const written = await host.readEvents({ chatId, cursor: 0, limit: 256 });
+  const checkpoints = checkpointRows(written.events);
   const late = subscribe(host, chatId);
   stub.release();
   const received = await readUntil(late, (event) => event.type === 'text-end');
-  return { answer, beforeJoin, received };
+  return { answer, beforeJoin, checkpoints, received };
 };
 
 /** What the model assumes a late subscriber gets: the open block from offset 0, its later delta and its end. */
@@ -294,7 +318,7 @@ afterEach(async () => {
 });
 
 describe('LiveResume host assumption: a late subscriber', () => {
-  it('is sent, today, only what is published after it joins (the preconditions of the rows below)', async () => {
+  it('should be sent, today, only what is published after it joins (the preconditions of the row below)', async () => {
     const { answer, beforeJoin, received } = await joinMidBlock();
 
     expect(answer.status).toBe('applied');
@@ -302,21 +326,24 @@ describe('LiveResume host assumption: a late subscriber', () => {
     expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
-  it.fails('is sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)', async () => {
+  it.fails('should be sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)', async () => {
     const { received } = await joinMidBlock();
 
     expect(textShapes(received)).toEqual(fromTheBeginning);
   }, 30_000);
 
-  it('is sent, today, only what is published after it joins, also after a checkpoint row (the preconditions of the row below)', async () => {
-    const { answer, beforeJoin, received } = await joinAfterCheckpoint();
+  it('should be sent, today, only what is published after it joins, also after a checkpoint row (the preconditions of the row below)', async () => {
+    const { answer, beforeJoin, checkpoints, received } = await joinAfterCheckpoint();
 
     expect(answer.status).toBe('applied');
+    // The open block's checkpoint row was written before the late subscriber joined.
+    expect(checkpoints).toHaveLength(1);
+    expect(JSON.stringify(checkpoints[0]?.content)).toContain(firstHalf);
     expect(textShapes(beforeJoin)).toEqual([{ type: 'text-start' }, { type: 'text-delta', delta: firstHalf }]);
     expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
-  it.fails('is sent the open block from offset 0 also after its checkpoint row, which retires nothing (red until W2, the host live tail)', async () => {
+  it.fails('should be sent the open block from offset 0 also after its checkpoint row, which retires nothing (red until W2, the host live tail)', async () => {
     const { received } = await joinAfterCheckpoint();
 
     expect(textShapes(received)).toEqual(fromTheBeginning);

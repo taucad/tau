@@ -180,6 +180,21 @@ function isImageCarouselOverlayControlEvent(event: Event): boolean {
   return target instanceof Element && target.closest(`[${imageCarouselOverlayControlAttribute}]`) !== null;
 }
 
+/**
+ * The viewer's outside-press guard: a press on an overlay control never closes it, and while marking up no outside
+ * press does (only Close, Escape and the finishing button leave mark up).
+ *
+ * @param isMarkingUp - Whether the viewer is in mark up mode.
+ * @returns The dialog's outside-pointer handler.
+ */
+function keepOpenOnOutsidePress(isMarkingUp: boolean): (event: Event) => void {
+  return (event) => {
+    if (isMarkingUp || isImageCarouselOverlayControlEvent(event)) {
+      event.preventDefault();
+    }
+  };
+}
+
 function ImageCarouselDialog({
   items,
   directory,
@@ -325,11 +340,7 @@ function ImageCarouselDialog({
             onFocusOutside={(event) => {
               event.preventDefault();
             }}
-            onPointerDownOutside={(event) => {
-              if (isImageCarouselOverlayControlEvent(event)) {
-                event.preventDefault();
-              }
-            }}
+            onPointerDownOutside={keepOpenOnOutsidePress(isMarkingUp)}
             className={cn(
               'z-1 pointer-events-none flex h-[80vh]! max-h-none! w-auto! max-w-[90vw]! items-center justify-center overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none *:data-[slot=dialog-close]:hidden max-md:w-[90vw]',
               // Mark up sizes its picture against the content box, so the box takes the viewer's full extent.

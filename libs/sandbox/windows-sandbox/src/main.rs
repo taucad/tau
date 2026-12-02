@@ -85,6 +85,7 @@ fn dispatch(command: Command) -> i32 {
             win::runner::run(&win::runner::RunnerArgs { pipe_in, pipe_out, launcher_pid })
         }
         Command::Restore { journal } => win::restore::run(&journal),
+        Command::AutoInherit { path } => win::store::run(&path),
     }
 }
 

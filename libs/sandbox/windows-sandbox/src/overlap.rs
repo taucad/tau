@@ -85,6 +85,21 @@ pub fn dacl_without_all(dacl: &str, sids: &[String]) -> Option<String> {
     Some(format!("{prefix}{kept}"))
 }
 
+/// `dacl` with only the ACEs set on the object itself (no `ID` flag), under its own control flags: what `auto-inherit`
+/// writes back with propagation, so Windows recomputes every inherited ACE and marks the tree auto-inherited.
+pub fn explicit_part(dacl: &str) -> Option<String> {
+    let (prefix, aces) = dacl_aces(dacl)?;
+    let kept: String = aces
+        .into_iter()
+        .filter(|ace| {
+            !ace.strip_prefix('(')
+                .and_then(|ace| ace.split(';').nth(1))
+                .is_some_and(|flags| flags.as_bytes().chunks(2).any(|flag| flag == b"ID"))
+        })
+        .collect();
+    Some(format!("{prefix}{kept}"))
+}
+
 /// The DACL's control flags (`P`, `AI`, `AR`), as written after `D:`.
 pub fn dacl_flags(dacl: &str) -> Option<&str> {
     dacl_aces(dacl).map(|(prefix, _)| &prefix[2..])
@@ -204,6 +219,17 @@ mod tests {
         assert!(!names_explicitly(&format!("D:AI(A;OICIID;FA;;;{PACKAGE})(A;;FA;;;SY)"), &own()));
         assert!(names_explicitly(&format!("D:AI(A;OICIID;FA;;;{PACKAGE})(A;;FA;;;{PACKAGE})"), &own()));
         assert!(!names_explicitly("not a dacl", &own()));
+    }
+
+    #[test]
+    fn keeps_only_the_aces_set_on_the_object_itself() {
+        assert_eq!(
+            explicit_part(&format!("D:(A;OICIID;FA;;;SY)(A;OICI;0x1200a9;;;{OTHER})(D;ID;FA;;;BG)")).unwrap(),
+            format!("D:(A;OICI;0x1200a9;;;{OTHER})")
+        );
+        assert_eq!(explicit_part("D:PAI(A;OICI;FA;;;SY)").unwrap(), "D:PAI(A;OICI;FA;;;SY)");
+        assert_eq!(explicit_part("D:(A;OICIID;FA;;;SY)").unwrap(), "D:");
+        assert_eq!(explicit_part("not a dacl"), None);
     }
 
     #[test]

@@ -46,7 +46,8 @@ readline.on('line',(line)=>{
 ${keepAlive}`;
 
 const fixture = (workerBody = `${ready}${keepAlive}`): { root: string; options: PythonSessionOptions } => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-kernel-session-test-')));
+  /* The long path, as the session's own `realpath` reads it (a runner's temporary folder has an 8.3 name). */
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-python-kernel-session-test-')));
   roots.push(root);
   const workspacePath = join(root, 'workspace');
   const artifactPath = join(root, 'artifacts');

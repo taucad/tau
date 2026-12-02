@@ -1412,6 +1412,8 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * prepare it here. Every window sees every download's progress. */
   const nativeKernels = createDesktopKernelPreparer({
     store: nativeStorePath,
+    /* On Windows the startup work makes the store auto-inherited before anything is unpacked there. */
+    storeReady: nativeStore,
     hostPath: app.getPath('exe'),
     environment: process.env,
     deployments: preparableNativeDeployments({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),

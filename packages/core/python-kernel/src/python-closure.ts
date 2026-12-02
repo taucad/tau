@@ -283,6 +283,8 @@ export const describeWindowsPaths = async (paths: readonly string[]): Promise<st
         // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
         env: {
           SystemRoot: systemRoot,
+          // Without it PowerShell will not run icacls.exe ("Cannot run a document in the middle of a pipeline").
+          PATHEXT: '.COM;.EXE',
           ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
           TAU_DENIAL_PATHS: JSON.stringify(paths),
         },

@@ -387,6 +387,15 @@ export class ProjectIndex {
   /** Paths a mutation touched, with its generation, kept while an observation is in flight. */
   private readonly _touched = new Map<string, number>();
   private _observing = 0;
+  /** The last observation begun: each observation's token, in the order they began. */
+  private _observations = 0;
+  /** The generation each observation in flight began at, by its token. */
+  private readonly _observationStarts = new Map<number, number>();
+  /**
+   * What each observation merged while another was in flight, by its token: a whole subtree a listing described, or one
+   * path. An observation that began earlier never overwrites what one that began later merged (STO-25 E1b-2P).
+   */
+  private readonly _merged: Array<Readonly<{ path: string; subtree: boolean; token: number }>> = [];
   /** Paths an external fact left unknown; the next refresh re-observes them. */
   private readonly _stale = new Set<string>();
   /** Write-path mtimes an observation adopted since {@link ProjectIndex.takeAdoptedMtimes} last ran. */
@@ -818,20 +827,26 @@ export class ProjectIndex {
   /**
    * Begin an observation of the provider (a scan, a compare or a scoped refresh).
    *
-   * @returns The generation it started at, to hand back to {@link ProjectIndex.completeObservation}.
+   * @returns Its token, to hand back to {@link ProjectIndex.completeObservation}: later-begun observations have
+   *   greater tokens.
    */
   public beginObservation(): number {
     this._observing += 1;
-    return this._generation;
+    this._observations += 1;
+    this._observationStarts.set(this._observations, this._generation);
+    return this._observations;
   }
 
   /**
    * Merge what an observation listed under `prefix` with what changed meanwhile.
    *
-   * A path a mutation touched after `start` keeps what the mutation recorded;
-   * every other listed row replaces the index's view of that path, keeping its
-   * facts only while `(size, mtimeMs)` is unchanged; an indexed path the
-   * observation did not list is removed. Ends the observation either way.
+   * A path a mutation touched after the observation began keeps what the
+   * mutation recorded, and a path an observation begun later already merged
+   * keeps what that one listed (merges are monotone in the order observations
+   * began, so a slow older listing never replaces a newer one's); every other
+   * listed row replaces the index's view of that path, keeping its facts only
+   * while `(size, mtimeMs)` is unchanged; an indexed path the observation did
+   * not list is removed. Ends the observation either way.
    *
    * @param start - What {@link ProjectIndex.beginObservation} returned.
    * @param prefix - The subtree the rows completely describe; `''` for the root.
@@ -848,12 +863,11 @@ export class ProjectIndex {
       if (rows === undefined) {
         return { checked: 0, mismatched: [], racy: [] };
       }
-      return this._merge(start, prefix, rows);
+      const result = this._merge(start, prefix, rows);
+      this._merged.push({ path: prefix, subtree: true, token: start });
+      return result;
     } finally {
-      this._observing -= 1;
-      if (this._observing === 0) {
-        this._touched.clear();
-      }
+      this._endObservation(start);
     }
   }
 
@@ -867,9 +881,11 @@ export class ProjectIndex {
    */
   public completePathObservation(start: number, path: string, row: ObservedRow | undefined): void {
     try {
-      if (this._touchedSince(path, start)) {
+      if (this._touchedSince(path, start) || this._mergedSince(path, start)) {
         return;
       }
+      /* Its absence describes everything under it; a row, only the path. */
+      this._merged.push({ path, subtree: row === undefined, token: start });
       this._stale.delete(path);
       const node = this._resolve(segmentsOf(path));
       if (row === undefined) {
@@ -900,10 +916,7 @@ export class ProjectIndex {
         false,
       );
     } finally {
-      this._observing -= 1;
-      if (this._observing === 0) {
-        this._touched.clear();
-      }
+      this._endObservation(start);
     }
   }
 
@@ -1177,7 +1190,8 @@ export class ProjectIndex {
   }
 
   private _merge(start: number, prefix: string, rows: readonly ObservedRow[]): IndexCompareResult {
-    const touchedSince = (path: string): boolean => this._touchedSince(path, start);
+    /* What a mutation changed, or an observation begun later merged, since this one began: it keeps its own view. */
+    const touchedSince = (path: string): boolean => this._touchedSince(path, start) || this._mergedSince(path, start);
     const mismatched: string[] = [];
     const racy: string[] = [];
     const listed = new Set(rows.map((row) => row.path));
@@ -1269,12 +1283,40 @@ export class ProjectIndex {
   }
 
   private _touchedSince(path: string, start: number): boolean {
+    const begun = this._observationStarts.get(start) ?? this._generation;
     for (const [touched, generation] of this._touched) {
-      if (generation > start && isUnder(path, touched)) {
+      if (generation > begun && isUnder(path, touched)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Whether an observation begun after the one `start` names already merged `path`.
+   *
+   * @param path - Root-relative path.
+   * @param start - The observation's token.
+   * @returns Whether a later-begun observation's merge describes the path.
+   */
+  private _mergedSince(path: string, start: number): boolean {
+    return this._merged.some(
+      (merged) => merged.token > start && (merged.subtree ? isUnder(path, merged.path) : path === merged.path),
+    );
+  }
+
+  /**
+   * End one observation; with none left in flight, nothing it or a mutation recorded is needed any more.
+   *
+   * @param start - The observation's token.
+   */
+  private _endObservation(start: number): void {
+    this._observationStarts.delete(start);
+    this._observing -= 1;
+    if (this._observing === 0) {
+      this._touched.clear();
+      this._merged.length = 0;
+    }
   }
 
   private _isStale(path: string): boolean {

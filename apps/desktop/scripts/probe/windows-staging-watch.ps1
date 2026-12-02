@@ -11,6 +11,34 @@ $write = { param($line) Add-Content -LiteralPath $Out -Value "$(& $stamp) $line"
 $deadline = (Get-Date).AddMinutes($Minutes)
 while (-not (Test-Path -LiteralPath $tmp) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
 & $write "tmp exists=$(Test-Path -LiteralPath $tmp)"
+# Every file and folder of a closure: whether the person can open it shared for read, write and delete (a holder that
+# does not share read fails that), and any descriptor that is protected, not auto-inherited or carries an ACE that was
+# not inherited. At most 40 findings per scan.
+$scans = 0
+$scan = {
+  param($root, $why)
+  $started = Get-Date
+  $found = 0; $count = 0
+  foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue)) {
+    $count++
+    $path = $item.FullName
+    if (-not $item.PSIsContainer) {
+      try { $s = [System.IO.File]::Open($path, 'Open', 'Read', [System.IO.FileShare]'ReadWrite, Delete'); $s.Dispose() }
+      catch { if ($found -lt 40) { & $write "SCAN open $path : $($_.Exception.InnerException.Message ?? $_.Exception.Message)" }; $found++ }
+    }
+    try {
+      $sddl = (Get-Acl -LiteralPath $path -ErrorAction Stop).Sddl
+      $dacl = ($sddl -replace '^.*?D:', '' -replace 'S:.*$', '')
+      $flags = ($dacl -replace '\(.*$', '')
+      $explicit = @([regex]::Matches($dacl, '\(([AD]);([A-Z]*);') | Where-Object { $_.Groups[2].Value -notmatch 'ID' })
+      if ($flags -match 'P' -or $flags -notmatch 'AI' -or $explicit.Count -gt 0) {
+        if ($path -ne $root -and $found -lt 40) { & $write "SCAN acl $path : $sddl" }
+        if ($path -ne $root) { $found++ }
+      }
+    } catch { if ($found -lt 40) { & $write "SCAN acl $path : $($_.Exception.Message)" }; $found++ }
+  }
+  & $write "SCAN done $root ($why): $count objects, $found findings in $([int]((Get-Date) - $started).TotalSeconds) s"
+}
 $watcher = [System.IO.FileSystemWatcher]::new($tmp)
 $watcher.IncludeSubdirectories = $true
 $watcher.InternalBufferSize = 65536
@@ -29,7 +57,16 @@ $lastLive = ''
 while ((Get-Date) -lt $deadline) {
   foreach ($event in @(Get-Event -ErrorAction SilentlyContinue)) {
     switch ($event.SourceIdentifier) {
-      'del' { $deleted++; if ($deleted -le 400 -or ($deleted % 1000) -eq 0) { & $write "DELETED #$deleted $($event.SourceEventArgs.FullPath)" } }
+      'del' {
+        $deleted++
+        $gone = $event.SourceEventArgs.FullPath
+        if ($deleted -le 400 -or ($deleted % 1000) -eq 0) { & $write "DELETED #$deleted $gone" }
+        # A seal launch just ended (its staged compiler or its self-test folder went): scan the closure it used.
+        if ($scans -lt 6 -and $gone -match '\\(?<attempt>[0-9a-f]{12})\\seal-[^\\]+\\tau-[\w-]+-(compile|seal)-[^\\]+$') {
+          $scans++
+          & $scan (Join-Path (Join-Path $tmp $Matches['attempt']) '0') "after $gone"
+        }
+      }
       'ren' { & $write "RENAMED $($event.SourceEventArgs.OldFullPath) -> $($event.SourceEventArgs.FullPath)" }
       'err' { & $write "WATCHER ERROR $($event.SourceEventArgs.GetException().Message)" }
     }

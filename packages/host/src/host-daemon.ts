@@ -3,6 +3,7 @@ import { mkdir, readdir, realpath } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { MessageChannel } from 'node:worker_threads';
 
 import { WebSocket } from 'ws';
@@ -25,8 +26,9 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createRuntimeClient } from '@taucad/runtime';
 import { MachineHostStartInFlightError } from '@taucad/runtime/host/node';
 import type { CreateNodeMachineHostInput } from '@taucad/runtime/host/node';
-import { createFileSystemBridgePort, fromFileSystemBridge } from '@taucad/runtime/filesystem';
+import { createFileSystemBridgePort, fromFileSystemBridge, fromMemoryFs } from '@taucad/runtime/filesystem';
 import { nodeGrepMatcherWorker } from '@taucad/runtime/filesystem/node';
+import { nodeWorkerTransport } from '@taucad/runtime/transport/node';
 import { webSocketTransport } from '@taucad/runtime/transport/websocket';
 import type { RevisionUserActor } from '@taucad/revisions';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
@@ -302,6 +304,16 @@ export type HostDaemonOptions = {
      */
     readonly native?: RuntimeChildNativeKernels;
   };
+  /**
+   * The image-only runtime `screenshot` renders on: a Node worker module that serves Tau's image transcoders and
+   * nothing else, started in this process on first use and closed with it.
+   *
+   * Rendering is a host capability, not a project one (as the browser renders on its image worker): it transcodes
+   * bytes the runtime child already produced and runs no project code, while the raster backend is a native addon,
+   * which the built runtime child may not load (it runs under Node's permission model without `--allow-addons`).
+   * Absent, images render on the runtime child, which only a development (TypeScript) child can do.
+   */
+  readonly imageRuntime?: { readonly modulePath: string };
   /**
    * The runtime child's Zoo proxy. With a session token, the daemon sends the
    * child a Zoo-scoped token (never the session) and keeps it current.
@@ -776,6 +788,27 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
    * own realm. A client that a wire failure or its child's exit terminated is replaced, with a new child, on its next
    * use; closing a root's client closes its child.
    */
+  /**
+   * The one image-only runtime every root's `screenshot` renders on ({@link HostDaemonOptions.imageRuntime}). A worker
+   * that exited is replaced on the next capture.
+   */
+  const { imageRuntime } = options;
+  const imageRuntimes =
+    imageRuntime === undefined
+      ? undefined
+      : keyedResource<'images', RuntimeClient>(
+          async () =>
+            createRuntimeClient({
+              /* It reads no project file: its input travels as bytes with each transcode. */
+              transport: nodeWorkerTransport({
+                url: pathToFileURL(imageRuntime.modulePath),
+                fileSystem: fromMemoryFs(),
+              }),
+            }),
+          async (client) => client.shutdown(),
+          (client) => client.lifecycleState !== 'terminated',
+        );
+
   const agentRuntimes = keyedResource<string, { readonly child: RuntimeChildHandle; readonly client: RuntimeClient }>(
     async (workspaceRoot) => {
       let child: RuntimeChildHandle;
@@ -1066,6 +1099,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
         const { client } = await agentRuntimes.get(root);
         return client;
       },
+      ...(imageRuntimes === undefined ? {} : { imageClient: async () => imageRuntimes.get('images') }),
       /* Agent media the chat cannot store as sent is converted by the served root's runtime child, started only when
        * such an image arrives, from the formats that child's runtime reports converting to JPEG (WP6). */
       mediaTranscoder: async () => {
@@ -1356,6 +1390,7 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
       agentProject = undefined;
     });
     await settle(agentRuntimes.closeAll(), () => undefined);
+    await settle(imageRuntimes?.closeAll(), () => undefined);
     failures.push(...agentRuntimeCloseFailures.splice(0));
     /* Only once the project host itself is retired: a close cut the store refused
      * is re-attempted by the next `close()`, and that attempt still has to read

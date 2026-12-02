@@ -32,7 +32,10 @@ import { Engine, initialize } from 'geospec-engine/wasm';
 import { createNativeGeoSpecRunner } from 'geospec/runner/native';
 import type { RuntimeClient } from '@taucad/runtime/client';
 
+import { createHostToolRegistry } from '#agent-tools.js';
+import type { HostRuntimeClient } from '#agent-tools.js';
 import { writeHostCredential } from '#credential-store.js';
+import { rendererUnavailable } from '#fixtures/renderer-availability.js';
 import { startHostDaemon } from '#host-daemon.js';
 import * as projectHosts from '#project-host.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
@@ -210,6 +213,7 @@ const startSourceDaemon = async (workspaceSource: string) => {
     /* Nothing listens: the agent channel and its runtime clients serve without a relay. */
     relayUrl: new URL('http://127.0.0.1:1'),
     runtimeHost: { modulePath: resolve(here, '../../cli/src/host-runtime-child.ts') },
+    imageRuntime: { modulePath: resolve(here, '../../cli/src/image-runtime.worker.ts') },
     agent: {
       workspaceRoot,
       gatewayBaseUrl: 'http://127.0.0.1:1',
@@ -246,6 +250,8 @@ const startSourceDaemon = async (workspaceSource: string) => {
       await writeFile(join(root, 'main.ts'), source, 'utf8');
       return { root, release: options.fileSystem.admit(root) };
     },
+    /** The daemon's image-only runtime, as `screenshot` gets it. */
+    imageClient: options.imageClient,
     /** Admit an existing root again; returns its release. */
     admit: options.fileSystem.admit,
     /** The root's daemon-owned runtime client, as the geometry tools get it. */
@@ -373,6 +379,36 @@ const exportsGlb = async (document: RuntimeDocument): Promise<string> => {
 };
 
 describe('daemon runtime child per agent root (from source)', () => {
+  it.skipIf(rendererUnavailable !== undefined)(
+    'answers screenshot on its own image runtime, beside the root runtime child (PERF-10)',
+    { timeout: 300_000 },
+    async () => {
+      const daemon = await startSourceDaemon(replicadBox(10, 20, 30));
+      try {
+        expect(daemon.imageClient).toBeDefined();
+        const registry = createHostToolRegistry({
+          workspaceRoot: daemon.workspaceRoot,
+          // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the daemon casts the same way (host-daemon.ts).
+          runtimeClient: async (root) => (await daemon.clientFor(root)) as unknown as HostRuntimeClient,
+          ...(daemon.imageClient === undefined ? {} : { imageClient: daemon.imageClient }),
+          geospecRunner: false,
+        });
+
+        const outcome = await registry.invoke({
+          toolCallId: 'daemon-screenshot',
+          toolName: 'screenshot',
+          input: { targetFile: 'main.ts', mode: 'single' },
+          signal: new AbortController().signal,
+        });
+
+        expect(outcome.isError, JSON.stringify(outcome.content)).toBe(false);
+        expect(JSON.stringify(outcome.content)).toContain('data:image/webp;base64,');
+      } finally {
+        await daemon.close();
+      }
+    },
+  );
+
   it('renders and STEP-exports two replicad roots interleaved and concurrently', { timeout: 300_000 }, async () => {
     const daemon = await startSourceDaemon(replicadBox(10, 20, 30));
     const log: Record<string, string> = {};

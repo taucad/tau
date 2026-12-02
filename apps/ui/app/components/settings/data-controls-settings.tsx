@@ -12,7 +12,7 @@ import type { TelemetryPurpose } from '#hooks/use-telemetry-purposes.js';
 import { telemetryCopy, useTelemetrySwitch } from '#hooks/use-telemetry-switch.js';
 import { authClient } from '#lib/auth-client.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
-import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
+import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
@@ -79,7 +79,7 @@ function ImproveServiceRow(): React.JSX.Element {
             'Sign in to choose'
           )
         ) : (
-          settingsNeedConnectionCopy.join('. ')
+          settingNeedsConnectionCopy.join('. ')
         )
       }
       control={

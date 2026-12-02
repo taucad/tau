@@ -42,6 +42,12 @@ import { validateFileReadStreamOptions } from '#backend/stream-utils.js';
 
 const handleCacheMaxEntries = 10_000;
 
+/**
+ * Snapshots a read takes of one file before it gives up: a concurrent commit invalidates the one before it, and one
+ * more was always enough in Chromium.
+ */
+const snapshotReadAttempts = 3;
+
 type BatchWrite = Extract<BytesBatchEntry, { op: 'write' }>;
 
 /** A batch write's file handle, opened before its bytes; `createdFile` when the batch made it. */
@@ -943,12 +949,34 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
     await this.unlink(from);
   }
 
+  /**
+   * Read a file's bytes from a fresh snapshot of it.
+   *
+   * Chromium invalidates the `File` a `getFile()` returned when a writable on the same file commits, and reading the
+   * invalidated snapshot rejects `NotFoundError` although the file is there. That is a read that raced a write, not a
+   * missing file, so the read takes a new snapshot through a new lookup; a file that is really gone fails that lookup
+   * `ENOENT`.
+   *
+   * @param path - The file's path.
+   * @returns The bytes of one snapshot of the file.
+   */
   protected async readFileRaw(path: string): Promise<Uint8Array<ArrayBuffer>> {
     this._assertReady();
     this._assertRootedPath(path);
-    const fileHandle = await this._resolveFileHandle(path);
-    const file = await fileHandle.getFile();
-    return new Uint8Array(await file.arrayBuffer());
+    for (let attempt = 1; ; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each snapshot is taken only after the one before it was invalidated.
+      const fileHandle = await this._resolveFileHandle(path);
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const file = await fileHandle.getFile();
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        return new Uint8Array(await file.arrayBuffer());
+      } catch (error) {
+        if (!hasDomName(error, 'NotFoundError') || attempt >= snapshotReadAttempts) {
+          throw error;
+        }
+      }
+    }
   }
 
   protected async mkdirSingle(path: string): Promise<void> {

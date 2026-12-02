@@ -5,7 +5,9 @@
 //! Requests: `{"op":"echo","value":…}`; `{"op":"read","path":…}`; `{"op":"write","path":…,"text":…}`;
 //! `{"op":"load","path":…}` (`LoadLibraryW`, answering the loaded module's own file name, then `FreeLibrary`);
 //! `{"op":"spawn","path":…}` (starts that executable with no input and waits for it, answering its exit code); and
-//! `{"op":"connect","address":"ip:port"}` (TCP, three seconds); `{"op":"environment"}` (every variable the
+//! `{"op":"walk","path":…,"write":bool}` (lists every folder under the path and reads every file, as an interpreter
+//! importing a closure does; with `write`, first adds `__pycache__\\probe.pyc` to each folder, as `compileall` does,
+//! answering the counts and the first failures); `{"op":"connect","address":"ip:port"}` (TCP, three seconds); `{"op":"environment"}` (every variable the
 //! worker sees, as an object); and `{"op":"session"}` (the DACLs of the process's window station and thread desktop
 //! as SDDL, whether it can create a window there, what a Chromium-style restricted, Low-integrity child on an
 //! alternate desktop makes of the session (`restrictedChild`), the DACL and label of its temporary folder, and the DACL of every fixed volume's root folder: the conformance
@@ -576,6 +578,61 @@ fn connect(address: &str) -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
+/// Walk a tree as an interpreter importing it does: list every folder and read every file, never following a link.
+/// With `write`, each folder first gets `__pycache__\\probe.pyc`, as `compileall` writes. Failures are kept to 20.
+fn walk(path: &str, write: bool) -> Value {
+    let mut failures: Vec<String> = Vec::new();
+    let mut failed = 0u64;
+    let (mut files, mut folders) = (0u64, 0u64);
+    let mut pending = vec![std::path::PathBuf::from(path)];
+    let mut note = |what: String, failures: &mut Vec<String>| {
+        failed += 1;
+        if failures.len() < 20 {
+            failures.push(what);
+        }
+    };
+    while let Some(folder) = pending.pop() {
+        folders += 1;
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(err) => {
+                note(format!("list {}: {err}", folder.display()), &mut failures);
+                continue;
+            }
+        };
+        let mut children = Vec::new();
+        for entry in entries {
+            match entry {
+                Ok(entry) => children.push(entry),
+                Err(err) => note(format!("list {}: {err}", folder.display()), &mut failures),
+            }
+        }
+        if write && folder.file_name().is_none_or(|name| name != "__pycache__") {
+            let cache = folder.join("__pycache__");
+            if let Err(err) =
+                std::fs::create_dir_all(&cache).and_then(|()| std::fs::write(cache.join("probe.pyc"), b"pyc"))
+            {
+                note(format!("write {}: {err}", cache.display()), &mut failures);
+            }
+        }
+        for entry in children {
+            let child = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_symlink() => {}
+                Ok(kind) if kind.is_dir() => pending.push(child),
+                Ok(_) => {
+                    files += 1;
+                    if let Err(err) = std::fs::read(&child) {
+                        note(format!("read {}: {err}", child.display()), &mut failures);
+                    }
+                }
+                Err(err) => note(format!("type {}: {err}", child.display()), &mut failures),
+            }
+        }
+    }
+    json!({ "op": "walk", "ok": failed == 0, "files": files, "folders": folders, "failed": failed, "failures": failures })
+}
+
 fn text(request: &Value, key: &str) -> String {
     request.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
@@ -596,6 +653,7 @@ fn answer(request: &Value) -> Value {
             Ok(module) => return json!({ "op": op, "ok": true, "module": module }),
             Err(err) => Err(err),
         },
+        "walk" => return walk(&text(request, "path"), request.get("write").and_then(Value::as_bool).unwrap_or(false)),
         "connect" => connect(&text(request, "address")),
         "spawn" => match std::process::Command::new(text(request, "path"))
             .stdin(std::process::Stdio::null())

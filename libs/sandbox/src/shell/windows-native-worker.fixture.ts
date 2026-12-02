@@ -20,7 +20,8 @@ import {
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:net';
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { openWindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
 import type { WindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
@@ -310,7 +311,7 @@ const concurrencySetup = (context: NativeWorkerContext, row: string) => {
   const start = async (
     name: string,
     made: ReturnType<typeof folders>,
-    options: { denied?: string[]; journal?: string } = {},
+    options: { denied?: string[]; journal?: string; executable?: string } = {},
   ): Promise<Worker> => {
     const session = launch(name, made, options);
     const ready = await session.frame((frame) => frame.type !== 'stderr' && frame.type !== 'stdout', 60_000);
@@ -332,15 +333,22 @@ const concurrencySetup = (context: NativeWorkerContext, row: string) => {
     return { name, secret: made.secret, nonce: made.nonce, artifacts: made.artifacts, journal, session };
   };
   /** Open a helper session and send the spec. */
-  const launch = (name: string, made: ReturnType<typeof folders>, options: { denied?: string[]; journal?: string }) => {
+  const launch = (
+    name: string,
+    made: ReturnType<typeof folders>,
+    options: { denied?: string[]; journal?: string; executable?: string },
+  ) => {
     const journal = options.journal ?? join(journals, `${name}.acl.json`);
     const session = openWindowsHelperSession(helperPath, recordHelperDiagnostic);
     session.send({
       type: 'spec',
       spec: {
         version: 1,
-        executable: worker,
-        executableDigest: digest,
+        executable: options.executable ?? worker,
+        executableDigest:
+          options.executable === undefined
+            ? digest
+            : `sha256:${createHash('sha256').update(readFileSync(options.executable)).digest('hex')}`,
         arguments: [],
         workingDirectory: made.artifacts,
         environment: Object.fromEntries([['SystemRoot', systemRoot]]),
@@ -360,7 +368,7 @@ const concurrencySetup = (context: NativeWorkerContext, row: string) => {
   const refuse = async (
     name: string,
     made: ReturnType<typeof folders>,
-    options: { denied?: string[]; journal?: string },
+    options: { denied?: string[]; journal?: string; executable?: string },
   ): Promise<string> => {
     const session = launch(name, made, options);
     const refused = await session.frame((frame) => frame.type !== 'stderr' && frame.type !== 'stdout', 60_000);
@@ -423,7 +431,7 @@ const concurrencySetup = (context: NativeWorkerContext, row: string) => {
     assert.deepEqual(exit, { type: 'exit', exit: { exitCode: 0 } });
     assert.equal(existsSync(worker_.journal), false);
   };
-  return { base, runtimeRoot, data, shared, watched, folders, start, refuse, ask, isolated, finish };
+  return { base, runtimeRoot, worker, data, shared, watched, folders, start, refuse, ask, isolated, finish };
 };
 
 /**
@@ -802,6 +810,237 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
 };
 
 /**
+ * Run NW11: the desktop's first native preparation beside its first shell launches, in the order the app takes. The
+ * attempt's staged closure root exists before any shell launch (the preparation makes it first); the short probe
+ * launch denies user data and its config folder (where the dependency store lies) and restores while the parent
+ * extracts the first half of the closure; the long PowerShell module-cache build launch denies the same two and stays
+ * live while the parent extracts the rest, the compile launch (writable on the closure root, readable on its staged
+ * compiler folder) lists every folder, reads every file and adds `__pycache__` beside each, and the import self-test
+ * launch (readable on the closure root, writable on a fresh folder in the attempt) lists and reads it all again. The
+ * build launch then restores while the self-test keeps walking. Every list, read and write must succeed.
+ * `extract-before-denial` extracts the whole closure before either shell launch, and `denial-during-self-test` starts
+ * and ends the build launch while the self-test walks a closure that was extracted and compiled with no launch live.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ * @param order - When the closure is extracted relative to the shell launches.
+ * @param rounds - How many fresh attempts to run.
+ */
+export const sealInsideShellDenialConformance = async (
+  context: NativeWorkerContext,
+  order: 'extract-during-denial' | 'extract-before-denial' | 'denial-during-self-test',
+  rounds = 2,
+): Promise<void> => {
+  const { recordHelperDiagnostic, sddlOf } = context;
+  const setup = concurrencySetup(context, `nw11-${order}`);
+  const madeProbe = setup.folders('probe');
+  const madeBuild = setup.folders('build');
+  const userDataPath = join(setup.base, 'user-data');
+  for (let index = 0; index < 1500; index += 1) {
+    const folder = join(userDataPath, 'bulk', String(index % 30));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${String(index)}.txt`), 'bulk');
+  }
+  mkdirSync(join(userDataPath, 'config', 'dependencies', 'tmp'), { recursive: true });
+  const userData = realpathSync.native(userDataPath);
+  const config = join(userData, 'config');
+  const denied = [userData, config];
+  const failures: string[] = [];
+  const evidence = new Set<string>();
+  const record = (
+    where: Readonly<{ round: number; phase: string; root: string }>,
+    answer: Record<string, unknown>,
+  ): void => {
+    const { round, phase, root } = where;
+    const listed = (answer['failures'] as string[] | undefined) ?? [];
+    const line = `NW11 ${order} round ${String(round)} ${phase}: ${String(answer['files'])} files, ${String(answer['folders'])} folders, ${String(answer['failed'])} failed${listed.length === 0 ? '' : `: ${listed.slice(0, 5).join(' | ')}`}`;
+    recordHelperDiagnostic(line);
+    if (answer['ok'] !== true) {
+      failures.push(line);
+      for (const failure of listed.slice(0, 3)) {
+        const path = failure.replace(/^\w+ /u, '').replace(/: .*$/u, '');
+        evidence.add(path);
+        evidence.add(dirname(path));
+      }
+      for (let path = root; path.length >= userData.length; path = dirname(path)) {
+        evidence.add(path);
+      }
+    }
+  };
+  /* The closure's shape: an interpreter's library and site-packages, two levels of subpackages, as a wheel unpacks. */
+  const closureFiles = (root: string): string[] => {
+    const files = [
+      join(root, 'python', 'python.exe'),
+      ...Array.from({ length: 50 }, (_, index) =>
+        join(root, 'python', 'Lib', 'encodings', `codec_${String(index)}.py`),
+      ),
+    ];
+    for (let library = 0; library < 40; library += 1) {
+      const top = join(root, 'python', 'Lib', 'site-packages', `library${String(library)}`);
+      for (const folder of [
+        top,
+        join(top, 'sub0'),
+        join(top, 'sub0', 'deep'),
+        join(top, 'sub1'),
+        join(top, 'sub1', 'deep'),
+      ]) {
+        for (let file = 0; file < 8; file += 1) {
+          files.push(join(folder, file === 0 ? '__init__.py' : `module_${String(file)}.py`));
+        }
+      }
+    }
+    return files;
+  };
+  /* The parent's extraction: asynchronous, so it interleaves with a launch's descriptor walk as the app's does. */
+  const extract = async (files: readonly string[]): Promise<void> => {
+    for (const file of files) {
+      if (file.endsWith('python.exe')) {
+        // oxlint-disable-next-line no-await-in-loop -- see below.
+        await mkdir(dirname(file), { recursive: true });
+        copyFileSync(setup.worker, file);
+        continue;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time, as an unpacker writes them.
+      await mkdir(dirname(file), { recursive: true });
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await writeFile(file, file);
+    }
+  };
+  const walk = async (worker_: Worker, root: string, write = false): Promise<Record<string, unknown>> => {
+    const [answer] = await setup.ask(worker_, [{ op: 'walk', path: root, write }]);
+    return answer!;
+  };
+
+  for (let round = 0; round < rounds; round += 1) {
+    const attempt = join(config, 'dependencies', 'tmp', `attempt${String(round)}`);
+    const root = join(attempt, '0');
+    const compiler = join(attempt, 'compiler');
+    // oxlint-disable-next-line no-await-in-loop -- the attempt's folders exist before any launch, as the host makes them.
+    await mkdir(root, { recursive: true });
+    const files = closureFiles(root);
+    const half = Math.floor(files.length / 2);
+    const madeCompile = {
+      own: compiler,
+      artifacts: root,
+      secret: join(compiler, 'python.exe'),
+      nonce: randomUUID(),
+    };
+    /* The interpreter is unpacked with the closure; the compile runs a staged copy of it, as the seal step does. */
+    const interpreter = join(root, 'python', 'python.exe');
+    const compile = async (): Promise<void> => {
+      await mkdir(compiler, { recursive: true });
+      copyFileSync(interpreter, madeCompile.secret);
+      const worker_ = await setup.start(
+        `compile-${String(round)}`,
+        { ...madeCompile, own: realpathSync.native(compiler), artifacts: realpathSync.native(root) },
+        { executable: realpathSync.native(madeCompile.secret) },
+      );
+      record({ round, phase: 'compile', root }, await walk(worker_, root, true));
+      await setup.finish(worker_);
+    };
+    const selfTestStart = async (): Promise<Worker> => {
+      const scratch = join(attempt, `seal-${String(round)}`);
+      await mkdir(scratch, { recursive: true });
+      return setup.start(
+        `self-test-${String(round)}`,
+        {
+          own: realpathSync.native(root),
+          artifacts: realpathSync.native(scratch),
+          secret: files[0]!,
+          nonce: randomUUID(),
+        },
+        { executable: realpathSync.native(interpreter) },
+      );
+    };
+    /* The self-test walks without pause until `until` settles, then once more. */
+    const walkUntil = async (worker_: Worker, until: Promise<unknown>, phase: string): Promise<void> => {
+      const state = { settled: false };
+      const settled = (async () => {
+        try {
+          await until;
+        } finally {
+          state.settled = true;
+        }
+      })();
+      let walks = 0;
+      while (!state.settled) {
+        // oxlint-disable-next-line no-await-in-loop -- one walk at a time: the worker answers in order.
+        record({ round, phase: `${phase} walk ${String(walks)}`, root }, await walk(worker_, root));
+        walks += 1;
+      }
+      await settled;
+      record({ round, phase: `${phase} after`, root }, await walk(worker_, root));
+    };
+
+    if (order === 'extract-during-denial') {
+      // oxlint-disable-next-line no-await-in-loop -- one attempt at a time.
+      const probe = await setup.start(`probe-${String(round)}`, madeProbe, { denied });
+      // oxlint-disable-next-line no-await-in-loop -- the probe restores while the first half unpacks.
+      await Promise.all([extract(files.slice(0, half)), setup.finish(probe)]);
+      // oxlint-disable-next-line no-await-in-loop -- the build denies while the second half unpacks.
+      const [build] = await Promise.all([
+        setup.start(`build-${String(round)}`, madeBuild, { denied }),
+        extract(files.slice(half)),
+      ]);
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await compile();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      const selfTest = await selfTestStart();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      record({ round, phase: 'self-test under denial', root }, await walk(selfTest, root));
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await walkUntil(selfTest, setup.finish(build), 'self-test during restore');
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(selfTest);
+    } else if (order === 'extract-before-denial') {
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await extract(files);
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      const probe = await setup.start(`probe-${String(round)}`, madeProbe, { denied });
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(probe);
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      const build = await setup.start(`build-${String(round)}`, madeBuild, { denied });
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await compile();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      const selfTest = await selfTestStart();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      record({ round, phase: 'self-test under denial', root }, await walk(selfTest, root));
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await walkUntil(selfTest, setup.finish(build), 'self-test during restore');
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(selfTest);
+    } else {
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await extract(files);
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await compile();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      const selfTest = await selfTestStart();
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await walkUntil(
+        selfTest,
+        (async () => {
+          const build = await setup.start(`build-${String(round)}`, madeBuild, { denied });
+          await setup.finish(build);
+        })(),
+        'self-test across a build launch',
+      );
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await setup.finish(selfTest);
+    }
+  }
+  if (evidence.size > 0) {
+    const existing = [...evidence].filter((path) => existsSync(path)).slice(0, 24);
+    for (const [path, sddl] of Object.entries(sddlOf(existing))) {
+      recordHelperDiagnostic(`NW11 ${order} descriptor ${path}: ${sddl}`);
+    }
+  }
+
+  assert.deepEqual(failures.slice(0, 6), []);
+};
+
+/**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
  * @param context - Builds the suite's context when a row runs (its root exists only then).
@@ -854,6 +1093,21 @@ export const nativeWorkerRows = (
     'NW08',
     "a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it",
     async () => writableGrantDuringDenialConformance(context()),
+  ],
+  [
+    'NW11',
+    "a closure extracted, compiled and import-tested while the shell's probe and module-cache build launches deny user data and its config folder lists and reads in full, before and after the build restores",
+    async () => sealInsideShellDenialConformance(context(), 'extract-during-denial'),
+  ],
+  [
+    'NW11b',
+    "a closure extracted before the shell's launches, then compiled and import-tested while the build launch denies user data and its config folder, lists and reads in full",
+    async () => sealInsideShellDenialConformance(context(), 'extract-before-denial'),
+  ],
+  [
+    'NW11c',
+    'an import self-test walking its closure keeps every list and read while a build launch denies and restores user data and its config folder',
+    async () => sealInsideShellDenialConformance(context(), 'denial-during-self-test'),
   ],
 ];
 

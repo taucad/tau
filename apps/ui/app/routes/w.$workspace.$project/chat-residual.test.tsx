@@ -116,6 +116,12 @@ const lines: readonly Line[] = (
       ['Reload'],
     ],
     [
+      'R9 for code that did not load offline (WP4)',
+      { kind: 'R9', cause: 'load', offline: true },
+      'You’re offlineThis part of Tau isn’t on this device yet. Go online, then try again.',
+      ['Try again'],
+    ],
+    [
       'R9 for a desktop chat placed on the page',
       { kind: 'R9', cause: 'placement', onChooseThisComputer: vi.fn() },
       'In the desktop app, turns run on this computer.Choose This computer to continue.',

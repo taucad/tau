@@ -12,7 +12,9 @@ import {
   FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
+import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
@@ -505,6 +507,54 @@ describe('FloatingPanelContent error boundary', () => {
       tags: { boundary: 'floating-panel' },
     });
     consoleError.mockRestore();
+  });
+});
+
+describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
+  const failedLoad = (): TypeError =>
+    new TypeError('Failed to fetch dynamically imported module: https://tau.new/assets/a-1.js');
+
+  it('should offer only Reload Page online, never an in-place retry', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={vi.fn()} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
+      expect(onReload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('should say the code is not on this device offline, with Try again as the one action', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const onRetry = vi.fn();
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={onRetry} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(/Reload to continue/u)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload Page' })).not.toBeInTheDocument();
+      // Still a new realm (FP9): the page's own Reload, never rendering the panel again.
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(onReload).toHaveBeenCalledOnce();
+      expect(onRetry).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

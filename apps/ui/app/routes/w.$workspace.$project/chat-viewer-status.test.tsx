@@ -93,6 +93,32 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     expect(screen.queryByRole('button', { name: /try again/iu })).toBeNull();
   });
 
+  it('says the code is not on this device offline, with Try again as the one action (WP4)', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    cad.issues = [
+      {
+        message: 'The runtime worker failed to load: Importing a module script failed.',
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'error',
+      },
+    ];
+
+    render(<ChatViewerStatus />);
+
+    const region = screen.getByRole('region', { name: 'Model viewer unavailable' });
+    expect(region).toHaveTextContent(
+      'You’re offline. This part of Tau isn’t on this device yet. Go online, then try again.',
+    );
+    expect(region).not.toHaveTextContent('Reload the page');
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(cad.send).not.toHaveBeenCalled();
+  });
+
   it('says the build’s one label, not the transport step, while the unit replaces the worker', () => {
     cad.phase = 'connecting';
 

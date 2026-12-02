@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPythonSeal,
+  describeWindowsPaths,
   pythonInterpreterPath,
   pythonLaunchSet,
   pythonOptionsFromClosure,
@@ -404,6 +405,67 @@ describe('createPythonSeal', () => {
       ).rejects.toThrow(/exited 1: boom$/u);
       expect(describeDenial).not.toHaveBeenCalled();
     });
+  });
+
+  describe.runIf(process.platform === 'win32')('the Windows describer, on Windows', () => {
+    const local = process.env['LOCALAPPDATA'];
+
+    afterEach(() => {
+      process.env['LOCALAPPDATA'] = local;
+    });
+
+    // The system's PowerShell starts cold for each description.
+    it(
+      'should report whether each path exists with its descriptor, and every live launch in the ledger with its roots',
+      { timeout: 150_000 },
+      async () => {
+        const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-describe-')));
+        try {
+          process.env['LOCALAPPDATA'] = join(base, 'local');
+          const ledger = join(base, 'local', 'Tau', 'windows-sandbox', 'live');
+          mkdirSync(ledger, { recursive: true });
+          const journal = join(base, 'shell.acl.json');
+          const userData = join(base, 'user-data');
+          const lines = [
+            { kind: 'header', version: 7, launcherPid: 4242, packageName: 'tau.sandbox.a' },
+            { kind: 'root', path: join(base, 'home'), sddl: 'D:', account: true, labeled: true },
+            { kind: 'child', path: join(base, 'home', 'file'), sddl: 'D:' },
+            { kind: 'root', path: userData, sddl: 'D:', group: true },
+            { kind: 'end', roots: 2, children: 1 },
+          ];
+          writeFileSync(journal, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+          writeFileSync(join(ledger, 'tau.sandbox.a.journal'), journal);
+          const present = join(base, 'present.py');
+          writeFileSync(present, 'x = 1\n');
+
+          const raw = await describeWindowsPaths([present, join(base, 'missing')]);
+
+          expect(raw).toMatch(/^\{/u);
+          const described = JSON.parse(raw) as {
+            paths: Array<Record<string, unknown>>;
+            live: Array<Record<string, unknown>>;
+          };
+
+          expect(described.paths).toEqual([
+            expect.objectContaining({ path: present, sddl: expect.stringMatching(/^O:/u) as string }),
+            expect.objectContaining({ path: join(base, 'missing'), exists: false }),
+          ]);
+          expect(described.live).toEqual([
+            {
+              launch: 'tau.sandbox.a',
+              launcherPid: 4242,
+              journal,
+              roots: [
+                { path: join(base, 'home'), group: false, account: true, labeled: true },
+                { path: userData, group: true, account: false, labeled: false },
+              ],
+            },
+          ]);
+        } finally {
+          rmSync(base, { recursive: true, force: true });
+        }
+      },
+    );
   });
 
   describe('a file the Windows compile is denied', () => {

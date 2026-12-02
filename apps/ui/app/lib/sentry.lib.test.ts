@@ -291,14 +291,29 @@ describe('createBeforeSend', () => {
     }
   });
 
+  it('should tag a module import failure with the page’s service worker (R7)', async () => {
+    const beforeSend = createBeforeSend(
+      async () => 'current',
+      async () => ({ controlled: 'true', version_whole: 'false' }),
+    );
+
+    const sent = await beforeSend(moduleImportEvent(), { originalException: moduleImportFailure });
+
+    expect(sent?.tags).toMatchObject({ stale_build: 'current', controlled: 'true', version_whole: 'false' });
+  });
+
   it('should not probe the server for any other error', () => {
     const decide = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
     const beforeSend = createBeforeSend(decide);
 
-    const sent = beforeSend(rejectionEvent('generic'), { originalException: new Error('boom') });
+    const describeWorker = vi.fn(async () => ({ controlled: 'true', version_whole: 'true' }) as const);
+    const sent = createBeforeSend(decide, describeWorker)(rejectionEvent('generic'), {
+      originalException: new Error('boom'),
+    });
 
     expect(sent).not.toBeInstanceOf(Promise);
     expect(decide).not.toHaveBeenCalled();
+    expect(describeWorker).not.toHaveBeenCalled();
   });
 });
 

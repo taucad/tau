@@ -1051,6 +1051,75 @@ describe('the rooted view with trust on', () => {
     }
   });
 
+  it('never trusts a row from a facts measure that read before the answer and recorded during its walk (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
+      world.live.writeFile('proj/src/b.ts', 'bbbb'),
+    );
+    const service = trustService(world);
+    const steps: string[] = [];
+    const reading = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<void>();
+    const walking = Promise.withResolvers<void>();
+    const walk = Promise.withResolvers<void>();
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(2);
+      const readFile = MemoryProvider.prototype.readFile.bind(world.storage);
+      vi.spyOn(world.storage, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+        const bytes = await readFile(path, ...rest);
+        if (path === 'proj/a.ts' && steps.length === 0) {
+          steps.push('measure read a.ts at 4 bytes, waits');
+          reading.resolve();
+          await read.promise;
+        }
+        return bytes;
+      }) as MemoryProvider['readFile']);
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      let armed = false;
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj' && armed) {
+          armed = false;
+          steps.push('answer’s walk listed a.ts at 8 bytes, waits');
+          walking.resolve();
+          await walk.promise;
+        }
+        return listed;
+      });
+
+      const measuring = view.facts!(['a.ts'], { digests: ['blobOid'] });
+      await reading.promise;
+      /* A rewrite of another size that no mark records, which a compare then merges. */
+      await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
+      await view.compareIndex!();
+      steps.push('a.ts rewritten and compared');
+      armed = true;
+      const answering = view.trustedEntries!({ admits });
+      await walking.promise;
+      read.resolve();
+      await measuring;
+      steps.push('measure ended');
+      walk.resolve();
+      const answer = await answering;
+
+      expect(steps).toEqual([
+        'measure read a.ts at 4 bytes, waits',
+        'a.ts rewritten and compared',
+        'answer’s walk listed a.ts at 8 bytes, waits',
+        'measure ended',
+      ]);
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      read.resolve();
+      walk.resolve();
+      service.dispose();
+    }
+  });
+
   it('answers for a file another tab created whose notice lands while the answer lists and re-reads it (E1b-2P)', async () => {
     const world = await newTrustWorld({ policy: tauPathPolicy });
     await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));

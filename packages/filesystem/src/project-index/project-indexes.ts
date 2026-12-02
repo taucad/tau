@@ -479,24 +479,21 @@ export class ProjectIndexes {
     options?: Readonly<{ lane?: IoLane; vouch?: boolean; fresh?: boolean }>,
   ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
-    const state = this._states.get(key);
-    let result: IndexCompareResult;
-    if (state?.index.isComplete === true) {
-      if (options?.fresh === true) {
-        await state.index.observed();
-      }
-      result = await this._observe(key, state.index, '', options?.lane);
-    } else {
+    const fresh = options?.fresh === true;
+    let index = this._states.get(key)?.index;
+    let walk = index?.isComplete === true;
+    if (!walk) {
       /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
       const joined = this._opening.has(key);
-      const index = await this.ready(key);
-      if (options?.fresh === true && joined && index.isComplete) {
-        await index.observed();
-        result = await this._observe(key, index, '', options.lane);
-      } else {
-        result = this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] };
-      }
+      index = await this.ready(key);
+      walk = fresh && joined && index.isComplete;
     }
+    if (walk && fresh) {
+      await index!.observed();
+    }
+    const result = walk
+      ? await this._observe(key, index!, '', options?.lane)
+      : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
     return options?.vouch === false ? result : this._vouchRacy(key, result);
   }
 
@@ -627,7 +624,8 @@ export class ProjectIndexes {
         digests.length === 0
           ? [await this._measure(resolution.provider, file, { lineCount, byteCap }), true]
           : await this._digest(resolution.provider, file, { digests, byteCap });
-      const recorded = facts !== undefined && keyed && entry !== undefined;
+      /* Not over an entry that changed since the stat: it is newer than what was measured (E1b-2P). */
+      const recorded = facts !== undefined && keyed && index.entry(path)?.generation === (entry?.generation ?? -1);
       if (recorded) {
         index.recordFacts(path, facts, { size: stat.size, mtimeMs: stat.mtimeMs, observedAt });
       }

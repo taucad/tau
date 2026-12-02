@@ -381,9 +381,7 @@ export const rulesHold = async (
      * again once a reset planted its canary, and only an epoch read after it sees the reset. */
     const [id, unmarkedFree] = await Promise.all([
       rootIdOf(context, root),
-      withinTrustDeadline(async () =>
-        abortable(noUnmarkedWriter({ table: context.table, store: context.store }), signal),
-      ),
+      withinTrustDeadline(async () => abortable(noUnmarkedWriter(context), signal)),
     ]);
     return id === keyedAs && unmarkedFree && (await epochOf(context.table, signal)) === epoch;
   } catch (error) {

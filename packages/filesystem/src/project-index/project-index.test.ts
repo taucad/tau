@@ -613,6 +613,34 @@ describe('ProjectIndexes', () => {
     expect(reads()).toBe(0);
   });
 
+  it('should record no facts, and keep the entry, when it changed while the measure read (E1b-2P)', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    const read = MemoryProvider.prototype.readFile.bind(provider);
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    vi.spyOn(provider, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+      const bytes = await read(path, ...rest);
+      if (path === 'project/a.ts') {
+        reading.resolve();
+        await release.promise;
+      }
+      return bytes;
+    }) as FileSystemProvider['readFile']);
+    /* The measure stats a.ts at 4 bytes and reads them; meanwhile a compare finds it rewritten at 8. */
+    const measuring = indexes.facts('/p', ['a.ts'], { digests: ['blobOid'] });
+    await reading.promise;
+    await provider.writeFile('project/a.ts', 'aaaaaaaa');
+    await indexes.compare('/p');
+    release.resolve();
+    await measuring;
+
+    expect(index.entry('a.ts')).toMatchObject({ size: 8 });
+    expect(index.factsFor('a.ts')).toBeUndefined();
+  });
+
   it('should answer lazy facts once, within the byte cap, and cache them by (size, mtime)', async () => {
     const { provider, reads } = await durableRoot();
     await provider.writeFile('project/small.ts', 'one\ntwo');

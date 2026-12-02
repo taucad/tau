@@ -1322,7 +1322,7 @@ export class ProjectIndex {
    * @param start - The stamp the observation began at.
    */
   private _unstale(path: string, start: number): void {
-    if (!((this._invalidated.get(path) ?? 0) > start)) {
+    if ((this._invalidated.get(path) ?? 0) <= start) {
       this._stale.delete(path);
     }
   }

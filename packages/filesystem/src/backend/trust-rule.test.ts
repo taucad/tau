@@ -760,6 +760,31 @@ describe('the rooted view with trust on', () => {
       service.dispose();
     }
   });
+
+  it('takes exactly one snapshot of the table per answer, though the stat compare finds racy paths (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    /* As OPFS declares: a root whose mtimes are trustworthy keeps facts, so a compare can find them racy. */
+    Object.defineProperty(world.storage, 'capabilities', {
+      value: { ...world.storage.capabilities, trustworthyMtime: true },
+    });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      /* Measured within the racy window of its write: the compare finds it racy, and a vouch for it would read the
+       * rule a second time. */
+      await view.facts!(['a.ts'], { digests: ['blobOid'] });
+      const snapshot = vi.spyOn(world.table, 'snapshot');
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['a.ts']);
+      expect(snapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      service.dispose();
+    }
+  });
 });
 
 describe('the recording table (test support)', () => {

@@ -468,17 +468,24 @@ export class ProjectIndexes {
    *
    * @param root - Absolute root.
    * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
+   *   `vouch: false` leaves the racy paths as the stat compare found them, with no read of the trust rule: for a caller
+   *   that reads the rule itself (the view's `trustedEntries`, so one answer takes one snapshot).
    * @returns What changed and what is racy.
    */
-  public async compare(root: string, options?: Readonly<{ lane?: IoLane }>): Promise<IndexCompareResult> {
+  public async compare(
+    root: string,
+    options?: Readonly<{ lane?: IoLane; vouch?: boolean }>,
+  ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
+    const decide = async (result: IndexCompareResult): Promise<IndexCompareResult> =>
+      options?.vouch === false ? result : this._vouchRacy(key, result);
     const state = this._states.get(key);
     if (state?.index.isComplete !== true) {
       /* Opening a root is its compare, and a reader waits on it. */
       await this.ready(key);
-      return this._vouchRacy(key, this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
+      return decide(this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
     }
-    return this._vouchRacy(key, await this._observe(key, state.index, '', options?.lane));
+    return decide(await this._observe(key, state.index, '', options?.lane));
   }
 
   /**

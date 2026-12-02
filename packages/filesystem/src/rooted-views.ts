@@ -1506,9 +1506,10 @@ export class RootedViews {
                 context: trust,
                 root: trustRoot,
                 ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
-                /* The D5 stat compare of every entry, then the index's files as the provider just answered them. */
+                /* The D5 stat compare of every entry, then the index's files as the provider just answered them. The
+                 * rule judges every file here, so the compare reads no rule of its own: one answer, one snapshot. */
                 files: async () => {
-                  await this._projectIndexes.compare(root);
+                  await this._projectIndexes.compare(root, { vouch: false });
                   const index = await this._projectIndexes.ready(root);
                   assertCurrent();
                   trustOptions?.signal?.throwIfAborted();

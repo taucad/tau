@@ -6,6 +6,7 @@ import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-ra
 
 type SelectorState = {
   status: 'streaming' | 'ready';
+  projection: { readonly label: string };
   messagesById: Map<string, MyUIMessage>;
   turnGroups: Array<{ messageIds: string[] }>;
 };
@@ -16,6 +17,7 @@ const message = (id: string, role: MyUIMessage['role']): MyUIMessage =>
 
 const state: SelectorState = {
   status: 'ready',
+  projection: { label: 'the chat projection' },
   messagesById: new Map([
     ['user-1', message('user-1', messageRole.user)],
     ['reply-1', message('reply-1', messageRole.assistant)],
@@ -24,8 +26,10 @@ const state: SelectorState = {
   turnGroups: [{ messageIds: ['user-1', 'reply-1', 'reply-2'] }],
 };
 
+const selectRatableRun = vi.hoisted(() =>
+  vi.fn<(projection: SelectorState['projection'] | undefined, turnId: string) => string | undefined>(),
+);
 const store = {
-  ratableRun: vi.fn<(chatId: string, turnId: string) => string | undefined>(),
   ratingOf: vi.fn<(chatId: string, runId: string) => 'positive' | 'negative' | undefined>(),
   rateRun: vi.fn((_chatId: string, _runId: string, value: 'positive' | 'negative') => value),
 };
@@ -41,6 +45,7 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector(state);
   },
 }));
+vi.mock('#services/chat-rating.js', () => ({ selectRatableRun }));
 vi.mock('#hooks/use-privacy-preferences.js', () => ({
   usePrivacyPreferences: () => ({
     preferences: allowsAiTraining === undefined ? undefined : { allowsAiTraining, allowsUsageMetrics: true },
@@ -65,7 +70,7 @@ describe('ChatMessageRating', () => {
     canDecide = true;
     allowsAiTraining = true;
     decide.mockClear();
-    store.ratableRun.mockReset().mockReturnValue('run-1');
+    selectRatableRun.mockReset().mockReturnValue('run-1');
     store.ratingOf.mockReset().mockReturnValue(undefined);
     store.rateRun.mockClear();
   });
@@ -75,7 +80,7 @@ describe('ChatMessageRating', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bad reply' }));
 
-    expect(store.ratableRun).toHaveBeenCalledWith('chat-1', 'user-1');
+    expect(selectRatableRun).toHaveBeenCalledWith(state.projection, 'user-1');
     expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run-1', 'negative');
     expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', true);
@@ -128,11 +133,11 @@ describe('ChatMessageRating', () => {
     expect(container.childElementCount).toBe(0);
 
     allowed = true;
-    store.ratableRun.mockReturnValue(undefined);
+    selectRatableRun.mockReturnValue(undefined);
     rerender(<ChatMessageRating messageId='reply-2' />);
     expect(container.childElementCount).toBe(0);
 
-    store.ratableRun.mockReturnValue('run-1');
+    selectRatableRun.mockReturnValue('run-1');
     rerender(<ChatMessageRating messageId='reply-1' />);
     expect(container.childElementCount).toBe(0);
     expect(store.rateRun).not.toHaveBeenCalled();

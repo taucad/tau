@@ -43,6 +43,7 @@ const handOffBoxAttribute = 'data-hand-off-box';
 const queuedSendAttribute = 'data-queued-send';
 const earlyTextAttribute = 'data-early-text';
 const queuedSendStatusSlot = 'queued-send-status';
+const handOffSendAttribute = 'data-hand-off-send';
 /* `hand-off.ts`'s `queuedSendEventName`: a tap on the box's Send queued a send (on a phone, the only way to). */
 const queuedSendEventName = 'tauhandoffsend';
 
@@ -66,7 +67,7 @@ const bindingDeadlineMachine = setup({ schemas: { events: eventSchemas<BindingDe
 
 /** What the outbox write's failure says, at the composer, with the text kept. @public */
 export const outboxWriteFailedStatus =
-  'Your message couldn’t be queued. It’s still in the box: press Enter to try again.';
+  'Your message couldn’t be queued. It’s still in the box: select Send to try again.';
 
 /** One unsent message, as the lane shows it before the chat binds. @public */
 export type OutboxViewItem = Readonly<{ id: string; text: string }>;
@@ -185,7 +186,9 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
       const record = await ports.chats.queueEarlySend(projectId, routeChat, text);
       if (input.value === text) {
         input.value = '';
+        /* As the recorder's own mark for an emptied input, with no input event: that would end the queued mark. */
         box?.removeAttribute(earlyTextAttribute);
+        box?.querySelector(`[${handOffSendAttribute}]`)?.setAttribute('aria-disabled', 'true');
       }
       if (status) {
         status.textContent = '';
@@ -226,6 +229,10 @@ export const startOutboxLane = (ports: OutboxPorts, { admission, editor, project
     }
     state.submitQueued = false;
     input.closest(`[${handOffBoxAttribute}]`)?.removeAttribute(queuedSendAttribute);
+    /* A second Send during the write: the write it waited for emptied the input, so nothing is left to send. */
+    if (input.value.trim() === '') {
+      return;
+    }
     isWriting = true;
     void write(input, input.value);
   };

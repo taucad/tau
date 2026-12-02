@@ -14,7 +14,7 @@ import { draftHintReaderSource } from '#lib/frame-hint-draft.js';
  *
  * A surface that queues a send can also draw it (A15d, C10): inside a box marked {@link handOffBoxAttribute} the
  * recorder marks the box while a send is queued ({@link queuedSendAttribute}) and while the input holds text
- * ({@link earlyTextAttribute}), queues one on a tap on the box's Send ({@link handOffSendAttribute}) as on Enter, and cancels the send on Escape as on an edit, writing
+ * ({@link earlyTextAttribute}), queues one on a tap on the box's Send ({@link handOffSendAttribute}) as on Enter, and cancels the send on Escape anywhere in the box (Send keeps focus after a keyboard tap) as on an edit, writing
  * {@link queuedSendCancelledStatus} into the box's status slot. A queued send itself is not said: while a project opens
  * only its cancellation is (Progressive Loading Policy rule 22); Send's pending state and the box's mark show it. A box that also carries {@link draftHintAttribute} has the served input paint the stored draft
  * (the draft hint) into an empty input before first paint, as prefilled text rather than an edit; only the served
@@ -108,6 +108,16 @@ export const queuedSendStatusSlot = 'queued-send-status';
 export const queuedSendCancelledStatus = 'Send cancelled.';
 
 /*
+ * One document listener pair serves every box (the first recorder installs it, served or bundled, under this flag on
+ * the document): a tap on a box's Send, or an Escape anywhere in a box, is passed to the recorded inputs in that box as
+ * these events. No input is held by the document, so a removed box goes with its input, and an input moved to another
+ * box answers there.
+ */
+const boxDelegateFlag = 'tauHandOffBox';
+const boxTapEventName = 'tauhandofftap';
+const boxEscapeEventName = 'tauhandoffescape';
+
+/*
  * The box's part of a queuing recorder (A15d), in the served spelling: `bx` finds the marked box where the input is
  * now (a slot can move it), `q` sets the queued send and draws it, `tx` marks text. Fixed source: no interpolated
  * input.
@@ -119,7 +129,11 @@ const boxScript =
   `const tx=()=>{const box=bx();if(!box)return;const e=input.value.trim()==='';if(e)box.removeAttribute('${earlyTextAttribute}');else box.setAttribute('${earlyTextAttribute}','');const sd=box.querySelector('[${handOffSendAttribute}]');if(sd)sd.setAttribute('aria-disabled',String(e))};tx();` +
   `if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tx,{once:true});` +
   `input.addEventListener('input',()=>{tx();if(bx())q(false)});` +
-  `document.addEventListener('click',(event)=>{const t=event.target;const s=t&&t.closest?t.closest('[${handOffSendAttribute}]'):null;const box=bx();if(!s||!box||!box.contains(s))return;q(input.value.trim()!=='');if(state.submitQueued)input.dispatchEvent(new Event('${queuedSendEventName}'))});`;
+  `if(!document.${boxDelegateFlag}){document.${boxDelegateFlag}=true;const to=(t,n)=>{const box=t&&t.closest?t.closest('[${handOffBoxAttribute}]'):null;if(box)for(const i of box.querySelectorAll('textarea'))if(i.closest('[${handOffBoxAttribute}]')===box)i.dispatchEvent(new Event(n))};` +
+  `document.addEventListener('click',(event)=>{const t=event.target;if(t&&t.closest&&t.closest('[${handOffSendAttribute}]'))to(t,'${boxTapEventName}')});` +
+  `document.addEventListener('keydown',(event)=>{if(event.key==='Escape')to(event.target,'${boxEscapeEventName}')})}` +
+  `input.addEventListener('${boxTapEventName}',()=>{q(input.value.trim()!=='');if(state.submitQueued)input.dispatchEvent(new Event('${queuedSendEventName}'))});` +
+  `input.addEventListener('${boxEscapeEventName}',()=>{if(state.submitQueued)q(false,true)});`;
 
 /** Where the served script finds its input: the element just before it, or the one textarea inside that element. */
 export type HandOffScriptTarget = 'previous-sibling' | 'within-previous-sibling';
@@ -231,6 +245,37 @@ const markText = (element: HTMLTextAreaElement, box: Element | undefined): void 
   box?.querySelector(`[${handOffSendAttribute}]`)?.setAttribute('aria-disabled', String(isEmpty));
 };
 
+/** Pass an event in a box to the inputs recorded in that box, as the served script's `to` does. */
+const passToBoxInputs = (target: Element, type: string): void => {
+  const box = target.closest(`[${handOffBoxAttribute}]`);
+  if (box === null) {
+    return;
+  }
+  for (const input of box.querySelectorAll('textarea')) {
+    if (input.closest(`[${handOffBoxAttribute}]`) === box) {
+      input.dispatchEvent(new Event(type));
+    }
+  }
+};
+
+/** Install the one document listener pair every box shares, unless a recorder, served or bundled, already did. */
+const installBoxDelegate = (): void => {
+  if (Reflect.get(document, boxDelegateFlag) === true) {
+    return;
+  }
+  Reflect.set(document, boxDelegateFlag, true);
+  document.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest(`[${handOffSendAttribute}]`) !== null) {
+      passToBoxInputs(event.target, boxTapEventName);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && event.target instanceof Element) {
+      passToBoxInputs(event.target, boxEscapeEventName);
+    }
+  });
+};
+
 /**
  * Record an input the bundle created, as the served script records a served one. Idempotent: an input that already
  * carries a record, from the script or an earlier call, keeps it.
@@ -269,16 +314,17 @@ export const installHandOffTracker = (element: HandOffElement, options: HandOffO
         setQueued(false);
       }
     });
-    /* A tap on the box's Send, wherever the box is now: the listener is the document's, as the input can move. */
-    document.addEventListener('click', (event) => {
-      const send = event.target instanceof Element ? event.target.closest(`[${handOffSendAttribute}]`) : null;
-      const box = boxOf();
-      if (send === null || box === undefined || !box.contains(send)) {
-        return;
-      }
+    /* A tap on the Send of the box the input is in now, or an Escape anywhere in it, passed on by the shared listener. */
+    installBoxDelegate();
+    element.addEventListener(boxTapEventName, () => {
       setQueued(element.value.trim() !== '');
       if (state.submitQueued) {
         element.dispatchEvent(new Event(queuedSendEventName));
+      }
+    });
+    element.addEventListener(boxEscapeEventName, () => {
+      if (state.submitQueued) {
+        setQueued(false, true);
       }
     });
     element.addEventListener('keydown', (event) => {

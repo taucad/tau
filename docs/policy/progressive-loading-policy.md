@@ -280,11 +280,11 @@ Device and network words belong to a failure whose next step depends on them: "Y
 
 ### 20. Keep input alive during a wait
 
-A control that does not need the awaited data stays usable. The composer accepts text from the first frame and a send queues under the hand-off contract (rule 8), by Enter or by a tap on the placeholder's Send, which is the only way on a touch screen, where return is a line break: Send shows its pending state and keeps its name ([Page Composition Policy](page-composition-policy.md) rule 10). Do not add a disabled state with a reason that restates the wait. The frame never moves focus, the caret or scroll when content arrives or a wait fails, and a failed wait keeps typed text.
+A control that does not need the awaited data stays usable. The composer accepts text from the first frame and a send queues under the hand-off contract (rule 8), by Enter or by a tap on the placeholder's Send, which is the only way on a touch screen, where return is a line break, and Escape anywhere in the composer's box cancels it without moving focus: Send shows its pending state and keeps its name ([Page Composition Policy](page-composition-policy.md) rule 10). Do not add a disabled state with a reason that restates the wait. The frame never moves focus, the caret or scroll when content arrives or a wait fails, and a failed wait keeps typed text.
 
 **Why**: the wait is the system's, not the person's; the one useful thing they can do meanwhile is start writing.
 
-**Enforced by**: `describeHandOffContract` (rule 8) for the composer, on wide screens and on a phone, where the frame's chat sheet carries the same hand-off box (`workspace-frame.test.tsx`); `hand-off.test.ts` and `chat-textarea.browser.test.tsx` (a tap on the placeholder's Send on a phone queues once and is sent once by the live composer).
+**Enforced by**: `describeHandOffContract` (rule 8) for the composer, on wide screens and on a phone, where the frame's chat sheet carries the same hand-off box (`workspace-frame.test.tsx`); `hand-off.test.ts` and `chat-textarea.browser.test.tsx` (a tap on the placeholder's Send on a phone queues once and is sent once by the live composer; Escape on a focused Send cancels).
 
 ### 21. Fail once, on the surface in front
 

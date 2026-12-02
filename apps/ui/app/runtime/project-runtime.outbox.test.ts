@@ -316,6 +316,28 @@ describe('input lane (P36)', () => {
     t.close();
   });
 
+  it('should write a second tap on Send during the first write once, and say Send has nothing left to send', async () => {
+    const d = device();
+    const t = tab(d, { chatId: 'chat-r' });
+    t.facts({ ...cold, readiness: 'entryReady' });
+    t.type('add a fillet');
+
+    /* The second tap lands while the first write is in flight. */
+    t.tapSend();
+    t.tapSend();
+    await settle();
+
+    const queued = await d.queue('chat-r');
+    expect(queued.map((item) => item.message.parts)).toEqual([[{ type: 'text', text: 'add a fillet' }]]);
+    expect(t.input.value).toBe('');
+    expect(t.input.tauHandOff?.submitQueued).toBe(false);
+    expect(t.box.hasAttribute(queuedSendAttribute)).toBe(false);
+    expect(t.lane.getSnapshot().writeFailed).toBe(false);
+    /* The write emptied the input without an input event: Send says it has nothing to send. */
+    expect(t.box.querySelector(`[${handOffSendAttribute}]`)?.getAttribute('aria-disabled')).toBe('true');
+    t.close();
+  });
+
   it('should not take a Send while no page of this project is attached', async () => {
     const d = device();
     const t = tab(d);
@@ -422,8 +444,12 @@ describe('input lane failures (P37)', () => {
     expect(t.status.textContent).toBe(outboxWriteFailedStatus);
     expect(t.lane.getSnapshot().writeFailed).toBe(true);
 
+    /* On a phone return is a line break, so the retry it names is Send, which works on every device. */
+    expect(outboxWriteFailedStatus).toContain('Send');
+    expect(outboxWriteFailedStatus).not.toContain('Enter');
+
     d.failing.clear();
-    t.enter();
+    t.tapSend();
     await settle();
     expect(await d.pending()).toHaveLength(1);
     expect(t.status.textContent).toBe('');

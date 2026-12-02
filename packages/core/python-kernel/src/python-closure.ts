@@ -198,25 +198,38 @@ const wait = async (milliseconds: number, signal: AbortSignal): Promise<void> =>
 const descriptorAncestors = 5;
 
 /**
- * The paths whose descriptors explain a refused Windows compile: the file CPython names as denied and each folder above
- * it up to the closure root, the closure root's standard library (`encodings` is the first package the interpreter
+ * The paths whose descriptors explain a refused Windows compile or import self-test: the file CPython names as denied,
+ * the last module a traceback names and, for a module it did not find, that module's folders under the same
+ * `site-packages` (CPython reports a folder it may not list as a missing module), each with the folders above it up to
+ * the closure root; then the closure root's standard library (`encodings` is the first package the interpreter
  * imports), the closure root, and the folders above it up to Tau's user data.
  *
  * @param root - The closure's real root.
- * @param output - The refused compile's output.
+ * @param output - The refused launch's output.
  * @returns Absolute paths, each once, nearest the denial first.
  */
 export const windowsDenialPaths = (root: string, output: string): readonly string[] => {
   const paths: string[] = [];
-  const denied = /Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1');
-  if (denied !== undefined && win32.isAbsolute(denied)) {
-    for (
-      let path = denied;
-      path.length > root.length && path.toLowerCase().startsWith(root.toLowerCase());
-      path = win32.dirname(path)
-    ) {
+  const within = `${win32.normalize(root).toLowerCase()}\\`;
+  const inRoot = (path: string): boolean => win32.isAbsolute(path) && path.toLowerCase().startsWith(within);
+  const upToRoot = (named: string | undefined): void => {
+    for (let path = named; path !== undefined && inRoot(path); path = win32.dirname(path)) {
       paths.push(path);
     }
+  };
+  upToRoot(/Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1'));
+  const traced = [...output.matchAll(/File "(?<path>[^"]+)", line \d+/gu)]
+    .map((match) => match.groups!['path']!)
+    .filter((path) => inRoot(path));
+  upToRoot(traced.at(-1));
+  const missing = /ModuleNotFoundError: No module named '(?<module>[\w.]+)'/u.exec(output)?.groups?.['module'];
+  if (missing !== undefined) {
+    const sitePackages =
+      traced
+        .map((path) => /^(?<site>.*\\site-packages)\\/iu.exec(path)?.groups?.['site'])
+        .find((site) => site !== undefined) ?? win32.join(root, 'python', 'Lib', 'site-packages');
+    const module = win32.join(sitePackages, ...missing.split('.'));
+    upToRoot(win32.join(module, '__init__.py'));
   }
   paths.push(win32.join(root, 'python', 'Lib', 'encodings'), win32.join(root, 'python', 'Lib'));
   let ancestor = root;
@@ -465,9 +478,14 @@ export const createPythonSeal =
         const { status: _status, attemptId: _attemptId, ...refusal } = blocked;
         return refusal;
       }
+      // A refusal on Windows records the descriptors of what the import could not reach, as a refused compile does.
+      const descriptors =
+        platform === 'win32'
+          ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, imported.stderr))}`
+          : '';
       throw new PreparationError(
         'EXTRACTION_REFUSED',
-        `The ${input.package} closure does not import on this host (${statement} exited ${String(imported.exitCode ?? imported.signal)}): ${tailOf(imported.stderr)}`,
+        `The ${input.package} closure does not import on this host (${statement} exited ${String(imported.exitCode ?? imported.signal)}): ${tailOf(imported.stderr)}${descriptors}`,
       );
     } finally {
       await rm(selfTest, { recursive: true, force: true });

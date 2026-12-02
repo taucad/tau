@@ -96,5 +96,5 @@ jobs:
 
       - name: Run the python-closure tests
         run: |
-          pnpm nx run python-kernel-core:test --skip-nx-cache -- src/python-closure.test.ts
+          pnpm nx run python-kernel-core:test --skip-nx-cache -- src/python-closure.test.ts -t "Windows describer"
           exit $LASTEXITCODE

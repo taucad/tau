@@ -94,6 +94,16 @@ jobs:
         with:
           save-pnpm-store: 'false'
 
+      - name: Time the system PowerShell with the describer's environment
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $env2 = @{ SystemRoot = $env:SystemRoot; TAU_DENIAL_PATHS = '["C:\\Windows"]' }
+          $psi = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$a = Get-Acl -LiteralPath C:\Windows; $a.Owner"')
+          $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+          $psi.EnvironmentVariables.Clear(); foreach ($k in $env2.Keys) { $psi.EnvironmentVariables[$k] = $env2[$k] }
+          $p = [Diagnostics.Process]::Start($psi); $out = $p.StandardOutput.ReadToEnd(); $err = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+          "stripped env: exit $($p.ExitCode) in $($sw.Elapsed.TotalSeconds) s; out: $out; err: $err"
+
       - name: Run the python-closure tests
         run: |
           pnpm nx run python-kernel-core:test --skip-nx-cache -- src/python-closure.test.ts -t "Windows describer"

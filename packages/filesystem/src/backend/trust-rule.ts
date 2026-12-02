@@ -376,11 +376,14 @@ export const rulesHold = async (
   { root, keyedAs, epoch, signal }: Readonly<{ root: string; keyedAs: string; epoch: number; signal?: AbortSignal }>,
 ): Promise<boolean> => {
   try {
-    return (
-      (await rootIdOf(context, root)) === keyedAs &&
-      (await noUnmarkedWriter({ table: context.table, store: context.store })) &&
-      (await epochOf(context.table, signal)) === epoch
-    );
+    /* Rules 1 and 2 at once (E1b-2P): two reads of now, both of which must hold. The epoch is read only after rule 2
+     * answered: rule 2 can hold again once a reset planted its canary, and only an epoch read after it sees the
+     * reset. */
+    const [id, unmarkedFree] = await Promise.all([
+      rootIdOf(context, root),
+      noUnmarkedWriter({ table: context.table, store: context.store }),
+    ]);
+    return id === keyedAs && unmarkedFree && (await epochOf(context.table, signal)) === epoch;
   } catch (error) {
     if (signal?.aborted === true) {
       throw error;
@@ -423,8 +426,7 @@ export const trustAnswer = async ({
   let epoch: number | undefined;
   let earlier: TrustMark[] = [];
   try {
-    id = await rootIdOf(context, root);
-    epoch = await epochOf(table, signal);
+    [id, epoch] = await Promise.all([rootIdOf(context, root), epochOf(table, signal)]);
     if (id !== undefined) {
       const rootId = id;
       earlier = await withinTrustDeadline(async () => abortable(table.marks(rootId), signal));

@@ -178,7 +178,13 @@ create object, create subdirectory and read-control; never`DELETE`or`WRITE_DAC`)
     original, so the original travels to whichever ends last. At restore, an object another unrestored journal holds
     keeps its flags (and, under that journal's writable root, its label) for that journal to restore; every other
     object gets its journaled flags and label back and is read back. Either exit order ends with every path exactly
-    as before both (NW02, NW03).
+    as before both (NW02, NW03), with one exception: `SE_DACL_AUTO_INHERITED` (`AI`), once propagation set it, stays.
+    An object without `AI` is one Windows created under a folder without it (an imaged profile, such as a hosted
+    runner's, whose folders are not auto-inherited). Restoring that original makes the next launch's propagation
+    reclassify the object's inherited ACEs, and an object created while that propagation walks its folder can come out
+    protected (`PAI`, its ACEs made explicit), so no later grant reaches it. That refused Build123d's seal on a runner
+    (route qualification run 46861860425; in-app probe run 46955267421, `Lib\site-packages\OCP`). `AI` only records
+    that the inherited ACEs are inherited: no ACE, owner, group or protection changes, and NW13 holds it.
   - **Window station.** No launch changes it ("Desktop"), so concurrent launches share nothing there.
     Unrestored journals are found through the person's ledger, `%LOCALAPPDATA%\Tau\windows-sandbox\live`: one file per
     launch naming its journal, written after the journal is fsynced and before any ACL changes, removed once the
@@ -228,7 +234,7 @@ create object, create subdirectory and read-control; never`DELETE`or`WRITE_DAC`)
   SIDs (and the account, as "Sessions" says) from each root, writes the rest back with propagation and reads the root
   back (which also strips them from objects created during
   the launch), then reads every journaled object through its handle: it must name none of them, and where no other
-  unrestored journal holds it, its DACL control flags and label are written back with `SetKernelObjectSecurity`,
+  unrestored journal holds it, its DACL control flags (keeping `AI`, "Sessions") and label are written back with `SetKernelObjectSecurity`,
   which does not propagate, and read back. It never writes an ACE list from the journal, so it never removes or
   restores an ACE it did not add, and never writes an owner or group (I11, E19; Q4 §7 risk 4). A granted or denied path
   that is itself a link or junction is refused (`absolute-paths`). The journal must not already exist (a leftover

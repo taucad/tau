@@ -20,7 +20,7 @@ import {
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { openWindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
 import type { WindowsHelperSession } from '#shell/windows-helper-session.fixture.js';
@@ -801,6 +801,83 @@ export const writableGrantDuringDenialConformance = async (context: NativeWorker
   }
 };
 
+/** The control flags of a DACL in SDDL (`P`, `AI`, `AR`), as written after `D:`. */
+const daclFlags = (sddl: string): string => /D:([A-Z]*)/u.exec(sddl)?.[1] ?? '';
+
+/**
+ * Run NW13: an imaged profile, such as a hosted runner's, whose folders are not auto-inherited (no
+ * `SE_DACL_AUTO_INHERITED`), so every object Tau creates under it starts without auto-inheritance. A launch that denies
+ * user data and restores must leave every object it walked auto-inherited and unprotected. Restoring the original
+ * flags made the next launch's propagation turn objects created during its walk protected, with their ACEs explicit,
+ * and no grant reached them (route qualification run 46861860425: the Build123d seal could not read its closure). A
+ * worker granted the closure afterwards reads it.
+ *
+ * @param context - The suite's root, helper, probe and outside observers.
+ */
+export const legacyProfileRestoreConformance = async (context: NativeWorkerContext): Promise<void> => {
+  const { recordHelperDiagnostic, sddlOf } = context;
+  const setup = concurrencySetup(context, 'nw13');
+  const madeA = setup.folders('a');
+  const profile = join(setup.base, 'legacy-profile');
+  mkdirSync(profile, { recursive: true });
+  /* A protected DACL written as given, without auto-inheritance, as an imaged profile carries it. */
+  const legacy = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      [
+        "$ErrorActionPreference = 'Stop'",
+        '$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+        '$sd = New-Object System.Security.AccessControl.RawSecurityDescriptor("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")',
+        '$bytes = New-Object byte[] $sd.BinaryLength',
+        '$sd.GetBinaryForm($bytes, 0)',
+        'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class LegacyAcl { [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurityW(string path, uint information, byte[] descriptor); }\'',
+        "if (-not [LegacyAcl]::SetFileSecurityW($env:NW13_PROFILE, 4, $bytes)) { throw 'SetFileSecurityW failed' }",
+      ].join('; '),
+    ],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, NW13_PROFILE: profile } },
+  );
+
+  assert.equal(legacy.status, 0, legacy.stderr);
+  const userData = join(profile, 'user-data');
+  const root = join(userData, 'config', 'dependencies', 'tmp', 'attempt', '0');
+  const module_ = join(root, 'Lib', 'package', 'module.py');
+  mkdirSync(dirname(module_), { recursive: true });
+  writeFileSync(module_, 'VALUE = 1\n');
+  const walked = [userData, join(userData, 'config'), root, join(root, 'Lib'), dirname(module_), module_];
+  const before = sddlOf(walked);
+  recordHelperDiagnostic(`NW13 before: ${JSON.stringify(before)}`);
+
+  /* Sanity: the objects start without auto-inheritance, as on the runner. */
+  assert.deepEqual(
+    Object.values(before).filter((sddl) => daclFlags(sddl).includes('AI')),
+    [],
+  );
+  const denying = await setup.start('a', madeA, { denied: [realpathSync.native(userData)] });
+  await setup.finish(denying);
+  const after = sddlOf(walked);
+  recordHelperDiagnostic(`NW13 after: ${JSON.stringify(after)}`);
+
+  assert.deepEqual(
+    Object.entries(after)
+      .filter(([, sddl]) => !daclFlags(sddl).includes('AI') || daclFlags(sddl).includes('P'))
+      .map(([path, sddl]) => `${path}: ${sddl}`),
+    [],
+  );
+  const reader = await setup.start('b', {
+    own: realpathSync.native(root),
+    artifacts: setup.folders('b').artifacts,
+    secret: module_,
+    nonce: randomUUID(),
+  });
+
+  assertMatches(await setup.ask(reader, [{ op: 'read', path: module_ }]), [
+    { op: 'read', ok: true, text: 'VALUE = 1\n' },
+  ]);
+  await setup.finish(reader);
+};
+
 /**
  * The WIN-X64 native-worker rows, as `[id, title, body]`, for the conformance suite to register.
  *
@@ -854,6 +931,11 @@ export const nativeWorkerRows = (
     'NW08',
     "a worker's reads and library loads in its parent-filled writable closure succeed, and its process starts end as before, while another launch denies and restores the user-data tree above it",
     async () => writableGrantDuringDenialConformance(context()),
+  ],
+  [
+    'NW13',
+    'on an imaged profile whose folders are not auto-inherited, a launch that denies user data leaves every object it walked auto-inherited and unprotected, and a worker granted the closure afterwards reads it',
+    async () => legacyProfileRestoreConformance(context()),
   ],
 ];
 

@@ -48,6 +48,26 @@ const visiblePage = (): PageHide & { hide: () => void } => {
   };
 };
 
+/** A read whose settling the test can see before awaiting it, so a read that keeps waiting fails on `settled`. */
+const track = <T>(read: Promise<T>): { promise: Promise<T>; settled: () => boolean } => {
+  let settled = false;
+  const promise = (async () => {
+    try {
+      return await read;
+    } finally {
+      settled = true;
+    }
+  })();
+  return { promise, settled: () => settled };
+};
+
+/** Lets every pending microtask run, the read’s chain of awaits included, on a zero-delay task far short of the wait. */
+const flushPendingWork = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+};
+
 /** A browser with site storage blocked: reading `navigator.serviceWorker` throws. */
 const blockServiceWorker = (): void => {
   Object.defineProperty(navigator, 'serviceWorker', {
@@ -151,20 +171,26 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const container = controlledBy(undefined);
     const page = visiblePage();
 
-    // A wait far past the test's own timeout: only the hide can end it.
-    const reading = readCodeLoadWorkerTags({ container, hide: page, wait: 60_000 });
+    // A wait far past the zero-delay flush: only the hide can settle the read before it.
+    const reading = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, hide: page, wait: 60_000 }));
+    expect(container.controller?.postMessage).toHaveBeenCalledOnce();
     page.hide();
+    await flushPendingWork();
 
-    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    expect(reading.settled()).toBe(true);
+    await expect(reading.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
   });
 
   it('should stop waiting for the worker when the page goes, by default', async () => {
     const container = controlledBy(undefined);
 
-    const reading = readCodeLoadWorkerTags({ container, wait: 60_000 });
+    const reading = track(readCodeLoadWorkerTags({ container, buildId: pageBuild, wait: 60_000 }));
+    expect(container.controller?.postMessage).toHaveBeenCalledOnce();
     globalThis.dispatchEvent(new Event('pagehide'));
+    await flushPendingWork();
 
-    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    expect(reading.settled()).toBe(true);
+    await expect(reading.promise).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
   });
 
   it('should ask the worker once for failures that arrive while it answers', async () => {

@@ -153,13 +153,21 @@ export function AccountClosureSettings({
   binding,
   services,
   onReviewPayment,
+  offlineCopy,
 }: {
   readonly binding: PaymentActionBinding | undefined;
   /** The host's auth calls; see {@link AccountClosureServices}. */
   readonly services: AccountClosureServices;
   /** Opens the Add credits dialog, where an unfinished purchase can be finished or canceled. */
   readonly onReviewPayment: () => void;
+  /**
+   * Set while the page is offline: what to say in place of the actions that would start a server request (prepare,
+   * delete, check again, go to purchase), which are disabled. The closure state already read stays on the row, and a
+   * request already sent still lands, since the flow stays mounted.
+   */
+  readonly offlineCopy?: string;
 }): React.JSX.Element {
+  const isOffline = offlineCopy !== undefined;
   const financial = useFinancialSession();
   const confirmationId = useId();
   const requestId = useRef(createPaymentRequestId());
@@ -168,9 +176,12 @@ export function AccountClosureSettings({
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  // A step on a known closure, or starting one, sends a request: offline it waits for the network.
+  const stepDisabled = busy || isOffline;
 
   useEffect(() => {
-    if (!binding) {
+    // Offline the read cannot reach the server; it runs once the page is online again.
+    if (!binding || isOffline) {
       return;
     }
     const currentBinding = {
@@ -196,7 +207,7 @@ export function AccountClosureSettings({
         }
       }
     })();
-  }, [binding?.apiBaseUrl, binding?.environment, binding?.ownerId, binding?.subjectId, financial]);
+  }, [binding?.apiBaseUrl, binding?.environment, binding?.ownerId, binding?.subjectId, financial, isOffline]);
 
   const run = async (operation: () => Promise<void>): Promise<void> => {
     const guard = financial.capture();
@@ -235,7 +246,7 @@ export function AccountClosureSettings({
     closure.state === 'ready_for_auth_deletion' ? (
       <Button
         variant='destructive'
-        disabled={busy}
+        disabled={stepDisabled}
         onClick={() =>
           void run(async () => {
             const token = financial.capture();
@@ -254,7 +265,7 @@ export function AccountClosureSettings({
     ) : ['closing', 'cancellation_pending', 'attention'].includes(closure.state) ? (
       <Button
         variant='outline'
-        disabled={busy}
+        disabled={stepDisabled}
         onClick={() =>
           void run(async () => {
             const token = financial.capture();
@@ -278,7 +289,7 @@ export function AccountClosureSettings({
   ) : (
     <Button
       variant='destructive'
-      disabled={!binding}
+      disabled={!binding || isOffline}
       onClick={() => {
         setConfirmed(false);
         setIsConfirming(true);
@@ -292,9 +303,11 @@ export function AccountClosureSettings({
     <>
       <SettingsRow settingId='close-account' title={rowCopy.title} description={rowCopy.description} control={control}>
         {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
+        {control === undefined ? undefined : <OfflineLine copy={offlineCopy} />}
         {notice && !isConfirming ? (
           <ClosureNotice
             notice={notice}
+            isOffline={isOffline}
             onReview={() => {
               setNotice(undefined);
               onReviewPayment();
@@ -330,9 +343,11 @@ export function AccountClosureSettings({
               I understand I’ll lose my remaining credits.
             </Label>
           </div>
+          <OfflineLine copy={offlineCopy} />
           {notice ? (
             <ClosureNotice
               notice={notice}
+              isOffline={isOffline}
               onReview={() => {
                 setNotice(undefined);
                 setIsConfirming(false);
@@ -342,7 +357,7 @@ export function AccountClosureSettings({
           ) : undefined}
           <AlertDialogFooter>
             <AlertDialogCancel>Keep account</AlertDialogCancel>
-            <Button variant='destructive' disabled={!confirmed || busy || !binding} onClick={prepare}>
+            <Button variant='destructive' disabled={!confirmed || stepDisabled || !binding} onClick={prepare}>
               Close account
             </Button>
           </AlertDialogFooter>
@@ -352,12 +367,19 @@ export function AccountClosureSettings({
   );
 }
 
-/** A refusal or failure, with the one step it offers. */
+/** Why an action that needs the server is disabled, said where the action is; nothing while online. */
+function OfflineLine({ copy }: { readonly copy: string | undefined }): React.JSX.Element | undefined {
+  return copy === undefined ? undefined : <p className='text-xs text-muted-foreground'>{copy}</p>;
+}
+
+/** A refusal or failure, with the one step it offers; offline the step that starts a payment is disabled. */
 function ClosureNotice({
   notice,
+  isOffline,
   onReview,
 }: {
   readonly notice: Notice;
+  readonly isOffline: boolean;
   readonly onReview: () => void;
 }): React.JSX.Element {
   return (
@@ -370,7 +392,7 @@ function ClosureNotice({
       </p>
       {notice.next === 'support' ? <SupportLink /> : undefined}
       {notice.next === 'review' ? (
-        <Button variant='outline' onClick={onReview}>
+        <Button variant='outline' disabled={isOffline} onClick={onReview}>
           Go to purchase
         </Button>
       ) : undefined}

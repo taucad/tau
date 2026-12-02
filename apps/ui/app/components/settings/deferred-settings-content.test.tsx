@@ -77,13 +77,14 @@ describe('deferred settings controls', () => {
     expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
   });
 
-  it('should reload on Try again only once the page reads online again (WP4, O4)', async () => {
+  it('should disable Try again offline, then offer an enabled Reload with the online copy once online (WP4, O4)', async () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     await renderDeferred();
     await act(async () => {
       pending.reject(new TypeError('Failed to fetch dynamically imported module'));
     });
-    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+    const notice = await screen.findByRole('alert', { name: 'Settings unavailable' });
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
     // Offline a new realm would load nothing new, so the button waits for the network.
     expect(tryAgain).toBeDisabled();
     await userEvent.click(tryAgain);
@@ -93,28 +94,45 @@ describe('deferred settings controls', () => {
     act(() => {
       globalThis.dispatchEvent(new Event('online'));
     });
+    // Online again, "You're offline" would be false: copy, label and state all say what is true now.
+    expect(notice).toHaveTextContent('Settings did not finish loading. Reload to continue.');
+    expect(notice).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     // Still a new realm, never an in-place retry (FP9).
-    expect(tryAgain).toBeEnabled();
-    await userEvent.click(tryAgain);
+    const reloadButton = screen.getByRole('button', { name: 'Reload' });
+    expect(reloadButton).toBeEnabled();
+    await userEvent.click(reloadButton);
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('should show the online failed-load copy once a load that failed offline reads online again', async () => {
-    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+  it('should give the offline copy and a disabled Try again when a load that failed online then reads offline', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
     await renderDeferred();
     await act(async () => {
       pending.reject(new TypeError('Failed to fetch dynamically imported module'));
     });
     const notice = await screen.findByRole('alert', { name: 'Settings unavailable' });
-    expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
 
-    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     act(() => {
-      globalThis.dispatchEvent(new Event('online'));
+      globalThis.dispatchEvent(new Event('offline'));
     });
-    // Online again, "You're offline" would be false: the notice says what is true now, beside the enabled button.
+    // A reload now would fetch nothing: the code-load failure reads as offline at render time, not at failure time.
+    expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
+    expect(notice).not.toHaveTextContent('Reload to continue');
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+  });
+
+  it('should keep the online copy and Reload offline when the failure was not a code-load failure', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    await renderDeferred();
+    await act(async () => {
+      pending.reject(new Error('settings exploded'));
+    });
+    const notice = await screen.findByRole('alert', { name: 'Settings unavailable' });
     expect(notice).toHaveTextContent('Settings did not finish loading. Reload to continue.');
-    expect(notice).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,22 +32,40 @@ vi.mock('#lib/billing-payment-client.js', () => ({
 /** The host's auth calls, as the app supplies them from its Better Auth client. */
 const services: AccountClosureServices = { deleteUser };
 const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
-const renderClosure = (activeBinding = binding, onReviewPayment: () => void = vi.fn()) => {
+/** What the host says in place of an action that needs the server while the page is offline. */
+const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
+const renderClosure = (
+  activeBinding = binding,
+  onReviewPayment: () => void = vi.fn(),
+  initialOfflineCopy: string | undefined = undefined,
+) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = (nextBinding: PaymentActionBinding) => (
+  let state = { binding: activeBinding as PaymentActionBinding, offline: initialOfflineCopy };
+  const view = () => (
     <QueryClientProvider client={queryClient}>
       <FinancialSessionProvider>
-        <FinancialSessionScope identity={nextBinding}>
-          <AccountClosureSettings binding={nextBinding} services={services} onReviewPayment={onReviewPayment} />
+        <FinancialSessionScope identity={state.binding}>
+          <AccountClosureSettings
+            binding={state.binding}
+            services={services}
+            onReviewPayment={onReviewPayment}
+            offlineCopy={state.offline}
+          />
         </FinancialSessionScope>
       </FinancialSessionProvider>
     </QueryClientProvider>
   );
-  const rendered = render(view(activeBinding));
+  const rendered = render(view());
   return {
     ...rendered,
     rerenderBinding: (nextBinding: PaymentActionBinding) => {
-      rendered.rerender(view(nextBinding));
+      state = { ...state, binding: nextBinding };
+      rendered.rerender(view());
+    },
+    /** The host's network reading changes: `undefined` is online. */
+    setOffline: (copy: string | undefined) => {
+      state = { ...state, offline: copy };
+      rendered.rerender(view());
     },
   };
 };
@@ -274,5 +292,112 @@ describe('AccountClosureSettings', () => {
       expect(iconBox?.parentElement).toHaveClass('items-start');
     }
     expect(dialog).not.toMatchTextContent(/cancelled|forfeited|top-up/iu);
+  });
+  describe('offline', () => {
+    it('should disable Close account and say so in place, not read the status, and read it once online', async () => {
+      const { setOffline } = renderClosure(binding, vi.fn(), offlineCopy);
+      const row = screen.getByRole('group', { name: 'Close account' });
+      expect(within(row).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+      // A read that cannot reach the server would only say "Reload the page".
+      expect(current).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      setOffline(undefined);
+      expect(within(row).getByRole('button', { name: 'Close account' })).toBeEnabled();
+      expect(within(row).queryByText(offlineCopy)).not.toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('should keep a deletion-ready closure visible offline with Delete account disabled', async () => {
+      current.mockResolvedValue({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'Your plan is canceled' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'Your plan is canceled' });
+      expect(row).toHaveAccessibleDescription('One step left. Deleting your account is permanent.');
+      const remove = within(row).getByRole('button', { name: 'Delete account' });
+      expect(remove).toBeDisabled();
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+      await userEvent.click(remove);
+      expect(deleteUser).not.toHaveBeenCalled();
+    });
+
+    it('should keep a closure that needs attention and its support link offline, with Check again disabled', async () => {
+      current.mockResolvedValue({
+        state: 'attention',
+        closureId: 'closure-a',
+        attention: { action: 'contact_support' },
+      });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'We couldn’t close your account' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'We couldn’t close your account' });
+      expect(within(row).getByRole('link', { name: 'Email help@tau.new' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Check again' })).toBeDisabled();
+    });
+
+    it('should keep a closing account visible offline with Check again disabled', async () => {
+      current.mockResolvedValue({ state: 'closing', closureId: 'closure-a' });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'Closing your account' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'Closing your account' });
+      expect(within(row).getByRole('button', { name: 'Check again' })).toBeDisabled();
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+    });
+
+    it('should keep the open confirmation offline with its Close account disabled and say why', async () => {
+      const { setOffline } = renderClosure();
+      await userEvent.click(screen.getByRole('button', { name: 'Close account' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await userEvent.click(within(dialog).getByRole('checkbox'));
+      setOffline(offlineCopy);
+      expect(screen.getByRole('alertdialog')).toBe(dialog);
+      expect(within(dialog).getByRole('checkbox')).toBeChecked();
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      expect(within(dialog).getByText(offlineCopy)).toBeInTheDocument();
+      expect(prepare).not.toHaveBeenCalled();
+
+      setOffline(undefined);
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toBeEnabled();
+    });
+
+    it('should not cancel a prepare already in flight when the page goes offline', async () => {
+      let settle: (value: unknown) => void = () => undefined;
+      prepare.mockReturnValue(
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await prepareClosure();
+      setOffline(offlineCopy);
+      await act(async () => {
+        settle({ state: 'cancellation_pending', closureId: 'closure-a' });
+      });
+      // The result of the request already sent still lands, from the one request id this page minted.
+      expect(await screen.findByRole('group', { name: 'Closing your account' })).toBeInTheDocument();
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(prepare.mock.calls[0]?.[1]).toBe('request-a');
+    });
+
+    it('should keep a purchase notice offline but disable Go to purchase, which would start a payment', async () => {
+      refuseFor({ state: 'redirect_required' });
+      const review = vi.fn();
+      const { setOffline } = renderClosure(binding, review);
+      await prepareClosure();
+      await screen.findByRole('alert');
+      setOffline(offlineCopy);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'You have a credit purchase you haven’t finished. Finish or cancel it, then close your account.',
+      );
+      const goToPurchase = screen.getByRole('button', { name: 'Go to purchase' });
+      expect(goToPurchase).toBeDisabled();
+      await userEvent.click(goToPurchase);
+      expect(review).not.toHaveBeenCalled();
+    });
   });
 });

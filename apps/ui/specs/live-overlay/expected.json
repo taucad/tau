@@ -34,12 +34,12 @@
     "LiveResume.target.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence"
+      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence, the checkpoint fold off (checkpoint-fold-ShownIsPrefix)"
     },
     "LiveResume.target-direct.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the subscriber on the writer's own worker, one live generation"
+      "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the subscriber on the writer's own worker, one live generation, the checkpoint fold off (checkpoint-fold-ShownIsPrefix)"
     },
     "LiveResume.today-Converges.cfg": {
       "tier": "pr",
@@ -136,6 +136,23 @@
       "kind": "defect",
       "ref": "Found by W1b: a subscriber registered before the holder was heard asks it on the first heartbeat (D7) and discards frames until the lt; when the holder's generation was fenced, or its tail dropped at the cap, the lt holds nothing of a block the page already anchored, and the block's next delta lands at the wrong position. Returned to the charter owner; D7 needs a rule for it before W3",
       "fixedBy": "W3 (chat reconnect charter): the relay's tail sync, once the charter rules on this counterexample"
+    },
+    "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "defect",
+      "ref": "Found by W1b: the page folds a block's checkpoint row (spec plan section 1), raising the block to the row's content and counting it anchored, while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. Both targets violate ShownIsPrefix with the fold on, so they check with FoldCheckpoint = FALSE. Returned to the charter owner",
+      "fixedBy": "W4 once the charter rules"
+    },
+    "LiveResume.reask-NoResyncLoop.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoResyncLoop"
+      },
+      "kind": "witness",
+      "ref": "W1b review, defect 2: a relaying worker that asks the holder again on every live frame sends more asks than holders it heard"
     }
   },
   "graphs": {

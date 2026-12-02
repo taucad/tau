@@ -1,24 +1,26 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "3e1b8e67b66c8a1e9f59c220e0bc4500d7f103a62debc4ee198d5be90b43c92e"
+    "LiveResume.tla": "497b763a0565141002045ea9e8ba322347d1a77387717595cebb7fbcfa27929c"
   },
   "tables": {
-    "LiveResume.export.cfg": "ad3cabe9c9bb9b12c924578f4dfe07de4e28738448147d983b660f81ca0587c5",
-    "LiveResume.kept-tail-TailOnlyAtWriter.cfg": "690322c33d014f95e39dc414324df05d9159c106dc0e6916ba7fdcaf60f615c2",
-    "LiveResume.message-retire-Converges.cfg": "9c66c8450d62f59ee828fb872a132a162f06eb936fe7b2871cc03db10b0ce904",
-    "LiveResume.no-flush-ShownIsPrefix.cfg": "e6255c3f789dc2750e9bae19293620549dd3b52f5499e122a6302f66534f48bf",
-    "LiveResume.overflow.cfg": "ec2503ca276e475f61b6aa6c6f10dcb66da1fad7e4dc3470a37ba8dacb4dd34a",
-    "LiveResume.refed-ShownIsPrefix.cfg": "f0180588505491e18385319f45fb0dde6914881afef1705fbde0a31c57dd9a06",
-    "LiveResume.relay-Converges.cfg": "e6353fda8a7584e2ea9aa2249a9975e4a218bca2f57f99cbd30aa381b608dcf7",
-    "LiveResume.relay-fence-ShownIsPrefix.cfg": "bd6b1e4c421b9a78875ac881c9a635ffdfcdd4b8c42cb2f0c84ea54520a17cce",
-    "LiveResume.tail-only-ShownIsPrefix.cfg": "1a44cc966a04ba4befa3c2a4743c30332381180827d846a67c17430bea25b292",
-    "LiveResume.target-direct-wide.cfg": "a825c2604d69f6d04a820ff3c2af5aca609ca2995d5f91c1221eb06e55023c91",
-    "LiveResume.target-direct.cfg": "7ddfaaa7c065a90ddd57005ed393247e1c3775eee2e6e6fb9d7195504cb3b72b",
-    "LiveResume.target-handover.cfg": "0ecdfa5d275625fdde69a4326542573edd2b26cebe6c7d9831a58152c1102f04",
-    "LiveResume.target.cfg": "c4ad52b5eab462bff9f3ea769aec13982c6859262efe46a5167ec7df6c2df4af",
-    "LiveResume.today-Converges.cfg": "5727752e13f3e758ba90116dc26aabf6805dd9a6aec7e69599ed48ebf432a787",
-    "LiveResume.today-ShownIsPrefix.cfg": "1104460423104c8848f384d1250f43ddcfaedc7c379cb8b98ec3d19481adea0a",
-    "expected.json": "e013c6a81497ca998aebb9257eb3bd027ceeb29b6c1fb942643cfe6304d7f2c0"
+    "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": "3d17eb268d12d1167a2d5ca9cde4668d718a842b9c30ffedf32ba56ba654e1da",
+    "LiveResume.export.cfg": "261da619c6d62e41044f7ff72f18f6eb274ff2ca7488a6bbab03230e42953e48",
+    "LiveResume.kept-tail-TailOnlyAtWriter.cfg": "395e97731de738254e5f70565eef4768fc657e990e71988e754ab23692b6d937",
+    "LiveResume.message-retire-Converges.cfg": "f1827d2ddf79afa3bda3ad6bc22727f7f7422558eb0061bd8edfe2a5a67a00e5",
+    "LiveResume.no-flush-ShownIsPrefix.cfg": "b317e65e337cd76d8170a71dd61a2282ec5f2640788b8600718fca3b3f31b173",
+    "LiveResume.overflow.cfg": "deb0d7dfd7bc6a293a46efa6e24fdc6f2664080b692222cda5ab4ad6842589cd",
+    "LiveResume.reask-NoResyncLoop.cfg": "3e3dc87cb97335f0a6366f942adcbd527982625c7740fbc5de68998ed4689b3b",
+    "LiveResume.refed-ShownIsPrefix.cfg": "7cfd5714f7a3aa848f3b2185c79d9f2be6764209ee90b79be695923592c4d1c8",
+    "LiveResume.relay-Converges.cfg": "38df0bfeae653c42ac073456cf4a73c417c41dad04438781ff0ea56097ffb726",
+    "LiveResume.relay-fence-ShownIsPrefix.cfg": "3f246292b99c73d347ee409e9a88aa15167f07c42a9f74bc0e571dbfefce3288",
+    "LiveResume.tail-only-ShownIsPrefix.cfg": "a522cafe407f2bd92dad08b82d5c761cec91efc64bae20a005c599f938abaae3",
+    "LiveResume.target-direct-wide.cfg": "e243f9ac1a37c6f28c90816e40c6cb3555364dc93e6b31024627704b2ed40974",
+    "LiveResume.target-direct.cfg": "44823fb50eb5d7d07a56b98629509cba694621e6c677944c9436204415861b55",
+    "LiveResume.target-handover.cfg": "e0376877f6bc89faedc140305c49b21c44ebc6d2302ba242ebd7662724d5c3f6",
+    "LiveResume.target.cfg": "14f24623e640f23ba5224243546c1c11301c2dc9b6997a63ed3a48fc681623aa",
+    "LiveResume.today-Converges.cfg": "03d8b559ad34917e541086d6036f2a3608034bbbf1621b11bb2573430545b348",
+    "LiveResume.today-ShownIsPrefix.cfg": "ec01a1b6ee8c51f3bae445c5d18b1b77cf6953abdada1990f61cd674ee7e4729",
+    "expected.json": "8cefe97d91ec1826eecd4e811edef933e4d625acad67458446d9190bf8535a71"
   }
 }

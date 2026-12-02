@@ -102,32 +102,32 @@ describe('the trust rule’s reads (E1b-2P)', () => {
     const { world } = await worldOf(1);
     const keyedAs = await projRootId(world.storage);
     const epoch = await world.table.epoch();
-    /* Rule 2's read of the origin waits for an epoch read to answer (or a while, when none comes), then a reset raises
-     * the epoch and plants its canary, so rule 2 holds again at the new epoch: only an epoch read after it sees that. */
-    const epochRead = Promise.withResolvers<void>();
+    /* Rule 2's read of the origin lets a turn of the event loop pass (an epoch read made beside it would answer
+     * then), and a reset raises the epoch and plants its canary, so rule 2 holds again at the new epoch: only an epoch
+     * read after rule 2 answered sees that. An epoch read happens at all only once rule 2 held, not timed out. */
+    const steps: string[] = [];
     let reads = 0;
     const table: TrustTable = {
       ...world.table,
       origin: async () => {
         reads += 1;
         if (reads === 1) {
-          await Promise.race([
-            epochRead.promise,
-            new Promise((resolve) => {
-              setTimeout(resolve, 50);
-            }),
-          ]);
+          await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+          });
           expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(true);
+          steps.push('rule 2 read the origin, then a reset');
           return world.table.origin();
         }
         const read = await world.table.origin();
-        epochRead.resolve();
+        steps.push(`epoch read: ${String(read?.epoch)}`);
         return read;
       },
     };
 
     const holds = await rulesHold({ ...world.context, table }, { root: 'proj', keyedAs, epoch });
 
+    expect(steps).toEqual(['rule 2 read the origin, then a reset', `epoch read: ${String(epoch + 1)}`]);
     expect(await world.table.epoch()).toBe(epoch + 1);
     expect(holds).toBe(false);
   });

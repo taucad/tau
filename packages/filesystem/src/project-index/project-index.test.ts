@@ -249,20 +249,28 @@ describe('ProjectIndex', () => {
       expect(index.entry('c.ts')).toMatchObject({ size: 3, mtimeMs: 3 });
     });
 
-    it('should keep only the stamps an observation still in flight began before (E1b-2P)', () => {
+    it('should drop every stamp once no observation is in flight (E1b-2P)', () => {
       const index = observed([file('a.ts', 1, 1)]);
-      const touched = (): number => (index as unknown as { _touched: ReadonlyMap<string, number> })._touched.size;
+      const stamps = (): number => {
+        const held = index as unknown as Readonly<{
+          _touched: ReadonlyMap<string, number>;
+          _invalidated: ReadonlyMap<string, number>;
+        }>;
+        return held._touched.size + held._invalidated.size;
+      };
       let previous = index.beginObservation();
-      for (let round = 0; round < 50; round += 1) {
+      for (let round = 0; round < 5; round += 1) {
         const next = index.beginObservation();
         index.recordFile(`f${String(round)}.ts`, { size: 1 });
+        index.invalidate(`g${String(round)}.ts`);
         index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
         previous = next;
       }
 
-      expect(touched()).toBeLessThanOrEqual(2);
+      /* Kept while observations overlap: one per path changed or noticed meanwhile, as on main. */
+      expect(stamps()).toBe(10);
       index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
-      expect(touched()).toBe(0);
+      expect(stamps()).toBe(0);
     });
 
     it('should merge an older-begun listing’s row under a directory a later stat found (E1b-2P)', () => {

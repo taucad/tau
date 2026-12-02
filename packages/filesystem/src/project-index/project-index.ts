@@ -1315,20 +1315,16 @@ export class ProjectIndex {
   }
 
   /**
-   * End one observation, and drop every stamp no observation still in flight began before.
+   * End one observation; with none left in flight, no stamp is needed any more.
    *
    * @param start - The stamp the observation began at.
    */
   private _endObservation(start: number): void {
     this._observing.get(start)?.resolve();
     this._observing.delete(start);
-    const least = Math.min(...this._observing.keys());
-    for (const stamps of [this._touched, this._invalidated]) {
-      for (const [path, stamp] of stamps) {
-        if (stamp <= least) {
-          stamps.delete(path);
-        }
-      }
+    if (this._observing.size === 0) {
+      this._touched.clear();
+      this._invalidated.clear();
     }
   }
 

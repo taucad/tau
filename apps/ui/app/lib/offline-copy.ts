@@ -19,5 +19,11 @@ export const settingsNeedConnectionCopy: readonly [string, string] = [
   'These settings need a connection. Go online to change them.',
 ];
 
+/** One setting that reads or writes the server, in its own description while offline. */
+export const settingNeedsConnectionCopy: readonly [string, string] = [
+  offlineTitle,
+  'This setting needs a connection. Go online to change it.',
+];
+
 /** The one action after code did not load offline: a new realm once the page is online (FP9: no retry in place). */
 export const offlineRetryLabel = 'Try again';

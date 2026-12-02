@@ -9,7 +9,11 @@ import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
 export function SettingsOfflineNotice(): React.JSX.Element {
   const [title, description] = settingsNeedConnectionCopy;
   return (
-    <div className='flex flex-col items-center justify-center gap-4 rounded-xl border bg-card px-4 py-16 text-center'>
+    // A status, so going offline with Settings open is announced.
+    <div
+      role='status'
+      className='flex flex-col items-center justify-center gap-4 rounded-xl border bg-card px-4 py-16 text-center'
+    >
       <div className='flex size-12 items-center justify-center rounded-full bg-muted'>
         <WifiOff aria-hidden='true' className='size-6 text-muted-foreground' />
       </div>

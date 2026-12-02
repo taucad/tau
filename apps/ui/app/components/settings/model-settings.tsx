@@ -11,6 +11,8 @@ import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { cn } from '@taucad/ui/utils/cn';
 import { ModelPinButton } from '@taucad/chat-ui/components/model-pin-button';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { SettingsOfflineNotice } from '#components/settings/settings-offline-notice.js';
 
 export function ModelSettings(): React.JSX.Element {
   const {
@@ -40,6 +42,15 @@ export function ModelSettings(): React.JSX.Element {
       (model) => model.name.toLowerCase().includes(query) || model.provider.name.toLowerCase().includes(query),
     );
   }, [data, recommendedModels, search, showAll]);
+  const isOnline = useNetworkConnectivity();
+
+  /*
+   * The shell carries the build's catalog and a failed offline refetch keeps it, and every control here saves to this
+   * device: offline, only a catalog with no rows needs the server.
+   */
+  if (!isOnline && data.length === 0) {
+    return <SettingsOfflineNotice />;
+  }
 
   return (
     <div className='flex flex-col gap-4 pb-6'>

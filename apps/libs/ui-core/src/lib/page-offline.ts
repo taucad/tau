@@ -1,6 +1,7 @@
 /**
  * Whether the page reads offline: the browser reports no network (`navigator.onLine` is `false`), so a request to
  * another origin could only fail. A page that reads online may still be cut off; only a request finds that out.
+ * The one offline predicate: requests refused offline and `readCodeLoadFailureOutcome` both read it.
  *
  * @returns `true` while the browser reports no network; `false` without a navigator (a server render).
  * @public

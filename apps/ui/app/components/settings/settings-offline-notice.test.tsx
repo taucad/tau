@@ -23,7 +23,7 @@ describe('settings that need the server, offline', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should show the offline notice in place of the settings while the page reads offline', () => {
+  it('should announce the offline notice in place of the settings while the page reads offline', () => {
     setOnline(false);
     render(
       <SettingsNeedConnection>
@@ -32,8 +32,8 @@ describe('settings that need the server, offline', () => {
     );
 
     expect(screen.queryByText('Model list')).not.toBeInTheDocument();
-    expect(screen.getByText(settingsNeedConnectionCopy[0])).toBeInTheDocument();
-    expect(screen.getByText(settingsNeedConnectionCopy[1])).toBeInTheDocument();
+    // A live status, so going offline with the dialog open is announced.
+    expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));
   });
 
   it('should bring the settings back when the browser reports the network again', () => {

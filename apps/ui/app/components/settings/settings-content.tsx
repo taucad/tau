@@ -10,7 +10,6 @@ import { ExperimentalSettings } from '#components/settings/experimental-settings
 import { ModelSettings } from '#components/settings/model-settings.js';
 import { AgentSettings } from '#components/settings/agent-settings.js';
 import { SettingsAuthGate } from '#components/settings/settings-auth-gate.js';
-import { SettingsNeedConnection } from '#components/settings/settings-offline-notice.js';
 import { RemoteComputeSettings } from '#components/settings/remote-compute-settings.js';
 import { ComputeReuseSettings } from '#components/settings/compute-reuse-settings.js';
 import { MachinesSettings } from '#components/settings/machines-settings.js';
@@ -24,10 +23,11 @@ import { DeploymentSettingsProvider } from '#components/settings/deployment-sett
  * Keep authenticated sections behind their existing gate and mount only the active section. Its settings render
  * only when this deployment offers them, so the section receives the gated catalogue.
  *
- * Offline, what reads the server shows Tau's offline notice in place (`SettingsNeedConnection`, and the auth gate,
- * which includes it): Account, Security, Repositories, Billing, Models, and Compute's Tau host row. Every other section
- * keeps its settings on this device and works offline: General, Browser, Data controls, Viewer, Compute reuse,
- * Machines, Agents, Filesystem and Experimental.
+ * Offline, what reads the server shows Tau's offline notice in place (the auth gate, which wraps
+ * `SettingsNeedConnection`): Account, Security, Repositories, Billing and Compute's Tau host row; Data controls'
+ * Improve Tau row says so in its own description. Every other section keeps its settings on this device and works offline: General, Browser, Data controls,
+ * Viewer, Compute reuse, Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the
+ * shell carries and says it is offline only when that catalog has no rows (`ModelSettings`).
  */
 export function SettingsContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
   return (
@@ -111,13 +111,11 @@ function SectionContent({ section }: { readonly section: SettingsSection }): Rea
       );
     }
     case 'models': {
-      // The model list is the server's catalog.
+      // Works offline from the catalog the shell carries; it says it is offline only when it has no rows.
       return (
-        <SettingsNeedConnection>
-          <SettingsItem settingId='model-picker'>
-            <ModelSettings />
-          </SettingsItem>
-        </SettingsNeedConnection>
+        <SettingsItem settingId='model-picker'>
+          <ModelSettings />
+        </SettingsItem>
       );
     }
     case 'agents': {

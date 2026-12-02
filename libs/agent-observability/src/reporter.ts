@@ -167,8 +167,14 @@ export type EvidenceReporter = Readonly<{
    * Report a chat's runs as its committed rows say they are now. Reporting
    * the same rows again writes the same envelopes, which the outbox and the
    * API count once.
+   *
+   * @returns The runs this report settled: queued in the outbox now or before, or found not reportable under the grant
+   *   it read (none, a fact from before it, or another device's run). None while the grant could not be read.
    */
-  report: (runs: readonly ProjectedRun[], ownsEpoch: (leaderEpoch: string) => boolean) => Promise<void>;
+  report: (
+    runs: readonly ProjectedRun[],
+    ownsEpoch: (leaderEpoch: string) => boolean,
+  ) => Promise<readonly ProjectedRun[]>;
   coverage: () => ReporterCoverage;
   /** Stop: cancel a scheduled retry and refuse further reports. What is held stays held for the next host. */
   close: () => void;
@@ -285,13 +291,11 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
     return bound;
   };
 
-  const queued = async (step: () => Promise<void>): Promise<void> => {
+  const queued = async <T>(step: () => Promise<T>, whenClosed: T): Promise<T> => {
     const previous = chain;
     const next = (async () => {
       await previous;
-      if (!closed) {
-        await step();
-      }
+      return closed ? whenClosed : step();
     })();
     chain = (async () => {
       try {
@@ -326,7 +330,7 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   /* A failed retry is not retried again here: the next report or refresh drains. */
   const retry = async (): Promise<void> => {
     try {
-      await queued(drain);
+      await queued(drain, undefined);
     } catch {
       stop = undefined;
     }
@@ -335,15 +339,15 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   const reportNow = async (
     runs: readonly ProjectedRun[],
     ownsEpoch: (leaderEpoch: string) => boolean,
-  ): Promise<void> => {
+  ): Promise<readonly ProjectedRun[]> => {
     const scope = await bind();
     if (scope === 'unknown') {
       counts.unknownGrant += runs.length;
-      return;
+      return [];
     }
     if (scope === undefined) {
       counts.ungranted += runs.length;
-      return;
+      return runs;
     }
     const context: ProjectionContext = {
       principal: scope.principal,
@@ -375,7 +379,10 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
         remember(settledKey(unsettled[index]!));
       }
     }
+    /* Settled once held, whatever the drain that follows does: a run settled before is settled still. */
+    const settledNow = runs.filter((run) => settled.has(settledKey(run)));
     await drain();
+    return settledNow;
   };
 
   return {
@@ -385,8 +392,8 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
         if (scope !== undefined && scope !== 'unknown') {
           await drain();
         }
-      }),
-    report: async (runs, ownsEpoch) => queued(async () => reportNow(runs, ownsEpoch)),
+      }, undefined),
+    report: async (runs, ownsEpoch) => queued(async () => reportNow(runs, ownsEpoch), []),
     coverage: () => ({ ...counts, stop, outbox: outbox.report() }),
     close: () => {
       closed = true;

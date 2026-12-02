@@ -3,13 +3,14 @@ title: 'Progressive Loading Policy'
 description: 'How Tau web documents are delivered and loaded, and what a region shows while it waits: route classes, static shells, client facts, load tiers, budgets, the hand-off contract, the service worker, and loading states.'
 status: active
 created: '2026-11-16'
-updated: '2026-11-29'
+updated: '2026-12-02'
 related:
   - docs/research/progressive-loading-architecture.md
   - docs/research/loading-states-ux-blueprint.md
   - docs/research/cloud-open-loading-states.md
   - docs/research/home-projects-skeleton-restoration.md
   - docs/research/phone-open-chat-session-restart.md
+  - docs/research/first-visit-precache-open-stall.md
   - docs/research/app-state-orchestration-charter.md
   - docs/policy/ssr-bundle-policy.md
   - docs/policy/page-composition-policy.md
@@ -163,17 +164,17 @@ Every document, whoever serves it, carries `Cross-Origin-Opener-Policy`, `Cross-
 
 ### 12. Run one service worker generated from the registry
 
-There is one service worker for the web app, `apps/ui/app/offline/service-worker.ts`, on Google Workbox's runtime modules. A class answers documents through it only by naming a `worker` delivery in `route-classes.ts` (`cache-first` for a static shell, `network-first` for `/usage`). Its precache list is generated from the registry by `scripts/build-service-worker.ts`: each answered class's document and the T1 closure its document and `interactive` roots load. Never add a path to it by hand, never give the worker a route for API, auth, `.data` or marketing requests, and never precache a deferred-tier, wasm, kernel or worker asset (see [SSR Bundle Policy](ssr-bundle-policy.md) rule 7 for the editor); hashed files the page fetches are cached on first use only. The worker never calls `skipWaiting` on install: a waiting worker activates when the build-skew verdict is `replaced` (ruling OD3), and a reload asks the network first. Do not register a second worker. Web builds only; desktop and `tau serve` never register it.
+There is one service worker for the web app, `apps/ui/app/offline/service-worker.ts`, on Google Workbox's runtime modules. A class answers documents through it only by naming a `worker` delivery in `route-classes.ts` (`cache-first` for a static shell, `network-first` for `/usage`). Its precache list is generated from the registry by `scripts/build-service-worker.ts`: each answered class's document and the T1 closure its document and `interactive` roots load. Never add a path to it by hand, never give the worker a route for API, auth, `.data` or marketing requests, and never precache a deferred-tier, wasm, kernel or worker asset (see [SSR Bundle Policy](ssr-bundle-policy.md) rule 7 for the editor); hashed files the page fetches are cached on first use only. The install never writes the HTTP cache: it reads a hashed file with `cache: 'only-if-cached'` (`mode: 'same-origin'`) and fetches a miss, and every document, with `cache: 'no-store'`. Chromium lets one request write a cache entry and holds a second request for it up to 20 s, so an install that wrote entries made a first open wait on the worker's copy of its own chunks. The worker never calls `skipWaiting` on install: a waiting worker activates when the build-skew verdict is `replaced` (ruling OD3), and a reload asks the network first. Do not register a second worker. Web builds only; desktop and `tau serve` never register it.
 
-**Enforced by**: `check-critical-budget.mts` (the written list equals the generated one; no heavy family, wasm, worker or runtime asset; revisions on documents only; shell invariant 8), `verify-shipped-assets.mts` (each revisioned entry still matches its file after the last deploy step), `app/offline/service-worker-routing.test.ts` and `pwa-registration.test.ts` (routing and the update rule), `apps/ui-e2e/src/service-worker.test.ts` and `stale-deploy-recovery.test.ts` (offline opens, pass-through, a worker-controlled tab across a deploy; shell invariant 9).
+**Enforced by**: `check-critical-budget.mts` (the written list equals the generated one; no heavy family, wasm, worker or runtime asset; revisions on documents only; shell invariant 8), `verify-shipped-assets.mts` (each revisioned entry still matches its file after the last deploy step), `app/offline/service-worker-routing.test.ts` and `pwa-registration.test.ts` (routing and the update rule), `app/offline/service-worker-store.test.ts` and `ui:test:e2e:precache-cache-lock` (the install's cache modes; a page import is not held by the install's fetch of the same chunk), `apps/ui-e2e/src/service-worker.test.ts` and `stale-deploy-recovery.test.ts` (offline opens, pass-through, a worker-controlled tab across a deploy; shell invariant 9).
 
 ### 13. Make every document work without a service worker
 
-A document works with no service worker: a first visit, a private window and a failed install all get the CDN path. The worker is an accelerator and the offline path, never a requirement.
+A document works with no service worker: a first visit, a private window and a failed install all get the CDN path. The worker is an accelerator and the offline path, never a requirement, and never a wait: nothing a page loads waits on the worker's install (rule 12).
 
 ### 14. Update the cloud handbook with every delivery change
 
-A change to a class's delivery (a new class, a route moving between classes, a shell, a rewrite, an edge function, header or worker scope) updates the affected cloud handbook pages (`docs/handbooks/cloud/`, notably `operate/static-host-conformance.md` and `operate/deploy-and-promote.md`) and the go-live checklist (`docs/handbooks/cloud/readiness/go-live-checklist.md`) in the same change, using `create-handbook`.
+A change to a class's delivery (a new class, a route moving between classes, a shell, a rewrite, an edge function, header, worker scope or what the worker fetches at install) updates the affected cloud handbook pages (`docs/handbooks/cloud/`, notably `operate/static-host-conformance.md`, `operate/deploy-and-promote.md` and, for the worker, `system/services/ui.md`) and the go-live checklist (`docs/handbooks/cloud/readiness/go-live-checklist.md`) in the same change, using `create-handbook`.
 
 **Why**: a wrong rewrite serves the wrong document to every URL of a class, and operators verify delivery from the handbook.
 
@@ -279,11 +280,11 @@ Device and network words belong to a failure whose next step depends on them: "Y
 
 ### 20. Keep input alive during a wait
 
-A control that does not need the awaited data stays usable. The composer accepts text from the first frame and a send queues under the hand-off contract (rule 8): Send shows its pending state and keeps its name ([Page Composition Policy](page-composition-policy.md) rule 10). Do not add a disabled state with a reason that restates the wait. The frame never moves focus, the caret or scroll when content arrives or a wait fails, and a failed wait keeps typed text.
+A control that does not need the awaited data stays usable. The composer accepts text from the first frame and a send queues under the hand-off contract (rule 8), by Enter or by a tap on the placeholder's Send, which is the only way on a touch screen, where return is a line break, and Escape anywhere in the composer's box cancels it without moving focus: Send shows its pending state and keeps its name ([Page Composition Policy](page-composition-policy.md) rule 10). Do not add a disabled state with a reason that restates the wait. The frame never moves focus, the caret or scroll when content arrives or a wait fails, and a failed wait keeps typed text.
 
 **Why**: the wait is the system's, not the person's; the one useful thing they can do meanwhile is start writing.
 
-**Enforced by**: `describeHandOffContract` (rule 8) for the composer, on wide screens and on a phone, where the frame's chat sheet carries the same hand-off box (`workspace-frame.test.tsx`).
+**Enforced by**: `describeHandOffContract` (rule 8) for the composer, on wide screens and on a phone, where the frame's chat sheet carries the same hand-off box (`workspace-frame.test.tsx`); `hand-off.test.ts` and `chat-textarea.browser.test.tsx` (a tap on the placeholder's Send on a phone queues once and is sent once by the live composer; Escape on a focused Send cancels).
 
 ### 21. Fail once, on the surface in front
 
@@ -343,6 +344,7 @@ INCORRECT:
 - [ ] `ui:check-critical-budget` green; any raise names its reason
 - [ ] Replaced native surfaces pass `describeHandOffContract`
 - [ ] No kernel, wasm or worker preload or precache
+- [ ] The worker's install writes no HTTP cache entry (`only-if-cached`, then `no-store`)
 - [ ] Delivery changes update the cloud handbook and go-live checklist
 - [ ] A waiting region keeps its frame; known shapes draw `Skeleton` bars, shapeless work draws `WaitIndicator`
 - [ ] Every delay is a ladder constant applied as a CSS delay; no timer, no per-component number

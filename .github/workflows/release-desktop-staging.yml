@@ -348,6 +348,76 @@ jobs:
     secrets:
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
 
+  # Fail fast (staging CD R7, Brain research/desktop-staging-cd.md): a red gate means no tag, but the run held the group
+  # until its slowest gate ended (median 8 min, p75 23 min, 48 h over the 160 red cuts of 11-16 to 12-02; cut 2056 held
+  # it about an hour after its rehearsal failed). Ending the run as soon as one gate is red frees the group for the
+  # newest green commit; the run then concludes `cancelled`, with the red gate's job `failure`. A red shell gate already
+  # skips the packaged and rehearsal gates; these jobs watch the gates that run beside them. The cancelled gates' outcome
+  # uploads are `always()` steps, and the watchdog's cadence row and the flake ledger count such a cut as a red one.
+  stop-after-benchmarks:
+    name: End the cut on a red native benchmark gate
+    needs: [prerelease, benchmarks]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.benchmarks.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-intel-native:
+    name: End the cut on a red Intel native gate
+    needs: [prerelease, intel-native]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.intel-native.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-packaged:
+    name: End the cut on a red packaged gate
+    needs: [prerelease, packaged]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.packaged.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-rehearsal:
+    name: End the cut on a red rehearsal gate
+    needs: [prerelease, rehearsal]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.rehearsal.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
   tag:
     name: Tag the staging desktop candidate
     needs: [prerelease, shell, packaged, benchmarks, intel-native, rehearsal]

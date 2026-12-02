@@ -89,6 +89,17 @@ describe('useMarkUpCopy', () => {
     expect(result.current.markup).toBeUndefined();
   });
 
+  it('should drop a copy that finishes after the viewer closed', async () => {
+    const { result } = renderHook(() => useMarkUpCopy());
+    await act(async () => {
+      const copy = result.current.markUp?.({ src: 'blob:shown', mediaType: 'image/png' });
+      result.current.endMarkUp();
+      await copy;
+    });
+    expect(state.send).not.toHaveBeenCalled();
+    expect(result.current.markup).toBeUndefined();
+  });
+
   it('should offer nothing while the flag is off', () => {
     state.flag = 'off';
     const { result } = renderHook(() => useMarkUpCopy());

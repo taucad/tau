@@ -92,14 +92,16 @@ export const releasedSha = (log: string): string | undefined => /Releasing ([0-9
 /** Whether a job is one of the candidate gates (`<caller job name> / <callee job name>`). */
 const isGate = (job: RecutJob): boolean => gatePrefixes.some((prefix) => job.name.startsWith(`${prefix} /`));
 
-/** The gate jobs of a run that ended red. */
-export const redGates = (jobs: readonly RecutJob[]): RecutJob[] =>
-  jobs.filter(
-    (job) =>
-      isGate(job) &&
-      job.status === 'completed' &&
-      (job.conclusion === 'failure' || job.conclusion === 'cancelled' || job.conclusion === 'timed_out'),
-  );
+/**
+ * The gate jobs that made a cut red. When a gate failed, the fail-fast jobs (staging CD R7) cancel the gates beside it,
+ * so the cancelled ones are not causes and only the failed or timed-out ones count; a cut that only has cancelled gates
+ * (its runner or the job time limit ended it) is judged by those.
+ */
+export const redGates = (jobs: readonly RecutJob[]): RecutJob[] => {
+  const ended = jobs.filter((job) => isGate(job) && job.status === 'completed');
+  const failed = ended.filter((job) => job.conclusion === 'failure' || job.conclusion === 'timed_out');
+  return failed.length > 0 ? failed : ended.filter((job) => job.conclusion === 'cancelled');
+};
 
 /**
  * Decide the hourly schedule's action.

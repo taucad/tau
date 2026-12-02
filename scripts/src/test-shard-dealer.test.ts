@@ -203,7 +203,7 @@ describe('parseProjects', () => {
   });
 });
 
-/** A task graph file as `nx … --graph=<file>` writes it: each task's project and target, and its dependencies. */
+/** A task graph file as `nx … --graph=<file>` writes it: each task's project and target, and its dependency edges. */
 const taskGraph = (dependencies: Record<string, readonly string[]>): unknown => ({
   tasks: {
     tasks: Object.fromEntries(
@@ -212,7 +212,9 @@ const taskGraph = (dependencies: Record<string, readonly string[]>): unknown => 
         return [id, { target: { project, target: target.join(':') } }];
       }),
     ),
-    dependencies,
+    dependencies: Object.fromEntries(
+      Object.entries(dependencies).map(([id, edges]) => [id, edges.map((dependency) => ({ id: dependency }))]),
+    ),
   },
 });
 

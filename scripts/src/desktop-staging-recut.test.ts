@@ -49,7 +49,7 @@ describe('desktop staging re-cut (staging CD R6)', () => {
     expect(releasedSha('Desktop staging candidate in flight')).toBeUndefined();
   });
 
-  it('should keep only red gate jobs', () => {
+  it('should keep the gate jobs that made a cut red, not those a fail-fast cancel ended', () => {
     const jobs: RecutJob[] = [
       {
         id: 1,
@@ -71,7 +71,10 @@ describe('desktop staging re-cut (staging CD R6)', () => {
       },
       { id: 4, name: 'Tag the staging desktop candidate', status: 'completed', conclusion: 'skipped' },
     ];
-    expect(redGates(jobs).map((job) => job.id)).toEqual([1, 2]);
+    // A failed gate makes the fail-fast jobs (R7) cancel the gates beside it: only the failed one is a cause.
+    expect(redGates(jobs).map((job) => job.id)).toEqual([1]);
+    // With no failed gate, the cancelled ones (a lost runner, the job time limit) are the causes.
+    expect(redGates(jobs.filter((job) => job.id !== 1)).map((job) => job.id)).toEqual([2]);
   });
 
   it('should re-cut a red candidate once nothing but the hourly decisions started for two hours', () => {

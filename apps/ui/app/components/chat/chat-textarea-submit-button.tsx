@@ -165,13 +165,18 @@ export const ChatTextareaSubmitButton = memo(function ({
 
 /**
  * Send at rest, as the served composer draws it before the rich composer is here: the same button face as
- * {@link ChatTextareaSubmitButton}'s Send, with no tooltip (nothing can act on it yet, and the served page has no
- * tooltip provider). Its pending state shows while an Enter typed into the served input queues the send.
+ * {@link ChatTextareaSubmitButton}'s Send, with no tooltip (the served page has no tooltip provider). A tap or click
+ * on it queues the send for the rich composer, as an Enter typed into the served input does, where its caller marks
+ * it for the hand-off recorder (`handOffSendAttribute`), which works before any bundle runs. Its pending state shows
+ * while the send is queued.
  *
- * @param props - Whether the input holds nothing to send.
+ * @param props - Whether the input holds nothing to send, and the caller's data attributes.
  * @returns The button.
  */
-export function ServedSendButton({ isEmpty }: { readonly isEmpty: boolean }): React.JSX.Element {
+export function ServedSendButton({
+  isEmpty,
+  ...dataAttributes
+}: { readonly isEmpty: boolean } & Readonly<Record<`data-${string}`, string>>): React.JSX.Element {
   return (
     <Button
       type='button'
@@ -180,6 +185,9 @@ export function ServedSendButton({ isEmpty }: { readonly isEmpty: boolean }): Re
       aria-label='Send'
       aria-keyshortcuts='Enter'
       aria-disabled={isEmpty}
+      /* The hand-off recorder says whether the served input holds text to send, before and after hydration. */
+      suppressHydrationWarning
+      {...dataAttributes}
       className={cn(
         chatComposerActionButtonClassName,
         composerSendTouchClassName,

@@ -1565,6 +1565,7 @@ export const createApplyTreeEffects = (
         ].sort();
         /* What the read-back proved is owed no more; what it could not prove stays owed and is told. */
         const unproven = new Set(unverified);
+        const proven = writtenPaths.filter((path) => owed.has(path) && !unproven.has(path));
         for (const path of writtenPaths) {
           if (!unproven.has(path)) {
             owed.delete(path);
@@ -1575,6 +1576,18 @@ export const createApplyTreeEffects = (
             'ENGINE_FAILED',
             `The files you have open did not keep the paths this change wrote: ${unverified.join(', ')}`,
           );
+        }
+        /*
+         * Ids reach a row only for bytes the write verified (ruling 22): the record held the ids it carried, and only
+         * now, every path read back, do they become the rows' own (E1b-VI). A write that fails or dies first leaves its
+         * rows measuring, in every realm. A confirm that fails leaves them so too: a measure, never a wrong id.
+         */
+        if (proven.length > 0) {
+          try {
+            await live.confirmIds?.(proven);
+          } catch (error) {
+            console.warn('[revisions] verified ids not confirmed', error);
+          }
         }
         /* A fill flush that removes nothing never told the host's observation before either: its next cut walks. */
         if (purpose !== 'fill' || removedPaths.length > 0) {
@@ -1612,8 +1625,15 @@ export const createApplyTreeEffects = (
         /* Before any rollback: the ids carried for these paths may name bytes the disk does not hold. */
         const voided = failed ? [...new Set([...unverified, ...[...owed].filter((path) => written.has(path))])] : [];
         if (voided.length > 0) {
+          voided.sort();
+          /* Durably, in the trust table (rulings 27 and 28): held ids are never confirmed, and any the rows hold go. */
           try {
-            await dependencies.unverified?.(voided.sort());
+            await live.voidIds?.(voided);
+          } catch (error) {
+            console.warn('[revisions] unverified ids not voided', error);
+          }
+          try {
+            await dependencies.unverified?.(voided);
           } catch (error) {
             console.warn('[revisions] the paths a failed write could not verify were not told', error);
           }

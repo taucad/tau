@@ -1383,8 +1383,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     signal.throwIfAborted();
     /*
      * A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row: not by the
-     * answered row either, which then cannot hold (rulings 22 and 27). Session-local until the table voids those ids
-     * itself (ruling 27, fact 1).
+     * answered row either, which then cannot hold (rulings 22 and 27). The table voids those ids durably for every
+     * realm (`voidIds`, E1b-VI); this session-local set still holds if that void failed.
      */
     const voided = voidedIds.get(place.id);
     const distrusted: TrustAnswer =
@@ -3048,8 +3048,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     objectFormat: formatOf,
     /*
      * Rulings 22 and 27: the ids a failed write carried for paths it could not verify may name bytes the disk does not
-     * hold. The table has no call that voids a row's ids, so the row path measures each such path before it trusts it
-     * again, and keeps distrusting it while a measure is refused (`compareFromRows`). The hook names no checkout, so
+     * hold. The write never confirmed them and voided them in the table (E1b-VI); in this session the row path also
+     * measures each such path before it trusts it again, and keeps distrusting it while a measure is refused
+     * (`compareFromRows`), so a void that failed costs no wrong id here either. The hook names no checkout, so
      * every checkout a tree write began in since its last verified landing takes the paths: a measure too many is
      * harmless. Not measured here: the write still holds its checkout.
      */

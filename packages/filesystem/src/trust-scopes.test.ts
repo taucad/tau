@@ -127,7 +127,7 @@ describe('F1: each path’s operation reaches its mark', () => {
   });
 });
 
-describe('F2: the ids a changeset carries reach the rows', () => {
+describe('F2: the ids a changeset carries reach the rows, held until its writer confirms them (E1b-VI)', () => {
   it('on the authority route, keyed by the view’s entry paths as apply-tree sends them', async () => {
     const { storage, table, service } = await newWorld();
     try {
@@ -146,9 +146,11 @@ describe('F2: the ids a changeset carries reach the rows', () => {
       await service.createRootedFileSystem('/proj').apply!(changeset);
 
       const root = await projRootId(storage);
-      await expect(table.row(root, 'proj/main.ts')).resolves.toMatchObject({ ids: { blobOid } });
+      const main = await table.row(root, 'proj/main.ts');
+      expect(main).toMatchObject({ heldIds: { blobOid } });
+      expect(main?.ids).toBeUndefined();
       const other = await table.row(root, 'proj/src/other.ts');
-      expect(other?.ids).toBeUndefined();
+      expect(other?.ids ?? other?.heldIds).toBeUndefined();
       await expect(table.row(root, 'proj/missing.ts')).resolves.toBeUndefined();
     } finally {
       service.dispose();
@@ -174,10 +176,10 @@ describe('F2: the ids a changeset carries reach the rows', () => {
       await applyChangesetToProvider(storage, changeset);
 
       const root = await projRootId(storage);
-      await expect(table.row(root, 'proj/main.ts')).resolves.toMatchObject({ ids: { blobOid: one } });
-      await expect(table.row(root, 'proj/two.ts')).resolves.toMatchObject({ ids: { blobOid: two } });
+      await expect(table.row(root, 'proj/main.ts')).resolves.toMatchObject({ heldIds: { blobOid: one } });
+      await expect(table.row(root, 'proj/two.ts')).resolves.toMatchObject({ heldIds: { blobOid: two } });
       const three = await table.row(root, 'proj/three.ts');
-      expect(three?.ids).toBeUndefined();
+      expect(three?.ids ?? three?.heldIds).toBeUndefined();
     } finally {
       service.dispose();
     }
@@ -214,8 +216,8 @@ describe('F2: the ids a changeset carries reach the rows', () => {
       await expect(storage.readFile('proj/b.ts', 'utf8')).resolves.toBe('two\n');
       const viewRow = await table.row(root, 'proj/src/a.ts');
       const bareRow = await table.row(root, 'proj/b.ts');
-      expect(viewRow?.ids).toBeUndefined();
-      expect(bareRow?.ids).toBeUndefined();
+      expect(viewRow?.ids ?? viewRow?.heldIds).toBeUndefined();
+      expect(bareRow?.ids ?? bareRow?.heldIds).toBeUndefined();
     } finally {
       service.dispose();
     }

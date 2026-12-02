@@ -211,7 +211,8 @@ const changesetWriteScopes = (
       prefixes,
       ...(origin === undefined ? {} : { origin }),
       ...(named.length === 0 ? {} : { operations: Object.fromEntries(named) }),
-      ...(entryIds === undefined ? {} : { [entryIdsKey]: entryIds }),
+      /* Held until the tree write reads its bytes back (E1b-VI). */
+      ...(entryIds === undefined ? {} : { [entryIdsKey]: entryIds, idsHeld: true }),
     });
   }
   return scopes;

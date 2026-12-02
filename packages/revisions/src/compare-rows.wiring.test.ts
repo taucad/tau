@@ -701,3 +701,78 @@ describe('a checkout comparison from rows, through the revision effects', () => 
     expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('main.ts');
   }, 30_000);
 });
+
+/*
+ * Ruling 27, fact 1 (the voidIds lane): a restart probe over the real table, seam and rule. A restore's write lands
+ * other bytes of the same size at `README.md`, new against the head; the entry is `applied`, the scope records the row
+ * with the target's blob id and closes its marks. A fresh session, which never saw `unverified`, must not trust that
+ * row: it must measure `README.md` and answer the tree a capture reaches. RED until the table voids those ids.
+ */
+describe('restart probe (ruling 27, fact 1)', () => {
+  it('should not trust, in a fresh session, the ids a failed write recorded for bytes it did not land', async () => {
+    const project = await trustedProject();
+    const { rooted, open } = project;
+    const { first, session } = await savedTwice(project);
+    /* `README.md` is new against the head (R2 removed it); the write lands `# PART\n`, as long as `# part\n`. */
+    const tampering = new Proxy(rooted, {
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'apply' && typeof value === 'function') {
+          return async (changeset: Changeset, ...rest: unknown[]) =>
+            (value as (...values: unknown[]) => Promise<unknown>).call(
+              target,
+              // oxlint-disable-next-line typescript/no-restricted-types -- as the probe is written (runs/e1b/voidids-restart-probe.md).
+              Object.assign(Object.create(Object.getPrototypeOf(changeset) as object) as Changeset, changeset, {
+                entries: changeset.entries.map((entry) =>
+                  entry.op === 'write' && entry.path === 'README.md'
+                    ? { ...entry, data: textEncoder.encode('# PART\n') }
+                    : entry,
+                ),
+              }),
+              ...rest,
+            );
+        }
+        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const writer = open(tampering);
+    const plan = await run<{ planId: string }>(writer.restore.computePlan, {
+      checkoutId: 'live',
+      target: first.revisionId,
+    });
+    await run(writer.restore.applyPlan, { checkoutId: 'live', planId: plan.planId }).catch(() => undefined);
+    await expect(rooted.readFile('README.md', 'utf8')).resolves.toBe('# PART\n');
+    const measure = vi.spyOn(rooted, 'measure');
+
+    /* A fresh session: a reload or another tab. */
+    const compared = await run<{ treeId: string }>(open().checkout.captureTree, { checkoutId: 'live' });
+
+    const truth = await run<{ treeId: string }>(session.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(measure.mock.calls.flatMap(([paths]) => paths)).toContain('README.md');
+    expect(compared.treeId).toBe(truth.treeId);
+  }, 30_000);
+
+  /*
+   * E1b-VI (rulings 25, 28): a durable void of a path an answered row was computed from. The row stops holding in a
+   * fresh session, which measures that path alone and answers the capture's tree.
+   */
+  it('should not hold, in a fresh session, an answered row a later void of one of its paths made stale', async () => {
+    const project = await trustedProject();
+    const { rooted, open } = project;
+    const { first, restore } = await savedTwice(project);
+    await restore(first.revisionId);
+    await run(open().checkout.captureTree, { checkoutId: 'live' });
+    await vi.waitFor(async () => {
+      await expect(rooted.answered!(live)).resolves.toMatchObject({ treeId: first.treeId });
+    });
+    await expect(rooted.voidIds!(['main.ts'])).resolves.toBeTypeOf('number');
+    const spied = measuring(rooted);
+
+    const compared = await run<{ treeId: string }>(open(spied.view).checkout.captureTree, { checkoutId: 'live' });
+
+    /* Without the void the answered row holds and nothing is measured (the first test of this file). */
+    expect(spied.measured()).toEqual(['main.ts']);
+    const truth = await run<{ treeId: string }>(open().checkout.cut, { checkoutId: 'live', trigger: 'save' });
+    expect(compared.treeId).toBe(truth.treeId);
+  }, 30_000);
+});

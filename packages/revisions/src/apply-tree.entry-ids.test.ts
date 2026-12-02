@@ -1163,3 +1163,71 @@ describe('the observation a cut starts from after a tree write', () => {
     expect(after.treeId).toBe(truth.treeId);
   }, 15_000);
 });
+
+/* E1b-VI (rulings 22, 27, 28): the ids a tree write carries are held in its rows until its read-back; it confirms them
+ * once every path is proven, and on a failure voids them in the table, before any rollback, and confirms none. */
+describe('the table calls that settle a tree write’s carried ids', () => {
+  const settling = (checkout: RevisionFileSystem, order: string[]) => {
+    const confirmIds = vi.fn(async (paths: readonly string[]) => {
+      order.push('confirm');
+      return paths;
+    });
+    const voidIds = vi.fn(async () => {
+      order.push('void');
+      return 1;
+    });
+    const view = Object.assign(Object.create(checkout) as RevisionFileSystem, { confirmIds, voidIds });
+    return { view, confirmIds, voidIds };
+  };
+
+  it('should confirm every path it proved before it resolves, and void none', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree);
+    const { view, confirmIds, voidIds } = settling(checkout, order);
+
+    await materializer(view, { objectFormat: async () => 'sha1' })(
+      liveCheckout,
+      new ImmutableRevisionTree([
+        ['main.ts', 'new\n'],
+        ['src/added.ts', 'added\n'],
+      ]),
+      { before: new ImmutableRevisionTree([['main.ts', 'old\n']]) },
+    );
+
+    expect(confirmIds).toHaveBeenCalledTimes(1);
+    expect([...confirmIds.mock.calls[0]![0]].sort()).toEqual(['main.ts', 'src/added.ts']);
+    expect(voidIds).not.toHaveBeenCalled();
+  });
+
+  it('should void, durably and before the rollback, the paths a failed write could not verify, and confirm none', async () => {
+    const tree = await treeOf({ 'main.ts': 'old\n' });
+    const order: string[] = [];
+    const { checkout } = surfaceOver(tree, {
+      applying: async (changeset, provider) => {
+        if (order.includes('void')) {
+          order.push('rollback');
+        }
+        const tampered = changeset.entries.map((entry) =>
+          entry.op === 'write' && entry.path === 'main.ts' && entry.data instanceof Uint8Array
+            ? { ...entry, data: encode('tampered\n') }
+            : entry,
+        );
+        return applyChangesetToProvider(provider, { ...changeset, entries: tampered });
+      },
+    });
+    const { view, confirmIds, voidIds } = settling(checkout, order);
+
+    await expect(
+      materializer(view, { objectFormat: async () => 'sha1' })(
+        liveCheckout,
+        new ImmutableRevisionTree([['main.ts', 'new\n']]),
+        { before: new ImmutableRevisionTree([['main.ts', 'old\n']]) },
+      ),
+    ).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+
+    expect(voidIds).toHaveBeenCalledWith(['main.ts']);
+    expect(confirmIds).not.toHaveBeenCalled();
+    expect(order[0]).toBe('void');
+  });
+});

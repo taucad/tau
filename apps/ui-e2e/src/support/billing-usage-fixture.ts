@@ -398,6 +398,47 @@ export const waitForOfflineShell = async (timeout = 120_000): Promise<string> =>
 };
 
 /**
+ * The entries of the build's precache list (`uiPrecacheUrls`) the worker's precache does not hold yet, read from the
+ * page's origin. Every entry while no precache exists.
+ *
+ * @param urls - The list the build wrote.
+ * @returns The URLs not held, in the list's order.
+ */
+const readMissingPrecacheEntries = async (urls: readonly string[]): Promise<readonly string[]> =>
+  target.evaluate(async (expected: readonly string[]) => {
+    const names = await caches.keys();
+    const name = names.find((cacheName) => cacheName.startsWith('tau-precache-'));
+    if (name === undefined) {
+      return [...expected];
+    }
+    const cache = await caches.open(name);
+    const requests = await cache.keys();
+    const held = new Set(requests.map((request) => new URL(request.url).pathname));
+    return expected.filter((url) => !held.has(url));
+  }, urls);
+
+/**
+ * Wait, within a bound, until the worker's precache holds every entry of the list the build under test wrote (offline
+ * PWA blueprint WP1): a row then reads the product offline, not an install still in progress. An entry still missing
+ * at the bound is the row's setup fault, never the defect it pins.
+ *
+ * @param timeout - Milliseconds to wait. Defaults to 60 s.
+ * @returns The entries still missing at the bound; empty once the precache is whole.
+ */
+export const waitForWholePrecache = async (timeout = 60_000): Promise<readonly string[]> => {
+  const urls = await target.commands.uiPrecacheUrls();
+  const deadline = Date.now() + timeout;
+  let missing = await readMissingPrecacheEntries(urls);
+  /* oxlint-disable no-await-in-loop -- One read at a time, each after the last, until the bound. */
+  while (missing.length > 0 && Date.now() < deadline) {
+    await target.delay(500);
+    missing = await readMissingPrecacheEntries(urls);
+  }
+  /* oxlint-enable no-await-in-loop */
+  return missing;
+};
+
+/**
  * Records every `tau-financial-session-purge` announcement a page receives.
  *
  * Registered on the context, so a page opened afterwards observes the purge a

@@ -2642,6 +2642,19 @@ export const uiCloudChunkPaths: BrowserCommand<[], readonly string[]> = async ()
     .map((chunk) => `/${chunk.fileName}`);
 };
 
+/**
+ * The served build's service worker precache list, as URL paths (`service-worker-precache.json`, written beside the
+ * client output and never served): `TAU_E2E_UI_BUILD_DIRECTORY` under `apps/ui`, else `build`. A row waits until the
+ * worker holds every one before it reads anything offline (offline PWA blueprint WP1).
+ */
+export const uiPrecacheUrls: BrowserCommand<[], readonly string[]> = async () => {
+  const directory = process.env['TAU_E2E_UI_BUILD_DIRECTORY'] ?? 'build';
+  const entries = JSON.parse(
+    await readFile(resolve(import.meta.dirname, '../../../ui', directory, 'service-worker-precache.json'), 'utf8'),
+  ) as ReadonlyArray<{ readonly url: string }>;
+  return entries.map((entry) => entry.url);
+};
+
 /** Lets every request `uiDelayTargetRequests(pattern, 'until-released')` holds go on, and the later ones through. */
 export const uiReleaseTargetRequests: BrowserCommand = async (commandContext) => {
   const gate = targetRequestGates.get(sessionFor(commandContext).context);
@@ -4381,6 +4394,7 @@ export const uiBrowserCommands = {
   uiRouteDeploymentAnswer,
   uiFailTargetRequests,
   uiCloudChunkPaths,
+  uiPrecacheUrls,
   uiIsAdaptiveTier,
   uiStartSeededServer,
   uiStopSeededServers,

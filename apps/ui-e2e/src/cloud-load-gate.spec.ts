@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import type { CloudLoadRecord, CloudRequestCounts, CloudStandInDelays } from '#support/cloud-stand-ins.js';
-import { setTargetOffline, waitForOfflineShell } from '#support/billing-usage-fixture.js';
+import { setTargetOffline, waitForOfflineShell, waitForWholePrecache } from '#support/billing-usage-fixture.js';
 import {
   cloudDefectRow,
   cloudLoadProbe,
@@ -380,12 +380,18 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
 
   /*
    * F14 (A15b2, programme control 2026-11-16T12:12Z): with the service worker installed and the browser offline, a
-   * reload of a project on this device draws the workspace frame and the workspace, with no error state.
+   * reload of a project on this device draws the workspace frame and the workspace, with no error state. An error
+   * state is an alert a person can see and read (offline PWA blueprint WP1): the boot strip, which every document holds
+   * hidden, and the empty live regions are not one, and a revealed strip still counts. The row reads neither the panes
+   * nor the viewer.
+   *
+   * Turned green by the whole-catalogue precache, the first package of the offline PWA blueprint's revision 6 (course
+   * review R1 and R4): it holds the file service's workers, whose absence is the alert this row reads today.
    */
   cloudDefectRow(
     {
       api: test,
-      // Expected-failure: @rifont until 2026-12-15
+      // Expected-failure: @rifont until 2026-12-30
       expectedFailure: true,
       title:
         'F14: an offline reload of a project on this device renders the workspace frame and the workspace, the service worker installed',
@@ -399,6 +405,9 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
          which caches its deferred files on first use. */
       await target.navigate('/projects');
       expect(await waitForOfflineShell(), 'the offline shell never installed').toMatch(/^tau-precache-/u);
+      /* The install still in progress is a setup fault, never the defect: the row reads the product offline. */
+      const missing = await waitForWholePrecache();
+      precondition(missing.length === 0, `the precache never held ${missing.join(', ')}`);
       await target.navigate(route);
       await waitForSettledProject();
       await setTargetOffline(true);
@@ -416,9 +425,10 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
             url: location.href,
             frame: document.querySelector('[data-slot="workspace-frame"]') !== null,
             workspace: document.querySelector('[data-project-workspace]') !== null,
-            alerts: [...document.querySelectorAll('[role="alert"]')].map((node) =>
-              node.textContent.trim().slice(0, 120),
-            ),
+            // An alert a person can see and read: the hidden boot strip and empty live regions are not an error state.
+            alerts: [...document.querySelectorAll('[role="alert"]')]
+              .filter((node) => node.checkVisibility() && node.textContent.trim() !== '')
+              .map((node) => node.textContent.trim().slice(0, 120)),
           }));
         /* Up to 30 s for the workspace; a page that never draws it is the defect, read as it stands. */
         await target

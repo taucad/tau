@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02T10:22:35.595Z",
+  "updatedAt": "2026-12-02T10:24:01.310Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -14355,6 +14355,19 @@
       "rejected": 0
     },
     {
+      "run": 46859530918,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3279",
+      "sha": "9d8c5d3ebd3c33e3edb5246ce4c559e2637f3cb0",
+      "at": "2026-12-02T10:23:15Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1775,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 46859533646,
       "attempt": 1,
       "event": "merge_group",
@@ -14364,6 +14377,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 1777,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 46859536483,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3281",
+      "sha": "49a170b79d920c0fc34f1b34c2a1fb3aa9a58b50",
+      "at": "2026-12-02T10:23:04Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1779,
       "replayed": 0,
       "rejected": 0
     }
@@ -15922,25 +15948,25 @@
       }
     },
     "scripts:test": {
-      "executions": 505,
-      "tests": 774167,
+      "executions": 507,
+      "tests": 777605,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-02T10:22:23Z",
+      "lastSeen": "2026-12-02T10:23:15Z",
       "targets": {
-        "test linux-x64": 459
+        "test linux-x64": 461
       }
     },
     "scripts:test:e2e": {
-      "executions": 535,
-      "tests": 31030,
+      "executions": 537,
+      "tests": 31146,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-02T10:22:23Z",
+      "lastSeen": "2026-12-02T10:23:15Z",
       "targets": {
-        "test:e2e linux-x64": 490
+        "test:e2e linux-x64": 492
       }
     },
     "settings-ui:test": {
@@ -31445,18 +31471,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-02T10:22:23Z",
+      "lastSeen": "2026-12-02T10:23:15Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 465,
+      "executions": 467,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 460,
+      "passStreak": 462,
       "variants": {
         "linux-x64": {
-          "executions": 465,
+          "executions": 467,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-02T10:22:23Z"
+          "lastSeen": "2026-12-02T10:23:15Z"
         }
       },
       "events": [],
@@ -31499,14 +31525,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 8285622193899091526",
-        "linux-x64 12141796756075205062",
         "linux-x64 15633993740167262350",
         "linux-x64 13146576067592142056",
         "linux-x64 697225046755668368",
         "linux-x64 8592711309804074895",
         "linux-x64 692870782322017440",
-        "linux-x64 7654027905638783834"
+        "linux-x64 7654027905638783834",
+        "linux-x64 7107716444669564297",
+        "linux-x64 11147348624847765115"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -147666,7 +147692,9 @@
     46846836546,
     46856716454,
     46857351308,
-    46859533646
+    46859530918,
+    46859533646,
+    46859536483
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #3113 2026-12-01": {

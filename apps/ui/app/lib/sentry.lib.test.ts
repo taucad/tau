@@ -356,6 +356,8 @@ describe('sentryIntegrations', () => {
 
       expect(Sentry.getIsolationScope().getSession()?.sid).toBe(before);
     } finally {
+      // The session lives on the isolation scope, which outlives the client: end it, or the next client sends it.
+      Sentry.endSession();
       await Sentry.close();
     }
   });

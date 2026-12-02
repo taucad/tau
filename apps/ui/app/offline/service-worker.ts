@@ -40,7 +40,6 @@ import type { PrecacheEntry } from 'workbox-precaching';
 import {
   activatesWorker,
   answerNavigation,
-  answerVersionState,
   installMessage,
   isCachedOnFirstUse,
   isSafeModeNavigation,
@@ -57,6 +56,7 @@ import {
   readStoredBuildFloor,
   createBuildFloorWriter,
   readStoredUrls,
+  readVersionState,
   subresourceKey,
 } from '#offline/service-worker-store.js';
 import {
@@ -321,17 +321,17 @@ scope.addEventListener('message', (event) => {
   }
   if (isVersionStateQuery(event.data)) {
     // R7: tells the page reporting a failed code load whether this worker's precache list is fully stored, and which
-    // build it is, since the page may be another build's. Read from the precache as it is now, so a file deleted since
-    // the index loaded counts as missing.
+    // build it is, since the page may be another build's. Read from the precache as it is now, not the index, so it
+    // never waits for an index load (the page's wait for it is short).
     event.waitUntil(
       settle(
         (async () => {
-          await indexReady;
-          const cache = await openExisting(precacheName);
-          const stored = await readStoredUrls(cache === undefined ? [] : [cache]);
-          event.ports?.[0]?.postMessage(
-            answerVersionState(precache.getURLsToCacheKeys().values(), stored, workerBuildId),
+          const answer = await readVersionState(
+            await openExisting(precacheName),
+            precache.getURLsToCacheKeys().values(),
+            workerBuildId,
           );
+          event.ports?.[0]?.postMessage(answer);
         })(),
       ),
     );

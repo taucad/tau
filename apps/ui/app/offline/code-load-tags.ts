@@ -15,7 +15,8 @@ import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 /**
  * The two tags, as Sentry tag values. `version_whole`: `true` or `false` for the page's own build's worker,
  * `other_build` when the worker that answered is another build (its precache says nothing of the page's), and
- * `unknown` when no worker controls the page, it did not answer in time, or the page was hidden.
+ * `unknown` when no worker controls the page, the page does not know its own build, the worker did not answer in time,
+ * or the page was hidden.
  */
 export type CodeLoadWorkerTags = Readonly<{
   controlled: 'true' | 'false';
@@ -76,8 +77,11 @@ const isVersionStateAnswer = (data: unknown): data is VersionStateAnswer =>
   typeof (data as { whole?: unknown }).whole === 'boolean' &&
   typeof (data as { buildId?: unknown }).buildId === 'number';
 
-/** The read under way for each container, so failures that arrive together ask the worker once. */
-const inFlight = new WeakMap<WorkerContainer, Promise<CodeLoadWorkerTags>>();
+/**
+ * The read under way for each controlling worker, so failures that arrive together ask it once. Keyed by the worker,
+ * not the container: after `controllerchange` the page asks the worker that controls it now, not the one it replaced.
+ */
+const inFlight = new WeakMap<NonNullable<WorkerContainer['controller']>, Promise<CodeLoadWorkerTags>>();
 
 /**
  * The tags as far as they are known without asking the worker: whether it controls the page, and the version
@@ -100,10 +104,13 @@ const askWorker = async (
   now: CodeLoadWorkerTags,
   options: Readonly<{ buildId: number; wait: number; hide: PageHide }>,
 ): Promise<CodeLoadWorkerTags> => {
-  const { port1, port2 } = new MessageChannel();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe = (): void => undefined;
+  let port1: MessagePort | undefined;
   try {
+    const channel = new MessageChannel();
+    port1 = channel.port1;
+    const { port2 } = channel;
     const answer = await new Promise<VersionStateAnswer | undefined>((resolve) => {
       timer = setTimeout(() => {
         resolve(undefined);
@@ -111,10 +118,10 @@ const askWorker = async (
       unsubscribe = options.hide.subscribe(() => {
         resolve(undefined);
       });
-      port1.addEventListener('message', (event: MessageEvent) => {
+      channel.port1.addEventListener('message', (event: MessageEvent) => {
         resolve(isVersionStateAnswer(event.data) ? event.data : undefined);
       });
-      port1.start();
+      channel.port1.start();
       controller.postMessage({ type: versionStateMessageType }, [port2]);
     });
     if (answer === undefined) {
@@ -132,15 +139,15 @@ const askWorker = async (
   } finally {
     clearTimeout(timer);
     unsubscribe();
-    port1.close();
+    port1?.close();
   }
 };
 
 /**
  * The tags for one failure: asks the controlling worker, on a port of its own, whether its precache list is fully
  * stored and which build it is, and waits at most `wait` for the answer, and not past the page being hidden. A hidden
- * page asks nothing ({@link readCodeLoadWorkerTagsNow}). Failures that arrive while a read is under way share it.
- * Never rejects.
+ * page, or one that does not know its own build, asks nothing ({@link readCodeLoadWorkerTagsNow}). Failures that
+ * arrive while a read of the same worker is under way share it. Never rejects.
  *
  * @param options - The page's container, its build, its hide and the wait; default to the browser's, `readBuildId`,
  * the page's own and {@link versionStateWait}.
@@ -153,22 +160,20 @@ export const readCodeLoadWorkerTags = async (
   const hide = options.hide ?? pageHide;
   const now = readCodeLoadWorkerTagsNow(container);
   const controller = container?.controller;
-  if (container === undefined || !controller || hide.isHidden()) {
+  const buildId = options.buildId ?? readBuildId();
+  // A build id of `0` is unknown: no worker's answer can be told to be the page's own build or another's.
+  if (!controller || buildId === 0 || hide.isHidden()) {
     return now;
   }
-  const pending = inFlight.get(container);
+  const pending = inFlight.get(controller);
   if (pending !== undefined) {
     return pending;
   }
-  const reading = askWorker(controller, now, {
-    buildId: options.buildId ?? readBuildId(),
-    wait: options.wait ?? versionStateWait,
-    hide,
-  });
-  inFlight.set(container, reading);
+  const reading = askWorker(controller, now, { buildId, wait: options.wait ?? versionStateWait, hide });
+  inFlight.set(controller, reading);
   try {
     return await reading;
   } finally {
-    inFlight.delete(container);
+    inFlight.delete(controller);
   }
 };

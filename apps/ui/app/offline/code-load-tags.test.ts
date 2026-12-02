@@ -39,6 +39,23 @@ const visiblePage = (): PageHide & { hide: () => void } => {
   };
 };
 
+/** Settles with the reading, or with `still waiting` when it has not settled within half a second. */
+const settledSoon = async <T>(reading: Promise<T>): Promise<T | 'still waiting'> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reading,
+      new Promise<'still waiting'>((resolve) => {
+        timer = setTimeout(() => {
+          resolve('still waiting');
+        }, 500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 /** A browser with site storage blocked: reading `navigator.serviceWorker` throws. */
 const blockServiceWorker = (): void => {
   Object.defineProperty(navigator, 'serviceWorker', {
@@ -54,6 +71,7 @@ const unblockServiceWorker = (): void => {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -145,7 +163,7 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const reading = readCodeLoadWorkerTags({ container, hide: page, wait: 60_000 });
     page.hide();
 
-    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    await expect(settledSoon(reading)).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
   });
 
   it('should stop waiting for the worker when the page goes, by default', async () => {
@@ -154,7 +172,7 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const reading = readCodeLoadWorkerTags({ container, wait: 60_000 });
     globalThis.dispatchEvent(new Event('pagehide'));
 
-    await expect(reading).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
+    await expect(settledSoon(reading)).resolves.toStrictEqual({ controlled: 'true', version_whole: 'unknown' });
   });
 
   it('should ask the worker once for failures that arrive while it answers', async () => {
@@ -170,6 +188,59 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     const expected = { controlled: 'true', version_whole: 'true' };
     await expect(Promise.all([first, second])).resolves.toStrictEqual([expected, expected]);
     expect(container.controller?.postMessage).toHaveBeenCalledOnce();
+  });
+
+  it('should ask the worker that controls the page now, not wait for the answer of the one it replaced', async () => {
+    let askedA: MessagePort | undefined;
+    const controllerA = {
+      postMessage: vi.fn((_message: unknown, transfer: Transferable[]) => {
+        askedA = transfer[0] as MessagePort;
+      }),
+    };
+    const controllerB = {
+      postMessage: vi.fn((_message: unknown, transfer: Transferable[]) => {
+        (transfer[0] as MessagePort).postMessage({ type: versionStateMessageType, whole: false, buildId: pageBuild });
+      }),
+    };
+    const container: { controller: WorkerContainer['controller'] } = { controller: controllerA };
+
+    // A, the page's first worker, has not answered when `controllerchange` hands the page to B.
+    const first = readCodeLoadWorkerTags({ container, buildId: pageBuild });
+    container.controller = controllerB;
+    const second = readCodeLoadWorkerTags({ container, buildId: pageBuild });
+
+    await expect(settledSoon(second)).resolves.toStrictEqual({ controlled: 'true', version_whole: 'false' });
+    expect(controllerB.postMessage).toHaveBeenCalledOnce();
+    askedA?.postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
+    await expect(first).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
+  });
+
+  it('should say unknown, asking nothing, when the page does not know its own build (0)', async () => {
+    // A worker that does not know its own build either: `0` is unknown on both sides, never a match.
+    const container = controlledBy((port) => {
+      port.postMessage({ type: versionStateMessageType, whole: true, buildId: 0 });
+    });
+
+    await expect(readCodeLoadWorkerTags({ container, buildId: 0 })).resolves.toStrictEqual({
+      controlled: 'true',
+      version_whole: 'unknown',
+    });
+    expect(container.controller?.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('should tag with what it knows now when no port can be opened to ask the worker', async () => {
+    const container = controlledBy(undefined);
+    vi.stubGlobal(
+      'MessageChannel',
+      vi.fn(function messageChannel() {
+        throw new DOMException('Out of resources.', 'NotSupportedError');
+      }),
+    );
+
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild })).resolves.toStrictEqual({
+      controlled: 'true',
+      version_whole: 'unknown',
+    });
   });
 
   it('should tag a page whose service worker cannot be read (storage blocked) as uncontrolled', async () => {

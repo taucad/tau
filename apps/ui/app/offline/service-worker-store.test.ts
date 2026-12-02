@@ -8,10 +8,12 @@ import {
   installPrecache,
   readStoredBuildFloor,
   readStoredUrls,
+  readVersionState,
   storeBuildFloor,
   subresourceKey,
 } from '#offline/service-worker-store.js';
 import type { FloorStorage, PrecacheItem, StoreCache } from '#offline/service-worker-store.js';
+import { versionStateMessageType } from '#offline/pwa-messages.js';
 
 const origin = 'https://tau.new';
 const shell = `${origin}/w/__shell/__shell/index.html`;
@@ -33,6 +35,35 @@ describe('readStoredUrls', () => {
       return stored;
     };
     await expect(readStoredUrls([cache([shellKey]), cache([root])])).resolves.toStrictEqual(new Set([shellKey, root]));
+  });
+});
+
+describe('readVersionState (R7)', () => {
+  const build = 1_792_730_113_029;
+  const keys = items.map((item) => item.cacheKey);
+  const precacheHolding = (urls: readonly string[]): StoreCache => {
+    const stored = mock<StoreCache>();
+    stored.keys.mockResolvedValue(urls.map((url) => new Request(url)));
+    return stored;
+  };
+
+  it('should answer whole, with its build, when the precache holds every entry of the list', async () => {
+    await expect(
+      readVersionState(precacheHolding([...keys, `${origin}/assets/older-0.js`]), keys, build),
+    ).resolves.toStrictEqual({ type: versionStateMessageType, whole: true, buildId: build });
+  });
+
+  it('should answer not whole when an entry was deleted from the precache, or the precache is gone', async () => {
+    await expect(readVersionState(precacheHolding([shellKey, root]), keys, build)).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+    });
+    await expect(readVersionState(undefined, keys, build)).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+    });
   });
 });
 

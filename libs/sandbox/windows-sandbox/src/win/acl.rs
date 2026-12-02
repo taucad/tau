@@ -41,7 +41,9 @@ use super::sid::Sid;
 use super::util::{Error, Local, Owned, Result, check, check_status, from_wide_ptr, wide};
 use crate::appcontainer::{label_aces, split_sacl};
 use crate::journal::{Entry, file_id};
-use crate::overlap::{dacl_flags, dacl_part, dacl_without_all, names_any, names_explicitly, with_flags_of};
+use crate::overlap::{
+    dacl_flags, dacl_part, dacl_without_all, names_any, names_explicitly, restored_flags, with_flags_of,
+};
 use crate::paths::extended;
 use crate::spec::Access;
 
@@ -564,7 +566,8 @@ pub fn settle(entry: &Entry, own: &[String], flags: bool, label: bool) -> Result
         )?;
     }
     let now = handle_sddl(&handle, &entry.path)?;
-    let flags_ok = !flags || dacl_part(&now).and_then(dacl_flags) == dacl_part(&entry.sddl).and_then(dacl_flags);
+    let owed = dacl_part(&entry.sddl).and_then(|original| restored_flags(current_dacl, original));
+    let flags_ok = !flags || dacl_part(&now).and_then(dacl_flags) == owed.as_deref();
     let label_ok = !label || label_aces(split_sacl(&now).1) == label_aces(split_sacl(&entry.sddl).1);
     if !names_own(&now) && flags_ok && label_ok {
         Ok(Exact::Rewritten)

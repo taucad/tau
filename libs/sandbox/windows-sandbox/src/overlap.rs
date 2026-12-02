@@ -90,11 +90,27 @@ pub fn dacl_flags(dacl: &str) -> Option<&str> {
     dacl_aces(dacl).map(|(prefix, _)| &prefix[2..])
 }
 
-/// `current`'s ACEs under `original`'s control flags: what restore writes to give an object its flags back without
-/// touching any ACE.
+/// The control flags restore gives an object: its original ones, keeping `SE_DACL_AUTO_INHERITED` (`AI`) where the
+/// object carries it now. Propagation sets `AI` on every object under a root, and clearing it again is not neutral:
+/// an object without `AI` (one Windows created under a folder without it, as on an imaged profile whose folders are
+/// not auto-inherited) has its inherited ACEs reclassified by the next propagation over it, and one created while that
+/// propagation walks its folder can come out protected (`PAI`) with its old ACEs made explicit, so no later grant
+/// reaches it (route qualification run 46861860425; in-app probe run 46955267421).
+pub fn restored_flags<'a>(current: &str, original: &'a str) -> Option<std::borrow::Cow<'a, str>> {
+    let original_flags = dacl_flags(original)?;
+    let current_flags = dacl_flags(current)?;
+    if current_flags.contains("AI") && !original_flags.contains("AI") {
+        Some(std::borrow::Cow::Owned(format!("{original_flags}AI")))
+    } else {
+        Some(std::borrow::Cow::Borrowed(original_flags))
+    }
+}
+
+/// `current`'s ACEs under the flags [`restored_flags`] gives: what restore writes to give an object its flags back
+/// without touching any ACE.
 pub fn with_flags_of(current: &str, original: &str) -> Option<String> {
     let (_, aces) = dacl_aces(current)?;
-    Some(format!("D:{}{}", dacl_flags(original)?, aces.concat()))
+    Some(format!("D:{}{}", restored_flags(current, original)?, aces.concat()))
 }
 
 /// What other unrestored journals cover among one launch's objects.
@@ -210,15 +226,20 @@ mod tests {
     fn gives_back_the_original_flags_over_the_current_aces() {
         let current = format!("D:AI(A;OICI;FA;;;SY)(A;OICIID;0x1200a9;;;{OTHER})");
         assert_eq!(dacl_flags(&current), Some("AI"));
+        // Auto-inheritance that propagation set stays: an original without it keeps the rest of its flags.
         assert_eq!(
             with_flags_of(&current, "D:(A;;FA;;;SY)").unwrap(),
-            format!("D:(A;OICI;FA;;;SY)(A;OICIID;0x1200a9;;;{OTHER})")
+            format!("D:AI(A;OICI;FA;;;SY)(A;OICIID;0x1200a9;;;{OTHER})")
         );
         assert_eq!(
             with_flags_of(&current, "D:PAI(A;;FA;;;SY)").unwrap(),
             format!("D:PAI(A;OICI;FA;;;SY)(A;OICIID;0x1200a9;;;{OTHER})")
         );
-        assert_eq!(with_flags_of("D:AI", "D:P").unwrap(), "D:P");
+        assert_eq!(with_flags_of("D:AI", "D:P").unwrap(), "D:PAI");
+        // Protection is the original's alone, and an object without AI now is not given it.
+        assert_eq!(with_flags_of("D:PAI(A;;FA;;;SY)", "D:AI").unwrap(), "D:AI(A;;FA;;;SY)");
+        assert_eq!(with_flags_of("D:(A;;FA;;;SY)", "D:").unwrap(), "D:(A;;FA;;;SY)");
+        assert_eq!(restored_flags("D:AI", "D:P").as_deref(), Some("PAI"));
     }
 
     #[test]

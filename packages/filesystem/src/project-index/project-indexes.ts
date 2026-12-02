@@ -334,59 +334,6 @@ const landingOf = (expected: ReadonlyMap<string, ExpectedAnswer>, removed: reado
 };
 
 /**
- * Visit a tree from `start`, each visit answering the nodes it found under its own, with at most `limit` visits in
- * flight: a rolling pool, not level by level, so a slow directory holds up only what lies under it (STO-25 E1b-2P: the
- * trust rule's stat pass over 2,000 files in 1,340 directories took 307 ms level by level in Chromium, 194 ms so).
- * A node is visited only after the visit that found it, so a parent's visit always precedes its children's. The first
- * visit to fail rejects the walk once the visits in flight have settled; nothing more is started after it.
- *
- * @internal
- * @param start - The first node.
- * @param limit - Maximum number of visits in flight; one when it is below one or not a number.
- * @param visit - One node's visit: the nodes it found.
- * @returns Once every visit has settled; the first failure, if any.
- */
-export async function walkConcurrent<Node>(
-  start: Node,
-  limit: number,
-  visit: (node: Node) => Promise<readonly Node[]>,
-): Promise<void> {
-  const queue = [start];
-  const done = Promise.withResolvers<void>();
-  let running = 0;
-  let failure: Readonly<{ error: unknown }> | undefined;
-  /* Start what the free slots allow (a limit below one, or not a number, is one); once nothing runs, the walk ends. */
-  const next = (): void => {
-    while (queue.length > 0 && (running < limit || running === 0)) {
-      if (failure) {
-        break;
-      }
-      running += 1;
-      void run(queue.shift()!);
-    }
-    if (running === 0) {
-      if (failure) {
-        done.reject(failure.error);
-      } else {
-        done.resolve();
-      }
-    }
-  };
-  /* One slot: its visit, then the next starts once it settles. */
-  const run = async (node: Node): Promise<void> => {
-    try {
-      queue.push(...(await visit(node)));
-    } catch (error) {
-      failure ??= { error };
-    }
-    running -= 1;
-    next();
-  };
-  next();
-  return done.promise;
-}
-
-/**
  * The set of Project Indexes, one per root.
  *
  * @public
@@ -2204,28 +2151,30 @@ export class ProjectIndexes {
     return result;
   }
 
-  /**
-   * Every entry under `prefix` with head metadata: one listing per directory, at most {@link directoryConcurrency} in
-   * flight, each directory listed as soon as its parent's listing found it (a parent's row precedes its children's).
-   */
+  /** Every entry under `prefix` with head metadata, one listing per directory level. */
   private async _list(resolution: IndexRootResolution, prefix: string): Promise<ObservedRow[]> {
     const { provider, path: base } = resolution;
     const rows: ObservedRow[] = [];
-    await walkConcurrent(prefix, directoryConcurrency, async (directory) => {
-      const children = await this._listDirectory(provider, joinRelativePath(base, directory));
-      const found: string[] = [];
-      for (const child of children) {
-        const path = joinRelativePath(directory, child.name);
-        if (this._excluded(path)) {
+    let level = [prefix];
+    while (level.length > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- one level at a time bounds the listings in flight.
+      const listed = await mapConcurrent(level, directoryConcurrency, async (directory) => {
+        const providerPath = joinRelativePath(base, directory);
+        const children = await this._listDirectory(provider, providerPath);
+        return children.map((child) => ({ ...child, path: joinRelativePath(directory, child.name) }));
+      });
+      const next: string[] = [];
+      for (const child of listed.flat()) {
+        if (this._excluded(child.path)) {
           continue;
         }
-        rows.push({ path, kind: child.kind, size: child.size, mtimeMs: child.mtimeMs });
+        rows.push({ path: child.path, kind: child.kind, size: child.size, mtimeMs: child.mtimeMs });
         if (child.kind === 'dir') {
-          found.push(path);
+          next.push(child.path);
         }
       }
-      return found;
-    });
+      level = next;
+    }
     return rows;
   }
 

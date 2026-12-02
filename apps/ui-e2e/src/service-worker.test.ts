@@ -173,6 +173,48 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     }
   }, 300_000);
 
+  it('should open Settings offline when it was never opened online: a local section saves, a server section says it is offline', async () => {
+    // A context of its own: Settings must never have been opened online here, so nothing but the precache holds it.
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/`);
+      await waitForControllingWorker(online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const home = await readOpen(page, await page.goto(`${origin()}/?settings=account`));
+      expect(home).toStrictEqual(isolatedFromCache);
+      // A section that needs the server says so in place; the rest of Settings stays usable.
+      const account = page.getByRole('region', { name: 'Account settings' });
+      await account.getByText('You’re offline', { exact: true }).waitFor({ timeout: 60_000 });
+      expect(await page.getByRole('alert', { name: 'Settings unavailable' }).count()).toBe(0);
+
+      await page.getByRole('navigation', { name: 'Settings navigation' }).getByText('Compute', { exact: true }).click();
+      const compute = page.getByRole('region', { name: 'Compute settings' });
+      const reuse = compute.getByRole('combobox', { name: 'Reuse results' });
+      await reuse.click({ timeout: 60_000 });
+      await page.getByRole('option', { name: 'Off' }).click();
+      await expect.poll(async () => reuse.textContent()).toBe('Off');
+
+      // Saved on the device: a second offline open reads it back.
+      await page.goto(`${origin()}/?settings=compute`);
+      const reopened = page
+        .getByRole('region', { name: 'Compute settings' })
+        .getByRole('combobox', { name: 'Reuse results' });
+      await reopened.waitFor({ timeout: 60_000 });
+      expect(await reopened.textContent()).toBe('Off');
+      await page.close();
+    } finally {
+      await fresh.close();
+    }
+  }, 300_000);
+
   it('should leave API, auth, data and marketing requests to the network', async () => {
     const page = await newPage();
     await page.goto(`${origin()}/projects`);

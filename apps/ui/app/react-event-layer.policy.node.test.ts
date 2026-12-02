@@ -39,6 +39,7 @@ const zeroScope = [
   new URL('components/geometry/debug/section-view-test-bridge.tsx', import.meta.url),
   new URL('components/layout/use-workspace-frame-state.ts', import.meta.url),
   new URL('hooks/chat-session-store.fixture.tsx', import.meta.url),
+  new URL('hooks/use-admission.ts', import.meta.url),
   new URL('hooks/use-file-manager.tsx', import.meta.url),
   new URL('hooks/use-flush-on-close.tsx', import.meta.url),
   new URL('hooks/use-project-manager.tsx', import.meta.url),

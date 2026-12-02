@@ -4,7 +4,10 @@
  * that states offset 0, and then the block's later deltas and its end. The page cannot import the fan-out, so the
  * assumption is checked here, on the launcher this package's own tests build (`node-launcher.fixture.ts`).
  *
- * Each row is red until the package that makes it hold lands, and that package removes its `it.fails`.
+ * Each `it.fails` row is red until the package that makes it hold lands, and that package removes its `it.fails`. Its
+ * passing sibling records what a late subscriber gets today and holds the row's preconditions, so a row that fails for
+ * another reason (the run never started, the step never parked) shows as a failing sibling, not as an expected red;
+ * the package that lands the rule updates the sibling with it.
  */
 
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -13,10 +16,11 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { sharedRead } from '#harness/harness.fixture.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
-import type { SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
+import type { ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -25,19 +29,47 @@ const emptyTools: ToolRegistry = {
   invoke: async () => ({ content: 'no tools', isError: true }),
 };
 
+/** A read tool that may start while its response is still arriving, so its call writes a checkpoint row. */
+const readTools = (invoke: ToolRegistry['invoke']): ToolRegistry => ({
+  list: () => [
+    {
+      name: 'read_file',
+      description: 'Read a file.',
+      inputSchema: {
+        type: 'object',
+        properties: { targetFile: { type: 'string' } },
+        required: ['targetFile'],
+        additionalProperties: false,
+      },
+      ...sharedRead,
+    },
+  ],
+  invoke,
+});
+
 const firstHalf = 'The first half of the sentence, ';
 const secondHalf = 'and its second half.';
 
 const chunk = (text: string): string =>
   `data: {"id":"chatcmpl-live-resume","choices":[{"index":0,"delta":{"content":${JSON.stringify(text)}},"finish_reason":null}]}\n\n`;
 
-/** A gateway that streams the first half of one sentence, then holds the step open until `release`. */
-const heldGateway = (): { fetch: typeof globalThis.fetch; release: () => void } => {
-  const encoder = new TextEncoder();
+/** Releases still pending when a row ends, so a failed row cannot leave a step held while the launcher closes. */
+const releases: Array<() => void> = [];
+
+/** A promise that resolves on `release`, which `afterEach` also calls. */
+const hold = (): { held: Promise<void>; release: () => void } => {
   let release = (): void => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  releases.push(release);
+  return { held, release };
+};
+
+/** A gateway that streams the first half of one sentence, then holds the step open until `release`. */
+const heldGateway = (): { fetch: typeof globalThis.fetch; release: () => void } => {
+  const encoder = new TextEncoder();
+  const { held, release } = hold();
   const fetch = vi.fn(
     async () =>
       new Response(
@@ -61,19 +93,55 @@ const heldGateway = (): { fetch: typeof globalThis.fetch; release: () => void } 
         },
       ),
   ) as unknown as typeof globalThis.fetch;
-  return {
-    fetch,
-    release: () => {
-      release();
+  return { fetch, release };
+};
+
+/**
+ * A model that streams the first half of one sentence and a read call in the same message, then holds the step open
+ * until `release`. The session writes the message's checkpoint row before it admits the call (`prestartTool`), so once
+ * `invoke` is called the open text block has a checkpoint row behind it. Released, the block gets its second half and
+ * its end.
+ */
+const checkpointedModel = (): {
+  modelTransport: ModelTransport;
+  invoke: ReturnType<typeof vi.fn<ToolRegistry['invoke']>>;
+  release: () => void;
+} => {
+  const { held, release } = hold();
+  const invoke = vi.fn<ToolRegistry['invoke']>(async () => ({ content: 'source', isError: false }));
+  let calls = 0;
+  const modelTransport: ModelTransport = {
+    funding: { type: 'unfunded' },
+    async *stream() {
+      calls += 1;
+      if (calls > 1) {
+        yield { type: 'completed', stopReason: 'stop' } as const;
+        return;
+      }
+      yield { type: 'text-delta', contentIndex: 0, text: firstHalf } as const;
+      yield {
+        type: 'tool-input',
+        contentIndex: 1,
+        toolCallId: 'call-live-resume',
+        toolName: 'read_file',
+        input: { targetFile: 'main.ts' },
+      } as const;
+      await held;
+      yield { type: 'text-delta', contentIndex: 0, text: secondHalf } as const;
+      yield { type: 'text-end', contentIndex: 0, content: `${firstHalf}${secondHalf}` } as const;
+      yield { type: 'completed', stopReason: 'toolUse' } as const;
     },
   };
+  return { modelTransport, invoke, release };
 };
 
 const roots: string[] = [];
 const stops: AbortController[] = [];
 let launcher: AgentLauncher | undefined;
 
-const makeLauncher = async (fetch: typeof globalThis.fetch): Promise<AgentLauncher> => {
+const makeLauncher = async (
+  transport: { fetch: typeof globalThis.fetch } | { modelTransport: ModelTransport; toolRegistry: ToolRegistry },
+): Promise<AgentLauncher> => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-live-resume-'));
   roots.push(workspaceRoot);
   launcher = createNodeLauncher({
@@ -81,15 +149,19 @@ const makeLauncher = async (fetch: typeof globalThis.fetch): Promise<AgentLaunch
     gatewayBaseUrl: 'https://gateway.example',
     model,
     systemPrompt: 'You are Tau.',
-    toolRegistry: emptyTools,
     auth: () => 'daemon-bearer',
-    fetch,
-    modelTransport: createTauCloudGatewayModelTransport({
-      baseUrl: 'https://gateway.example',
-      model,
-      auth: () => 'daemon-bearer',
-      fetch,
-    }),
+    ...('fetch' in transport
+      ? {
+          toolRegistry: emptyTools,
+          fetch: transport.fetch,
+          modelTransport: createTauCloudGatewayModelTransport({
+            baseUrl: 'https://gateway.example',
+            model,
+            auth: () => 'daemon-bearer',
+            fetch: transport.fetch,
+          }),
+        }
+      : transport),
   });
   return launcher;
 };
@@ -137,7 +209,82 @@ const shape = (event: SourceLiveEvent): Record<string, unknown> => ({
   ...('content' in event ? { content: event.content } : {}),
 });
 
+/** What the page reads of the block: the text events of what a subscriber received. */
+const textShapes = (events: readonly SourceLiveEvent[]): Array<Record<string, unknown>> =>
+  events.filter((event) => event.type.startsWith('text-')).map((event) => shape(event));
+
+const chatId = 'chat-live-resume';
+
+const start = async (host: AgentLauncher): ReturnType<AgentLauncher['execute']> =>
+  host.execute({
+    type: 'start',
+    commandId: 'cmd-live-resume',
+    payload: {
+      chatId,
+      runId: 'run-live-resume',
+      trigger: 'submit',
+      message: { id: 'user-1', role: 'user', content: 'hello' },
+    },
+  });
+
+/**
+ * The step parked inside its first text block, which the early subscriber has seen begin; then a late subscriber
+ * joins, the step is released, and the late subscriber reads to the block's end.
+ */
+const joinMidBlock = async (): Promise<{
+  answer: Awaited<ReturnType<AgentLauncher['execute']>>;
+  beforeJoin: SourceLiveEvent[];
+  received: SourceLiveEvent[];
+}> => {
+  const gateway = heldGateway();
+  const host = await makeLauncher(gateway);
+  const early = subscribe(host, chatId);
+  const answer = await start(host);
+  const beforeJoin = await readUntil(early, (event) => event.type === 'text-delta');
+  const late = subscribe(host, chatId);
+  gateway.release();
+  const received = await readUntil(late, (event) => event.type === 'text-end');
+  return { answer, beforeJoin, received };
+};
+
+/** The same, with the open block's checkpoint row written before the late subscriber joins. */
+const joinAfterCheckpoint = async (): Promise<{
+  answer: Awaited<ReturnType<AgentLauncher['execute']>>;
+  beforeJoin: SourceLiveEvent[];
+  received: SourceLiveEvent[];
+}> => {
+  const stub = checkpointedModel();
+  const host = await makeLauncher({ modelTransport: stub.modelTransport, toolRegistry: readTools(stub.invoke) });
+  const early = subscribe(host, chatId);
+  const answer = await start(host);
+  const beforeJoin = await readUntil(early, (event) => event.type === 'tool-input-end');
+  await vi.waitFor(() => {
+    expect(stub.invoke).toHaveBeenCalled();
+  });
+  const late = subscribe(host, chatId);
+  stub.release();
+  const received = await readUntil(late, (event) => event.type === 'text-end');
+  return { answer, beforeJoin, received };
+};
+
+/** What the model assumes a late subscriber gets: the open block from offset 0, its later delta and its end. */
+const fromTheBeginning = [
+  { type: 'text-start' },
+  { type: 'text-delta', delta: firstHalf, offset: 0 },
+  { type: 'text-delta', delta: secondHalf },
+  { type: 'text-end', content: `${firstHalf}${secondHalf}` },
+];
+
+/** What it gets today (probe F1): the later delta alone, and the end. */
+const fromTheJoin = [
+  { type: 'text-delta', delta: secondHalf },
+  { type: 'text-end', content: `${firstHalf}${secondHalf}` },
+];
+
 afterEach(async () => {
+  for (const release of releases.splice(0)) {
+    release();
+  }
   for (const stop of stops.splice(0)) {
     stop.abort();
   }
@@ -147,39 +294,31 @@ afterEach(async () => {
 });
 
 describe('LiveResume host assumption: a late subscriber', () => {
-  it.fails(
-    'is sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)',
-    async () => {
-      const gateway = heldGateway();
-      const host = await makeLauncher(gateway.fetch);
-      const chatId = 'chat-live-resume';
-      const early = subscribe(host, chatId);
-      const answer = await host.execute({
-        type: 'start',
-        commandId: 'cmd-live-resume',
-        payload: {
-          chatId,
-          runId: 'run-live-resume',
-          trigger: 'submit',
-          message: { id: 'user-1', role: 'user', content: 'hello' },
-        },
-      });
-      expect(answer.status).toBe('applied');
-      /* The step is parked inside its first text block once the early subscriber holds the first delta. */
-      const beforeJoin = await readUntil(early, (event) => event.type === 'text-delta');
-      expect(beforeJoin.map((event) => shape(event))).toContainEqual({ type: 'text-delta', delta: firstHalf });
+  it('is sent, today, only what is published after it joins (the preconditions of the rows below)', async () => {
+    const { answer, beforeJoin, received } = await joinMidBlock();
 
-      const late = subscribe(host, chatId);
-      gateway.release();
-      const received = await readUntil(late, (event) => event.type === 'text-end');
+    expect(answer.status).toBe('applied');
+    expect(textShapes(beforeJoin)).toContainEqual({ type: 'text-delta', delta: firstHalf });
+    expect(textShapes(received)).toEqual(fromTheJoin);
+  }, 30_000);
 
-      expect(received.map((event) => shape(event))).toEqual([
-        { type: 'text-start' },
-        { type: 'text-delta', delta: firstHalf, offset: 0 },
-        { type: 'text-delta', delta: secondHalf },
-        { type: 'text-end', content: `${firstHalf}${secondHalf}` },
-      ]);
-    },
-    30_000,
-  );
+  it.fails('is sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)', async () => {
+    const { received } = await joinMidBlock();
+
+    expect(textShapes(received)).toEqual(fromTheBeginning);
+  }, 30_000);
+
+  it('is sent, today, only what is published after it joins, also after a checkpoint row (the preconditions of the row below)', async () => {
+    const { answer, beforeJoin, received } = await joinAfterCheckpoint();
+
+    expect(answer.status).toBe('applied');
+    expect(textShapes(beforeJoin)).toEqual([{ type: 'text-start' }, { type: 'text-delta', delta: firstHalf }]);
+    expect(textShapes(received)).toEqual(fromTheJoin);
+  }, 30_000);
+
+  it.fails('is sent the open block from offset 0 also after its checkpoint row, which retires nothing (red until W2, the host live tail)', async () => {
+    const { received } = await joinAfterCheckpoint();
+
+    expect(textShapes(received)).toEqual(fromTheBeginning);
+  }, 30_000);
 });

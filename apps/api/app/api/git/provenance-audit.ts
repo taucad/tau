@@ -19,6 +19,7 @@ import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
  * Which projects one run reads (M4 review M3): those of this storage account (none recorded is the default account), the
  * same scope `lfs-integrity` uses, and optionally one project.
  */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- a storage account id and a project id from the operator command; no kinds are declared in the API yet (branded-ids ID9)
 export type AuditScope = Readonly<{ accountId: string; projectId?: string }>;
 
 /** A target outside the run's storage account reached a lease anyway: a backstop the scoped query should never hit. */
@@ -37,6 +38,7 @@ const inAccount = (accountId: string) => or(isNull(project.storageAccountId), eq
 
 /** The project a lease is for, with its storage account as Postgres holds it (none: the default account). */
 export type AuditTarget = Readonly<
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a project id read from Postgres; the API does not brand it yet (branded-ids ID9)
   Pick<typeof project.$inferSelect, 'ownerId' | 'storageAccountId'> & { projectId: string }
 >;
 
@@ -54,6 +56,7 @@ export type ProvenanceAuditDependencies = Readonly<{
 
 /** One repository's line. */
 export type RepositoryAuditLine = Readonly<
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a project id read from Postgres; the API does not brand it yet (branded-ids ID9)
   { kind: 'repository'; projectId: string; generation: number } & (
     | (HistoryAudit & { lfs: Readonly<{ live: number; marked: number }> })
     | { error: string }

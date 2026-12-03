@@ -35,6 +35,7 @@ const orphanCondition = (now: Date): SQL | undefined =>
   );
 
 export type OrphanedLfsOutcome = {
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a project id read from Postgres; the API does not brand it yet (branded-ids ID9)
   readonly projectId: string;
   /** How many objects this pass marked unreachable. */
   readonly marked: number;

@@ -593,6 +593,7 @@ export class GitController implements OnModuleInit {
   @Post(':repo/info/lfs/locks/verify')
   public async lfsLocksVerify(
     @Param('repo') repository: string,
+    // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
     @User('id') userId: string,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -793,7 +794,9 @@ export class GitController implements OnModuleInit {
   private recordHookRefusal(
     refusal: HookRefusal,
     push: Readonly<{
+      // oxlint-disable-next-line tau-lint/branded-id-signature -- the request project id, as the other handlers here take it until the API brands it (branded-ids ID9)
       projectId: string;
+      // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
       userId: string;
       firstBackup: FirstBackup;
       clientRules: ClientRules;

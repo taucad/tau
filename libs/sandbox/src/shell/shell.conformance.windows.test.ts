@@ -1615,7 +1615,9 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   for (const [id, title, body] of nativeWorkerRows(nativeWorkerContext)) {
     conformanceWithin(180_000)(id, title, body);
   }
-  for (const [id, title, body] of launcherProtocolRows(nativeWorkerContext)) conformanceWithin(180_000)(id, title, body);
+  for (const [id, title, body] of launcherProtocolRows(nativeWorkerContext)) {
+    conformanceWithin(180_000)(id, title, body);
+  }
 
   conformance('W07', 'after every launch, each path the suite touched has exactly its original ACL', async () => {
     expect(sddlOf(aclPaths)).toStrictEqual(aclBaseline);

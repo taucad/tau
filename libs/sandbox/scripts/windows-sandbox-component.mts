@@ -97,7 +97,7 @@ export const componentSourceDigest = async (crateRoot: string): Promise<string> 
  */
 export const declaredComponentVersion = (text: string): number | undefined => {
   const found = [...text.matchAll(/^pub const COMPONENT_VERSION: u32 = (\d+);$/gmu)];
-  return found.length === 1 ? Number(found[0]![1]) : undefined;
+  return found.length === 1 ? Number(found[0][1]) : undefined;
 };
 
 /**
@@ -117,13 +117,13 @@ export const componentVersionProblems = (
 ): string[] => {
   const { ledger, base, declared, digest } = input;
   const problems: string[] = [];
-  ledger.versions.forEach((entry, index) => {
+  for (const [index, entry] of ledger.versions.entries()) {
     if (entry.componentVersion !== index + 1) {
       problems.push(
         `${componentVersionsFile} entry ${String(index + 1)} is version ${String(entry.componentVersion)}; versions run 1, 2, 3, … with no gap`,
       );
     }
-  });
+  }
   const latest = ledger.versions.at(-1)!;
   if (declared === undefined) {
     problems.push(`${componentVersionSource} must declare \`pub const COMPONENT_VERSION: u32 = <n>;\` exactly once`);
@@ -138,7 +138,7 @@ export const componentVersionProblems = (
     );
   }
   for (const [index, entry] of (base?.versions ?? []).entries()) {
-    const now = ledger.versions[index];
+    const now = ledger.versions.at(index);
     if (now?.componentVersion !== entry.componentVersion || now.sourceDigest !== entry.sourceDigest) {
       problems.push(
         `${componentVersionsFile} rewrote version ${String(entry.componentVersion)} (${entry.sourceDigest} at the base); recorded versions never change, so a source change needs a new version`,

@@ -24,7 +24,8 @@ import type { WindowsHelperFrame, WindowsLaunchSpec } from '#shell/windows-sandb
 const stampPrefix = 'tau-sandbox-launcher-protocol=';
 const stampPattern = /tau-sandbox-launcher-protocol=\d{10}/gu;
 
-const digestOf = (bytes: Uint8Array): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const digestOf = (bytes: Uint8Array<ArrayBuffer>): string =>
+  `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
 const integer = (value: unknown, name: string): number => {
   assert.ok(typeof value === 'number' && Number.isInteger(value) && value >= 0, `${name} is ${JSON.stringify(value)}`);
@@ -44,19 +45,19 @@ const launcherProtocolOf = (launcher: string): number =>
 const launcherCopy = (
   context: NativeWorkerContext,
   name: string,
-  change: (image: Buffer<ArrayBuffer>) => Buffer<ArrayBuffer>,
+  change: (image: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>,
 ): string => {
   const folder = join(context.root, 'launchers', name);
   mkdirSync(folder, { recursive: true });
   const copy = join(folder, 'tau-windows-sandbox.exe');
-  writeFileSync(copy, change(readFileSync(context.helperPath) as Buffer<ArrayBuffer>));
+  writeFileSync(copy, change(readFileSync(context.helperPath)));
   return copy;
 };
 
 /** The launcher with its protocol stamp rewritten to `protocol`; the stamp must occur exactly once. */
 const stampedLauncher = (context: NativeWorkerContext, protocol: number): string => {
   const copy = launcherCopy(context, `protocol-${String(protocol)}`, (image) => {
-    const text = image.toString('latin1');
+    const text = Buffer.from(image).toString('latin1');
     const found = [...text.matchAll(stampPattern)];
     assert.equal(found.length, 1, `the launcher carries ${String(found.length)} protocol stamps, not one`);
     const patched = Buffer.from(image);
@@ -92,6 +93,7 @@ const workerLaunch = async (
     executableDigest: digestOf(readFileSync(worker)),
     arguments: [],
     workingDirectory: artifacts,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- an environment name
     environment: { SystemRoot: context.systemRoot },
     stdio: { kind: 'pipes', input: true },
     filesystem: { readable: [runtimeRoot], writable: [artifacts], readOnly: [], denied: [] },
@@ -135,7 +137,6 @@ const assertRan = (outcome: Awaited<ReturnType<typeof workerLaunch>>, name: stri
 /** A launch refused before anything changed, `sandbox-unavailable` with `requirement`, and no journal written. */
 const assertRefused = (outcome: Awaited<ReturnType<typeof workerLaunch>>, requirement: string): void => {
   assert.equal(outcome.first.type, 'refused', JSON.stringify(outcome.first));
-  assert.ok(outcome.first.type === 'refused');
   assert.equal(outcome.first.refusal.status, 'sandbox-unavailable', JSON.stringify(outcome.first));
   assert.equal(outcome.first.refusal.requirement, requirement, JSON.stringify(outcome.first));
   assert.equal(existsSync(outcome.journal), false);
@@ -144,13 +145,17 @@ const assertRefused = (outcome: Awaited<ReturnType<typeof workerLaunch>>, requir
 /** The installed component as the launcher's `status --quick` reports it (the shared contract of charter W1). */
 const installedComponent = (
   launcher: string,
-): Readonly<{ componentVersion: number; protocol: number; oldestSupportedLauncher: number; launcherProtocol: number }> => {
-  const status = JSON.parse(execFileSync(launcher, ['status', '--quick'], { encoding: 'utf8', timeout: 30_000 })) as Record<
-    string,
-    unknown
-  >;
+): Readonly<{
+  componentVersion: number;
+  protocol: number;
+  oldestSupportedLauncher: number;
+  launcherProtocol: number;
+}> => {
+  const status = JSON.parse(
+    execFileSync(launcher, ['status', '--quick'], { encoding: 'utf8', timeout: 30_000 }),
+  ) as Record<string, unknown>;
   assert.equal(status['installed'], true, JSON.stringify(status));
-  const persons = status['persons'];
+  const { persons } = status;
   assert.ok(
     Array.isArray(persons) &&
       persons.length > 0 &&

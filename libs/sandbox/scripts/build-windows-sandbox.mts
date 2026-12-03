@@ -73,7 +73,7 @@ const parseArguments = (): Readonly<{ resources: string | undefined; reproduce: 
   if (rest.length !== 2 || flag !== '--resources') {
     throw new TypeError(usage);
   }
-  return { resources: resolve(value!), reproduce };
+  return { resources: resolve(value), reproduce };
 };
 
 /**
@@ -89,8 +89,8 @@ const reproducibleRustFlags = (): string =>
     '-C',
     'link-arg=/Brepro',
     `--remap-path-prefix=${crateRoot}=/tau-windows-sandbox`,
-    `--remap-path-prefix=${process.env['CARGO_HOME'] ?? join(homedir(), '.cargo')}=/cargo`,
-    `--remap-path-prefix=${process.env['RUSTUP_HOME'] ?? join(homedir(), '.rustup')}=/rustup`,
+    `--remap-path-prefix=${process.env.CARGO_HOME ?? join(homedir(), '.cargo')}=/cargo`,
+    `--remap-path-prefix=${process.env.RUSTUP_HOME ?? join(homedir(), '.rustup')}=/rustup`,
   ].join('\u001F');
 
 /**
@@ -172,7 +172,7 @@ const componentIdentity = z.strictObject({
 });
 
 /** What a built executable's `version` says of itself. */
-const versionOf = <T>(executable: string, schema: z.ZodType<T>): T =>
+const versionOf = <T,>(executable: string, schema: z.ZodType<T>): T =>
   schema.parse(
     JSON.parse(execFileSync(executable, ['version'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })),
   );
@@ -199,7 +199,9 @@ const build = (): void => {
 };
 
 /** One built executable: its bytes, checked, and their digest. */
-const checkedImage = async (name: string): Promise<Readonly<{ path: string; image: Uint8Array<ArrayBuffer>; sha256: string }>> => {
+const checkedImage = async (
+  name: string,
+): Promise<Readonly<{ path: string; image: Uint8Array<ArrayBuffer>; sha256: string }>> => {
   const path = resolve(releaseDirectory, name);
   const image = new Uint8Array(await readFile(path));
   const problem = windowsExecutableProblem(image);
@@ -230,13 +232,14 @@ if (reproduce) {
     env: { ...process.env, CARGO_TARGET_DIR: cargoTarget },
   });
   build();
-  const rebuilt = [await checkedImage(launcherName), await checkedImage(componentName)];
+  const rebuiltLauncher = await checkedImage(launcherName);
+  const rebuiltComponent = await checkedImage(componentName);
   console.log(
-    `Rebuilt from clean: ${launcherName} sha256:${rebuilt[0]!.sha256}, ${componentName} sha256:${rebuilt[1]!.sha256}`,
+    `Rebuilt from clean: ${launcherName} sha256:${rebuiltLauncher.sha256}, ${componentName} sha256:${rebuiltComponent.sha256}`,
   );
-  if (rebuilt[0]!.sha256 !== launcher.sha256 || rebuilt[1]!.sha256 !== component.sha256) {
+  if (rebuiltLauncher.sha256 !== launcher.sha256 || rebuiltComponent.sha256 !== component.sha256) {
     throw new Error(
-      `Two builds of one commit differ: ${launcherName} ${launcher.sha256} then ${rebuilt[0]!.sha256}, ${componentName} ${component.sha256} then ${rebuilt[1]!.sha256}.`,
+      `Two builds of one commit differ: ${launcherName} ${launcher.sha256} then ${rebuiltLauncher.sha256}, ${componentName} ${component.sha256} then ${rebuiltComponent.sha256}.`,
     );
   }
 }

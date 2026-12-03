@@ -37,7 +37,7 @@ const ledgerOf = (...digests: readonly string[]): ComponentLedger => ({
   versions: digests.map((sourceDigest, index) => ({ componentVersion: index + 1, sourceDigest })),
 });
 
-test('C02: the component source is everything the component is compiled from, and nothing of the launcher', async () => {
+await test('C02: the component source is everything the component is compiled from, and nothing of the launcher', async () => {
   for (const path of ['Cargo.toml', 'Cargo.lock', 'src/lib.rs', 'src/win/util.rs', 'src/component/win/setup.rs']) {
     assert.equal(isComponentSource(path), true, path);
   }
@@ -52,7 +52,7 @@ test('C02: the component source is everything the component is compiled from, an
   );
 });
 
-test('C02: a source change without a version bump fails; a bump that appends a version passes', () => {
+await test('C02: a source change without a version bump fails; a bump that appends a version passes', () => {
   /* Unchanged: the source still has version 1's digest. */
   assert.deepEqual(
     componentVersionProblems({ ledger: ledgerOf(digestA), base: ledgerOf(digestA), declared: 1, digest: digestA }),
@@ -66,7 +66,7 @@ test('C02: a source change without a version bump fails; a bump that appends a v
     digest: digestB,
   });
   assert.equal(unbumped.length, 1);
-  assert.match(unbumped[0]!, /source changed.*raise COMPONENT_VERSION/u);
+  assert.match(unbumped[0], /source changed.*raise COMPONENT_VERSION/u);
   /* Source changed and version 1's digest rewritten to fit: the history says version 1 was other source. */
   const rewritten = componentVersionProblems({
     ledger: ledgerOf(digestB),
@@ -75,11 +75,15 @@ test('C02: a source change without a version bump fails; a bump that appends a v
     digest: digestB,
   });
   assert.equal(rewritten.length, 1);
-  assert.match(rewritten[0]!, /rewrote version 1/u);
+  assert.match(rewritten[0], /rewrote version 1/u);
   /* A new entry without raising the declared version, and the declared version without a new entry. */
   assert.match(
-    componentVersionProblems({ ledger: ledgerOf(digestA, digestB), base: ledgerOf(digestA), declared: 1, digest: digestB })
-      .join('\n'),
+    componentVersionProblems({
+      ledger: ledgerOf(digestA, digestB),
+      base: ledgerOf(digestA),
+      declared: 1,
+      digest: digestB,
+    }).join('\n'),
     /declares version 1, but the last entry .* is version 2/u,
   );
   assert.notDeepEqual(
@@ -112,11 +116,11 @@ test('C02: a source change without a version bump fails; a bump that appends a v
   assert.throws(() => parseComponentLedger('{"versions":[{"componentVersion":1,"sourceDigest":"sha256:x"}]}'));
 });
 
-test('C02: the component in this checkout matches its ledger, and the ledger only grew since the base', async () => {
+await test('C02: the component in this checkout matches its ledger, and the ledger only grew since the base', async () => {
   const ledger = parseComponentLedger(await readFile(resolve(crateRoot, componentVersionsFile), 'utf8'));
   const declared = declaredComponentVersion(await readFile(resolve(crateRoot, componentVersionSource), 'utf8'));
   const digest = await componentSourceDigest(crateRoot);
-  const base = process.env['NX_BASE'] ?? 'origin/main';
+  const base = process.env.NX_BASE ?? 'origin/main';
   let atBase: ComponentLedger | undefined;
   try {
     atBase = ledgerAt(crateRoot, base);

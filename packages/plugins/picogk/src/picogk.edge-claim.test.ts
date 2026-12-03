@@ -90,6 +90,7 @@ vi.mock('@taucad/native-process-core', async (importOriginal) => ({
   createWorkspaceMirror: vi.fn(async () => ({
     artifactPath: '/private',
     sync: vi.fn(async () => ['main.cs']),
+    revision: vi.fn(() => 0),
     cleanup: vi.fn(async () => undefined),
   })),
 }));

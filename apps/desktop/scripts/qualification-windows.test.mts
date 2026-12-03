@@ -17,7 +17,17 @@ import {
   readWindowsConsumerResponse,
   windowsQualificationInstallationPath,
   setUpWindowsQualificationSandbox,
+  assertWindowsSandboxMigrated,
+  assertWindowsUpdateDrill,
+  classifyWindowsElevations,
+  parseWindowsComponentPlan,
+  provisionWindowsQualificationSandbox,
+  windowsCommandVerb,
+  windowsElevationEvidence,
+  windowsSandboxLayout,
+  windowsUpdateDrillMode,
 } from './qualification-windows.mjs';
+import type { WindowsMigrationObservation, WindowsProcessStart } from './qualification-windows.mjs';
 import { createQualificationReinstallGuard, QualificationUnavailable } from './qualification-platform-types.mjs';
 import {
   assertWindowsConsumerHost,
@@ -25,7 +35,326 @@ import {
   windowsConsumerHostDigest,
 } from './qualification-evidence.mjs';
 /* oxlint-enable no-restricted-imports */
+/** Windows sandbox charter W7a: the update drill's layout, classification, U01 and M01 judgements, off any host. */
+const updateDrill = async (): Promise<void> => {
+  const install = String.raw`C:\Users\runneradmin\AppData\Local\Programs\tau-q-12345678`;
+  const component = win32.join(install, 'resources', 'windows-sandbox', 'win32-x64', 'tau-sandbox-component.exe');
+  assert.equal(windowsCommandVerb(`"${component}" setup --for-user S-1-5-21-1`), 'setup');
+  assert.equal(windowsCommandVerb(String.raw`C:\x\tau-windows-sandbox.exe  revoke`), 'revoke');
+  assert.equal(windowsCommandVerb(String.raw`C:\x\tau-windows-sandbox.exe`), undefined);
+  assert.equal(windowsCommandVerb(`"${component}" "status" --quick`), undefined);
+
+  const sid = 'S-1-5-21-1-2-3-1001';
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tau-windows-drill-')));
+  try {
+    const layoutOf = async (name: string, files: readonly string[]) => {
+      const directory = join(root, name, 'resources', 'windows-sandbox', 'win32-x64');
+      await mkdir(directory, { recursive: true });
+      await Promise.all(files.map(async (file) => writeFile(join(directory, file), 'x')));
+      return windowsSandboxLayout(join(root, name));
+    };
+    const v1 = await layoutOf('v1', ['tau-windows-sandbox.exe']);
+    assert.equal(v1.kind, 'v1');
+    // W1 ships the component beside a launcher that keeps the helper's file name.
+    const split = await layoutOf('split', ['tau-windows-sandbox.exe', 'tau-sandbox-component.exe', 'manifest.json']);
+    const payload = join(root, 'split', 'resources', 'windows-sandbox', 'win32-x64');
+    assert.deepEqual(split, {
+      kind: 'component',
+      launcher: join(payload, 'tau-windows-sandbox.exe'),
+      component: join(payload, 'tau-sandbox-component.exe'),
+    });
+    // W3 renames the launcher to the charter's name.
+    const renamed = await layoutOf('renamed', ['tau-sandbox-launcher.exe', 'tau-sandbox-component.exe']);
+    const renamedPayload = join(root, 'renamed', 'resources', 'windows-sandbox', 'win32-x64');
+    assert.deepEqual(renamed, {
+      kind: 'component',
+      launcher: join(renamedPayload, 'tau-sandbox-launcher.exe'),
+      component: join(renamedPayload, 'tau-sandbox-component.exe'),
+    });
+    await assert.rejects(layoutOf('half', ['tau-sandbox-component.exe']), /component without a launcher/u);
+    await assert.rejects(layoutOf('orphan', ['tau-sandbox-launcher.exe']), /launcher without the component/u);
+    await assert.rejects(layoutOf('none', ['README.md']), /no Windows sandbox payload/u);
+    assert.equal(windowsUpdateDrillMode(v1, v1), 'not-applicable');
+    assert.equal(windowsUpdateDrillMode(v1, split), 'first-candidate');
+    assert.equal(windowsUpdateDrillMode(split, split), 'steady');
+    assert.throws(() => windowsUpdateDrillMode(split, v1), /back to a v1 helper/u);
+
+    /* The hosted runner provisions a component build only when its installer did not (charter W3). */
+    const calls: string[][] = [];
+    const answer = (listed: readonly boolean[]) => {
+      let statusReads = 0;
+      return (file: string, arguments_: readonly string[]) => {
+        calls.push([win32.basename(file), ...arguments_]);
+        if (file.endsWith('whoami.exe')) {
+          return { status: 0, stdout: `"runner\\me","${sid}"\r\n`, stderr: '' };
+        }
+        if (arguments_[0] === 'status') {
+          // W1 prints only `installed` before any setup has run.
+          return {
+            status: 0,
+            stdout: JSON.stringify(
+              listed[statusReads++]
+                ? { installed: true, componentVersion: 1, protocol: 2, oldestSupportedLauncher: 1, persons: [{ sid }] }
+                : { installed: false },
+            ),
+            stderr: '',
+          };
+        }
+        return { status: 0, stdout: '', stderr: '' };
+      };
+    };
+    assert.equal(
+      await provisionWindowsQualificationSandbox(join(root, 'split'), { systemRoot: 'C:/W', run: answer([true]) }),
+      'installer',
+    );
+    assert.ok(!calls.some((call) => call.includes('setup')));
+    calls.length = 0;
+    assert.equal(
+      await provisionWindowsQualificationSandbox(join(root, 'split'), {
+        systemRoot: 'C:/W',
+        run: answer([false, true]),
+      }),
+      'harness',
+    );
+    assert.deepEqual(
+      calls.filter((call) => call[0] === 'tau-sandbox-component.exe').map((call) => call.slice(1).join(' ')),
+      ['status --quick', `setup --for-user ${sid}`, 'status --quick'],
+    );
+    await assert.rejects(
+      provisionWindowsQualificationSandbox(join(root, 'split'), { systemRoot: 'C:/W', run: answer([false, false]) }),
+      /does not list the runner/u,
+    );
+    calls.length = 0;
+    assert.equal(
+      await provisionWindowsQualificationSandbox(join(root, 'v1'), {
+        systemRoot: 'C:/W',
+        run: (file, arguments_) =>
+          file.endsWith('whoami.exe')
+            ? { status: 0, stdout: `"runner\\me","${sid}"`, stderr: '' }
+            : { status: 0, stdout: arguments_[0] === 'status' ? '{"installed":true}' : '', stderr: '' },
+      }),
+      'v1-helper',
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+
+  let record = 0;
+  const start = (fields: Partial<WindowsProcessStart> & Pick<WindowsProcessStart, 'pid' | 'creatorPid' | 'image'>) => ({
+    recordId: ++record,
+    time: '2026-12-03T22:00:00.000Z',
+    commandLine: `"${fields.image}"`,
+    elevationType: 1,
+    integrityRid: 12_288,
+    ...fields,
+  });
+  const tauMain = 100;
+  const harness = 900;
+  /* Hosted runner: UAC off, every process inherits the runner's full administrator token. Only the prompt, the
+   * sandbox's privileged verbs and RunAs requests can be told apart, and only Tau's are counted. */
+  const hosted = { elevationType: 1, integrityRid: 12_288 };
+  const update = start({
+    pid: 200,
+    creatorPid: tauMain,
+    image: String.raw`C:\Users\r\AppData\Local\tau-desktop-updater\pending\Tau Staging Setup.exe`,
+  });
+  const tauB = start({ pid: 300, creatorPid: 200, image: win32.join(install, 'Tau.exe') });
+  const plan = start({
+    pid: 310,
+    creatorPid: 200,
+    image: component,
+    commandLine: `"${component}" plan --for-user ${sid}`,
+  });
+  const maintenance = start({
+    pid: 400,
+    creatorPid: 4,
+    image: String.raw`C:\Windows\System32\svchost.exe`,
+    integrityRid: 16_384,
+  });
+  const steady = classifyWindowsElevations({
+    starts: [update, tauB, plan, maintenance],
+    baseline: hosted,
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.deepEqual(
+    steady.map((entry) => [entry.pid, entry.reasons, entry.attributed, entry.root]),
+    [[400, ['token-raise'], false, false]],
+  );
+  assert.doesNotThrow(() => {
+    assertWindowsUpdateDrill({ mode: 'steady', elevated: steady, component });
+  });
+
+  /* Run 47072692110's world after W3 would have failed: the app asks for setup on its own after the update. */
+  const runAs = start({
+    pid: 500,
+    creatorPid: 300,
+    image: String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
+    commandLine: `powershell.exe -NoProfile -Command "Start-Process -FilePath '${component}' -Verb RunAs -ArgumentList 'setup'"`,
+  });
+  const lazySetup = start({
+    pid: 510,
+    creatorPid: 500,
+    image: component,
+    commandLine: `"${component}" setup --for-user ${sid}`,
+  });
+  const lazyChild = start({ pid: 520, creatorPid: 510, image: String.raw`C:\Windows\System32\netsh.exe` });
+  const unasked = classifyWindowsElevations({
+    starts: [update, tauB, runAs, lazySetup, lazyChild],
+    baseline: hosted,
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.deepEqual(
+    unasked.map((entry) => [entry.pid, entry.reasons, entry.attributed, entry.root]),
+    [
+      [500, ['runas-request'], true, true],
+      [510, ['sandbox-privileged'], true, false],
+    ],
+  );
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'steady', elevated: unasked, component });
+  }, /U01: Tau started 1 elevated process\(es\) across the update: powershell\.exe \(pid 500, runas-request\)/u);
+
+  /* First candidate: the harness invokes the repair once; its setup and the setup's children are one elevation. */
+  const repair = start({
+    pid: 600,
+    creatorPid: harness,
+    image: component,
+    commandLine: `"${component}" setup --for-user ${sid}`,
+  });
+  const repairChild = start({
+    pid: 610,
+    creatorPid: 600,
+    image: String.raw`C:\Windows\System32\icacls.exe`,
+    elevationType: 2,
+  });
+  const first = classifyWindowsElevations({
+    starts: [update, tauB, repair, repairChild],
+    baseline: { elevationType: 3, integrityRid: 8192 },
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.deepEqual(
+    first.map((entry) => [entry.pid, entry.reasons, entry.root]),
+    [
+      [200, ['token-raise'], true],
+      [300, ['token-raise'], false],
+      [600, ['token-raise', 'sandbox-privileged'], true],
+      [610, ['token-raise'], false],
+    ],
+  );
+  const firstHosted = classifyWindowsElevations({
+    starts: [update, tauB, repair, repairChild],
+    baseline: hosted,
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.doesNotThrow(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: firstHosted, component });
+  });
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: first, component });
+  }, /expected exactly the repair action's setup/u);
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: steady, component });
+  }, /saw none/u);
+  const elsewhere = String.raw`C:\Temp\tau-sandbox-component.exe`;
+  assert.throws(() => {
+    assertWindowsUpdateDrill({
+      mode: 'first-candidate',
+      elevated: classifyWindowsElevations({
+        starts: [start({ pid: 700, creatorPid: harness, image: elsewhere, commandLine: `"${elsewhere}" setup` })],
+        baseline: hosted,
+        tauPids: [],
+        tauDirectories: [install],
+      }),
+      component,
+    });
+  }, /tau-sandbox-component\.exe \(pid 700, sandbox-privileged\)/u);
+
+  /* A process id reused by an unrelated process leaves Tau's lineage; the prompt itself is always Tau's to answer for. */
+  const reused = classifyWindowsElevations({
+    starts: [
+      start({ pid: 300, creatorPid: 4, image: String.raw`C:\Windows\System32\svchost.exe`, integrityRid: 8192 }),
+      start({ pid: 800, creatorPid: 300, image: String.raw`C:\Windows\System32\cmd.exe`, elevationType: 2 }),
+      start({
+        pid: 810,
+        creatorPid: 640,
+        image: String.raw`C:\Windows\System32\consent.exe`,
+        elevationType: 1,
+        integrityRid: 16_384,
+      }),
+    ],
+    baseline: { elevationType: 3, integrityRid: 8192 },
+    tauPids: [300],
+    tauDirectories: [install],
+  });
+  assert.deepEqual(
+    reused.map((entry) => [entry.pid, entry.attributed, entry.root]),
+    [
+      [800, false, false],
+      [810, true, true],
+    ],
+  );
+  const evidence = windowsElevationEvidence({
+    baseline: hosted,
+    fromRecordId: 1,
+    startedAt: 'a',
+    endedAt: 'b',
+    control: { pid: 1, recordId: 2, commandLine: true },
+    starts: 3,
+    elevated: reused,
+  });
+  assert.deepEqual(
+    (evidence as { elevated: Array<{ image: string; commandLine?: string }> }).elevated.map((entry) => [
+      entry.image,
+      entry.commandLine,
+    ]),
+    [
+      ['cmd.exe', undefined],
+      [String.raw`C:\Windows\System32\consent.exe`, String.raw`"C:\Windows\System32\consent.exe"`],
+    ],
+  );
+
+  assert.equal(parseWindowsComponentPlan('migrate\r\n'), 'migrate');
+  assert.equal(parseWindowsComponentPlan('"current"'), 'current');
+  assert.equal(parseWindowsComponentPlan('{"plan":"upgrade","componentVersion":"1"}'), 'upgrade');
+  assert.throws(() => parseWindowsComponentPlan('ready'));
+
+  const migrated: WindowsMigrationObservation = {
+    sid,
+    planBefore: 'migrate',
+    planAfter: 'current',
+    status: { installed: true, componentVersion: 1, protocol: 1, oldestSupportedLauncher: 1, persons: [sid] },
+    v1AccountSid: 'S-1-5-21-1-2-3-1002',
+    v1Account: 0,
+    v1Profile: 0,
+    programDataSandbox: false,
+    v1FirewallRules: 0,
+    v1WfpMentions: 0,
+  };
+  assert.doesNotThrow(() => {
+    assertWindowsSandboxMigrated(migrated);
+  });
+  assert.throws(() => {
+    assertWindowsSandboxMigrated({
+      ...migrated,
+      planBefore: 'provision',
+      status: { ...migrated.status, persons: [] },
+      v1Account: 1,
+      programDataSandbox: true,
+      v1WfpMentions: 4,
+    });
+  }, /M01: plan before repair answered provision, not migrate; the component record does not list this person; the v1 TauSandbox account remains; %ProgramData%\\Tau\\Sandbox remains; 4 WFP filter line\(s\) still name the v1 account/u);
+  // A record only a v1 helper wrote carries no component version or protocol range.
+  assert.throws(() => {
+    assertWindowsSandboxMigrated({ ...migrated, status: { installed: true, persons: [sid] } });
+  }, /M01: the component record carries no component version; the component protocol is missing or below its oldest supported launcher$/u);
+  console.log('PASS the Windows update drill classifies elevations and judges U01 and M01 (charter W7a)');
+};
 const main = async (): Promise<void> => {
+  await updateDrill();
   {
     /* The hosted runner sets the sandbox up before Build123d (run 44709543167 timed out on its kernel option). */
     const installationPath = String.raw`C:\Users\runner\AppData\Local\Programs\tau-q`;

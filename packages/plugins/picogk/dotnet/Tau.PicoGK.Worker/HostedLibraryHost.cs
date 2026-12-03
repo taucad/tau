@@ -26,16 +26,19 @@ internal sealed class HostedLibraryHost : ILibraryHost, IDisposable
     private readonly CancellationToken cancellation;
     private readonly ComputeWorkerSession? compute;
     private readonly MeshingOptions? meshing;
+    private readonly bool retainScene;
     private ModelExecutionResult? result;
+    private RetainedScene? retained;
     private bool disposed;
 
     internal HostedLibraryHost(string artifactRoot, CancellationToken cancellation = default, ComputeWorkerSession? compute = null,
-        MeshingOptions? meshing = null)
+        MeshingOptions? meshing = null, bool retainScene = false)
     {
         this.artifactRoot = Path.GetFullPath(artifactRoot);
         this.cancellation = cancellation;
         this.compute = compute;
         this.meshing = meshing;
+        this.retainScene = retainScene;
         Directory.CreateDirectory(this.artifactRoot);
     }
 
@@ -67,7 +70,7 @@ internal sealed class HostedLibraryHost : ILibraryHost, IDisposable
 #endif
         TauComputeRun? reuse = null;
         ExceptionDispatchInfo? failure = null;
-        var backend = new CaptureViewerBackend(artifactRoot);
+        var backend = new CaptureViewerBackend(artifactRoot) { RecordsVoxelSources = retainScene };
         var log = new LogConsole();
         try
         {
@@ -152,14 +155,28 @@ internal sealed class HostedLibraryHost : ILibraryHost, IDisposable
             Library.UnregisterGlobalViewer();
             Library.UnregisterGlobalLog();
             Library.UnregisterGlobalLibrary();
-            Cleanup(() => viewer?.Dispose());
-            Cleanup(() => library?.Dispose());
-            Cleanup(backend.Dispose);
+            // PG-14: a build that succeeded through its own teardown hands its finished scene on, so an export can
+            // mesh it again without running the model. A failed build has no library or viewer to keep.
+            if (retainScene && failure is null) retained = new RetainedScene(library!, viewer!, backend, library!.fVoxelSize);
+            else
+            {
+                Cleanup(() => viewer?.Dispose());
+                Cleanup(() => library?.Dispose());
+                Cleanup(backend.Dispose);
+            }
         }
         if (failure is not null)
         {
             failure.Throw();
         }
+    }
+
+    /// <summary>The finished scene of a successful build that asked to retain it; the caller owns it from here.</summary>
+    internal RetainedScene? TakeRetained()
+    {
+        var scene = retained;
+        retained = null;
+        return scene;
     }
 
     internal ModelExecutionResult TakeResult() => result
@@ -253,7 +270,118 @@ internal sealed class GeometrySnapshot
 
 internal sealed record PrototypeLayout(ExtractedComponent Component, int[] Sources, LayoutStability? Stability);
 
-internal readonly record struct GeometryPublication(GeometrySnapshot Geometry, Matrix4x4 SourceMatrix, bool IsPlaced, BBox3 SourceBounds);
+internal readonly record struct GeometryPublication(GeometrySnapshot Geometry, Matrix4x4 SourceMatrix, bool IsPlaced, BBox3 SourceBounds)
+{
+    /// <summary>The Voxels a surface was meshed from and its grid revision then; absent for meshes and lines.</summary>
+    internal VoxelSource? Voxels { get; init; }
+}
+
+/// <summary>
+/// The Voxels behind a displayed surface and the grid revision it was meshed at (PG-14). While the revision
+/// is unchanged and trusted, meshing the Voxels again gives the surface a build at that meshing would have shown.
+/// </summary>
+internal sealed record VoxelSource(Voxels Voxels, TauComputeIdentity Identity)
+{
+    internal static VoxelSource Read(Voxels voxels) => new(voxels, voxels.TauReadComputeIdentity());
+
+    /// <summary>
+    /// Whether the Voxels still holds the grid it was shown with. An untrusted revision (a raw alias that can
+    /// change the grid without advancing it) never qualifies; a disposed Voxels has no grid left to mesh.
+    /// </summary>
+    internal bool Unchanged()
+    {
+        try
+        {
+            return Identity.Trusted && Voxels.TauReadComputeIdentity().Equals(Identity);
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>Owns a build's kept scene until <see cref="Take"/> hands it on; disposing first releases it.</summary>
+internal sealed class SceneHandoff : IDisposable
+{
+    internal SceneHandoff(ModelExecutionResult execution)
+    {
+        Scene = execution.Retained;
+        // A worker that recycles after this response keeps nothing.
+        if (execution.RecycleAfterResponse) Dispose();
+    }
+
+    internal RetainedScene? Scene { get; private set; }
+
+    /// <summary>The token the build's response names, or null when nothing is kept.</summary>
+    internal string? Token => Scene?.Token;
+
+    internal RetainedScene? Take()
+    {
+        var taken = Scene;
+        Scene = null;
+        return taken;
+    }
+
+    public void Dispose() => Take()?.Dispose();
+}
+
+/// <summary>
+/// A finished build's library and scene, kept after its response so an export can mesh the same Voxels at
+/// another meshing without running the model again (PG-14). One at a time; the next build releases it first.
+/// </summary>
+internal sealed class RetainedScene : IDisposable
+{
+    private readonly Library library;
+    private readonly Viewer viewer;
+    private readonly CaptureViewerBackend backend;
+    private readonly float voxelSize;
+    private bool disposed;
+
+    internal RetainedScene(Library library, Viewer viewer, CaptureViewerBackend backend, float voxelSize)
+    {
+        this.library = library;
+        this.viewer = viewer;
+        this.backend = backend;
+        this.voxelSize = voxelSize;
+        Token = Guid.NewGuid().ToString("N");
+    }
+
+    /// <summary>Names this scene to the host; a remesh naming any other scene is refused.</summary>
+    internal string Token { get; }
+
+    /// <summary>
+    /// The scene as a build at <paramref name="meshing"/> would have delivered it, or null when a displayed
+    /// Voxels changed or was disposed after it was shown, so only running the model again can answer.
+    /// </summary>
+    internal ModelExecutionResult? Remesh(MeshingOptions? meshing)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        library.TauSetMeshing(meshing?.Adaptivity ?? 0, meshing?.Relax ?? false);
+        if (backend.Remesh() is not { } captured) return null;
+        return new ModelExecutionResult(
+            captured.Components,
+            library.nTotalMemUsage(),
+            false,
+            new ModelTimings(0, 0, captured.MeshConstruction, captured.MeshExtraction, captured.NormalGeneration, 0),
+            captured.Mechanism,
+            captured.Warnings,
+            captured.Resources, captured.WorkCounters) with { VoxelSize = voxelSize, Meshing = meshing };
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        // The order a build's own teardown uses; each owner is released even if another fails.
+        try { viewer.Dispose(); }
+        finally
+        {
+            try { library.Dispose(); }
+            finally { backend.Dispose(); }
+        }
+    }
+}
 
 /// <summary>
 /// Applies hosted viewer calls on a bounded pump. One drained batch is one native-style poll update;
@@ -262,6 +390,11 @@ internal readonly record struct GeometryPublication(GeometrySnapshot Geometry, M
 internal sealed class CaptureViewerBackend : IViewerBackend
 {
     internal TauComputeRun? ComputeReuse { get; set; }
+    /// <summary>
+    /// Keep each displayed Voxels, with its revision when shown, so the scene can be meshed again (PG-14). This
+    /// holds a shown Voxels alive while it stays in the scene, which a build that never remeshes does not need.
+    /// </summary>
+    internal bool RecordsVoxelSources { get; init; }
     private static readonly Material DefaultMaterial = new(new ColorFloat("B8BCC4"), 0f, 0.7f);
     private readonly object gate = new();
     private readonly object geometryGate = new();
@@ -623,6 +756,48 @@ internal sealed class CaptureViewerBackend : IViewerBackend
         }
     }
 
+    /// <summary>
+    /// PG-14: the completed scene with every displayed Voxels meshed again at the library's current meshing,
+    /// in scene order through the same capture a build makes, so equal surfaces share a prototype exactly as
+    /// they would in a build at that meshing. Null, with the scene untouched, when any displayed Voxels changed
+    /// or was disposed after it was shown.
+    /// </summary>
+    internal CapturedScene? Remesh()
+    {
+        Complete();
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            if (objects.Any(item => item.Voxels is { } source && !source.Unchanged())) return null;
+            lock (geometryGate)
+            {
+                meshConstruction = meshExtraction = normalGeneration = 0;
+                capturedSnapshots = geometryCopies = inputVertices = inputIndices = 0;
+                normalLayouts = uvLayouts = materialProjections = 0;
+            }
+            for (var index = 0; index < objects.Count; index++)
+            {
+                var item = objects[index];
+                if (item.Voxels is not { } source) continue;
+                // The capture's own reference is the object's: a build hands it from the command to the object.
+                var publication = SnapshotGeometry(source.Voxels);
+                var replacement = item with
+                {
+                    Geometry = publication.Geometry,
+                    SourceMatrix = publication.SourceMatrix,
+                    IsPlaced = publication.IsPlaced,
+                    SourceBounds = publication.SourceBounds,
+                };
+                objects[index] = replacement;
+                objectIndex.AddOrUpdate(source.Voxels, replacement);
+                ReleaseGeometry(item.Geometry);
+            }
+            var resources = new MaterialResources();
+            return new CapturedScene(MaterializeComponents(resources), meshConstruction, meshExtraction, normalGeneration, mechanism, warnings.ToArray(), resources,
+                new WorkCounters(capturedSnapshots, geometryCopies, inputVertices, inputIndices, normalLayouts, uvLayouts, materialProjections));
+        }
+    }
+
     public void Dispose()
     {
         lock (gate)
@@ -818,7 +993,8 @@ internal sealed class CaptureViewerBackend : IViewerBackend
             Matrix4x4.Identity,
             publication.SourceMatrix,
             publication.IsPlaced,
-            publication.SourceBounds);
+            publication.SourceBounds,
+            publication.Voxels);
         if (objectIndex.TryGetValue(identity, out var existing))
         {
             objects.Remove(existing);
@@ -849,6 +1025,8 @@ internal sealed class CaptureViewerBackend : IViewerBackend
     private GeometryPublication SnapshotGeometry(object source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        // Read before meshing, on the thread that shows it: the revision this surface is meshed from.
+        var voxelSource = RecordsVoxelSources && source is Voxels shown ? VoxelSource.Read(shown) : null;
         var construction = Stopwatch.StartNew();
         var capture = source switch
         {
@@ -872,7 +1050,7 @@ internal sealed class CaptureViewerBackend : IViewerBackend
                 if (geometry.TryGetValue(key, out var existing))
                 {
                     existing.Owners++;
-                    return new(existing, placement?.Matrix ?? Matrix4x4.Identity, placement?.IsPlaced ?? false, placement?.Bounds ?? BoundsOf(existing));
+                    return new(existing, placement?.Matrix ?? Matrix4x4.Identity, placement?.IsPlaced ?? false, placement?.Bounds ?? BoundsOf(existing)) { Voxels = voxelSource };
                 }
                 GeometrySnapshot snapshot;
                 if (placement is null)
@@ -889,7 +1067,7 @@ internal sealed class CaptureViewerBackend : IViewerBackend
                 else snapshot = leased = new GeometrySnapshot(kind, capture) { Identity = key, Owners = 1 };
                 geometry.Add(key, snapshot);
                 geometryBytes += snapshot.ByteLength;
-                return new(snapshot, placement?.Matrix ?? Matrix4x4.Identity, placement?.IsPlaced ?? false, placement?.Bounds ?? BoundsOf(snapshot));
+                return new(snapshot, placement?.Matrix ?? Matrix4x4.Identity, placement?.IsPlaced ?? false, placement?.Bounds ?? BoundsOf(snapshot)) { Voxels = voxelSource };
             }
         }
         finally
@@ -1231,6 +1409,7 @@ internal sealed class CaptureViewerBackend : IViewerBackend
         Matrix4x4 Matrix,
         Matrix4x4 SourceMatrix,
         bool IsPlaced,
-        BBox3 SourceBounds);
+        BBox3 SourceBounds,
+        VoxelSource? Voxels = null);
     private sealed record Material(ColorFloat Color, float Metallic, float Roughness, global::PicoGK.Material? Authored = null, Dictionary<byte[], string>? ImageDigests = null);
 }

@@ -87,10 +87,29 @@ const meshingUnsupportedIssue = (requested: PicogkMeshing): KernelIssue => ({
   details: { reason: 'meshing-unsupported', meshAdaptivity: requested.adaptivity },
 });
 
+/**
+ * PG-14: the scene the worker kept after this context's last build, with the inputs that build read. A later
+ * evaluation that reads the same inputs asks the worker to mesh that scene again instead of running the model: an
+ * export after a Balanced view is the same build at the uniform meshing.
+ */
+type KeptScene = {
+  readonly token: string;
+  readonly entryPath: string;
+  readonly parameters: string;
+  readonly revision: number;
+  readonly authoredFiles: NonNullable<PicogkNativeHandle['authoredFiles']>;
+};
+const keptScenes = new WeakMap<PicogkKernelContext, KeptScene>();
+
 /** Environment-owned resources behind the shared PicoGK behavior. @internal */
 export type PicogkKernelContext = {
   readonly mirror: {
     readonly sync: (services: KernelServices) => Promise<readonly string[]>;
+    /**
+     * Advances whenever a sync changes a mirrored file. Equal readings around two builds mean the second reads
+     * exactly what the first read; without it, every evaluation runs the model.
+     */
+    readonly revision?: () => number;
     readonly cleanup: () => Promise<void>;
   };
   readonly session: Pick<PicogkSession, 'recycle' | 'sampleResident' | 'cleanup'> & {
@@ -253,33 +272,66 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
         const text = await services.filesystem.readFile(manifest, 'utf8');
         manifestIssues.push(...libraryVersionMismatches(manifest, text));
       }
+      const revision = context.mirror.revision?.();
+      // Equal parameters in another key order only cost a build: the comparison never serves a different scene.
+      const inputs = JSON.stringify(parameters);
+      const kept = keptScenes.get(context);
       const span = services.tracer.startSpan('picogk.build', { entryPath });
       let computeJob: Awaited<ReturnType<ReturnType<typeof createComputeWorkerTransport>['open']>>;
       try {
-        try {
-          computeJob = await context.computeTransport?.open({
-            compute: services.compute,
-            sessionRoot: context.artifactPath,
-            signal: services.signal,
-          });
-        } catch (error) {
-          services.signal.throwIfAborted();
-          services.logger.debug(`PicoGK compute preload bypass: ${String(error)}`);
+        let result: PicogkBuild | undefined;
+        // The kept scene this evaluation was served from, when the worker meshed it again instead of running the model.
+        let servedFrom: KeptScene | undefined;
+        if (kept && kept.revision === revision && kept.entryPath === entryPath && kept.parameters === inputs) {
+          try {
+            result = await context.session.request({
+              operationId: services.operationId,
+              method: 'remesh',
+              params: { sceneToken: kept.token, ...(meshing ? { meshing } : {}) },
+              schema: picogkBuildSchema,
+              signal: services.signal,
+              cancelMethod: 'cancel',
+            });
+            servedFrom = kept;
+          } catch (error) {
+            /* The worker no longer keeps that scene (a recycle, a newer build, a Voxels that changed after it was
+             * shown, or a layer that predates remeshing): run the model as before. */
+            services.signal.throwIfAborted();
+            if (!(error instanceof PicogkWorkerError)) {
+              throw error;
+            }
+            keptScenes.delete(context);
+            services.logger.debug(`PicoGK remesh fell back to a build: ${error.message}`);
+          }
         }
-        const result = await context.session.request({
-          operationId: services.operationId,
-          method: 'build',
-          params: {
-            entryPath,
-            parameters,
-            ...(computeJob ? { computeReuse: computeJob.request } : {}),
-            ...(meshing ? { meshing } : {}),
-          },
-          schema: picogkBuildSchema,
-          signal: computeJob?.signal ?? services.signal,
-          // W17: an abort stops the build cooperatively rather than ending the worker generation.
-          cancelMethod: 'cancel',
-        });
+        if (!result) {
+          // A build releases whatever scene the worker kept before it starts.
+          keptScenes.delete(context);
+          try {
+            computeJob = await context.computeTransport?.open({
+              compute: services.compute,
+              sessionRoot: context.artifactPath,
+              signal: services.signal,
+            });
+          } catch (error) {
+            services.signal.throwIfAborted();
+            services.logger.debug(`PicoGK compute preload bypass: ${String(error)}`);
+          }
+          result = await context.session.request({
+            operationId: services.operationId,
+            method: 'build',
+            params: {
+              entryPath,
+              parameters,
+              ...(computeJob ? { computeReuse: computeJob.request } : {}),
+              ...(meshing ? { meshing } : {}),
+            },
+            schema: picogkBuildSchema,
+            signal: computeJob?.signal ?? services.signal,
+            // W17: an abort stops the build cooperatively rather than ending the worker generation.
+            cancelMethod: 'cancel',
+          });
+        }
         try {
           if (meshing && !sameMeshing(meshing, result.meshing)) {
             /* A worker that predates adaptive meshing ignores the request and builds the uniform mesh, which its
@@ -332,9 +384,13 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             ...result.timings,
             ...metrics,
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
+            ...(servedFrom ? { remeshed: true } : {}),
           });
-          const authoredFiles: Array<NonNullable<PicogkNativeHandle['authoredFiles']>[number]> = [];
-          if (setup.authoredOutputs) {
+          // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.
+          const authoredFiles: Array<NonNullable<PicogkNativeHandle['authoredFiles']>[number]> = servedFrom
+            ? [...servedFrom.authoredFiles]
+            : [];
+          if (setup.authoredOutputs && !servedFrom) {
             for (const output of result.authoredOutputs ?? []) {
               // oxlint-disable-next-line no-await-in-loop -- Transfer one receipt at a time to bound transient chunk memory.
               const bytes = await context.session.readArtifact(output);
@@ -342,6 +398,20 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             }
           }
           services.signal.throwIfAborted();
+          if (
+            !servedFrom &&
+            result.sceneToken !== undefined &&
+            revision !== undefined &&
+            !result.recycleAfterResponse
+          ) {
+            keptScenes.set(context, {
+              token: result.sceneToken,
+              entryPath,
+              parameters: inputs,
+              revision,
+              authoredFiles,
+            });
+          }
           const handle: PicogkNativeHandle = {
             glb,
             tessellation: picogkTessellation(result),
@@ -365,6 +435,7 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
           };
         } finally {
           if (result.recycleAfterResponse) {
+            keptScenes.delete(context);
             await computeJob?.failed();
             computeJob = undefined;
             await context.session.recycle();

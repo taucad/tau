@@ -622,15 +622,15 @@ function FloatingPanelErrorContent({
   const isOnline = useNetworkConnectivity();
   const isOffline = isCodeFailure && readCodeLoadFailureOutcome(error, isOnline) === 'offline';
   const displayTitle = isOffline ? codeNotOnDeviceCopy[0] : title;
-  const displayDescription =
-    description ??
-    (isOffline
-      ? codeNotOnDeviceCopy[1]
-      : isCodeFailure
+  /* Offline the notice's words win over a caller's description, which describes the online failure. */
+  const displayDescription = isOffline
+    ? codeNotOnDeviceCopy[1]
+    : (description ??
+      (isCodeFailure
         ? 'Part of Tau did not finish loading. Reload to continue.'
         : errorMessage
           ? undefined
-          : 'An unexpected error occurred. Please try again.');
+          : 'An unexpected error occurred. Please try again.'));
 
   return (
     <div className={cn('flex h-full flex-col items-center justify-center gap-4 p-6', className)}>

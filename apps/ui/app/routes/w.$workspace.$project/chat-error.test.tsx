@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatError as ChatErrorPayload } from '@taucad/types';
 import type * as AgentHostModule from '@taucad/agent-host';
@@ -260,23 +261,26 @@ describe('ChatError', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
     const projection = createActor(chatProjectionLogic).start();
-    vi.mocked(useChatSelector).mockImplementation((selector) =>
-      selector({
-        persistedError: { category: errorCategory.generic, title: 'Something went wrong', ...failure },
-        projection: projection.getSnapshot().context,
-        // Before the host log catches up, as when the host never opened.
-        attachmentStatus: 'lost',
-      } as CombinedChatState),
-    );
+    try {
+      vi.mocked(useChatSelector).mockImplementation((selector) =>
+        selector({
+          persistedError: { category: errorCategory.generic, title: 'Something went wrong', ...failure },
+          projection: projection.getSnapshot().context,
+          // Before the host log catches up, as when the host never opened.
+          attachmentStatus: 'lost',
+        } as CombinedChatState),
+      );
 
-    render(<ChatErrorBanner />);
+      render(<ChatErrorBanner />);
 
-    expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    expect(reload).toHaveBeenCalledOnce();
-    projection.stop();
-    vi.unstubAllGlobals();
+      expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      projection.stop();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('says the code is not on this device offline with a disabled Try again, then Reload once online (WP4)', async () => {
@@ -284,39 +288,40 @@ describe('ChatError', () => {
     vi.stubGlobal('location', { ...globalThis.location, reload });
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     const projection = createActor(chatProjectionLogic).start();
-    vi.mocked(useChatSelector).mockImplementation((selector) =>
-      selector({
-        persistedError: {
-          category: errorCategory.generic,
-          title: 'Something went wrong',
-          code: 'WORKER_LOAD_FAILED',
-          message: 'The agent-host worker failed to load: x',
-        },
-        projection: projection.getSnapshot().context,
-        attachmentStatus: 'lost',
-      } as CombinedChatState),
-    );
+    try {
+      vi.mocked(useChatSelector).mockImplementation((selector) =>
+        selector({
+          persistedError: {
+            category: errorCategory.generic,
+            title: 'Something went wrong',
+            code: 'WORKER_LOAD_FAILED',
+            message: 'The agent-host worker failed to load: x',
+          },
+          projection: projection.getSnapshot().context,
+          attachmentStatus: 'lost',
+        } as CombinedChatState),
+      );
 
-    render(<ChatErrorBanner />);
+      render(<ChatErrorBanner />);
 
-    expect(screen.getByText('You’re offline')).toBeInTheDocument();
-    expect(
-      screen.getByText('This part of Tau isn’t on this device yet. Go online, then try again.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
-    // Offline a new realm would load nothing new, so Try again waits for the network.
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+      expect(screen.getByText(codeNotOnDeviceCopy[0])).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
 
-    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
-    act(() => {
-      globalThis.dispatchEvent(new Event('online'));
-    });
-    expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
-    expect(screen.queryByText('You’re offline')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    expect(reload).toHaveBeenCalledOnce();
-    projection.stop();
-    vi.unstubAllGlobals();
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
+      expect(screen.queryByText(codeNotOnDeviceCopy[0])).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      projection.stop();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('retires an untyped legacy connection card only after the current host log catches up', () => {

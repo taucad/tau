@@ -566,6 +566,36 @@ describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("should say the code is not on this device offline in place of the caller's description, and the caller's online", () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const description = 'Something went wrong while loading the chat.';
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent
+            error={failedLoad()}
+            description={description}
+            onRetry={vi.fn()}
+            onReload={vi.fn()}
+          />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(description)).not.toBeInTheDocument();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(screen.queryByText(codeNotOnDeviceCopy[1])).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('phone header actions', () => {

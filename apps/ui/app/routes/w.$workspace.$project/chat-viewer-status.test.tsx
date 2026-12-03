@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { createActor, createMachine } from 'xstate';
 import type { KernelIssue } from '@taucad/runtime';
 import { selectCadFailureIssues, selectCadLoadingPhase } from '#machines/cad.machine.js';
@@ -109,14 +110,12 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     render(<ChatViewerStatus />);
 
     const region = screen.getByRole('region', { name: 'Model viewer unavailable' });
-    expect(region).toHaveTextContent(
-      'You’re offline. This part of Tau isn’t on this device yet. Go online, then try again.',
-    );
+    expect(region).toHaveTextContent(codeNotOnDeviceCopy.join('. '));
     expect(region).not.toHaveTextContent('Reload the page');
     expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
     // Offline a new realm would load nothing new, so Try again waits for the network.
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: offlineRetryLabel }));
     expect(reload).not.toHaveBeenCalled();
 
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
@@ -124,7 +123,7 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
       globalThis.dispatchEvent(new Event('online'));
     });
     expect(region).toHaveTextContent('Reload the page to continue.');
-    expect(region).not.toHaveTextContent('You’re offline');
+    expect(region).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalledOnce();
     expect(cad.send).not.toHaveBeenCalled();

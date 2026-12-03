@@ -26,7 +26,6 @@ import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
 import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import {
-  findLatestTaskListUpdate,
   isShowableTaskListUpdate,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
@@ -807,9 +806,7 @@ function AssistantParts({
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
   /* The chat shows one task card: its latest task-list update's, wherever in the transcript that update sits. */
-  const latestTaskList = useChatSelector((state) =>
-    findLatestTaskListUpdate(state.messageOrder.map((id) => state.messagesById.get(id))),
-  );
+  const latestTaskList = useChatSelector((state) => state.latestTaskList);
   const groups = useMemo(() => groupAssistantParts(parts, { promotedPart: latestTaskList }), [parts, latestTaskList]);
   const lastGroupIndex = groups.length - 1;
   const isMessageActive = useChatSelector(

@@ -5,6 +5,7 @@ import type { MyUIMessage, SkillMetadata, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { AtReferenceProvider } from '@taucad/chat-ui/components/at-reference-context';
+import { findLatestTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
 
 const { mockMessagesById, mockMessageOrder, mockStatus, mockSkillsCatalog, mockStartEditingMessage, textRenderCounts } =
   vi.hoisted(() => ({
@@ -21,6 +22,7 @@ const getMockChatSelectorState = (): {
   messagesById: Map<string, MyUIMessage>;
   messageEdits: Record<string, MyUIMessage>;
   messageOrder: string[];
+  latestTaskList: ReturnType<typeof findLatestTaskListUpdate>;
   status: 'ready' | 'streaming' | 'submitted' | 'error';
 } => {
   const messages = mockMessageOrder.map((id) => {
@@ -36,6 +38,7 @@ const getMockChatSelectorState = (): {
     messagesById: mockMessagesById,
     messageEdits: {},
     messageOrder: mockMessageOrder,
+    latestTaskList: findLatestTaskListUpdate(messages),
     status: mockStatus.value,
   };
 };

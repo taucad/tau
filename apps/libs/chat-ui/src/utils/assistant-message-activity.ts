@@ -446,20 +446,48 @@ export type ShowableTaskListUpdate = Extract<
 export const isShowableTaskListUpdate = (part: MyMessagePart): part is ShowableTaskListUpdate =>
   part.type === 'tool-update_todos' &&
   (part.state === 'input-available' || part.state === 'output-available') &&
-  updateTodosInputSchema.safeParse(part.input).success;
+  isValidTaskListInput(part);
+
+/* Parts are immutable (a streamed change replaces the part), so a part's validity is decided once. */
+const taskListInputValidity = new WeakMap<MyMessagePart, boolean>();
+const isValidTaskListInput = (part: MyMessagePart & { readonly input: unknown }): boolean => {
+  let valid = taskListInputValidity.get(part);
+  if (valid === undefined) {
+    valid = updateTodosInputSchema.safeParse(part.input).success;
+    taskListInputValidity.set(part, valid);
+  }
+  return valid;
+};
+
+/** What task-list lookups read of a message: its parts. */
+type TaskListSource = { readonly parts: readonly MyMessagePart[] };
+
+/* A message's own latest showable update (`false` for none), kept while the message keeps its identity. */
+const latestTaskListByMessage = new WeakMap<TaskListSource, ShowableTaskListUpdate | false>();
 
 /**
  * The chat's latest showable task-list update: the one update the transcript draws as its task card.
+ *
+ * Each message's answer is cached by its identity, so a call after a streamed change re-reads only the messages that
+ * changed and walks the rest as cache hits, newest first, stopping at the first message that has an update.
  *
  * @param messages - The chat's messages in order, each with its parts.
  * @returns The update's part, or `undefined` while the chat has no showable update.
  */
 export const findLatestTaskListUpdate = (
-  messages: ReadonlyArray<{ readonly parts: readonly MyMessagePart[] } | undefined>,
-): MyMessagePart | undefined => {
+  messages: ReadonlyArray<TaskListSource | undefined>,
+): ShowableTaskListUpdate | undefined => {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const found = messages[index]?.parts.findLast((part) => isShowableTaskListUpdate(part));
-    if (found !== undefined) {
+    const message = messages[index];
+    if (message === undefined) {
+      continue;
+    }
+    let found = latestTaskListByMessage.get(message);
+    if (found === undefined) {
+      found = message.parts.findLast(isShowableTaskListUpdate) ?? false;
+      latestTaskListByMessage.set(message, found);
+    }
+    if (found !== false) {
       return found;
     }
   }

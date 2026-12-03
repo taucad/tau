@@ -609,6 +609,21 @@ describe('hooks resolution rules', () => {
     expect(next.messagesById.has('assistant_2')).toBe(false);
   });
 
+  it("derives the chat's one task card source once per transcript, from its latest valid task-list update", () => {
+    const update = (toolCallId: string, input: unknown): MyUIMessage['parts'][number] =>
+      ({ type: 'tool-update_todos', toolCallId, state: 'input-available', input }) as MyUIMessage['parts'][number];
+    const list = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
+    const older: MyUIMessage = { id: 'older', role: 'assistant', parts: [update('todos-1', list)] };
+    const newer: MyUIMessage = { id: 'newer', role: 'assistant', parts: [update('todos-2', { chatId: 'chat_01' })] };
+
+    const first = presentMessages([older, newer]);
+    // The newer update's input is malformed, so the card stays on the older one.
+    expect(first.latestTaskList).toBe(older.parts[0]);
+
+    const fixed: MyUIMessage = { ...newer, parts: [update('todos-2', list)] };
+    expect(presentMessages([older, fixed], first).latestTaskList).toBe(fixed.parts[0]);
+  });
+
   it('refreshes the middle-message index when the log replaces a message without changing its ends', async () => {
     const { result } = renderHook(
       () => ({

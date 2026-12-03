@@ -136,6 +136,8 @@ import { refusalOf } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
+import { findLatestTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
+import type { ShowableTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
 import {
   composerTraysOf,
   readRememberedComposerTrays,
@@ -367,6 +369,8 @@ type MessagePresentation = {
   readonly order: readonly string[];
   readonly groups: ReturnType<typeof buildTurnGroups>;
   readonly agentInvocations: string;
+  /** The chat's latest showable task-list update: the one the transcript draws as its task card. */
+  readonly latestTaskList: ShowableTaskListUpdate | undefined;
 };
 
 export type CachedMessagePresentation = MessagePresentation & {
@@ -448,6 +452,8 @@ export const presentMessages = (
         : order,
     groups: buildTurnGroups(messages),
     agentInvocations: cached?.agentInvocations === agentInvocations ? cached.agentInvocations : agentInvocations,
+    /* Once per transcript change, for the whole chat: every message's renderer reads this one answer. */
+    latestTaskList: findLatestTaskListUpdate(messages),
   };
 };
 
@@ -638,6 +644,7 @@ const emptyMessagePresentation: MessagePresentation = {
   order: Object.freeze([]),
   groups: buildTurnGroups([]),
   agentInvocations: '',
+  latestTaskList: undefined,
 };
 
 const invocationsOf = (messages: readonly MyUIMessage[]): Set<string> => {

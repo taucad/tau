@@ -1,4 +1,4 @@
-//! The install record (`%ProgramData%\Tau\Sandbox\install.json`) and the pure parts of `setup`.
+//! The install record (`%ProgramData%\Tau\Sandbox\install.json`) and the pure parts of `setup` and `plan`.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,10 +13,10 @@ pub const PROXY_PORTS: [u16; 2] = [47311, 47312];
 pub const INSTALL_DIR: &str = "Tau\\Sandbox";
 pub const RECORD_FILE: &str = "install.json";
 pub const PASSWORD_FILE: &str = "password.bin";
-/// `setup` copies the helper here so `TauSandbox` can execute the runner without reading the person's
+/// `setup` copies the component here so `TauSandbox` can execute the runner without reading the person's
 /// profile, where the desktop app installs.
 pub const RUNNER_DIR: &str = "bin";
-pub const RUNNER_FILE: &str = "tau-windows-sandbox.exe";
+pub const RUNNER_FILE: &str = "tau-sandbox-component.exe";
 
 /// Firewall rule names, stable across installs so `setup` and `revoke` are idempotent.
 pub const RULE_BLOCK_OUTBOUND: &str = "tau_sandbox_block_outbound";
@@ -55,6 +55,22 @@ pub struct InstallRecord {
     /// The fixed volume roots `setup` granted the volume capability on, this folder only; `revoke` removes it.
     #[serde(default)]
     pub volume_roots: Vec<String>,
+    /// The installed component's version (`version.rs`). Absent in a record written by a helper from before the
+    /// launcher protocol, which every launcher then treats as `component-outdated`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component_version: Option<u32>,
+    /// The launcher protocol the installed component speaks (`protocol::PROTOCOL`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<u32>,
+    /// The oldest launcher protocol the installed component serves (`protocol::OLDEST_SUPPORTED_LAUNCHER`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_supported_launcher: Option<u32>,
+}
+
+/// One person the install serves, as `status` lists them in `persons`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Person {
+    pub sid: String,
 }
 
 impl InstallRecord {
@@ -67,6 +83,58 @@ impl InstallRecord {
             return Err("install record names an unexpected account or group".to_owned());
         }
         Ok(record)
+    }
+
+    /// The people the install serves. One today (`forUser`); one sandbox account per person comes later (charter W5).
+    pub fn persons(&self) -> Vec<Person> {
+        vec![Person { sid: self.for_user.clone() }]
+    }
+
+    /// The installed component's launcher protocol range, `(protocol, oldest supported launcher)`; `None` for a
+    /// component from before the protocol.
+    pub fn protocol_range(&self) -> Option<(u32, u32)> {
+        match (self.component_version, self.protocol, self.oldest_supported_launcher) {
+            (Some(_), Some(protocol), Some(oldest)) => Some((protocol, oldest)),
+            _ => None,
+        }
+    }
+}
+
+/// What `plan --for-user <SID>` answers: what a component payload would do to the installed sandbox for that person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    /// The install already serves this person with this component or a newer one; nothing to do.
+    Current,
+    /// No install, or none for this person: `setup` provisions it.
+    Provision,
+    /// An older component is installed: `setup` upgrades it.
+    Upgrade,
+    /// The install was written by a helper from before the launcher protocol: `setup` converts it (charter W6).
+    Migrate,
+}
+
+impl Plan {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Plan::Current => "current",
+            Plan::Provision => "provision",
+            Plan::Upgrade => "upgrade",
+            Plan::Migrate => "migrate",
+        }
+    }
+}
+
+/// The plan for `for_user` given the installed record and this payload's component version. A newer installed
+/// component is `current`: a component is never downgraded.
+pub fn plan_for(record: Option<&InstallRecord>, for_user: &str, component_version: u32) -> Plan {
+    let Some(record) = record else { return Plan::Provision };
+    let Some(installed) = record.component_version else { return Plan::Migrate };
+    if installed < component_version {
+        Plan::Upgrade
+    } else if !record.persons().iter().any(|person| person.sid.eq_ignore_ascii_case(for_user)) {
+        Plan::Provision
+    } else {
+        Plan::Current
     }
 }
 
@@ -322,6 +390,9 @@ mod tests {
             runner: "C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-windows-sandbox.exe".into(),
             volume_capability_sid: Some("S-1-15-3-1024-1-2-3-4-5-6-7-8".into()),
             volume_roots: vec!["C:\\".into()],
+            component_version: Some(1),
+            protocol: Some(1),
+            oldest_supported_launcher: Some(1),
         };
         let bytes = serde_json::to_vec(&record).unwrap();
         assert!(String::from_utf8_lossy(&bytes).contains("\"accountSid\""));
@@ -333,6 +404,51 @@ mod tests {
         let mut other = record.clone();
         other.account = "Administrator".into();
         assert!(InstallRecord::parse(&serde_json::to_vec(&other).unwrap()).is_err());
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(text.contains("\"componentVersion\":1") && text.contains("\"oldestSupportedLauncher\":1"), "{text}");
+        assert_eq!(record.protocol_range(), Some((1, 1)));
+        assert_eq!(record.persons(), [Person { sid: "S-1-5-21-9-9-9-500".into() }]);
+    }
+
+    fn record_v1() -> InstallRecord {
+        // What the helper from before the launcher protocol wrote: no component fields.
+        InstallRecord::parse(
+            br#"{"version":1,"account":"TauSandbox","accountSid":"S-1-5-21-9-9-9-1001","group":"TauSandboxUsers",
+                "groupSid":"S-1-5-21-9-9-9-1002","proxyPorts":[47311,47312],"firewallRules":[],"wfpFilters":[],
+                "forUser":"S-1-5-21-9-9-9-500","runner":"C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-windows-sandbox.exe",
+                "volumeCapabilitySid":"S-1-15-3-1024-1","volumeRoots":["C:\\"]}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_record_from_before_the_protocol_has_no_range_and_serializes_without_one() {
+        let record = record_v1();
+        assert_eq!(record.protocol_range(), None);
+        let text = serde_json::to_string(&record).unwrap();
+        assert!(!text.contains("componentVersion") && !text.contains("\"protocol\""), "{text}");
+    }
+
+    #[test]
+    fn plans_provision_upgrade_migrate_and_current() {
+        let person = "S-1-5-21-9-9-9-500";
+        assert_eq!(plan_for(None, person, 1), Plan::Provision);
+        let v1 = record_v1();
+        assert_eq!(plan_for(Some(&v1), person, 1), Plan::Migrate);
+        let mut installed = v1.clone();
+        installed.component_version = Some(2);
+        installed.protocol = Some(2);
+        installed.oldest_supported_launcher = Some(1);
+        assert_eq!(plan_for(Some(&installed), person, 3), Plan::Upgrade);
+        assert_eq!(plan_for(Some(&installed), person, 2), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), &person.to_lowercase(), 2), Plan::Current);
+        // Never downgraded: an older payload leaves a newer install current.
+        assert_eq!(plan_for(Some(&installed), person, 1), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), "S-1-5-21-9-9-9-501", 2), Plan::Provision);
+        assert_eq!(
+            [Plan::Current, Plan::Provision, Plan::Upgrade, Plan::Migrate].map(Plan::as_str),
+            ["current", "provision", "upgrade", "migrate"]
+        );
     }
 
     #[test]

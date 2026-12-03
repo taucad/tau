@@ -3,12 +3,25 @@ name = "tau-windows-sandbox"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-description = "Restricted-token AppContainer PowerShell sandbox helper for Tau's Windows shell provider"
+description = "Restricted-token AppContainer PowerShell sandbox for Tau's Windows shell provider: a launcher and a machine component joined by a protocol"
 publish = false
 
+# What both executables share: the launcher protocol (frames, spec, the two numbers), the install record and the
+# Win32 helpers. Compiled into the component, so it is component source (C02, component-versions.json).
+[lib]
+name = "tau_windows_sandbox"
+path = "src/lib.rs"
+
+# The launcher: ships in the app and runs as the person (status, launch, restore, auto-inherit). It keeps the
+# helper's file name until the installer and the app name the launcher by its target name (charter W3).
 [[bin]]
 name = "tau-windows-sandbox"
-path = "src/main.rs"
+path = "src/launcher/main.rs"
+
+# The component: installed once per machine by an elevated setup (runner, setup, revoke, plan, status).
+[[bin]]
+name = "tau-sandbox-component"
+path = "src/component/main.rs"
 
 # A stand-in native worker for the WIN-X64 conformance row, never installed: it answers JSON lines on stdin.
 [[example]]

@@ -86,6 +86,8 @@ const holdsAddress = (text: string): boolean => {
 /* Controls, format characters (bidi overrides and marks) and line or paragraph separators (M4 review m2). */
 const invisibleCharacter = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const invisibleCharacters = new RegExp(invisibleCharacter.source, 'gu');
+/* Line and paragraph separators and the whitespace controls, which part words: each run reads as one space (M5 m3). */
+const separatingCharacters = /[\p{Zl}\p{Zp}\t\n\v\f\r\u0085]+/gu;
 
 const textNamesAccount = (text: string): boolean => {
   for (const [token] of text.matchAll(tokenPattern)) {
@@ -157,11 +159,12 @@ const isRecordIdentity = (value: unknown): value is string =>
   isRecordId(value) && (!value.startsWith(pseudonymPrefix) || pseudonymPattern.test(value));
 
 /*
- * A display name as the module may return it (I11, M4 review m2): invisible characters removed, and empty when it holds
- * a written address or is longer than 128 code points (the length rule of ids).
+ * A display name as the module may return it (I11, M4 review m2, M5 review m3): each run of separators or whitespace
+ * controls read as one space, so `Jordan\nLee` reads `Jordan Lee`, other invisible characters removed, the ends trimmed,
+ * and empty when it holds a written address or is longer than 128 code points (the length rule of ids).
  */
 const displayName = (name: string): string => {
-  const visible = name.replaceAll(invisibleCharacters, '');
+  const visible = name.replaceAll(separatingCharacters, ' ').replaceAll(invisibleCharacters, '').trim();
   return holdsAddress(visible) || [...visible].length > maxNameLength ? '' : visible;
 };
 

@@ -798,7 +798,7 @@
     {
       "id": "M4m2-name-bidi-controls",
       "rows": "1",
-      "title": "Review M4 m2: a person name holding a newline and U+202E reads without them",
+      "title": "Review M4 m2 and M5 m3: a person name holding a newline and U+202E reads the newline as a space and without U+202E",
       "type": "commit",
       "ref": "refs/heads/main",
       "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\",\"name\":\"Jordan‮\\nLee\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",

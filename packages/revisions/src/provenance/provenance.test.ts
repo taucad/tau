@@ -586,6 +586,17 @@ describe('attributionOf against the device-state rows', () => {
     });
   });
 
+  it('reads a separator or whitespace control in a record name as a space and drops format characters (M5 review m3)', () => {
+    const nameOf = (name: string): string | undefined =>
+      readCommit(commit({ author: `Pusher <${noreply(pusher)}>`, message: v2({ kind: 'user', id: pusher, name }) }))
+        .person?.name;
+    expect(nameOf('Jordan\nLee')).toBe('Jordan Lee');
+    expect(nameOf('Jordan\u2028Lee')).toBe('Jordan Lee');
+    expect(nameOf('Jordan\r\n\tLee')).toBe('Jordan Lee');
+    expect(nameOf('Jordan\u202ELee')).toBe('JordanLee');
+    expect(nameOf('\nJordan Lee\u2029')).toBe('Jordan Lee');
+  });
+
   it('a Windows login with a space is claimable', () => {
     const body = commit({
       author: `Jordan Lee <${noreply('Jordan Lee')}>`,

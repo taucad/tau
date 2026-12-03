@@ -38,6 +38,13 @@ export type EffectivePurposesAnswer = Readonly<{
   protection?: string | undefined;
 }>;
 
+/**
+ * How long one drain may run before it is cancelled. Reports run one at a time, so a send the API never answers would
+ * hold every later report and rating; a cancelled send is a retry, and what is held stays for the next drain.
+ * Milliseconds.
+ */
+const drainTimeoutMilliseconds = 30_000;
+
 /** A purpose a host reports under; each is its own plane and grant. @public */
 export type ReportingPurpose = 'summary' | 'feedback';
 
@@ -329,7 +336,13 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   const drain = async (): Promise<void> => {
     cancelRetry?.();
     cancelRetry = undefined;
-    const result = await outbox.drain();
+    const drainAbort = new AbortController();
+    const timer = setTimeout(() => {
+      drainAbort.abort();
+    }, drainTimeoutMilliseconds);
+    const result = await outbox.drain(drainAbort.signal).finally(() => {
+      clearTimeout(timer);
+    });
     stop = result.stop;
     if (result.stop === 'retry' && !closed) {
       cancelRetry = schedule(() => {

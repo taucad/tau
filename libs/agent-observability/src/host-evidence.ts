@@ -196,16 +196,38 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
    * withdrawn is admitted. */
   let reading: Promise<PurposesRead> | undefined;
   let reusable: PurposesRead;
+  /* The newest request started: only its answer is reused, so an older, slower one never replaces a fresher answer. */
+  let latest = 0;
   /* One request now, whose answer serves the reads after it. */
   const readNow = async (): Promise<PurposesRead> => {
+    const request = ++latest;
     try {
       const read = await readPurposes(options);
-      reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
+      if (request === latest) {
+        reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
+      }
       return read;
     } catch (error) {
-      reusable = undefined;
+      if (request === latest) {
+        reusable = undefined;
+      }
       throw error;
     }
+  };
+  /* The request later reads join until it answers or a newer one starts. */
+  const share = async (request: Promise<PurposesRead>): Promise<PurposesRead> => {
+    let shared: Promise<PurposesRead> | undefined = undefined;
+    shared = (async () => {
+      try {
+        return await request;
+      } finally {
+        if (reading === shared) {
+          reading = undefined;
+        }
+      }
+    })();
+    reading = shared;
+    return shared;
   };
   const readShared = async (): Promise<PurposesRead> => {
     if (
@@ -215,14 +237,7 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     ) {
       return reusable;
     }
-    reading ??= (async () => {
-      try {
-        return await readNow();
-      } finally {
-        reading = undefined;
-      }
-    })();
-    return reading;
+    return reading ?? share(readNow());
   };
   const reporterFor = (purpose: ReportingPurpose, store: PendingEvidenceStore): EvidenceReporter =>
     createEvidenceReporter({
@@ -231,8 +246,10 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
         submit: async (evidence, signal) => submitEvidence(transport, evidence, signal),
         now,
       }),
-      /* A fresh read joins no request in flight: that one may have left before the decision it must see. */
-      grant: async (read) => grantOf(options, read?.fresh === true ? await readNow() : await readShared(), purpose),
+      /* A fresh read joins no request in flight: that one may have left before the decision it must see. Later reads
+       * join the fresh one instead. */
+      grant: async (read) =>
+        grantOf(options, read?.fresh === true ? await share(readNow()) : await readShared(), purpose),
       uploader: options.uploader,
       hostBuild:
         options.hostBuild !== undefined && contractIdPattern.test(options.hostBuild) ? options.hostBuild : undefined,

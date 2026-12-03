@@ -270,6 +270,52 @@ describe('createHostEvidence', () => {
     expect(facts).toEqual([{ kind: 'rating', occurredAt: clock }]);
   });
 
+  /* D21 round 2: a run start's shared read is slow; the rating's fresh read grants first; the older refusal answers
+   * last. A later shared read must reuse the grant, not the refusal, or it purges the rating answered held. */
+  it('should keep the fresh grant over an older read that answers after it, and keep the rating held', async () => {
+    const feedbackStore = memoryPendingStore();
+    const slow = Promise.withResolvers<Response>();
+    let clock = 1_000_000;
+    let reads = 0;
+    const evidence = createHostEvidence({
+      apiBaseUrl: 'https://api.test',
+      principal: () => 'user-1',
+      project: 'project-1',
+      uploader: 'node-1',
+      hostBuild: undefined,
+      now: () => clock,
+      fetch: async (input) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!url.includes('/v1/telemetry-purposes')) {
+          /* The send is retried later: the rating stays held. */
+          return new Response('{}', { status: 503 });
+        }
+        reads += 1;
+        return reads === 1 ? allowing(['summary'])() : reads === 2 ? slow.promise : allowing(['summary', 'feedback'])();
+      },
+      store: memoryPendingStore(),
+      feedbackStore,
+      observe: async () => ({ runs: [run], ownsEpoch: () => true }),
+    });
+    await Promise.all([evidence.reporter.refresh(), evidence.feedback!.refresh()]);
+    clock += 20_000;
+
+    const older = evidence.reporter.refresh();
+    await vi.waitFor(() => {
+      expect(reads).toBe(2);
+    });
+    await expect(evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: clock })).resolves.toBe(
+      'held',
+    );
+    slow.resolve(allowing(['summary'])());
+    await older;
+    await evidence.feedback!.refresh();
+
+    expect(reads).toBe(3);
+    await expect(feedbackStore.size()).resolves.toMatchObject({ items: 1 });
+    evidence.close();
+  });
+
   it('should answer held once the outbox holds the rating, without waiting for the send', async () => {
     const feedbackStore = memoryPendingStore();
     const sent = Promise.withResolvers<Response>();
@@ -298,6 +344,47 @@ describe('createHostEvidence', () => {
     expect(held.items).toBe(1);
     sent.resolve(new Response('{}', { status: 503 }));
     evidence.close();
+  });
+
+  /* D21 round 2: a send the API never answers is cancelled, so the next rating's answer does not wait on it. */
+  it('should answer a later rating while an earlier send hangs, and keep both held', async () => {
+    vi.useFakeTimers();
+    try {
+      const feedbackStore = memoryPendingStore();
+      const evidence = createHostEvidence({
+        apiBaseUrl: 'https://api.test',
+        principal: () => 'user-1',
+        project: 'project-1',
+        uploader: 'node-1',
+        hostBuild: undefined,
+        fetch: async (input, init) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+          if (url.includes('/v1/telemetry-purposes')) {
+            return allowing(['feedback'])();
+          }
+          /* The API never answers; like fetch, the request ends only when cancelled. */
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new Error('aborted'));
+            });
+          });
+        },
+        store: memoryPendingStore(),
+        feedbackStore,
+        observe: async () => ({ runs: [run, { ...run, runId: 'run-2' }], ownsEpoch: () => true }),
+      });
+      const at = Date.now() + 1000;
+      await expect(evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at })).resolves.toBe('held');
+
+      const second = evidence.rate({ chatId: 'chat-1', runId: 'run-2', value: 'negative', at });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      await expect(second).resolves.toBe('held');
+      await expect(feedbackStore.size()).resolves.toMatchObject({ items: 2 });
+      evidence.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should answer pending while the grant cannot be read, and held once it is read', async () => {

@@ -200,7 +200,7 @@ internal static partial class Program
                 ComputeWorkerSession? compute = null;
                 if(request.Params.TryGetProperty("computeReuse",out var computeRequest)) {
                     // Disposable cache metadata cannot make an otherwise valid model fail.
-                    try{compute=new ComputeWorkerSession(computeRequest,arguments.Artifacts,cancellation);}
+                    try{compute=new ComputeWorkerSession(computeRequest,arguments.Artifacts,cancellation,ComputeWorkerResidency.Process);}
                     catch(Exception error) when(ComputeWorkerSession.IsDisposableFailure(error)){ComputeWorkerSession.ReportBypass("preload",error);}
                 }
                 var meshing = ParseMeshing(request.Params);

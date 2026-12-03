@@ -225,7 +225,7 @@ describe('release-gate.yml', () => {
     expect(run).toContain('build) pnpm nx run-many -t build size check-desktop-payload --parallel=1 ;;');
     expect(run).toContain('pnpm nx run-many -t test --exclude tag:scope:api,tag:ci:nightly-only');
     expect(run).toContain('cross-root-reads) pnpm nx run scripts:validate-cross-root-reads ;;');
-    expect(run).toContain('writer-corpus) pnpm nx run revisions:check-writer-corpus ;;');
+    expect(run).toContain('writer-corpus) pnpm nx run-many -t check-writer-corpus --outputStyle=static ;;');
     expect(sweep?.if).toBe("needs.reuse.result == 'success' && needs.reuse.outputs.run-id == ''");
   });
 

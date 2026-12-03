@@ -54,16 +54,6 @@ const terminalStates: ReadonlySet<WirePaymentAction['state']> = new Set([
   'failed',
   'canceled',
 ]);
-/**
- * Follows a payment page only while the page reads online. Offline it cannot load: an answer that arrives after the
- * page went offline keeps its redirect state on screen, with Continue to payment disabled and the offline line,
- * instead of navigating to the browser's error page.
- */
-const followOnline = (action: WirePaymentAction): void => {
-  if (!pageReadsOffline()) {
-    followPaymentRedirect(action);
-  }
-};
 /** The refund clause of the Terms; `apps/www/app/legal.server.ts` pins the `refunds` anchor. */
 const refundPolicyPage = 'terms#refunds';
 const settleIntervalMilliseconds = 2000;
@@ -244,6 +234,9 @@ export function TopupModal({
   /* The owner whose unfinished purchase this open has read: the read runs once per open and owner, so going offline
    * and online again neither repeats it nor clears what it found. */
   const openReadOwnerRef = useRef<string>(undefined);
+  /* The open read on its way, if any. Its answer applies only while it is still this read: closing the dialog or another
+   * owner replaces it, but going offline does not cancel it (in-flight requests stand; known state stays visible). */
+  const openReadRef = useRef<{ readonly owner: string }>(undefined);
   const busyGenerationRef = useRef(generationValue);
   const requestIdRef = useRef(createPaymentRequestId());
 
@@ -262,7 +255,7 @@ export function TopupModal({
         if (next.state === 'fulfilled') {
           void queryClient.invalidateQueries({ queryKey: ['billing'] });
         }
-        followOnline(next);
+        followPaymentRedirect(next);
       } catch (error) {
         if (scopeRef.current.value !== startedGeneration) {
           return;
@@ -271,7 +264,7 @@ export function TopupModal({
           if (error.action) {
             actionGenerationRef.current = startedGeneration;
             setAction(error.action);
-            followOnline(error.action);
+            followPaymentRedirect(error.action);
           }
           toast.warning(
             error.code === 'request_payload_conflict'
@@ -298,17 +291,29 @@ export function TopupModal({
 
   useEffect(() => {
     if (!isOpen) {
+      // Closing ends this open: an answer still on its way is dropped, and the next open reads afresh.
       openReadOwnerRef.current = undefined;
+      openReadRef.current = undefined;
       return;
     }
     const owner = `${apiBaseUrl ?? ''}|${environment ?? ''}|${userId ?? ''}`;
-    // Offline the read cannot be sent: it runs once the page is online again while the dialog is open.
-    if (!apiBaseUrl || !environment || !userId || isOffline || openReadOwnerRef.current === owner) {
+    // A read already answered for this owner, or one still on its way (going offline does not cancel it), stands.
+    if (
+      !apiBaseUrl ||
+      !environment ||
+      !userId ||
+      openReadOwnerRef.current === owner ||
+      openReadRef.current?.owner === owner
+    ) {
+      return;
+    }
+    // Offline the read cannot be sent: it runs on the next change in connectivity while the dialog is open.
+    if (isOffline) {
       return;
     }
     const currentBinding = { apiBaseUrl, environment, ownerId: userId };
-    let active = true;
-    let settled = false;
+    const read = { owner };
+    openReadRef.current = read;
     // oxlint-disable-next-line react/set-state-in-effect -- hide the prior identity's financial state before the owned GET
     setAction(undefined);
     // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- visible recovery loading state
@@ -316,43 +321,34 @@ export function TopupModal({
     // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- marks the busy period as the closable read
     setIsChecking(true);
     busyGenerationRef.current = generationValue;
-    // A read that failed because the page went offline (before its `offline` event) is not done: reconnect reads again.
-    let isDone = true;
     // async-iife: bootstrap
     void (async () => {
+      let isDone = false;
       try {
         const items = await getUnresolvedPaymentActions(currentBinding, 'manual_topup');
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
-        if (active) {
+        if (openReadRef.current === read) {
           const owned = items.find((item) => item.purpose === 'manual_topup');
           actionGenerationRef.current = generationValue;
           setAction(owned);
+          isDone = true;
         }
       } catch {
-        if (pageReadsOffline()) {
-          isDone = false;
-          // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
-        } else if (active) {
+        // Not done: the next change in connectivity, or a reopen, reads again. Offline the toast's advice would not help.
+        if (openReadRef.current === read && !pageReadsOffline()) {
           toast.warning('Couldn’t check for an unfinished payment. Close this window and try again.');
         }
       } finally {
-        settled = true;
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
-        if (active) {
+        if (openReadRef.current === read) {
+          openReadRef.current = undefined;
           openReadOwnerRef.current = isDone ? owner : undefined;
+        }
+        // A dropped read still frees the dialog, unless a newer read has taken over the busy state.
+        if (openReadRef.current === undefined) {
           setIsBusy(false);
           setIsChecking(false);
         }
       }
     })();
-    return () => {
-      active = false;
-      if (!settled) {
-        // A read left behind (closed, offline, or another owner) frees the dialog; the next open or reconnect reads.
-        setIsBusy(false);
-        setIsChecking(false);
-      }
-    };
   }, [apiBaseUrl, environment, isOffline, isOpen, userId]);
 
   const startNew = (): void => {
@@ -363,7 +359,8 @@ export function TopupModal({
     setIsOther(false);
   };
   const visibleAction = binding && actionGenerationRef.current === generationValue ? action : undefined;
-  const visibleBusy = busyGenerationRef.current === generationValue && isBusy;
+  // Offline the open read's wait does not hold the dialog: its answer still applies when it arrives (decided at render).
+  const visibleBusy = busyGenerationRef.current === generationValue && isBusy && !(isChecking && isOffline);
   const visibleBinding = binding && visibleAction ? { ...binding, subjectId: visibleAction.subjectId } : binding;
   const settling = isOpen && visibleAction !== undefined && settlingStates.has(visibleAction.state);
   const settlingActionId = settling ? visibleAction.actionId : undefined;

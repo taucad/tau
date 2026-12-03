@@ -411,6 +411,11 @@ describe('TopupModal', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       'Auto-reload is buying these credits now. You don’t need to do anything.',
     );
+    // The state's copy is a live region, so the change is announced.
+    expect(screen.getByText('Auto-reload is buying these credits now. You don’t need to do anything.')).toHaveAttribute(
+      'role',
+      'status',
+    );
     expect(screen.queryByRole('button', { name: 'Pay $27.50' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
     // The dialog's own bootstrap reads only manual top-ups; a reload surfaces through the refusal it causes.
@@ -821,7 +826,9 @@ describe('TopupModal offline', () => {
     expect(region).toHaveTextContent(offlineCopy);
   });
 
-  it('releases the dialog and drops the answer when it goes offline while the open read is pending, then reads once', async () => {
+  // Ruling (round 7): an open read already sent is not cancelled offline; its answer is applied and the owner is then
+  // known, so reconnecting does not read again.
+  it('releases the dialog when it goes offline while the open read is pending, then applies its answer', async () => {
     let answer: (items: unknown[]) => void = () => undefined;
     client.getUnresolvedPaymentActions.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -838,16 +845,26 @@ describe('TopupModal offline', () => {
     await act(async () => {
       answer([wireAction('prepared')]);
     });
-    expect(screen.queryByRole('button', { name: 'Pay $27.50' })).toBeNull();
+    // Known state stays visible offline: the unfinished purchase shows, and paying it waits for the network.
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeDisabled();
 
+    view.rerender(renderWith(undefined));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('reads again once a failed open read is followed by a change in connectivity, with no answer yet', async () => {
+    client.getUnresolvedPaymentActions.mockRejectedValueOnce(new Error('server error'));
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    // The page reads online at render with no answer: the next connectivity change, or a reopen, reads again.
+    view.rerender(renderWith(offlineCopy));
     view.rerender(renderWith(undefined));
     await waitFor(() => {
       expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
     });
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-    });
-    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
   });
 
   it('reads again on reconnect when the open read failed because the page went offline before the event', async () => {
@@ -895,8 +912,8 @@ describe('TopupModal offline', () => {
       await act(async () => {
         answer({ ...wireAction('redirect_required'), redirectUrl: 'https://checkout.example/pay' });
       });
-      // Offline the payment page could not load: the redirect waits, and the state stays visible with the reason.
-      expect(client.followPaymentRedirect).not.toHaveBeenCalled();
+      // Offline the payment page could not load: the shared redirect declines (its own row in the client's tests), and
+      // the state stays visible with the reason.
       expect(screen.getByRole('dialog', { name: 'Finish your payment' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeDisabled();
       // The reason sits in the dialog's persistent status region.

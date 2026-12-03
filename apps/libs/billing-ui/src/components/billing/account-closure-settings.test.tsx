@@ -531,6 +531,8 @@ describe('AccountClosureSettings', () => {
       });
       expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t check whether your account is closing.');
       setOffline(offlineCopy);
+      // Offline "Reload the page" would load nothing new: the notice waits for the reconnect read (O4).
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       setOffline(undefined);
       await vi.waitFor(() => {
         expect(current).toHaveBeenCalledTimes(2);

@@ -23,7 +23,6 @@ import {
   prepareAccountClosure,
 } from '#lib/billing-lifecycle-client.js';
 import { useFinancialSession } from '#providers/financial-session-provider.js';
-import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { IconLine, supportEmail } from '#components/billing/billing-primitives.js';
 
 /* oxlint-disable no-void, unicorn/no-negated-condition -- event handlers deliberately fire tracked UI operations */
@@ -76,6 +75,13 @@ const manualNotice = new Map<WirePaymentAction['state'], Notice>([
 ]);
 /** An automatic reload's own states: nothing for the owner to do but wait for its worker. */
 const reloadStates: ReadonlySet<WirePaymentAction['state']> = new Set(['prepared', 'creating', 'processing']);
+
+/**
+ * The notice to show, decided at render: offline "Reload the page" would load nothing new, so a status failure waits
+ * for the reconnect read, which decides it again (O4). A step's notice stays.
+ */
+const noticeToShow = (notice: Notice | undefined, isOffline: boolean): Notice | undefined =>
+  isOffline && notice === statusFailed ? undefined : notice;
 
 /** The notice for the payment a closure was refused for. */
 const refusalNotice = (action: WirePaymentAction | undefined): Notice => {
@@ -226,8 +232,7 @@ export function AccountClosureSettings({
           }
         }
       } catch {
-        // Offline the read failed for the network: the reconnect read retries, and "Reload" would load nothing new.
-        if (isFresh() && !pageReadsOffline()) {
+        if (isFresh()) {
           setNotice(statusFailed);
         }
       }
@@ -266,6 +271,7 @@ export function AccountClosureSettings({
       }
     });
 
+  const shownNotice = noticeToShow(notice, isOffline);
   const rowCopy = closureRowCopy(closure);
   const control = closure ? (
     closure.state === 'ready_for_auth_deletion' ? (
@@ -332,9 +338,9 @@ export function AccountClosureSettings({
       <SettingsRow settingId='close-account' title={rowCopy.title} description={rowCopy.description} control={control}>
         {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
         {control === undefined ? undefined : <OfflineLine id={offlineLineId} copy={offlineCopy} />}
-        {notice && !isConfirming ? (
+        {shownNotice && !isConfirming ? (
           <ClosureNotice
-            notice={notice}
+            notice={shownNotice}
             isOffline={isOffline}
             // A closed account (no control, no line) has no step to disable; an id naming no element is ignored.
             offlineDescribedBy={rowOfflineDescription}
@@ -374,9 +380,9 @@ export function AccountClosureSettings({
             </Label>
           </div>
           <OfflineLine id={confirmOfflineLineId} copy={offlineCopy} />
-          {notice ? (
+          {shownNotice ? (
             <ClosureNotice
-              notice={notice}
+              notice={shownNotice}
               isOffline={isOffline}
               offlineDescribedBy={confirmOfflineDescription}
               onReview={() => {

@@ -91,7 +91,7 @@ public sealed partial class WorkerTests
             Assert.Equal(cold.Offset,LazySphere(library,true));
             Assert.Equal(2L,run.Hits);Assert.Equal(2L,run.Materialized);
             // A layout lookup that finds no record is a miss, not an empty layout.
-            Assert.Null(run.LookupLayout(new("mesh.normals",ComputeLayoutCodec.Arguments(Matrix4x4.Identity,Matrix4x4.Identity)),"sha256:"+new string('2',64),out var ticket));Assert.NotNull(ticket);
+            Assert.Null(run.LookupLayout(new("mesh.normals",ComputeLayoutCodec.Arguments(Matrix4x4.Identity,Matrix4x4.Identity)),3,()=>"sha256:"+new string('2',64),out var ticket));Assert.NotNull(ticket);
             library.TauComputeReuse=null;
         }
         // A verified record whose body fails to decode is dropped on its first lookup, which misses and runs natively.

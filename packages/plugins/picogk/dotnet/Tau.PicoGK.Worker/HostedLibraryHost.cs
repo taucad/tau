@@ -1173,7 +1173,8 @@ internal sealed class CaptureViewerBackend : IViewerBackend
                 if (item.Geometry.Kind == "triangles")
                 {
                     if (ComputeReuse is {} compute) try {
-                        var cached = compute.LookupLayout(new("mesh.normals", ComputeLayoutCodec.Arguments(source, baked)), ComputeLayoutCodec.Digest(positions, indices), out ticket);
+                        var (sourcePositions, sourceIndices) = (positions, indices);
+                        var cached = compute.LookupLayout(new("mesh.normals", ComputeLayoutCodec.Arguments(source, baked)), indices.Length, () => ComputeLayoutCodec.Digest(sourcePositions, sourceIndices), out ticket);
                         if (cached is {} bytes) {
                             var template = new PrototypeLayout(new(item.Id,item.Geometry.Kind,item.Name,ColorValues(material.Color),material.Metallic,material.Roughness,positions,normals,indices),sources,stability);
                             var decoded = ComputeLayoutCodec.Decode(bytes,template,(positions.Length/3,MaximumCachedLayoutBytes));
@@ -1224,7 +1225,8 @@ internal sealed class CaptureViewerBackend : IViewerBackend
                     TauComputeLayoutTicket? uvTicket = null;
                     ExtractedComponent? cachedUv = null;
                     if(ComputeReuse is {} compute) try {
-                        var cached=compute.LookupLayout(new("mesh.uv",ComputeLayoutCodec.Arguments(item.SourceMatrix,bakedMatrix,true)),ComputeLayoutCodec.Digest(modelPositions,component.Positions,component.Normals,component.Indices),out uvTicket);
+                        var uvSource=(modelPositions,component.Positions,component.Normals,component.Indices);
+                        var cached=compute.LookupLayout(new("mesh.uv",ComputeLayoutCodec.Arguments(item.SourceMatrix,bakedMatrix,true)),uvSource.Indices.Length,()=>ComputeLayoutCodec.Digest(uvSource.modelPositions,uvSource.Positions,uvSource.Normals,uvSource.Indices),out uvTicket);
                         if(cached is {} bytes){cachedUv=ComputeLayoutCodec.Decode(bytes,new(component,Array.Empty<int>(),null),(component.Positions.Length/3,MaximumCachedLayoutBytes)).Component;compute.RecordLayoutHit();}
                     }catch(Exception error)when(ComputeWorkerSession.IsDisposableFailure(error)){ComputeWorkerSession.ReportBypass("uv-preload",error);}
                     if(cachedUv is not null)textured=cachedUv;

@@ -37,10 +37,10 @@ var a=ComputeLayoutCodec.Arguments(Matrix4x4.CreateTranslation(1,0,0),Matrix4x4.
 Assert.Equal(16,checks);
 using var lib=new Library(1);using var run=new TauComputeRun(lib,new(1,1000000,1000000,16,1,(call,inputs)=>call.CanonicalArguments,()=>true,4096));
 var call=new TauComputeCall("mesh.normals",ComputeLayoutCodec.Arguments(Matrix4x4.Identity,Matrix4x4.Identity));
-run.LookupLayout(call,ComputeLayoutCodec.Digest(input,topology),out var ticket);Assert.NotNull(ticket);
+run.LookupLayout(call,topology.Length,()=>ComputeLayoutCodec.Digest(input,topology),out var ticket);Assert.NotNull(ticket);
 ComputeLayoutCodec.Admit(run,null,(layout,3));
 ComputeLayoutCodec.Admit(run,ticket,(layout,0));
-ComputeLayoutCodec.Admit(run,ticket,(layout,3));Assert.NotNull(run.LookupLayout(call,ComputeLayoutCodec.Digest(input,topology),out _));
+ComputeLayoutCodec.Admit(run,ticket,(layout,3));Assert.NotNull(run.LookupLayout(call,topology.Length,()=>ComputeLayoutCodec.Digest(input,topology),out _));
 var invalid=layout with{Component=component with{Positions=new float[]{float.NaN,0,0},Normals=new float[3],Indices=new uint[3]},Sources=new int[1]};
 ComputeLayoutCodec.Admit(run,ticket,(invalid,3)); // Bad disposable layout cannot fail ordinary delivery.
 

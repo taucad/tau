@@ -2507,7 +2507,7 @@
 +}
 --- /dev/null
 +++ b/Library/ComputeReuse.LayoutBytes.cs
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,30 @@
 +// SPDX-License-Identifier: Apache-2.0
 +using System.Buffers.Binary;
 +namespace PicoGK;
@@ -2536,7 +2536,8 @@
 +        return lengths;
 +    }
 +}
-+internal readonly record struct TauComputeLayoutTicket(string Action,string Digest);
++// A layout lookup's call, its lookup name and its source digest, taken at most once and only when needed.
++internal readonly record struct TauComputeLayoutTicket(TauComputeCall Call,string Name,Lazy<string> Source);
 --- /dev/null
 +++ b/Library/ComputeReuse.Native.cs
 @@ -0,0 +1,245 @@
@@ -2787,8 +2788,9 @@
 +}
 --- /dev/null
 +++ b/Library/ComputeReuse.Run.cs
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,447 @@
 +// SPDX-License-Identifier: Apache-2.0
++using System.Buffers.Binary;
 +using System.Diagnostics;
 +using System.Security.Cryptography;
 +using System.Text;
@@ -2833,9 +2835,12 @@
 +    private readonly Dictionary<string,Resident> residents=new(StringComparer.Ordinal);
 +    private readonly Dictionary<TauComputeIdentity,TauComputeOperand> lineage=new();
 +    private readonly AsyncLocal<int> nested=new();
++    // The lookup names of the resident records, preloaded or captured (NameOf). Only a lookup whose name is here can hit, so
++    // an evaluation or layout without one runs first and is keyed afterwards, digesting its inputs only if it reaches the floor.
++    private readonly HashSet<string> names=new(StringComparer.Ordinal);
 +    private ulong nativeBytes,encodedBytes,headerBytes;
 +    private bool disposed,reservation,exporting;
-+    internal long Hits,NativeCalls,Clones,Applied,Captures,Encodes,InputDigests,Bypasses,Hydrated,Materialized;
++    internal long Hits,NativeCalls,Clones,Applied,Captures,Encodes,InputDigests,Bypasses,Hydrated,Materialized,Unkeyed;
 +    internal TauComputeRun(Library owner,TauComputeRunOptions settings)
 +    {
 +        ArgumentNullException.ThrowIfNull(settings);
@@ -2861,7 +2866,8 @@
 +    private void ReleaseReservation(){lock(gate)reservation=false;}
 +    private bool TryKey(TauComputeCall call,IReadOnlyList<Voxels> inputs,out string action,out string digest,out TauComputeIdentity[] identities)=>
 +        TryKey(call,inputs.Select(TauComputeSourceInput.FromVoxels).ToArray(),out action,out digest,out identities);
-+    private bool TryKey(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,out string action,out string digest,out TauComputeIdentity[] identities)
++    // With content false an input without lineage fails the key instead of being serialized and hashed.
++    private bool TryKey(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,out string action,out string digest,out TauComputeIdentity[] identities,bool content=true)
 +    {
 +        action="";digest="";identities=new TauComputeIdentity[inputs.Count];if(!Current()||exporting||nested.Value!=0)return false;
 +        var operands=new List<TauComputeOperand>(inputs.Count);
@@ -2871,7 +2877,7 @@
 +            var identity=input.ReadIdentity();identities[i]=identity;if(!identity.Trusted)return false;
 +            TauComputeOperand operand;
 +            lock(gate){if(lineage.TryGetValue(identity,out operand)){operands.Add(operand with{Role=inputs.Count==1?"source":i==0?"left":"right"});continue;}}
-+            if(!Reserve(out var remaining))return false;
++            if(!content||!Reserve(out var remaining))return false;
 +            try {
 +                var limit=Math.Min(options.MaximumEncoded-encodedBytes-headerBytes,remaining/2);
 +                var bytes=input.Content(identity,limit,remaining/2);if(bytes is null)return false;
@@ -2884,6 +2890,40 @@
 +            finally{ReleaseReservation();}
 +        }
 +        try{action=options.CanonicalAction(call,operands);digest=Hash(Encoding.UTF8.GetBytes(action));return Current();}catch(ArgumentException){return false;}
++    }
++    private static string Name(string operation,int shape)=>shape<0?operation:operation+"#"+shape.ToString(System.Globalization.CultureInfo.InvariantCulture);
++    // A record's lookup name: its operation and, for a layout, the length of its index array. Both layout algorithms keep one
++    // output index per input corner, so a layout lookup can only hit a record whose index count equals its source's. The
++    // name only decides whether a lookup is tried; a record named wrongly is at worst never looked up, and still validated.
++    private static string NameOf(string action,string codec,ReadOnlySpan<byte> body)
++    {
++        var operation="";
++        try {
++            var reader=new System.Text.Json.Utf8JsonReader(Encoding.UTF8.GetBytes(action));
++            if(reader.Read()&&reader.TokenType==System.Text.Json.JsonTokenType.StartObject)
++                while(reader.Read()&&reader.TokenType==System.Text.Json.JsonTokenType.PropertyName) {
++                    var found=reader.ValueTextEquals("operation"u8);reader.Read();
++                    if(found){if(reader.TokenType==System.Text.Json.JsonTokenType.String)operation=reader.GetString()!;break;}
++                    reader.Skip();
++                }
++        }catch(System.Text.Json.JsonException){}
++        return Name(operation,codec!="picogk.layout"?-1:body.Length<TauComputeLayoutBytes.Header?0:BinaryPrimitives.ReadInt32LittleEndian(body[24..]));
++    }
++    // True when no resident record names this operation, so no lookup can hit: the caller runs it before keying it.
++    private bool Deferred(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,out TauComputeIdentity[] identities)
++    {
++        identities=new TauComputeIdentity[inputs.Count];if(!Current()||exporting||nested.Value!=0)return false;
++        lock(gate)if(names.Contains(call.Operation))return false;
++        for(int i=0;i<inputs.Count;++i){if(inputs[i].Library.hThis!=library.hThis)throw new PicoGKLibraryMismatchException();identities[i]=inputs[i].ReadIdentity();if(!identities[i].Trusted)return false;}
++        return true;
++    }
++    // Keys a deferred evaluation after it ran on unchanged inputs. Below the admission floor it is keyed only from lineage,
++    // so its output keeps an action identity without any input being digested; otherwise it is keyed as before running.
++    private bool KeyAfter(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,TauComputeIdentity[] before,double duration,out string action,out string digest)
++    {
++        var admissible=duration>=options.MinimumDuration;
++        if(TryKey(call,inputs,out action,out digest,out var identities,admissible)&&identities.SequenceEqual(before))return true;
++        Interlocked.Increment(ref admissible?ref Bypasses:ref Unkeyed);return false;
 +    }
 +    private static bool Unchanged(IReadOnlyList<Voxels> inputs,IReadOnlyList<TauComputeIdentity> identities)
 +    {
@@ -2908,7 +2948,7 @@
 +        var identity=expected??output.TauReadComputeIdentity();if(!identity.Trusted)return;
 +        lock(gate){if(Current())AddLineage(identity,new("action","source",digest));}
 +    }
-+    private void Admit(string action,string digest,Voxels output,double duration,TauComputeIdentity? expected=null)
++    private void Admit(string operation,string action,string digest,Voxels output,double duration,TauComputeIdentity? expected=null)
 +    {
 +        if(duration<options.MinimumDuration||!Current()||!ManagedFits(HeaderCharge(action))||!Reserve(out var remaining))return;
 +        TauComputeCapture? capture=null;
@@ -2916,7 +2956,7 @@
 +            capture=TauComputeCapture.TryCapture(output,expected??output.TauReadComputeIdentity(),remaining);
 +            if(capture is null)return;
 +            lock(gate){if(!Current()||residents.ContainsKey(digest))return;
-+                residents.Add(digest,new(){Capture=capture,Charge=capture.NativeBytes,Action=action,Digest=digest,Codec="picogk.vdb-stream",Duration=duration});
++                residents.Add(digest,new(){Capture=capture,Charge=capture.NativeBytes,Action=action,Digest=digest,Codec="picogk.vdb-stream",Duration=duration});names.Add(operation);
 +                nativeBytes+=capture.NativeBytes;headerBytes+=HeaderCharge(action);capture=null;Interlocked.Increment(ref Captures);}
 +        }catch(ArgumentException){Interlocked.Increment(ref Bypasses);}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);}
 +        finally{capture?.Dispose();ReleaseReservation();}
@@ -2925,34 +2965,42 @@
 +    {
 +        var identity=output.TauReadMeshComputeIdentity();lock(gate){if(Current())AddLineage(identity,new("action","source",digest));}
 +    }
-+    private void AdmitMesh(string action,string digest,Mesh output,double duration)
++    private void AdmitMesh(string operation,string action,string digest,Mesh output,double duration)
 +    {
 +        if(duration<options.MinimumDuration||!Current()||!ManagedFits(HeaderCharge(action))||!Reserve(out var remaining))return;
 +        TauGeometryCapture? capture=null;
 +        try{capture=output.TauAcquireGeometry();var charge=TauComputePrimitive.Charge(capture);if(charge>remaining)return;
 +            lock(gate){if(!Current()||residents.ContainsKey(digest))return;
-+                residents.Add(digest,new(){MeshCapture=capture,Charge=charge,Action=action,Digest=digest,Codec="picogk.indexed-mesh",Duration=duration});
++                residents.Add(digest,new(){MeshCapture=capture,Charge=charge,Action=action,Digest=digest,Codec="picogk.indexed-mesh",Duration=duration});names.Add(operation);
 +                nativeBytes+=charge;headerBytes+=HeaderCharge(action);capture=null;Interlocked.Increment(ref Captures);}
 +        }catch(ArgumentException){Interlocked.Increment(ref Bypasses);}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);}
 +        finally{capture?.Dispose();ReleaseReservation();}
 +    }
 +    internal ulong LayoutBudget { get { lock(gate)return Current()?options.MaximumEncoded-encodedBytes-headerBytes:0; } }
-+    internal ReadOnlyMemory<byte>? LookupLayout(TauComputeCall call,string sourceDigest,out TauComputeLayoutTicket? ticket)
++    // The source digest is taken only when a record with this name and index count is resident, or when the layout reaches
++    // the admission floor (AdmitLayout); a layout below the floor with no such record is never digested.
++    internal ReadOnlyMemory<byte>? LookupLayout(TauComputeCall call,int indices,Func<string> sourceDigest,out TauComputeLayoutTicket? ticket)
 +    {
 +        ticket=null;if(!Current()||exporting||call.Operation is not ("mesh.normals" or "mesh.uv"))return null;
-+        var action=options.CanonicalAction(call,new[]{new TauComputeOperand("content","source",sourceDigest)});var digest=Hash(Encoding.UTF8.GetBytes(action));
-+        Resident? resident;lock(gate){if(!Current()||!ManagedFits(HeaderCharge(action)))return null;ticket=new(action,digest);residents.TryGetValue(digest,out resident);}
++        var pending=new TauComputeLayoutTicket(call,Name(call.Operation,indices),new(sourceDigest,LazyThreadSafetyMode.None));
++        lock(gate){if(!names.Contains(pending.Name)){ticket=pending;return null;}}
++        var (action,digest)=LayoutKey(pending);
++        Resident? resident;lock(gate){if(!Current()||!ManagedFits(HeaderCharge(action)))return null;ticket=pending;residents.TryGetValue(digest,out resident);}
 +        if(resident is not null&&Materialize(resident)&&resident.LayoutBytes is {} bytes)return bytes;
 +        return null;
++    }
++    private (string Action,string Digest) LayoutKey(TauComputeLayoutTicket ticket)
++    {
++        var action=options.CanonicalAction(ticket.Call,new[]{new TauComputeOperand("content","source",ticket.Source.Value)});return(action,Hash(Encoding.UTF8.GetBytes(action)));
 +    }
 +    internal void RecordLayoutHit(){Interlocked.Increment(ref Hits);}
 +    // Worker transfers this newly encoded immutable buffer; no author callback or native handle is retained.
 +    internal void AdmitLayout(TauComputeLayoutTicket ticket,byte[] bytes,double duration)
 +    {
 +        if(!double.IsFinite(duration)||duration<options.MinimumDuration)return;
-+        TauComputeLayoutBytes.Validate(bytes,options.MaximumEncoded);
-+        lock(gate){if(!Current()||exporting||residents.ContainsKey(ticket.Digest)||residents.Count>=options.MaximumEntries||!ManagedFits(HeaderCharge(ticket.Action)+(ulong)bytes.Length))return;
-+            residents.Add(ticket.Digest,new(){LayoutBytes=bytes,Action=ticket.Action,Digest=ticket.Digest,Codec="picogk.layout",Duration=duration});encodedBytes+=(ulong)bytes.Length;headerBytes+=HeaderCharge(ticket.Action);Interlocked.Increment(ref Encodes);}
++        TauComputeLayoutBytes.Validate(bytes,options.MaximumEncoded);var (action,digest)=LayoutKey(ticket);
++        lock(gate){if(!Current()||exporting||residents.ContainsKey(digest)||residents.Count>=options.MaximumEntries||!ManagedFits(HeaderCharge(action)+(ulong)bytes.Length))return;
++            residents.Add(digest,new(){LayoutBytes=bytes,Action=action,Digest=digest,Codec="picogk.layout",Duration=duration});names.Add(ticket.Name);encodedBytes+=(ulong)bytes.Length;headerBytes+=HeaderCharge(action);Interlocked.Increment(ref Encodes);}
 +    }
 +    public OpenVdbFile EvaluateFile(string path,Func<OpenVdbFile> native)
 +    {
@@ -2994,6 +3042,8 @@
 +    }
 +    public Mesh EvaluateMesh(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,Func<Mesh> native)
 +    {
++        if(Deferred(call,inputs,out var before)){var timer=Stopwatch.StartNew();var value=Native(native);timer.Stop();
++            if(KeyAfter(call,inputs,before,timer.Elapsed.TotalMilliseconds,out var keyed,out var key)){Remember(value,key);AdmitMesh(call.Operation,keyed,key,value,timer.Elapsed.TotalMilliseconds);}return value;}
 +        if(!TryKey(call,inputs,out var action,out var digest,out var identities)){Interlocked.Increment(ref Bypasses);return Native(native);}
 +        Resident? resident;lock(gate)residents.TryGetValue(digest,out resident);
 +        if(resident is not null&&Current()&&Materialize(resident)){
@@ -3006,12 +3056,14 @@
 +                Interlocked.Increment(ref Hits);Interlocked.Increment(ref Clones);Remember(output,digest);return output;}
 +        }
 +        var watch=Stopwatch.StartNew();var result=Native(native);watch.Stop();
-+        if(Unchanged(inputs,identities)){Remember(result,digest);AdmitMesh(action,digest,result,watch.Elapsed.TotalMilliseconds);}return result;
++        if(Unchanged(inputs,identities)){Remember(result,digest);AdmitMesh(call.Operation,action,digest,result,watch.Elapsed.TotalMilliseconds);}return result;
 +    }
 +    public Voxels EvaluateVoxels(TauComputeCall call,IReadOnlyList<Voxels> inputs,Func<Voxels> native)=>
 +        EvaluateVoxelsFrom(call,inputs.Select(TauComputeSourceInput.FromVoxels).ToArray(),native);
 +    public Voxels EvaluateVoxelsFrom(TauComputeCall call,IReadOnlyList<TauComputeSourceInput> inputs,Func<Voxels> native)
 +    {
++        if(Deferred(call,inputs,out var before)){var timer=Stopwatch.StartNew();var value=Native(native);timer.Stop();
++            if(KeyAfter(call,inputs,before,timer.Elapsed.TotalMilliseconds,out var keyed,out var key)){Remember(value,key);Admit(call.Operation,keyed,key,value,timer.Elapsed.TotalMilliseconds);}return value;}
 +        if(!TryKey(call,inputs,out var action,out var digest,out var identities)){Interlocked.Increment(ref Bypasses);return Native(native);}
 +        Resident? resident;lock(gate)residents.TryGetValue(digest,out resident);
 +        if(resident is not null&&Current()&&Materialize(resident)) {
@@ -3021,7 +3073,7 @@
 +            try{if(!Current()||!Unchanged(inputs,identities)){output.Dispose();return Native(native);}}catch{output.Dispose();throw;}Interlocked.Increment(ref Hits);Interlocked.Increment(ref Clones);Remember(output,digest);return output;
 +        }
 +        var watch=Stopwatch.StartNew();var result=Native(native);watch.Stop();
-+        if(Unchanged(inputs,identities)){Remember(result,digest);Admit(action,digest,result,watch.Elapsed.TotalMilliseconds);}return result;
++        if(Unchanged(inputs,identities)){Remember(result,digest);Admit(call.Operation,action,digest,result,watch.Elapsed.TotalMilliseconds);}return result;
 +    }
 +    public void MutatePrimitive(TauComputeCall call,Voxels target,TauComputeSourceInput source,int kind,long handle,Action native)
 +    {
@@ -3034,7 +3086,7 @@
 +        }
 +        var watch=Stopwatch.StartNew();var receipt=Native(()=>target.TauRenderComputePrimitive(kind,handle,identities));watch.Stop();
 +        if(receipt is null){Native(()=>{native();return 0;});return;}
-+        if(target.TauReadComputeIdentity()==receipt.Value){Remember(target,digest,receipt.Value);Admit(action,digest,target,watch.Elapsed.TotalMilliseconds,receipt.Value);}
++        if(target.TauReadComputeIdentity()==receipt.Value){Remember(target,digest,receipt.Value);Admit(call.Operation,action,digest,target,watch.Elapsed.TotalMilliseconds,receipt.Value);}
 +    }
 +    public void MutateVoxels(TauComputeCall call,IReadOnlyList<Voxels> inputs,Action native,Func<IReadOnlyList<TauComputeIdentity>,TauComputeIdentity?> qualified)
 +    {
@@ -3048,7 +3100,7 @@
 +        }
 +        var watch=Stopwatch.StartNew();var receipt=Native(()=>qualified(identities));watch.Stop();
 +        if(receipt is null){Native(()=>{native();return 0;});return;}
-+        if(target.TauReadComputeIdentity()==receipt.Value){Remember(target,digest,receipt.Value);Admit(action,digest,target,watch.Elapsed.TotalMilliseconds,receipt.Value);}
++        if(target.TauReadComputeIdentity()==receipt.Value){Remember(target,digest,receipt.Value);Admit(call.Operation,action,digest,target,watch.Elapsed.TotalMilliseconds,receipt.Value);}
 +    }
 +    public bool EvaluateBoolean(TauComputeCall call,IReadOnlyList<Voxels> inputs,Func<bool> native)
 +    {
@@ -3060,7 +3112,7 @@
 +        if(resident is not null&&Materialize(resident)&&resident.Boolean is not null&&Current()&&Unchanged(inputs,identities)){Interlocked.Increment(ref Hits);return resident.Boolean[0]!=0;}
 +        var watch=Stopwatch.StartNew();var result=Native(native);watch.Stop();
 +        if(Unchanged(inputs,identities)&&watch.Elapsed.TotalMilliseconds>=options.MinimumDuration)lock(gate){if(Current()&&residents.Count<options.MaximumEntries&&ManagedFits(HeaderCharge(action)+1)&&!residents.ContainsKey(digest)) {
-+            residents.Add(digest,new(){Boolean=new[]{result?(byte)1:(byte)0},Action=action,Digest=digest,Codec="picogk.bool",Duration=watch.Elapsed.TotalMilliseconds});encodedBytes++;headerBytes+=HeaderCharge(action);}}
++            residents.Add(digest,new(){Boolean=new[]{result?(byte)1:(byte)0},Action=action,Digest=digest,Codec="picogk.bool",Duration=watch.Elapsed.TotalMilliseconds});names.Add(call.Operation);encodedBytes++;headerBytes+=HeaderCharge(action);}}
 +        return result;
 +    }
 +    private bool ValidWarm(TauComputeWarmRecord record)
@@ -3085,8 +3137,9 @@
 +               record.Codec is not ("picogk.vdb-stream" or "picogk.indexed-mesh" or "picogk.bool" or "picogk.layout")){Interlocked.Increment(ref Bypasses);continue;}
 +            var native=record.Codec=="picogk.indexed-mesh"||record.Codec=="picogk.vdb-stream"&&!record.Bytes.AsSpan(TauComputeStoredCodec.HeaderBytes).StartsWith("PKVDF001"u8);
 +            var encoded=native?0UL:(ulong)(record.Bytes.Length-TauComputeStoredCodec.HeaderBytes);var charge=native?record.NativeBytes:0UL;
++            var name=NameOf(record.Action,record.Codec,record.Bytes.AsSpan(TauComputeStoredCodec.HeaderBytes));
 +            lock(gate){if(!Current()||residents.Count>=options.MaximumEntries||residents.ContainsKey(record.ActionDigest)||!ManagedFits(HeaderCharge("")+encoded)||charge>options.MaximumNative-nativeBytes)continue;
-+                residents.Add(record.ActionDigest,new(){Pending=record,Decodes=native,Charge=charge,EncodedCharge=encoded,Digest=record.ActionDigest,Codec=record.Codec});
++                residents.Add(record.ActionDigest,new(){Pending=record,Decodes=native,Charge=charge,EncodedCharge=encoded,Digest=record.ActionDigest,Codec=record.Codec});names.Add(name);
 +                nativeBytes+=charge;encodedBytes+=encoded;headerBytes+=HeaderCharge("");Interlocked.Increment(ref Hydrated);}
 +        }
 +    }

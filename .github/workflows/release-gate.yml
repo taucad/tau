@@ -13,7 +13,7 @@ name: Release gate
 # - Formal matrix: `formal-nightly.yml` for every `formal:nightly` project and target, seeded by this run's
 #   id, so each gate run explores a fresh seed and prints it for replay.
 # - Cross-root reads: `scripts:validate-cross-root-reads`, which also runs in every `ci.yml` workspace job.
-# - Writer corpus: `revisions:check-writer-corpus`, every `ui@*` and `desktop@*` release's writer pinned (G2).
+# - Writer corpus: the `check-writer-corpus` target (revisions), every `ui@*` and `desktop@*` release's writer pinned (G2).
 # - API tests (C2a): every `tag:scope:api` project's `test` (without `tag:ci:nightly-only`) against the PostgreSQL,
 #   Redis and MinIO containers `ci.yml`'s API job starts, after the protected migration job. Their credentials
 #   are the local development values in `apps/api/.env.example`; no secret is read.
@@ -260,7 +260,7 @@ jobs:
             cross-root-reads) pnpm nx run scripts:validate-cross-root-reads ;;
             # G2: every earlier ui@/desktop@ release this commit contains is pinned (revisions rule 21); a tag on the
             # candidate itself is the working tree's writer (current.json), so tagging the candidate keeps this green.
-            writer-corpus) pnpm nx run revisions:check-writer-corpus ;;
+            writer-corpus) pnpm nx run-many -t check-writer-corpus --outputStyle=static ;;
             *) echo "Unknown lane $LANE" >&2; exit 1 ;;
           esac
 

@@ -89,6 +89,9 @@ export type HostConnectorLogic = CallbackActorLogic<HostConnectorEvent, HostConn
 /** The callback a `hostConnector` child runs, for a composition that loads this module lazily (D5). */
 export type HostConnectorCallback = (params: Readonly<{ input: HostConnectorInput }>) => () => void;
 
+/** How long a host may take to answer a rating before it counts as `pending` and is delivered again later. */
+const ratingAnswerTimeoutMilliseconds = 30_000;
+
 /**
  * The concrete kernel a live session runs: a stored manual preference wins; a row without one keeps its concrete
  * kernel, which behaves as Auto with that owner would, since this connector carries no snapshot facts to route on
@@ -272,11 +275,20 @@ export const hostConnectorCallback =
        * host that fails or does not answer is `pending`, so the rating is delivered again when the host next opens.
        */
       const rated: RatingDelivery = async (rating) => {
+        /* Bounded: a host that never answers would hold every later rating of the project; its late answer is ignored. */
         const answer = async (deliver: () => Promise<RatingAnswer>): Promise<RatingAnswer> => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const unanswered = new Promise<RatingAnswer>((resolve) => {
+            timer = setTimeout(() => {
+              resolve('pending');
+            }, ratingAnswerTimeoutMilliseconds);
+          });
           try {
-            return await deliver();
+            return await Promise.race([deliver(), unanswered]);
           } catch {
             return 'pending';
+          } finally {
+            clearTimeout(timer);
           }
         };
         const desktop = desktopBridge();

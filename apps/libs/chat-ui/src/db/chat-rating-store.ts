@@ -61,8 +61,8 @@ export const withChatRatingLock: ChatRatingLock = async (name, task) =>
 export type ChatRatingStore = Readonly<{
   path: string;
   /**
-   * The record as it is on disk; an absent record is empty, and an unreadable one rejects. The next write keeps an
-   * unreadable record's bytes at `<path>.unreadable` and starts from an empty record, so it never blocks rating.
+   * The record as it is on disk; an absent record is empty, and an unreadable one rejects. The next write keeps the
+   * first unreadable record's bytes at `<path>.unreadable` and starts from an empty record, so it never blocks rating.
    */
   read: () => Promise<ChatRatingRecord>;
   /**
@@ -105,9 +105,11 @@ export const createChatRatingStore = (
   lock: ChatRatingLock = withChatRatingLock,
 ): ChatRatingStore => {
   /* The bytes on disk, `undefined` when there are none; a failed read rejects, and is retried by the next call. */
-  const readBytes = async (): Promise<Awaited<ReturnType<ComposerRecordClient['readFile']>> | undefined> => {
+  const readBytesAt = async (
+    at: string,
+  ): Promise<Awaited<ReturnType<ComposerRecordClient['readFile']>> | undefined> => {
     try {
-      return await client.readFile(path);
+      return await client.readFile(at);
     } catch (error) {
       if (isNotFound(error)) {
         return undefined;
@@ -115,13 +117,18 @@ export const createChatRatingStore = (
       throw error;
     }
   };
+  const readBytes = async (): ReturnType<typeof readBytesAt> => readBytesAt(path);
   const parse = (bytes: NonNullable<Awaited<ReturnType<typeof readBytes>>>): ChatRatingRecord =>
     recordSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
   const read = async (): Promise<ChatRatingRecord> => {
     const bytes = await readBytes();
     return bytes === undefined ? emptyRecord : parse(bytes);
   };
-  /* Under the lock: an unreadable record is kept aside once and replaced, never written over unseen. */
+  /*
+   * Under the lock: an unreadable record is kept aside and replaced, never written over unseen. Only the first is kept:
+   * one backup bounds the disk, and the first holds every rating from before the record was first lost, where a later
+   * one holds only ratings given since.
+   */
   const readForWrite = async (): Promise<ChatRatingRecord> => {
     const bytes = await readBytes();
     if (bytes === undefined) {
@@ -130,7 +137,10 @@ export const createChatRatingStore = (
     try {
       return parse(bytes);
     } catch {
-      await client.writeFile(`${path}.unreadable`, bytes);
+      const backup = `${path}.unreadable`;
+      if ((await readBytesAt(backup)) === undefined) {
+        await client.writeFile(backup, bytes);
+      }
       return emptyRecord;
     }
   };

@@ -588,13 +588,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       chatMessageQueuePath(workingCopyId, chatId),
       options.queueLock,
     ).remove();
-    /* This device's ratings of the chat go with it (chat reconnect W8). One left behind is only delivered once more. */
+    /*
+     * This device's ratings of the chat go with it (chat reconnect W8). One left behind is only delivered once more.
+     * Ratings are kept per project, not per copy; a copy this profile does not list names no project to clean.
+     */
     try {
-      await createChatRatingStore(
-        options.client,
-        chatRatingPath(composerRecordPaths.project(workingCopyId)),
-        options.queueLock,
-      ).forgetChat(chatId);
+      const projectId = await projectOf(workingCopyId);
+      if (projectId !== undefined) {
+        await createChatRatingStore(
+          options.client,
+          chatRatingPath(composerRecordPaths.project(projectId)),
+          options.queueLock,
+        ).forgetChat(chatId);
+      }
     } catch {
       /* Not a reason to keep the chat: its ratings name no reader once it is gone. */
     }

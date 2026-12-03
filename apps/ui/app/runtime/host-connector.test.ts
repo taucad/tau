@@ -26,7 +26,7 @@ const agentHost = vi.hoisted(() => ({
   released: [] as string[],
   presented: [] as string[],
   rated: [] as string[],
-  ratedAnswer: 'held' as 'held' | 'pending' | Error,
+  ratedAnswer: 'held' as 'held' | 'pending' | Error | Promise<'held' | 'pending'>,
   hostOpened: new Set<(opened: { readonly projectId: string }) => void>(),
   dialed: [] as string[],
   dialFails: false,
@@ -612,6 +612,32 @@ describe('host connector', () => {
     session.stop();
     expect(delivery!.withdrawn).toBe(true);
     expect(agentHost.hostOpened.size).toBe(0);
+    expect(guard.take()).toEqual([]);
+  });
+  it('should answer `pending` for a host that does not answer in time, and ignore its late answer', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    const late = Promise.withResolvers<'held' | 'pending'>();
+    agentHost.ratedAnswer = late.promise;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      late.resolve('held');
+
+      await expect(answered).resolves.toEqual(['pending']);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    session.stop();
     expect(guard.take()).toEqual([]);
   });
 });

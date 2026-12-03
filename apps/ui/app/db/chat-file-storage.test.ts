@@ -21,6 +21,8 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
+import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
+import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -395,6 +397,19 @@ describe('chat file store — chats scoped by working copy', () => {
       resourceId?: unknown;
     };
     expect(record.resourceId).toBe(projectId);
+  });
+
+  it('should forget a deleted chat’s ratings in its project’s record, whatever key its copy has (W8)', async () => {
+    const files = createStoreWithFiles();
+    const copy = mintedCopy(projectId);
+    const store = files.reopen(async () => [copy]);
+    const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
+    const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
+    await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+
+    await store.deleteChat(copy.workingCopyId, chat.id);
+
+    await expect(ratings.read()).resolves.toEqual({ version: 1, chats: {} });
   });
 
   it('should refuse to write a log-only chat of a copy this profile does not list, rather than name no project', async () => {

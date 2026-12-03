@@ -105,6 +105,18 @@ describe('chat rating store', () => {
     expect(reread).toEqual(rated);
   });
 
+  it('should keep the first unreadable record aside when a later one is unreadable too', async () => {
+    const f = fixture();
+    const first = new TextEncoder().encode('{"version":2}');
+    f.files.set(f.path, first);
+    await f.open().rate(run, 'positive', 10);
+    f.files.set(f.path, new TextEncoder().encode('{"version":3}'));
+
+    await f.open().rate(run, 'negative', 20);
+
+    expect(f.files.get(`${f.path}.unreadable`)).toEqual(first);
+  });
+
   it('should forget a chat’s ratings and keep every other chat’s', async () => {
     const f = fixture();
     const store = f.open();

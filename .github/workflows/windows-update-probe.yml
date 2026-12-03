@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1]
     env:
       NX_NO_CLOUD: 'true'
       pnpm_config_verify_deps_before_run: error
@@ -79,7 +79,7 @@ jobs:
           if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
           if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
-          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|STORE|PUBLISHED|SCAN done) ' }
+          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (START|STOP|PUBLISHED|SCAN done) ' }
       - name: Keep the sandbox install record and the runner and helper identities
         if: always()
         shell: pwsh

@@ -84,6 +84,12 @@ Register-ObjectEvent $watcher Deleted -SourceIdentifier del | Out-Null
 Register-ObjectEvent $watcher Renamed -SourceIdentifier ren | Out-Null
 Register-ObjectEvent $watcher Error -SourceIdentifier err | Out-Null
 $watcher.EnableRaisingEvents = $true
+# Every process start and stop on the host that is Tau's, the helper's, Python, PowerShell or the UAC consent UI, with
+# its parent and (when it is still alive to be read) its command line: a short-lived helper call is caught here even
+# when it starts and ends between two process samples.
+Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier pstart | Out-Null
+Register-CimIndicationEvent -ClassName Win32_ProcessStopTrace -SourceIdentifier pstop | Out-Null
+$traced = '^(tau|Tau|consent|python|powershell|pwsh)'
 $next = Get-Date
 $sample = Get-Date
 $seen = @{}
@@ -101,6 +107,18 @@ while ((Get-Date) -lt $deadline) {
         $gone = $event.SourceEventArgs.FullPath
         if ($deleted -le 400 -or ($deleted % 1000) -eq 0) { & $write "DELETED #$deleted $gone" }
         # Post-seal scans no longer start here: see the published-closure poll below.
+      }
+      'pstart' {
+        $e = $event.SourceEventArgs.NewEvent
+        if ($e.ProcessName -match $traced -and $e.ProcessName -notmatch '^pwsh') {
+          $line = try { (Get-CimInstance Win32_Process -Filter "ProcessId=$($e.ProcessID)" -ErrorAction Stop).CommandLine } catch { '' }
+          if ($line.Length -gt 400) { $line = $line.Substring(0, 400) + '…' }
+          & $write "START $($e.ProcessName)#$($e.ProcessID)<-$($e.ParentProcessID) $line"
+        }
+      }
+      'pstop' {
+        $e = $event.SourceEventArgs.NewEvent
+        if ($e.ProcessName -match $traced -and $e.ProcessName -notmatch '^pwsh') { & $write "STOP $($e.ProcessName)#$($e.ProcessID) exit=$($e.ExitStatus)" }
       }
       'ren' { & $write "RENAMED $($event.SourceEventArgs.OldFullPath) -> $($event.SourceEventArgs.FullPath)" }
       'err' { & $write "WATCHER ERROR $($event.SourceEventArgs.GetException().Message)" }

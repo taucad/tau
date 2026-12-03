@@ -6,7 +6,7 @@
 /* oxlint-disable no-await-in-loop -- Native install/restart stages and evidence reads are intentionally ordered. */
 /* eslint-disable @typescript-eslint/naming-convention -- Child process environment uses its external names. */
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createReadStream, mkdirSync, openSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, stat, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';

@@ -7,7 +7,14 @@ import { inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { project, projectDeletion, projectGit, projectGitLfsObject, user } from '@taucad/api-database/schema';
+import {
+  project,
+  projectDeletion,
+  projectGit,
+  projectGitLfsObject,
+  storageAccount,
+  user,
+} from '@taucad/api-database/schema';
 import * as schema from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { manifestFormat } from '@taucad/api-git-core/store/manifest';
@@ -18,13 +25,16 @@ import type { AuditSummaryLine, RepositoryAuditLine } from '#api/git/provenance-
 /**
  * WP11 end to end over a real PostgreSQL and real bare repositories (the lease is a local directory): a repository
  * line per active project with a committed push, the push log read across a spilled segment, nothing for a deleted
- * project, and the summary's orphans of a project whose push never committed. Nothing is written.
+ * project or one in another storage account, and the summary's orphans of a project whose push never committed,
+ * narrowed like the repositories. Nothing is written.
  *
  * Needs a migrated database (`pnpm infra:up`, `pnpm db:migrate`).
  */
 
 const databaseUrl = process.env.DATABASE_URL;
 const pusher = 'user_PusherAccountIdA12345';
+/* The run's storage account: a default-account project (none recorded) is in it. */
+const defaultAccount = 'storage-default';
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11)', () => {
   let client: postgres.Sql;
@@ -80,12 +90,30 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
     refs: [{ ref: 'refs/heads/main', tip }],
   });
 
-  const newProject = async (generation: number | undefined, deleted = false): Promise<string> => {
+  const newProject = async (
+    generation: number | undefined,
+    deleted = false,
+    storageAccountId?: string,
+  ): Promise<string> => {
     const ownerId = `user-wp11-${randomBytes(6).toString('hex')}`;
     const projectId = `proj-wp11-${randomBytes(6).toString('hex')}`;
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'WP11', email: `${ownerId}@tau.test` });
-    await database.insert(project).values({ id: projectId, ownerId, name: 'audit' });
+    if (storageAccountId !== undefined) {
+      await database.insert(storageAccount).values({
+        id: storageAccountId,
+        ownerId,
+        provider: 'minio',
+        endpoint: 'http://127.0.0.1:9',
+        bucket: 'other',
+      });
+    }
+    await database.insert(project).values({
+      id: projectId,
+      ownerId,
+      name: 'audit',
+      ...(storageAccountId === undefined ? {} : { storageAccountId }),
+    });
     if (generation !== undefined) {
       await database.insert(projectGit).values({ projectId, generation });
     }
@@ -95,7 +123,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
     return projectId;
   };
 
-  it('should count each repository across a spilled push log and the orphans of an uncommitted project', async () => {
+  it('should count each repository across a spilled push log', async () => {
     const committed = await newProject(2);
     const orphaned = await newProject(undefined);
     const { root, tips } = await repository();
@@ -139,7 +167,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
           return new TextEncoder().encode(JSON.stringify({ previous: null, pushes: [record(1, tips[0]!)] }));
         },
       },
-      { projectId: committed },
+      { accountId: defaultAccount, projectId: committed },
     )) {
       lines.push(line);
     }
@@ -165,9 +193,8 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
     });
     const summary = lines.at(-1) as AuditSummaryLine;
     expect(summary).toMatchObject({ kind: 'summary', repositories: 1, failed: 0, commits: 2, unlisted: 0 });
-    /* Other suites share the database: the orphan totals include this project's one finalized object at least. */
-    expect(summary.orphans.unmarked).toBeGreaterThanOrEqual(1);
-    expect(summary.orphans.unmarkedBytes).toBeGreaterThanOrEqual(7);
+    /* `--project` narrows the orphans too: the committed project has none, and the uncommitted one is not named. */
+    expect(summary.orphans).toStrictEqual({ projects: 0, unmarked: 0, marked: 0, unmarkedBytes: 0 });
   });
 
   it('should skip a deleted project and report a lease that fails by its error name alone', async () => {
@@ -184,7 +211,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
           },
           readSegment: async () => new Uint8Array(),
         },
-        { projectId },
+        { accountId: defaultAccount, projectId },
       )) {
         lines.push(line);
       }
@@ -193,5 +220,80 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
     expect(lines.filter((line) => line.kind === 'repository')).toStrictEqual([
       { kind: 'repository', projectId: failing, generation: 1, error: 'TypeError' },
     ]);
+  });
+
+  /* M4 review M3: a project in another storage account is outside the run, neither audited nor failed. */
+  it('should skip a project in another storage account, in the repositories and the orphan summary', async () => {
+    const otherAccount = `storage-wp11-${randomBytes(6).toString('hex')}`;
+    const elsewhere = await newProject(2, false, otherAccount);
+    const orphanedElsewhere = await newProject(undefined, false, `${otherAccount}-b`);
+    await database.insert(projectGitLfsObject).values({
+      projectId: orphanedElsewhere,
+      oid: randomBytes(32).toString('hex'),
+      sizeBytes: 11,
+      finalizedAt: new Date(),
+    });
+    const hydrated: string[] = [];
+    const lines: Array<RepositoryAuditLine | AuditSummaryLine> = [];
+    for (const projectId of [elsewhere, orphanedElsewhere]) {
+      // oxlint-disable-next-line no-await-in-loop -- one audit per project, in order
+      for await (const line of auditProvenance(
+        {
+          database,
+          hydrate: async (target) => {
+            hydrated.push(target.projectId);
+            throw new Error('not reached');
+          },
+          readSegment: async () => new Uint8Array(),
+        },
+        { accountId: defaultAccount, projectId },
+      )) {
+        lines.push(line);
+      }
+    }
+
+    expect(hydrated).toStrictEqual([]);
+    expect(lines.filter((line) => line.kind === 'repository')).toStrictEqual([]);
+    for (const summary of lines.filter((line): line is AuditSummaryLine => line.kind === 'summary')) {
+      expect(summary).toMatchObject({
+        repositories: 0,
+        failed: 0,
+        orphans: { projects: 0, unmarked: 0, marked: 0, unmarkedBytes: 0 },
+      });
+    }
+  });
+
+  /* `--project` narrows the orphan summary too (M4 review m8). */
+  it('should count only the named project’s orphans when one project is audited', async () => {
+    const orphaned = await newProject(undefined);
+    await newProject(undefined).then(async (other) =>
+      database.insert(projectGitLfsObject).values({
+        projectId: other,
+        oid: randomBytes(32).toString('hex'),
+        sizeBytes: 13,
+        finalizedAt: new Date(),
+      }),
+    );
+    await database.insert(projectGitLfsObject).values({
+      projectId: orphaned,
+      oid: randomBytes(32).toString('hex'),
+      sizeBytes: 3,
+      finalizedAt: new Date(),
+    });
+    let summary: AuditSummaryLine | undefined;
+    for await (const line of auditProvenance(
+      {
+        database,
+        hydrate: async () => {
+          throw new Error('not reached');
+        },
+        readSegment: async () => new Uint8Array(),
+      },
+      { accountId: defaultAccount, projectId: orphaned },
+    )) {
+      summary = line.kind === 'summary' ? line : summary;
+    }
+
+    expect(summary?.orphans).toStrictEqual({ projects: 1, unmarked: 1, marked: 0, unmarkedBytes: 3 });
   });
 });

@@ -131,13 +131,33 @@ export const cloudUnavailableSentence =
 export const engineUnavailableLine = 'Not saving · Git isn’t starting';
 
 /**
- * Why, in the Sync region. Page-owned: the host's own words (git's stderr) never reach the page, and nothing a
- * person presses here can start git, so no action sits beside it.
+ * Why, in the Sync region. Page-owned: the host's own words (git's stderr) never reach the page. Tau asks git again
+ * when something calls for it (the next backup attempt, an edit, *Try again*); it does not poll on its own.
  *
  * @public
  */
 export const engineUnavailableSentence =
-  'Git isn’t starting on this device, so new versions aren’t saved or backed up. Tau keeps trying every few minutes; restarting Tau can help.';
+  'Git isn’t starting on this device, so new versions aren’t saved or backed up. Tau tries again as you work, or when you press Try again; restarting Tau can help.';
+
+/**
+ * Why, in the Sync region, when one backup found that git could not start (`engineWaiting`, I8). Page-owned, like
+ * {@link engineUnavailableSentence}; *Try again* beside it makes one real attempt.
+ *
+ * @public
+ */
+export const engineWaitingSentence =
+  'Git didn’t start on this device, so this backup didn’t run. Tau tries again shortly, or press Try again.';
+
+/**
+ * Whether the facet carries one of the two engine states, and the device is online: offline wins over the engine in
+ * the glyph and the copy (M4 review M2 (f)).
+ *
+ * @param sync - The settled sync facet.
+ * @returns Whether the engine state is what the page shows.
+ * @public
+ */
+export const showsEngineState = (sync: Pick<SyncFacet, 'online' | 'reason'>): boolean =>
+  sync.online && (sync.reason === 'engineUnavailable' || sync.reason === 'engineWaiting');
 
 /**
  * A version's number as every surface writes it: `V3` (M11, B6). An entry has
@@ -342,7 +362,7 @@ export const asksTauSignIn = (
  * @public
  */
 export const syncCopy = (sync: SyncFacet, remote?: RemoteFacet): string | undefined => {
-  if (sync.reason === 'engineUnavailable') {
+  if (sync.online && sync.reason === 'engineUnavailable') {
     return engineUnavailableLine;
   }
   switch (sync.state) {
@@ -447,7 +467,14 @@ const operationWords: Record<NonNullable<RevisionStatusProjection['branchVerb'][
 };
 
 /** Backup refusals only the pane can repair, or nobody can; the rest ask the person for something. */
-const failedBackupReasons: ReadonlySet<string> = new Set(['rejected', 'forbidden', 'notFound', 'damaged', 'unknown']);
+const failedBackupReasons: ReadonlySet<string> = new Set([
+  'rejected',
+  'forbidden',
+  'notFound',
+  'damaged',
+  'engineWaiting',
+  'unknown',
+]);
 
 /**
  * What a failed backup asks the person for (R-U4). Only Tau Cloud is reached
@@ -576,8 +603,8 @@ export const waitingSentence = (waiting: RevisionGitOperation): string => {
 /** Failed, then needs you: the two tiers that interrupt. */
 const interruptingFacts = (status: RevisionStatusProjection, where: RevisionWhere): RevisionFacts | undefined => {
   const { sync } = status;
-  /* I8: nothing below can happen while git cannot start, so this leads. */
-  if (sync.reason === 'engineUnavailable') {
+  /* I8: nothing below can happen while git cannot start, so this leads, except offline, which says why first. */
+  if (sync.online && sync.reason === 'engineUnavailable') {
     return { icon: CircleAlert, tone: 'text-feature', mark: 'failed', sentence: engineUnavailableLine };
   }
   // `attention` counts conflicts too, and a conflict saved everything it was asked to (review R5).
@@ -585,7 +612,12 @@ const interruptingFacts = (status: RevisionStatusProjection, where: RevisionWher
     return { icon: CircleAlert, tone: 'text-feature', mark: 'failed', sentence: 'Couldn’t confirm the save' };
   }
   /* HQ3: an owner's revoke is the calm resting state below, never a red failure. */
-  if (where.role !== 'revoked' && sync.state === 'failed' && failedBackupReasons.has(sync.reason ?? 'unknown')) {
+  if (
+    where.role !== 'revoked' &&
+    sync.state === 'failed' &&
+    failedBackupReasons.has(sync.reason ?? 'unknown') &&
+    (sync.reason !== 'engineWaiting' || sync.online)
+  ) {
     return { icon: CircleAlert, tone: 'text-feature', mark: 'failed', sentence: 'Couldn’t back up' };
   }
   if (status.waiting !== undefined) {

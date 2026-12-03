@@ -9,7 +9,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { auditHistory } from '#store/history-audit.js';
+import { auditHistory, eachBody } from '#store/history-audit.js';
 import type { PushRecord } from '#store/manifest.js';
 
 const roots: string[] = [];
@@ -118,5 +118,16 @@ describe('auditHistory (WP11)', () => {
       missingTips: 0,
       unlisted: 0,
     });
+  });
+});
+
+describe('eachBody', () => {
+  /* M4 review m8: a `missing` line has no body, so the header after it is read whole. */
+  it('should read the commit after a missing object without skipping a byte of its header', () => {
+    const body = 'tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nSaved\n';
+    const output = new TextEncoder().encode(
+      `${'b'.repeat(40)} missing\n${'c'.repeat(40)} commit ${String(body.length)}\n${body}\n`,
+    );
+    expect([...eachBody(output)]).toStrictEqual([body]);
   });
 });

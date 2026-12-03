@@ -1685,18 +1685,63 @@ describe('RevisionSyncRegion backup line', () => {
     expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
   });
 
-  /* I8: git that has not started for minutes is the host's state, said in the page's words and with no action. */
-  it('says git is not starting, in its own words, and offers nothing a press cannot do', () => {
-    renderRegion(tau, syncFacet({ state: 'failed', pendingCount: 1, reason: 'engineUnavailable', error: undefined }));
+  /* I8: git that has not started for minutes is the host's state, said in the page's words; Try again makes one real
+   * attempt even inside the host's wait (M4 review M2 (b)). */
+  it('says git is not starting, in its own words, and offers Try again', async () => {
+    const user = userEvent.setup();
+    const { syncNow } = renderRegion(
+      tau,
+      syncFacet({ state: 'failed', pendingCount: 1, reason: 'engineUnavailable', error: undefined }),
+    );
 
     const backup = screen.getByRole('status', { name: 'Backup status' });
     expect(backup).toHaveTextContent('Not saving · Git isn’t starting');
     expect(backup).toHaveTextContent(
-      'Git isn’t starting on this device, so new versions aren’t saved or backed up. Tau keeps trying every few minutes; restarting Tau can help.',
+      'Git isn’t starting on this device, so new versions aren’t saved or backed up. Tau tries again as you work, or when you press Try again; restarting Tau can help.',
     );
-    expect(within(backup).queryByRole('button')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await user.click(within(backup).getByRole('button', { name: 'Try again' }));
+    expect(syncNow).toHaveBeenCalledOnce();
+  });
+
+  /* M4 review M2 (a): one backup that found git not starting is its own class; the host's sentence never shows. */
+  it('says a backup found git not starting in the page’s words, never the host’s, and offers Try again', () => {
+    renderRegion(
+      tau,
+      syncFacet({
+        state: 'failed',
+        pendingCount: 1,
+        reason: 'engineWaiting',
+        error: 'Native Git could not start; waiting before trying again.',
+      }),
+    );
+
+    const backup = screen.getByRole('status', { name: 'Backup status' });
+    expect(backup).toHaveTextContent(
+      'Git didn’t start on this device, so this backup didn’t run. Tau tries again shortly, or press Try again.',
+    );
+    expect(backup).not.toHaveTextContent('Native Git');
+    expect(within(backup).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  /* M4 review M2 (f): offline says why first, in the glyph and the copy, and the engine state waits. */
+  it.each(['engineUnavailable', 'engineWaiting'] as const)('lets offline win over %s', (reason) => {
+    renderRegion(
+      tau,
+      syncFacet({
+        state: 'failed',
+        pendingCount: 1,
+        online: false,
+        reason,
+        error: 'Native Git could not start; waiting before trying again.',
+      }),
+    );
+
+    const backup = screen.getByRole('status', { name: 'Backup status' });
+    expect(backup).toHaveTextContent('Offline · backs up when you’re back online');
+    expect(backup).not.toHaveTextContent('Git isn’t starting');
+    expect(backup).not.toHaveTextContent('Git didn’t start');
+    expect(backup).not.toHaveTextContent('Native Git');
+    expect(screen.getByRole('region', { name: 'Backup' }).querySelector('.lucide-wifi-off')).not.toBeNull();
   });
 
   /* C4: the pane's last line, with no card, no heading and no Details (M8). */

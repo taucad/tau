@@ -219,8 +219,9 @@ export type HostRevisionEvent =
        * `git-lfs` is missing (OQ-B8), emitted once when the project opens, so a
        * person is told before the first turn instead of finding an empty
        * history later. `engine`: git is installed but has not started for about
-       * five minutes (I8), emitted once when the engine gate's wait reaches its
-       * cap; the Sync region then reads `engineUnavailable` until git starts.
+       * five minutes of wall time (I8), emitted once by the engine gate at the
+       * first call after that; the Sync region then reads `engineUnavailable`
+       * until a call reaches git again.
        */
       readonly type: 'revision.unavailable';
       readonly cause: 'toolchain' | 'engine';
@@ -653,10 +654,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           events({ type: 'revision.engine-failed', ...failure });
         });
   /* I8: an engine that cannot start is waited out (5 s doubling to 5 min) for every caller at once, outside the
-   * observer so only real attempts are reported, and a wait at its cap becomes one state rather than a log loop. */
+   * observer so only real attempts are reported, and 5 min of it becomes one state rather than a log loop. */
   let engineUnavailable = false;
   let republishStatus: () => void = () => undefined;
-  const gatedPort = gateRevisionEngine(observedPort, {
+  let recutFailedCheckouts: () => void = () => undefined;
+  const engineGate = gateRevisionEngine(observedPort, {
     onUnavailable: () => {
       engineUnavailable = true;
       options.events?.({
@@ -671,7 +673,12 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       engineUnavailable = false;
       republishStatus();
     },
+    /* M4 review M2 (c): a save or turn cut refused while git could not start is recorded now, not at the next edit. */
+    onReopened: () => {
+      recutFailedCheckouts();
+    },
   });
+  const gatedPort = engineGate.port;
   const port = options.safeMode === true ? withoutTauCloud(gatedPort) : gatedPort;
   /* No Tau Cloud hook at all in safe mode: no long poll, storage read, registration or publication (W9 R5). */
   const cloudApiBaseUrl = options.safeMode === true ? undefined : apiBaseUrl;
@@ -978,6 +985,13 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   actor.subscribe(publishStatus);
   republishStatus = () => {
     publishStatus(actor.getSnapshot());
+  };
+  recutFailedCheckouts = () => {
+    for (const [checkoutId, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
+      if (entry.status === 'failed') {
+        actor.send({ type: 'cut', requestId: randomUUID(), trigger: 'idle', checkoutId, leaseIds: [] });
+      }
+    }
   };
   actor.start();
   const restoreChild = actor.getSnapshot().children.restore;
@@ -1797,7 +1811,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'authorizeRemote':
         actor.send({ type: 'remote', event: { type: 'authorized' } });
         break;
+      /* *Sync now* and *Try again* are a person's verbs: one real attempt even while git is waited out (M4 review M2 (b)). */
       case 'syncNow':
+        engineGate.attemptNow();
         actor.send({ type: 'syncNow' });
         break;
       /* Audit R6: the page's signed-in person changed; the remote is read afresh under the new session. */
@@ -1904,6 +1920,10 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         const checkoutId = selectRevisionStatus(actor.getSnapshot()).checkoutId;
         if (checkoutId !== undefined) {
           const trigger = request['trigger'];
+          /* An explicit *Save* is a person's verb; `hidden` and `close` are the page's own and stay gated. */
+          if (trigger !== 'hidden' && trigger !== 'close') {
+            engineGate.attemptNow();
+          }
           actor.send({
             type: 'cut',
             requestId: requestIdOf(request),

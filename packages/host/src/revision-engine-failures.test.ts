@@ -131,15 +131,19 @@ describe('observeRevisionEngineFailures on a class instance', () => {
   });
 });
 
-type ReadHead = { readHead: () => Promise<string> };
+type ReadHead = { readHead: (options?: Readonly<{ signal?: AbortSignal }>) => Promise<string> };
 
 /** A port whose `readHead` spawns git (counted) and fails to start while `broken`; the clock is the test's. */
 const gatedFixture = () => {
   const clock = { now: 0 };
-  const state = { broken: true, spawned: 0, unavailable: 0, available: 0 };
-  const port = gateRevisionEngine(
+  const state = { broken: true, spawned: 0, unavailable: 0, available: 0, reopened: 0 };
+  const gate = gateRevisionEngine(
     portWith({
-      readHead: async () => {
+      readHead: async (options?: Readonly<{ signal?: AbortSignal }>) => {
+        if (options?.signal?.aborted === true) {
+          /* As the native port answers a call aborted before it spawned: `ENGINE_FAILED`. */
+          throw new RevisionPortError('ENGINE_FAILED', 'Native Git stopped rev-parse: signal.');
+        }
         state.spawned += 1;
         if (state.broken) {
           throw new RevisionPortError('ENGINE_UNAVAILABLE', 'Native Git could not start worktree.', {
@@ -157,11 +161,15 @@ const gatedFixture = () => {
       onAvailable: () => {
         state.available += 1;
       },
+      onReopened: () => {
+        state.reopened += 1;
+      },
     },
   );
-  // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a test double carries only the members its case calls.
-  const readHead = async (): Promise<string> => (port as unknown as ReadHead).readHead();
-  return { clock, state, readHead };
+  const readHead = async (options?: Readonly<{ signal?: AbortSignal }>): Promise<string> =>
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a test double carries only the members its case calls.
+    (gate.port as unknown as ReadHead).readHead(options);
+  return { clock, state, readHead, attemptNow: gate.attemptNow };
 };
 
 describe('gateRevisionEngine (I8)', () => {
@@ -188,14 +196,17 @@ describe('gateRevisionEngine (I8)', () => {
     expect(waits).toStrictEqual([5000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000, 300_000]);
   });
 
-  it('should raise the unavailable state once, when the wait reaches its cap, and clear it on the next start', async () => {
+  it('should raise the unavailable state once, after 5 min of wall time closed, and clear it on the next start', async () => {
     const { clock, state, readHead } = gatedFixture();
-    for (let attempt = 1; attempt <= 6; attempt += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- attempts are sequential by definition.
+    await readHead().catch(() => undefined);
+    /* A caller every 20 s: real attempts and fast failures alike see the time pass. */
+    while (clock.now < revisionEngineMaxRetryMilliseconds - 20_000) {
+      clock.now += 20_000;
+      // oxlint-disable-next-line no-await-in-loop -- one call per simulated interval.
       await readHead().catch(() => undefined);
-      clock.now += revisionEngineMaxRetryMilliseconds;
     }
     expect(state.unavailable).toBe(0);
+    clock.now += 20_000;
     await readHead().catch(() => undefined);
     expect(state.unavailable).toBe(1);
     clock.now += revisionEngineMaxRetryMilliseconds;
@@ -206,11 +217,77 @@ describe('gateRevisionEngine (I8)', () => {
     clock.now += revisionEngineMaxRetryMilliseconds;
     await expect(readHead()).resolves.toBe('head');
     expect(state.available).toBe(1);
+    expect(state.reopened).toBe(1);
     /* Reset: the next failure waits 5 s again. */
     state.broken = true;
     await readHead().catch(() => undefined);
     clock.now += 5000;
     const { spawned } = state;
+    await readHead().catch(() => undefined);
+    expect(state.spawned).toBe(spawned + 1);
+  });
+
+  it('should raise the state on time, not on attempt count, when callers are sparse (M4 review m5)', async () => {
+    const { clock, state, readHead } = gatedFixture();
+    await readHead().catch(() => undefined);
+    /* One caller every 10 min: two real attempts, ten minutes apart, are past the 5 min mark. */
+    clock.now += 600_000;
+    await readHead().catch(() => undefined);
+    expect(state.spawned).toBe(2);
+    expect(state.unavailable).toBe(1);
+  });
+
+  it('should let a person’s verb make exactly one real attempt inside a wait, and keep automatic calls gated', async () => {
+    const { clock, state, readHead, attemptNow } = gatedFixture();
+    await readHead().catch(() => undefined);
+    clock.now += 1000;
+    const { spawned } = state;
+    await expect(readHead()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    expect(state.spawned).toBe(spawned);
+    attemptNow();
+    await expect(readHead()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    expect(state.spawned).toBe(spawned + 1);
+    /* One attempt per verb: the next automatic call is gated again, and the failed attempt started a new wait. */
+    await expect(readHead()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    expect(state.spawned).toBe(spawned + 1);
+    clock.now += 5000;
+    await readHead().catch(() => undefined);
+    expect(state.spawned).toBe(spawned + 1);
+
+    /* A verb whose attempt reaches git opens the gate for every caller. */
+    state.broken = false;
+    attemptNow();
+    await expect(readHead()).resolves.toBe('head');
+    await expect(readHead()).resolves.toBe('head');
+    expect(state.reopened).toBe(1);
+  });
+
+  it('should ignore a person’s verb outside a wait', async () => {
+    const { state, readHead, attemptNow } = gatedFixture();
+    state.broken = false;
+    attemptNow();
+    await expect(readHead()).resolves.toBe('head');
+    expect(state.reopened).toBe(0);
+  });
+
+  it('should not let a call aborted before it started reset the wait (M4 review m4)', async () => {
+    const { clock, state, readHead } = gatedFixture();
+    await readHead().catch(() => undefined);
+    clock.now += 5000;
+    await readHead().catch(() => undefined);
+    /* The wait is now 10 s. An aborted call after it says nothing about git: the doubling is kept. */
+    clock.now += 10_000;
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(readHead({ signal: aborted.signal })).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+    expect(state.reopened).toBe(0);
+    await readHead().catch(() => undefined);
+    const { spawned } = state;
+    /* Still doubling: 20 s, not the reset's 5 s. */
+    clock.now += 5000;
+    await readHead().catch(() => undefined);
+    expect(state.spawned).toBe(spawned);
+    clock.now += 15_000;
     await readHead().catch(() => undefined);
     expect(state.spawned).toBe(spawned + 1);
   });
@@ -230,7 +307,7 @@ describe('gateRevisionEngine (I8)', () => {
     const clock = { now: 0 };
     let unavailable = true;
     let spawned = 0;
-    const port = gateRevisionEngine(
+    const { port } = gateRevisionEngine(
       portWith({
         readHead: async () => {
           spawned += 1;

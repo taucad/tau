@@ -1168,8 +1168,9 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
           return;
         }
         if (event.type === 'revision.unavailable') {
-          /* A fact about the machine, not about one turn: this host will record
-           * nothing at all until the named binaries are installed (OQ-B8). */
+          /* A fact about the machine, not about one turn: this host records
+           * nothing until the named binaries are installed (`cause: 'toolchain'`,
+           * OQ-B8), or until a call reaches git again (`cause: 'engine'`, I8). */
           emit({ type: 'warning', code: 'REVISION_UNAVAILABLE', message: event.reason });
           return;
         }

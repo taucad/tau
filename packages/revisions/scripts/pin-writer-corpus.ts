@@ -18,7 +18,8 @@
  *   --release <tag>  Pin only these releases (and the working tree). Defaults to every `ui@*` and `desktop@*` tag
  *                    merged into `HEAD` that does not point at it (a tag on `HEAD` is the working tree's writer).
  *   --check          Write nothing; exit 1 when a known release or the working tree is not pinned as it writes.
- * Exit codes: 0 written or current; 1 stale (`--check`); 2 usage, git or writer failure.
+ * Exit codes: 0 written or current; 1 stale (`--check`); 2 usage, git or writer failure, or `--check` in a shallow
+ * clone with no `--release` named.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -43,7 +44,8 @@ const git = (...args: readonly string[]): string => gitAt(repoRoot, ...args);
  *
  * A tag on `HEAD` is the candidate being gated, whose writer is the working tree's (`current.json`, which G2
  * regenerates): its tree cannot hold a file naming its own commit. A tag on a later commit is not this commit's to
- * read. Fetched first, so a shallow checkout does not miss one.
+ * read, nor is a release tagged on a branch never merged back (releases are merged; M4 review m7). Fetched first; a
+ * shallow checkout still lists only the tags its depth reaches, so `--check` refuses one.
  *
  * @param cwd - The repository; this one by default.
  * @returns The tags, oldest version first.
@@ -133,6 +135,16 @@ const fixtures = async (releases: readonly string[]): Promise<PinnedWriter[]> =>
   return out;
 };
 
+/**
+ * Whether the repository is a shallow clone, whose `--merged` tag list is short by every release outside its depth
+ * (M4 review m7): `--check` refuses one rather than pass on fewer releases.
+ *
+ * @param cwd - The repository; this one by default.
+ * @returns `true` for a shallow clone.
+ */
+export const isShallowCheckout = (cwd: string = repoRoot): boolean =>
+  gitAt(cwd, 'rev-parse', '--is-shallow-repository') === 'true';
+
 const main = async (argv: readonly string[]): Promise<number> => {
   const check = argv.includes('--check');
   const asked = argv.flatMap((argument, index) => (argv[index - 1] === '--release' ? [argument] : []));
@@ -141,6 +153,12 @@ const main = async (argv: readonly string[]): Promise<number> => {
   );
   if (unknown.length > 0 || asked.some((tag) => !/^(?:ui|desktop)@\d+\.\d+\.\d+/u.test(tag))) {
     process.stderr.write('Usage: pin-writer-corpus.ts [--release <tag>]... [--check]\n');
+    return 2;
+  }
+  if (check && asked.length === 0 && isShallowCheckout()) {
+    process.stderr.write(
+      'This checkout is shallow, so it lists fewer releases than it must read. Fetch the full history (fetch-depth: 0) and run --check again.\n',
+    );
     return 2;
   }
   const releases = asked.length > 0 ? asked : releaseTags();

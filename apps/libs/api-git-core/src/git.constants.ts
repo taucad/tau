@@ -190,10 +190,10 @@ export const incompleteRepositoryMarker = "Tau: this project's cloud copy is dam
  * Where one large object lives in the private bucket. Same `oid` layout
  * git-lfs itself uses (`packages/revisions/src/lfs.ts#lfsObjectPath`), under a
  * per-project prefix so quota accounting and deletion are per repository. The
- * two-line duplication is deliberate: `apps/api` does not depend on
- * `@taucad/revisions`, and adding the dependency to serve one template literal
- * is a manifest change this lane may not make. `git.constants.test.ts` pins
- * the two spellings together.
+ * two-line duplication is deliberate even though `api-git-core` now depends on
+ * `@taucad/revisions` (the history audit): this constants module stays off
+ * that package, so every bundle that reads a marker stays free of it.
+ * `git.constants.test.ts` pins the two spellings together.
  */
 export const gitLfsObjectKey = (projectId: string, oid: string): string =>
   `git-lfs/${projectId}/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;

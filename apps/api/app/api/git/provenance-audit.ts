@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { Database } from '@taucad/api-database/owner-lock';
 import { project, projectDeletion, projectGit, projectGitLfsObject } from '@taucad/api-database/schema';
 import { auditHistory } from '@taucad/api-git-core/store/history-audit';
@@ -14,6 +14,26 @@ import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
  * Nothing is written: each repository is read through a read-only lease and Postgres through `select`s alone. Output
  * carries project ids and counts only — no name, address, message or owner.
  */
+
+/**
+ * Which projects one run reads (M4 review M3): those of this storage account (none recorded is the default account), the
+ * same scope `lfs-integrity` uses, and optionally one project.
+ */
+export type AuditScope = Readonly<{ accountId: string; projectId?: string }>;
+
+/** A target outside the run's storage account reached a lease anyway: a backstop the scoped query should never hit. */
+export class ProjectInAnotherStorageAccountError extends Error {
+  /**
+   * @param message - Safe diagnostic; carries no id.
+   */
+  public constructor(message = 'The project is stored in another storage account.') {
+    super(message);
+    this.name = 'ProjectInAnotherStorageAccount';
+  }
+}
+
+/* The projects of this storage account. */
+const inAccount = (accountId: string) => or(isNull(project.storageAccountId), eq(project.storageAccountId, accountId));
 
 /** The project a lease is for, with its storage account as Postgres holds it (none: the default account). */
 export type AuditTarget = Readonly<
@@ -79,7 +99,7 @@ const noCommittedPush = notExists(
   sql`(select 1 from ${projectGit} where ${projectGit.projectId} = ${projectGitLfsObject.projectId} and ${projectGit.generation} > 0)`,
 );
 
-const orphanSummary = async (database: Database): Promise<AuditSummaryLine['orphans']> => {
+const orphanSummary = async (database: Database, scope: AuditScope): Promise<AuditSummaryLine['orphans']> => {
   const [row] = await database
     .select({
       projects: sql<number>`count(distinct ${projectGitLfsObject.projectId})::int`,
@@ -90,7 +110,15 @@ const orphanSummary = async (database: Database): Promise<AuditSummaryLine['orph
     .from(projectGitLfsObject)
     .innerJoin(project, eq(project.id, projectGitLfsObject.projectId))
     .leftJoin(projectDeletion, eq(projectDeletion.projectId, project.id))
-    .where(and(isNotNull(projectGitLfsObject.finalizedAt), isNull(projectDeletion.projectId), noCommittedPush));
+    .where(
+      and(
+        isNotNull(projectGitLfsObject.finalizedAt),
+        isNull(projectDeletion.projectId),
+        noCommittedPush,
+        inAccount(scope.accountId),
+        scope.projectId === undefined ? undefined : eq(project.id, scope.projectId),
+      ),
+    );
   return {
     projects: Number(row?.projects ?? 0),
     unmarked: Number(row?.unmarked ?? 0),
@@ -111,16 +139,16 @@ const lfsCounts = async (database: Database, projectId: string): Promise<{ live:
 };
 
 /**
- * Audit every active project with a committed push, or only `projectId`, then summarize. Read-only.
+ * Audit every active project of one storage account with a committed push, or only `projectId`, then summarize. The
+ * orphan summary has the same scope. Read-only.
  *
  * @param dependencies - Postgres, the lease and the segment read.
- * @param options - An optional single project.
- * @param options.projectId - Audit only this project.
+ * @param scope - The storage account, and optionally one project.
  * @yields One line per repository, then the summary.
  */
 export const auditProvenance = async function* (
   dependencies: ProvenanceAuditDependencies,
-  options: Readonly<{ projectId?: string }> = {},
+  scope: AuditScope,
 ): AsyncGenerator<RepositoryAuditLine | AuditSummaryLine> {
   const totals = {
     repositories: 0,
@@ -149,7 +177,8 @@ export const auditProvenance = async function* (
         and(
           gt(projectGit.generation, 0),
           isNull(projectDeletion.projectId),
-          options.projectId === undefined ? undefined : eq(project.id, options.projectId),
+          inAccount(scope.accountId),
+          scope.projectId === undefined ? undefined : eq(project.id, scope.projectId),
           cursor === undefined ? undefined : gt(project.id, cursor),
         ),
       )
@@ -197,5 +226,5 @@ export const auditProvenance = async function* (
       yield line;
     }
   }
-  yield { kind: 'summary', ...totals, orphans: await orphanSummary(dependencies.database) };
+  yield { kind: 'summary', ...totals, orphans: await orphanSummary(dependencies.database, scope) };
 };

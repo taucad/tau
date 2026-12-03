@@ -10,7 +10,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 // oxlint-disable-next-line no-restricted-imports -- the check is a script; the `#` import map covers only src/.
-import { releaseTags } from './pin-writer-corpus.js';
+import { isShallowCheckout, releaseTags } from './pin-writer-corpus.js';
 
 const roots: string[] = [];
 
@@ -67,5 +67,19 @@ describe('releaseTags (G2 lane, B1)', () => {
     git('tag', 'api@1.0.0');
     commit('two');
     expect(releaseTags(root)).toStrictEqual([]);
+  });
+});
+
+describe('isShallowCheckout (G2 lane, M4 review m7)', () => {
+  it('should tell a shallow clone from a full one, so --check refuses the shallow one', async () => {
+    const { root, commit } = await repository();
+    commit('one');
+    commit('two');
+    const shallow = await mkdtemp(path.join(tmpdir(), 'tau-writer-shallow-'));
+    roots.push(shallow);
+    execFileSync('git', ['clone', '--quiet', '--depth', '1', `file://${root}`, shallow]);
+
+    expect(isShallowCheckout(root)).toBe(false);
+    expect(isShallowCheckout(shallow)).toBe(true);
   });
 });

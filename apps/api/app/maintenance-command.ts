@@ -15,7 +15,7 @@ import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
 import { dueCondition, lfsRetirementWindowMilliseconds, retireDueLfsObjects } from '#api/git/lfs-retirement.js';
 import { markOrphanedLfsObjects } from '#api/git/lfs-orphans.js';
-import { auditProvenance } from '#api/git/provenance-audit.js';
+import { ProjectInAnotherStorageAccountError, auditProvenance } from '#api/git/provenance-audit.js';
 import type { AuditTarget } from '#api/git/provenance-audit.js';
 import { hydrateAdmittedLease } from '@taucad/api-git-core/admission/admitted-lease';
 import { LeaseAdmission } from '@taucad/api-git-core/admission/lease-admission';
@@ -712,7 +712,8 @@ async function main(): Promise<void> {
         });
         const locatorOf = (target: AuditTarget) => {
           if (target.storageAccountId !== null && target.storageAccountId !== driver.account.id) {
-            throw new Error('ProjectInAnotherStorageAccount');
+            /* A backstop: the audit's query is already scoped to this account (M4 review M3). */
+            throw new ProjectInAnotherStorageAccountError();
           }
           return repositoryLocator({
             ownerId: target.ownerId,
@@ -740,7 +741,7 @@ async function main(): Promise<void> {
             readSegment: async (target, key) =>
               new Uint8Array(await buffer(await store.getObject(locatorOf(target), key))),
           },
-          projectId === undefined ? {} : { projectId },
+          { accountId: driver.account.id, ...(projectId === undefined ? {} : { projectId }) },
         )) {
           // oxlint-disable-next-line no-await-in-loop -- backpressure bounds audit output
           await writeLine(JSON.stringify({ event: 'revisions_maintenance.provenance_audit', ...line }));

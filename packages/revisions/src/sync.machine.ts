@@ -684,6 +684,11 @@ export const syncFailureReason = (error: unknown): SyncFailureReason => {
     case 'ENGINE_FAILED': {
       return 'offline';
     }
+    /* Git could not start on this device (I8, M4 review M2 (a)): its own class, so the page says so in its own words
+     * and the host's sentence never reaches it. */
+    case 'ENGINE_UNAVAILABLE': {
+      return 'engineWaiting';
+    }
     default: {
       return 'unknown';
     }

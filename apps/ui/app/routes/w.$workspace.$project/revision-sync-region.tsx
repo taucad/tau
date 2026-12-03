@@ -57,6 +57,8 @@ import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-co
 import {
   cloudUnavailableSentence,
   engineUnavailableSentence,
+  engineWaitingSentence,
+  showsEngineState,
   asksTauSignIn,
   backupCopy,
   isGithubRemote,
@@ -230,9 +232,12 @@ const syncFailureAction = (
     }
     /* A plan cannot carry large files to a Git remote (D18): the sentence names
        the files to move, and the push is tried again once they are gone. */
+    /* The engine states too (I8): *Try again* makes one real attempt even while the host waits git out (M4 M2 (b)). */
     case 'largeFiles':
     case 'rejected':
-    case 'offline': {
+    case 'offline':
+    case 'engineWaiting':
+    case 'engineUnavailable': {
       return 'syncNow';
     }
     case 'unknown': {
@@ -591,11 +596,17 @@ export function RevisionSyncRegion({
   const syncState = backupCopy(sync, viewer, remote);
   const failureAction = syncFailureAction(sync, remote, viewer);
   /* W2a: a damaged cloud copy is terminal; the client has nothing to offer but the truth (I12). */
+  /* I8: the engine states are said in the page's words only; offline says why first and the engine waits (M2 (f)). */
+  const isEngineReason = sync.reason === 'engineUnavailable' || sync.reason === 'engineWaiting';
   const failureSentence =
     sync.reason === 'damaged'
       ? describeRevisionFailure('backup', 'REMOTE_DAMAGED').description
-      : sync.reason === 'engineUnavailable'
-        ? engineUnavailableSentence
+      : isEngineReason
+        ? showsEngineState(sync)
+          ? sync.reason === 'engineUnavailable'
+            ? engineUnavailableSentence
+            : engineWaitingSentence
+          : undefined
         : sync.error;
   const manageRef = useRef<HTMLButtonElement>(null);
   const backUpRef = useRef<HTMLButtonElement>(null);
@@ -857,7 +868,7 @@ export function RevisionSyncRegion({
     role === 'revoked' || sync.reason === 'safeMode'
       ? CloudOff
       : sync.online
-        ? sync.reason === 'damaged' || sync.reason === 'engineUnavailable'
+        ? sync.reason === 'damaged' || (sync.reason === 'engineUnavailable' && showsEngineState(sync))
           ? CircleAlert
           : sync.state === 'failed' || sync.state === 'queued'
             ? CloudAlert

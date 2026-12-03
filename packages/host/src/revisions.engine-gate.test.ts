@@ -2,7 +2,7 @@
  * I8 on a disk host: an engine that cannot start is waited out for every caller, and a wait at its 5 min cap becomes
  * one `revision.unavailable` (`cause: 'engine'`) and the Sync facet's `engineUnavailable`, which clears when git starts.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -94,20 +94,24 @@ describe('engine gate on a disk host (I8)', () => {
     const log = async (): Promise<unknown> => revisions.channel.request({ command: 'log' });
     await expect(log()).resolves.toBeDefined();
 
+    /* The live checkout exists before git stops starting, so a save has somewhere to fail. */
+    await vi.waitFor(() => {
+      expect(revisions.status().checkoutId).toBeDefined();
+    });
+    const revisionCount = async (): Promise<number> => ((await log()) as { result: unknown[] }).result.length;
+    const recorded = await revisionCount();
     engine.broken = true;
     const unavailable = (): HostRevisionEvent[] =>
       events.filter((event) => event.type === 'revision.unavailable' && event.cause === 'engine');
-    for (let attempt = 1; attempt <= 7; attempt += 1) {
-      expect(unavailable()).toHaveLength(0);
-      // oxlint-disable-next-line no-await-in-loop -- one real attempt per wait, by definition.
-      await expect(log()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
-      /* Inside the wait, a caller's retry starts nothing. */
-      const { reached } = engine;
-      // oxlint-disable-next-line no-await-in-loop -- the retry follows the attempt.
-      await expect(log()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
-      expect(engine.reached).toBe(reached);
-      offset += revisionEngineMaxRetryMilliseconds;
-    }
+    await expect(log()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    /* Inside the wait, an automatic caller's retry starts nothing. */
+    const { reached } = engine;
+    await expect(log()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    expect(engine.reached).toBe(reached);
+    expect(unavailable()).toHaveLength(0);
+    /* Five minutes of wall time closed raises the state at the next call, however few attempts fell in them. */
+    offset += revisionEngineMaxRetryMilliseconds;
+    await expect(log()).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
     expect(unavailable()).toStrictEqual([
       {
         type: 'revision.unavailable',
@@ -121,16 +125,36 @@ describe('engine gate on a disk host (I8)', () => {
     });
     expect(latest?.error).toBeUndefined();
     expect(revisions.status().sync.reason).toBe('engineUnavailable');
+
+    /* An explicit Save inside the wait makes one real attempt (M4 review M2 (b)); it fails, so the checkout is failed. */
+    await writeFile(join(workspaceRoot, 'part.txt'), 'one\n');
+    const beforeSave = engine.reached;
+    await revisions.channel.request({ command: 'saveRevision' });
+    await vi.waitFor(() => {
+      expect(engine.reached).toBeGreaterThan(beforeSave);
+    });
+    /* `attention` counts failed checkouts. */
+    await vi.waitFor(() => {
+      expect(revisions.status().attention).toBe(1);
+    });
     /* The host's reporter saw real attempts only. */
     const reported = events.filter((event) => event.type === 'revision.engine-failed');
     expect(reported.length).toBe(engine.reached);
 
+    /* Git starts again; the next call that reaches it clears the state and re-cuts the failed checkout (M2 (c)). */
     engine.broken = false;
+    offset += revisionEngineMaxRetryMilliseconds;
     await expect(log()).resolves.toBeDefined();
     await vi.waitFor(() => {
       expect(latest?.reason).not.toBe('engineUnavailable');
     });
     expect(revisions.status().sync.reason).not.toBe('engineUnavailable');
     expect(unavailable()).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(revisions.status().attention).toBe(0);
+    });
+    await vi.waitFor(async () => {
+      expect(await revisionCount()).toBe(recorded + 1);
+    });
   }, 60_000);
 });

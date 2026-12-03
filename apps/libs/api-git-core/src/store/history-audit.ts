@@ -66,8 +66,16 @@ const git = async (directory: string, args: readonly string[], input?: string): 
 
 const lines = (bytes: Uint8Array<ArrayBuffer>): string[] => decoder.decode(bytes).split('\n').filter(Boolean);
 
-/* `cat-file --batch` output: `<oid> <type> <size>\n<body>\n`, repeated; bodies are cut by size, never by scanning. */
-const eachBody = function* (bytes: Uint8Array<ArrayBuffer>): Generator<string> {
+/**
+ * The commit bodies of `cat-file --batch` output: `<oid> <type> <size>\n<body>\n`, repeated, or `<oid> missing\n` with
+ * no body (M4 review m8: such a line is followed directly by the next header). Bodies are cut by size, never by
+ * scanning.
+ *
+ * @param bytes - The command's whole output.
+ * @yields Each commit body, in order.
+ * @internal
+ */
+export const eachBody = function* (bytes: Uint8Array<ArrayBuffer>): Generator<string> {
   let offset = 0;
   while (offset < bytes.length) {
     const newline = bytes.indexOf(0x0a, offset);
@@ -80,7 +88,8 @@ const eachBody = function* (bytes: Uint8Array<ArrayBuffer>): Generator<string> {
     if (type === 'commit' && Number.isSafeInteger(length)) {
       yield decoder.decode(bytes.subarray(start, start + length));
     }
-    offset = start + (Number.isSafeInteger(length) ? length : 0) + 1;
+    /* A body and its closing newline follow a sized header; a `missing` line has neither. */
+    offset = Number.isSafeInteger(length) ? start + length + 1 : start;
   }
 };
 

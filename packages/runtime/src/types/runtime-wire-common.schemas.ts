@@ -67,7 +67,7 @@ const telemetryEntrySchema = z
 
 // ---------- Memory handle (transport-supplied attachments) ----------
 
-const sharedArrayBufferSchema = z.custom<SharedArrayBuffer>(
+export const sharedArrayBufferSchema = z.custom<SharedArrayBuffer>(
   (value) => typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer,
 );
 

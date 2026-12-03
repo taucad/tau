@@ -114,10 +114,26 @@ export type WindowsHelperReady = Readonly<{
  */
 export const windowsExclusiveLaunchRequirement = 'exclusive-launch';
 
+/**
+ * The `requirement` of a `sandbox-unavailable` refusal from a launcher whose protocol is ahead of the installed sandbox
+ * component (or whose component predates the launcher protocol): nothing changed, and the component must be set up
+ * again, which elevates once on the person's click. Windows sandbox target state D4, D9. @public
+ */
+export const windowsComponentOutdatedRequirement = 'component-outdated';
+
+/**
+ * The `requirement` of a `sandbox-unavailable` refusal from a launcher older than the oldest launcher protocol the
+ * installed sandbox component serves: nothing changed, and the app must update (unelevated). @public
+ */
+export const windowsAppOutdatedRequirement = 'app-outdated';
+
 /** The helper's `refused` payload (`0x86`); nothing ran. @public */
 export type WindowsHelperRefusal = Readonly<{
   status: 'sandbox-unavailable' | 'unsupported';
-  /** For `unsupported`, what cannot be enforced; for `sandbox-unavailable`, {@link windowsExclusiveLaunchRequirement} or absent. */
+  /**
+   * For `unsupported`, what cannot be enforced; for `sandbox-unavailable`, {@link windowsExclusiveLaunchRequirement},
+   * {@link windowsComponentOutdatedRequirement}, {@link windowsAppOutdatedRequirement} or absent.
+   */
   requirement?: string | undefined;
   message: string;
   diagnostic?: string | undefined;

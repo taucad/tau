@@ -1,0 +1,27 @@
+# SPIKE ONLY (branch claude/winsb-blueprint-spikes, never merged): a minimal same-user AppContainer launcher for the
+# Windows sandbox target-state blueprint (Brain research/windows-sandbox-target-state.md, spike S1).
+[package]
+name = "acrun"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+windows-sys = { version = "=0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Isolation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_JobObjects",
+  "Win32_System_StationsAndDesktops",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+opt-level = 1
+panic = "abort"

@@ -356,7 +356,12 @@ export const setUpWindowsQualificationSandbox = (
   }
 };
 
-/** The charter's packaged binaries (Windows sandbox target state, W1 and Target design). */
+/**
+ * The packaged sandbox binaries. A v1 build ships the helper alone. A W1 build ships the component
+ * `tau-sandbox-component.exe` beside a launcher that keeps the helper's file name `tau-windows-sandbox.exe` until W3
+ * renames it to the charter's `tau-sandbox-launcher.exe` (Windows sandbox target state, W1, W3 and Target design). The
+ * component's presence is what tells the two apart.
+ */
 const windowsSandboxBinaries = {
   helper: 'tau-windows-sandbox.exe',
   launcher: 'tau-sandbox-launcher.exe',
@@ -365,8 +370,8 @@ const windowsSandboxBinaries = {
 
 /**
  * The sandbox payload an installed build carries: `v1`, one helper that copies itself to `%ProgramData%` at setup
- * (every build before the Windows sandbox charter), or `component`, the charter's launcher and separately versioned
- * component (W1).
+ * (every build before the Windows sandbox charter), or `component`, a launcher and the separately versioned component
+ * (W1).
  */
 export type WindowsSandboxLayout =
   | Readonly<{ kind: 'v1'; helper: string }>
@@ -376,8 +381,10 @@ export type WindowsSandboxLayout =
  * Find the sandbox payload under an installation's `resources/windows-sandbox`.
  *
  * @param installationPath - The NSIS installation directory.
- * @returns The layout; a component layout wins when both kinds are present.
- * @throws {Error} When the installation carries no sandbox payload, or a component without its launcher.
+ * @returns The layout: `component` when the component ships, with the renamed launcher when present and the helper's
+ *   file name otherwise; `v1` when only the helper ships.
+ * @throws {Error} When the installation carries no sandbox payload, a component without a launcher, or a renamed
+ *   launcher without the component.
  */
 export const windowsSandboxLayout = async (installationPath: string): Promise<WindowsSandboxLayout> => {
   const directory = join(installationPath, 'resources', 'windows-sandbox');
@@ -390,14 +397,18 @@ export const windowsSandboxLayout = async (installationPath: string): Promise<Wi
     return found[0] === undefined ? undefined : join(found[0].parentPath, found[0].name);
   };
   const component = find(windowsSandboxBinaries.component);
-  const launcher = find(windowsSandboxBinaries.launcher);
-  if (component !== undefined || launcher !== undefined) {
-    if (component === undefined || launcher === undefined) {
-      throw new Error('The installation carries a sandbox launcher or component without the other');
+  const renamed = find(windowsSandboxBinaries.launcher);
+  const helper = find(windowsSandboxBinaries.helper);
+  if (component !== undefined) {
+    const launcher = renamed ?? helper;
+    if (launcher === undefined) {
+      throw new Error('The installation carries the sandbox component without a launcher');
     }
     return { kind: 'component', launcher, component };
   }
-  const helper = find(windowsSandboxBinaries.helper);
+  if (renamed !== undefined) {
+    throw new Error('The installation carries the sandbox launcher without the component');
+  }
   if (helper === undefined) {
     throw new Error('The installation carries no Windows sandbox payload');
   }
@@ -573,12 +584,17 @@ export const assertWindowsUpdateDrill = (
   }
 };
 
-/** The component's `status --quick` fields the charter fixes for every lane. */
+/**
+ * The component's `status --quick` fields the charter fixes for every lane, as W1 prints them: `installed` always;
+ * the installed component's integer `componentVersion`, `protocol`, `oldestSupportedLauncher` and `persons` only
+ * when a record exists (a record a v1 helper wrote has no version or range).
+ */
 export const windowsComponentStatusSchema = z.looseObject({
-  componentVersion: z.string().min(1),
-  protocol: z.number().int().nonnegative(),
-  oldestSupportedLauncher: z.number().int().nonnegative(),
-  persons: z.array(z.union([z.string(), z.looseObject({ sid: z.string() })])),
+  installed: z.boolean(),
+  componentVersion: z.number().int().positive().optional(),
+  protocol: z.number().int().nonnegative().optional(),
+  oldestSupportedLauncher: z.number().int().nonnegative().optional(),
+  persons: z.array(z.union([z.string(), z.looseObject({ sid: z.string() })])).default([]),
 });
 export type WindowsComponentStatus = z.infer<typeof windowsComponentStatusSchema>;
 
@@ -630,9 +646,14 @@ export const assertWindowsSandboxMigrated = (observation: WindowsMigrationObserv
     personSids(observation.status).includes(observation.sid)
       ? undefined
       : 'the component record does not list this person',
+    observation.status.installed && observation.status.componentVersion !== undefined
+      ? undefined
+      : 'the component record carries no component version',
+    observation.status.protocol !== undefined &&
+    observation.status.oldestSupportedLauncher !== undefined &&
     observation.status.protocol >= observation.status.oldestSupportedLauncher
       ? undefined
-      : 'the component protocol is below its oldest supported launcher',
+      : 'the component protocol is missing or below its oldest supported launcher',
     observation.v1Account === 0 ? undefined : 'the v1 TauSandbox account remains',
     observation.v1Profile === 0 ? undefined : 'the v1 TauSandbox profile remains',
     observation.programDataSandbox ? String.raw`%ProgramData%\Tau\Sandbox remains` : undefined,

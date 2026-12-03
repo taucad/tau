@@ -55,14 +55,24 @@ const updateDrill = async (): Promise<void> => {
     };
     const v1 = await layoutOf('v1', ['tau-windows-sandbox.exe']);
     assert.equal(v1.kind, 'v1');
-    const split = await layoutOf('split', ['tau-sandbox-launcher.exe', 'tau-sandbox-component.exe']);
+    // W1 ships the component beside a launcher that keeps the helper's file name.
+    const split = await layoutOf('split', ['tau-windows-sandbox.exe', 'tau-sandbox-component.exe', 'manifest.json']);
     const payload = join(root, 'split', 'resources', 'windows-sandbox', 'win32-x64');
     assert.deepEqual(split, {
       kind: 'component',
-      launcher: join(payload, 'tau-sandbox-launcher.exe'),
+      launcher: join(payload, 'tau-windows-sandbox.exe'),
       component: join(payload, 'tau-sandbox-component.exe'),
     });
-    await assert.rejects(layoutOf('half', ['tau-sandbox-component.exe']), /without the other/u);
+    // W3 renames the launcher to the charter's name.
+    const renamed = await layoutOf('renamed', ['tau-sandbox-launcher.exe', 'tau-sandbox-component.exe']);
+    const renamedPayload = join(root, 'renamed', 'resources', 'windows-sandbox', 'win32-x64');
+    assert.deepEqual(renamed, {
+      kind: 'component',
+      launcher: join(renamedPayload, 'tau-sandbox-launcher.exe'),
+      component: join(renamedPayload, 'tau-sandbox-component.exe'),
+    });
+    await assert.rejects(layoutOf('half', ['tau-sandbox-component.exe']), /component without a launcher/u);
+    await assert.rejects(layoutOf('orphan', ['tau-sandbox-launcher.exe']), /launcher without the component/u);
     await assert.rejects(layoutOf('none', ['README.md']), /no Windows sandbox payload/u);
     assert.equal(windowsUpdateDrillMode(v1, v1), 'not-applicable');
     assert.equal(windowsUpdateDrillMode(v1, split), 'first-candidate');
@@ -79,10 +89,14 @@ const updateDrill = async (): Promise<void> => {
           return { status: 0, stdout: `"runner\\me","${sid}"\r\n`, stderr: '' };
         }
         if (arguments_[0] === 'status') {
-          const persons = listed[statusReads++] ? [{ sid }] : [];
+          // W1 prints only `installed` before any setup has run.
           return {
             status: 0,
-            stdout: JSON.stringify({ componentVersion: '1.0.0', protocol: 2, oldestSupportedLauncher: 1, persons }),
+            stdout: JSON.stringify(
+              listed[statusReads++]
+                ? { installed: true, componentVersion: 1, protocol: 2, oldestSupportedLauncher: 1, persons: [{ sid }] }
+                : { installed: false },
+            ),
             stderr: '',
           };
         }
@@ -312,7 +326,7 @@ const updateDrill = async (): Promise<void> => {
     sid,
     planBefore: 'migrate',
     planAfter: 'current',
-    status: { componentVersion: '1.0.0', protocol: 1, oldestSupportedLauncher: 1, persons: [sid] },
+    status: { installed: true, componentVersion: 1, protocol: 1, oldestSupportedLauncher: 1, persons: [sid] },
     v1AccountSid: 'S-1-5-21-1-2-3-1002',
     v1Account: 0,
     v1Profile: 0,
@@ -333,6 +347,10 @@ const updateDrill = async (): Promise<void> => {
       v1WfpMentions: 4,
     });
   }, /M01: plan before repair answered provision, not migrate; the component record does not list this person; the v1 TauSandbox account remains; %ProgramData%\\Tau\\Sandbox remains; 4 WFP filter line\(s\) still name the v1 account/u);
+  // A record only a v1 helper wrote carries no component version or protocol range.
+  assert.throws(() => {
+    assertWindowsSandboxMigrated({ ...migrated, status: { installed: true, persons: [sid] } });
+  }, /M01: the component record carries no component version; the component protocol is missing or below its oldest supported launcher$/u);
   console.log('PASS the Windows update drill classifies elevations and judges U01 and M01 (charter W7a)');
 };
 const main = async (): Promise<void> => {

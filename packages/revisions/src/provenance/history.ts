@@ -25,14 +25,14 @@ const historyTips = (references: Refs): Set<string> =>
  * The `git rev-list` arguments that list what a push first brought:
  * `<new branch and tag tips> --not <every branch and tag tip before>`.
  *
- * @param before - The repository's refs before the push.
- * @param after - Its refs after the push.
+ * @param previousReferences - The repository's refs before the push.
+ * @param pushedReferences - Its refs after the push.
  * @returns The arguments, sorted for a stable command line; empty when the push brought no new tip.
  * @public
  */
-export const historyNewArguments = (before: Refs, after: Refs): readonly string[] => {
-  const old = historyTips(before);
-  const tips = [...historyTips(after)].filter((id) => !old.has(id)).toSorted();
+export const historyNewArguments = (previousReferences: Refs, pushedReferences: Refs): readonly string[] => {
+  const old = historyTips(previousReferences);
+  const tips = [...historyTips(pushedReferences)].filter((id) => !old.has(id)).toSorted();
   if (tips.length === 0) {
     return Object.freeze([]);
   }

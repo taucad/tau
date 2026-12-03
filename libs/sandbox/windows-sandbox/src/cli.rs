@@ -1,4 +1,6 @@
-//! Command-line parsing (README "Subcommands").
+//! Command-line parsing for both executables (README "Subcommands"). The launcher serves `status`, `launch`, `restore`,
+//! `auto-inherit` and `version`, and hands `setup`, `revoke` and `plan` to the component beside it; the component
+//! serves `status`, `setup`, `revoke`, `plan`, `runner` and `version`.
 
 use crate::install::{PROXY_PORTS, parse_ports};
 
@@ -13,12 +15,20 @@ pub enum Command {
         proxy_ports: Vec<u16>,
     },
     Revoke,
+    /// What a component payload would do for this person (`current`, `provision`, `upgrade`, `migrate`).
+    Plan {
+        for_user: String,
+    },
     Launch,
     Runner {
         pipe_in: String,
         pipe_out: String,
         launcher_pid: u32,
+        /// The protocol of the launcher that started this runner; the runner refuses one outside its range.
+        launcher_protocol: u32,
     },
+    /// The executable's own protocol numbers as JSON.
+    Version,
     Restore {
         journal: String,
     },
@@ -27,7 +37,7 @@ pub enum Command {
     },
 }
 
-pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke | launch | restore --journal <path> | auto-inherit --path <folder>>";
+pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke | plan --for-user <SID> | launch | restore --journal <path> | auto-inherit --path <folder> | version>";
 
 fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -59,10 +69,19 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     let (command, rest) = args.split_first().ok_or_else(|| USAGE.to_owned())?;
     match command.as_str() {
         "status" if rest.len() == 1 && rest[0] == "--quick" => Ok(Command::Status { quick: true }),
-        "status" | "revoke" | "launch" if !rest.is_empty() => Err(format!("{command} takes no options")),
+        "status" | "revoke" | "launch" | "version" if !rest.is_empty() => Err(format!("{command} takes no options")),
         "status" => Ok(Command::Status { quick: false }),
         "revoke" => Ok(Command::Revoke),
         "launch" => Ok(Command::Launch),
+        "version" => Ok(Command::Version),
+        "plan" => {
+            let opts = options(rest, &["--for-user"])?;
+            let for_user = take(&opts, "--for-user").ok_or("plan needs --for-user <SID>")?;
+            if !is_sid(&for_user) {
+                return Err(format!("--for-user {for_user:?} is not a SID"));
+            }
+            Ok(Command::Plan { for_user })
+        }
         "setup" => {
             let opts = options(rest, &["--for-user", "--proxy-ports"])?;
             let for_user = take(&opts, "--for-user").ok_or("setup needs --for-user <SID>")?;
@@ -76,7 +95,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             Ok(Command::Setup { for_user, proxy_ports })
         }
         "runner" => {
-            let opts = options(rest, &["--pipe-in", "--pipe-out", "--launcher-pid"])?;
+            let opts = options(rest, &["--pipe-in", "--pipe-out", "--launcher-pid", "--launcher-protocol"])?;
             let pipe = |flag: &str| -> Result<String, String> {
                 let name = take(&opts, flag).ok_or(format!("runner needs {flag}"))?;
                 if !name.starts_with("\\\\.\\pipe\\tau-sandbox-") {
@@ -87,7 +106,15 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             let launcher_pid = take(&opts, "--launcher-pid")
                 .and_then(|pid| pid.parse::<u32>().ok())
                 .ok_or("runner needs --launcher-pid <pid>")?;
-            Ok(Command::Runner { pipe_in: pipe("--pipe-in")?, pipe_out: pipe("--pipe-out")?, launcher_pid })
+            let launcher_protocol = take(&opts, "--launcher-protocol")
+                .and_then(|protocol| protocol.parse::<u32>().ok())
+                .ok_or("runner needs --launcher-protocol <n>")?;
+            Ok(Command::Runner {
+                pipe_in: pipe("--pipe-in")?,
+                pipe_out: pipe("--pipe-out")?,
+                launcher_pid,
+                launcher_protocol,
+            })
         }
         "restore" => {
             let opts = options(rest, &["--journal"])?;
@@ -115,6 +142,11 @@ mod tests {
         assert_eq!(parse(&args(&["status", "--quick"])).unwrap(), Command::Status { quick: true });
         assert_eq!(parse(&args(&["revoke"])).unwrap(), Command::Revoke);
         assert_eq!(parse(&args(&["launch"])).unwrap(), Command::Launch);
+        assert_eq!(parse(&args(&["version"])).unwrap(), Command::Version);
+        assert_eq!(
+            parse(&args(&["plan", "--for-user", "S-1-5-21-1-2-3-1001"])).unwrap(),
+            Command::Plan { for_user: "S-1-5-21-1-2-3-1001".into() }
+        );
         assert_eq!(
             parse(&args(&["setup", "--for-user", "S-1-5-21-1-2-3-1001"])).unwrap(),
             Command::Setup { for_user: "S-1-5-21-1-2-3-1001".into(), proxy_ports: PROXY_PORTS.to_vec() }
@@ -139,13 +171,16 @@ mod tests {
                 "--pipe-out",
                 "\\\\.\\pipe\\tau-sandbox-ab-out",
                 "--launcher-pid",
-                "42"
+                "42",
+                "--launcher-protocol",
+                "1"
             ]))
             .unwrap(),
             Command::Runner {
                 pipe_in: "\\\\.\\pipe\\tau-sandbox-ab-in".into(),
                 pipe_out: "\\\\.\\pipe\\tau-sandbox-ab-out".into(),
-                launcher_pid: 42
+                launcher_pid: 42,
+                launcher_protocol: 1
             }
         );
     }
@@ -174,6 +209,18 @@ mod tests {
                 "1",
             ],
             &["runner", "--pipe-in", "\\\\.\\pipe\\tau-sandbox-a", "--pipe-out", "\\\\.\\pipe\\tau-sandbox-b"],
+            &[
+                "runner",
+                "--pipe-in",
+                "\\\\.\\pipe\\tau-sandbox-a",
+                "--pipe-out",
+                "\\\\.\\pipe\\tau-sandbox-b",
+                "--launcher-pid",
+                "1",
+            ],
+            &["version", "--x"],
+            &["plan"],
+            &["plan", "--for-user", "bob"],
         ] {
             assert!(parse(&args(bad)).is_err(), "{bad:?}");
         }

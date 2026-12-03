@@ -16,6 +16,10 @@ type RecordEntry = ComputeStoreEntry & {
   readonly nativeBytes: number;
   readonly computeDuration: number;
 };
+/** A resident entry with its native charge when the worker reported one; otherwise its decode allowance applies. */
+type PreloadEntry = ComputeStoreEntry & { readonly nativeBytes?: number };
+/** The worker's capture floor and the runtime's admission floor, in milliseconds of native time replaced. */
+const minimumResidentDuration = 1;
 /** Private adapter limits. Native residency is separately enforced by the current Library bridge. @internal */
 export type ComputeAdapterOptions = {
   readonly producer: ComputeAction['producer'];
@@ -29,7 +33,7 @@ type ComputeJob = {
   readonly scope: ComputeReuseScope;
   readonly generation: ComputeGeneration;
   readonly signal: AbortSignal;
-  readonly preload: () => readonly ComputeStoreEntry[];
+  readonly preload: () => readonly PreloadEntry[];
   readonly acceptDelivered: (records: readonly RecordEntry[]) => Promise<readonly ActionDigest[]>;
   readonly finish: (outcome: 'delivered' | 'failed' | 'cancelled') => ComputeScopeReceipt;
 };
@@ -54,6 +58,8 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     }
   }
   const entries = new Map<ActionDigest, ComputeStoreEntry>();
+  // Actual native bytes the worker reported for a delivered record; store imports carry only their allowance.
+  const charges = new Map<ActionDigest, number>();
   let encodedBytes = 0,
     metadataBytes = 0,
     evictions = 0,
@@ -65,6 +71,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
   const releaseDisposed = (): void => {
     if (disposed && jobs.size === 0 && pendingSettlements === 0) {
       entries.clear();
+      charges.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     }
@@ -121,13 +128,17 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     encodedBytes -= entry.bytes.byteLength;
     metadataBytes -= metadataCharge(entry);
     entries.delete(digest);
+    charges.delete(digest);
   };
-  const store = (entry: ComputeStoreEntry): boolean => {
+  const store = (entry: ComputeStoreEntry, charge?: number): boolean => {
     const old = entries.get(entry.actionDigest);
     if (old) {
       if (old.contentDigest !== entry.contentDigest) {
         omissions++;
         return false;
+      }
+      if (charge !== undefined) {
+        charges.set(entry.actionDigest, charge);
       }
       return true;
     }
@@ -155,6 +166,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     });
     encodedBytes += entry.bytes.byteLength;
     metadataBytes += metadata;
+    if (charge !== undefined) {
+      charges.set(entry.actionDigest, charge);
+    }
     return true;
   };
   const resident: ResidentCacheBinding = {
@@ -218,6 +232,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
         }
       }
       entries.clear();
+      charges.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     },
@@ -293,16 +308,21 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
         generation,
         signal,
         /**
-         * Immutable bounded encoded snapshot; transport writes it within its session artifact owner.
+         * Immutable bounded encoded snapshot, each entry with its reported native charge when known; transport
+         * writes it within its session artifact owner.
          * @internal
          * @returns The validated result or owned lifecycle receipt.
          */
-        preload: (): readonly ComputeStoreEntry[] => {
+        preload: (): readonly PreloadEntry[] => {
           live();
-          return [...entries.values()];
+          return [...entries.values()].map((entry) => {
+            const nativeBytes = charges.get(entry.actionDigest);
+            return nativeBytes === undefined ? entry : { ...entry, nativeBytes };
+          });
         },
         /**
-         * Called only after stable native serialization and successful scene artifact delivery.
+         * Called only after stable native serialization and successful scene artifact delivery. Keeps each record
+         * resident regardless of publication and returns the digests the store also admitted for publication.
          * @internal
          * @param records - Private codec or lifecycle input.
          * @returns The validated result or owned lifecycle receipt.
@@ -341,6 +361,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
           live();
           const admitted: ActionDigest[] = [];
           for (const record of records) {
+            const existed = entries.has(record.actionDigest);
             const result = scope.announce({
               entries: [
                 {
@@ -352,11 +373,14 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
                 },
               ],
             });
-            const existed = entries.has(record.actionDigest);
-            if (result.admitted.includes(record.actionDigest) && store(record)) {
-              admitted.push(record.actionDigest);
+            // A delivered record stays resident whatever the store's publication outcome: the next Go reuses it
+            // through the preload even when the runtime's pending budget declined to publish it.
+            if (record.computeDuration >= minimumResidentDuration && store(record, record.nativeBytes)) {
               if (!existed) {
                 added.add(record.actionDigest);
+              }
+              if (result.admitted.includes(record.actionDigest)) {
+                admitted.push(record.actionDigest);
               }
             }
           }

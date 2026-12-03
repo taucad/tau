@@ -60,7 +60,7 @@ public sealed partial class WorkerTests
     public void OwnedMemoryStatusRejectsInvalidQueriesWithoutPublishingBytes()
     {
         using var library = new Library(1f);
-        var native = NativeLibrary.Load("picogk.26.2.dylib", typeof(Library).Assembly, null);
+        var native = NativeLibrary.Load(Config.strPicoGKLib, typeof(Library).Assembly, null);
         try
         {
             var address = NativeLibrary.GetExport(native, "TauLibrary_GetOwnedMemory");

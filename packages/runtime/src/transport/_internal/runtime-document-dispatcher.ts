@@ -103,6 +103,9 @@ export function createDocumentWorkerDispatcher(
       // Telemetry is observational and must not change runtime outcomes.
     }
   };
+  worker.onInterruptWords = (handoff) => {
+    notify('interruptWords', handoff);
+  };
   worker.onOperationFacts = (facts) => {
     notify('operationFacts', facts);
   };

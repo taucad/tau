@@ -8,8 +8,9 @@ use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, HLOCAL, 
 use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, GetConsoleWindow, SetConsoleCtrlHandler};
+use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFiles, SHGetKnownFolderPath};
+use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 use windows_sys::core::{GUID, PWSTR};
 
 /// An error with what was being done and, when there is one, the Win32 error code. Never carries secrets.
@@ -142,10 +143,6 @@ fn known_folder(id: &GUID, name: &str) -> Result<String> {
     result
 }
 
-pub fn program_data() -> Result<String> {
-    known_folder(&FOLDERID_ProgramData, "ProgramData")
-}
-
 pub fn program_files() -> Result<String> {
     known_folder(&FOLDERID_ProgramFiles, "ProgramFiles")
 }
@@ -161,9 +158,9 @@ pub fn system_root() -> Result<String> {
 
 /// Give this process the system variables Windows itself expands, where its caller left them out: `SystemDrive`,
 /// `SystemRoot` and `windir`, from the Windows directory (`GetSystemWindowsDirectoryW`, which reads no environment).
-/// `SHGetKnownFolderPath` expands `%SystemDrive%` for `ProgramData` from the process environment and fails with
-/// `ERROR_PATH_NOT_FOUND` without it, so the install paths of every subcommand would otherwise depend on what the host
-/// chose to pass (the desktop app's services utility passed no `SystemDrive`). Values the caller did set are kept.
+/// `SHGetKnownFolderPath` expands `%SystemDrive%` for some known folders from the process environment and fails with
+/// `ERROR_PATH_NOT_FOUND` without it, so what a subcommand resolves would otherwise depend on what the host chose to
+/// pass (the desktop app's services utility passed no `SystemDrive`). Values the caller did set are kept.
 /// Called first in `main`, before any thread starts.
 pub fn ensure_system_environment() -> Result<()> {
     let windows = system_root()?;
@@ -177,7 +174,36 @@ pub fn ensure_system_environment() -> Result<()> {
             unsafe { std::env::set_var(name, value) };
         }
     }
+    // The install lives under the ProgramFiles known folder (charter D5). Where the caller left `ProgramFiles` out,
+    // it comes from the machine's own `ProgramFilesDir`, the value Windows sets it from at sign-in.
+    if std::env::var_os("ProgramFiles").is_none_or(|current| current.is_empty())
+        && let Some(program_files) = program_files_dir()
+    {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("ProgramFiles", program_files) };
+    }
     Ok(())
+}
+
+/// `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\ProgramFilesDir`.
+fn program_files_dir() -> Option<String> {
+    let key = wide("SOFTWARE\\Microsoft\\Windows\\CurrentVersion");
+    let value = wide("ProgramFilesDir");
+    let mut buffer = [0u16; 260];
+    let mut bytes = (buffer.len() * 2) as u32;
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    let chars = (bytes as usize / 2).saturating_sub(1);
+    (read == 0 && chars > 0).then(|| String::from_utf16_lossy(&buffer[..chars]))
 }
 
 /// Survive Ctrl-C and Ctrl-Break on this process's own console without exiting.

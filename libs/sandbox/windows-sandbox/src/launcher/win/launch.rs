@@ -31,7 +31,7 @@ use super::ledger;
 use super::lowbox::derive_package_sid;
 use super::pipe::{self, HandleIo};
 use super::profile;
-use super::record::{fence, load_password, load_record, volume_roots_granted};
+use super::record::{fence, load_password, load_record, runner_path, volume_roots_granted};
 use super::restore::restore_journal;
 use super::sid::{Sid, current_user};
 use super::util::{
@@ -757,10 +757,13 @@ struct Runner {
 /// Start the installed runner as the sandbox account, suspended, with its profile loaded, so the shell's
 /// `HKCU` is the account's own hive (`profile.rs`).
 fn spawn_runner(record: &InstallRecord, names: &pipe::PipeNames) -> Result<Runner> {
-    let application = wide(&record.runner);
+    // The runner is found by its protected location under `%ProgramFiles%` (charter D5, D6), not by the record's
+    // `runner` field, so nothing outside that folder is ever started as the sandbox account.
+    let runner = runner_path()?.to_string_lossy().into_owned();
+    let application = wide(&runner);
     let mut command = wide(&format!(
         "{} runner --pipe-in {} --pipe-out {} --launcher-pid {} --launcher-protocol {}",
-        quote_arg(&record.runner),
+        quote_arg(&runner),
         quote_arg(&names.to_runner),
         quote_arg(&names.from_runner),
         unsafe { GetCurrentProcessId() },

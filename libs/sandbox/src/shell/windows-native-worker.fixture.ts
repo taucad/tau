@@ -1000,9 +1000,11 @@ export const personSession = (workerProbe: string): PersonSession => {
 
 /**
  * W09: the helper's `status`, quick and full, started from a PowerShell that removed `SystemDrive`, `SystemRoot`,
- * `windir`, `ProgramData` and `ALLUSERSPROFILE` from its own environment (Node's spawn would copy `SystemDrive` and
- * `SystemRoot` back from this process). Both must read the install record: the helper completes the system variables
- * Windows expands for the ProgramData known folder from the Windows directory itself.
+ * `windir`, `ProgramData`, `ALLUSERSPROFILE`, `ProgramFiles` and `ProgramW6432` from its own environment (Node's spawn
+ * would copy `SystemDrive` and `SystemRoot` back from this process). Both must read the install record, which lives
+ * under the ProgramFiles known folder (charter D5): the helper completes the system variables Windows expands from the
+ * Windows directory and the machine's `ProgramFilesDir` itself, and the record names the runner there, not under
+ * `%ProgramData%`.
  *
  * @param shellPath - The PowerShell that starts the helper.
  * @param helperPath - The helper.
@@ -1010,7 +1012,7 @@ export const personSession = (workerProbe: string): PersonSession => {
  */
 export const statusWithoutSystemEnvironment = (shellPath: string, helperPath: string, accountSid: unknown): void => {
   const script = [
-    "foreach ($name in 'SystemDrive', 'SystemRoot', 'windir', 'ProgramData', 'ALLUSERSPROFILE') { Remove-Item -LiteralPath \"Env:$name\" -ErrorAction SilentlyContinue }",
+    "foreach ($name in 'SystemDrive', 'SystemRoot', 'windir', 'ProgramData', 'ALLUSERSPROFILE', 'ProgramFiles', 'ProgramW6432') { Remove-Item -LiteralPath \"Env:$name\" -ErrorAction SilentlyContinue }",
     '$quick = & $env:CONFORMANCE_HELPER status --quick 2>&1 | Out-String',
     '$full = & $env:CONFORMANCE_HELPER status 2>$null | Out-String',
     '@{ quick = $quick; full = $full } | ConvertTo-Json -Compress',
@@ -1028,5 +1030,7 @@ export const statusWithoutSystemEnvironment = (shellPath: string, helperPath: st
     const record = JSON.parse(answer.trim()) as Record<string, unknown>;
     assert.equal(record['installed'], true, answer);
     assert.equal(record['accountSid'], accountSid, answer);
+    assert.match(String(record['runner']), /\\Tau\\Sandbox\\tau-sandbox-component\.exe$/iu, answer);
+    assert.doesNotMatch(String(record['runner']), /ProgramData/iu, answer);
   }
 };

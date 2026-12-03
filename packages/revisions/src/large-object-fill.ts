@@ -255,10 +255,12 @@ export const createLargeObjectFill = (
     retryMilliseconds?: readonly number[];
   }>,
 ): Readonly<{
+  // oxlint-disable-next-line max-params -- the render closure rides beside what the caller wrote.
   fill: (
     place: Checkout,
     head: RevisionId | undefined,
     placeholders?: ReadonlyMap<string, Placeholder>,
+    closure?: readonly string[],
   ) => Promise<void>;
   resume: (place: Checkout, head: RevisionId, replace?: boolean) => Promise<void>;
   forget: (checkoutId: string) => void;
@@ -965,11 +967,15 @@ export const createLargeObjectFill = (
    * @param head - The revision whose tree names the objects; none before a
    *   checkout's first revision, when there is nothing it can owe.
    * @param placeholders - What the caller just wrote; captured from the checkout when absent.
+   * @param closure - The paths the model's render reads first, in order (STO-25 E4f): their objects are asked for
+   *   before any other, from the fill's start. Only the order of requests changes, within the transfer's concurrency.
    */
+  // oxlint-disable-next-line max-params -- the render closure rides beside what the caller wrote.
   const fill = async (
     place: Checkout,
     head: RevisionId | undefined,
     placeholders?: ReadonlyMap<string, Placeholder>,
+    closure: readonly string[] = [],
   ): Promise<void> => {
     const pending = new Map(placeholders ?? (await findPlaceholders(place)));
     const previous = fills.get(place.id);
@@ -1001,8 +1007,12 @@ export const createLargeObjectFill = (
       arrived: new Set(),
       fromStore: false,
       unstored: new Set(),
-      /* A refill keeps what open files asked for. */
-      promoted: new Set([...(previous?.promoted ?? [])].filter((oid) => wanted.has(oid))),
+      /* The render closure's objects first, in its order; a refill keeps what open files asked for. */
+      promoted: new Set(
+        [...closure.flatMap((path) => pending.get(path)?.oid ?? []), ...(previous?.promoted ?? [])].filter((oid) =>
+          wanted.has(oid),
+        ),
+      ),
       dropped: new Map(),
       lookOwed: false,
       runs: 0,

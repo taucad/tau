@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/project-core';
 import { createActor, createMachine } from 'xstate';
 
 import { AbstractFileSystemProvider } from '@taucad/filesystem/backend';
@@ -6938,6 +6939,67 @@ describe('opening before large objects arrive', () => {
       expect(reports.at(-1)?.facet).toBeUndefined();
     });
     expect(await filesystem.readFile('models/part.step', 'utf8')).toBe(part);
+  }, 30_000);
+  /* STO-25 E4f: the model waits on its render closure's large objects, so the open's fill asks for them first. */
+  it('asks for the render closure’s large objects before any other when an open lands placeholders', async () => {
+    const reports: LargeObjectsReport[] = [];
+    const encoder = new TextEncoder();
+    const entry = 'solid entry\n';
+    const other = 'solid other\n';
+    const entryPointer = lfsPointerFor(encoder.encode(entry)).pointer;
+    const otherPointer = lfsPointerFor(encoder.encode(other)).pointer;
+    const { port: real, filesystem } = await fixture();
+    await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+    await real.setHead('main');
+    const receipt = await real.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([
+        [generatedGitattributesPath, generatedGitattributesContent(undefined)],
+        /* Before the entry in tree order: without the closure, the fill would ask for it first. */
+        ['assets/a-other.step', other],
+        ['models/part.step', entry],
+        [
+          'tau.json',
+          serializeProjectManifest({
+            $schema: projectManifestSchemaUrl,
+            name: 'Bracket',
+            description: '',
+            tags: [],
+            assets: { main: { entryPath: 'models/part.step', thumbnail: 'assets/a-other.step' } },
+          }),
+        ],
+      ]),
+      provenance: { source: 'user', ...recordedBy('grace'), createdAt: Date.UTC(2026, 11, 3) },
+      summary: { generated: 'Remote' },
+    });
+    const remote = revisionId(receipt.commitId);
+    await real.updateRef({ name: 'refs/remotes/tau/main', expectedHead: undefined, head: remote });
+    await filesystem.unlink(`.git/${lfsObjectPath(entryPointer.oid)}`);
+    await filesystem.unlink(`.git/${lfsObjectPath(otherPointer.oid)}`);
+    const asked: string[][] = [];
+    const port: RevisionPort = {
+      ...real,
+      /* Records what the transfer is told to ask for first, then lands nothing: the order is the fact here. */
+      fetchLargeObjects: async (_pointers, options) => {
+        asked.push([...(options?.firstLargeObjects?.() ?? [])]);
+        return new Map();
+      },
+    };
+    const actors = createRevisionActors({
+      identity: testIdentity,
+      port,
+      projectId: 'project-1',
+      filesystem: async () => filesystem,
+      onLargeObjects: (report) => reports.push(report),
+    });
+
+    await run(actors.sync.fastForward, { remote: 'tau', branch: 'main' });
+    await vi.waitFor(() => {
+      expect(asked.length).toBeGreaterThan(0);
+    });
+    /* The entry the kernel opens; the thumbnail is not read to render, so it keeps its place in the queue. */
+    expect(asked[0]).toStrictEqual([entryPointer.oid]);
+    await actors.settled();
   }, 30_000);
   /* Review of #2010: a flush reads the attributes a capture reads, so an ignored attributes file never decides a fill. */
   it('fills a placeholder an ignored attributes file would untrack, as the capture and the look read it', async () => {

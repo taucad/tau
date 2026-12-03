@@ -590,24 +590,21 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    *
    * @param oid - Tree object to walk.
    * @param prefix - Path prefix accumulated so far.
-   * @param walk - Collected path to blob id, and whether a subtree, by its path and id, is not read (`listTreeExcept`).
+   * @param into - Collected path to blob id.
    */
   const walkTree = async (
     oid: string,
     prefix: string,
-    walk: Readonly<{
-      into: Map<string, Readonly<{ oid: string; mode: string }>>;
-      prune?: (path: string, oid: string) => boolean;
-    }>,
+    into: Map<string, Readonly<{ oid: string; mode: string }>>,
   ): Promise<void> => {
     const tree = await treeEntries(oid);
     await Promise.all(
       tree.map(async (entry) => {
         const path = prefix === '' ? entry.path : `${prefix}/${entry.path}`;
         if (entry.type === 'tree') {
-          return walk.prune?.(path, entry.oid) === true ? undefined : walkTree(entry.oid, path, walk);
+          return walkTree(entry.oid, path, into);
         }
-        walk.into.set(path, { oid: entry.oid, mode: entry.mode });
+        into.set(path, { oid: entry.oid, mode: entry.mode });
         return undefined;
       }),
     );
@@ -615,15 +612,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
   const flatTree = async (oid: string): Promise<ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>> => {
     const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-    await walkTree(oid, '', { into: paths });
+    await walkTree(oid, '', paths);
     return paths;
   };
-
-  /* A flat tree's checkout files, as `listTree` lists them: a tree's other entries are not checkout files. */
-  const listedFiles = (paths: ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>): RevisionTreeListing[] =>
-    [...paths].flatMap(([path, { oid, mode }]) =>
-      mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
-    );
 
   /* The paths one revision tracks, for the ignore walk: one tree at a time, since every capture asks of the same head. */
   let trackedHeld: Readonly<{ tree: string; paths: ReadonlySet<string> }> | undefined;
@@ -2370,32 +2361,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       if (commit === undefined) {
         return undefined;
       }
-      const files = listedFiles(await flatTree(commit.tree));
+      const files = [...(await flatTree(commit.tree))].flatMap(([path, { oid, mode }]) =>
+        mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
+      );
       return Object.freeze(files.toSorted((left, right) => (left.path < right.path ? -1 : 1)));
-    },
-
-    listTreeExcept: async (id: RevisionId, known: ReadonlyMap<string, string>) => {
-      const commit = await commitOf(id);
-      if (commit === undefined) {
-        return undefined;
-      }
-      const same: string[] = [];
-      const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-      let treesRead = 0;
-      /* A tree id is the hash of its exact entries: an equal one is not read. */
-      const prune = (path: string, oid: string): boolean => {
-        const equal = known.get(path) === oid;
-        if (equal) {
-          same.push(path);
-        } else {
-          treesRead += 1;
-        }
-        return equal;
-      };
-      if (!prune('', commit.tree)) {
-        await walkTree(commit.tree, '', { into: paths, prune });
-      }
-      return Object.freeze({ entries: Object.freeze(listedFiles(paths)), same: Object.freeze(same), treesRead });
     },
 
     diff: async (input: RevisionDiffInput): Promise<readonly RevisionDiffEntry[]> => {

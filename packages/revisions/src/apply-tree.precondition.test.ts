@@ -6,9 +6,9 @@
 import fs, { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { maximumChangesetEntries } from '@taucad/filesystem';
-import type { BatchEntry, BatchOptions, BatchReceipt } from '@taucad/filesystem';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyChangesetToProvider, maximumChangesetBytes } from '@taucad/filesystem';
+import type { BatchEntry, BatchOptions, BatchReceipt, Changeset, ChangesetReceipt } from '@taucad/filesystem';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { captureRevisionTree, ImmutableRevisionTree } from '#algorithms/index.js';
 import { createApplyTreeEffects } from '#apply-tree.js';
@@ -19,6 +19,9 @@ import { tauRevisionPolicy } from '#workspace-config.js';
 import { diskKeepsExecutableBit } from '#test/native-git-harness.js';
 
 const roots: string[] = [];
+
+/* A file of exactly the changeset byte limit: it lands in a changeset of its own, so a few files span several. */
+const largeContent = 'x'.repeat(maximumChangesetBytes);
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
@@ -175,25 +178,225 @@ describe('a save that lands between a tree write’s capture and its changeset, 
 
   it('should stop at the changeset that conflicts and write none after it (fix 8)', async () => {
     const files = Object.fromEntries(
-      Array.from({ length: maximumChangesetEntries + 20 }, (_, index) => [
-        `src/file-${String(index).padStart(4, '0')}.ts`,
-        'old\n',
-      ]),
+      Array.from({ length: 4 }, (_, index) => [`src/file-${String(index).padStart(4, '0')}.ts`, 'old\n']),
     );
     const tree = await treeOf(files);
     const { checkout, calls } = browserLike(tree);
     const before = new ImmutableRevisionTree(Object.entries(files));
     /* The first changeset's first file was saved since the capture. */
     await tree.writeFile('src/file-0000.ts', 'saved\n');
-    const target = new ImmutableRevisionTree(Object.keys(files).map((path) => [path, 'new\n']));
+    /* One file at the changeset byte limit splits the write into three changesets with four files. */
+    const target = new ImmutableRevisionTree(
+      Object.keys(files).map((path) => [path, path === 'src/file-0002.ts' ? largeContent : 'new\n']),
+    );
 
     await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
       code: 'CHECKOUT_CONFLICT',
     });
 
     expect(calls.writeFile).toBe(0);
-    const last = `src/file-${String(maximumChangesetEntries + 19).padStart(4, '0')}.ts`;
-    await expect(tree.readFile(last, 'utf8')).resolves.toBe('old\n');
+    await expect(tree.readFile('src/file-0003.ts', 'utf8')).resolves.toBe('old\n');
+  });
+});
+
+describe('a file another origin creates at a path the tree write owes, on a checkout only Tau writes', () => {
+  it('should stop with a checkout conflict, keep that file’s bytes and write no path of its changeset (P5)', async () => {
+    const tree = await treeOf({ 'kept.ts': 'kept\n' });
+    const { checkout, calls } = browserLike(tree);
+    const before = new ImmutableRevisionTree([['kept.ts', 'kept\n']]);
+    /* Another origin creates a path the tree write owes, after its capture and before it lands. */
+    await tree.writeFile('owed.ts', 'another origin’s file\n');
+    const target = new ImmutableRevisionTree([
+      ['added.ts', 'added\n'],
+      ['kept.ts', 'kept\n'],
+      ['owed.ts', 'tree write’s file\n'],
+      ['zz-added.ts', 'added too\n'],
+    ]);
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+      message:
+        'owed.ts was created while these files were being updated. 2 more files were refused: added.ts, zz-added.ts.',
+    });
+
+    await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('another origin’s file\n');
+    await expect(tree.exists('added.ts')).resolves.toBe(false);
+    await expect(tree.exists('zz-added.ts')).resolves.toBe(false);
+    expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+
+  it('should pass a path holding exactly the file it creates when it resumes, and land the rest', async () => {
+    /* A tree write from an empty checkout landed `landed.ts`, then stopped; it is resumed from the same base. */
+    const tree = await treeOf({ 'landed.ts': 'landed\n' });
+    const { checkout, calls } = browserLike(tree);
+    const target = new ImmutableRevisionTree([
+      ['landed.ts', 'landed\n'],
+      ['owed.ts', 'owed\n'],
+    ]);
+
+    const result = await materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) });
+
+    expect(result.paths).toEqual(['landed.ts', 'owed.ts']);
+    expect(calls).toEqual({ writeFile: 1, rename: 0 });
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('landed\n');
+    await expect(tree.readFile('owed.ts', 'utf8')).resolves.toBe('owed\n');
+  });
+
+  it('should resume past its own landing in the first of several changesets (fix 1)', async () => {
+    const paths = Array.from({ length: 4 }, (_, index) => `src/f-${String(index).padStart(4, '0')}.ts`);
+    /* The stopped tree write landed the first file of its first changeset. */
+    const tree = await treeOf({ [paths[0]!]: 'new\n' });
+    const { checkout, calls } = browserLike(tree);
+    /* One file at the changeset byte limit splits the write into three changesets with four files. */
+    const target = new ImmutableRevisionTree(paths.map((path) => [path, path === paths[2] ? largeContent : 'new\n']));
+
+    const result = await materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) });
+
+    expect(result.paths).toHaveLength(paths.length);
+    expect(calls.writeFile).toBe(paths.length - 1);
+    await expect(tree.readFile(paths.at(-1)!, 'utf8')).resolves.toBe('new\n');
+  });
+
+  it('should keep a file another origin created with the target’s bytes when a later conflict rolls back (fix 3)', async () => {
+    const tree = await treeOf({ 'r.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    const before = new ImmutableRevisionTree([['r.ts', 'old\n']]);
+    /* After the capture, another origin creates `same.ts` with the target's bytes, and a save lands on `r.ts`. */
+    await tree.writeFile('same.ts', 'same\n');
+    await tree.writeFile('r.ts', 'saved\n');
+    const target = new ImmutableRevisionTree([
+      ['r.ts', 'new\n'],
+      ['same.ts', 'same\n'],
+    ]);
+
+    await expect(materializer(checkout)(liveCheckout, target, { before })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
+
+    await expect(tree.readFile('same.ts', 'utf8')).resolves.toBe('same\n');
+    await expect(tree.readFile('r.ts', 'utf8')).resolves.toBe('saved\n');
+  });
+
+  it('should refuse anything else at a path it creates when it resumes, and write none of its changeset', async () => {
+    const tree = await treeOf({ 'landed.ts': 'someone else’s bytes\n' });
+    const { checkout, calls } = browserLike(tree);
+    const target = new ImmutableRevisionTree([
+      ['landed.ts', 'landed\n'],
+      ['owed.ts', 'owed\n'],
+    ]);
+
+    await expect(
+      materializer(checkout)(liveCheckout, target, { before: new ImmutableRevisionTree([]) }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('someone else’s bytes\n');
+    await expect(tree.exists('owed.ts')).resolves.toBe(false);
+    expect(calls).toEqual({ writeFile: 0, rename: 0 });
+  });
+});
+
+/* Fix round 2: a rollback undoes what a changeset landed even when the apply or its own-landing read throws. */
+describe('a tree write whose changeset throws after it landed, on a checkout only Tau writes', () => {
+  it('should roll back a file a changeset landed before its apply threw (fix round 2, fix 1)', async () => {
+    const tree = await treeOf({ 'm.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    let thrown = false;
+    const throwing = Object.assign(Object.create(checkout) as RevisionFileSystem, {
+      apply: async (changeset: Changeset): Promise<ChangesetReceipt> => {
+        const receipt = await applyChangesetToProvider(checkout, changeset);
+        if (!thrown) {
+          thrown = true;
+          throw new Error('the authority went away after landing');
+        }
+        return receipt;
+      },
+    });
+
+    await expect(
+      materializer(throwing)(liveCheckout, new ImmutableRevisionTree([['m.ts', 'new\n']]), {
+        before: new ImmutableRevisionTree([['m.ts', 'old\n']]),
+      }),
+    ).rejects.toThrow('the authority went away after landing');
+
+    await expect(tree.readFile('m.ts', 'utf8')).resolves.toBe('old\n');
+  });
+
+  it('should roll back a sibling its changeset applied when the own-landing read fails (fix round 2, fix 2)', async () => {
+    /* A resumed tree write: `landed.ts` already holds its file, and its re-read after the refusal fails. */
+    const tree = await treeOf({ 'landed.ts': 'landed\n' });
+    const { checkout } = browserLike(tree);
+    let reads = 0;
+    const failing = new Proxy(checkout, {
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property !== 'readFile') {
+          return value;
+        }
+        return async (path: string, ...rest: unknown[]) => {
+          /* The precondition's read first, then the own-landing re-read. */
+          if (path === 'landed.ts' && ++reads === 2) {
+            throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+          }
+          return (value as (...values: unknown[]) => Promise<unknown>)(path, ...rest);
+        };
+      },
+    });
+    const target = new ImmutableRevisionTree([
+      ['a.ts', 'a\n'],
+      ['landed.ts', 'landed\n'],
+    ]);
+
+    await expect(
+      materializer(failing)(liveCheckout, target, { before: new ImmutableRevisionTree([]) }),
+    ).rejects.toMatchObject({ code: 'EIO' });
+
+    await expect(tree.exists('a.ts')).resolves.toBe(false);
+    await expect(tree.readFile('landed.ts', 'utf8')).resolves.toBe('landed\n');
+  });
+});
+
+/* Fix round 2, fix 3: each write keeps its own record of what it wrote, even when two share one checkout surface. */
+describe('two tree writes over one checkout surface', () => {
+  it('should roll back what the first wrote although a second began and ended meanwhile (fix round 2, fix 3)', async () => {
+    const tree = await treeOf({ 'r.ts': 'old\n' });
+    const { checkout } = browserLike(tree);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    const shared = Object.assign(Object.create(checkout) as RevisionFileSystem, {
+      apply: async (changeset: Changeset): Promise<ChangesetReceipt> => {
+        /* The first write's first changeset waits until the second write has ended. */
+        if (!held && changeset.entries.some((entry) => 'path' in entry && entry.path === 'x.ts')) {
+          held = true;
+          await gate;
+        }
+        return applyChangesetToProvider(checkout, changeset);
+      },
+    });
+    const apply = materializer(shared);
+    const first = apply(
+      liveCheckout,
+      new ImmutableRevisionTree([
+        ['r.ts', 'new\n'],
+        ['x.ts', 'x\n'],
+      ]),
+      { before: new ImmutableRevisionTree([['r.ts', 'old\n']]) },
+    );
+    await vi.waitFor(() => {
+      expect(held).toBe(true);
+    });
+    /* A save lands on `r.ts`, so the first write's replacement conflicts after its create lands. */
+    await tree.writeFile('r.ts', 'saved\n');
+    await apply({ ...liveCheckout, id: 'other' }, new ImmutableRevisionTree([['y.ts', 'y\n']]), {
+      before: new ImmutableRevisionTree([]),
+    });
+    release();
+
+    await expect(first).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(tree.exists('x.ts')).resolves.toBe(false);
+    await expect(tree.readFile('r.ts', 'utf8')).resolves.toBe('saved\n');
   });
 });
 

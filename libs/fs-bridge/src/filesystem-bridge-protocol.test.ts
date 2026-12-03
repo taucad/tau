@@ -1,6 +1,7 @@
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { projectToManifest } from '@taucad/types';
 import type { MessagePortLike } from '@taucad/rpc';
 import * as barrel from '#index.js';
 import {
@@ -64,6 +65,75 @@ describe('identity sweep lanes (fast path FW4)', () => {
     expect(args.safeParse([projectId, { lane: 'sweep' }]).success).toBe(true);
     expect(args.safeParse([projectId, { lane: 'interactive' }]).success).toBe(false);
     expect(args.safeParse([projectId, { lane: 'urgent' }]).success).toBe(false);
+  });
+});
+
+/*
+ * Project identity blueprint W2: a route's two keys cross the bridge as their kinds. `routeId` is additive, so a page
+ * from before it, which sends none, routes by its project id's migrated key; a route id that is neither a minted key
+ * nor the project id's own is refused. Discovery has no status that depends on another directory (I1), and a
+ * `duplicate-id` entry from an authority from before that reads as the `valid` entry it now is.
+ */
+describe('route keys and discovery statuses (project identity W2)', () => {
+  const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+  const otherProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+  const minted = 'wc_bound0000000000000000';
+  const route = { backend: 'indexeddb', providerBasePath: 'bound' } as const;
+  const configure = (projects: ReadonlyArray<Record<string, unknown>>) =>
+    fileSystemBridgeSchemas.calls.configureProjectRoots.args.safeParse([{ projects, roots: [] }]);
+
+  it('should route a configured project by its route id, defaulting to its project id for an older page', () => {
+    expect(configure([{ ...route, projectId }])).toMatchObject({
+      success: true,
+      data: [{ projects: [{ routeId: projectId, projectId }] }],
+    });
+    expect(configure([{ ...route, routeId: minted, projectId }])).toMatchObject({
+      success: true,
+      data: [{ projects: [{ routeId: minted, projectId }] }],
+    });
+    /* A row whose keys do not parse crosses as it was sent, so the authority skips and reports it alone (B3). */
+    for (const keys of [
+      { routeId: otherProjectId, projectId },
+      { routeId: 'wc_short', projectId },
+      { projectId: 'p1' },
+    ]) {
+      expect(configure([{ ...route, ...keys }])).toMatchObject({
+        success: true,
+        data: [{ projects: [{ routeId: keys.routeId ?? keys.projectId, projectId: keys.projectId }] }],
+      });
+    }
+  });
+
+  it('should carry both keys on a route verification and a permanent delete', () => {
+    const { verifyProjectRoute, permanentlyDeleteProjectDirectory } = fileSystemBridgeSchemas.calls;
+    expect(verifyProjectRoute.args.parse([{ projectId }])).toEqual([{ routeId: projectId, projectId }]);
+    expect(verifyProjectRoute.args.parse([{ routeId: minted, projectId }])).toEqual([{ routeId: minted, projectId }]);
+    expect(verifyProjectRoute.args.safeParse([{ routeId: otherProjectId, projectId }]).success).toBe(false);
+    const target = { providerBasePath: 'bound', scope: { backend: 'indexeddb' } };
+    expect(permanentlyDeleteProjectDirectory.args.parse([{ ...target, routeId: minted, projectId }])).toMatchObject([
+      { routeId: minted, projectId },
+    ]);
+    expect(permanentlyDeleteProjectDirectory.args.parse([{ ...target, projectId }])).toMatchObject([
+      { routeId: projectId, projectId },
+    ]);
+    expect(
+      permanentlyDeleteProjectDirectory.args.safeParse([{ ...target, routeId: otherProjectId, projectId }]).success,
+    ).toBe(false);
+  });
+
+  it('should read a copy an older authority marked duplicate-id as valid', () => {
+    const manifest = projectToManifest({
+      name: 'Copy',
+      description: '',
+      tags: [],
+      assets: { main: { entryPath: 'main.ts' } },
+    });
+    const locator = { backend: 'indexeddb', storageRootKey: 'indexeddb', relativeDirectory: 'copy' };
+    const listing = fileSystemBridgeSchemas.calls.listProjectManifests.result.parse({
+      entries: [{ status: 'duplicate-id', projectId, manifest, locator, modifiedAt: 5 }],
+      roots: [],
+    });
+    expect(listing.entries).toMatchObject([{ status: 'valid', projectId, locator, modifiedAt: 5 }]);
   });
 });
 

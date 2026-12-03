@@ -21,6 +21,8 @@ export const clientEnvironmentNames = [
   'TAU_MACHINES_ENABLED',
   /* The managed acquisition profile: `locked` keeps the editor's type acquisition static. */
   'TAU_ACQUISITION',
+  /* Test-only: the run liveness factor (agent-host `log/run-timing.ts`); a locked packaged build strips it. */
+  'TAU_E2E_RUN_TIMING_SCALE',
   'NODE_ENV',
   /* Desktop product analytics run whenever the build carries a key; `desktopEnvironment` fills these. */
   'POSTHOG_API_HOST',

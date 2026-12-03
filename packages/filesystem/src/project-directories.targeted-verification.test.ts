@@ -23,6 +23,7 @@ import { ResourceQueue } from '#resource-queue.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
 import { ProjectDirectoryIndex } from '#project-directory-index.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * Targeted verification (project-library fast-path blueprint FW3) on one authority: `probe` reads known locations
@@ -278,7 +279,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'home-001',
         scope: { backend: 'opfs' },
         copy: true,
@@ -295,7 +296,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -312,7 +313,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -332,7 +333,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
 
     const { result, cost } = await profile.measure(async () =>
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -351,7 +352,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
     /* A sole copy: no known location, the sweep says absent. */
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(2),
+        ...migratedRouteKeys(discoveryProfileHomeId(2)),
         providerBasePath: 'home-002',
         scope: { backend: 'opfs' },
       }),
@@ -362,7 +363,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
     await profile.writeBehind('workspace', `stray/${projectIdentityPath}`, identity(discoveryProfileHomeId(3)));
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(3),
+        ...migratedRouteKeys(discoveryProfileHomeId(3)),
         providerBasePath: 'home-003',
         scope: { backend: 'opfs' },
       }),
@@ -382,7 +383,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
     } as typeof readFile);
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'home-000',
         scope: { backend: 'opfs' },
       }),
@@ -401,7 +402,7 @@ describe('the permanent delete answers what remains under its lock (FW3, step 5)
     await profile.writeBehind('home', 'home-002/main.ts', new TextEncoder().encode('export {};'));
 
     await profile.service.permanentlyDeleteProjectDirectory({
-      projectId: discoveryProfileHomeId(2),
+      ...migratedRouteKeys(discoveryProfileHomeId(2)),
       providerBasePath: 'home-002',
       scope: { backend: 'opfs' },
     });
@@ -466,7 +467,7 @@ describe('the replay of an interrupted removal (FW3)', () => {
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'home-002',
         scope: { backend: 'opfs' },
       }),
@@ -503,7 +504,7 @@ describe('the replay of an interrupted removal (FW3)', () => {
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'home-002',
         scope: { backend: 'opfs' },
       }),
@@ -520,7 +521,7 @@ describe('the replay of an interrupted removal (FW3)', () => {
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(3),
+        ...migratedRouteKeys(discoveryProfileHomeId(3)),
         providerBasePath: 'stranger',
         scope: { backend: 'opfs' },
       }),
@@ -563,7 +564,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
     const alias = workspaceAt(roots, 'FOLDER-000');
 
     const result = await profile.service.permanentlyDeleteProjectDirectory({
-      projectId,
+      ...migratedRouteKeys(projectId),
       providerBasePath: 'folder-000',
       scope: profile.workspaceScope,
       copy: true,
@@ -612,7 +613,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
     /* Tab 1 deletes the folder copy and dies in its contents. */
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -623,7 +624,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
     /* Tab 2 deletes the Home copy, proven by the folder copy before tab 1 began. */
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'home-000',
         scope: { backend: 'opfs' },
         copy: true,
@@ -640,7 +641,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -656,7 +657,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'home-000',
         scope: { backend: 'opfs' },
         copy: true,
@@ -680,7 +681,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -697,7 +698,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(1),
+        ...migratedRouteKeys(discoveryProfileHomeId(1)),
         providerBasePath: 'home-001',
         scope: { backend: 'opfs' },
         copy: true,
@@ -716,7 +717,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     const { result, cost } = await profile.measure(async () =>
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'home-000',
         scope: { backend: 'opfs' },
         copy: true,
@@ -736,7 +737,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     const { result, cost } = await profile.measure(async () =>
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -756,7 +757,7 @@ describe('only a different, whole directory proves a copy (FW3 review M1, M2, m1
 
     await expect(
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId: discoveryProfileHomeId(0),
+        ...migratedRouteKeys(discoveryProfileHomeId(0)),
         providerBasePath: 'home-000',
         scope: { backend: 'opfs' },
       }),
@@ -828,7 +829,7 @@ describe('a fault at each provider call of a delete (FW3, S6)', () => {
       await baseline.service.listProjectManifests();
       const counted = injectFault(baseline, 0);
       await baseline.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: target,
         scope: scopeOf(baseline),
         copy,
@@ -851,7 +852,7 @@ describe('a fault at each provider call of a delete (FW3, S6)', () => {
           try {
             // oxlint-disable-next-line no-await-in-loop -- The faulted delete.
             result = await profile.service.permanentlyDeleteProjectDirectory({
-              projectId,
+              ...migratedRouteKeys(projectId),
               providerBasePath: target,
               scope: scopeOf(profile),
               copy,
@@ -883,7 +884,7 @@ describe('a fault at each provider call of a delete (FW3, S6)', () => {
           /* The replay, healthy, finishes it. */
           // oxlint-disable-next-line no-await-in-loop -- The replay.
           const replay = await profile.service.permanentlyDeleteProjectDirectory({
-            projectId,
+            ...migratedRouteKeys(projectId),
             providerBasePath: target,
             scope: scopeOf(profile),
             copy,
@@ -992,7 +993,7 @@ describe('what remains, whatever the index holds (FW3, S2 property)', () => {
             const wholeBefore = await wholeCopies(profile, projectId);
 
             const result = await profile.service.permanentlyDeleteProjectDirectory({
-              projectId,
+              ...migratedRouteKeys(projectId),
               providerBasePath: chosen.name,
               scope: chosen.root === 'home' ? { backend: 'opfs' } : profile.workspaceScope,
               ...(copy ? { copy: true } : {}),
@@ -1154,7 +1155,7 @@ describe('two tabs deleting the last two copies at once (FW3, copy proof held th
         discoveryIndex: new ProjectDirectoryIndex<ProjectDirectoryReading>(),
       });
       await service.configureProjectRoots({
-        projects: [{ backend: 'opfs', projectId, providerBasePath: 'copy-a' }],
+        projects: [{ backend: 'opfs', ...migratedRouteKeys(projectId), providerBasePath: 'copy-a' }],
         roots: [{ backend: 'opfs' }],
       });
       await service.listProjectManifests();
@@ -1188,7 +1189,7 @@ describe('two tabs deleting the last two copies at once (FW3, copy proof held th
         return;
       }
       const result = await tab.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: tab.own,
         scope: { backend: 'opfs' },
         copy: true,

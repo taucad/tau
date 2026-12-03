@@ -39,6 +39,11 @@ const reviewedCoreModules = new Map<string, string>([
   ['lib/auth-client.ts', "the Billing section reads the signed-in account's email"],
   ['lib/website-origin.ts', "the chunk's own legal-link copy needs the website origin"],
   [
+    'hooks/use-network-connectivity.tsx',
+    'the Billing section holds its steps offline; the Settings shell and the nav load it',
+  ],
+  ['lib/offline-copy.ts', "the Billing section's offline line uses the Settings shell's copy; the shell loads it"],
+  [
     'components/auth/settings/account/email-deliverability-banner.tsx',
     'the Billing section shows the account email notice the Account section shows',
   ],

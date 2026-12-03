@@ -70,7 +70,7 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import type { HostEvidence, RunRating } from '@taucad/agent-observability/host-evidence';
+import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
 import type { ForwardEntry, WorkerTelemetry } from '#telemetry/worker-forwarding.js';
@@ -129,8 +129,11 @@ export type BrowserProjectHost = Readonly<{
   stoppability: (chatId: string) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
   presented: (chatId: string, runId: string, at: number) => void;
-  /** The account rated a run; reported only on the feedback plane, when ratings are allowed (T12). */
-  rated: (rating: RunRating) => void;
+  /**
+   * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
+   * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
+   */
+  rated: (rating: RunRating) => Promise<RatingAnswer>;
   /** Serve one stream; closing it only detaches (D17). */
   connect: (port: MessagePort) => void;
   /** Swap in fresh bridges, as after a file-manager restart; the launcher and its runs stay (RV1-F1). */
@@ -776,6 +779,18 @@ export const closeParameterActors = async (actors: ReadonlyMap<string, Parameter
 };
 
 /**
+ * A rating's answer from a host composed with no evidence (chat reconnect D11): `held` when the page knew nobody is
+ * signed in, so there is nothing to report it under; `pending` when it could not read the session, so the page
+ * delivers it again to a host composed once the session is read.
+ *
+ * @param provide - The provide message's session facts.
+ * @returns The answer.
+ * @public
+ */
+export const ratingAnswerWithoutEvidence = (provide: Readonly<{ sessionUnread?: true | undefined }>): RatingAnswer =>
+  provide.sessionUnread === true ? 'pending' : 'held';
+
+/**
  * Open one project host from the ports and defaults the page provided (RH-S8, RH-S12). A failure part way closes
  * what it opened so far, newest first, and every port the provide transferred (W6.r1 round 3).
  *
@@ -1263,9 +1278,7 @@ const composeProjectHost = async (
     presented: (chatId, runId, at) => {
       evidence?.onPresented(chatId, runId, at);
     },
-    rated: (rating) => {
-      evidence?.onRated(rating);
-    },
+    rated: async (rating) => (evidence === undefined ? ratingAnswerWithoutEvidence(provide) : evidence.rate(rating)),
     connect: (port) => {
       const channel = serveAgentChannel(port, launcher, {
         build: agentHostWorkerBuild,

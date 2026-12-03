@@ -169,6 +169,61 @@ const helperSpawn = (options: WindowsNativeSandboxOptions): WindowsNativeHelperS
       stdio: ['pipe', 'pipe', 'pipe'],
     }));
 
+/**
+ * Make a folder the person owns, and everything under it, auto-inherited (`SE_DACL_AUTO_INHERITED`) through the
+ * helper's `auto-inherit` (README "Subcommands"), so objects later created there are auto-inherited too. It adds and
+ * removes no ACE. Tau's dependency store needs it on an imaged profile whose folders are not auto-inherited, such as a
+ * hosted runner's: objects unpacked there start without the flag, and an object created while a shell launch's
+ * propagation walks its folder can come out protected, beyond every later grant (route qualification run
+ * 46861860425).
+ *
+ * @public
+ * @param helperPath - `tau-windows-sandbox.exe`.
+ * @param folder - An existing folder, by its real path.
+ * @param spawnHelper - Starts the helper; tests replace it.
+ * @returns The folder's DACL as SDDL, as the helper reads it back.
+ * @throws {Error} With the helper's reason when it refuses or fails.
+ */
+export const autoInheritWindowsFolder = async (
+  helperPath: string,
+  folder: string,
+  spawnHelper?: WindowsNativeHelperSpawn,
+): Promise<string> => {
+  const start: WindowsNativeHelperSpawn =
+    spawnHelper ??
+    ((arguments_) =>
+      spawn(helperPath, [...arguments_], { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
+  const helper = start(['auto-inherit', '--path', folder]);
+  helper.stdin.end();
+  let output = '';
+  let diagnostic = '';
+  helper.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output = (output + chunk).slice(0, 64 * 1024);
+  });
+  helper.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    diagnostic = `${diagnostic}${chunk}`.slice(-2000);
+  });
+  const code = await new Promise<number | undefined>((resolve, reject) => {
+    helper.once('error', reject);
+    helper.once('close', (exitCode) => {
+      resolve(exitCode ?? undefined);
+    });
+  });
+  let reported: unknown;
+  try {
+    reported = code === 0 ? JSON.parse(output.trim()) : undefined;
+  } catch {
+    reported = undefined;
+  }
+  const answer = z.object({ autoInherited: z.literal(true), dacl: z.string() }).safeParse(reported);
+  if (!answer.success) {
+    throw new Error(
+      `The Windows sandbox could not make ${folder} auto-inherited: ${diagnostic.trim() || `exit ${String(code)}`}`,
+    );
+  }
+  return answer.data.dacl;
+};
+
 const journalDirectoryOf = async (options: WindowsNativeSandboxOptions): Promise<string> => {
   await mkdir(options.journalDirectory, { recursive: true, mode: 0o700 });
   return realpath(options.journalDirectory);

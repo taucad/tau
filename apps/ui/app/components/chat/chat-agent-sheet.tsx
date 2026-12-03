@@ -74,7 +74,7 @@ import { useModels } from '#hooks/use-models.js';
 import type { Model } from '#hooks/use-models.js';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
-import { daemonPlacementOf } from '#lib/agent-host-placement.js';
+import { daemonPlacementOf, localAgentHostId } from '#lib/agent-host-placement.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { externalAgentRefusalReasons } from '@taucad/chat-ui/utils/external-agent';
 import { ariaKeyShortcuts, formatKeyCombination } from '@taucad/ui/utils/keys';
@@ -84,6 +84,7 @@ import { isDefaultChoice, lineupOf, recommendedChoice, withoutRecommended } from
 import type { ModelLineup } from '@taucad/chat-ui/utils/model-lineup';
 import { tauModelReadiness, tauModelRefusal } from '@taucad/chat-ui/utils/new-chat-execution';
 import { modelReasoning, offeredReasoningLevels } from '#utils/model-reasoning.js';
+import { TriggerRecommendedBadge } from '#components/chat/chat-composer-static-bar.js';
 
 /** How a level reads, everywhere a person sees one. @public */
 export const reasoningLevelNames: Readonly<Record<ReasoningLevel, string>> = {
@@ -551,12 +552,17 @@ const useSheetModel = (current: SheetAgent, agentConfig: AgentConfig): SheetMode
   };
 };
 
+/** Whether the level in use is the model's default, so it carries the Recommended badge (E4). */
+const isLevelRecommended = (model: SheetModel): boolean =>
+  model.isLevelShown && model.level !== undefined && model.level.id === model.recommended;
+
 /** The trigger's accessible name: the agent when it is not Tau, the model, the level, Fast mode. */
 const triggerName = (current: SheetAgent, model: SheetModel): string =>
   [
     current.kind === 'acp' ? current.name : undefined,
     model.name,
     model.isLevelShown && model.level ? `effort ${model.level.name}` : undefined, // E9: one name, Effort
+    isLevelRecommended(model) ? 'recommended' : undefined,
     model.isFast ? 'Fast mode' : undefined,
   ]
     .filter(Boolean)
@@ -750,8 +756,9 @@ const useRunsOn = (
     return { setting: undefined, notice: undefined };
   }
   const options: readonly Option[] = [
-    /* D18: the desktop build never constructs the browser worker, so it never offers the browser. */
-    ...(isDesktopTarget() ? [] : [{ id: 'browser', name: 'This browser' }]),
+    /* D18: a page whose local host is native never offers the browser worker: the desktop build never constructs it,
+     * and a page `tau serve` served runs its one project on the daemon (served-folder TS-4, N2). */
+    ...(localAgentHostId() === undefined ? [{ id: 'browser', name: 'This browser' }] : []),
     ...(canSelectExecution
       ? placements.map((placement) => ({
           id: placement.hostId,
@@ -788,9 +795,10 @@ const useRunsOn = (
             if (execution.kind !== 'tau') {
               return;
             }
-            /* Dropping `hostId` is what returns a chat to this browser's own host. */
-            const { hostId: _hostId, ...browser } = execution;
-            setActiveExecution(next === 'browser' ? browser : { ...browser, hostId: next });
+            /* Dropping `hostId` is what returns a chat to this page's local host: its worker, Tau Desktop's launcher, or the
+             * daemon that served it. */
+            const { hostId: _hostId, ...local } = execution;
+            setActiveExecution(next === 'browser' || next === localAgentHostId() ? local : { ...local, hostId: next });
           },
         };
   return { setting, notice };
@@ -1194,6 +1202,7 @@ function Sheet({
   const effortRowRef = useRef<HTMLButtonElement>(null);
   const optionsRowRef = useRef<HTMLButtonElement>(null);
   /* One level still shows when "Default" names none: it is then the only way to choose it. */
+  const isEffortRecommended = isLevelRecommended(sheetModel);
   const isEffortRowShown =
     sheetModel.levels.length > 1 || (sheetModel.levels.length === 1 && sheetModel.level === undefined);
   const hasChoice = canSelectExecution && agents.some((agent) => agent.key !== current.key);
@@ -1324,7 +1333,7 @@ function Sheet({
               <MenuItemButton
                 ref={effortRowRef}
                 data-slot='sheet-effort'
-                aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}. Change`}
+                aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}${isEffortRecommended ? ', recommended' : ''}. Change`}
                 highlight='focus'
                 className='gap-2'
                 onClick={() => {
@@ -1333,8 +1342,13 @@ function Sheet({
                 }}
               >
                 <span className='shrink-0 text-muted-foreground'>Effort</span>
-                <span data-slot='sheet-effort-value' className='ml-auto min-w-0 truncate'>
-                  {sheetModel.level?.name}
+                <span data-slot='sheet-effort-value' className='ml-auto flex min-w-0 items-center gap-2'>
+                  {isEffortRecommended ? (
+                    <Badge variant='secondary' data-slot='sheet-effort-recommended' className='py-0 font-normal'>
+                      Recommended
+                    </Badge>
+                  ) : null}
+                  <span className='truncate'>{sheetModel.level?.name}</span>
                 </span>
                 <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
               </MenuItemButton>
@@ -1505,6 +1519,7 @@ export function ChatAgentSheet({
           {sheetModel.level.name}
         </span>
       ) : null}
+      {isLevelRecommended(sheetModel) ? <TriggerRecommendedBadge /> : null}
       {sheetModel.isFast ? <Zap aria-hidden='true' className='size-3 shrink-0 text-muted-foreground' /> : null}
       <ChevronDown aria-hidden='true' className='size-3 shrink-0 text-muted-foreground' />
     </Button>

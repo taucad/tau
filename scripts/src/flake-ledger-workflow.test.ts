@@ -39,9 +39,15 @@ const ciName = (
   }
 ).name;
 
+const stagingName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/release-desktop-staging.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
 describe('flake ledger workflow', () => {
-  it('should run when a CI run completes, daily to catch up, and on dispatch', () => {
-    expect(workflow.on.workflow_run).toEqual({ workflows: [ciName], types: ['completed'] });
+  it('should run when a CI or staging gate run completes, daily to catch up, and on dispatch', () => {
+    expect(workflow.on.workflow_run).toEqual({ workflows: [ciName, stagingName], types: ['completed'] });
     expect(workflow.on.schedule).toHaveLength(1);
     expect(workflow.on.workflow_dispatch).toBeDefined();
   });
@@ -53,8 +59,11 @@ describe('flake ledger workflow', () => {
     }
   });
 
-  it('should ingest only the merge queue and pushes to main', () => {
+  it('should ingest only the merge queue, pushes to main and the staging gate on main', () => {
     const [job] = Object.values(workflow.jobs);
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain("github.event.workflow_run.event == 'merge_group'");
     expect(job?.if).toContain(
       "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
@@ -237,7 +246,8 @@ describe('flake ledger workflow', () => {
   it('should write the D9 metrics table to its summary last, on every run that ingested (FQ-11)', () => {
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
     const metrics = steps.at(-1) as (Step & { if?: string; env?: Record<string, string> }) | undefined;
-    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts');
+    // With the silent dashboard issue (W12): the workflow token's `issues: write` rewrites its body.
+    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts --dashboard');
     expect(metrics?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
     expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN']);
     expect(metrics?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);

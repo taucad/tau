@@ -34,7 +34,9 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./project-id": "./src/project-id.ts",
     "./revision-id": "./src/revision-id.ts",
+    "./checkout-id": "./src/checkout-id.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
     "./share-error": "./src/share-error.ts",
@@ -51,10 +53,20 @@
         "import": "./dist/index.mjs",
         "default": "./dist/index.mjs"
       },
+      "./project-id": {
+        "types": "./dist/project-id.d.mts",
+        "import": "./dist/project-id.mjs",
+        "default": "./dist/project-id.mjs"
+      },
       "./revision-id": {
         "types": "./dist/revision-id.d.mts",
         "import": "./dist/revision-id.mjs",
         "default": "./dist/revision-id.mjs"
+      },
+      "./checkout-id": {
+        "types": "./dist/checkout-id.d.mts",
+        "import": "./dist/checkout-id.mjs",
+        "default": "./dist/checkout-id.mjs"
       },
       "./share-artifact": {
         "types": "./dist/share-artifact.d.mts",
@@ -103,6 +115,7 @@
     "xstate": "catalog:"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
     "zod": "catalog:"
   },

@@ -351,6 +351,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     acpSessionData: AcpSessionData,
     options: {
       canResume?: boolean;
+      hasCommentWords?: boolean;
       handleSubmit?: (
         text?: string,
         references?: readonly CadReference[],
@@ -391,6 +392,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
           dragKind={undefined}
           isSubmitting={options.submitting?.current ?? options.isSubmitting ?? false}
           isAttaching={false}
+          hasCommentWords={options.hasCommentWords}
           canResume={canResume}
           inputText={text}
           attachments={[]}
@@ -1954,6 +1956,22 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(await screen.findByRole('button', { name: 'Stop' })).toBeVisible();
     },
   );
+
+  it('should send a draft that holds only a comment, from Send and from Enter', async () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    renderComposer('', codexSession, { handleSubmit: submit, hasCommentWords: true });
+    const send = await screen.findByRole('button', { name: 'Send' });
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.click(send);
+    await waitFor(() => {
+      expect(submit).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('should refuse an empty draft with no comment words', async () => {
+    renderComposer('', codexSession, { hasCommentWords: false });
+    expect(await screen.findByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true');
+  });
 
   it('should place the microphone beside Send and send the final transcript exactly once after recording', async () => {
     const createRange = document.createRange.bind(document);

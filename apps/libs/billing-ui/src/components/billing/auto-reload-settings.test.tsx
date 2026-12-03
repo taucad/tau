@@ -28,9 +28,20 @@ vi.mock('#lib/billing-payment-client.js', () => ({
   followPaymentRedirect: vi.fn(),
   recoverPaymentAction: vi.fn(),
 }));
-const financial = vi.hoisted(() => ({
-  capture: () => ({ generation: 1, signal: new AbortController().signal, isCurrent: () => true }),
-}));
+const financial = vi.hoisted(() => {
+  const session = {
+    generation: 1,
+    capture: () => {
+      const captured = session.generation;
+      return {
+        generation: captured,
+        signal: new AbortController().signal,
+        isCurrent: () => session.generation === captured,
+      };
+    },
+  };
+  return session;
+});
 vi.mock('#providers/financial-session-provider.js', () => ({ useFinancialSession: () => financial }));
 const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
 const consentIn = (state: string, minimumCadenceSeconds = 3600) => ({
@@ -69,7 +80,8 @@ const renderSettings = (queryClient = new QueryClient(), settingsBinding: Paymen
 
 describe('AutoReloadSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    financial.generation = 1;
     getReloadConsent.mockResolvedValue(undefined);
     entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
   });
@@ -327,6 +339,32 @@ describe('AutoReloadSettings', () => {
     ).toBeInTheDocument();
   });
 
+  it('frees its controls when the billing environment changes while a step is on its way', async () => {
+    let failPrepare: (error: Error) => void = () => undefined;
+    prepareReloadConsent.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failPrepare = reject;
+      }),
+    );
+    const queryClient = new QueryClient();
+    const view = renderSettings(queryClient);
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
+    financial.generation += 1;
+    const nextBinding: PaymentActionBinding = { ...binding, environment: 'staging' };
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AutoReloadSettings binding={nextBinding} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      failPrepare(new DOMException('aborted', 'AbortError'));
+    });
+    // The aborted step's busy state belonged to the old environment; the new one can set up.
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeEnabled();
+    expect(screen.queryByText(/Couldn’t update auto-reload/u)).toBeNull();
+  });
+
   it('requires an explicit review action before preparing consent', async () => {
     prepareReloadConsent.mockResolvedValue({ state: 'prepared' });
     renderSettings();
@@ -336,5 +374,34 @@ describe('AutoReloadSettings', () => {
       expect.objectContaining({ ownerId: 'user-a' }),
       expect.objectContaining({ requestId: 'request-a' }),
     );
+  });
+
+  it('keeps a known consent on the card offline with Turn off disabled, naming the line that says why', async () => {
+    getReloadConsent.mockResolvedValue(consentIn('enabled'));
+    const queryClient = new QueryClient();
+    const view = renderSettings(queryClient);
+    expect(await screen.findByRole('button', { name: 'Turn off' })).toBeEnabled();
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <AutoReloadSettings binding={binding} offlineDescribedBy='offline-line' />
+      </QueryClientProvider>,
+    );
+    const turnOff = screen.getByRole('button', { name: 'Turn off' });
+    expect(turnOff).toBeDisabled();
+    expect(turnOff).toHaveAccessibleDescription(
+      'You’re offline. This setting needs a connection. Go online to change it.',
+    );
+    expect(screen.getByText('On')).toBeInTheDocument();
+  });
+
+  it('disables Set up offline', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <AutoReloadSettings binding={binding} offlineDescribedBy='offline-line' />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeDisabled();
   });
 });

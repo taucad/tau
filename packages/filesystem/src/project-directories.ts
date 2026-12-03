@@ -33,10 +33,13 @@ import {
   serializeProjectIdentity,
 } from '@taucad/project-core/identity';
 import type {
+  InitializeProjectIdentityInput,
   ProjectIdentityRecord,
   ProjectIdentityResult,
   ProjectIdentityResolver,
+  ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
+import { migratedWorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import {
   parseProjectManifestBytes,
   projectIdSchema,
@@ -51,8 +54,10 @@ import type {
   CheckedFileWriteResult,
   FileWritePrecondition,
   FileSystemBackend,
+  ProjectId,
   ProjectManifest,
   ProjectManifestParseIssue,
+  WorkingCopyId,
 } from '@taucad/types';
 import { assertRootedPath, isSafeRelativePath, joinRelativePath } from '@taucad/utils/path';
 import type { FileSystemProvider, WorkspaceMutationContext } from '#types.js';
@@ -80,6 +85,7 @@ import { isNotFoundError } from '#workspace-errors.js';
 import { projectRoute } from '#project-routes.js';
 import {
   importStagingDirectory,
+  importStagingFolder,
   isTauControlPath,
   ownsImportTarget,
   placeStagedControl,
@@ -95,20 +101,23 @@ import { workerTimings } from '#worker-timings.js';
 import type { IndexVersion, ProjectDirectoryIndex } from '#project-directory-index.js';
 import { foldPathSpelling } from '#path-fold.js';
 import { withWriteScope } from '#write-seam.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { RowIds } from '#backend/trust-table.js';
 
 /** Declaration or generated-identity failure affecting one discovery entry. @public */
 export type ProjectDiscoveryIssue =
   | ProjectManifestParseIssue
   | { readonly code: 'identity-invalid'; readonly message: string }
   | { readonly code: 'identity-unavailable'; readonly message: string }
-  | { readonly code: 'identity-conflict'; readonly expectedProjectId: string; readonly actualProjectId: string };
+  | { readonly code: 'identity-conflict'; readonly expectedProjectId: ProjectId; readonly actualProjectId: ProjectId };
 
 /** What one immediate child directory of a discovery root holds, as far as project identity goes. @public */
 export type ProjectDirectoryReading =
   | { readonly kind: 'not-a-project' }
   | {
       readonly kind: 'identified';
-      readonly projectId: string;
+      /* Branded where the identity record is read (`parseProjectIdentityBytes`), so every entry built from it is too. */
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly issue?: ProjectManifestParseIssue;
     }
@@ -135,6 +144,18 @@ const manifestModifiedAt = async (
     return undefined;
   }
 };
+
+/**
+ * Whether every path a batch names is under an import's staging (`.tau/staging/`), which the import's lease guards,
+ * not a lock set: such a batch is labelled unscoped at the write seam. A batch that also names a path in a project
+ * directory (an in-place import's entries, its owner marker) runs under that directory's lock, so it is scoped.
+ */
+const onlyImportStaging = (entries: readonly BatchEntry[]): boolean =>
+  entries.every((entry) =>
+    (entry.op === 'move' ? [entry.from, entry.to] : [entry.path]).every(
+      (path) => path === importStagingFolder || path.startsWith(`${importStagingFolder}/`),
+    ),
+  );
 
 /** One exact physical directory: its storage root and its canonical path inside it. */
 type PhysicalDirectory = Readonly<{ storageRootKey: string; providerBasePath: string }>;
@@ -169,7 +190,7 @@ export type VerifyAbsentLane = 'sweep' | 'background';
 
 /** Resolved identity kept separate from the authored declaration. @public */
 export type ResolvedProjectManifest = {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly manifest: ProjectManifest;
 };
 
@@ -198,25 +219,19 @@ export type ProjectRouteVerification =
  * identity routes, `manifest` is the normalized strict view, and the bytes
  * on disk still need an explicit Repair.
  *
+ * No status depends on another directory (project identity blueprint I1): two directories that carry one id are two
+ * `valid` entries, each at its own locator. Which of them a route binds is the library's question.
+ *
  * @public
  */
 export type ProjectDiscoveryEntry =
   | {
       readonly status: 'valid';
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly locator: ProjectLocator;
       readonly issue?: ProjectManifestParseIssue;
       /** When this copy's `tau.json` last changed; read only while another directory carries the same id. */
-      readonly modifiedAt?: number;
-    }
-  | {
-      readonly status: 'duplicate-id';
-      readonly projectId: string;
-      readonly manifest: ProjectManifest;
-      readonly locator: ProjectLocator;
-      readonly issue?: ProjectManifestParseIssue;
-      /** When this copy's `tau.json` last changed, so a person can tell the copies apart. */
       readonly modifiedAt?: number;
     }
   | {
@@ -227,7 +242,7 @@ export type ProjectDiscoveryEntry =
        * never emits it.
        */
       readonly status: 'route-blocked';
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly manifest: ProjectManifest;
       readonly locator: ProjectLocator;
       readonly issue?: ProjectManifestParseIssue;
@@ -401,7 +416,7 @@ export type ProjectProbeLocation = Readonly<{ locator: ProjectLocator; status: '
  * @public
  */
 export type ProjectDirectoryProbeRequest = Readonly<{
-  projectId?: string;
+  projectId?: ProjectId;
   locators?: readonly ProjectLocator[];
   /** Also probe every directory the discovery index last read carrying the id (`locationsOf`). */
   known?: boolean;
@@ -507,6 +522,24 @@ const discoveryEntryOf = (
 };
 
 /**
+ * The logical locks of an operation on one copy's route: `project:<projectId>`, which every Tau writer of the id holds,
+ * and `project:<routeId>`, which every write through the copy's route holds (the mutation pipeline derives it from the
+ * route). While every route id is its project id's migrated key the two are one lock.
+ *
+ * The project lock is what makes these operations safe: two copy deletes of one id under different routes each prove
+ * the other under it, so they run in turn (`project-directories.test.ts`, "serializes copy deletes"). The route lock
+ * adds no exclusion today: every caller also holds the directory's physical lock, which a write through the route
+ * claims shared on its parents (the mutation pipeline's rooted hierarchy), so a write and these operations already
+ * exclude each other there. It is kept so a route's operations stay serialized on its own name when W7 lets an
+ * operation reach a copy without its directory's lock.
+ *
+ * @returns One or two lock names, without repeats.
+ */
+const projectLocks = (keys: Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }>): string[] => [
+  ...new Set([`project:${keys.projectId}`, `project:${keys.routeId}`]),
+];
+
+/**
  * The project-directory lifecycle over the authority's own collaborators.
  *
  * @public
@@ -577,7 +610,7 @@ export class ProjectDirectories {
             throw new Error('Observed identity resolution never generates identity.');
           },
         }),
-        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, { locationKey: string; projectId: string }>({
+        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({
           run: async () => {
             throw new Error('Observed identity resolution never initializes storage.');
           },
@@ -677,7 +710,8 @@ export class ProjectDirectories {
         occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
       }
     }
-    /* Only copies that share an id are told apart by time: one stat each, never one per project. */
+    /* Only copies that share an id are told apart by time: one stat each, never one per project. The time is a field
+     * of each copy's own entry; its status stays `valid` (I1). */
     const entries = await Promise.all(
       discovered.map(async (entry): Promise<ProjectDiscoveryEntry> => {
         if (entry.status !== 'valid' || (occurrenceCount.get(entry.projectId) ?? 0) <= 1) {
@@ -691,7 +725,7 @@ export class ProjectDirectories {
           modifiedAt = await manifestModifiedAt(providers.get(storageRootKey), entry.locator);
           this._index.installModifiedAt(storageRootKey, relativeDirectory, { version, modifiedAt });
         }
-        return { ...entry, status: 'duplicate-id', ...(modifiedAt === undefined ? {} : { modifiedAt }) };
+        return modifiedAt === undefined ? entry : { ...entry, modifiedAt };
       }),
     );
     return { entries, roots };
@@ -717,7 +751,7 @@ export class ProjectDirectories {
    * @returns `absent`, `present` with every directory that carries the id, or `unknown`.
    */
   public async verifyAbsent(
-    projectId: string,
+    projectId: ProjectId,
     options?: Readonly<{ alreadyLocked?: boolean; except?: PhysicalDirectory; lane?: VerifyAbsentLane }>,
   ): Promise<ProjectAbsence> {
     if (!projectIdSchema.safeParse(projectId).success) {
@@ -891,7 +925,7 @@ export class ProjectDirectories {
    */
   public async adoptProjectDirectory(
     locator: ProjectLocator,
-    options?: { readonly id?: string },
+    options?: { readonly id?: ProjectId },
   ): Promise<ResolvedProjectManifest> {
     const path = assertRootedPath(locator.relativeDirectory);
     if (path !== locator.relativeDirectory || !isProjectDirectoryPath(path)) {
@@ -941,8 +975,9 @@ export class ProjectDirectories {
           throw new Error(`Project identity could not be established: ${JSON.stringify(identity)}`);
         }
         const manifest = projectToManifest(reading.manifest);
-        /* The manifest is written off the changesets (writer table: unscoped until it moves onto them). */
-        await withWriteScope(provider, { paths: [`${path}/tau.json`], unscoped: true }, async () =>
+        /* The manifest, in a scope naming its path under the directory lock (and the project lock when an id is
+         * restored) held here: origin `edit` (the writer table). */
+        await withWriteScope(provider, { paths: [`${path}/tau.json`] }, async () =>
           provider.writeFile(`${path}/tau.json`, serializeProjectManifest(manifest)),
         );
         this._crossTabCoordinator.notifyChanges([
@@ -978,9 +1013,14 @@ export class ProjectDirectories {
   public async permanentlyDeleteProjectDirectory(
     input: PermanentDeleteProjectDirectoryInput,
   ): Promise<PermanentDeleteProjectDirectoryResult> {
-    const { projectId } = input;
+    const { projectId, routeId } = input;
     if (!projectIdSchema.safeParse(projectId).success) {
       throw new TypeError(`Invalid project id: ${JSON.stringify(projectId)}`);
+    }
+    /* The route id is checked with the project id, as its pair: an in-process caller is held to the rule the bridge
+     * parses, so no other project's route is ever revoked in this one's name. */
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId }).success) {
+      throw new TypeError(`Invalid route id: ${JSON.stringify(routeId)}`);
     }
     const path = assertRootedPath(input.providerBasePath);
     if (path !== input.providerBasePath) {
@@ -996,10 +1036,11 @@ export class ProjectDirectories {
     }
     const scope: StorageRootConfig = { ...input.scope };
     const provider = await this._registry.getProvider(scope);
-    const logicalRoot = projectRoute(projectId);
+    /* The route this copy is mounted at, revoked only while it is mounted on this directory (audit row 4). */
+    const logicalRoot = projectRoute(routeId);
     const storageRootKey = this._registry.resolveStorageRootKey(scope);
     const physicalLock = `${storageRootKey}:${path}`;
-    const locks = [`project:${projectId}`, physicalLock];
+    const locks = [...projectLocks(input), physicalLock];
     const target: PhysicalDirectory = { storageRootKey, providerBasePath: path };
     return this._crossTabCoordinator.withLocks(locks, async () =>
       this._resourceQueue.queueForMany(locks, async (): Promise<PermanentDeleteProjectDirectoryResult> => {
@@ -1149,7 +1190,9 @@ export class ProjectDirectories {
     const { path, files, manifest, scope, storageRootKey, projectId, staging } =
       this._validatePendingProjectCommit(input);
     const provider = await this._registry.getProvider(scope);
-    const logicalRoot = projectRoute(projectId);
+    /* W7 obligation: the route the committed directory will mount at is its project id's migrated key while every
+     * route id is one. Once the working-copies store mints keys, the commit must be told the new row's route id. */
+    const logicalRoot = projectRoute(migratedWorkingCopyId(projectId));
     const physicalLock = `${storageRootKey}:${path}`;
     const locks = [`project:${projectId}`, physicalLock];
 
@@ -1231,7 +1274,8 @@ export class ProjectDirectories {
           }
 
           /* The payload lands in bounded batches, then the manifest — the commit
-           * marker — alone, after every payload byte applied (D2 phases). */
+           * marker — alone, after every payload byte applied (D2 phases). Each batch is one scope under the commit's
+           * lock set, as a changeset is (the writer table). */
           const commitPhase = async (entries: readonly BatchEntry[]): Promise<void> => {
             const receipts = await this._pipeline.applyUnlocked(provider, entries);
             const failure = receipts.find(({ outcome }) => outcome !== 'applied');
@@ -1285,12 +1329,11 @@ export class ProjectDirectories {
             ),
             ...importFacts,
           ]);
-          /* The staging lets go of the directory before the manifest makes it a project, so none names a committed one. */
+          /* The staging lets go of the directory before the manifest makes it a project, so none names a committed one.
+           * Its intent is under the staging, guarded by the import's lease (unscoped); the owner marker it removes is in
+           * the directory, under the commit's lock set (scoped). */
           if (staging !== undefined) {
-            await releaseStagedImport(
-              { provider, apply: async (entries) => this._pipeline.applyUnlocked(provider, entries) },
-              staging.operationId,
-            );
+            await releaseStagedImport({ provider, apply: this._stagingApply(provider) }, staging.operationId);
           }
           await commitPhase([{ op: 'write', path: `${path}/tau.json`, data: manifest }]);
           /* Every write of the commit has settled: its own check below is the directory's reading (A2 f). */
@@ -1351,7 +1394,9 @@ export class ProjectDirectories {
     const { copyFromImportGrant } = provider as Partial<Pick<HostImportCopier, 'copyFromImportGrant'>>;
     return {
       provider,
-      apply: async (entries) => this._pipeline.applyUnlocked(provider, entries),
+      /* A batch under the staging, which the import's lease guards, is unscoped; an in-place import's batch writes the
+       * project directory under the directory lock `exclusive` takes, so it is scoped. */
+      apply: this._stagingApply(provider),
       ...(typeof copyFromImportGrant === 'function'
         ? { copyHost: async (grant, entries) => copyFromImportGrant.call(provider, grant, entries) }
         : {}),
@@ -1370,13 +1415,14 @@ export class ProjectDirectories {
    * @returns Verified bytes or a truthful fallback outcome; topology fencing belongs to the service.
    */
   public async verifyProjectRoute(input: {
-    readonly projectId: string;
+    readonly routeId: WorkingCopyId;
+    readonly projectId: ProjectId;
     readonly provider: FileSystemProvider;
     readonly directory: string;
     readonly storageRootKey: string;
   }): Promise<ProjectRouteVerification> {
     const directory = assertRootedPath(input.directory);
-    const locks = [`project:${input.projectId}`, `${input.storageRootKey}:${directory}`];
+    const locks = [...projectLocks(input), `${input.storageRootKey}:${directory}`];
     return this._crossTabCoordinator.withLocks(locks, async () =>
       this._resourceQueue.queueForMany(locks, async (): Promise<ProjectRouteVerification> => {
         try {
@@ -1743,7 +1789,7 @@ export class ProjectDirectories {
    * @returns The locations to probe.
    */
   private _nominations(
-    projectId: string,
+    projectId: ProjectId,
     nominated: Readonly<{
       locators: readonly ProjectLocator[];
       except: ReadonlyArray<Readonly<{ storageRootKey: string; relativeDirectory: string }>>;
@@ -1784,7 +1830,7 @@ export class ProjectDirectories {
    * @param targets - The locations.
    * @returns Each location's answer.
    */
-  private async _probe(projectId: string, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
+  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
     const roots = this._discoveryRoots();
     const probed = await Promise.all(
       targets.map(async (target): Promise<ProjectProbeLocation | undefined> => {
@@ -1837,7 +1883,7 @@ export class ProjectDirectories {
    */
   private async _probeOne(
     provider: FileSystemProvider,
-    projectId: string,
+    projectId: ProjectId,
     at: Readonly<{ storageRootKey: string; directory: string }>,
   ): Promise<ProjectProbeLocation['status']> {
     const { storageRootKey, directory } = at;
@@ -1922,7 +1968,7 @@ export class ProjectDirectories {
    * @returns The directories read holding the id, or why none is known to.
    */
   private async _remaining(
-    projectId: string,
+    projectId: ProjectId,
     targets: readonly ProbeTarget[],
     leftOut: Readonly<{ target: PhysicalDirectory; excluded: ReadonlySet<string> }>,
   ): Promise<Readonly<{ remaining: readonly ProjectLocator[]; absence?: 'absent' | 'unknown' }>> {
@@ -1956,7 +2002,7 @@ export class ProjectDirectories {
    * @returns The copies proven, or why none is.
    */
   private async _survivors(
-    projectId: string,
+    projectId: ProjectId,
     targets: readonly ProbeTarget[],
     leftOut: Readonly<{ target: PhysicalDirectory; excluded: ReadonlySet<string>; leftOutNominated: boolean }>,
   ): Promise<
@@ -2008,7 +2054,7 @@ export class ProjectDirectories {
    * @returns The held copies, the unreadable locations, and whether the sweep itself could not answer.
    */
   private async _sweptCopies(
-    projectId: string,
+    projectId: ProjectId,
     leftOut: Readonly<{
       except: PhysicalDirectory;
       excluded: ReadonlySet<string>;
@@ -2114,7 +2160,7 @@ export class ProjectDirectories {
   private async _interruptedRemoval(
     provider: FileSystemProvider,
     path: string,
-    projectId: string,
+    projectId: ProjectId,
   ): Promise<Readonly<{ kind: 'finish'; identity: Uint8Array<ArrayBuffer> } | { kind: 'empty' | 'foreign' }>> {
     const fold = (name: string): string => name.toLowerCase();
     const entries = await readDirectoryEntries(provider, path);
@@ -2196,7 +2242,7 @@ export class ProjectDirectories {
 
   private async _resolveIdentity(
     input: DirectoryAuthority & {
-      readonly preferredProjectId?: string;
+      readonly preferredProjectId?: ProjectId;
       readonly initialIdentity?: { readonly record: ProjectIdentityRecord | undefined };
       readonly manifestBytes?: Uint8Array<ArrayBuffer>;
       readonly alreadyLocked?: boolean;
@@ -2237,9 +2283,9 @@ export class ProjectDirectories {
             return generatePrefixedId(idPrefix.project);
           },
         }),
-        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, { locationKey: string; projectId: string }>({
+        initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({
           run: async ({ input: candidate, signal }) => {
-            const record: ProjectIdentityRecord = { version: 1, projectId: candidate.projectId };
+            const record: ProjectIdentityRecord = { version: 1, projectId: projectIdSchema.parse(candidate.projectId) };
             const path = `${input.directory}/${projectIdentityPath}`;
             const result = await this._checkedWrite({
               ...input,
@@ -2285,7 +2331,7 @@ export class ProjectDirectories {
 
   private async _checkedWrite(
     input: DirectoryAuthority & {
-      readonly projectId: string;
+      readonly projectId: ProjectId;
       readonly path: string;
       readonly data: Uint8Array<ArrayBuffer>;
       readonly preconditions: readonly FileWritePrecondition[];
@@ -2299,9 +2345,11 @@ export class ProjectDirectories {
       if (!input.provider.capabilities.writable) {
         throw new Error('Project identity persistence is unavailable on this read-only storage.');
       }
-      /* Off the changesets, so scoped as unscoped. The identity record is outside the versioned tree by the path
-       * rule; a converted manifest's `tau.json` is not. */
-      const scope = { paths: [input.path], unscoped: true };
+      /* A scope naming the path, under the lock this write holds: the directory lock (cross-tab, or the caller's when
+       * `alreadyLocked`) for the compare below; with the provider's own `writeFileChecked`, only the in-tab queue (or
+       * the caller's locks) plus the provider's fence. Origin `edit` (the writer table). The identity record is outside
+       * the versioned tree by the path rule; a converted manifest's `tau.json` is not. */
+      const scope = { paths: [input.path] };
       const { writeFileChecked } = input.provider;
       if (writeFileChecked !== undefined) {
         return withWriteScope(input.provider, scope, async () =>
@@ -2353,7 +2401,9 @@ export class ProjectDirectories {
         : await locked();
     if (result.status === 'applied') {
       const relativePath = input.path.slice(input.directory.length + 1);
-      const logicalPath = `${projectRoute(input.projectId)}/${relativePath}`;
+      /* W4/W7 obligation: an identity write names the path of the route its project id's migrated key gives, which is
+       * the directory's route while every route id is one. A minted route must reach this write to name its own path. */
+      const logicalPath = `${projectRoute(migratedWorkingCopyId(input.projectId))}/${relativePath}`;
       this._projectIndexes.invalidate(logicalPath);
       if (input.alreadyLocked !== true) {
         this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });
@@ -2447,7 +2497,7 @@ export class ProjectDirectories {
       const actor = createProjectManifestConversionActor({
         input: { projectId },
         actors: {
-          establishIdentity: createAsyncLogic<ProjectIdentityResult, { projectId: string }>({
+          establishIdentity: createAsyncLogic<ProjectIdentityResult, ProjectManifestConversionInput>({
             run: async ({ input, signal }) => {
               const result = await this._resolveIdentity({
                 ...exact,
@@ -2460,7 +2510,7 @@ export class ProjectDirectories {
               return result;
             },
           }),
-          replaceManifest: createAsyncLogic<'converted' | 'unchanged' | 'conflict', { projectId: string }>({
+          replaceManifest: createAsyncLogic<'converted' | 'unchanged' | 'conflict', ProjectManifestConversionInput>({
             run: async ({ input, signal }) => {
               const identityBytes = await exact.provider.readFile(`${directory}/${projectIdentityPath}`);
               signal.throwIfAborted();
@@ -2600,7 +2650,7 @@ export class ProjectDirectories {
     manifest: Uint8Array<ArrayBuffer>;
     scope: StorageRootConfig;
     storageRootKey: string;
-    projectId: string;
+    projectId: ProjectId;
     staging: { readonly operationId: string } | undefined;
   } {
     const parsedInput = pendingProjectCommitInputSchema.safeParse(input);
@@ -2638,7 +2688,8 @@ export class ProjectDirectories {
   /**
    * Remove an import's staging once its project is whole. The project does
    * not depend on it, so a removal that fails is left to the next sweep,
-   * which finds it owned by nothing (W7).
+   * which finds it owned by nothing (W7). The staging is guarded by the
+   * import's lease, not the commit's lock set, so the removal is unscoped.
    */
   private async _removeStaging(provider: FileSystemProvider, operationId: string): Promise<void> {
     const directory = importStagingDirectory(operationId);
@@ -2646,7 +2697,7 @@ export class ProjectDirectories {
       if (!(await provider.exists(directory))) {
         return;
       }
-      const receipts = await this._pipeline.applyUnlocked(provider, [
+      const receipts = await this._stagingApply(provider)([
         { op: 'delete', path: directory, kind: 'dir', recursive: true },
       ]);
       const failure = receipts.find(({ outcome }) => outcome !== 'applied');
@@ -2694,20 +2745,32 @@ export class ProjectDirectories {
         placed.add(`${target}/${path.slice(0, slash)}`);
       }
     }
-    return withWriteScope(provider, { paths: [...placed] }, async () => {
+    /* Written in place, all but `.tau` is already there; `.tau` (and, staged to move, everything) moves from `tree/`. */
+    const moves = staged.inPlace === undefined ? entries : entries.filter(({ path }) => isTauControlPath(path));
+    const fixed = staged.inPlace === undefined ? [] : entries.filter(({ path }) => !isTauControlPath(path));
+    const tree = `${staged.directory}/tree`;
+    const present = await mapConcurrent(moves, directoryConcurrency, async (entry) =>
+      provider.exists(`${tree}/${entry.path}`),
+    );
+    /* The staging's ids for the files this scope moves into place, its sole writes (E1b, ruling 22), so the record puts
+     * them in their rows and a trusted root takes them unread. An entry an earlier attempt moved, or one written in
+     * place, is not written here: its row carries no ids, so it is measured. A scope that throws records nothing. */
+    const ids: Record<string, RowIds> = {};
+    for (const [index, entry] of moves.entries()) {
+      if (present[index] === true) {
+        ids[`${target}/${entry.path}`.replaceAll(/^\/+|\/+$/gu, '')] = {
+          blobOid: entry.facts.blobOid,
+          sha256: entry.facts.sha256,
+        };
+      }
+    }
+    return withWriteScope(provider, { paths: [...placed], [entryIdsKey]: ids }, async () => {
       const isAt = async (entry: StagedImportEntry): Promise<boolean> => {
         const stat = await provider.stat(`${target}/${entry.path}`).catch(() => undefined);
         return stat?.type === 'file' && stat.size === entry.size;
       };
       const missing = (entry: StagedImportEntry): Error => new Error(`A staged import entry is missing: ${entry.path}`);
-      /* Written in place, all but `.tau` is already there; `.tau` (and, staged to move, everything) moves from `tree/`. */
-      const moves = staged.inPlace === undefined ? entries : entries.filter(({ path }) => isTauControlPath(path));
-      const fixed = staged.inPlace === undefined ? [] : entries.filter(({ path }) => !isTauControlPath(path));
       if (moves.length > 0) {
-        const tree = `${staged.directory}/tree`;
-        const present = await mapConcurrent(moves, directoryConcurrency, async (entry) =>
-          provider.exists(`${tree}/${entry.path}`),
-        );
         const directories = new Set<string>();
         for (const { path } of moves) {
           const slash = path.lastIndexOf('/');
@@ -2767,6 +2830,17 @@ export class ProjectDirectories {
       }
       return entries;
     });
+  }
+
+  /**
+   * The unlocked batch apply an import's staging writes through: unscoped for a batch only under the staging, scoped
+   * for one that names a project directory, which its caller holds the lock of.
+   *
+   * @param provider - The storage root's provider.
+   * @returns The apply.
+   */
+  private _stagingApply(provider: FileSystemProvider): ImportStagingPort['apply'] {
+    return async (entries) => this._pipeline.applyUnlocked(provider, entries, { unscoped: onlyImportStaging(entries) });
   }
 
   private _scopedPhysicalAuthority(scope: WorkspaceScope, providerBasePath: string): PhysicalAuthority {

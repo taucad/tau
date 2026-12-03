@@ -17,6 +17,8 @@
  * merge-group runs it has ingested and not measured yet, newest first, at most `--max-timed-runs` an invocation. The
  * runs of the lookback ingested before the timings existed are measured that way too, so the first invocations after
  * this landed backfill them with the workflow's own `actions: read`; the promotion CLI reads the p90s from the state.
+ * A row is timed only in a run its count passed (its job concludes green whatever its suite did), and each invocation
+ * drops the timings of runs the count failed (`dropFailedShadowTimings`), recorded before that rule.
  *
  * The commit's parent is the state it read and the ref moves only fast-forward, so a concurrent writer makes this
  * one fail instead of losing its update. `flake-ledger.yml` runs it; it posts nothing.
@@ -72,6 +74,7 @@ import {
 import type { WorkflowJob } from '#ci-queue-health.js';
 import {
   countShadowRun,
+  dropFailedShadowTimings,
   readShadowRegistry,
   recordShadowTimings,
   renderShadowMarkdown,
@@ -80,7 +83,10 @@ import {
 } from '#ci-shadow-rows.js';
 import type { ShadowRow } from '#ci-shadow-rows.js';
 
-/** The outcome artifacts FQ-1's test lanes upload: `test-outcomes-<lane>`. */
+/**
+ * The outcome artifacts FQ-1's test lanes upload: `test-outcomes-<lane>`, and `test-outcomes-windows-<row>` from the
+ * Windows unit rows, whose rows carry their own `win32-x64` variant.
+ */
 export const artifactPrefix = 'test-outcomes-';
 /** The outcome artifacts of the non-gating shadow rows (DC-25): `test-outcomes-shadow-<suite>`. */
 export const shadowArtifactPrefix = `${artifactPrefix}shadow-`;
@@ -335,6 +341,28 @@ const timeShadowRows = async (
   return timed;
 };
 
+/**
+ * The staging candidate gate (staging CD R5): `release-desktop-staging.yml` calls the shell and native rows, which upload
+ * `test-outcomes-*` as the CI lanes do. Its runs have no queue or push lineage, so only flake events inside one run count
+ * (a test that failed and passed on retry), and they never count toward a quarantine release bar.
+ */
+export const gateWorkflow = 'release-desktop-staging.yml';
+
+/**
+ * The wall time below which a gate run selected nothing: a selection that found the candidate busy, released or
+ * unaffected ends in 1–3 minutes, and a run its concurrency group replaced never starts; a cut runs its gates for 25
+ * minutes or more (Brain research/desktop-staging-cd.md, Methodology).
+ */
+export const gateCutMinutes = 10;
+
+/** Whether a completed gate run on `branch` cut a candidate, so its artifacts may hold outcome rows. */
+export const isGateCut = (
+  run: Pick<IngestRun, 'head_branch' | 'created_at' | 'updated_at'> & { readonly run_started_at?: string },
+  branch: string,
+): boolean =>
+  run.head_branch === branch &&
+  Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at) >= gateCutMinutes * 60 * 1000;
+
 const runsToIngest = async (
   github: Client,
   options: { workflow: string; branch: string; lookbackHours: number; runs: readonly number[]; now: Date },
@@ -348,11 +376,16 @@ const runsToIngest = async (
     from: new Date(options.now.getTime() - options.lookbackHours * 60 * 60 * 1000).toISOString().slice(0, 19) + 'Z',
     to: options.now.toISOString().slice(0, 19) + 'Z',
   };
-  const [queue, push] = await Promise.all([
+  const [queue, push, gate] = await Promise.all([
     listRuns(github, { workflow: options.workflow, event: 'merge_group', status: 'completed', ...window }),
     listRuns(github, { workflow: options.workflow, event: 'push', status: 'completed', ...window }),
+    listRuns(github, { workflow: gateWorkflow, status: 'completed', ...window }),
   ]);
-  return [...queue, ...push.filter((run) => run.head_branch === options.branch)] as IngestRun[];
+  return [
+    ...queue,
+    ...push.filter((run) => run.head_branch === options.branch),
+    ...(gate as IngestRun[]).filter((run) => isGateCut(run, options.branch)),
+  ] as IngestRun[];
 };
 
 const main = async (args: readonly string[]): Promise<number> => {
@@ -502,6 +535,12 @@ const main = async (args: readonly string[]): Promise<number> => {
   if (timedRuns.length > 0) {
     console.error(`Measured the shadow rows' jobs of ${timedRuns.length} runs (ruling 4)`);
   }
+  // A timing of a run whose suite the count failed is no sample (`recordShadowTimings`); this drops the ones recorded
+  // before that, and is a no-op once they are gone.
+  const droppedTimings = dropFailedShadowTimings(state);
+  if (droppedTimings > 0) {
+    console.error(`Dropped ${droppedTimings} shadow-row timings of runs whose suite failed (ruling 4)`);
+  }
 
   // After the runs, so an event a `--runs` backfill records again from before a retraction's cut-off is dropped too.
   const retractions = applyRetractions(state, ledger.retractions ?? [], { now, aliases });
@@ -513,6 +552,7 @@ const main = async (args: readonly string[]): Promise<number> => {
     !existing ||
     ingested.length > 0 ||
     timedRuns.length > 0 ||
+    droppedTimings > 0 ||
     folded.length > 0 ||
     retracted.length > 0 ||
     droppedTracks.length > 0 ||
@@ -524,6 +564,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       '',
       ...(ingested.length > 0 ? [`Runs: ${ingested.join(', ')}.`] : []),
       ...(timedRuns.length > 0 ? [`Shadow-row timings (ruling 4) of runs: ${timedRuns.join(', ')}.`] : []),
+      ...(droppedTimings > 0 ? [`Dropped ${droppedTimings} shadow-row timings of runs whose suite failed.`] : []),
       ...(folded.length > 0 ? [`Folded by alias: ${folded.join('; ')}.`] : []),
       ...retracted.map(
         (result) =>

@@ -24,6 +24,7 @@ import type { ProjectionBatch, ReplayFacts } from '@taucad/agent-host';
 import { agentWireLimits } from '@taucad/agent-host/wire';
 import { getErrno } from '@taucad/utils/error';
 import { randomUuid } from '@taucad/utils/id';
+import { ENV } from '#environment.config.js';
 import {
   initialChatProjection,
   reduceChatProjection,
@@ -40,6 +41,18 @@ export const unsettledReadPollMilliseconds = 1000;
  * an absent log is missing (R8), a shrink is taken as the file's truth (`own.rewrite`). Milliseconds. @public
  */
 export const readRefusalMilliseconds = 30_000;
+
+/**
+ * The run liveness bounds this page reads, shrunk by the test-only run timing factor (`TAU_E2E_RUN_TIMING_SCALE`, in
+ * (0, 1], else 1) that an automated run gives every process, as agent-host's `log/run-timing.ts` does in Node: a browser
+ * has no process environment of its own, so the page reads it from `window.ENV`.
+ */
+const scaledRunBounds = (): { readonly stale: number; readonly span: number } => {
+  const raw = ENV.TAU_E2E_RUN_TIMING_SCALE;
+  const value = Number(raw);
+  const scale = raw !== undefined && value > 0 && value <= 1 ? value : 1;
+  return { stale: foreignRunStaleMilliseconds * scale, span: 2 * runHeartbeatMilliseconds * scale };
+};
 
 /** The longest wait between HA-I5 in-page `attach` sends while a complete stale span stays unsettled. Milliseconds. */
 export const inPageAttachBackoffMilliseconds = 8000;
@@ -149,6 +162,7 @@ const isNotFound = (error: unknown): boolean => {
  */
 // oxlint-disable-next-line max-lines-per-function -- One source: its read pass, span and poll share the closure.
 export const createOwnSegmentSource = (input: OwnSegmentSourceInput): OwnSegmentSource => {
+  const bounds = scaledRunBounds();
   const { chatId, directory } = input;
   const now = input.now ?? Date.now;
   const monotonicNow = input.monotonicNow ?? (() => performance.now());
@@ -361,7 +375,7 @@ export const createOwnSegmentSource = (input: OwnSegmentSourceInput): OwnSegment
         return false;
       }
       const [rowAt, markerAt] = [newestRowAt(view, chatId), await markerTime()];
-      return now() - Math.max(rowAt ?? 0, markerAt ?? 0) < foreignRunStaleMilliseconds;
+      return now() - Math.max(rowAt ?? 0, markerAt ?? 0) < bounds.stale;
     }
     const rowAt = newestRowAt(view, chatId);
     const markerAt = await markerTime();
@@ -371,14 +385,14 @@ export const createOwnSegmentSource = (input: OwnSegmentSourceInput): OwnSegment
       lastChange = change;
       restartSpan();
     }
-    if (now() - Math.max(rowAt ?? 0, markerAt ?? 0) < foreignRunStaleMilliseconds) {
+    if (now() - Math.max(rowAt ?? 0, markerAt ?? 0) < bounds.stale) {
       restartSpan();
       return true;
     }
     /* Never backdated: the span starts at the first poll that sees the run stale, so a sleep cannot complete it. */
     staleSince ??= monotonicNow();
     const at = monotonicNow();
-    if (at - staleSince >= 2 * runHeartbeatMilliseconds && at >= nextAttachAt) {
+    if (at - staleSince >= bounds.span && at >= nextAttachAt) {
       /* The first `attach` goes on the poll that completes the span (XD3 + 2 x heartbeat + one poll); one that does not
        * settle the run is sent again, backing off to the cap, so an unanswering host is not asked every second. */
       staleTries += 1;

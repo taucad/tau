@@ -12,7 +12,8 @@
  */
 
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
-import { CircleAlert, EllipsisVertical } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Link } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -67,21 +68,33 @@ const revealOnReach =
   'hidden group-focus-within/row:flex group-hover/row:flex has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:flex pointer-coarse:flex';
 
 /**
+ * The classes that hide a row's resting status once the row is reached, so its actions take the same place.
+ * Coarse pointers show the actions at rest, so they keep the status beside them.
+ */
+const hideOnReach =
+  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]/row:hidden';
+
+/**
  * The actions slot, over the dissolved tail of the name (D13, D15).
  *
  * A row's standing status (a project's sync exception) sits in the same slot and stays shown at rest; the actions
- * join it once the row is reached. Either way the slot is over the name, so nothing it shows moves the name.
+ * join it once the row is reached. With `shouldReplaceStatus`, a status (a chat's mark) instead gives its place to the
+ * actions once the row is reached, as a chat list's trailing dot gives way to its More button. Either way the slot
+ * is over the name, so nothing it shows moves the name.
  *
- * @param props - The row's controls, and its standing status, if any.
+ * @param props - The row's controls, its standing status, if any, and whether the actions replace it.
  * @returns The slot.
  * @public
  */
 export function SidebarRowActions({
   children,
   status,
+  shouldReplaceStatus = false,
 }: {
   readonly children: ReactNode;
   readonly status?: ReactNode;
+  /** The actions take the status's place once the row is reached, instead of joining it. */
+  readonly shouldReplaceStatus?: boolean;
 }): React.JSX.Element {
   /* An action is not the row: its clicks — and those of a menu it opens, which
    * bubble back through the portal — never select, open or rename the row. */
@@ -101,7 +114,8 @@ export function SidebarRowActions({
       onClick={stop}
       onDoubleClick={stop}
     >
-      {hasStatus ? status : null}
+      {hasStatus && shouldReplaceStatus ? <span className={cn('items-center', hideOnReach)}>{status}</span> : null}
+      {hasStatus && !shouldReplaceStatus ? status : null}
       {/* One wrapper either way, so a status coming or going never remounts the actions. */}
       <span className={cn('items-center', hasStatus ? revealOnReach : 'flex')}>{children}</span>
     </span>
@@ -190,7 +204,7 @@ export function SidebarRowMenuButton({
           className={sidebarRowButtonClass}
           aria-label={`More actions for ${name}`}
         >
-          <EllipsisVertical aria-hidden className='size-3.5' />
+          <MoreIcon aria-hidden className='size-3.5' />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>
@@ -309,12 +323,13 @@ export function SidebarFailureRow({
 /**
  * One loading row: a bar that sits exactly where the real row's name starts.
  *
+ * @param props - The row's class, for a list whose names start elsewhere.
  * @returns The row's content.
  * @public
  */
-export function SidebarRowSkeleton(): React.JSX.Element {
+export function SidebarRowSkeleton({ className }: { readonly className?: string }): React.JSX.Element {
   return (
-    <div className='flex h-7 items-center pr-2 pl-7.5'>
+    <div className={cn('flex h-7 items-center pr-2 pl-7.5', className)}>
       <Skeleton className='h-3.5 flex-1' />
     </div>
   );

@@ -131,6 +131,7 @@ describe('Vitest Browser test-runner ownership', () => {
       'apps/desktop-e2e/src/desktop-build123d.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-acp.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-in-project.spec.ts',
+      'apps/desktop-e2e/src/desktop-chat-reattach.spec.ts',
       'apps/desktop-e2e/src/desktop-community-preview.spec.ts',
       'apps/desktop-e2e/src/desktop-converter.spec.ts',
       'apps/desktop-e2e/src/desktop-ephemeral-isolation.spec.ts',
@@ -246,7 +247,6 @@ describe('Vitest Browser test-runner ownership', () => {
     // The flake reproduction workflow installs the engines the target under stress selects (FQ-7).
     // The apt-install action installs the browsers' system dependencies those workflows used to fetch with
     // `--with-deps`, and its pinning test drives it (APT-1).
-    // The real-GPU viewer smoke's guest installs the Chromium its Browser Mode targets run in on the disposable GPU host.
     expect(installFiles.sort()).toEqual(
       [
         '.agents/skills/create-repo/templates/ci.yml',
@@ -269,7 +269,6 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/ui-asset-integrity.yml',
         '.github/workflows/viewer-parity.yml',
         'scripts/spikes/native-deps/linux/s31/run.ts',
-        'apps/desktop/scripts/hosted-linux-gpu-smoke-guest.sh',
         'apps/desktop/scripts/hosted-linux-qualification-guest.sh',
         'apps/docs/project.json',
         'apps/ui/scripts/check-asset-integrity.mts',
@@ -355,6 +354,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
+        'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-history.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-print.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',

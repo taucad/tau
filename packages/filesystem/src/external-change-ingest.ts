@@ -20,7 +20,7 @@ import { assertRootedPath, parentDirectory, resolveAuthorityPath } from '@taucad
 import type { ExternalChangeFact, FileSystemProvider, PathPolicy } from '#types.js';
 import { isChromiumSwapArtifactName } from '#backend/fs-access-provider.js';
 import { mapConcurrent } from '#concurrency.js';
-import { rootDeadlineCode, rootStateForError } from '#mount-table.js';
+import { rootDeadlineCode, rootHostGoneCode, rootStateForError } from '#mount-table.js';
 import type {
   MountResolution,
   MountTable,
@@ -98,6 +98,8 @@ type ObservedExternalRoot = {
   readonly provider: FileSystemProvider;
   /** Releases the provider's own observation; absent while it is not armed. */
   unobserve?: () => void;
+  /** Releases the provider's report of the changes its recovery made, which arrives whether or not it observes. */
+  unrecovered?: () => void;
   nativeActive: boolean;
   readonly pollSnapshots: Map<string, string>;
   tail: Promise<void>;
@@ -308,8 +310,29 @@ export class ExternalChangeIngest {
     const state = this._observedExternalRoots.get(storageRootKey);
     this._observedExternalRoots.delete(storageRootKey);
     state?.unobserve?.();
+    state?.unrecovered?.();
     if (state !== undefined) {
       state.pollSnapshots.clear();
+    }
+  }
+
+  /**
+   * Take a root out of service because the host that served it is gone: its observation is released and a staged
+   * root is published `unreachable`, which a re-check probes again (blueprint D1). Its provider is already disposed
+   * by the registry that lost the host. Home is left as it is: it is the one required root, and the authority that
+   * lost it is rebuilt with its host (desktop B7).
+   *
+   * @param storageRootKey - Canonical physical storage-root identity.
+   */
+  public loseRoot(storageRootKey: string): void {
+    const index = this._stagedRoots.findIndex((root) => root.storageRootKey === storageRootKey);
+    if (index === 0) {
+      return;
+    }
+    this.disconnectRoot(storageRootKey);
+    const staged = this._stagedRoots[index];
+    if (staged !== undefined && this._pendingProbes.get(storageRootKey) === undefined) {
+      this._setRootStatus(staged, { state: 'unreachable', code: rootHostGoneCode });
     }
   }
 
@@ -585,6 +608,21 @@ export class ExternalChangeIngest {
     /* A root admitted again is read from storage: whatever its index held may have changed unobserved meanwhile. */
     this._discovery?.cold(storageRootKey, 'reset');
     this._observedExternalRoots.set(storageRootKey, state);
+    /* A replace the provider's recovery completed is a change no write call made: ingested as one, whether or not the
+     * provider can observe itself (OPFS on an engine without FileSystemObserver). */
+    state.unrecovered = provider.observeRecovery?.((facts) => {
+      this._takeDiscoveryEvidence(state, facts);
+      const changed = facts.filter((fact): fact is PathChangeFact => fact.kind !== 'reset');
+      const ingest = async (): Promise<void> => {
+        try {
+          await this._queueExternalRootOperation(state, async () => this._applyExternalFacts(state, changed));
+        } catch {
+          // A root whose facts cannot be applied is reconciled by its next reset or poll.
+        }
+      };
+      // async-iife: bootstrap -- a provider's report cannot await its own serialization.
+      void ingest();
+    });
     const admission = this._armObservation(state);
     state.baseline = (async () => {
       await admission.catch(() => undefined);

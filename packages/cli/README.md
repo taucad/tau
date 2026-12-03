@@ -162,6 +162,8 @@ The first launch prints a pairing URL and code. `--max-sessions` defaults to `1`
 
 With a saved login or `TAU_AUTH_TOKEN` set, the daemon trades it for a short-lived Zoo-scoped token and sends only that to its runtime child, so project code never sees the session.
 
+The runtime child that runs project code may not load native addons. `screenshot` images are rendered on a separate image-only thread in the daemon, which runs no project code and loads the native renderer.
+
 For local Tau development, keep a hot-reloading Host attached to its own terminal pane:
 
 ```bash

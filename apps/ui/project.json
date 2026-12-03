@@ -88,6 +88,9 @@
           "env": "TAU_DEBUG"
         },
         {
+          "env": "TAU_DEBUG_ROUTES"
+        },
+        {
           "env": "SENTRY_ENVIRONMENT"
         },
         {
@@ -145,6 +148,9 @@
         "{workspaceRoot}/apps/desktop/package.json",
         {
           "env": "TAU_TELEMETRY_HOST"
+        },
+        {
+          "env": "TAU_DEBUG_ROUTES"
         },
         {
           "env": "GEOSPEC_MT_STAGED_PACKAGE_ROOT"
@@ -362,6 +368,9 @@
         "production",
         "^production",
         {
+          "env": "TAU_DEBUG_ROUTES"
+        },
+        {
           "env": "GEOSPEC_MT_STAGED_PACKAGE_ROOT"
         },
         {
@@ -532,9 +541,11 @@
         "test:e2e:chat-print",
         "test:e2e:follow-latest-output",
         "test:e2e:terminal-renderer",
-        "test:e2e:history-lanes"
+        "test:e2e:history-lanes",
+        "test:e2e:precache-cache-lock"
       ],
       "metadata": {
+        "queueBuild": false,
         "description": "Chromium suites for worker capabilities, the CAD viewer's real Dockview, SVG and GPU resize interactions, and History's lanes. Named test:e2e so `nx affected -t test:e2e` selects them on the CI lane that installs Chromium. Each Vitest Browser config is its own task (dependsOn): Nx runs every task that does not depend on a failed one, so one failing config no longer hides the others' results, and the target still fails when any config fails. The suites declare parallelism false, so they still run one at a time as before. Admitted to the merge queue as one row through test:e2e:queue after five consecutive green nightlies (CI decomposition DC-24; 7.6 to 10.4 min a job), so e2e-nightly.yml no longer runs it."
       }
     },
@@ -646,6 +657,17 @@
         "command": "vitest run --config history-lanes.vitest.browser.config.ts"
       }
     },
+    "test:e2e:precache-cache-lock": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "First-visit precache stall acceptance (A2 of Brain research/first-visit-precache-open-stall.md): a page import of a chunk the service worker's install is fetching settles without waiting on the worker's copy (precache-cache-lock.vitest.browser.config.ts). One task of test:e2e."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/offline/precache-cache-lock.vitest.browser.config.ts"
+      }
+    },
     "test:e2e:queue": {
       "executor": "nx:noop",
       "dependsOn": ["test:e2e", "test:e2e:attachment-image-engines"],
@@ -657,6 +679,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
+        "queueBuild": false,
         "description": "Composer image conversion host parity (c): the attachment-image suite, raster golden parity included, in Firefox and WebKit over the web-worker transport (attachment-image.vitest.browser.config.ts). Admitted to the merge queue through test:e2e:queue (about 20 s, green twice from a cold cache); Chromium parity (b) stays on the browser lane's verify-browser."
       },
       "options": {

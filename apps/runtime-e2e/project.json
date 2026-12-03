@@ -16,6 +16,7 @@
     "test:e2e": {
       "executor": "nx:run-commands",
       "metadata": {
+        "queueBuild": false,
         "description": "Check installed public runtime, tscircuit, esbuild and React inference and rendering against the packed browser-only closure."
       },
       "cache": false,

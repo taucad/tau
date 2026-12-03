@@ -1,6 +1,7 @@
 /* oxlint-disable react/set-state-in-effect -- these effects synchronize paged GitHub catalog state. */
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, EllipsisVertical, GitBranch, Lock, RefreshCw } from 'lucide-react';
+import { ChevronDown, GitBranch, Lock, RefreshCw } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useSession } from '@better-auth-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -685,7 +686,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
               aria-label='GitHub account options'
               disabled={busy}
             >
-              <EllipsisVertical aria-hidden className='size-4' />
+              <MoreIcon aria-hidden className='size-4' />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end'>

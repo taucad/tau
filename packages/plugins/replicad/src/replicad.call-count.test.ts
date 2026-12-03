@@ -355,7 +355,8 @@ describe('Replicad ocTracing summary', () => {
     // replicad-opencascadejs 0.23.0-beta.3; the per-vertex loop's summary counted 9), so each phase has calls.
     // Render's count includes one identity `TopLoc_Location` per shape for its partner hash. Run-main makes 10 calls
     // since `@taulabs/replicad` 1.2.0-beta.1 builds each operation once (taucad/replicad#9), and the live tier's cost
-    // estimate of the entry it stores walks its faces (a `TopExp_Explorer`, `More` and `Next`: 3 more).
-    expect(summaries.map((entry) => entry.detail?.['total.calls'])).toEqual([13, 2, 13]);
+    // estimate of the entry it stores walks its faces (a `TopExp_Explorer`, `More` and `Next`: 3 more). The build's
+    // open-solid check runs after run-main flushes, so its 4 calls land in the render's summary.
+    expect(summaries.map((entry) => entry.detail?.['total.calls'])).toEqual([13, 6, 13]);
   });
 });

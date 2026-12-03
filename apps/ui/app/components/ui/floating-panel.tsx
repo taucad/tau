@@ -12,7 +12,9 @@ import { DrawerClose, drawerActionClass, drawerGrabStrip, useIsInsideDrawer } fr
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
 import { CollapsibleCodeBlock } from '@taucad/editor-ui/components/ui/collapsible-code-block';
-import { isCodeLoadFailure } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { reactErrorDetails } from '#lib/react-root-errors.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -615,13 +617,20 @@ function FloatingPanelErrorContent({
   /* Code that failed to load stays failed in this page (PL7 staging defects blueprint D17): rendering the panel again
    * meets the same failure, so only Reload is offered, and the page's recovery has already decided whether to reload. */
   const isCodeFailure = isCodeLoadFailure(error);
-  const displayDescription =
-    description ??
-    (isCodeFailure
-      ? 'Part of Tau did not finish loading. Reload to continue.'
-      : errorMessage
-        ? undefined
-        : 'An unexpected error occurred. Please try again.');
+  /* Offline a reload fetches nothing new, so the panel says so and Try again waits for the network (WP4); the owner
+   * decides at render with the network read now (O4). */
+  const isOnline = useNetworkConnectivity();
+  const isOffline = isCodeFailure && readCodeLoadFailureOutcome(error, isOnline) === 'offline';
+  const displayTitle = isOffline ? codeNotOnDeviceCopy[0] : title;
+  /* Offline the notice's words win over a caller's description, which describes the online failure. */
+  const displayDescription = isOffline
+    ? codeNotOnDeviceCopy[1]
+    : (description ??
+      (isCodeFailure
+        ? 'Part of Tau did not finish loading. Reload to continue.'
+        : errorMessage
+          ? undefined
+          : 'An unexpected error occurred. Please try again.'));
 
   return (
     <div className={cn('flex h-full flex-col items-center justify-center gap-4 p-6', className)}>
@@ -633,7 +642,7 @@ function FloatingPanelErrorContent({
 
         {/* Error Title */}
         <Heading level={3} variant='title' className='text-foreground'>
-          {title}
+          {displayTitle}
         </Heading>
 
         {/* Description */}
@@ -641,9 +650,11 @@ function FloatingPanelErrorContent({
           <p className='max-w-xs text-sm text-muted-foreground'>{displayDescription}</p>
         ) : undefined}
 
-        <p className='max-w-3xs text-sm text-pretty text-muted-foreground'>
-          Our team has been notified of the error and will investigate it shortly.
-        </p>
+        {isOffline ? undefined : (
+          <p className='max-w-3xs text-sm text-pretty text-muted-foreground'>
+            Our team has been notified of the error and will investigate it shortly.
+          </p>
+        )}
 
         {/* Error Details with Stack Trace */}
         {errorStack ? (
@@ -670,9 +681,15 @@ function FloatingPanelErrorContent({
             Try Again
           </Button>
         )}
-        <Button variant={isCodeFailure ? 'default' : 'outline'} size='sm' className='gap-2' onClick={onReload}>
+        <Button
+          variant={isCodeFailure ? 'default' : 'outline'}
+          size='sm'
+          className='gap-2'
+          disabled={isOffline}
+          onClick={onReload}
+        >
           <RefreshCcw className='size-4' />
-          Reload Page
+          {isOffline ? offlineRetryLabel : 'Reload Page'}
         </Button>
       </div>
     </div>

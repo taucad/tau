@@ -519,6 +519,14 @@
       "owner": "desktop resilient startup WP4 (B2, R4)"
     },
     {
+      "id": "FS-DAEMON-REDIAL",
+      "bound": "On a page tau serve served, once the worker asks for a node filesystem port, the daemon's files socket is redialled one at a time with backoff from 250 ms doubling to 2 s (daemonRedialFirstMilliseconds, daemonRedialLongestMilliseconds) until it answers or the machine stops; the answer restarts the worker once",
+      "site": "apps/ui/app/machines/file-manager.machine.ts",
+      "token": "daemonRedialFirstMilliseconds",
+      "class": "Backoff",
+      "owner": "served-folder TS-2"
+    },
+    {
       "id": "E5",
       "bound": "Socket open",
       "site": "apps/ui/app/lib/agent-host-placement.ts",

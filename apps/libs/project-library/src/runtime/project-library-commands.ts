@@ -8,6 +8,7 @@
  * runtime built the library with instead of the components' hooks (row L7). `useProjectManager()` keeps its shape: its
  * commands are wrappers over these.
  */
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { projectIdSchema, projectToManifest, readProjectManifestBytes, serializeProjectManifest } from '@taucad/types';
@@ -15,12 +16,7 @@ import type { Project, ProjectManifest, ProjectManifestReadResult } from '@tauca
 import { idPrefix } from '@taucad/types/constants';
 import type { KernelProvider } from '@taucad/runtime';
 import type { KernelConfiguration } from '@taucad/types/constants';
-import type {
-  ProjectDiscoveryResult,
-  ProjectLocator,
-  ProjectProbeLocation,
-  StorageRootConfig,
-} from '@taucad/filesystem';
+import type { ProjectLocator, ProjectProbeLocation, StorageRootConfig } from '@taucad/filesystem';
 import type { CadAgentExecution, Chat, MyUIMessage } from '@taucad/chat';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -50,6 +46,8 @@ import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeysOf } from '#types/project-library.types.js';
 import {
   allocateProjectBasePath,
   composerAttachmentsOf,
@@ -335,14 +333,14 @@ export type ProjectCommandsHost<
   chatStore: () => ChatStorage | undefined;
   readChats: <Value>(
     operation: (source: ChatStorage) => Promise<Value>,
-    projectId: string | undefined,
+    workingCopyId: WorkingCopyId | undefined,
     options: Readonly<{ retry: boolean }>,
   ) => Promise<Value>;
   readiedWorker: () => Promise<ObjectStore>;
   whenDiscoveryReady: () => Promise<void>;
   whenReplaysDrained: () => Promise<void>;
   /** A pass's listing; `reuse` accepts the current pass's when its epoch is still current. */
-  discover: (options?: Readonly<{ reuse?: boolean }>) => Promise<ProjectDiscoveryResult>;
+  discover: (options?: Readonly<{ reuse?: boolean }>) => Promise<LibraryDiscoveryResult>;
   beginMutation: (
     projectId: string,
     options: Readonly<{ gated: boolean }>,
@@ -562,7 +560,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* An authority from before FW3 does not serve the probe; its pass reads storage as before (review m3, N3). */
     try {
       await fileManager.client.probeProjectDirectories({
-        projectId,
+        projectId: projectIdSchema.parse(projectId),
         locators: configured === undefined || configured.backend === 'memory' ? [] : [routeLocatorOf(configured)],
         known: true,
       });
@@ -694,7 +692,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (chatStore === undefined) {
       throw new Error('The project library has no chat store before its binding');
     }
-    const sourceChats = await chatStore.getChatsForResource(projectId);
+    /* The chats of the copy being duplicated: its row's key, the migrated key of its project id until W7. */
+    const sourceChats = await chatStore.getChatsForResource(routeKeysOf(projectId).routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
     const operation = await worker
@@ -787,9 +786,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     try {
       const target = await this.#discoverPermanentDeleteStorage(projectId, locator);
       survives = target.survives;
+      /* The journal names the route beside the project (project identity W2): a cancelled delete finds its row by it. */
+      const { routeId } = routeKeysOf(projectId);
       const operationId = await (survives
-        ? worker.beginPermanentDeleteProject(projectId, target.storage, { copy: true })
-        : worker.beginPermanentDeleteProject(projectId, target.storage));
+        ? worker.beginPermanentDeleteProject(projectId, target.storage, { routeId, copy: true })
+        : worker.beginPermanentDeleteProject(projectId, target.storage, { routeId }));
       const pendingOperations = await worker.getPendingProjectOperations();
       operation = pendingOperations.find((candidate) => candidate.operationId === operationId);
       if (!operation) {
@@ -834,7 +835,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const fileManager = await this.#host.facade();
     const manifest = await fileManager.client.adoptProjectDirectory(
       locator,
-      remembered === undefined ? undefined : { id: remembered },
+      remembered === undefined ? undefined : { id: projectIdSchema.parse(remembered) },
     );
     // The next discovery pass reconciles the route config from the manifest
     // now on disk, so nothing else has to be written here.
@@ -873,7 +874,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
       throw new Error('Close this project before deleting it.');
     }
-    const chats = await this.#storedChatsOf(projectId);
+    const { routeId } = routeKeysOf(projectId);
+    const chats = await this.#storedChatsOf(routeId);
     if (chats.length === 0) {
       return { lost: () => false, release: () => undefined };
     }
@@ -885,7 +887,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       projectId,
       chats,
       readLog: async (chatId) =>
-        this.#host.readChats(async (source) => source.readChatLog(chatId, projectId), projectId, { retry: false }),
+        this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
     });
   };
 
@@ -911,10 +913,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     });
   };
 
-  async #storedChatsOf(projectId: string): Promise<readonly Chat[]> {
+  /** Every chat one working copy stores, archived ones included. */
+  async #storedChatsOf(workingCopyId: WorkingCopyId): Promise<readonly Chat[]> {
     return this.#host.readChats(
-      async (source) => source.getChatsForResource(projectId, { includeDeleted: true }),
-      projectId,
+      async (source) => source.getChatsForResource(workingCopyId, { includeDeleted: true }),
+      workingCopyId,
       /* The person's read is not asked again when its records are replaced, as the hook's own read was not. */
       { retry: false },
     );
@@ -922,7 +925,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
   async #verifyLiveProjectQuiescent(projectId: string): Promise<void> {
     const chatSessions = this.#chatSessions();
-    const chats = await this.#storedChatsOf(projectId);
+    const chats = await this.#storedChatsOf(routeKeysOf(projectId).routeId);
     const observed = new Set(chatSessions.observedChatIdsOf(projectId));
     if (
       chats.some((chat: Chat) => {
@@ -1015,7 +1018,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     let locations: readonly ProjectProbeLocation[] = [];
     try {
       ({ locations } = await fileManager.client.probeProjectDirectories({
-        projectId,
+        projectId: projectIdSchema.parse(projectId),
         locators: [
           ...projectOccurrences(pass, projectId).map((occurrence) => occurrence.locator),
           ...(routed === undefined ? [] : [routed]),
@@ -1056,7 +1059,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       locator: ProjectLocator | undefined;
       configured: Awaited<ReturnType<typeof getProjectFileSystemConfig>>;
     }>,
-    discovery: ProjectDiscoveryResult,
+    discovery: LibraryDiscoveryResult,
   ): ProjectOccurrence {
     const targetRoot =
       locator?.storageRootKey ??
@@ -1105,7 +1108,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* An identity naming the project elsewhere is not an orphan: releasing its route would let this import create a
      * second copy. Storage proves it, every directory read under the project's lock; a root that is not available, or
      * a read that failed, keeps the refusal (fast-path FW2, index-contract review A1). */
-    const absence = await fileManager.client.verifyAbsent(projectId);
+    const absence = await fileManager.client.verifyAbsent(projectIdSchema.parse(projectId));
     if (absence.status !== 'absent') {
       return;
     }

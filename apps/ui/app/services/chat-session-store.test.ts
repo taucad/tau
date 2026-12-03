@@ -84,6 +84,7 @@ const { selectVisibleChatError } = await import('#routes/w.$workspace.$project/c
 const { attachmentSendBlockReason, buildUserMessage } = await import('#utils/chat.utils.js');
 type StoreType = InstanceType<typeof ChatSessionStore>;
 type ChatSessionDeps = Parameters<StoreType['setDependencies']>[0];
+type ChatRecordWrites = ReturnType<ChatSessionDeps['chatRecordsOf']>;
 
 /**
  * Use vitest's generic `vi.fn<T>()` form so each mock carries the precise
@@ -103,6 +104,9 @@ type StubDeps = {
     | 'onPlacementReachabilityChanged'
     | 'pullRemote'
   >]: ReturnType<typeof vi.fn<ChatSessionDeps[K]>>;
+} & {
+  /* The writes `chatRecordsOf` hands every working copy, asserted directly; `chatRecordsOf` records which copy. */
+  [K in keyof ChatRecordWrites]: ReturnType<typeof vi.fn<ChatRecordWrites[K]>>;
 } & { client: MemoryClient; queueLock: NonNullable<ChatSessionDeps['queueLock']> };
 
 /** The facts each `queue held` line logged, parsed from the JSON text the store writes. */
@@ -175,12 +179,16 @@ type MemoryClient = ReturnType<typeof createMemoryClient>;
 
 function createStubDeps(client: MemoryClient = createMemoryClient()): StubDeps {
   const mutex = new KeyedMutex<string>();
+  const writes = {
+    patchChat: vi.fn<ChatRecordWrites['patchChat']>().mockResolvedValue(undefined),
+    touchChatRecency: vi.fn<ChatRecordWrites['touchChatRecency']>().mockResolvedValue(undefined),
+    consumeChatStartupRequest: vi.fn<ChatRecordWrites['consumeChatStartupRequest']>().mockResolvedValue(undefined),
+    commitCancelledDraftRestore: vi.fn<ChatRecordWrites['commitCancelledDraftRestore']>().mockResolvedValue(undefined),
+  };
   return {
     getChat: vi.fn<ChatSessionDeps['getChat']>().mockResolvedValue(undefined),
-    patchChat: vi.fn<ChatSessionDeps['patchChat']>().mockResolvedValue(undefined),
-    touchChatRecency: vi.fn<ChatSessionDeps['touchChatRecency']>().mockResolvedValue(undefined),
-    consumeChatStartupRequest: vi.fn<ChatSessionDeps['consumeChatStartupRequest']>().mockResolvedValue(undefined),
-    commitCancelledDraftRestore: vi.fn<ChatSessionDeps['commitCancelledDraftRestore']>().mockResolvedValue(undefined),
+    chatRecordsOf: vi.fn<ChatSessionDeps['chatRecordsOf']>(() => writes),
+    ...writes,
     client,
     queueLock: mutex.run.bind(mutex),
   };
@@ -4131,9 +4139,46 @@ describe('ChatSessionStore', () => {
     const deps = createStubDeps();
     store.setDependencies(deps);
 
+    const unobserve = store.observe('chat_activity', 'proj_activity');
+
     await store.touchChatRecency('chat_activity', 123);
 
+    /* Through the writes of the working copy the chat is observed in (project identity W3, audit row 24). */
+    expect(deps.chatRecordsOf).toHaveBeenCalledWith('proj_activity');
     expect(deps.touchChatRecency).toHaveBeenCalledWith('chat_activity', 123);
+    unobserve();
+  });
+
+  /* Recency is touched fire-and-forget on every taken gesture: a write that fails is reported, never left unhandled. */
+  it('reports a recency touch that fails rather than rejecting its fire-and-forget callers', async () => {
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    const deps = createStubDeps();
+    deps.touchChatRecency.mockRejectedValue(new Error('storage offline'));
+    store.setDependencies(deps);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const unobserve = store.observe('chat_activity', 'proj_activity');
+
+    await expect(store.touchChatRecency('chat_activity', 123)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      '[ChatSessionStore] chat recency could not be recorded',
+      'chat_activity',
+      expect.objectContaining({ message: 'storage offline' }),
+    );
+    unobserve();
+    warn.mockRestore();
+  });
+
+  it('touches no chat it does not hold open or observed: a chat is never looked up by its id alone', async () => {
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    const deps = createStubDeps();
+    store.setDependencies(deps);
+
+    await expect(store.touchChatRecency('chat_elsewhere', 123)).resolves.toBeUndefined();
+    await expect(store.getChatHostSettings('chat_elsewhere')).resolves.toBeUndefined();
+
+    expect(deps.chatRecordsOf).not.toHaveBeenCalled();
+    expect(deps.touchChatRecency).not.toHaveBeenCalled();
+    expect(deps.getChat).not.toHaveBeenCalled();
   });
 
   it('acknowledges foreign watches before reading and fences a held read across a burst and final release', async () => {
@@ -4422,38 +4467,6 @@ describe('ChatSessionStore', () => {
       expect(store.isUnread('chat_listed')).toBe(true);
       unobserveListed();
       unobserveMarked();
-    });
-
-    /* #2988: the person can focus a chat before its view mounts, and `markViewed` then has no session to read it
-     * through. The hook asks again only when the unread answer moves, so the store reads it once it is acquired. */
-    it('should read a chat focused before its session existed once it is acquired, and no unfocused chat', async () => {
-      const { store, deps } = storeInProject();
-      await deps.client.writeFile(
-        unreadPath,
-        new TextEncoder().encode(JSON.stringify({ version: 1, unread: { chat_late: true, chat_aside: true } })),
-      );
-      store.unreadRecordRef(projectId);
-      const unobserveLate = store.observe('chat_late', projectId);
-      const unobserveAside = store.observe('chat_aside', projectId);
-      await vi.waitFor(() => {
-        expect(store.hasUnreadMark('chat_late')).toBe(true);
-      });
-      store.focusChat('chat_late');
-      store.markViewed('chat_late');
-      expect(store.hasUnreadMark('chat_late')).toBe(true);
-
-      store.acquire('chat_aside', projectId);
-      store.acquire('chat_late', projectId);
-
-      expect(store.hasUnreadMark('chat_late')).toBe(false);
-      expect(store.hasUnreadMark('chat_aside')).toBe(true);
-      await vi.waitFor(() => {
-        expect(deps.client.json(unreadPath)).toEqual({ version: 1, unread: { chat_aside: true } });
-      });
-      store.release('chat_late');
-      store.release('chat_aside');
-      unobserveLate();
-      unobserveAside();
     });
 
     it('marks a run that ends while its focused view is hidden, and clears it when the person looks', async () => {
@@ -9648,6 +9661,29 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     store.release(chatId);
   });
 
+  /*
+   * Project identity W3 (I3): this device's placement is the working copy's composer record, read by the route the
+   * chat is observed under, never by the project its record names, which another copy shares.
+   */
+  it.each([
+    ['names another project', 'proj_another'],
+    ['holds only a log', ''],
+  ])('should read the placement of a chat whose record %s from its route', async (_label, resourceId) => {
+    const chatId = 'chat_routed_pin';
+    const deps = createStubDeps();
+    seedPlacement(deps, chatId, 'origin');
+    deps.getChat.mockResolvedValue(chatRow(chatId, resourceId, { activeExecution: { kind: 'tau', model } }));
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    const unobserve = store.observe(chatId, projectId);
+
+    await expect(store.getChatHostSettings(chatId)).resolves.toMatchObject({
+      activeExecution: { kind: 'tau', model, hostId: 'origin' },
+    });
+    expect(deps.getChat).toHaveBeenCalledWith(chatId, projectId);
+    unobserve();
+  });
+
   /* Another tab can change this chat's composer record; a choice made here is written, never skipped as unchanged. */
   it('should write a placement change even when this session last saw the same placement', async () => {
     const chatId = 'chat_cross_tab';
@@ -10157,11 +10193,14 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    /* A listed chat is observed in its project: that names the working copy its records are read from (W3). */
+    const unobserve = store.observe(chatId, projectId);
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model });
 
     await writeChatPlacement({ client: deps.client, projectId, chatId, placement: 'origin' });
 
     await expect(store.getChatExecution(chatId)).resolves.toEqual({ kind: 'tau', model, hostId: 'origin' });
+    unobserve();
   });
 
   /* One read path: a chat opened right after a listing read its project's placements reads them no second time. */
@@ -10172,6 +10211,8 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     deps.getChat.mockResolvedValue(chatRow(chatId, projectId, { activeExecution: { kind: 'tau', model } }));
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
     store.setDependencies({ isPlacementOnThisDevice: async () => true, ...deps });
+    /* The listing observes the chat in its project, which names the working copy it reads (W3). */
+    const unobserve = store.observe(chatId, projectId);
     await store.getChatHostSettings(chatId);
     const reads = vi.spyOn(deps.client, 'readFile');
 
@@ -10187,6 +10228,7 @@ describe('ChatSessionStore — this device places the chat (XD2)', () => {
     });
     expect(reads.mock.calls.filter(([path]) => path === placementsPath)).toHaveLength(0);
     store.release(chatId);
+    unobserve();
   });
 
   /* A reach change heard while the chat loads is not lost: the held placement is checked again once it is held. */

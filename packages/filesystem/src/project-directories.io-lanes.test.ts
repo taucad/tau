@@ -15,6 +15,7 @@ import {
 } from '#io-scheduler.js';
 import { resolveStorageRootKey } from '#storage-root-key.js';
 import { workerTimings } from '#worker-timings.js';
+import type { ProjectId } from '@taucad/types';
 
 /**
  * The I/O lanes on the 386-directory profile (project-library fast path FW4, invariant S10).
@@ -468,7 +469,7 @@ describe('I/O lanes on the 386-directory profile', () => {
       const settleInteractive = profile.ioScheduler.beginInteractive('load');
       const startedAt = Date.now();
       const settled: number[] = [];
-      const sweepOne = async (projectId: string): Promise<void> => {
+      const sweepOne = async (projectId: ProjectId): Promise<void> => {
         await profile.service.verifyAbsent(projectId, { lane: 'background' });
         settled.push(Date.now() - startedAt);
       };

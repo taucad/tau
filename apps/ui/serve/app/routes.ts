@@ -1,5 +1,7 @@
 import { flatRoutes } from '@react-router/fs-routes';
 import type { RouteConfigEntry } from '@react-router/dev/routes';
+// oxlint-disable-next-line eslint/no-restricted-imports -- route generation runs outside the app alias root.
+import { debugRouteIgnores } from '../../app/lib/debug-routes-gate.js';
 
 /**
  * Serve route manifest: the web route tree minus every module SPA mode cannot
@@ -67,6 +69,9 @@ const routes: RouteConfigEntry[] = await flatRoutes({
     // why the AV-4 vertical drives the real composer rather than a seed route.
     '../../app/routes/[[]__e2e[]].*/**',
     '../../app/routes/[[]__debug[]].observability/**',
+
+    // Developer pages (`/loader`, `/loader/glass`): the dev server and `TAU_DEBUG_ROUTES=1` builds only.
+    ...debugRouteIgnores(process.env, '../../app/routes'),
   ],
 });
 

@@ -29,6 +29,8 @@ import type { ClosureReceipt, Integrity } from '#preparation/preparation.types.j
 
 /** Staging, orphan blobs and dead GC directories older than this are removed. Milliseconds. */
 export const abandonedAge = 24 * 60 * 60 * 1000;
+/** How often Node retries removing a staging folder another process holds open: 100 + 200 + … + 500 ms, 1.5 s in all. */
+const stagingRemovalRetries = 5;
 
 const hexPattern = /^[\da-f]{64}$/u;
 
@@ -511,6 +513,25 @@ export const createStaging = async (layout: StoreLayout, attemptId: string): Pro
   return directory;
 };
 
+/**
+ * Remove a staging directory without failing the preparation that owned it. Windows refuses to delete a folder
+ * while another process holds a handle in it (Defender, Search indexing, a backup agent: EBUSY, EPERM or
+ * ENOTEMPTY), so Node retries with a linear backoff. A directory that still cannot go is left for
+ * {@link sweepStaging} once its owner has exited: staging never holds a sealed closure, so leaving it changes no
+ * outcome.
+ * @internal
+ * @param directory - Absolute staging directory.
+ * @returns Whether the directory is gone.
+ */
+export const removeStaging = async (directory: string): Promise<boolean> => {
+  try {
+    await rm(directory, { recursive: true, force: true, maxRetries: stagingRemovalRetries, retryDelay: 100 });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const processAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -570,8 +591,8 @@ export const abandonedStaging = async (layout: StoreLayout, now: number): Promis
  */
 export const sweepStaging = async (layout: StoreLayout, now: number): Promise<string[]> => {
   const names = await abandonedStaging(layout, now);
-  await Promise.all(names.map(async (name) => rm(join(layout.staging, name), { recursive: true, force: true })));
-  return names;
+  const removed = await Promise.all(names.map(async (name) => removeStaging(join(layout.staging, name))));
+  return names.filter((_, index) => removed[index]);
 };
 
 // ============================================================================

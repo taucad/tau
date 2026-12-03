@@ -23,6 +23,12 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+
+/* Project ids, as the quiescence reads parse them into their copy's key (project identity W3). */
+const p1 = examplePrefixedId(idPrefix.project, 'p1');
+const p2 = examplePrefixedId(idPrefix.project, 'p2');
 
 /** The chats each record client's store holds; a client with none holds no chats. */
 const stores = vi.hoisted(() => new WeakMap<WeakKey, readonly unknown[]>());
@@ -95,7 +101,7 @@ const services: ProjectLibraryServices<ProjectLibraryWorker, ProjectLibraryRootF
   createChatStore: ({ client }) =>
     mock<ChatStorage>({
       getChatsForResource: async () => [...((stores.get(client) ?? []) as Chat[])],
-      readChatLog: async (chatId: string) => new TextEncoder().encode(logs.get(chatId) ?? ''),
+      readChatLog: async (_workingCopyId: string, chatId: string) => new TextEncoder().encode(logs.get(chatId) ?? ''),
     }),
   clearLegacyListing: () => undefined,
   projectTemplates: {
@@ -125,7 +131,7 @@ vi.mock('#runtime/project-library-observations.js', async (importOriginal) => ({
   }),
 }));
 
-const chatOf = (id: string): Chat => ({ id, resourceId: 'p1', name: id, messages: [], createdAt: 0, updatedAt: 0 });
+const chatOf = (id: string): Chat => ({ id, resourceId: p1, name: id, messages: [], createdAt: 0, updatedAt: 0 });
 
 /** A root file facade whose chat store holds `chats` for every project. */
 const facadeWith = (chats: readonly Chat[]): ProjectLibraryRootFacade => {
@@ -212,15 +218,15 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should verify a project with no live session headlessly, from its chat logs under a lease', async () => {
     logs.set('c1', logWithRun(true));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent('p1')).resolves.toBeUndefined();
-    expect(leases.taken).toEqual([{ projectId: 'p1', chatIds: ['c1'] }]);
+    await expect(library.commands.verifyProjectQuiescent(p1)).resolves.toBeUndefined();
+    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
     expect(leases.released).toBe(1);
   });
 
   it('should refuse a project with no live session whose chat log holds a run that has not ended', async () => {
     logs.set('c1', logWithRun(false));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent('p1')).rejects.toThrow(
+    await expect(library.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
       'The chat "c1" has a run that has not ended (running).',
     );
     /* A refusal holds nothing. */
@@ -230,7 +236,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {
     leases.ledElsewhere = 'c1';
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    await expect(library.commands.verifyProjectQuiescent('p1')).rejects.toThrow(
+    await expect(library.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
       'The chat "c1" is open in another tab or window.',
     );
   });
@@ -238,50 +244,50 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
   it('should hold a closed project quiescent until the caller releases it, and refuse to lease a live one', async () => {
     logs.set('c1', logWithRun(true));
     const closed = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
-    const lease = await closed.commands.leaseQuiescentProject('p1');
+    const lease = await closed.commands.leaseQuiescentProject(p1);
     expect(leases.released).toBe(0);
     lease.release();
     expect(leases.released).toBe(1);
-    const live = createLibrary(registryOf(['p1']), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
-    await expect(live.commands.leaseQuiescentProject('p1')).rejects.toThrow('Close this project before deleting it.');
+    const live = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
+    await expect(live.commands.leaseQuiescentProject(p1)).rejects.toThrow('Close this project before deleting it.');
   });
 
   it('should refuse a live project while a stored chat is unobserved or its projection has not caught up', async () => {
-    const unobserved = createLibrary(registryOf(['p1']), chatSessionsOf({ observed: [] }), [chatOf('c1')]);
-    await expect(unobserved.commands.verifyProjectQuiescent('p1')).rejects.toThrow(
+    const unobserved = createLibrary(registryOf([p1]), chatSessionsOf({ observed: [] }), [chatOf('c1')]);
+    await expect(unobserved.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
       'Wait for every chat history to load before deleting this project.',
     );
-    const behind = createLibrary(registryOf(['p1']), chatSessionsOf({ observed: ['c1'], caughtUp: false }), [
+    const behind = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'], caughtUp: false }), [
       chatOf('c1'),
     ]);
-    await expect(behind.commands.verifyProjectQuiescent('p1')).rejects.toThrow(
+    await expect(behind.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
       'Wait for every chat history to load before deleting this project.',
     );
   });
 
   it('should refuse a project with running work, and admit one that is settled', async () => {
-    const running = createLibrary(registryOf(['p1']), chatSessionsOf({ observed: ['c1'], liveChatIds: ['c1'] }), [
+    const running = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'], liveChatIds: ['c1'] }), [
       chatOf('c1'),
     ]);
-    await expect(running.commands.verifyProjectQuiescent('p1')).rejects.toThrow(
+    await expect(running.commands.verifyProjectQuiescent(p1)).rejects.toThrow(
       'This project has running work. Stop it and wait for the chat log to settle before deleting.',
     );
-    const settled = createLibrary(registryOf(['p1']), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
-    await expect(settled.commands.verifyProjectQuiescent('p1')).resolves.toBeUndefined();
+    const settled = createLibrary(registryOf([p1]), chatSessionsOf({ observed: ['c1'] }), [chatOf('c1')]);
+    await expect(settled.commands.verifyProjectQuiescent(p1)).resolves.toBeUndefined();
   });
 
   it('should close a live project through the registry and resolve once the registry drops it', async () => {
-    const registry = registryOf(['p1', 'p2']);
+    const registry = registryOf([p1, p2]);
     const library = createLibrary(registry, chatSessionsOf({}), []);
-    await library.commands.closeProjectSession('p1');
-    expect(registry.sent).toEqual([{ type: 'close', projectId: 'p1', reason: 'user' }]);
-    expect(Object.keys(registry.getSnapshot().context.refs)).toEqual(['p2']);
+    await library.commands.closeProjectSession(p1);
+    expect(registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    expect(Object.keys(registry.getSnapshot().context.refs)).toEqual([p2]);
   });
 
   it('should send nothing to close a project with no live session', async () => {
-    const registry = registryOf(['p2']);
+    const registry = registryOf([p2]);
     const library = createLibrary(registry, chatSessionsOf({}), []);
-    await library.commands.closeProjectSession('p1');
+    await library.commands.closeProjectSession(p1);
     expect(registry.sent).toEqual([]);
   });
 
@@ -290,8 +296,8 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     const root = testRootFiles(facadeWith([]));
     const unwired = new ProjectLibrary({ services, queryClient: new QueryClient(), rootFiles: () => root });
     libraries.push(unwired);
-    await expect(unwired.commands.closeProjectSession('p1')).rejects.toThrow('built without the sessions registry');
-    await expect(bare.commands.closeProjectSession('p1')).resolves.toBeUndefined();
+    await expect(unwired.commands.closeProjectSession(p1)).rejects.toThrow('built without the sessions registry');
+    await expect(bare.commands.closeProjectSession(p1)).resolves.toBeUndefined();
   });
 });
 

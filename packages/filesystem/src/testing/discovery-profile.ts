@@ -14,7 +14,8 @@
  */
 import { vi } from 'vitest';
 import { randomUuid } from '@taucad/utils/id';
-import { serializeProjectManifest, projectToManifest } from '@taucad/types';
+import { projectIdSchema, serializeProjectManifest, projectToManifest } from '@taucad/types';
+import type { ProjectId } from '@taucad/types';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
@@ -30,6 +31,7 @@ import type { WorkerTimingCounter } from '#worker-timings.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import type { MockBrowserCall } from '#testing/mock-handle-factory.js';
 import { countProviderCalls } from '#testing/counting-provider.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 import type { ProviderCallCounts } from '#testing/counting-provider.js';
 import type { FileSystemProvider } from '#types.js';
 
@@ -52,10 +54,12 @@ export type DiscoveryProfileShape = Readonly<{
 export const operatorDiscoveryProfile: DiscoveryProfileShape = { home: 84, workspace: 302, duplicates: 3 };
 
 /** The id of the Home project at `index`: a valid generated project id. @public */
-export const discoveryProfileHomeId = (index: number): string => `proj_h${String(index).padStart(20, '0')}`;
+export const discoveryProfileHomeId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_h${String(index).padStart(20, '0')}`);
 
 /** The id of the folder project at `index`. @public */
-export const discoveryProfileWorkspaceId = (index: number): string => `proj_w${String(index).padStart(20, '0')}`;
+export const discoveryProfileWorkspaceId = (index: number): ProjectId =>
+  projectIdSchema.parse(`proj_w${String(index).padStart(20, '0')}`);
 
 /** The discovery counters a scan moves. */
 const discoveryCounters = workerTimingCounters.filter((name) => name.startsWith('discovery.'));
@@ -223,7 +227,7 @@ export async function createDiscoveryProfile(
       { length: shape.home },
       (_, index): ProjectRootConfig => ({
         backend: 'opfs',
-        projectId: discoveryProfileHomeId(index),
+        ...migratedRouteKeys(discoveryProfileHomeId(index)),
         providerBasePath: `home-${String(index).padStart(3, '0')}`,
       }),
     ),
@@ -232,7 +236,7 @@ export async function createDiscoveryProfile(
       (_, index): ProjectRootConfig => ({
         backend: 'webaccess',
         workspaceId: workspaceScope.workspaceId,
-        projectId: discoveryProfileWorkspaceId(index),
+        ...migratedRouteKeys(discoveryProfileWorkspaceId(index)),
         providerBasePath: `folder-${String(index).padStart(3, '0')}`,
       }),
     ),

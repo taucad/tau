@@ -155,6 +155,18 @@ describe("ci.yml's run budget for retried passes (RT-4)", () => {
     expect(result.output).toContain('::error title=Retry policy::6 retried passes in this run, over the budget of 5');
   });
 
+  // The Windows unit rows rerun projects the test lanes already count, as the Node floor does; the ledger counts them.
+  it('leaves the Windows unit rows’ retried passes to their own task caps and the ledger', () => {
+    const result = runCheck({
+      'test-outcomes-a': [flaky('a › 1'), flaky('a › 2'), flaky('a › 3')],
+      'test-outcomes-b': [flaky('b › 1'), flaky('b › 2')],
+      'test-outcomes-windows-host': [flaky('host › 1'), flaky('host › 2'), flaky('host › 3')],
+    });
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('5 retried passes in this run, within the budget of 5.');
+    expect(result.summary).not.toContain('host › 1');
+  });
+
   it('counts nothing when no lane uploaded outcomes', () => {
     const result = runCheck({});
     expect(result.status).toBe(0);

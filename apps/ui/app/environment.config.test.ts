@@ -311,6 +311,7 @@ describe('getClientEnvironment', () => {
       'TAU_BUILD_ID',
       'TAU_DEBUG',
       'TAU_DEPLOY_CONTEXT',
+      'TAU_E2E_RUN_TIMING_SCALE',
       'TAU_FRONTEND_URL',
       'TAU_GIT_REMOTE_ALLOW_PRIVATE',
       'TAU_MACHINES_ENABLED',
@@ -349,6 +350,7 @@ describe('window.ENV host contract', () => {
       TAU_MACHINES_ENABLED: false,
       TAU_GIT_REMOTE_ALLOW_PRIVATE: false,
       TAU_ACQUISITION: 'locked',
+      TAU_E2E_RUN_TIMING_SCALE: '0.05',
       NODE_ENV: 'production',
       POSTHOG_API_HOST: 'https://events.host.test',
       POSTHOG_UI_HOST: 'https://analytics.host.test',
@@ -388,6 +390,9 @@ describe('window.ENV host contract', () => {
 
   it('should leave a desktop SPA unbootstrapped without reading server environment', () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
+    /* The live environment, which carries the stub: `isDesktopTarget` reads `import.meta.env` through it. A copy taken
+     * at file load holds the stub only when an earlier test made that copy `process.env`, so shuffled runs failed. */
+    const stubbedEnvironment = process.env;
     const processEnvironmentRead = vi.fn();
     Object.defineProperty(process, 'env', {
       configurable: true,
@@ -397,7 +402,7 @@ describe('window.ENV host contract', () => {
         if (!new Error('trace process.env access').stack?.includes('app/lib/build-target.ts')) {
           processEnvironmentRead();
         }
-        return originalEnvironment;
+        return stubbedEnvironment;
       },
     });
 

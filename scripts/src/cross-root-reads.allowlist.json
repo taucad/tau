@@ -70,6 +70,11 @@
     "reason": "reads another app's local .env (names only) for its configuration"
   },
   {
+    "file": "apps/desktop-e2e/scripts/qualification-renderer.mts",
+    "target": "apps/ui/app/components/nav/desktop-update.qualification.js",
+    "reason": "drives the update notice with the steps the UI tests against the shipping notice; the module imports nothing"
+  },
+  {
     "file": "apps/desktop-e2e/scripts/run-completed-artifact.mts",
     "target": "apps/api/dist/**",
     "reason": "reads another project's build output"
@@ -108,6 +113,11 @@
     "file": "apps/desktop-e2e/src/desktop-first-use-download.spec.ts",
     "target": "packages/cli/dist/bin/tau.mjs",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/desktop-e2e/src/desktop-chat-reattach.spec.ts",
+    "target": "apps/ui-e2e/src/support/tau-serve-fixture.ts",
+    "reason": "desktop e2e reuses a ui-e2e support module by relative path"
   },
   {
     "file": "apps/desktop-e2e/src/desktop-flag-state.spec.ts",
@@ -468,6 +478,11 @@
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/build/**",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
   },
   {
     "file": "apps/ui-e2e/src/stale-deploy-recovery.test.ts",
@@ -837,6 +852,11 @@
     "file": "packages/plugins/picovoxel/src/picovoxel.asset-ownership.test.ts",
     "target": "pnpm-workspace.yaml",
     "reason": "reads workspace-root configuration or inventory"
+  },
+  {
+    "file": "packages/plugins/picovoxel/src/picovoxel.identity.test.ts",
+    "target": "libs/tau-examples/**",
+    "reason": "reads a Tau example from tau-examples as a fixture or source"
   },
   {
     "file": "packages/plugins/tscircuit/src/tscircuit.kernel.test.ts",

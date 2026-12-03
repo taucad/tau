@@ -107,6 +107,8 @@ type ChatTextareaDesktopProperties = {
   readonly isSubmitting: boolean;
   readonly canResume?: boolean;
   readonly isAttaching: boolean;
+  /** A draft comment has words, which Send sends on their own. */
+  readonly hasCommentWords?: boolean;
   /** Images still converting or storing; the rail holds their thumbnail slots. */
   readonly pendingImages?: readonly PendingDraftImage[];
   readonly inputText: string;
@@ -161,8 +163,8 @@ type ChatTextareaDesktopProperties = {
   readonly handleTextareaFocus?: () => void;
   readonly handleTextareaBlur: () => void;
   readonly removeAttachment: (index: number) => void;
-  /** Opens mark up on a draft image; absent while comment pins are off. */
-  readonly markUpAttachment?: (index: number) => void;
+  /** Mark up of a draft image, shown in place by the image viewer; absent while comment pins are off. */
+  readonly renderMarkUp?: (index: number, onDone: () => void) => React.ReactNode;
   /** The comment numbers pinned on each draft image, by attachment URL. */
   readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
   /** The draft's comments, drawn under its attachments. */
@@ -322,6 +324,7 @@ export const ChatTextareaDesktop = memo(function ({
   isSubmitting,
   canResume = false,
   isAttaching,
+  hasCommentWords = false,
   pendingImages = noPendingImages,
   inputText,
   attachments,
@@ -364,7 +367,7 @@ export const ChatTextareaDesktop = memo(function ({
   handleTextareaFocus,
   handleTextareaBlur,
   removeAttachment,
-  markUpAttachment,
+  renderMarkUp,
   markupByAttachment,
   comments,
 }: ChatTextareaDesktopProperties): React.JSX.Element {
@@ -935,7 +938,12 @@ export const ChatTextareaDesktop = memo(function ({
         isSubmitting,
         isAttaching,
         isSubmitDisabled,
-        isEmpty: !dictationActive && !canResume && inputText.trim().length === 0 && attachments.length === 0,
+        isEmpty:
+          !dictationActive &&
+          !canResume &&
+          inputText.trim().length === 0 &&
+          attachments.length === 0 &&
+          !hasCommentWords,
       });
   const dictationControl = useMemo(
     () =>
@@ -1022,7 +1030,7 @@ export const ChatTextareaDesktop = memo(function ({
           blockReasonId={blockReasonId}
           size='desktop'
           onRemove={removeAttachment}
-          onMarkUp={markUpAttachment}
+          {...(renderMarkUp ? { renderMarkUp } : {})}
           markupByAttachment={markupByAttachment}
         />
         {comments}

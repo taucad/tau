@@ -78,6 +78,12 @@ runs:
       run: echo 'NX_NATIVE_COMMAND_RUNNER=false' >> "$GITHUB_ENV"
       shell: bash
 
+    # Vitest 5 prints a two-line "Testing types with tsc ... is an experimental feature" warning in
+    # every process with type tests enabled (about 120 configs), which only pads CI logs.
+    - name: Silence Vitest's experimental type-testing notice
+      run: echo 'VITEST_DISABLE_EXPERIMENTAL_LOG=true' >> "$GITHUB_ENV"
+      shell: bash
+
     # Native revision suites, the CLI and every disk host record with `git` and
     # `git lfs` (`resolveGitToolchain`). The GitHub-hosted images ship git-lfs;
     # this states that dependency and fails here, by name, on an image without it,

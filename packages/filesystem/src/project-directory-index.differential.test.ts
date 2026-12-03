@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fc from 'fast-check';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest } from '@taucad/types';
+import { projectIdSchema, projectToManifest } from '@taucad/types';
 import { ProjectDirectoryIndex } from '#project-directory-index.js';
 import type { IndexVersion } from '#project-directory-index.js';
 import type { ProjectDirectoryReading } from '#project-directories.js';
@@ -25,7 +25,9 @@ import { createDiscoveryProfile, discoveryProfileWorkspaceId } from '#testing/di
 
 const directories = ['d0', 'd1', 'd2'] as const;
 type Directory = (typeof directories)[number];
-const pool = ['proj_m00000000000000000000', 'proj_m00000000000000000001', 'proj_m00000000000000000002'];
+const pool = ['proj_m00000000000000000000', 'proj_m00000000000000000001', 'proj_m00000000000000000002'].map((id) =>
+  projectIdSchema.parse(id),
+);
 
 const readingOf = (value: number): ProjectDirectoryReading => ({
   kind: 'identified',

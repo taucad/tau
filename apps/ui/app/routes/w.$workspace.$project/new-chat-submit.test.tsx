@@ -33,10 +33,12 @@ it('keeps a newly focused chat’s error write on its own chatId', async () => {
   const store = new ChatSessionStore();
   store.setDependencies({
     getChat,
-    patchChat,
-    touchChatRecency: vi.fn().mockResolvedValue(undefined),
-    consumeChatStartupRequest: vi.fn().mockResolvedValue(undefined),
-    commitCancelledDraftRestore: vi.fn().mockResolvedValue(undefined),
+    chatRecordsOf: () => ({
+      patchChat,
+      touchChatRecency: vi.fn().mockResolvedValue(undefined),
+      consumeChatStartupRequest: vi.fn().mockResolvedValue(undefined),
+      commitCancelledDraftRestore: vi.fn().mockResolvedValue(undefined),
+    }),
     client: emptyClient(),
   });
   const oldSession = store.acquire('chat_old', 'project_test');

@@ -172,3 +172,33 @@ export function SummaryRow({
 /** A long date as billing prints it everywhere: `December 8, 2026`. */
 export const formatBillingDate = (date: Date): string =>
   date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+/**
+ * Why actions that send a request are disabled while the page is offline, in a status region that is on the page
+ * before the text arrives, so going offline is announced (a live region inserted with its text is not reliably read).
+ * Empty, the region is out of the layout. The same pattern as the app's `SettingsOfflineRegion`, which this package
+ * cannot import.
+ *
+ * @param props - The id disabled controls name in `aria-describedby`, and the copy, `undefined` online.
+ * @returns The status region, with the line while offline.
+ */
+export function OfflineStatusLine({
+  describedBy,
+  copy,
+  className,
+}: {
+  /** The line's element id: the value disabled controls carry in `aria-describedby`. */
+  readonly describedBy: string;
+  readonly copy: string | undefined;
+  readonly className?: string;
+}): React.JSX.Element {
+  return (
+    <div role='status' className='empty:sr-only'>
+      {copy === undefined ? null : (
+        <p id={describedBy} className={cn('text-muted-foreground', className)}>
+          {copy}
+        </p>
+      )}
+    </div>
+  );
+}

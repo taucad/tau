@@ -267,6 +267,28 @@ describe('the unmarked lock', () => {
 });
 
 describe('the reset and its interleavings', () => {
+  it('rule 2 fails while the unmarked lock is held shared, though the canary is present (fix round 1)', async () => {
+    const storage = new MemoryProvider();
+    const table = await newTable();
+    await resetEpoch({ table, store: storage });
+    expect(await committedPresent(table, storage)).toBe(true);
+    const held = gate();
+    const release = gate();
+    const holding = navigator.locks.request(unmarkedLockName, { mode: 'shared' }, async () => {
+      held.open();
+      await release.wait;
+    });
+    await held.wait;
+
+    try {
+      expect(await committedPresent(table, storage)).toBe(true);
+      expect(await noUnmarkedWriter({ table, store: storage })).toBe(false);
+    } finally {
+      release.open();
+      await holding;
+    }
+  });
+
   it('P11/P16: an unmarked writer holds the lock; the reset neither runs nor queues, then runs once it is free', async () => {
     const storage = new MemoryProvider();
     const table = await newTable();

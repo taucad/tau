@@ -109,21 +109,47 @@ export const parseClaims = (comments: readonly InboxComment[]): Claim[] =>
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
 /**
- * The claims that took over another session's expired claim (a dead-session signal): a claim by a different session
- * than the one before it, at the same attempt, made after that claim expired or naming it with `replaces=`. A new
- * attempt by another session is not a takeover.
+ * The claims that took over another session's expired claim (a dead-session signal): the fix-flake skill marks each
+ * with `replaces=<url>`, the session it replaces.
  */
-export const takeovers = (claims: readonly Claim[]): Claim[] =>
-  claims.filter((claim, index) => {
-    const before = claims[index - 1];
-    if (before === undefined || before.session === claim.session || before.attempt !== claim.attempt) {
-      return false;
+export const takeovers = (claims: readonly Claim[]): Claim[] => claims.filter((claim) => claim.replaces !== undefined);
+
+/**
+ * One `<!-- flake-run: id=<run> minutes=<n> ref=<sha> purpose=<before|after|explore> valid=<true|false> -->` marker:
+ * a `flake-repro.yml` dispatch the fixer recorded on the issue, and when the comment was written.
+ */
+export type RunMarker = {
+  readonly id: number;
+  readonly minutes: number;
+  readonly ref?: string | undefined;
+  readonly purpose?: string | undefined;
+  readonly valid: boolean;
+  readonly at: string;
+};
+
+/** The run markers of an issue's comments, one per run id (the newest wins); a marker without an id is ignored. */
+export const parseRunMarkers = (comments: readonly InboxComment[]): RunMarker[] => {
+  const runs = new Map<number, RunMarker>();
+  for (const comment of comments) {
+    for (const match of comment.body.matchAll(/<!-- flake-run:([^>]*?)-->/gu)) {
+      const fields = fieldsOf(match[1] ?? '');
+      const id = Number(fields.get('id'));
+      const minutes = Number(fields.get('minutes'));
+      if (!Number.isInteger(id) || id <= 0) {
+        continue;
+      }
+      runs.set(id, {
+        id,
+        minutes: Number.isFinite(minutes) && minutes >= 0 ? minutes : 0,
+        ref: fields.get('ref'),
+        purpose: fields.get('purpose'),
+        valid: fields.get('valid') !== 'false',
+        at: comment.at,
+      });
     }
-    return (
-      claim.replaces === before.session ||
-      Date.parse(claim.at) - Date.parse(before.at) >= claimExpiryHours * hourMilliseconds
-    );
-  });
+  }
+  return [...runs.values()];
+};
 
 /** The reviewer's verdicts (`flake-review.yml`'s attestation, D5). */
 export const reviewVerdicts = ['approve', 'reject'] as const;

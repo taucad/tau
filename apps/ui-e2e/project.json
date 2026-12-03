@@ -653,6 +653,7 @@
         "cwd": "{workspaceRoot}",
         "parallel": false,
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -669,7 +670,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there.",
+        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there, plus TAU_DEBUG_ROUTES=1: metal-morph-loader.spec.ts and glass-prism-loader.spec.ts visit /loader and /loader/glass, which only a debug-routes build serves (apps/ui/app/lib/debug-routes-gate.ts). test:e2e and every tier that runs as it does build without it, as production does, so they keep the queue-build hash ci.yml builds; test:e2e:webgpu sets it too.",
         "shards": 9,
         "owners": {
           "src/glass-prism-loader.spec.ts": 2287,
@@ -691,6 +692,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts --project chromium --reporter=default --reporter=github-actions --reporter=json --outputFile.json=../../out/test-results/timing-budgets/report.json src/glass-prism-loader.spec.ts src/headless-chat-image-capture.performance.spec.ts src/home-load-gate.spec.ts src/metal-morph-loader.spec.ts src/mobile-stability.spec.ts src/parameters-pane.performance.spec.ts src/project-load-frames.spec.ts src/revision-latency.spec.ts src/user-project-thumbnail-generation.spec.ts"
         ],
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -702,6 +704,7 @@
     "test:e2e:development": {
       "executor": "nx:run-commands",
       "metadata": {
+        "queueBuild": false,
         "description": "global-setup starts `react-router dev` itself rather than through ui:dev, so this target carries ui:dev's copy-assets and csharp-language:prepare dependencies: without them a clean checkout serves the SPA fallback for the vendored fonts and esbuild.wasm, and the UI's Vite config refuses to start without the staged C# language server."
       },
       "dependsOn": ["^copy-assets", "csharp-language:prepare"],
@@ -1068,6 +1071,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
+        "queueBuild": false,
         "description": "Filesystem capability charter W0: the S1–S20 scenario harness on real OPFS in Playwright's Chromium, with no UI server. Writes one timing + count row per scenario (fixture, browser, server and network named) to out/test-results/filesystem-scenarios and asserts the count gates against src/filesystem-scenarios/baseline/known-red.json. The default is the small (1/20) fixture (vitest.config.ts's default; an options-level env would override the full configuration's); the full configuration is the STO-25 shape. TAU_FS_SCENARIO_RUNS sets samples per scenario, TAU_FS_SCENARIO_RECORD=true rewrites the committed baseline without loosening a known-red gate (force records the observed values as they are), TAU_FS_SCENARIO_ENGINES adds firefox/webkit where installed, and TAU_E2E_CHROMIUM_EXECUTABLE points at another Chromium."
       },
       "configurations": {

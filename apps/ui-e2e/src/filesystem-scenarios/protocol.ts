@@ -29,6 +29,12 @@ export type WorkerMeasurement = Readonly<{
   productionCounters: Readonly<Record<string, number>>;
   /** Runner-specific figures (other clocks, per-phase counts). */
   extra: Readonly<Record<string, number>>;
+  /**
+   * The writer gates of STO-25 E1a, from the instrumented OPFS provider: distinct versioned paths written with no open
+   * mark naming them, those written only under a scope the seam opened for an unscoped write, and every versioned path
+   * written (a gate of zero is read from nothing when no write was seen).
+   */
+  seam: Readonly<{ unmarkedWrites: number; unscopedWrites: number; observedWrites: number }>;
 }>;
 
 /** A command the page sends. */
@@ -60,7 +66,9 @@ export type RunnerName =
   | 'stat-probes'
   | 'replace-seed'
   | 'replace-killable'
-  | 'replace-recover';
+  | 'replace-recover'
+  | 'cold-fill'
+  | 'reopen-compare';
 
 /** The figures a second authority's read probe gathered. */
 export type ProbeReport = Readonly<{
@@ -69,6 +77,8 @@ export type ProbeReport = Readonly<{
   /** Cross-tab invalidations this authority received while probing. */
   invalidationsReceived: number;
   busEvents: number;
+  /** The second tab's writer gates over the probe's window. */
+  seam: WorkerMeasurement['seam'];
 }>;
 
 /** A request envelope. */

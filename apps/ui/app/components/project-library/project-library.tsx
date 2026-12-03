@@ -638,9 +638,11 @@ export function ProjectLibrary({
 
   /* FW3, "cancel and say so": a delete that removed nothing because no other copy holds the project says so where the
    * person is looking, with the Trash as the way on. */
+  /* A cancellation names the route its delete addressed beside the project id (project identity W2), and a row is keyed
+   * by its route: the row path passes its row, and a copy delete or a replay finds the row by the cancellation's route. */
   const moveCancelledToTrash = useCallback(
-    async (cancellation: SoleCopyCancellation): Promise<void> => {
-      const project = heldProjects.find((candidate) => candidate.id === cancellation.projectId);
+    async (cancellation: SoleCopyCancellation, row?: ProjectListItem): Promise<void> => {
+      const project = row ?? heldProjects.find((candidate) => candidate.id === cancellation.routeId);
       projectManager.dismissCancelledDelete(cancellation.operationId);
       if (project !== undefined) {
         await trashProject(project);
@@ -650,14 +652,14 @@ export function ProjectLibrary({
   );
 
   const announceCancelledDelete = useCallback(
-    (name: string, cancellation: SoleCopyCancellation): void => {
+    (name: string, cancellation: SoleCopyCancellation, row?: ProjectListItem): void => {
       const notice = soleCopyNotice(name, cancellation.reason, unavailableFolderOf(cancellation));
       toast.info(notice.title, {
         description: notice.description,
         action: {
           label: 'Move to Trash',
           onClick: () => {
-            void moveCancelledToTrash(cancellation);
+            void moveCancelledToTrash(cancellation, row);
           },
         },
       });
@@ -670,7 +672,7 @@ export function ProjectLibrary({
       async (project) => {
         const outcome = await deleteProjectPermanently(project.id);
         if (outcome.status === 'cancelled') {
-          announceCancelledDelete(project.name, outcome.cancellation);
+          announceCancelledDelete(project.name, outcome.cancellation, project);
           return;
         }
         toast.success(`Permanently deleted ${project.name}`);
@@ -958,7 +960,7 @@ export function ProjectLibrary({
                   {conflict.status === 'duplicate-id' ? (
                     <CopyFolders
                       copy={conflict}
-                      bound={heldProjects.find((project) => project.id === conflict.projectId)}
+                      bound={heldProjects.find((project) => project.projectId === conflict.projectId)}
                     />
                   ) : null}
                   {/* A missing manifest has nothing to add to its summary. */}
@@ -1033,7 +1035,7 @@ export function ProjectLibrary({
       {projectManager.cancelledDeletes.length > 0 && (
         <div role='group' className='mb-6 space-y-2' aria-label='Deletes not finished'>
           {projectManager.cancelledDeletes.map((cancellation) => {
-            const name = heldProjects.find((project) => project.id === cancellation.projectId)?.name ?? 'this project';
+            const name = heldProjects.find((project) => project.id === cancellation.routeId)?.name ?? 'this project';
             const notice = soleCopyNotice(name, cancellation.reason, unavailableFolderOf(cancellation));
             return (
               <div key={cancellation.operationId} className='flex items-center gap-3 rounded-md border p-3'>

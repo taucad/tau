@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Download, Maximize2, Minus, Pencil, Plus } from 'lucide-react';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
+import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import type { FileViewerRenderRequest } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
 import type { NativeImageFormat } from '@taucad/project-workspace/utils/native-image-format';
 import { sniffNativeImageFormat } from '@taucad/project-workspace/utils/native-image-format';
+
+/* Loaded when mark up first opens here: the pane shows its image without the viewer. */
+const ImageCarouselDialog = lazyCode(async () => {
+  const module = await import('#components/ui/image-carousel-dialog.js');
+  return { default: module.ImageCarouselDialog };
+});
 
 type NativeImageViewerProps = {
   readonly name: string;
@@ -46,6 +53,7 @@ function NativeImageViewerContent({ name, format, readAll, renderPane }: NativeI
   const markUpCopy = useMarkUpCopy();
   // A drawing's vector source is not a picture a model reads, so only raster images are marked up.
   const markUp = format.id === 'svg' ? undefined : markUpCopy.markUp;
+  const { markup, endMarkUp } = markUpCopy;
 
   useEffect(() => {
     let active = true;
@@ -196,7 +204,25 @@ function NativeImageViewerContent({ name, format, readAll, renderPane }: NativeI
             />
           </div>
         </div>
-        {markUpCopy.dialog}
+        {/* The image viewer, opened straight into mark up: the same viewer every other image marks up in. */}
+        {markup === undefined ? null : (
+          <Suspense fallback={null}>
+            <ImageCarouselDialog
+              directory={undefined}
+              initialIndex={0}
+              isOpen
+              items={[
+                { id: resource.url, src: resource.url, mediaType: format.mimeType, alt: name, downloadName: name },
+              ]}
+              onOpenChange={(isOpen) => {
+                if (!isOpen) {
+                  endMarkUp();
+                }
+              }}
+              markup={markup}
+            />
+          </Suspense>
+        )}
       </section>
     ),
   });

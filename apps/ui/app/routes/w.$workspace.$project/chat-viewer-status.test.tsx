@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { createActor, createMachine } from 'xstate';
 import type { KernelIssue } from '@taucad/runtime';
 import { selectCadFailureIssues, selectCadLoadingPhase } from '#machines/cad.machine.js';
@@ -91,6 +92,41 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     expect(reload).toHaveBeenCalledOnce();
     expect(cad.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /try again/iu })).toBeNull();
+  });
+
+  it('says the code is not on this device offline with a disabled Try again, then Reload once online (WP4)', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    cad.issues = [
+      {
+        message: 'The runtime worker failed to load: Importing a module script failed.',
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'error',
+      },
+    ];
+
+    render(<ChatViewerStatus />);
+
+    const region = screen.getByRole('region', { name: 'Model viewer unavailable' });
+    expect(region).toHaveTextContent(codeNotOnDeviceCopy.join('. '));
+    expect(region).not.toHaveTextContent('Reload the page');
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    // Offline a new realm would load nothing new, so Try again waits for the network.
+    expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: offlineRetryLabel }));
+    expect(reload).not.toHaveBeenCalled();
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
+    expect(region).toHaveTextContent('Reload the page to continue.');
+    expect(region).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(cad.send).not.toHaveBeenCalled();
   });
 
   it('says the build’s one label, not the transport step, while the unit replaces the worker', () => {

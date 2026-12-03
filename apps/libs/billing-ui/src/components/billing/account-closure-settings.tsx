@@ -219,6 +219,9 @@ export function AccountClosureSettings({
     /** The read's answer still describes the newest closure this row knows. */
     const isFresh = (): boolean =>
       token.isCurrent() && readSeqRef.current === readSeq && closureAnswerRef.current === askedAfter;
+    // A new read is asked: an earlier read's failure is not announced again while it waits (a step's notice stays).
+    // oxlint-disable-next-line react/set-state-in-effect -- the failure belongs to the read this one replaces
+    setNotice((previous) => (previous === statusFailed ? undefined : previous));
     // async-iife: bootstrap
     void (async () => {
       try {
@@ -250,9 +253,9 @@ export function AccountClosureSettings({
         setNotice(error_ instanceof AccountClosurePaymentPending ? refusalNotice(error_.action) : closureFailed);
       }
     } finally {
-      if (guard.isCurrent()) {
-        setBusy(false);
-      }
+      // Only one step runs at a time (busy disables the others), so its end frees the row even after the billing
+      // environment changed under it: the aborted step's busy state is not the new environment's.
+      setBusy(false);
     }
   };
   const rememberRevoked = (next: WireAccountClosure): void => {

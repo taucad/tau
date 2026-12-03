@@ -28,9 +28,20 @@ vi.mock('#lib/billing-payment-client.js', () => ({
   followPaymentRedirect: vi.fn(),
   recoverPaymentAction: vi.fn(),
 }));
-const financial = vi.hoisted(() => ({
-  capture: () => ({ generation: 1, signal: new AbortController().signal, isCurrent: () => true }),
-}));
+const financial = vi.hoisted(() => {
+  const session = {
+    generation: 1,
+    capture: () => {
+      const captured = session.generation;
+      return {
+        generation: captured,
+        signal: new AbortController().signal,
+        isCurrent: () => session.generation === captured,
+      };
+    },
+  };
+  return session;
+});
 vi.mock('#providers/financial-session-provider.js', () => ({ useFinancialSession: () => financial }));
 const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
 const consentIn = (state: string, minimumCadenceSeconds = 3600) => ({
@@ -70,6 +81,7 @@ const renderSettings = (queryClient = new QueryClient(), settingsBinding: Paymen
 describe('AutoReloadSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    financial.generation = 1;
     getReloadConsent.mockResolvedValue(undefined);
     entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
   });
@@ -325,6 +337,32 @@ describe('AutoReloadSettings', () => {
         'Auto-reload needs a saved card. Add credits once to save your card, then come back here.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('frees its controls when the billing environment changes while a step is on its way', async () => {
+    let failPrepare: (error: Error) => void = () => undefined;
+    prepareReloadConsent.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failPrepare = reject;
+      }),
+    );
+    const queryClient = new QueryClient();
+    const view = renderSettings(queryClient);
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
+    financial.generation += 1;
+    const nextBinding = { ...binding, environment: 'production' };
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AutoReloadSettings binding={nextBinding} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      failPrepare(new DOMException('aborted', 'AbortError'));
+    });
+    // The aborted step's busy state belonged to the old environment; the new one can set up.
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeEnabled();
+    expect(screen.queryByText(/Couldn’t update auto-reload/u)).toBeNull();
   });
 
   it('requires an explicit review action before preparing consent', async () => {

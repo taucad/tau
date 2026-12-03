@@ -922,4 +922,88 @@ describe('TopupModal offline', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps a payment busy when a read left behind by a close answers late', async () => {
+    const onOpenChange = vi.fn();
+    const modal = (isOpen: boolean) => (
+      <TestHost>
+        <TopupModal isOpen={isOpen} onOpenChange={onOpenChange} />
+      </TestHost>
+    );
+    let answerFirst: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([]);
+    client.prepareTopup.mockReturnValueOnce(neverSettles());
+    const view = render(modal(true));
+    view.rerender(modal(false));
+    view.rerender(modal(true));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // The first open's read answers while the payment is in flight: it no longer owns the dialog's busy state.
+    await act(async () => {
+      answerFirst([]);
+    });
+    const pay = screen.getByRole('button', { name: 'Continue' });
+    expect(pay).toBeDisabled();
+    expect(pay).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('drops an open read when the owner changes while offline, and reads for the owner again on reconnect', async () => {
+    let answerA: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerA = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([]);
+    const view = render(renderWith(undefined));
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-b' };
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(offlineCopy));
+    await act(async () => {
+      answerA([wireAction('prepared')]);
+    });
+
+    view.rerender(renderWith(undefined));
+    // The read sent before the owner changed was dropped, so owner A's new session reads again.
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not let a retried open read wipe a payment step that is still on its way', async () => {
+    client.getUnresolvedPaymentActions.mockRejectedValueOnce(new Error('server error'));
+    let answerPrepare: (action: unknown) => void = () => undefined;
+    client.prepareTopup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerPrepare = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    await act(async () => {
+      answerPrepare(wireAction('prepared'));
+    });
+    // The step's answer is the purchase now known: no read is sent over it, and it stays on screen.
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
 });

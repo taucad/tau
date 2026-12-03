@@ -57,6 +57,8 @@ const terminalStates: ReadonlySet<WirePaymentAction['state']> = new Set([
 /** The refund clause of the Terms; `apps/www/app/legal.server.ts` pins the `refunds` anchor. */
 const refundPolicyPage = 'terms#refunds';
 const settleIntervalMilliseconds = 2000;
+/** Who holds the dialog's busy state: the open read or a payment step, in the generation it started in. */
+type BusyHolder = { readonly kind: 'read' | 'step'; readonly generation: number };
 /** Credits a purchase of this many cents adds, at the advertised rate; the review step shows the exact figure. */
 const creditsForCents = (cents: number): string =>
   Math.floor((cents * purchasedCreditsPerUsd) / 100).toLocaleString('en-US');
@@ -225,9 +227,22 @@ export function TopupModal({
   const [isOther, setIsOther] = useState(false);
   const [action, setAction] = useState<WirePaymentAction>();
   const actionGenerationRef = useRef(generationValue);
-  const [isBusy, setIsBusy] = useState(false);
+  /* Only the holder frees the busy state, so an answer left behind by a close or a newer read cannot free a payment
+   * still on its way. The ref is what holds; the state renders it. */
+  const busyRef = useRef<BusyHolder>(undefined);
+  const [busy, setBusy] = useState<BusyHolder>();
+  const holdBusy = (holder: BusyHolder): void => {
+    busyRef.current = holder;
+    setBusy(holder);
+  };
+  const releaseBusy = (holder: BusyHolder): void => {
+    if (busyRef.current === holder) {
+      busyRef.current = undefined;
+      setBusy(undefined);
+    }
+  };
   /* The read on open only looks for an unfinished purchase, so the dialog may close while it runs. */
-  const [isChecking, setIsChecking] = useState(false);
+  const isChecking = busy?.kind === 'read';
   const amountFieldId = useId();
   const amountHintId = useId();
   const offlineLineId = useId();
@@ -237,19 +252,20 @@ export function TopupModal({
   /* The open read on its way, if any. Its answer applies only while it is still this read: closing the dialog or another
    * owner replaces it, but going offline does not cancel it (in-flight requests stand; known state stays visible). */
   const openReadRef = useRef<{ readonly owner: string }>(undefined);
-  const busyGenerationRef = useRef(generationValue);
   const requestIdRef = useRef(createPaymentRequestId());
 
   const run = useCallback(
     async (operation: () => Promise<WirePaymentAction>): Promise<void> => {
       const startedGeneration = generationValue;
-      busyGenerationRef.current = startedGeneration;
-      setIsBusy(true);
+      const holder: BusyHolder = { kind: 'step', generation: startedGeneration };
+      holdBusy(holder);
       try {
         const next = await operation();
         if (scopeRef.current.value !== startedGeneration) {
           return;
         }
+        // The step's answer is the purchase this open knows now: a retried open read must not replace it.
+        openReadOwnerRef.current = generation;
         actionGenerationRef.current = startedGeneration;
         setAction(next);
         if (next.state === 'fulfilled') {
@@ -281,12 +297,10 @@ export function TopupModal({
           );
         }
       } finally {
-        if (scopeRef.current.value === startedGeneration) {
-          setIsBusy(false);
-        }
+        releaseBusy(holder);
       }
     },
-    [generationValue, queryClient],
+    [generation, generationValue, queryClient],
   );
 
   useEffect(() => {
@@ -303,9 +317,15 @@ export function TopupModal({
       !environment ||
       !userId ||
       openReadOwnerRef.current === owner ||
-      openReadRef.current?.owner === owner
+      openReadRef.current?.owner === owner ||
+      (busyRef.current?.kind === 'step' && busyRef.current.generation === generationValue)
     ) {
       return;
+    }
+    // A read sent for another owner is dropped now, so returning to that owner while offline reads afresh.
+    if (openReadRef.current !== undefined) {
+      openReadRef.current = undefined;
+      openReadOwnerRef.current = undefined;
     }
     // Offline the read cannot be sent: it runs on the next change in connectivity while the dialog is open.
     if (isOffline) {
@@ -316,11 +336,9 @@ export function TopupModal({
     openReadRef.current = read;
     // oxlint-disable-next-line react/set-state-in-effect -- hide the prior identity's financial state before the owned GET
     setAction(undefined);
-    // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- visible recovery loading state
-    setIsBusy(true);
-    // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- marks the busy period as the closable read
-    setIsChecking(true);
-    busyGenerationRef.current = generationValue;
+    const holder: BusyHolder = { kind: 'read', generation: generationValue };
+    // The read holds the busy state as the closable read; visible recovery loading state.
+    holdBusy(holder);
     // async-iife: bootstrap
     void (async () => {
       let isDone = false;
@@ -342,11 +360,8 @@ export function TopupModal({
           openReadRef.current = undefined;
           openReadOwnerRef.current = isDone ? owner : undefined;
         }
-        // A dropped read still frees the dialog, unless a newer read has taken over the busy state.
-        if (openReadRef.current === undefined) {
-          setIsBusy(false);
-          setIsChecking(false);
-        }
+        // A dropped read frees the dialog only while it still holds the busy state.
+        releaseBusy(holder);
       }
     })();
   }, [apiBaseUrl, environment, isOffline, isOpen, userId]);
@@ -360,7 +375,7 @@ export function TopupModal({
   };
   const visibleAction = binding && actionGenerationRef.current === generationValue ? action : undefined;
   // Offline the open read's wait does not hold the dialog: its answer still applies when it arrives (decided at render).
-  const visibleBusy = busyGenerationRef.current === generationValue && isBusy && !(isChecking && isOffline);
+  const visibleBusy = busy?.generation === generationValue && !(isChecking && isOffline);
   const visibleBinding = binding && visibleAction ? { ...binding, subjectId: visibleAction.subjectId } : binding;
   const settling = isOpen && visibleAction !== undefined && settlingStates.has(visibleAction.state);
   const settlingActionId = settling ? visibleAction.actionId : undefined;
@@ -442,8 +457,8 @@ export function TopupModal({
       return;
     }
     const startedGeneration = generationValue;
-    busyGenerationRef.current = startedGeneration;
-    setIsBusy(true);
+    const holder: BusyHolder = { kind: 'step', generation: startedGeneration };
+    holdBusy(holder);
     try {
       await cancelPaymentAction(visibleBinding!, visibleAction.actionId);
       if (scopeRef.current.value !== startedGeneration) {
@@ -473,9 +488,7 @@ export function TopupModal({
         }
       }
     } finally {
-      if (scopeRef.current.value === startedGeneration) {
-        setIsBusy(false);
-      }
+      releaseBusy(holder);
     }
   };
 

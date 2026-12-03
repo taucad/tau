@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanCards } from '#components/billing/plan-cards.js';
 
 const createSubscriptionAction = vi.hoisted(() => vi.fn());
+/** Each new request gets the next id, so a replay (the same id again) shows. */
+const requestIds = vi.hoisted(() => ({ next: 0 }));
 const followPaymentRedirect = vi.hoisted(() => vi.fn(() => true));
 const PaymentConflict = vi.hoisted(
   () =>
@@ -28,7 +30,10 @@ vi.mock('#lib/billing-payment-client.js', () => ({
   BillingPaymentConflict: PaymentConflict,
   BillingCollectionUnavailable: CollectionUnavailable,
   purchasesUnavailableMessage: 'You can’t buy credits yet. We’re still setting up payments.',
-  createPaymentRequestId: () => 'request_1',
+  createPaymentRequestId: () => {
+    requestIds.next += 1;
+    return `request_${String(requestIds.next)}`;
+  },
   createSubscriptionAction,
   followPaymentRedirect,
 }));
@@ -42,6 +47,7 @@ vi.mock('@taucad/billing/hooks/billing-session', () => ({
 
 describe('PlanCards', () => {
   beforeEach(() => {
+    requestIds.next = 0;
     vi.clearAllMocks();
     entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
   });
@@ -201,5 +207,34 @@ describe('PlanCards', () => {
     expect(upgrade).toHaveAccessibleDescription(
       'You’re offline. This setting needs a connection. Go online to change it.',
     );
+  });
+
+  it('keeps a payment page that answers offline for the next click online, with no failure copy', async () => {
+    createSubscriptionAction.mockResolvedValue({
+      state: 'redirect_required',
+      ownerId: 'user-a',
+      redirectUrl: 'https://checkout.example',
+    });
+    // The shared redirect declines offline: the payment page could not load.
+    followPaymentRedirect.mockReturnValueOnce(false);
+    render(
+      <MemoryRouter>
+        <PlanCards />
+      </MemoryRouter>,
+    );
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
+      // The offline line explains; failure copy would stay wrong after reconnect.
+      expect(screen.queryByText(/Couldn’t open the payment page/u)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeEnabled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
+    // Online again the click replays the same request, so the server answers with the same payment page.
+    expect(createSubscriptionAction).toHaveBeenCalledTimes(2);
+    expect(createSubscriptionAction.mock.calls[1]?.[1]).toMatchObject({ requestId: 'request_1' });
   });
 });

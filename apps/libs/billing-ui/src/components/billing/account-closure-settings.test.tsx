@@ -86,6 +86,27 @@ describe('AccountClosureSettings', () => {
     vi.clearAllMocks();
     current.mockResolvedValue(undefined);
   });
+  it('frees its controls when the billing environment changes while a step is on its way', async () => {
+    let failPrepare: (error: Error) => void = () => undefined;
+    prepare.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failPrepare = reject;
+      }),
+    );
+    const { rerenderBinding } = renderClosure();
+    await prepareClosure();
+    // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
+    rerenderBinding({ ...binding, environment: 'production' });
+    await act(async () => {
+      failPrepare(new DOMException('aborted', 'AbortError'));
+    });
+    // The aborted step's busy state belonged to the old environment.
+    for (const button of screen.getAllByRole('button', { name: 'Close account' })) {
+      expect(button).not.toHaveAttribute('aria-busy', 'true');
+    }
+    expect(screen.getAllByRole('button', { name: 'Close account' })[0]).toBeEnabled();
+  });
+
   it('requires confirmation, then purges as soon as prepare proves revocation', async () => {
     prepare.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
     getClosure.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
@@ -516,6 +537,26 @@ describe('AccountClosureSettings', () => {
         readB.settle({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
       });
       expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should not announce a status failure again while the reconnect read is on its way', async () => {
+      const readA = deferredRead();
+      deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await act(async () => {
+        readA.fail(new Error('server error'));
+      });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      // The new read is asked: the earlier failure is not re-announced while it waits for an answer.
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 

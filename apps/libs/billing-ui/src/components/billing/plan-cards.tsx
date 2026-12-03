@@ -16,6 +16,7 @@ import {
   followPaymentRedirect,
 } from '#lib/billing-payment-client.js';
 import { isDesktopTarget } from '@taucad/ui-core/lib/build-target';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { Button } from '@taucad/ui/components/button';
 import { BillingInlineError } from '#components/billing/billing-primitives.js';
 
@@ -70,6 +71,11 @@ function SubscribeButton({
     if (followPaymentRedirect(action)) {
       // In the desktop app the payment page opens in the browser, so the button stays usable to open it again.
       setIsPending(!isDesktopTarget);
+      return;
+    }
+    if (action.state === 'redirect_required' && action.redirectUrl !== null && pageReadsOffline()) {
+      // The page exists but could not load offline: the offline line explains, and the next click replays this request.
+      setIsPending(false);
       return;
     }
     // A retry asks again rather than replaying this answer.

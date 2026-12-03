@@ -71,9 +71,9 @@ export function CancelPlanSettings({
         setError(cancellationNotOpenedMessage);
       }
     } finally {
-      if (currentOwnerRef.current === startedOwner) {
-        setIsRedirecting(false);
-      }
+      // One request at a time (the button is disabled while it runs), so its end frees the button even when the
+      // billing session changed under it.
+      setIsRedirecting(false);
     }
   };
 

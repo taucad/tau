@@ -30,6 +30,7 @@ import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.t
 import type { BinaryContentDelivery, RuntimeInitializeResult } from '#types/runtime-wire.types.js';
 import { allocatePools } from '#transport/_internal/sab-pools.js';
 import { signalDocumentAbort } from '#transport/_internal/abort-channel.js';
+import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
 import { buildFileSystemBridge } from '#transport/_internal/file-system-bridge.js';
 import { webWorkerId } from '#transport/_internal/web-worker-id.js';
 import type { WebWorkerId } from '#transport/_internal/web-worker-id.js';
@@ -186,6 +187,7 @@ export const webWorkerClient = (
   let worker: WebWorkerLike | undefined;
   let port: Port<unknown> | undefined;
   let channel: Channel<RuntimeDocumentProtocol> | undefined;
+  let interrupt: InterruptHandoff | undefined;
   let removeWorkerFailureListeners: (() => void) | undefined;
   let isClosed = false;
   /* Set once the worker's hello lands: only a live session has delivered work to drain. */
@@ -279,6 +281,10 @@ export const webWorkerClient = (
         sessionKey: runtimeChannelSessionKey,
         protocolSchemas: runtimeDocumentProtocolSchemas,
       });
+      /* The worker hands over a module's shared interrupt words once; an abort raises their cancel word from here. */
+      channel.onNotify('interruptWords', (handoff) => {
+        interrupt = handoff;
+      });
       // We deliberately do NOT `await channel.ready` here — the fake
       // worker used in unit tests never replies. The runtime client
       // will await readiness before issuing any RPC. Production
@@ -301,7 +307,7 @@ export const webWorkerClient = (
   return {
     id: webWorkerId,
     signalDocumentAbort(evaluationId, generation, reason) {
-      return signalDocumentAbort(ensurePools().signalBuffer, evaluationId, generation, reason);
+      return signalDocumentAbort(ensurePools().signalBuffer, evaluationId, generation, reason, interrupt);
     },
     operationTimeoutRecovery: {
       kind: 'terminable',

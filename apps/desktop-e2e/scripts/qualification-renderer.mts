@@ -13,8 +13,10 @@ import { recordCdpAttachFailure, snapshotTargets } from './qualification-cdp-dia
 import { waitForCommittedDocument } from './qualification-cdp-ready.mjs';
 /* oxlint-disable-next-line no-restricted-imports -- Installed qualification owns the bounded native close driver. */
 import { requestQualificationQuit } from './qualification-quit.mjs';
-/* oxlint-disable-next-line no-restricted-imports -- The notice's own steps; a UI test runs them on the shipping notice. */
+/* oxlint-disable no-restricted-imports -- The notice's own steps; a UI test runs them on the shipping notice. */
+// eslint-disable-next-line @nx/enforce-module-boundaries -- A dependency-free test contract beside the notice; no production dependency.
 import { driveFailedUpdateCard, waitForUpdateReady } from '../../ui/app/components/nav/desktop-update.qualification.js';
+/* oxlint-enable no-restricted-imports */
 
 const source =
   'from dataclasses import dataclass\nfrom build123d import Box, Shape\n\n@dataclass(frozen=True)\nclass Params:\n    width: float = 12\n    depth: float = 18\n    height: float = 6\n\ndef main(params: Params) -> Shape:\n    return Box(params.width, params.depth, params.height)\n';

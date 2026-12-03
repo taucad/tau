@@ -206,6 +206,7 @@ const createSession = (
     syncProjectRoots?: () => Promise<void>;
   }>,
   guard: ReturnType<typeof guardActors>,
+  clock = new StepClock(),
 ) => {
   const session = setup({
     schemas: { context: types<Record<string, never>>(), events: eventSchemas<{ type: 'noop' }>() },
@@ -216,6 +217,7 @@ const createSession = (
         reportFault: (error) => {
           throw error;
         },
+        clock,
       }),
     },
   }).createMachine({
@@ -236,7 +238,7 @@ const createSession = (
       },
     },
   });
-  return createActor(session, { clock: new StepClock(), inspect: guard.inspect });
+  return createActor(session, { clock, inspect: guard.inspect });
 };
 
 const readyContext = (overrides: Partial<FileManagerContext> = {}): FileManagerContext => ({
@@ -618,24 +620,22 @@ describe('host connector', () => {
     const guard = guardActors();
     const chat = createChatStore(new Map());
     const fileManager = createFileManager(readyContext());
+    const clock = new StepClock();
     const session = createSession(
       { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
       guard,
+      clock,
     );
     session.start();
     const [delivery] = chat.deliveries;
     const late = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = late.promise;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
-      await vi.advanceTimersByTimeAsync(90_000);
-      late.resolve('held');
 
-      await expect(answered).resolves.toEqual(['pending']);
-    } finally {
-      vi.useRealTimers();
-    }
+    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
+    await clock.advanceAsync(90_000);
+    late.resolve('held');
+
+    await expect(answered).resolves.toEqual(['pending']);
 
     session.stop();
     expect(guard.take()).toEqual([]);
@@ -645,25 +645,23 @@ describe('host connector', () => {
     const guard = guardActors();
     const chat = createChatStore(new Map());
     const fileManager = createFileManager(readyContext());
+    const clock = new StepClock();
     const session = createSession(
       { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
       guard,
+      clock,
     );
     session.start();
     const [delivery] = chat.deliveries;
     const queued = Promise.withResolvers<'held' | 'pending'>();
     agentHost.ratedAnswer = queued.promise;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
-      /* The reporter's whole 30 s drain bound and a slow grant read after it. */
-      await vi.advanceTimersByTimeAsync(45_000);
-      queued.resolve('held');
 
-      await expect(answered).resolves.toEqual(['held']);
-    } finally {
-      vi.useRealTimers();
-    }
+    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
+    /* The reporter's whole 30 s drain bound and a slow grant read after it, on the session's clock. */
+    await clock.advanceAsync(45_000);
+    queued.resolve('held');
+
+    await expect(answered).resolves.toEqual(['held']);
 
     session.stop();
     expect(guard.take()).toEqual([]);

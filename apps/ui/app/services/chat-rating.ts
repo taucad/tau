@@ -92,6 +92,8 @@ export class ChatRatings {
   /* Each project's record as last read from or written to the device: a view of the file, never a source of its own. */
   readonly #records = new Map<string, ChatRatingRecord>();
   readonly #reading = new Set<string>();
+  /* How many writes this page published per project: a read that left before one is older than what is shown. */
+  readonly #writes = new Map<string, number>();
   readonly #changes = new Map<string, Topic<void>>();
   readonly #deliveries = new Map<string, RatingDelivery>();
   /* One delivery pass at a time per project, so an entry is not delivered twice at once by this page. */
@@ -143,7 +145,7 @@ export class ChatRatings {
   public async rateRun(projectId: RatedProject, run: RatedRun, value: RunRatingValue): Promise<RunRatingValue> {
     const at = (this.#deps.now ?? Date.now)();
     const record = await this.#store(projectId).rate(run, value, at);
-    this.#publish(projectId, record);
+    this.#publishWritten(projectId, record);
     const entry = record.chats[run.chatId]?.[run.runId];
     if (entry === undefined) {
       throw new Error('The rating was not recorded.');
@@ -172,13 +174,14 @@ export class ChatRatings {
         return;
       }
       await this.#pass(projectId, async (current) => {
+        const publishRead = this.#readPublisher(projectId);
         let record: ChatRatingRecord;
         try {
           record = await this.#store(projectId).read();
         } catch {
           return;
         }
-        this.#publish(projectId, record);
+        publishRead(record);
         for (const { run, entry } of undeliveredRatings(record)) {
           // oxlint-disable-next-line no-await-in-loop -- one rating at a time, oldest first.
           await this.#deliver(projectId, current, { run, entry });
@@ -209,8 +212,9 @@ export class ChatRatings {
       return;
     }
     this.#reading.add(projectId);
+    const publishRead = this.#readPublisher(projectId);
     try {
-      this.#publish(projectId, await this.#store(projectId).read());
+      publishRead(await this.#store(projectId).read());
     } catch {
       /* Unreadable: no rating is shown, and the next rating's write reports it. */
     } finally {
@@ -218,9 +222,25 @@ export class ChatRatings {
     }
   }
 
-  #publish(projectId: string, record: ChatRatingRecord): void {
+  #show(projectId: string, record: ChatRatingRecord): void {
     this.#records.set(projectId, record);
     this.#changes.get(projectId)?.emit(undefined);
+  }
+
+  /** Show what a write left on disk: newer than any read still in flight. */
+  #publishWritten(projectId: string, record: ChatRatingRecord): void {
+    this.#writes.set(projectId, (this.#writes.get(projectId) ?? 0) + 1);
+    this.#show(projectId, record);
+  }
+
+  /** Called as a read leaves: shows its record only if no write was published meanwhile. */
+  #readPublisher(projectId: string): (record: ChatRatingRecord) => void {
+    const writes = this.#writes.get(projectId) ?? 0;
+    return (record) => {
+      if ((this.#writes.get(projectId) ?? 0) === writes) {
+        this.#show(projectId, record);
+      }
+    };
   }
 
   /** Run `step` with the project's published delivery after the pass before it; nothing when none is published. */
@@ -262,7 +282,7 @@ export class ChatRatings {
       return;
     }
     try {
-      this.#publish(projectId, await this.#store(projectId).markDelivered(run));
+      this.#publishWritten(projectId, await this.#store(projectId).markDelivered(run));
     } catch {
       /* Left unmarked: it is delivered again, and the hosts count it once. */
     }

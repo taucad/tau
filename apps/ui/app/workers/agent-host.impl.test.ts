@@ -7,6 +7,7 @@ import {
   browserHostLabels,
   closeParameterActors,
   hostBuildOf,
+  ratingAnswerWithoutEvidence,
   keepDeploymentFresh,
   swappable,
 } from '#workers/agent-host.impl.js';
@@ -51,6 +52,17 @@ describe('closeParameterActors', () => {
 
     expect(failures).toEqual([new Error('Parameter write for main.ts remains uncertain.')]);
     expect(actor.getSnapshot().status).toBe('stopped');
+  });
+});
+
+/* D11, D21 round 1: a host composed with no evidence holds a rating only when the page knew nobody is signed in. */
+describe('ratingAnswerWithoutEvidence', () => {
+  it('holds a rating for a signed-out page, which has nothing to report it under', () => {
+    expect(ratingAnswerWithoutEvidence({})).toBe('held');
+  });
+
+  it('leaves a rating pending when the page could not read the session', () => {
+    expect(ratingAnswerWithoutEvidence({ sessionUnread: true })).toBe('pending');
   });
 });
 

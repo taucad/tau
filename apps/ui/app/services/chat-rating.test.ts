@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatRatingPath } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
@@ -6,6 +7,7 @@ import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/
 import { ChatRatings, selectRatableRun, selectRunRating } from '#services/chat-rating.js';
 import type { RatingAnswer, RatingDelivery, RunRating } from '#services/chat-rating.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatSessionDeps } from '#services/chat-session-store.js';
 
 const chatId = 'chat_rated';
 
@@ -143,6 +145,36 @@ describe('ChatRatings', () => {
     expect(selectRunRating(reloaded.snapshot('project_1'), chatId, 'run1')).toBe('negative');
   });
 
+  /* D21 round 1: a read that left before a rating was written never shows the run unrated after it. */
+  it('should keep showing a rating when an older read of the record answers after it was written', async () => {
+    const disk = device();
+    const page = disk.open();
+    const readFile = disk.client.readFile;
+    const late = Promise.withResolvers<void>();
+    const stale = vi.spyOn(disk.client, 'readFile').mockImplementationOnce(async (path: string) => {
+      /* What the file held when this read left: nothing yet. */
+      const before = readFile(path);
+      before.catch(() => undefined);
+      await late.promise;
+      return before;
+    });
+    page.subscribe('project_1', () => undefined);
+    expect(stale).toHaveBeenCalledOnce();
+
+    await page.rateRun('project_1', run, 'negative');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    late.resolve();
+    await vi.waitFor(async () => {
+      await expect(stale.mock.results[0]?.value).rejects.toThrow('ENOENT');
+    });
+    /* Past every step of the late read. */
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+  });
+
   it('should change nothing on a second rating of the same run', async () => {
     const disk = device();
     const { deliver } = hosts('held');
@@ -275,10 +307,12 @@ describe('ChatRatings', () => {
 
   it('should keep nothing about a rating in the page: the store keeps no rating of its own', async () => {
     const disk = device();
-    /* Only the record calls reach this client. */
-    type Files = NonNullable<NonNullable<ConstructorParameters<typeof ChatSessionStore>[0]>['files']>;
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- a record client standing in for the worker's.
-    const files = { get: () => ({ client: disk.client }), subscribe: () => () => undefined } as unknown as Files;
+    /* Only the record calls reach this client; any other call fails the row. */
+    const client = mock<ChatSessionDeps['client']>({
+      readFile: disk.client.readFile,
+      writeFile: disk.client.writeFile,
+    });
+    const files = { get: () => ({ client }), subscribe: () => () => undefined };
     const store = new ChatSessionStore({ files });
 
     await store.ratings.rateRun('project_1', run, 'positive');

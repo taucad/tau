@@ -779,6 +779,18 @@ export const closeParameterActors = async (actors: ReadonlyMap<string, Parameter
 };
 
 /**
+ * A rating's answer from a host composed with no evidence (chat reconnect D11): `held` when the page knew nobody is
+ * signed in, so there is nothing to report it under; `pending` when it could not read the session, so the page
+ * delivers it again to a host composed once the session is read.
+ *
+ * @param provide - The provide message's session facts.
+ * @returns The answer.
+ * @public
+ */
+export const ratingAnswerWithoutEvidence = (provide: Readonly<{ sessionUnread?: true | undefined }>): RatingAnswer =>
+  provide.sessionUnread === true ? 'pending' : 'held';
+
+/**
  * Open one project host from the ports and defaults the page provided (RH-S8, RH-S12). A failure part way closes
  * what it opened so far, newest first, and every port the provide transferred (W6.r1 round 3).
  *
@@ -1266,7 +1278,7 @@ const composeProjectHost = async (
     presented: (chatId, runId, at) => {
       evidence?.onPresented(chatId, runId, at);
     },
-    rated: async (rating) => (evidence === undefined ? 'held' : evidence.rate(rating)),
+    rated: async (rating) => (evidence === undefined ? ratingAnswerWithoutEvidence(provide) : evidence.rate(rating)),
     connect: (port) => {
       const channel = serveAgentChannel(port, launcher, {
         build: agentHostWorkerBuild,

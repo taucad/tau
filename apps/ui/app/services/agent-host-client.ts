@@ -847,19 +847,18 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    * The session's user for a provide in `live`: one read per worker, which every provide in it shares, read again once
    * the session changed (R21). A read the auth server did not answer is not kept, so the next provide reads again.
    */
-  const sessionPrincipalIn = async (live: Incarnation): Promise<string | undefined> => {
+  const sessionPrincipalIn = async (live: Incarnation): Promise<SessionRead> => {
     const cached = live.session;
     if (cached?.changes === sessionChanges) {
-      const { principal } = await cached.read;
-      return principal;
+      return cached.read;
     }
     const session = { changes: sessionChanges, read: readSession() };
     live.session = session;
-    const { principal, answered } = await session.read;
-    if (!answered && live.session === session) {
+    const read = await session.read;
+    if (!read.answered && live.session === session) {
       live.session = undefined;
     }
-    return principal;
+    return read;
   };
 
   /** Give the live worker a new host incarnation for the project, with fresh bridges (RH-R4). */
@@ -870,7 +869,10 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     onPosted: (hostId: string) => void,
   ): Promise<string> => {
     const options = registrationOf(projectId);
-    const principal = await (options.principal === undefined ? sessionPrincipalIn(live) : options.principal());
+    const { principal, answered } =
+      options.principal === undefined
+        ? await sessionPrincipalIn(live)
+        : { principal: await options.principal(), answered: true };
     const {
       computeMode,
       fileSystemPort,
@@ -907,6 +909,8 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
           runtimeConfig: options.runtimeConfig,
           testingEnabled: options.testingEnabled,
           ...(principal === undefined ? {} : { principal }),
+          /* No principal from an unanswered read is not "signed out": the host leaves a rating pending (D11). */
+          ...(answered ? {} : { sessionUnread: true as const }),
           release: readBuildRelease(),
           ...telemetryContextOf(pageTelemetry()?.workerContext()),
         },

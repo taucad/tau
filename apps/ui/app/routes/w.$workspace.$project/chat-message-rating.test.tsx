@@ -155,7 +155,8 @@ describe('ChatMessageRating', () => {
     await waitFor(() => {
       expect(container.firstElementChild?.getAttribute('aria-busy')).toBe('true');
     });
-    expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
+    /* Not pressed until the record holds it: the choice is only being written. */
+    expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Bad reply' })).toHaveProperty('disabled', true);
 
@@ -171,10 +172,15 @@ describe('ChatMessageRating', () => {
   it('says so when the rating could not be written, and leaves the reply unrated', async () => {
     client.writeFile.mockRejectedValueOnce(new Error('disk full'));
     render(<ChatMessageRating messageId='reply-2' />);
+    /* The live region is there before anything goes wrong, so its message is announced when it appears. */
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Bad reply' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Rating not saved');
+    await waitFor(() => {
+      expect(status).toHaveTextContent('Rating not saved');
+    });
     expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', false);
 
@@ -182,7 +188,7 @@ describe('ChatMessageRating', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
     });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(status).toHaveTextContent('');
   });
 
   it('asks for feedback consent by the rating itself: records the grant, then rates', async () => {

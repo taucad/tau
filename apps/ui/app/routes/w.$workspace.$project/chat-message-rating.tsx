@@ -85,7 +85,8 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
     }
   };
 
-  const shown = rating ?? (isPending ? writing.value : undefined);
+  /* The choice being written is shown dimmed, and pressed only once the record holds it. */
+  const pendingValue = isPending ? writing.value : undefined;
   return (
     <span className='flex flex-row items-center' aria-busy={isPending}>
       {choices.map(({ value, label, Icon }) => (
@@ -95,21 +96,20 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
           variant='ghost'
           className='pointer-coarse:size-8'
           aria-label={label}
-          aria-pressed={shown === value}
+          aria-pressed={rating === value}
           title={`${label} (shared with Tau to improve replies)`}
           disabled={isDeciding || isPending || (rating !== undefined && rating !== value)}
           onClick={async () => {
             await rate(value);
           }}
         >
-          <Icon className={shown === value ? (isPending ? 'opacity-50' : 'fill-current') : undefined} />
+          <Icon className={rating === value ? 'fill-current' : pendingValue === value ? 'opacity-50' : undefined} />
         </Button>
       ))}
-      {isFailed ? (
-        <span role='status' className='ml-1 text-xs text-destructive'>
-          Rating not saved. Try again.
-        </span>
-      ) : undefined}
+      {/* Always present, so a screen reader announces the message when it appears. */}
+      <span role='status' className={isFailed ? 'ml-1 text-xs text-destructive' : undefined}>
+        {isFailed ? 'Rating not saved. Try again.' : ''}
+      </span>
     </span>
   );
 }

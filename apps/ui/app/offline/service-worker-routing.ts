@@ -28,8 +28,9 @@ import {
   buildFloorMessageType,
   serviceWorkerMessageType,
   skipWaitingMessageType,
+  versionStateMessageType,
 } from '#offline/pwa-messages.js';
-import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
+import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** Milliseconds a network-first document waits for the network before the precached one answers (B5's bound). */
 export const navigationNetworkTimeout = 3000;
@@ -241,3 +242,44 @@ export const activatesWorker = (data: unknown, buildId: number): boolean => {
   }
   return type === activateIfBuildMessageType && buildId !== 0 && pageBuildId === buildId;
 };
+
+/**
+ * Whether a message asks this worker whether its version is whole (`versionStateMessageType`, R7).
+ *
+ * @param data - The message.
+ * @returns `true` for the question.
+ */
+export const isVersionStateQuery = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as { type?: unknown }).type === versionStateMessageType;
+
+/**
+ * Whether the worker's precache list is fully stored: every cache key of the list is (R7's `version_whole`). The list
+ * is the precached tier, today the T1 closure, not every file of the version.
+ *
+ * @param cacheKeys - The cache key of every entry of the worker's list.
+ * @param stored - The keys the precache holds.
+ * @returns `true` when none is missing.
+ */
+export const isVersionWhole = (cacheKeys: Iterable<string>, stored: ReadonlySet<string>): boolean => {
+  for (const key of cacheKeys) {
+    if (!stored.has(key)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * The worker's answer to the version-state question (R7): whether its precache list is fully stored, and the build that
+ * list belongs to, so the page can tell its own build's worker from another's.
+ *
+ * @param cacheKeys - The cache key of every entry of the worker's list.
+ * @param stored - The keys the precache holds.
+ * @param buildId - The worker's own build.
+ * @returns The answer to post on the page's port.
+ */
+export const answerVersionState = (
+  cacheKeys: Iterable<string>,
+  stored: ReadonlySet<string>,
+  buildId: number,
+): VersionStateAnswer => ({ type: versionStateMessageType, whole: isVersionWhole(cacheKeys, stored), buildId });

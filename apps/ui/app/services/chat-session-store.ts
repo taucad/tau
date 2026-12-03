@@ -165,6 +165,7 @@ import type { ChatMessageQueueActor, QueueAdvanceResult } from '@taucad/chat-ui/
 import { commandInvocation } from '@taucad/chat-ui/utils/at-reference.utils';
 import { logFacts, presentationErrorFacts } from '#services/chat-presentation-diagnostics.js';
 import { selectVisibleChatStatus } from '#services/chat-visible-status.js';
+import { selectRatableRun } from '#services/chat-rating.js';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
 
@@ -1690,30 +1691,6 @@ export class ChatSessionStore {
     };
   }
 
-  /**
-   * The ended run that answered a turn, which the account may rate (T12): the turn's last run that ended and whose
-   * current attempt appended its end. A live, unread or legacy run that names no turn is not ratable.
-   *
-   * @param chatId - The chat.
-   * @param turnId - The turn's user-message id.
-   * @returns The run id, or `undefined`.
-   * @public
-   */
-  public ratableRun(chatId: string, turnId: string): string | undefined {
-    const projection = this.#projectionContext(chatId);
-    if (projection === undefined || !selectCaughtUp(projection)) {
-      return undefined;
-    }
-    /* The turn's newest run, as a regenerated turn's earlier run stays in the ledger; an open one is not yet rated. */
-    const [runId, run] = Object.entries(projection.ledger.runs).findLast(([, entry]) => entry.turnId === turnId) ?? [
-      undefined,
-      undefined,
-    ];
-    /* A native pause also ends its attempt, but the run resumes: only an ended lifecycle closes the reply. */
-    const ended = run?.lifecycle === 'completed' || run?.lifecycle === 'failed' || run?.lifecycle === 'cancelled';
-    return ended && (run.appendState === 'terminal' || run.appendState === 'settled') ? runId : undefined;
-  }
-
   /** The rating this page gave a run, if any. @public */
   public ratingOf(chatId: string, runId: string): RunRating['value'] | undefined {
     return this.#ratings.get(`${chatId}\u0000${runId}`);
@@ -1724,7 +1701,7 @@ export class ChatSessionStore {
    * at all is the host's to decide from the account's feedback grant.
    *
    * @param chatId - The chat.
-   * @param runId - The run, from {@link ChatSessionStore.ratableRun}.
+   * @param runId - The run, from {@link selectRatableRun}.
    * @param value - The rating.
    * @returns The rating that stands.
    * @public

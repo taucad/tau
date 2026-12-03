@@ -22,9 +22,12 @@ pub enum Command {
     Restore {
         journal: String,
     },
+    AutoInherit {
+        path: String,
+    },
 }
 
-pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke | launch | restore --journal <path>>";
+pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke | launch | restore --journal <path> | auto-inherit --path <folder>>";
 
 fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -90,6 +93,10 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             let opts = options(rest, &["--journal"])?;
             Ok(Command::Restore { journal: take(&opts, "--journal").ok_or("restore needs --journal <path>")? })
         }
+        "auto-inherit" => {
+            let opts = options(rest, &["--path"])?;
+            Ok(Command::AutoInherit { path: take(&opts, "--path").ok_or("auto-inherit needs --path <folder>")? })
+        }
         other => Err(format!("unknown command {other:?}\n{USAGE}")),
     }
 }
@@ -115,6 +122,10 @@ mod tests {
         assert_eq!(
             parse(&args(&["setup", "--proxy-ports", "5000-5001", "--for-user", "S-1-5-21-1-2-3-1001"])).unwrap(),
             Command::Setup { for_user: "S-1-5-21-1-2-3-1001".into(), proxy_ports: vec![5000, 5001] }
+        );
+        assert_eq!(
+            parse(&args(&["auto-inherit", "--path", "C:\\store"])).unwrap(),
+            Command::AutoInherit { path: "C:\\store".into() }
         );
         assert_eq!(
             parse(&args(&["restore", "--journal", "C:\\j.json"])).unwrap(),
@@ -152,6 +163,7 @@ mod tests {
             &["setup", "--for-user", "S-1-5-21-1", "--for-user", "S-1-5-21-2"],
             &["setup", "--for-user"],
             &["restore"],
+            &["auto-inherit"],
             &[
                 "runner",
                 "--pipe-in",

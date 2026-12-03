@@ -1,0 +1,115 @@
+# PROBE BRANCH ONLY (claude/windows-update-probe, never merged; coordinator-approved diagnostic, 2026-12-03): install
+# signed 2088 on a fresh windows-2025 host as the runner's elevated admin, update it through the app to signed 2090, and
+# drive stage B's first Build123d render with the qualification harness in diagnostic mode (no receipts). Keeps the
+# desktop log, the sandbox install record and the runner/helper identities.
+name: Windows update probe
+
+on:
+  push:
+    branches: [claude/windows-update-probe]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-update-probe
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Update 2088 to 2090, first render (job ${{ matrix.n }})
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    env:
+      NX_NO_CLOUD: 'true'
+      pnpm_config_verify_deps_before_run: error
+      GH_TOKEN: ${{ github.token }}
+      TAU_QUALIFICATION_DIAGNOSTIC: '1'
+      TAU_DESKTOP_QUALIFICATION_SCOPE: windows
+      TAU_QUALIFICATION_GRAPHICS: stock
+      TAU_QUALIFICATION_DISPOSABLE_HOST: '1'
+      TAU_QUALIFICATION_DIRECTORY: ${{ github.workspace }}/out/route-qualification
+      TAU_QUALIFICATION_ROUTE: windows-nsis
+      TAU_QUALIFICATION_SCENARIO: chain
+      TAU_QUALIFICATION_CHANNEL: staging
+      TAU_WINDOWS_PUBLISHER: 'CN=TAUCAD LIMITED, O=TAUCAD LIMITED, L=Auckland, S=Auckland, C=NZ'
+      TAU_APPIMAGE_PUBLIC_KEYS: '{}'
+    steps:
+      - name: Keep committed line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nx
+      - name: Read the candidate runs
+        shell: pwsh
+        run: |
+          $runs = @(Get-Content -LiteralPath apps/desktop/scripts/probe/candidates.txt | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+          "TAU_QUALIFICATION_RUN_A=$($runs[0])" >> $env:GITHUB_ENV
+          "TAU_QUALIFICATION_RUN_B=$($runs[1])" >> $env:GITHUB_ENV
+          "TAU_QUALIFICATION_RUN_C=$($runs[1])" >> $env:GITHUB_ENV
+      - name: Start the staging watch
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out/probe | Out-Null
+          $arguments = @('-NoLogo','-NoProfile','-File','apps/desktop/scripts/probe/windows-staging-watch.ps1','-Out',"$PWD/out/probe/watch.log",'-Minutes','85')
+          Start-Process pwsh -ArgumentList $arguments -WindowStyle Hidden
+      - name: Drive the update and stage B's first render
+        run: pnpm nx run desktop:qualify-installed-route
+      - name: Remove only this run's temporary TLS trust even after failure
+        if: always()
+        run: pnpm nx run desktop:cleanup-qualification-trust
+      - name: Keep the native preparation evidence
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:APPDATA 'Tau Staging\logs\desktop.log'
+          if (Test-Path -LiteralPath $log) {
+            Select-String -LiteralPath $log -Pattern ' (native\.[\w.-]+|services\.shell[\w.-]*|main\.ready|kernel\.[\w.-]+|updater\.[\w.-]+) ' |
+              ForEach-Object { $_.Line } | Set-Content -Encoding utf8 out/probe/native-events.log
+            Get-Content out/probe/native-events.log
+          } else { 'no desktop.log' }
+          $profile = Join-Path $env:APPDATA 'Tau Staging'
+          if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
+          if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
+          Start-Sleep -Seconds 3
+          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|STORE|PUBLISHED|SCAN done) ' }
+      - name: Keep the sandbox install record and the runner and helper identities
+        if: always()
+        shell: pwsh
+        run: |
+          $record = Join-Path $env:ProgramData 'Tau\Sandbox\install.json'
+          if (Test-Path -LiteralPath $record) {
+            $r = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+            "record version=$($r.version) runner=$($r.runner)"
+            Copy-Item -LiteralPath $record out/probe/install.json
+            $files = @($r.runner) + @(Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -Recurse -Filter tau-windows-sandbox.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+            foreach ($f in $files) {
+              if (Test-Path -LiteralPath $f) {
+                $sig = Get-AuthenticodeSignature -LiteralPath $f
+                $item = Get-Item -LiteralPath $f
+                "IDENTITY $f sha256=$((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash) bytes=$($item.Length) version=$($item.VersionInfo.FileVersion) signer=$($sig.SignerCertificate.Subject) timestamp=$($sig.TimeStamperCertificate.NotBefore) status=$($sig.Status)"
+              } else { "IDENTITY $f missing" }
+            }
+          } else { 'no install record' }
+          $log = Join-Path $env:APPDATA 'Tau Staging\logs\desktop.log'
+          if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log out/probe/desktop.log }
+          Get-ChildItem -Path "$env:APPDATA\Tau Staging\logs" -Force -ErrorAction SilentlyContinue | ForEach-Object { "log: $($_.Name) $($_.Length)" }
+          Copy-Item -Path "$env:APPDATA\Tau Staging\logs\*" -Destination out/probe/ -ErrorAction SilentlyContinue
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-update-probe-${{ matrix.n }}
+          path: |
+            out/probe/
+            out/route-qualification/renderer-*.json
+            out/route-qualification/renderer-*.png
+          if-no-files-found: warn
+          retention-days: 7

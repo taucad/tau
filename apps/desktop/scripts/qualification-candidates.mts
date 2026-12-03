@@ -79,7 +79,12 @@ export const fetchQualificationCandidates = async (options: {
   scope: string;
   kind: 'ci' | 'vm';
 }): Promise<readonly [QualificationCandidateInput, QualificationCandidateInput, QualificationCandidateInput]> => {
-  if (!/^[a-f\d]{40}$/u.test(options.sourceCommit) || new Set(options.runIds).size !== 3) {
+  /* PROBE BRANCH ONLY (claude/windows-update-probe): A and B are real candidates; C repeats B and is never installed. */
+  const diagnosticChain =
+    process.env['TAU_QUALIFICATION_DIAGNOSTIC'] === '1' &&
+    options.runIds[0] !== options.runIds[1] &&
+    options.runIds[1] === options.runIds[2];
+  if (!/^[a-f\d]{40}$/u.test(options.sourceCommit) || (!diagnosticChain && new Set(options.runIds).size !== 3)) {
     throw new Error('Qualification requires exact source and three distinct candidate runs');
   }
   const fetchOne = async (runId: string, stage: string): Promise<QualificationCandidateInput> => {
@@ -113,6 +118,9 @@ export const fetchQualificationCandidates = async (options: {
   };
   const a = await fetchOne(options.runIds[0], 'a');
   const b = await fetchOne(options.runIds[1], 'b');
+  if (diagnosticChain) {
+    return [a, b, b];
+  }
   const c = await fetchOne(options.runIds[2], 'c');
   assertQualificationSource({
     sourceCommit: c.manifest.sourceCommit,

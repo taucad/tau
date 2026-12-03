@@ -6,7 +6,7 @@
 /* oxlint-disable no-await-in-loop -- Native install/restart stages and evidence reads are intentionally ordered. */
 /* eslint-disable @typescript-eslint/naming-convention -- Child process environment uses its external names. */
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createReadStream } from 'node:fs';
+import { createReadStream, mkdirSync, openSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, stat, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { linuxInstallation } from '#shared/linux-installation.js';
+import { stagingPackageVersion } from '#shared/desktop-release.js';
 import { createWindowsPowerShellEnvironment } from '#main/windows-signature.js';
 import { promisify } from 'node:util';
 import { defaultDependencyStore } from '@taucad/host';
@@ -230,12 +231,31 @@ const snapshotObjects = async (root: string, prefix = ''): Promise<Map<string, Q
   }
   return result;
 };
+/* PROBE BRANCH ONLY: a C identity the app admits (its tag and version with the prerelease number raised). */
+const diagnosticIdentity = (
+  identity: { tag: string; version: string; sourceCommit: string },
+  raise: number,
+): { tag: string; version: string; sourceCommit: string } => {
+  const sequence = Number(/-staging\.(\d+)$/u.exec(identity.tag)![1]) + raise;
+  return {
+    ...identity,
+    tag: identity.tag.replace(/-staging\.\d+$/u, `-staging.${String(sequence)}`),
+    version: stagingPackageVersion(sequence),
+  };
+};
 const main = async (): Promise<void> => {
   assertDisposableQualificationHost();
+  /* PROBE BRANCH ONLY (claude/windows-update-probe, never merged): install A, update to B, drive B's first render and
+   * stop. It produces no receipt. */
+  const diagnostic =
+    process.env['TAU_QUALIFICATION_DIAGNOSTIC'] === '1' &&
+    process.env['GITHUB_REF'] === 'refs/heads/claude/windows-update-probe' &&
+    process.env['GITHUB_REPOSITORY'] === 'taucad/tau';
   if (
-    process.env['GITHUB_REF'] !== 'refs/heads/main' ||
-    process.env['GITHUB_EVENT_NAME'] !== 'workflow_dispatch' ||
-    process.env['GITHUB_REPOSITORY'] !== 'taucad/tau'
+    !diagnostic &&
+    (process.env['GITHUB_REF'] !== 'refs/heads/main' ||
+      process.env['GITHUB_EVENT_NAME'] !== 'workflow_dispatch' ||
+      process.env['GITHUB_REPOSITORY'] !== 'taucad/tau')
   ) {
     throw new Error('Authentic qualification requires the protected main dispatch');
   }
@@ -539,6 +559,10 @@ const main = async (): Promise<void> => {
     const installedA = await driver.install(candidate(0));
     if (route !== 'linux-apt') {
       for (const [index, input] of candidates.entries()) {
+        if (diagnostic && index === 2) {
+          feeds.push(feeds[1]!);
+          continue;
+        }
         const feed = await qualificationFeed({
           candidate: input,
           route,
@@ -698,7 +722,8 @@ const main = async (): Promise<void> => {
         startedAt: Date.now(),
         a: identity(0),
         b: identity(1),
-        c: identity(2),
+        /* PROBE BRANCH ONLY: C repeats B; the app admits only a higher version, and the diagnostic never installs C. */
+        c: diagnostic ? diagnosticIdentity(identity(2), 100_000) : identity(2),
       });
       let consumerLaunches = 0;
       const launch = async (): Promise<void> => {
@@ -934,6 +959,9 @@ const main = async (): Promise<void> => {
         }, `Installed ${stage} did not become ready`);
         currentPid = ready.pid;
         const rendered = await render(stage, ready.pid);
+        if (diagnostic && stage === 'b') {
+          throw new Error('DIAGNOSTIC: stage B first render completed after the update; stopping');
+        }
         if (!rendered) {
           throw new Error('Renderer evidence absent');
         }

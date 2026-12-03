@@ -19,9 +19,9 @@
  * | A navigation a class answers (`service-worker-routing.ts`), the class wholly stored | Its precached document, cache-first (shells) |
  * | The same, on a reload, while a newer worker installs or waits, or while this worker's build is below the last `minBuildId` a page handed it (FP2) | Network-first within 3 s, the precached document as the fallback |
  * | A loader-less app page's navigation (`/usage`, `/projects`, the project preview's sentinel shell, …), its document wholly stored | The browser's own navigation; the precached document only when it fails with a network error (`offline-only`) |
- * | Any other GET navigation, or one whose class is not wholly stored (the next class that claims it answers) | The browser's own navigation; Tau's offline notice only when it fails with a network error (`offline-only`) |
+ * | Any other GET navigation (marketing at `/` included), or one whose class is not wholly stored (the next class that claims it answers) | The browser's own navigation; Tau's offline notice only when it fails with a network error (`offline-only`) |
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
- * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5) |
+ * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5), so offline it is the one navigation that shows the browser's error page |
  * | A file the worker holds (precache, or cached on first use) | The cache |
  * | Any other request | None: the browser handles it. An `/assets/*` or `/csharp-language/*` file is then copied from the HTTP cache for offline use |
  *
@@ -49,6 +49,7 @@ import {
   isVersionStateQuery,
   navigationCandidate,
   navigationNetworkTimeout,
+  noticeDocument,
   readBuildFloorMessage,
 } from '#offline/service-worker-routing.js';
 import {
@@ -441,6 +442,7 @@ const answerNavigationEvent = async (event: FetchEventLike): Promise<Response> =
     tauEntry: candidate.workerClass.routeClass.id === 'home' ? await readTauEntry() : undefined,
     updatePending: scope.registration.installing !== null || scope.registration.waiting !== null,
     shellInBounds: isShellInBounds({ buildId: workerBuildId, floor: buildFloor }),
+    notice: complete.has(noticeDocument) ? noticeDocument : undefined,
   });
   if (answer.kind === 'network') {
     return readNavigation(event);

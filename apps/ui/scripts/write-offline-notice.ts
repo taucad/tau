@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 /* oxlint-disable no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
-import { edgeShellClasses, offlineNoticeFile, shellDocumentFile } from '../app/lib/route-classes.ts';
+import { appStartUrl, edgeShellClasses, offlineNoticeFile, shellDocumentFile } from '../app/lib/route-classes.ts';
 import { tauInlineScriptHashes } from '../app/lib/inline-script-hashes.ts';
 import { renderOfflineNotice } from '../app/offline/offline-notice.ts';
 /* oxlint-enable no-restricted-imports */
@@ -46,6 +46,6 @@ export const writeOfflineNotice = (clientDirectory: string): string => {
   }
   const file = join(clientDirectory, offlineNoticeFile);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, renderOfflineNotice({ stylesheets, clientFactsScript }));
+  writeFileSync(file, renderOfflineNotice({ stylesheets, clientFactsScript, homeHref: appStartUrl }));
   return offlineNoticeFile;
 };

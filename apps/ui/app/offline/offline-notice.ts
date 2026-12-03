@@ -24,11 +24,12 @@ export const offlineNoticeHomeClass = `${buttonBase} border bg-background shadow
 /**
  * The notice document.
  *
- * @param head - The app's stylesheets and its theme script (`clientFactsScript`), as the Home shell carries them.
+ * @param head - The app's stylesheets and its theme script (`clientFactsScript`), as the Home shell carries them, and
+ *   the Home link (`appStartUrl`, which the worker answers from the Home shell offline).
  * @returns The HTML.
  */
 export const renderOfflineNotice = (
-  head: Readonly<{ stylesheets: readonly string[]; clientFactsScript: string }>,
+  head: Readonly<{ stylesheets: readonly string[]; clientFactsScript: string; homeHref: string }>,
 ): string => {
   const [title, body] = pageNeedsConnectionCopy;
   const stylesheets = head.stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`).join('');
@@ -43,7 +44,7 @@ export const renderOfflineNotice = (
     `<p class="text-sm text-muted-foreground">${body}</p>`,
     '<div class="flex flex-wrap justify-center gap-2">',
     `<a href="" class="${offlineNoticeRetryClass}">${offlineRetryLabel}</a>`,
-    `<a href="/?source=pwa" class="${offlineNoticeHomeClass}">${offlineHomeLabel}</a>`,
+    `<a href="${head.homeHref}" class="${offlineNoticeHomeClass}">${offlineHomeLabel}</a>`,
     '</div></section></main></body></html>',
   ].join('');
 };

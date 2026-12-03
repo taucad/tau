@@ -23,7 +23,7 @@
  *
  * Imports only the registry, which imports nothing, so the worker bundle stays small.
  */
-import { homeAppEntry, workerRouteClasses } from '#lib/route-classes.js';
+import { homeAppEntry, offlineNoticeFile, workerRouteClasses } from '#lib/route-classes.js';
 import type { WorkerRouteClass } from '#lib/route-classes.js';
 import {
   activateIfBuildMessageType,
@@ -36,6 +36,9 @@ import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-mess
 
 /** Milliseconds a network-first document waits for the network before the precached one answers (B5's bound). */
 export const navigationNetworkTimeout = 3000;
+
+/** Tau's offline notice, as the worker precaches it (offline-first course review Q4 A). */
+export const noticeDocument = `/${offlineNoticeFile}`;
 
 /** The classes the worker answers, from the registry. */
 export const workerClasses: readonly WorkerRouteClass[] = workerRouteClasses();
@@ -147,12 +150,15 @@ export const answerNavigation = (
     updatePending: boolean;
     /** Below the server's build floor, a cache-first class asks the network first within the 3 s bound (FP2). */
     shellInBounds: boolean;
+    /** {@link noticeDocument} while this worker wholly holds it; marketing at `/` falls back to it offline (Q4 A). */
+    notice?: string;
   }>,
 ): NavigationAnswer => {
   const { workerClass } = input.candidate;
   const url = new URL(input.request.url);
   if (workerClass.routeClass.id === 'home' && !homeAppEntry(url.searchParams, input.tauEntry)) {
-    return { kind: 'network' };
+    // Marketing: always the network's; offline, Tau's notice rather than the browser's error page.
+    return input.notice === undefined ? { kind: 'network' } : { kind: 'offline-only', document: input.notice };
   }
   if (workerClass.delivery !== 'cache-first') {
     return { kind: workerClass.delivery, document: workerClass.document };

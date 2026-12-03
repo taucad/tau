@@ -114,7 +114,7 @@ describe('navigationCandidate', () => {
     expect(navigationCandidate(navigation(path), origin, isPrecached)).toBeUndefined();
   });
 
-  /* Offline-first Q4 A: no offline reload shows the browser's error page. */
+  /* Offline-first Q4 A: no offline reload shows the browser's error page, but safe mode, which bypasses the worker. */
   it.each([
     // Pages that need the server, the not-found splat and any other URL no class claims.
     '/auth/cli',

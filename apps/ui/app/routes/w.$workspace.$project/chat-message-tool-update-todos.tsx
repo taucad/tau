@@ -29,11 +29,11 @@ const summaryOf = (part: Extract<UpdateTodosInvocation, { state: 'output-availab
 };
 
 /**
- * The transcript's record of one task-list update (D8).
+ * The transcript's record of one superseded task-list update (D8), as a row of its turn's activity.
  *
  * Starts folded on its summary line — "Tasks · 3 of 5 done · Slice the
- * pyramid" — and discloses the list as written on request. The live list
- * lives above the composer; this card is the history.
+ * pyramid" — and discloses the list as written on request. The chat's latest
+ * update is drawn as the standalone task card instead (`ChatTaskCard`).
  *
  * @param props - The tool part this message carries.
  * @param props.part - The `update_todos` invocation, in whatever state it is in.

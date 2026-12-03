@@ -26,6 +26,7 @@ import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
 import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import {
+  findLatestTaskListUpdate,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   isActivityPartActive,
@@ -73,6 +74,7 @@ import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-me
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
 import { ChatMessageToolUpdateTodos } from '#routes/w.$workspace.$project/chat-message-tool-update-todos.js';
+import { ChatTaskCard } from '#components/chat/chat-task-card.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import {
@@ -649,7 +651,12 @@ function renderActivityGroup(
   context: PartRenderContext,
 ): React.JSX.Element | undefined {
   if (group.kind === 'singleton') {
-    return renderAssistantPart(group.part, group.partIndex, context);
+    const { part } = group;
+    /* Only the chat's latest task-list update stands alone (the grouping promotes it): it draws the task card. */
+    if (part.type === 'tool-update_todos' && (part.state === 'input-available' || part.state === 'output-available')) {
+      return <ChatTaskCard key={part.toolCallId} items={part.input.items} />;
+    }
+    return renderAssistantPart(part, group.partIndex, context);
   }
 
   if (group.category === 'reasoning') {
@@ -801,7 +808,11 @@ function AssistantParts({
   readonly createdAt: number | undefined;
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
-  const groups = useMemo(() => groupAssistantParts(parts), [parts]);
+  /* The chat shows one task card: its latest task-list update's, wherever in the transcript that update sits. */
+  const latestTaskList = useChatSelector((state) =>
+    findLatestTaskListUpdate(state.messageOrder.map((id) => state.messagesById.get(id))),
+  );
+  const groups = useMemo(() => groupAssistantParts(parts, { promotedPart: latestTaskList }), [parts, latestTaskList]);
   const lastGroupIndex = groups.length - 1;
   const isMessageActive = useChatSelector(
     (state) => state.messageOrder.at(-1) === messageId && state.status === 'streaming',

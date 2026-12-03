@@ -619,7 +619,7 @@ describe('ChatMessage activity composition', () => {
     expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-settled', 'true');
   });
 
-  it('keeps one group across a task-list update and a session record that draws nothing', () => {
+  it("splits the activity around the chat's latest task-list update, which stands alone as the task card", () => {
     const message: MyUIMessage = {
       id: 'msg-one-group',
       role: 'assistant',
@@ -644,9 +644,49 @@ describe('ChatMessage activity composition', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(1);
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files, updated tasks');
-    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(2);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
+  });
+
+  it('draws one task card for the whole chat, from its latest update, and folds earlier updates into their activity', () => {
+    const update = (toolCallId: string, status: 'pending' | 'in_progress' | 'done'): MyUIMessage['parts'][number] => ({
+      type: 'tool-update_todos',
+      toolCallId,
+      state: 'output-available',
+      input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status }] },
+      output: {
+        path: '.tau/chats/chat_01/todo.yaml',
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
+        counts: { pending: 0, in_progress: 0, done: 0, [status]: 1 },
+      },
+    });
+    const first: MyUIMessage = {
+      id: 'msg-first',
+      role: 'assistant',
+      parts: [update('todos-1', 'pending'), readPart('read-1'), update('todos-2', 'in_progress'), readPart('read-2')],
+    };
+    const second: MyUIMessage = {
+      id: 'msg-second',
+      role: 'assistant',
+      parts: [readPart('read-3'), update('todos-3', 'done'), readPart('read-4')],
+    };
+    setMessages([first, second]);
+
+    render(
+      <>
+        <ChatMessage messageId={first.id} />
+        <ChatMessage messageId={second.id} />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('chat-task-card')).toHaveLength(1);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
+    // The first turn keeps its two updates as rows of one activity group; the second splits around the card.
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(3);
+    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute(
+      'data-summary',
+      'Updated tasks, read files',
+    );
   });
 });
 
@@ -863,7 +903,7 @@ describe('ChatMessage older turn fold', () => {
     expect(document.body).toHaveFocus();
   });
 
-  it('keeps the answer in view, and folds the tick after it, when the turn ends on ticking off its task list', () => {
+  it('keeps the answer and the task card in view when the turn ends on ticking off its task list', () => {
     const ticked: MyUIMessage = finished(
       {
         id: 'msg-ticked',
@@ -888,8 +928,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={ticked.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked for 12s · read files, updated tasks$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked for 12s · read files$/u })).toBeVisible();
     expect(screen.getByText('Done. The bracket is now 4 mm thick.')).toBeVisible();
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Thicken the bracket');
     expect(screen.queryAllByTestId('chat-activity-group')).toHaveLength(0);
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
   });

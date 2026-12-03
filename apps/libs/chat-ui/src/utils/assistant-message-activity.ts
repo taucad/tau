@@ -71,7 +71,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-screenshot', 'screenshot'],
   ['tool-test_model', 'test'],
   ['tool-shell', 'execute'],
-  // The tray above the composer owns the live task list; an update is one more routine row of the turn's record.
+  // The chat's latest task-list update stands on its own as the task card; a superseded one is a routine row.
   ['tool-update_todos', 'plan'],
 ]);
 
@@ -429,13 +429,48 @@ export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): nu
 };
 
 /**
+ * Whether a part is a task-list update whose list is fully written and was not refused: one the task card can show.
+ *
+ * @param part - Any assistant message part.
+ * @returns True for a native `update_todos` call with its input complete, whatever its output.
+ */
+export const isShowableTaskListUpdate = (part: MyMessagePart): boolean =>
+  part.type === 'tool-update_todos' && (part.state === 'input-available' || part.state === 'output-available');
+
+/**
+ * The chat's latest showable task-list update: the one update the transcript draws as its task card.
+ *
+ * @param messages - The chat's messages in order, each with its parts.
+ * @returns The update's part, or `undefined` while the chat has no showable update.
+ */
+export const findLatestTaskListUpdate = (
+  messages: ReadonlyArray<{ readonly parts: readonly MyMessagePart[] } | undefined>,
+): MyMessagePart | undefined => {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const found = messages[index]?.parts.findLast((part) => isShowableTaskListUpdate(part));
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+/**
  * Group adjacent reasoning and tool activity while preserving order.
  *
  * Reasoning between or beside tool calls belongs to that activity group, so a
  * thought never splits one semantic summary. A run with no tool call stays a
- * standalone reasoning group.
+ * standalone reasoning group. The promoted call (the chat's latest task-list
+ * update) stands on its own, so the activity around it splits in two.
+ *
+ * @param parts - The message's parts.
+ * @param options - `promotedPart` is the one part drawn as a standalone card instead of an activity row.
+ * @returns The groups, in order.
  */
-export const groupAssistantParts = (parts: readonly MyMessagePart[]): ActivityGroup[] => {
+export const groupAssistantParts = (
+  parts: readonly MyMessagePart[],
+  options: { readonly promotedPart?: MyMessagePart } = {},
+): ActivityGroup[] => {
   const groups: ActivityGroup[] = [];
   let pendingParts: MyMessagePart[] = [];
   let pendingIndices: number[] = [];
@@ -458,8 +493,10 @@ export const groupAssistantParts = (parts: readonly MyMessagePart[]): ActivityGr
     pendingIndices = [];
   };
 
+  const categoryOf = (part: MyMessagePart): ActivityCategory =>
+    part === options.promotedPart ? 'data' : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {
-    const category = cachedCategory(part);
+    const category = categoryOf(part);
     if (category === 'skip') {
       continue;
     }

@@ -12,6 +12,7 @@ import {
   classifyActivityPart,
   describeActivity,
   findLastMeaningfulPartIndex,
+  findLatestTaskListUpdate,
   groupAssistantParts,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
@@ -214,6 +215,30 @@ describe('assistant message activity', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ kind: 'aggregated', summary: 'Read files, updated tasks, ran commands' });
     expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating tasks');
+  });
+
+  it('stands the promoted task-list update alone, splitting the activity around it', () => {
+    const parts = [tool('tool-read_file'), tool('tool-update_todos'), tool('tool-shell')];
+    const groups = groupAssistantParts(parts, { promotedPart: parts[1] });
+
+    expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
+    expect(groups[1]).toMatchObject({ kind: 'singleton', part: parts[1], category: 'data' });
+  });
+
+  it("finds the chat's latest task-list update whose list is fully written", () => {
+    const update = (toolCallId: string, state: string): Part =>
+      ({ ...tool('tool-update_todos', state), toolCallId }) as unknown as Part;
+
+    const latest = update('b', 'output-available');
+
+    expect(
+      findLatestTaskListUpdate([
+        { parts: [update('a', 'output-available')] },
+        { parts: [latest, update('c', 'output-error'), update('d', 'input-streaming')] },
+        undefined,
+      ]),
+    ).toBe(latest);
+    expect(findLatestTaskListUpdate([{ parts: [tool('tool-read_file')] }])).toBeUndefined();
   });
 
   it('lets a session record without a plan pass without splitting activity, and keeps one with a plan visible', () => {

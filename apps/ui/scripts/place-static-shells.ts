@@ -13,8 +13,8 @@
  * Each loader-less app page's offline document (offline-first course review Q4 A, `offlineDocumentPaths`) moves the same
  * way, to `__shell/offline/<path>/index.html`, and its data file goes: online every app page is the function's document.
  */
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 /* oxlint-disable no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
 import {
   edgeShellClasses,
@@ -28,7 +28,21 @@ import {
 /** One shell moved into place, relative to the client output directory. */
 export type PlacedShell = Readonly<{ from: string; to: string; removed: readonly string[] }>;
 
-/** Move one path's prerendered document to `to` and remove its data files. */
+/**
+ * Remove a moved document's emptied folders, deepest first, up to the client output: a static server answers a page's
+ * URL for a folder of that name with a redirect to its trailing-slash form (`express.static`), so none may remain.
+ */
+const removeEmptiedFolders = (clientDirectory: string, folder: string): void => {
+  const root = resolve(clientDirectory);
+  for (let current = resolve(folder); current !== root && current.startsWith(root); current = dirname(current)) {
+    if (readdirSync(current).length > 0) {
+      return;
+    }
+    rmdirSync(current);
+  }
+};
+
+/** Move one path's prerendered document to `to`, remove its data files and the folders that held only them. */
 const place = (
   clientDirectory: string,
   { label, path, to }: Readonly<{ label: string; path: string; to: string }>,
@@ -44,6 +58,7 @@ const place = (
   for (const file of removed) {
     rmSync(join(clientDirectory, file));
   }
+  removeEmptiedFolders(clientDirectory, dirname(from));
   return { from: document, to, removed };
 };
 

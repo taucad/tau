@@ -251,8 +251,9 @@ export function TopupModal({
    * generation and reads again. */
   const openReadGenerationRef = useRef<number>(undefined);
   /* The open read on its way, if any. Its answer applies only while it is still this read: closing the dialog or another
-   * owner replaces it, but going offline does not cancel it (in-flight requests stand; known state stays visible). */
-  const openReadRef = useRef<{ readonly owner: string }>(undefined);
+   * owner replaces it, but going offline does not cancel it (in-flight requests stand; known state stays visible). It is
+   * keyed by generation, so an owner's return (A→B→A) sends a new read. */
+  const openReadRef = useRef<{ readonly generation: number }>(undefined);
   const requestIdRef = useRef(createPaymentRequestId());
 
   const run = useCallback(
@@ -311,19 +312,18 @@ export function TopupModal({
       openReadRef.current = undefined;
       return;
     }
-    const owner = `${apiBaseUrl ?? ''}|${environment ?? ''}|${userId ?? ''}`;
-    // A read already answered in this generation, or one still on its way for this owner (going offline does not cancel it), stands.
+    // A read already answered in this generation, or one still on its way in it (going offline does not cancel it), stands.
     if (
       !apiBaseUrl ||
       !environment ||
       !userId ||
       openReadGenerationRef.current === generationValue ||
-      openReadRef.current?.owner === owner ||
+      openReadRef.current?.generation === generationValue ||
       (busyRef.current?.kind === 'step' && busyRef.current.generation === generationValue)
     ) {
       return;
     }
-    // A read sent for another owner is dropped now, so returning to that owner while offline reads afresh.
+    // A read sent in another generation is dropped now, so returning to that owner while offline reads afresh.
     if (openReadRef.current !== undefined) {
       openReadRef.current = undefined;
       openReadGenerationRef.current = undefined;
@@ -333,7 +333,7 @@ export function TopupModal({
       return;
     }
     const currentBinding = { apiBaseUrl, environment, ownerId: userId };
-    const read = { owner };
+    const read = { generation: generationValue };
     openReadRef.current = read;
     // oxlint-disable-next-line react/set-state-in-effect -- hide the prior identity's financial state before the owned GET
     setAction(undefined);

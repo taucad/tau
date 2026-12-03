@@ -1027,6 +1027,7 @@ describe('TopupModal offline', () => {
       expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
     });
     expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
   });
 
   it('reads again when owner A returns online after a session with no user', async () => {
@@ -1043,5 +1044,28 @@ describe('TopupModal offline', () => {
       expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
     });
     expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again when owner A returns online after a session with no user while A’s read is still waiting', async () => {
+    let answerFirst: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    session.current = { ...session.current, userId: undefined };
+    view.rerender(renderWith(undefined));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(undefined));
+    await act(async () => {
+      answerFirst([]);
+    });
+    // Owner A's return is a new session: its read is sent again, and the earlier read's late answer is dropped.
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
   });
 });

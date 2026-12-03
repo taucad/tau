@@ -90,6 +90,9 @@ $seen = @{}
 $labels = @{}
 $nextLabel = Get-Date
 $lastLive = ''
+$published = Join-Path (Split-Path $tmp) 'c'
+$scanned = @{}
+$firstSeen = @{}
 while ((Get-Date) -lt $deadline) {
   foreach ($event in @(Get-Event -ErrorAction SilentlyContinue)) {
     switch ($event.SourceIdentifier) {
@@ -97,11 +100,7 @@ while ((Get-Date) -lt $deadline) {
         $deleted++
         $gone = $event.SourceEventArgs.FullPath
         if ($deleted -le 400 -or ($deleted % 1000) -eq 0) { & $write "DELETED #$deleted $gone" }
-        # A seal launch just ended (its staged compiler or its self-test folder went): scan the closure it used.
-        if ($scans -lt 8 -and $gone -match '\\(?<attempt>[0-9a-f]{12})\\seal-[^\\]+\\tau-[\w-]+-(compile|seal)-[^\\]+$') {
-          $scans++
-          & $scan (Join-Path (Join-Path $tmp $Matches['attempt']) '0') "after $gone"
-        }
+        # Post-seal scans no longer start here: see the published-closure poll below.
       }
       'ren' { & $write "RENAMED $($event.SourceEventArgs.OldFullPath) -> $($event.SourceEventArgs.FullPath)" }
       'err' { & $write "WATCHER ERROR $($event.SourceEventArgs.GetException().Message)" }
@@ -114,7 +113,8 @@ while ((Get-Date) -lt $deadline) {
     $sample = (Get-Date).AddMilliseconds(250)
     $labelled = (Get-Date) -ge $nextLabel
     if ($labelled) { $nextLabel = (Get-Date).AddSeconds(2) }
-    foreach ($root in @(Get-ChildItem -LiteralPath $tmp -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName '0' })) {
+    # Staging descriptors are no longer sampled: every probe read stays out of the live staging folder.
+    foreach ($root in @(if ($false) { Get-ChildItem -LiteralPath $tmp -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName '0' } })) {
       foreach ($relative in @('', 'python', 'python\Lib', 'python\Lib\encodings', 'python\Lib\encodings\__init__.py', 'python\Lib\encodings\aliases.py', 'python\Lib\site-packages', 'python\Lib\site-packages\OCP', 'python\Lib\site-packages\PIL', 'python\Lib\site-packages\psutil', 'python\Lib\site-packages\jedi', 'python\Lib\site-packages\jedi\__init__.py', 'python\Lib\site-packages\numpy', 'python\Lib\site-packages\fontTools', 'python\Lib\site-packages\pygments', 'python\Lib\site-packages\pyparsing', 'python\Lib\site-packages\requests', 'python\Lib\site-packages\stack_data', 'python\Lib\site-packages\requests\__init__.py', 'python\DLLs', 'python\Lib\asyncio', 'python\Lib\collections', 'python\Lib\ctypes', 'python\Lib\concurrent', 'python\Lib\json', 'python\Lib\importlib')) {
         $path = if ($relative) { Join-Path $root $relative } else { $root }
         $now = try {
@@ -138,6 +138,17 @@ while ((Get-Date) -lt $deadline) {
       }) -join ' || '
     } else { 'no ledger' }
     if ($live -ne $lastLive) { $lastLive = $live; & $write "LIVE $live" }
+  }
+  # Each closure the app publishes (a sealed `c\<key>` with its receipt, renamed out of tmp): scan it once, a few
+  # seconds after it appears. The scan never reads the live staging folder, whose removal a scan's open handles can
+  # make fail (2088 probe run 47018853890 job 1).
+  foreach ($closure in @(Get-ChildItem -LiteralPath $published -Directory -ErrorAction SilentlyContinue)) {
+    if ($scanned.ContainsKey($closure.FullName)) { continue }
+    if (-not (Test-Path -LiteralPath (Join-Path $closure.FullName 'receipt.json'))) { continue }
+    if (-not $firstSeen.ContainsKey($closure.FullName)) { $firstSeen[$closure.FullName] = Get-Date; & $write "PUBLISHED $($closure.FullName)"; continue }
+    if (((Get-Date) - $firstSeen[$closure.FullName]).TotalSeconds -lt 5) { continue }
+    $scanned[$closure.FullName] = $true
+    & $scan $closure.FullName 'published closure'
   }
   if ((Get-Date) -ge $next) {
     $procs = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Tau%' OR Name LIKE 'tau%' OR Name LIKE 'python%' OR Name LIKE 'powershell%'" -ErrorAction SilentlyContinue |

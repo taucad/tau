@@ -1,4 +1,5 @@
 # Post-merge confirmation (2026-12-03): chain-3 A (2088, contains #3288); every job untreated, the app flips the store.
+# Probe-clean rerun: the watcher scans only published closures and never reads the live staging folder.
 # PROBE BRANCH ONLY (claude/windows-inapp-probe, never merged; operator-approved diagnostic, 2026-12-02): install one
 # signed chain-2 Windows candidate on a fresh windows-2025 host as the runner's elevated admin, drive stage A's first
 # Build123d render through the real app with the qualification harness in diagnostic mode (no receipts), and keep
@@ -109,7 +110,7 @@ jobs:
           if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
           if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
-          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|STORE|SCAN done) ' }
+          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|STORE|PUBLISHED|SCAN done) ' }
       - name: Keep the permission changes that protected a descriptor
         if: always()
         shell: pwsh

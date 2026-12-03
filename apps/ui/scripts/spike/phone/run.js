@@ -315,14 +315,29 @@ async function createProject() {
     note('project form did not appear');
     return;
   }
+  // Wait for hydration: a value set on the server-rendered input before React attaches is lost.
+  await waitFor(() => frame.contentWindow?.__reactRouterDataRouter, 60_000);
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  const field = frameDocument(frame).querySelector('input#project-name');
   const setter = Object.getOwnPropertyDescriptor(frame.contentWindow.HTMLInputElement.prototype, 'value').set;
-  setter.call(input, `Offline spike ${new Date().toISOString().slice(11, 19)}`);
-  input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  setter.call(field, `Offline spike ${new Date().toISOString().slice(11, 19)}`);
+  field.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   const button = [...frameDocument(frame).querySelectorAll('button')].find((b) => /Create Project/u.test(b.textContent ?? ''));
   button?.click();
+  setTimeout(() => {
+    if (frame.contentWindow?.location.pathname === '/projects/new') {
+      const form = field.closest('form');
+      if (form) {
+        form.requestSubmit();
+      } else {
+        field.dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }
+    }
+  }, 5000);
   const workspace = await waitFor(() => {
     const path = frame.contentWindow?.location.pathname ?? '';
-    return /^\/w\/[^/]+\/[^/?]+$/u.test(path) && frameDocument(frame)?.querySelector('[data-project-workspace]') ? path : undefined;
+    return /^\/w\/[^/]+\/[^/?]+$/u.test(path) && frameDocument(frame)?.querySelector('[data-project-workspace], [data-mobile-workspace]') ? path : undefined;
   }, 90_000);
   if (workspace) {
     run.project = { url: workspace, createdAt: new Date().toISOString() };
@@ -333,6 +348,41 @@ async function createProject() {
   }
   frames.classList.add('hidden');
   save();
+}
+
+/** Open the new project's entry file as a person would: Files (through Search, "Open files"), then main.ts. */
+async function openEntry(frame) {
+  const doc = () => frameDocument(frame);
+  const paneSelector = '[data-testid="file-tree-item"]';
+  const buttonNamed = (root, name) =>
+    [...(root?.querySelectorAll('button') ?? [])].find((element) => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === name);
+  const workbenchNav = doc()?.querySelector('nav[aria-label="Workbench"]');
+  if (!doc()?.querySelector(paneSelector) && workbenchNav) {
+    // The phone layout: Workbench, All, then Files in the "All surfaces" sheet.
+    buttonNamed(workbenchNav, 'All')?.click();
+    const sheet = await waitFor(() => [...(doc()?.querySelectorAll('[role="dialog"]') ?? [])].find((dialog) => buttonNamed(dialog, 'Files')), 15_000);
+    buttonNamed(sheet, 'Files')?.click();
+    await waitFor(() => doc()?.querySelector(paneSelector), 15_000);
+  }
+  if (!doc()?.querySelector(paneSelector)) {
+    doc()?.querySelector('button[aria-label="Search"]')?.click();
+    const input = await waitFor(() => doc()?.querySelector('input[placeholder^="Search projects, chats, and actions"]'), 15_000);
+    if (input) {
+      const setter = Object.getOwnPropertyDescriptor(frame.contentWindow.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'Open files');
+      input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+      const item = await waitFor(
+        () => [...(doc()?.querySelectorAll('[role="option"], [cmdk-item], button, div') ?? [])].find((element) => element.textContent?.trim() === 'Open files'),
+        15_000,
+      );
+      item?.click();
+    }
+  }
+  const entry = await waitFor(() => doc()?.querySelector('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]'), 20_000);
+  entry?.click();
+  const tab = await waitFor(() => [...(doc()?.querySelectorAll('[role="tab"]') ?? [])].filter((element) => element.textContent?.trim() === 'main.ts').at(-1), 20_000);
+  tab?.click();
+  return entry;
 }
 
 async function check(name, url, ready, extra) {
@@ -409,11 +459,10 @@ async function offlineChecks() {
   const main = (doc) => doc?.querySelector('main');
   await check('Home', '/', main);
   if (run.project?.url) {
-    const frame = await check('Local project with the editor', run.project.url, (doc) => doc.querySelector('[data-project-workspace]'));
+    const frame = await check('Local project with the editor', run.project.url, (doc) => doc.querySelector('[data-project-workspace], [data-mobile-workspace]'));
     // A new project opens no file: open its entry from Files, then look for the editor.
     const last = run.checks.at(-1);
-    const entry = frameDocument(frame)?.querySelector('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]');
-    entry?.click();
+    const entry = await openEntry(frame);
     const editor = await waitFor(() => frameDocument(frame)?.querySelector('.cm-editor .cm-content[contenteditable="true"]'), 30_000);
     last.entryOpened = Boolean(entry);
     last.editor = Boolean(editor);

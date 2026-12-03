@@ -200,6 +200,42 @@ jobs:
             | jq -S '[.[] | {id, instance_id, image: .config.image}] | sort_by(.id)' > "$RUNNER_TEMP/api-machines-before.json"
           echo "API Machines before: $(jq length "$RUNNER_TEMP/api-machines-before.json")"
 
+      # Charter D21: never two maintenance workers. When a process group leaves the
+      # config (the `workers` group absorbed `billing-operations` and
+      # `revisions-maintenance`), `flyctl deploy` starts the new group's Machine and
+      # removes the old group's in one step, so the old worker could overlap the
+      # new one. Stop the leaving groups' Machines first and confirm they stopped;
+      # the deploy then destroys them. Ids and group names only.
+      - name: Stop the Machines of process groups leaving the config
+        if: inputs.app == 'api' && steps.superseded.outputs.superseded != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
+          FLY_APP: ${{ steps.targets.outputs.fly_app }}
+          CONFIG_FILE: ${{ steps.targets.outputs.config_file }}
+        run: |
+          set -euo pipefail
+          declared="$(sed -n '/^\[processes\]$/,/^\[/{s/^\([a-z][a-z-]*\) = .*/\1/p}' "$CONFIG_FILE" | sort -u)"
+          [ -n "$declared" ] || { echo "::error::${CONFIG_FILE} declares no process group"; exit 1; }
+          flyctl machines list --app "$FLY_APP" --json > "$RUNNER_TEMP/groups.json"
+          leaving="$(jq -r --arg declared "$declared" '($declared | split("\n")) as $d
+            | .[] | select(.state == "started") | select((.config.metadata.fly_process_group // "") as $g | $g != "" and ($d | index($g) | not)) | .id' "$RUNNER_TEMP/groups.json")"
+          if [ -z "$leaving" ]; then
+            echo "No started Machine in a process group leaving ${CONFIG_FILE}"
+            exit 0
+          fi
+          for id in $leaving; do
+            group="$(jq -r --arg id "$id" '.[] | select(.id == $id) | .config.metadata.fly_process_group' "$RUNNER_TEMP/groups.json")"
+            echo "Stopping ${id} (${group}, leaving the config)"
+            flyctl machines stop "$id" --app "$FLY_APP"
+            now=""
+            for _ in $(seq 1 30); do
+              now="$(flyctl machines list --app "$FLY_APP" --json | jq -r --arg id "$id" '.[] | select(.id == $id) | .state')"
+              [ "$now" = "stopped" ] && break
+              sleep 5
+            done
+            [ "$now" = "stopped" ] || { echo "::error::Machine ${id} is ${now}, not stopped; not deploying"; exit 1; }
+          done
+
       - name: Deploy prebuilt image to Fly.io
         if: steps.superseded.outputs.superseded != 'true'
         run: |
@@ -279,6 +315,14 @@ jobs:
           for id in $(flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.state == "stopped") | .id'); do
             echo "Starting stopped Machine ${id}"
             flyctl machines start "$id" --app "$FLY_APP"
+            # The start returns once accepted; the checks below need it started.
+            now=""
+            for _ in $(seq 1 30); do
+              now="$(flyctl machines list --app "$FLY_APP" --json | jq -r --arg id "$id" '.[] | select(.id == $id) | .state')"
+              [ "$now" = "started" ] && break
+              sleep 5
+            done
+            [ "$now" = "started" ] || { echo "::error::Machine ${id} is ${now}, not started"; exit 1; }
           done
 
       # DM1 and DC4: a private app has no service, so it must have no IP address of

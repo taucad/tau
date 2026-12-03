@@ -345,6 +345,12 @@ export const checkOfflineDocument = (
   for (const file of [prerendered, ...data].filter((candidate) => input.exists(candidate))) {
     problems.push(`${file} is still in the client output, where it would answer requests the function serves`);
   }
+  const folder = input.path.replaceAll(/^\/+|\/+$/gu, '');
+  if (folder !== '' && !input.exists(prerendered) && input.exists(folder)) {
+    problems.push(
+      `${folder} is still in the client output, where a static server would redirect ${input.path} to ${input.path}/`,
+    );
+  }
   if (input.path.includes(shellSentinel) && input.html !== undefined) {
     for (const leak of findSentinelLeaks(input.html, shellSentinel)) {
       problems.push(`the shell renders its placeholder: ${leak}`);

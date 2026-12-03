@@ -33,8 +33,8 @@ export type RouteDelivery = 'static-shell' | 'prerendered' | 'function' | 'cdn-s
 
 /**
  * How the web app's one service worker answers a document request of a class (progressive loading PL7, ruling OD3).
- * The worker precaches the class's one document with the deploy it was built by, and replays it whole, headers
- * included; it never synthesises a document.
+ * The worker precaches the class's document, or its pages' documents ({@link DocumentRouteClass.offline}), with the
+ * deploy it was built by, and replays each whole, headers included; it never synthesises a document.
  *
  * - `cache-first`: from the precache, so an installed visitor opens the class with no request and offline. A reload, or
  *   a newer worker installing or waiting, asks the network first instead, so a reload never lands on a replaced deploy.
@@ -44,7 +44,8 @@ export type RouteDelivery = 'static-shell' | 'prerendered' | 'function' | 'cdn-s
  *   error, never on a timer; so online the page is always the function's document (offline-first course review Q4 A,
  *   {@link DocumentRouteClass.offline}).
  *
- * A class without one is never answered by the worker: its documents, data requests and everything else pass through.
+ * A class that names none, as {@link RouteClassBase.worker} or through {@link DocumentRouteClass.offline}, is never
+ * answered by the worker: its documents, data requests and everything else pass through.
  */
 export type WorkerDelivery = 'cache-first' | 'network-first' | 'offline-only';
 
@@ -77,8 +78,11 @@ type RouteClassBase = Readonly<{
   send?: readonly string[];
   /** The worker bundles a first send boots, by their entry's file stem (`agent-host.worker`), for the send tier. */
   sendWorkers?: readonly string[];
-  /** How the service worker answers the class's documents; absent when it never does. */
-  worker?: WorkerDelivery;
+  /**
+   * How the service worker answers the class's documents; absent when it answers none, or only the pages the class
+   * names in {@link DocumentRouteClass.offline}, which are always `offline-only`.
+   */
+  worker?: Exclude<WorkerDelivery, 'offline-only'>;
 }>;
 
 /** A class served by one prerendered document for all of its URLs. */
@@ -225,7 +229,6 @@ const offlineNoticeClass: DocumentRouteClass = {
   id: 'offline-notice',
   label: 'offline notice',
   delivery: 'prerendered',
-  worker: 'offline-only',
   routes: [],
 };
 

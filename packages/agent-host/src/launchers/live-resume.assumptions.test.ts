@@ -326,6 +326,7 @@ describe('LiveResume host assumption: a late subscriber', () => {
     expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
+  // Expected-failure: @rifont until 2026-12-30
   it.fails('should be sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)', async () => {
     const { received } = await joinMidBlock();
 
@@ -343,6 +344,7 @@ describe('LiveResume host assumption: a late subscriber', () => {
     expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
+  // Expected-failure: @rifont until 2026-12-30
   it.fails('should be sent the open block from offset 0 also after its checkpoint row, which retires nothing (red until W2, the host live tail)', async () => {
     const { received } = await joinAfterCheckpoint();
 

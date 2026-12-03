@@ -83,7 +83,19 @@ describe('placeOfflineDocuments (offline-first course review Q4 A)', () => {
     for (const path of offlineDocumentPaths) {
       expect(existsSync(join(client, `${path.slice(1)}/index.html`)), path).toBe(false);
       expect(existsSync(join(client, `${path.slice(1)}.data`)), path).toBe(false);
+      // Nor its emptied folder: a static server answers `/usage` for a `usage/` folder with a redirect to `/usage/`.
+      expect(existsSync(join(client, path.slice(1))), `${path} folder`).toBe(false);
     }
+  });
+
+  it('should keep a folder that still holds other files', () => {
+    writeAll();
+    write('projects/thumbnail.png', 'png');
+
+    placeOfflineDocuments(client);
+
+    expect(existsSync(join(client, 'projects/thumbnail.png'))).toBe(true);
+    expect(existsSync(join(client, 'projects/new'))).toBe(false);
   });
 
   it('should fail the build when the prerender wrote no document for a page', () => {

@@ -152,6 +152,13 @@ describe('checkOfflineDocument', () => {
     ]);
   });
 
+  it('should fail a page whose emptied folder is left in the client output, which a static server redirects to', () => {
+    const present = new Set(['__shell/offline/usage/index.html', 'usage']);
+    expect(checkOfflineDocument({ ...held(), exists: (file) => present.has(file) })).toStrictEqual([
+      '/usage: usage is still in the client output, where a static server would redirect /usage to /usage/',
+    ]);
+  });
+
   it('should fail a document whose static headers differ from the function document, so isolation would break offline', () => {
     const staticHeaders = matchingStaticHeaders();
     staticHeaders.delete('cross-origin-embedder-policy');

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -533,7 +533,7 @@ describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
     }
   });
 
-  it('should say the code is not on this device offline, with Try again as the one action', async () => {
+  it('should say the code is not on this device offline with a disabled Try again, then Reload Page online', async () => {
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     const onRetry = vi.fn();
     const onReload = vi.fn();
@@ -548,8 +548,18 @@ describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
       expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
       expect(screen.queryByText(/Reload to continue/u)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Reload Page' })).not.toBeInTheDocument();
-      // Still a new realm (FP9): the page's own Reload, never rendering the panel again.
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(onReload).not.toHaveBeenCalled();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      // Still a new realm (FP9): the page's own Reload, never rendering the panel again.
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
       expect(onReload).toHaveBeenCalledOnce();
       expect(onRetry).not.toHaveBeenCalled();
     } finally {

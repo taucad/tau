@@ -52,9 +52,12 @@ const reloadButton = (
   </Button>
 );
 
-/** Code that did not load offline: still a new realm (FP9), worded for a page that is offline (WP4). */
+/**
+ * Code that did not load offline: Try again is a new realm (FP9), which offline would load nothing new, so it waits for
+ * the network; the surface reads the outcome at render, so online it is Reload again (WP4, O4).
+ */
 const offlineRetryButton = (
-  <Button variant='outline' size='xs' onClick={reload}>
+  <Button variant='outline' size='xs' disabled onClick={reload}>
     <RefreshCcw className='size-3.5' />
     {offlineRetryLabel}
   </Button>

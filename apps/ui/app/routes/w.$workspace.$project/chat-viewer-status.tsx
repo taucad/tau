@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { useState } from 'react';
 import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { useOpenWaitStart } from '#hooks/use-wait-start.js';
@@ -79,12 +80,13 @@ export function ChatViewerStatus(): React.ReactNode {
  */
 function ViewerBuildOutcome({ failureMessage }: { readonly failureMessage: string | undefined }): React.ReactNode {
   const cadRef = useCad();
+  const isOnline = useNetworkConnectivity();
   /* FP10 (PL7 staging verification 2026-11-21, row 5): the runtime's own code did not load and the unit has replaced
    * its worker as often as the page allows. This page can never load that code again, so the slot offers Reload, in
    * every viewer profile, never a retry in place and never only the closed channel the transport saw. */
   if (failureMessage !== undefined && isCodeLoadFailure(new Error(failureMessage))) {
-    // Offline the code is not on this device, so a reload fetches nothing new: say so (WP4).
-    const isOffline = readCodeLoadFailureOutcome(new Error(failureMessage)) === 'offline';
+    // Offline a reload fetches nothing new: say so, and Try again waits for the network (WP4; decided at render, O4).
+    const isOffline = readCodeLoadFailureOutcome(new Error(failureMessage), isOnline) === 'offline';
     return (
       <section
         aria-label='Model viewer unavailable'
@@ -98,6 +100,7 @@ function ViewerBuildOutcome({ failureMessage }: { readonly failureMessage: strin
         <Button
           size='sm'
           variant='outline'
+          disabled={isOffline}
           onClick={() => {
             globalThis.location.reload();
           }}

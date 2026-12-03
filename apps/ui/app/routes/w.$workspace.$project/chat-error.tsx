@@ -9,6 +9,7 @@ import type { CombinedChatState } from '#hooks/use-chat.js';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
 import { cn } from '@taucad/ui/utils/cn';
 import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { admissionCauseKey, chatHistoryTidyFailureMessage } from '@taucad/chat-ui/utils/error.utils';
 import { cardOf, pageHeadlineOf, waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
 import {
@@ -272,8 +273,11 @@ function codedErrorCard({
   autoResume,
   waiting,
   entryId,
+  isOnline,
 }: {
   readonly error: NormalizedChatError;
+  /** Whether the page reads online now (`useNetworkConnectivity`), for the code-load outcome. */
+  readonly isOnline: boolean;
   /** The failure's identity: `run:…` for a run that ended on it, else a refused command (`refusal:…`). */
   readonly entryId: string | undefined;
   readonly resumable: boolean;
@@ -297,8 +301,8 @@ function codedErrorCard({
   /* FP10 (R9): the agent host's own code failed to load and the page has already replaced its worker as often as it
    * will. Sending again would meet the same failure in this page, so the card offers Reload, never Try again. */
   if (code === 'WORKER_LOAD_FAILED' || category === 'reload' || isCodeLoadFailure(new Error(error.message))) {
-    // Offline the code is not on this device, so the line says so instead of Reload (WP4).
-    const offline = readCodeLoadFailureOutcome(new Error(error.message)) === 'offline';
+    // Offline a reload loads nothing new, so the line says so instead of Reload (WP4); decided at render (O4).
+    const offline = readCodeLoadFailureOutcome(new Error(error.message), isOnline) === 'offline';
     return <ChatResidualLine className={className} residual={{ kind: 'R9', cause: 'load', offline }} />;
   }
   /* R9: a desktop chat placed on the page's own Tau, which the desktop app never runs; this computer runs it. */
@@ -763,6 +767,7 @@ function ChatErrorBody({
   const { regenerate } = useChatActions();
   const { openNewChat, isReady: canOpenNewChat } = useOpenNewChat();
   const waiting = waitingFor(useChatAutoResume(), currentRunId, currentAttempt);
+  const isOnline = useNetworkConnectivity();
 
   // Try again is an explicit replay. Specialized components own auth,
   // credits, rate-limit, and tool-error actions. Credits remain the
@@ -825,6 +830,7 @@ function ChatErrorBody({
     canOpenNewChat,
     autoResume: autoResumeTarget(currentRunId, currentAttempt),
     waiting,
+    isOnline,
   });
   if (codedCard !== undefined) {
     return codedCard;

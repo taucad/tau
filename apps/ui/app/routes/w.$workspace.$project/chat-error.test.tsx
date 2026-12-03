@@ -279,6 +279,46 @@ describe('ChatError', () => {
     vi.unstubAllGlobals();
   });
 
+  it('says the code is not on this device offline with a disabled Try again, then Reload once online (WP4)', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const projection = createActor(chatProjectionLogic).start();
+    vi.mocked(useChatSelector).mockImplementation((selector) =>
+      selector({
+        persistedError: {
+          category: errorCategory.generic,
+          title: 'Something went wrong',
+          code: 'WORKER_LOAD_FAILED',
+          message: 'The agent-host worker failed to load: x',
+        },
+        projection: projection.getSnapshot().context,
+        attachmentStatus: 'lost',
+      } as CombinedChatState),
+    );
+
+    render(<ChatErrorBanner />);
+
+    expect(screen.getByText('You’re offline')).toBeInTheDocument();
+    expect(
+      screen.getByText('This part of Tau isn’t on this device yet. Go online, then try again.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    // Offline a new realm would load nothing new, so Try again waits for the network.
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
+    expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
+    expect(screen.queryByText('You’re offline')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledOnce();
+    projection.stop();
+    vi.unstubAllGlobals();
+  });
+
   it('retires an untyped legacy connection card only after the current host log catches up', () => {
     const projection = createActor(chatProjectionLogic).start();
     const legacy: ChatErrorPayload = {

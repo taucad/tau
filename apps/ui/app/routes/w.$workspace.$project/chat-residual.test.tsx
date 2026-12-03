@@ -138,6 +138,12 @@ describe('ChatResidualLine', () => {
     expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(actions);
   });
 
+  it('should keep Try again disabled for code that did not load offline: a reload loads nothing new (WP4)', () => {
+    render(<ChatResidualLine residual={{ kind: 'R9', cause: 'load', offline: true }} />);
+
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+  });
+
   /* AR3-9: only a message that was already sent may have reached the other computer. */
   it('should say a sent message may already have reached the computer', () => {
     render(

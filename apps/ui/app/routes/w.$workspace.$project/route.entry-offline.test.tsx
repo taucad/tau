@@ -29,7 +29,7 @@ vi.mock('#routes/w.$workspace.$project/workspace-frame.js', () => ({
 }));
 
 describe('project entry module failure offline (WP4)', () => {
-  it('should say the code is not on this device, with Try again as a new realm, never Reload to continue', async () => {
+  it('should say the code is not on this device with a disabled Try again offline, then Reload once online', async () => {
     vi.stubGlobal('location', { ...globalThis.location, reload: pending.reload });
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
     try {
@@ -41,7 +41,20 @@ describe('project entry module failure offline (WP4)', () => {
       expect(notice).toHaveTextContent(codeNotOnDeviceCopy.join(''));
       expect(notice).not.toHaveTextContent('Reload to continue');
       expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      const tryAgain = screen.getByRole('button', { name: 'Try again' });
+      expect(tryAgain).toBeDisabled();
+      await userEvent.click(tryAgain);
+      expect(pending.reload).not.toHaveBeenCalled();
+
+      // The outcome is read at render: online again, the offline words would be false.
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(notice).toHaveTextContent('The workspace did not finish loading. Reload to continue.');
+      expect(notice).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
+      await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
       expect(pending.reload).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();

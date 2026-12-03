@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createActor, createMachine } from 'xstate';
 import type { KernelIssue } from '@taucad/runtime';
 import { selectCadFailureIssues, selectCadLoadingPhase } from '#machines/cad.machine.js';
@@ -93,7 +93,7 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     expect(screen.queryByRole('button', { name: /try again/iu })).toBeNull();
   });
 
-  it('says the code is not on this device offline, with Try again as the one action (WP4)', () => {
+  it('says the code is not on this device offline with a disabled Try again, then Reload once online (WP4)', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
     vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
@@ -114,7 +114,18 @@ describe('ChatViewerStatus after the runtime’s code did not load', () => {
     );
     expect(region).not.toHaveTextContent('Reload the page');
     expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    // Offline a new realm would load nothing new, so Try again waits for the network.
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(reload).not.toHaveBeenCalled();
+
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event('online'));
+    });
+    expect(region).toHaveTextContent('Reload the page to continue.');
+    expect(region).not.toHaveTextContent('You’re offline');
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalledOnce();
     expect(cad.send).not.toHaveBeenCalled();
   });

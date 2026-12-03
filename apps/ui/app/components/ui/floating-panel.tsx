@@ -14,6 +14,7 @@ import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-se
 import { CollapsibleCodeBlock } from '@taucad/editor-ui/components/ui/collapsible-code-block';
 import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { reactErrorDetails } from '#lib/react-root-errors.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -616,8 +617,10 @@ function FloatingPanelErrorContent({
   /* Code that failed to load stays failed in this page (PL7 staging defects blueprint D17): rendering the panel again
    * meets the same failure, so only Reload is offered, and the page's recovery has already decided whether to reload. */
   const isCodeFailure = isCodeLoadFailure(error);
-  /* Offline the code is not on this device and a reload fetches nothing new, so the panel says so (WP4). */
-  const isOffline = isCodeFailure && readCodeLoadFailureOutcome(error) === 'offline';
+  /* Offline a reload fetches nothing new, so the panel says so and Try again waits for the network (WP4); the owner
+   * decides at render with the network read now (O4). */
+  const isOnline = useNetworkConnectivity();
+  const isOffline = isCodeFailure && readCodeLoadFailureOutcome(error, isOnline) === 'offline';
   const displayTitle = isOffline ? codeNotOnDeviceCopy[0] : title;
   const displayDescription =
     description ??
@@ -678,7 +681,13 @@ function FloatingPanelErrorContent({
             Try Again
           </Button>
         )}
-        <Button variant={isCodeFailure ? 'default' : 'outline'} size='sm' className='gap-2' onClick={onReload}>
+        <Button
+          variant={isCodeFailure ? 'default' : 'outline'}
+          size='sm'
+          className='gap-2'
+          disabled={isOffline}
+          onClick={onReload}
+        >
           <RefreshCcw className='size-4' />
           {isOffline ? offlineRetryLabel : 'Reload Page'}
         </Button>

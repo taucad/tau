@@ -163,7 +163,13 @@ describe('navigationCandidate', () => {
 describe('answerNavigation', () => {
   const answer = (
     path: string,
-    facts: Partial<{ tauEntry: string; updatePending: boolean; cache: string; shellInBounds: boolean }> = {},
+    facts: Partial<{
+      tauEntry: string;
+      updatePending: boolean;
+      cache: string;
+      shellInBounds: boolean;
+      notice: string;
+    }> = {},
   ): ReturnType<typeof answerNavigation> =>
     answerNavigation({
       candidate: candidateFor(path),
@@ -171,6 +177,7 @@ describe('answerNavigation', () => {
       tauEntry: facts.tauEntry,
       updatePending: facts.updatePending ?? false,
       shellInBounds: facts.shellInBounds ?? true,
+      notice: facts.notice,
     });
 
   it('should ask the network first for a cache-first class while its shells are out of bounds (FP2)', () => {
@@ -225,6 +232,21 @@ describe('answerNavigation', () => {
     expect(answer('/?website', { tauEntry: 'app' })).toStrictEqual({ kind: 'network' });
     expect(answer('/?utm_source=launch&ref=hn')).toStrictEqual({ kind: 'network' });
   });
+
+  /* Q4 A: marketing at `/` reloaded offline gets Tau's notice, not the browser's error page; online it is the network's. */
+  it.each([
+    ['/', undefined],
+    ['/', 'website'],
+    ['/?website', 'app'],
+  ])(
+    'should answer marketing at %s (tau-entry %s) with the notice only when its navigation fails',
+    (path, tauEntry) => {
+      expect(answer(path, { tauEntry, notice: noticeDocument })).toStrictEqual({
+        kind: 'offline-only',
+        document: noticeDocument,
+      });
+    },
+  );
 });
 
 describe('isCachedOnFirstUse', () => {

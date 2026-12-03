@@ -11,6 +11,7 @@ import { offlineNoticeHomeClass, offlineNoticeRetryClass, renderOfflineNotice } 
 const head = {
   stylesheets: ['/assets/root-Ab12.css', '/assets/global-Cd34.css'],
   clientFactsScript: '(function(){/* facts */})()',
+  homeHref: '/?home-from-the-registry',
 };
 
 describe('renderOfflineNotice', () => {
@@ -27,7 +28,7 @@ describe('renderOfflineNotice', () => {
 
   it('should offer Try again at the same URL and Home, which opens offline, as links that need no script', () => {
     expect(html).toContain(`<a href="" class="${offlineNoticeRetryClass}">${offlineRetryLabel}</a>`);
-    expect(html).toContain(`<a href="/?source=pwa" class="${offlineNoticeHomeClass}">${offlineHomeLabel}</a>`);
+    expect(html).toContain(`<a href="${head.homeHref}" class="${offlineNoticeHomeClass}">${offlineHomeLabel}</a>`);
   });
 
   it("should draw with the app's own stylesheets and theme, and run no code but the theme script", () => {

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tau spike" />
+    <link rel="manifest" href="/__spike/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Tau offline spike</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #666; --ok: #0a7a35; --bad: #b3261e; --line: #ddd; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; --ok: #5bd38a; --bad: #ff8a80; --line: #333; } }
+      body { background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p { margin: 4px 0; }
+      .muted { color: var(--muted); font-size: 13px; }
+      fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; padding: 8px 12px; }
+      legend { font-weight: 600; }
+      button { font: inherit; padding: 10px 14px; margin: 4px 4px 4px 0; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+      button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+      select, input { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); max-width: 100%; }
+      #big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 8px 0; }
+      table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+      td, th { border-bottom: 1px solid var(--line); padding: 4px; text-align: left; vertical-align: top; }
+      .ok { color: var(--ok); font-weight: 600; }
+      .bad { color: var(--bad); font-weight: 600; }
+      pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; max-height: 40vh; overflow: auto; border: 1px solid var(--line); padding: 8px; border-radius: 6px; }
+      #frames iframe { width: 100%; height: 240px; border: 1px solid var(--line); margin-top: 6px; }
+      #frames.hidden iframe { width: 1px; height: 1px; opacity: 0.01; position: absolute; left: -9999px; }
+    </style>
+  </head>
+  <body>
+    <h1>Tau offline spike run</h1>
+    <p class="muted" id="env"></p>
+
+    <fieldset>
+      <legend>1. Set up (online)</legend>
+      <p><label>Device label <input id="label" placeholder="iPhone 15 Safari, cellular" size="28" /></label></p>
+      <p>
+        <label
+          >Worker
+          <select id="variant">
+            <option value="whole-c6">whole list in the install, 6 at once</option>
+            <option value="whole-c4">whole list in the install, 4 at once</option>
+            <option value="whole-c8">whole list in the install, 8 at once</option>
+            <option value="fallback-c6">boot closure in the install, rest after (fallback)</option>
+          </select></label
+        >
+      </p>
+      <button id="reset">Reset this device</button>
+      <button id="start" class="primary">Start install</button>
+      <p class="muted">Reset removes the spike's worker, caches and counters on this origin. Start opens Tau Home in a frame below, which registers the worker as the app does, and times the install.</p>
+    </fieldset>
+
+    <div id="big">Not started</div>
+    <table id="progress"></table>
+
+    <fieldset>
+      <legend>2. Make a project (online, after the install)</legend>
+      <button id="project">Create a test project</button>
+      <p class="muted" id="project-url">No project yet.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Offline checks</legend>
+      <p>Turn on Airplane Mode (and turn Wi-Fi off), then press:</p>
+      <button id="offline" class="primary">Run offline checks</button>
+      <table id="checks"></table>
+    </fieldset>
+
+    <fieldset>
+      <legend>4. Send the numbers</legend>
+      <p>Turn the network back on, then:</p>
+      <button id="save">Save to the server</button>
+      <button id="copy">Copy results</button>
+      <p class="muted" id="saved"></p>
+      <pre id="json">{}</pre>
+    </fieldset>
+
+    <div id="frames" class="hidden"></div>
+    <script type="module" src="/__spike/run.js"></script>
+  </body>
+</html>

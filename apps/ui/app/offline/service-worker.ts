@@ -110,7 +110,22 @@ type InjectedGlobal = {
   /** The build id of the deploy this worker belongs to, as its documents publish it (`TAU_BUILD_ID`), or `0`. */
   // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
   readonly __TAU_BUILD_ID: number;
+  /**
+   * SPIKE (offline-first course review R3), written only by `scripts/spike/build-spike-worker.mts`; main's build never
+   * replaces it, so it reads `undefined` there and the worker behaves as on main.
+   */
+  // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
+  readonly __TAU_SPIKE?: SpikeConfig;
 };
+/** SPIKE: the whole-catalogue install's shape. */
+type SpikeConfig = Readonly<{
+  /** `whole`: the install event holds every entry. `fallback`: it holds the boot closure; fill batches hold the rest. */
+  mode: 'whole' | 'fallback';
+  /** Fetches at once; `0` means every entry at once (main's `Promise.all`). */
+  concurrency: number;
+  /** The list's groups, in list order: each a contiguous run of entries. */
+  groups: ReadonlyArray<Readonly<{ name: string; count: number; bytes: number }>>;
+}>;
 type ClientLike = { postMessage(message: ServiceWorkerMessage): void };
 /** An `ExtendableEvent` (install, activate, fetch), which the DOM library does not declare. */
 type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
@@ -130,6 +145,105 @@ precache.addToCacheList((globalThis as unknown as InjectedGlobal).__WB_MANIFEST)
 const precacheName = precache.strategy.cacheName;
 const classes = (globalThis as unknown as InjectedGlobal).__TAU_PRECACHE_CLASSES;
 const workerBuildId = (globalThis as unknown as InjectedGlobal).__TAU_BUILD_ID;
+// SPIKE: read as `globalThis.<name>`, which the spike build replaces textually; `undefined` on main's build.
+const spike: SpikeConfig | undefined = (globalThis as unknown as InjectedGlobal).__TAU_SPIKE;
+/** SPIKE: progress of the current install or fill, posted to every page. */
+type SpikeProgress = {
+  phase: 'install' | 'fill';
+  startedAt: number;
+  total: number;
+  settled: number;
+  stored: number;
+  failed: number;
+  /** Milliseconds from the start to the moment each group had no entry left to settle. */
+  groupsDone: Record<string, number>;
+};
+let lastProgressPost = 0;
+const postSpikeProgress = async (progress: SpikeProgress, force = false): Promise<void> => {
+  const now = Date.now();
+  if (!force && now - lastProgressPost < 500) {
+    return;
+  }
+  lastProgressPost = now;
+  for (const client of await scope.clients.matchAll({ includeUncontrolled: true })) {
+    (client as unknown as { postMessage(message: unknown): void }).postMessage({
+      type: 'tau-spike-progress',
+      ...progress,
+      groupsDone: { ...progress.groupsDone },
+      elapsed: now - progress.startedAt,
+      at: now,
+    });
+  }
+};
+/** SPIKE: the precache items in list order, each with its group. */
+const spikeItems = (): Array<{ url: string; cacheKey: string; revisioned: boolean; group: string }> => {
+  const groupOf: string[] = [];
+  for (const group of spike?.groups ?? []) {
+    for (let index = 0; index < group.count; index += 1) {
+      groupOf.push(group.name);
+    }
+  }
+  return [...precache.getURLsToCacheKeys()].map(([url, cacheKey], index) => ({
+    url,
+    cacheKey,
+    revisioned: cacheKey !== url,
+    group: groupOf[index] ?? 'unknown',
+  }));
+};
+/** SPIKE: run entries through `installPrecache` with progress, group completion times and an optional stop. */
+const spikeInstall = async (
+  phase: 'install' | 'fill',
+  items: ReturnType<typeof spikeItems>,
+  cache: Cache,
+  shouldStop?: () => boolean,
+): Promise<{ report: Awaited<ReturnType<typeof installPrecache>>; progress: SpikeProgress }> => {
+  const progress: SpikeProgress = {
+    phase,
+    startedAt: Date.now(),
+    total: items.length,
+    settled: 0,
+    stored: 0,
+    failed: 0,
+    groupsDone: {},
+  };
+  const remaining = new Map<string, number>();
+  for (const item of items) {
+    remaining.set(item.group, (remaining.get(item.group) ?? 0) + 1);
+  }
+  void postSpikeProgress(progress, true);
+  const report = await installPrecache({
+    items,
+    stored: precached,
+    fetchFile: async (request) => scope.fetch(request),
+    cache,
+    origin: scope.location.origin,
+    concurrency: spike === undefined || spike.concurrency === 0 ? undefined : spike.concurrency,
+    shouldStop,
+    onSettled: (index, stored) => {
+      progress.settled += 1;
+      if (stored) {
+        progress.stored += 1;
+        const key = items[index]?.cacheKey;
+        if (key !== undefined) {
+          precached.add(key);
+        }
+      } else {
+        progress.failed += 1;
+      }
+      const group = items[index]?.group ?? 'unknown';
+      const left = (remaining.get(group) ?? 1) - 1;
+      remaining.set(group, left);
+      if (left === 0) {
+        progress.groupsDone[group] = Date.now() - progress.startedAt;
+        void postSpikeProgress(progress, true);
+      } else {
+        void postSpikeProgress(progress);
+      }
+    },
+  });
+  await postSpikeProgress(progress, true);
+  return { report, progress };
+};
 const assetExpiration = new CacheExpiration(assetCacheName, {
   maxAgeSeconds: 30 * 24 * 60 * 60,
   maxEntries: 2000,
@@ -253,17 +367,27 @@ scope.addEventListener('install', (event) => {
       await caching.clear();
       await indexReady;
       const cache = await scope.caches.open(precacheName);
-      const report = await installPrecache({
-        items: [...precache.getURLsToCacheKeys()].map(([url, cacheKey]) => ({
-          url,
-          cacheKey,
-          revisioned: cacheKey !== url,
-        })),
-        stored: precached,
-        fetchFile: async (request) => scope.fetch(request),
-        cache,
-        origin: scope.location.origin,
-      });
+      const report =
+        spike === undefined
+          ? await installPrecache({
+              items: [...precache.getURLsToCacheKeys()].map(([url, cacheKey]) => ({
+                url,
+                cacheKey,
+                revisioned: cacheKey !== url,
+              })),
+              stored: precached,
+              fetchFile: async (request) => scope.fetch(request),
+              cache,
+              origin: scope.location.origin,
+            })
+          : // SPIKE: the whole list in order (or, in `fallback`, only the boot closure), with a bound.
+            (
+              await spikeInstall(
+                'install',
+                spikeItems().filter((item) => spike.mode === 'whole' || item.group === 'boot'),
+                cache,
+              )
+            ).report;
       for (const key of report.stored) {
         precached.add(key);
       }
@@ -306,7 +430,81 @@ scope.addEventListener('activate', (event) => {
 const isStopCachingMessage = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && 'type' in data && data.type === stopCachingMessageType;
 
+/** SPIKE: a page asks the active worker to fetch the next batch of missing entries (`fallback`), or for its status. */
+const spikeMessage = (data: unknown): { type: string; maxFiles?: number; maxMs?: number } | undefined =>
+  typeof data === 'object' &&
+  data !== null &&
+  'type' in data &&
+  typeof data.type === 'string' &&
+  data.type.startsWith('tau-spike-')
+    ? (data as { type: string; maxFiles?: number; maxMs?: number })
+    : undefined;
+let spikeFilling = false;
+const spikeStatus = async (): Promise<Record<string, unknown>> => {
+  await indexReady;
+  const items = spikeItems();
+  const byGroup: Record<string, { total: number; stored: number }> = {};
+  for (const item of items) {
+    const group = (byGroup[item.group] ??= { total: 0, stored: 0 });
+    group.total += 1;
+    if (precached.has(item.cacheKey)) {
+      group.stored += 1;
+    }
+  }
+  return {
+    type: 'tau-spike-status',
+    spike: spike ?? null,
+    buildId: workerBuildId,
+    total: items.length,
+    stored: items.filter((item) => precached.has(item.cacheKey)).length,
+    byGroup,
+    complete: [...complete],
+  };
+};
+
 scope.addEventListener('message', (event) => {
+  const spikeRequest = spikeMessage(event.data);
+  if (spikeRequest !== undefined) {
+    event.waitUntil(
+      (async () => {
+        if (spikeRequest.type === 'tau-spike-fill' && !spikeFilling && !caching.isStopped() && !storageCleared) {
+          spikeFilling = true;
+          try {
+            await indexReady;
+            const missing = spikeItems()
+              .filter((item) => !precached.has(item.cacheKey))
+              .slice(0, spikeRequest.maxFiles ?? 200);
+            const deadline = Date.now() + (spikeRequest.maxMs ?? 60_000);
+            const cache = await scope.caches.open(precacheName);
+            let result: Awaited<ReturnType<typeof spikeInstall>> | undefined;
+            await caching.write(async () => {
+              result = await spikeInstall('fill', missing, cache, () => Date.now() > deadline);
+            });
+            if (result === undefined) {
+              event.ports?.[0]?.postMessage({ type: 'tau-spike-fill', stopped: true });
+              return;
+            }
+            const { report, progress } = result;
+            complete = completeDocuments(classes, cacheKeyFor, precached);
+            event.ports?.[0]?.postMessage({
+              type: 'tau-spike-fill',
+              asked: missing.length,
+              stored: report.stored.length,
+              failed: report.failed.length,
+              firstFailure: report.failed[0],
+              ms: Date.now() - progress.startedAt,
+              ...(await spikeStatus()),
+            });
+          } finally {
+            spikeFilling = false;
+          }
+          return;
+        }
+        event.ports?.[0]?.postMessage({ ...(await spikeStatus()), busy: spikeFilling });
+      })(),
+    );
+    return;
+  }
   if (isStopCachingMessage(event.data)) {
     event.waitUntil(
       (async () => {

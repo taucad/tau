@@ -93,11 +93,27 @@ export const installPrecache = async (
     fetchFile: (request: Request) => Promise<Response>;
     cache: Pick<StoreCache, 'put'>;
     origin: string;
+    /**
+     * SPIKE (course review R3): at most this many fetches at once, started in list order. Omitted: every entry at once,
+     * as on main.
+     */
+    concurrency?: number;
+    /** SPIKE: called as each entry settles, with its index in `items` and whether it is stored. */
+    onSettled?: (index: number, stored: boolean) => void;
+    /** SPIKE: no new fetch starts once this returns `true` (a fill batch's time budget). */
+    shouldStop?: () => boolean;
   }>,
 ): Promise<InstallReport> => {
   let quotaExceeded = false;
-  const outcomes = await Promise.all(
-    input.items.map(async (item): Promise<Readonly<{ url: string; key?: string; reason?: string }>> => {
+  const settleOne = async (
+    item: PrecacheItem,
+    index: number,
+  ): Promise<Readonly<{ url: string; key?: string; reason?: string }>> => {
+    const outcome = await installOne(item);
+    input.onSettled?.(index, outcome.key !== undefined);
+    return outcome;
+  };
+  const installOne = async (item: PrecacheItem): Promise<Readonly<{ url: string; key?: string; reason?: string }>> => {
       if (input.stored.has(item.cacheKey)) {
         return { url: item.url, key: item.cacheKey };
       }
@@ -115,8 +131,28 @@ export const installPrecache = async (
         quotaExceeded ||= isQuotaError(error);
         return { url: item.url, reason: describe(error) };
       }
-    }),
-  );
+  };
+  let outcomes: Array<Readonly<{ url: string; key?: string; reason?: string }>>;
+  if (input.concurrency === undefined) {
+    outcomes = await Promise.all(input.items.map(async (item, index) => settleOne(item, index)));
+  } else {
+    // SPIKE: a bounded pool that starts entries in list order.
+    outcomes = [];
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      while (next < input.items.length && input.shouldStop?.() !== true) {
+        const index = next;
+        next += 1;
+        const item = input.items[index];
+        if (item !== undefined) {
+          // oxlint-disable-next-line no-await-in-loop -- One fetch at a time per lane is the bound.
+          outcomes[index] = await settleOne(item, index);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, input.concurrency) }, lane));
+    outcomes = outcomes.filter((outcome) => outcome !== undefined);
+  }
   return {
     stored: outcomes.flatMap((outcome) => (outcome.key === undefined ? [] : [outcome.key])),
     failed: outcomes.flatMap((outcome) =>

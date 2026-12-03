@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { useChats } from '#hooks/use-chats.js';
 import type { useChatRecords } from '#hooks/use-chat-records.js';
+import type { ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 
@@ -57,18 +59,14 @@ vi.mock('#components/ui/sidebar.js', () => ({
 const { ProjectChatList } = await import('#components/nav/project-chat-list.js');
 const { ChatSessionStore: Store } = await import('#services/chat-session-store.js');
 
-const project = (id: string): ProjectListItem => ({
-  ...createProjectFixture({
-    id,
-    name: id,
-    description: id,
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
-  locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: `/${id}` },
-  slugs: { workspaceSlug: 'home', projectSlug: id },
-});
+const project = (projectId: string): ProjectListItem =>
+  createProjectListItemFixture({
+    projectId: projectIdSchema.parse(projectId),
+    name: projectId,
+    description: projectId,
+    locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: `/${projectId}` },
+    slugs: { workspaceSlug: 'home', projectSlug: projectId },
+  });
 
 const record = (projectId: string, id: string, updatedAt: number): ChatRecord => ({
   id,
@@ -87,22 +85,25 @@ describe('ProjectChatList registration probe', () => {
   it('should keep both project sidebars mounted when each lists the registration probe', () => {
     const store = new Store();
     holder.store = store;
-    mockUseChatRecords.mockImplementation((projectId: string) => ({
-      chats: [record(projectId, probeChatId, 0), record(projectId, `chat_${projectId}`, 2)],
+    /* Each row lists its own working copy's chats (project identity W3). */
+    mockUseChatRecords.mockImplementation(({ workingCopyId, projectId }: ChatWorkingCopy) => ({
+      chats: [record(projectId, probeChatId, 0), record(projectId, `chat_${workingCopyId}`, 2)],
       isLoading: false,
       error: undefined,
       retry: vi.fn(),
     }));
     mockUseChats.mockReturnValue({ updateChatName: vi.fn(), deleteChat: vi.fn() });
 
+    const home = project('proj_home00000000000000000');
+    const workspace = project('proj_workspace000000000000');
     render(
       <>
-        <ProjectChatList project={project('proj_home')} isProjectActive={false} isExpanded={false} />
-        <ProjectChatList project={project('proj_workspace')} isProjectActive isExpanded={false} />
+        <ProjectChatList project={home} isProjectActive={false} isExpanded={false} />
+        <ProjectChatList project={workspace} isProjectActive isExpanded={false} />
       </>,
     );
 
-    expect(store.observedChatIdsOf('proj_home')).toEqual(['chat_proj_home']);
-    expect(store.observedChatIdsOf('proj_workspace')).toEqual(['chat_proj_workspace']);
+    expect(store.observedChatIdsOf(home.id)).toEqual([`chat_${home.id}`]);
+    expect(store.observedChatIdsOf(workspace.id)).toEqual([`chat_${workspace.id}`]);
   });
 });

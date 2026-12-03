@@ -3,18 +3,8 @@ import type { PrinterProgram } from '#components/printer/printer-program.js';
 import type { BeadData } from '#components/printer/printer-bead-data.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import {
-  ChevronDown,
-  EllipsisVertical,
-  Focus,
-  ListFilter,
-  Pause,
-  Play,
-  Radio,
-  RotateCcw,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { ChevronDown, Focus, ListFilter, Pause, Play, Radio, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { segmentAtTime, toolpathSegmentKinds } from '@taucad/slicer/toolpath';
 import type { ToolpathProgram } from '@taucad/slicer/toolpath';
 import { filamentModes } from '#components/printer/printer-filament-material.js';
@@ -238,7 +228,7 @@ function PrinterViewerContent({ name, kind, readAll, renderPane }: Omit<PrinterV
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <PaneButton tooltip='More' aria-label='More'>
-            <EllipsisVertical />
+            <MoreIcon />
           </PaneButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' className='min-w-60'>

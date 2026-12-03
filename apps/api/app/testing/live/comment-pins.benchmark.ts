@@ -262,7 +262,6 @@ export const benchmarkAnnotations = (): MessageAnnotations => ({
       marks: [],
     },
   ],
-  nextNumber: 4,
 });
 
 /**

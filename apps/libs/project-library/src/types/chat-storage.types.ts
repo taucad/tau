@@ -6,6 +6,7 @@
  */
 import type { Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
 
 /** What an empty-cancel restore writes. @public */
@@ -13,6 +14,18 @@ export type CommitCancelledDraftRestoreInput = {
   messages: Chat['messages'];
   clearStartupRequestId?: string;
 };
+
+/**
+ * A working copy as the chat surfaces name it: its key, which addresses its chats, and the project it holds, which a new
+ * chat's record names. @public
+ */
+export type ChatWorkingCopy = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>;
+
+/** A chat as an all-chats read lists it, with the working copy that holds it: the record names only its project. @public */
+export type WorkingCopyChat<Row extends Chat | ChatRecord = Chat> = Readonly<{
+  workingCopyId: WorkingCopyId;
+  chat: Row;
+}>;
 
 /**
  * The chat store's contract, over files.
@@ -33,28 +46,40 @@ export type CommitCancelledDraftRestoreInput = {
  * in this device's composer records (`@taucad/chat-ui/db/composer-record-store`).
  *  - Concurrent callers for the same id must not lose writes.
  *
+ * A chat is addressed by the working copy that holds it and its id, never by its id alone (project identity blueprint,
+ * audit row 24): two copies of one project hold the same chat ids, and a chat in one copy is never found through
+ * another. The working copy names the directory (`/projects/<workingCopyId>`); the record's `resourceId` is the
+ * project's id, which travels with the record to other devices (F6, I12).
+ *
  * @public
  */
 export type ChatStorage = {
+  /** Create a chat in a working copy; its record names `projectId`, the project that copy holds. */
   createChat(
-    resourceId: string,
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
       id?: string;
     },
   ): Promise<Chat>;
-  createNavigationRepairChat(resourceId: string): Promise<Chat>;
+  createNavigationRepairChat(workingCopyId: WorkingCopyId, projectId: ProjectId): Promise<Chat>;
   /**
    * Legacy partial-merge update. Prefer the field-scoped helpers below for new
    * code; this is retained for the full-row replacement path.
    */
-  updateChat(chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined>;
-  applyGeneratedChatName(chatId: string, name: string): Promise<Chat | undefined>;
+  updateChat(workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined>;
+  applyGeneratedChatName(workingCopyId: WorkingCopyId, chatId: string, name: string): Promise<Chat | undefined>;
   /**
    * Atomic, field-scoped writer for a single top-level chat field. Preferred
    * over `updateChat` for all single-field writes — eliminates the
    * read-modify-write race that lets one field's write undo another's.
    */
-  patchChat<K extends keyof Chat>(chatId: string, key: K, value: Chat[K]): Promise<Chat | undefined>;
+  patchChat<K extends keyof Chat>(
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    key: K,
+    value: Chat[K],
+  ): Promise<Chat | undefined>;
   /**
    * The device-relative Tau placement (`origin`, a `loopback:` daemon) a record written before placement moved to the
    * device still carries (XD2), when `accept` holds for it: the caller adopts it into this device's placements. The
@@ -63,43 +88,52 @@ export type ChatStorage = {
    * write keeps it.
    */
   adoptLegacyChatPlacement?(
+    workingCopyId: WorkingCopyId,
     chatId: string,
-    projectId: string | undefined,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ): Promise<TauAgentHostId | undefined>;
   /** Advance user-action recency monotonically. */
-  touchChatRecency(chatId: string, requestedAt: number): Promise<Chat | undefined>;
+  touchChatRecency(workingCopyId: WorkingCopyId, chatId: string, requestedAt: number): Promise<Chat | undefined>;
   /**
    * Atomic one-shot startup request consumption. Clears the startup request
    * only when the persisted id still matches `requestId`; returns undefined
    * when the request is missing, already consumed, or stale.
    */
-  consumeChatStartupRequest(chatId: string, requestId: string): Promise<Chat | undefined>;
+  consumeChatStartupRequest(workingCopyId: WorkingCopyId, chatId: string, requestId: string): Promise<Chat | undefined>;
   /**
    * Atomic empty-cancel restore. Replaces the transcript, optionally clearing
    * the matching one-shot startup request in the same transaction. The
    * restored draft goes to the chat's composer record, not here.
    */
-  commitCancelledDraftRestore(chatId: string, input: CommitCancelledDraftRestoreInput): Promise<Chat | undefined>;
+  commitCancelledDraftRestore(
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    input: CommitCancelledDraftRestoreInput,
+  ): Promise<Chat | undefined>;
   /**
    * Atomic soft-delete: sets `deletedAt` and bumps `updatedAt` in one txn.
    */
-  softDeleteChat(chatId: string): Promise<Chat | undefined>;
-  /** Use the owning project when known so a new chat does not depend on the global project inventory. */
-  getChat(chatId: string, projectId?: string): Promise<Chat | undefined>;
-  /** Navigation metadata without deriving a transcript for every chat. */
-  getAllChatRecords(options?: { includeDeleted?: boolean }): Promise<ChatRecord[]>;
-  getChatRecordsForResource(resourceId: string, options?: { includeDeleted?: boolean }): Promise<ChatRecord[]>;
-  getAllChats(options?: { includeDeleted?: boolean }): Promise<Chat[]>;
-  getChatsForResource(resourceId: string, options?: { includeDeleted?: boolean }): Promise<Chat[]>;
+  softDeleteChat(workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined>;
+  /** One chat of one working copy; `undefined` when that copy holds none by this id. */
+  getChat(workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined>;
+  /** Navigation metadata of every working copy's chats, each with its copy, without deriving a transcript. */
+  getAllChatRecords(options?: { includeDeleted?: boolean }): Promise<Array<WorkingCopyChat<ChatRecord>>>;
+  /** The chat records one working copy holds. */
+  getChatRecordsForResource(
+    workingCopyId: WorkingCopyId,
+    options?: { includeDeleted?: boolean },
+  ): Promise<ChatRecord[]>;
+  getAllChats(options?: { includeDeleted?: boolean }): Promise<WorkingCopyChat[]>;
+  /** The chats one working copy holds. */
+  getChatsForResource(workingCopyId: WorkingCopyId, options?: { includeDeleted?: boolean }): Promise<Chat[]>;
   /**
    * This device's own log of a chat (`events.jsonl`) as it is now, empty when it has none. A headless reader's bytes
    * (W30): nothing is opened, locked or kept, so a caller that must trust them holds the chat's lease while it reads.
    */
-  readChatLog(chatId: string, projectId: string): Promise<Uint8Array<ArrayBuffer>>;
-  deleteChat(chatId: string): Promise<void>;
+  readChatLog(workingCopyId: WorkingCopyId, chatId: string): Promise<Uint8Array<ArrayBuffer>>;
+  deleteChat(workingCopyId: WorkingCopyId, chatId: string): Promise<void>;
   /** Irreversibly remove an archived chat from discovery, retaining its sync tombstone. */
-  purgeChat(chatId: string): Promise<void>;
-  /** Write one chat record as given, for replaying a project creation. */
-  putChatRecord(chat: Chat): Promise<void>;
+  purgeChat(workingCopyId: WorkingCopyId, chatId: string): Promise<void>;
+  /** Write one chat record as given into a working copy, for replaying a project creation. */
+  putChatRecord(workingCopyId: WorkingCopyId, chat: Chat): Promise<void>;
 };

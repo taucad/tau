@@ -30,6 +30,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
+import { join, resolve } from 'node:path';
 import process from 'node:process';
 import type { Duplex } from 'node:stream';
 
@@ -99,6 +100,24 @@ export const hostWorkspacePath = `${hostDescriptorPath}/workspace`;
  * @public
  */
 export const hostMarkerCookieName = 'tau_host_served';
+
+/**
+ * Query parameters an `agent` upgrade names its project with (served-folder project, TS-4; topology research N8).
+ * The page a daemon served names the project's absolute root and id on every dial, as Tau Desktop's dial names them
+ * to its launcher, and the daemon refuses a root it does not serve before any frame. A dial that names none is
+ * admitted as before: the other placements (relayed, loopback) name their workspace on the wire.
+ *
+ * @public
+ */
+export const agentUpgradeProjectParameters = { root: 'root', projectId: 'project' } as const;
+
+/**
+ * One absolute path as two spellings of the same directory compare equal.
+ *
+ * @param path - An absolute path, as a dial or the daemon's options spell it.
+ * @returns The path resolved, with no trailing separator.
+ */
+const comparablePath = (path: string): string => resolve(path);
 
 /**
  * Largest frame the `files` route accepts, in bytes. A write crosses as one frame, as it does on desktop's
@@ -385,6 +404,31 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
     return supplied !== '' && constantTimeEquals(supplied, options.token) ? undefined : 'session';
   };
 
+  /** The folder this daemon works in: the one it serves to its own page, or its workspace root. */
+  const servedFolder = comparablePath(
+    options.files === undefined
+      ? options.workspaceRoot
+      : join(options.files.workspace.root, options.files.workspace.directory),
+  );
+
+  /**
+   * Whether an `agent` upgrade's named project is this daemon's (N8, minimum form). The root must be the folder the
+   * daemon works in and, where the daemon serves its folder to its page, the id must be that folder's project id.
+   * @param parameters - The upgrade's query.
+   * @returns `true` when the dial names nothing, or names this daemon's project.
+   */
+  const servesNamedProject = (parameters: URLSearchParams): boolean => {
+    const root = parameters.get(agentUpgradeProjectParameters.root);
+    const projectId = parameters.get(agentUpgradeProjectParameters.projectId);
+    if (root === null) {
+      return projectId === null;
+    }
+    if (root === '' || comparablePath(root) !== servedFolder) {
+      return false;
+    }
+    return projectId === null || options.files === undefined || projectId === options.files.workspace.projectId;
+  };
+
   const serveFilesSocket = (socket: WebSocket, files: AgentServerFiles): void => {
     sockets.add(socket);
     socket.on('error', () => {
@@ -530,6 +574,11 @@ export const startAgentServer = (options: AgentServerOptions): AgentServerHandle
       handOff.admits(sessionOfSubprotocols(request.headers['sec-websocket-protocol']), request.headers.origin);
     if (!redeemed && !isAdmitted(request)) {
       refuseUpgrade(socket, '401 Unauthorized');
+      return;
+    }
+    if (route === 'agent' && !servesNamedProject(url.searchParams)) {
+      /* A page that names a project this daemon does not work in would run its turns in another folder (PERF-3). */
+      refuseUpgrade(socket, '403 Forbidden');
       return;
     }
     if (route === 'machines') {

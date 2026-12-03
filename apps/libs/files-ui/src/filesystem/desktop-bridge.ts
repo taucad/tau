@@ -81,8 +81,11 @@ type DesktopShell = {
   readonly agentHost: {
     retain(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
     release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
-    /** Absent on a shell that predates the rating relay (LW8). */
-    rated?(rating: DesktopRunRating): Promise<void>;
+    /**
+     * Absent on a shell that predates the rating relay (LW8). A shell that relays it but predates the host's answer
+     * resolves with nothing (chat reconnect D11).
+     */
+    rated?(rating: DesktopRunRating): Promise<unknown>;
   };
   readonly machines?: {
     completeBinding(input: DesktopMachineBindingCompletion): Promise<unknown>;
@@ -96,6 +99,12 @@ type DesktopShell = {
   /** Ask main to broker a port for one concern; answered by a relayed message. */
   requestServicesPort(requestId: string, concern: string, context?: Readonly<Record<string, string>>): void;
 };
+
+/**
+ * The desktop host's answer to a rating (chat reconnect D11): `held` once its feedback reporter settled it, else
+ * `pending`. @public
+ */
+export type DesktopRatingAnswer = 'held' | 'pending';
 
 /** One rating the account gave a run's reply in the desktop app. @public */
 export type DesktopRunRating = Readonly<{
@@ -285,10 +294,11 @@ export type DesktopBridge = {
     /** Release that hold and await launcher shutdown when it was the last one. */
     release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
     /**
-     * Tell the desktop project host that the account rated a run (LW8). The host that ran the turn reports it under
-     * the feedback grant once the run has ended; any other drops it, and a shell without the relay drops it too.
+     * Tell the desktop project host that the account rated a run (LW8). The project's open host reports it under the
+     * feedback grant at once and answers `held` once settled (chat reconnect D11). Anything else answers `pending`, so
+     * the page delivers it again: no open host, a shell without the relay, or an older one that answers nothing.
      */
-    rated(rating: DesktopRunRating): Promise<void>;
+    rated(rating: DesktopRunRating): Promise<DesktopRatingAnswer>;
   };
   readonly machines: {
     /**
@@ -484,7 +494,7 @@ export const desktopBridge = (): DesktopBridge | undefined => {
         shell.agentHost.retain(workspaceRoot, projectId, attachmentId),
       release: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.release(workspaceRoot, projectId, attachmentId),
-      rated: async (rating) => shell.agentHost.rated?.(rating),
+      rated: async (rating) => ((await shell.agentHost.rated?.(rating)) === 'held' ? 'held' : 'pending'),
     },
     machines: {
       connect: async () => connectServices('machines'),

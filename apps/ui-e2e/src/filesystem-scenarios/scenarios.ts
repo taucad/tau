@@ -1,5 +1,5 @@
 /**
- * The S1–S20 scenario table (charter "Success criteria and scenario budgets"),
+ * The S1–S21 scenario table (charter "Success criteria and scenario budgets"),
  * its count gates, and the rows a run reports.
  *
  * A row always names its fixture, browser, server and network profile (I8).
@@ -15,7 +15,7 @@
  * @module
  */
 
-/** A scenario id, S1–S20. */
+/** A scenario id, S1–S21. */
 export type ScenarioId = `S${number}`;
 
 /** One count gate: `metric` must be at most (or exactly) `limit`. */
@@ -52,8 +52,8 @@ export type ScenarioDefinition = Readonly<{
 const serverPending =
   'Needs the local API with its object store and database (the api-e2e git tier: apps/api-e2e/src/git/global-setup.ts boots two APIs, two tau-storage workers, MinIO and PostgreSQL from Docker). This container has no Docker daemon, so the W0.1 harness registers the row and its gates without running them.';
 
-/** Every scenario, in charter order. */
-export const scenarioTable: readonly ScenarioDefinition[] = [
+/** Every scenario, in charter order, before the writer gates every one of them carries. */
+const scenarioRows: readonly ScenarioDefinition[] = [
   {
     id: 'S1',
     title: 'Cold open: tree visible',
@@ -203,6 +203,14 @@ export const scenarioTable: readonly ScenarioDefinition[] = [
         comparison: 'equals',
         limit: 1,
         description: "1 head-metadata compare of the root's Project Index per warm open (production `index.compare`)",
+      },
+      {
+        id: 'S5.reopen-reads',
+        metric: 'reopenReads',
+        comparison: 'equals',
+        limit: 0,
+        description:
+          "0 versioned files read by a reopen's checkout comparison after a cold fill (STO-25 E1b ruling 2; trust on)",
       },
       {
         id: 'S5.compares',
@@ -529,7 +537,104 @@ export const scenarioTable: readonly ScenarioDefinition[] = [
     ],
     pending: serverPending,
   },
+  {
+    id: 'S21',
+    title: 'First reopen after a cold fill',
+    model:
+      "A project filled from a revision through the revisions package's own tree write (each changeset carrying the target's ids), its tree recorded as the head; then a fresh authority's revision effects compare the checkout once (`captureTree`, the `tau.worker.capture.tree` span). The k-saves variant answers that comparison, saves k files through the authority (rows with no ids) and compares again. Reads are versioned files the comparison read itself or measured; the store's objects and ignore files are not counted (STO-25 E1b rulings 10 and 23).",
+    times: [
+      { metric: 'compareMilliseconds', limit: 1000, description: 'tau.worker.capture.tree ≤ 1 s (E1b ruling 14)' },
+    ],
+    gates: [
+      {
+        id: 'S21.reopen-reads',
+        metric: 'reopenReads',
+        comparison: 'equals',
+        limit: 0,
+        description: '0 versioned files read by the first reopen after a cold fill (trust on)',
+      },
+      {
+        id: 'S21.k-save-reads',
+        metric: 'kSaveReads',
+        comparison: 'at-most',
+        limit: 'kSaves',
+        description: 'at most k files read after k saves not yet cut (trust on)',
+      },
+    ],
+  },
 ];
+
+/**
+ * The gates the row comparison drives (STO-25 E1b): asserted on the `TAU_FS_TRUST=on` row only. With trust off the
+ * comparison runs today's path, which reads what changed or walks (ruling 1), so they are reported there.
+ */
+export const trustGates: ReadonlySet<string> = new Set(['S5.reopen-reads', 'S21.reopen-reads', 'S21.k-save-reads']);
+
+/**
+ * The writer table's two gates (STO-25 E1a; Tau Brain `research/filesystem-speed-unified-design.md`, End state A):
+ * every budget scenario writes no versioned path that no open mark names, and none under a scope the seam opened only
+ * for an unscoped write. Counted by the write seam's test instrument on the worker's OPFS provider, in distinct paths.
+ *
+ * @param id - The scenario.
+ * @returns Its two writer gates.
+ */
+const writerGates = (id: ScenarioId): readonly CountGate[] => [
+  {
+    id: `${id}.unmarked-writes`,
+    metric: 'unmarkedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: '0 writes to a versioned path that no open mark names (instrumented provider)',
+  },
+  {
+    id: `${id}.unscoped-writes`,
+    metric: 'unscopedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: '0 unscoped writes (instrumented provider)',
+  },
+];
+
+/** S16's second tab, an authority of its own on the same origin, is gated like the first. */
+const secondTabWriterGates: readonly CountGate[] = [
+  {
+    id: 'S16.second-tab-unmarked-writes',
+    metric: 'secondTabUnmarkedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: "0 of the second tab's writes to a versioned path that no open mark names (instrumented provider)",
+  },
+  {
+    id: 'S16.second-tab-unscoped-writes',
+    metric: 'secondTabUnscopedWrites',
+    comparison: 'equals',
+    limit: 0,
+    description: "0 of the second tab's unscoped writes (instrumented provider)",
+  },
+];
+
+/** Every scenario, in charter order, with its writer gates. */
+export const scenarioTable: readonly ScenarioDefinition[] = scenarioRows.map((row) => ({
+  ...row,
+  gates: [...row.gates, ...writerGates(row.id), ...(row.id === 'S16' ? secondTabWriterGates : [])],
+}));
+
+/**
+ * The runnable scenarios that write versioned paths: each of their runs must show the instrument a write, or their
+ * writer gates would read 0 from nothing.
+ */
+export const writingScenarios: ReadonlySet<ScenarioId> = new Set(['S3', 'S6', 'S7', 'S8', 'S16', 'S17', 'S19']);
+
+/**
+ * Metrics a row reports as their worst sample, not their p75: a zero gate on a count must see every run, so one run in
+ * four that writes a path unmarked is never hidden.
+ */
+const worstCaseMetrics: ReadonlySet<string> = new Set([
+  'unmarkedWrites',
+  'unscopedWrites',
+  'secondTabUnmarkedWrites',
+  'secondTabUnscopedWrites',
+]);
 
 /** The profile a row was measured under (I8). */
 export type RowProfile = Readonly<{
@@ -562,7 +667,7 @@ export type ScenarioRow = Readonly<{
   profile: RowProfile;
   /** Per-run samples of every metric; times in milliseconds. */
   samples: ReadonlyArray<Readonly<Record<string, number>>>;
-  /** The p75 of each metric over the samples. */
+  /** The p75 of each metric over the samples; the worst sample of a writer gate's metric. */
   metrics: Readonly<Record<string, number>>;
   times: ReadonlyArray<
     Readonly<{ metric: string; value: number | undefined; limit: number; met: boolean | undefined }>
@@ -708,7 +813,10 @@ export const measuredRow = (
 ): ScenarioRow => {
   const names = [...new Set(samples.flatMap((sample) => Object.keys(sample)))].sort();
   const metrics = Object.fromEntries(
-    names.map((name) => [name, p75(samples.flatMap((sample) => (sample[name] === undefined ? [] : [sample[name]])))]),
+    names.map((name) => {
+      const values = samples.flatMap((sample) => (sample[name] === undefined ? [] : [sample[name]]));
+      return [name, worstCaseMetrics.has(name) ? Math.max(...values) : p75(values)];
+    }),
   );
   return {
     id: definition.id,

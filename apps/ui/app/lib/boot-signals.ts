@@ -11,8 +11,9 @@
  *
  * Safe mode on the web (`?safe=1`) is read here too, once, by the client entry before the runtime is created.
  */
-import type { ProjectRootConfiguration } from '@taucad/filesystem';
+import type { ProjectRootConfiguration, StorageRootConfig } from '@taucad/filesystem';
 import { isDesktopTarget } from '#lib/build-target.js';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 
 /** A boot stage the renderer reports. @public */
 export type BootStage = 'shell-mounted' | 'home-ready';
@@ -198,20 +199,36 @@ export const isSafeModeRequested = (search: string): boolean =>
  * The Home-only configuration safe mode publishes: Home's root alone, the projects that live on it, and no checkouts.
  * Home is always the first root the handle store publishes. Shared by the web's `?safe=1` and the desktop's safe mode.
  *
+ * A page `tau serve` served keeps the root its daemon declared beside Home: the served folder is the one project that
+ * page opens (served-folder ruling Q1), a fact of the host rather than a folder this browser added, so leaving it out
+ * would leave safe mode with nothing to open.
+ *
  * @param configuration - The full configuration.
- * @returns The configuration narrowed to Home.
+ * @param served - Whether a daemon served this page; read from its marker cookie when omitted.
+ * @returns The configuration narrowed to Home, and on a served page to Home and the served folder's root.
  * @public
  */
-export function homeOnlyConfiguration(configuration: ProjectRootConfiguration): ProjectRootConfiguration {
-  const [home] = configuration.roots;
+export function homeOnlyConfiguration(
+  configuration: ProjectRootConfiguration,
+  served: boolean = isServedPage(),
+): ProjectRootConfiguration {
+  const [home, ...rest] = configuration.roots;
   if (home === undefined) {
     return { projects: [], roots: [] };
   }
+  /* On a served page Home is browser storage, and the page's only node root is the one its daemon declared. */
+  const declared =
+    served && home.backend !== 'node'
+      ? rest.filter((root): root is Extract<StorageRootConfig, { backend: 'node' }> => root.backend === 'node')
+      : [];
   const projects = configuration.projects.filter((project) => {
+    if (project.backend === 'node' && declared.some((root) => root.path === project.path)) {
+      return true;
+    }
     if (home.backend === 'node') {
       return project.backend === 'node' && project.path === home.path;
     }
     return project.backend === home.backend;
   });
-  return { projects, roots: [home] };
+  return { projects, roots: [home, ...declared] };
 }

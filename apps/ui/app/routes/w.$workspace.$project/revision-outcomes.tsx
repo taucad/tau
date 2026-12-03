@@ -6,7 +6,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
 import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.js';
-import { turnWithdrawnCode } from '@taucad/agent-host';
+import { turnSupersededCode, turnWithdrawnCode } from '@taucad/agent-host';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 
@@ -60,7 +60,8 @@ export const useTurnOutcomes = (projectId: string): readonly TurnOutcomeNotice[]
 
 /**
  * Whether a turn ended the ordinary way a person ends one: let go before it recorded anything (`TURN_RELEASED`)
- * because the person stopped it (`USER_STOPPED`) or took the request back (`TURN_WITHDRAWN`), with no change recorded
+ * because the person stopped it (`USER_STOPPED`), took the request back (`TURN_WITHDRAWN`) or handed it to their next
+ * message with Send now (`TURN_SUPERSEDED`), with no change recorded
  * to the project. The person saw that outcome happen, so nothing more is said. A release this page cannot place, or
  * one after a recorded change, still says so.
  *
@@ -200,7 +201,7 @@ export function RevisionOutcomes(): undefined {
       const code = run?.failure?.code;
       return (
         run?.lifecycle === 'cancelled' &&
-        (code === 'USER_STOPPED' || code === turnWithdrawnCode) &&
+        (code === 'USER_STOPPED' || code === turnWithdrawnCode || code === turnSupersededCode) &&
         Object.keys(run.changes ?? {}).length === 0
       );
     };

@@ -526,7 +526,8 @@ vi.mock('#services/agent-host-client.js', () => ({
   },
   createAgentHostClient: () => ({ close: async () => undefined }),
   noteBrowserRunPresented: async () => undefined,
-  noteBrowserRunRated: async () => undefined,
+  noteBrowserRunRated: async () => 'held',
+  onBrowserAgentHostOpened: () => () => undefined,
   readBrowserRunStoppability: async () => 'stoppable',
   retainBrowserAgentHostProject: (options: { readonly authority: { readonly projectId: string } }) => {
     browserLease.retained.push(options.authority.projectId);
@@ -596,6 +597,7 @@ const chatSessions = mock<ChatSessionStore>({
   cancelProjectedRun: vi.fn(stopProjectedRun),
   refreshRemoteSegments: vi.fn(async () => undefined),
   observedChatIdsOf: vi.fn(() => ['chat-observed']),
+  ratings: { publishDelivery: vi.fn(() => ({ redeliver: async () => undefined, withdraw: vi.fn() })) },
 });
 
 const { LiveProjectSessions } = await import('#routes/w.$workspace.$project/project-live-sessions.js');
@@ -759,7 +761,7 @@ const openAndRender = async (
     registry.send({
       type: 'open',
       projectId,
-      ...(chat === undefined || projectId !== focus?.projectId ? {} : { request: { workspace: 'ws', ...chat } }),
+      request: chat === undefined || projectId !== focus?.projectId ? { workspace: '' } : { workspace: 'ws', ...chat },
     });
   }
   const view = render(tree(focus));
@@ -1398,7 +1400,7 @@ describe("each session's unload flush walks the project's producer set (A0.2 ite
   });
 
   it("should hold the session stage on hide until the session's editor flush reaches storing idle (item 9)", async () => {
-    registry.send({ type: 'open', projectId: projectA });
+    registry.send({ type: 'open', projectId: projectA, request: { workspace: '' } });
     render(tree({ projectId: projectA }, true, true));
     await flushTasks();
     const editor = actorFor(`editor:${projectA}`);

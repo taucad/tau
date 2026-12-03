@@ -95,6 +95,28 @@ it('adds a class’s interactive roots and their static closure, never a dynamic
   ]);
 });
 
+it('adds a held root and its static closure beside the documents, never a dynamic import', () => {
+  const files = collectPrecacheFiles([usage], build, ['routes/w.$workspace.$project/route.tsx']);
+
+  expect(files).toStrictEqual([
+    '/assets/app-bbb.css',
+    '/assets/entry-aaa.js',
+    '/assets/route-ggg.js',
+    '/assets/route-hhh.css',
+    '/assets/shared-ddd.js',
+    '/favicon.svg',
+    '/fonts/Geist-Variable.woff2',
+    '/fonts/GeistMono-Variable.woff2',
+    '/usage/index.html',
+  ]);
+});
+
+it('fails when a held root is missing from the build manifest', () => {
+  expect(() => collectPrecacheFiles([usage], build, ['components/settings/renamed.tsx'])).toThrow(
+    /no entry for app\/components\/settings\/renamed.tsx/u,
+  );
+});
+
 it('fails when a class names a root the build manifest does not have', () => {
   expect(() => collect(build, [{ document: '/usage/index.html', roots: ['routes/renamed/route.tsx'] }])).toThrow(
     /no entry for app\/routes\/renamed\/route.tsx/u,

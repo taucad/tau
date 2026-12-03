@@ -382,13 +382,9 @@ export type StreakRun = {
   readonly passes: number;
 };
 
-/** A quarantined test's gating executions since its entry reached `main` (`ledger.json` `quarantineTracks`). */
-export type ReleaseTrack = {
-  /** The `quarantine.json` that holds the entry. */
-  readonly path: string;
-  /** The ledger identity: `<project> › <test>`. */
-  readonly id: string;
-  /** When the ingestion first saw the entry on `main` (or, for a track it never opened, the first run counted): only runs created from then on count. */
+/** A count of consecutive gating passes against the release bar of testing policy § 16.5. */
+export type StreakTrack = {
+  /** Only runs created from then on count. */
   since: string;
   /** Gating executions counted. */
   executions: number;
@@ -400,6 +396,17 @@ export type ReleaseTrack = {
   streakRuns: StreakRun[];
   /** The newest run with a failure. */
   lastFailure?: { readonly run: number; readonly attempt: number; readonly at: string } | undefined;
+};
+
+/**
+ * A quarantined test's gating executions since its entry reached `main` (`ledger.json` `quarantineTracks`). Its
+ * `since` is when the ingestion first saw the entry on `main` (or, for a track it never opened, the first run counted).
+ */
+export type ReleaseTrack = StreakTrack & {
+  /** The `quarantine.json` that holds the entry. */
+  readonly path: string;
+  /** The ledger identity: `<project> › <test>`. */
+  readonly id: string;
 };
 
 export type LedgerState = {
@@ -420,6 +427,13 @@ export type LedgerState = {
    * `ci-flake-quarantine-release.ts` counts them): the count against the release bar.
    */
   quarantineTracks?: Record<string, ReleaseTrack>;
+  /**
+   * Each identity's gating executions over every variant, from the first gating run counted after it had a gating
+   * flake event, by identity (`ci-flake-quarantine-release.ts` `countIdentityTracks`): the release bar of an owner
+   * issue that has no quarantine entry (blueprint W4, D9). Once a count meets the bar without a fix its oldest runs are
+   * dropped, so it stays short. Absent in a state written before it was added.
+   */
+  identityTracks?: Record<string, StreakTrack>;
   /** The `flake-ledger.json` retractions that dropped events, by {@link retractionKey} ({@link applyRetractions}). */
   retractions?: Record<string, RetractionRecord>;
 };
@@ -480,6 +494,7 @@ export const serializeState = (state: LedgerState): string =>
       ...(state.shadowRows ? { shadowRows: byKey(state.shadowRows) } : {}),
       ...(state.shadowTimedRuns ? { shadowTimedRuns: [...state.shadowTimedRuns].sort((a, b) => a - b) } : {}),
       ...(state.quarantineTracks ? { quarantineTracks: byKey(state.quarantineTracks) } : {}),
+      ...(state.identityTracks ? { identityTracks: byKey(state.identityTracks) } : {}),
       ...(state.retractions ? { retractions: byKey(state.retractions) } : {}),
     },
     undefined,
@@ -1178,8 +1193,8 @@ export const confirmLineage = (state: LedgerState, candidate: LineageCandidate):
 };
 
 /**
- * Drop what has aged out: old ingested runs, stale open failures, old events, identities quiet for 90 days, and the
- * notes of retractions whose identity has gone and that are 90 days old.
+ * Drop what has aged out: old ingested runs, stale open failures, old events, identities quiet for 90 days with their
+ * counts (`identityTracks`), and the notes of retractions whose identity has gone and that are 90 days old.
  */
 export const pruneState = (state: LedgerState, now: Date): void => {
   const cutoff = (days: number): string => new Date(now.getTime() - days * dayMilliseconds).toISOString();
@@ -1200,6 +1215,12 @@ export const pruneState = (state: LedgerState, now: Date): void => {
     }
   }
   state.identities = Object.fromEntries(kept);
+  if (state.identityTracks) {
+    /* A count goes with its identity: pruned, or folded into another by an alias, whose own count goes on. */
+    state.identityTracks = Object.fromEntries(
+      Object.entries(state.identityTracks).filter(([id]) => id in state.identities),
+    );
+  }
   if (state.retractions) {
     /* A retraction's note stays while its identity does, and at least as long as the events it dropped would have. */
     state.retractions = Object.fromEntries(

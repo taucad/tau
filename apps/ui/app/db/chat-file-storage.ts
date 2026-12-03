@@ -1,5 +1,6 @@
 import type { QueueLock } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
+import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { safeValidateUiMessages } from '@taucad/chat';
@@ -14,7 +15,13 @@ import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-guard';
-import type { ChatStorage, CommitCancelledDraftRestoreInput } from '@taucad/project-library/types/chat-storage.types';
+import type {
+  ChatStorage,
+  ChatWorkingCopy,
+  CommitCancelledDraftRestoreInput,
+  WorkingCopyChat,
+} from '@taucad/project-library/types/chat-storage.types';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
 
@@ -30,10 +37,13 @@ import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad
  *
  * Two things the object store gave for free have to be built here:
  *
- * - **Which project a chat is in.** IndexedDB had one table keyed by chat id;
- *   the filesystem has one directory per project. Every read of a project's
- *   chats fills a `chatId -> projectId` index, and a mutation on a chat this
- *   session has not seen resolves through one scan of the known projects.
+ * - **Which working copy a chat is in.** IndexedDB had one table keyed by chat
+ *   id; the filesystem has one directory per working copy, and two copies of one
+ *   project hold the same chat ids. Every call names the working copy, whose
+ *   route is the directory (`/projects/<workingCopyId>`), so a chat is keyed by
+ *   `(workingCopyId, chatId)` and nothing searches the device for a chat id
+ *   (project identity blueprint, audit row 24). The record's `resourceId` stays
+ *   the project's id: it travels with the record to other devices (F6, I12).
  * - **Atomicity.** IndexedDB gave a `get -> put` transaction; here it is the
  *   same per-chat {@link KeyedMutex} the object store already used, over a
  *   read-modify-write of one file. That serialises this document's writers,
@@ -68,13 +78,14 @@ const invalidStartupError: NonNullable<Chat['error']> = {
   message: 'The saved starting message is invalid. This chat cannot start until its history is repaired.',
 };
 
-const chatDirectory = (projectId: string, chatId: string): string =>
-  `/projects/${projectId}/${chatRecordsPath(chatId)}`;
+/* A working copy's route is `/projects/<workingCopyId>` (`projectRoute` in `@taucad/filesystem`). */
+const chatDirectory = (workingCopyId: WorkingCopyId, chatId: string): string =>
+  `/projects/${workingCopyId}/${chatRecordsPath(chatId)}`;
 
-const recordPath = (projectId: string, chatId: string): string =>
-  `${chatDirectory(projectId, chatId)}/${chatRecordFileName}`;
+const recordPath = (workingCopyId: WorkingCopyId, chatId: string): string =>
+  `${chatDirectory(workingCopyId, chatId)}/${chatRecordFileName}`;
 
-const chatsDirectory = (projectId: string): string => `/projects/${projectId}/.tau/chats`;
+const chatsDirectory = (workingCopyId: WorkingCopyId): string => `/projects/${workingCopyId}/.tau/chats`;
 
 /**
  * What a chat list asks of each chat directory in its one call (FW6): the record, and, of a directory without one,
@@ -92,15 +103,21 @@ const isUnsupported = (error: unknown): boolean =>
 /** The directories a chat holds: other devices' segments, and attachments. Every other entry is a file. */
 const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']);
 
-/** What a chat directory holding only a log reads as, until its record lands. */
-const placeholderRecord = (projectId: string, chatId: string): Chat => ({
+/**
+ * What a chat directory holding only a log reads as, until its record lands. It names the project its working copy
+ * holds; a copy this profile does not list names none, an empty `resourceId` no project id equals, and is never written.
+ */
+const placeholderRecord = (projectId: ProjectId | undefined, chatId: string): Chat => ({
   id: chatId,
-  resourceId: projectId,
+  resourceId: projectId ?? '',
   name: defaultNavigationChatName,
   messages: [],
   createdAt: 0,
   updatedAt: 0,
 });
+
+/** One chat of one working copy: the store's key for it (audit row 24). */
+type ChatKey = Readonly<{ workingCopyId: WorkingCopyId; chatId: string }>;
 
 /** A chat record without a device's placement: see the module header. */
 const withPortableExecution = <Row extends Pick<Chat, 'activeExecution'>>(record: Row): Row => {
@@ -135,14 +152,17 @@ export type ChatStoreClient = {
   ) => Promise<Array<[name: string, files: Array<Uint8Array<ArrayBuffer> | 'missing'>, present: string[]]>>;
 };
 
-/** How the chat store finds the projects a chat could be in. @internal */
+/** The chat store's client and the working copies it lists chats of. @internal */
 export type ChatFileStoreOptions = {
   readonly queueLock?: QueueLock;
   readonly client: ChatStoreClient;
   /** The same records over connections that declared the background lane (FW4): the all-chats reads use it. */
   readonly backgroundClient?: ChatStoreClient;
-  /** Every project this profile knows about, deleted ones included. */
-  readonly projectIds: () => Promise<readonly string[]>;
+  /**
+   * Every working copy this profile lists, deleted ones included: the all-chats reads list each, and a chat directory
+   * holding only a log names the project its copy holds. Never used to find a chat by id (audit row 24).
+   */
+  readonly workingCopies: () => Promise<readonly ChatWorkingCopy[]>;
 };
 
 const isDeleted = (chat: Chat | ChatRecord): boolean => chat.deletedAt !== undefined;
@@ -166,9 +186,15 @@ const valuesEqual = (left: unknown, right: unknown): boolean => {
  */
 // oxlint-disable-next-line tau-lint/require-public-export-jsdoc -- @internal, app-scoped.
 export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage {
+  /** One lock per chat of one working copy: two copies' chats of one id are two documents. */
   const mutex = new KeyedMutex<string>();
-  /** `chatId -> projectId`, filled by every read and every create. */
-  const located = new Map<string, string>();
+  const lockKey = (workingCopyId: WorkingCopyId, chatId: string): string => `${workingCopyId}/${chatId}`;
+
+  /** The project a working copy holds, as this profile lists it; `undefined` for a copy it does not list. */
+  const projectOf = async (workingCopyId: WorkingCopyId): Promise<ProjectId | undefined> => {
+    const copies = await options.workingCopies();
+    return copies.find((copy) => copy.workingCopyId === workingCopyId)?.projectId;
+  };
 
   const hydrate = async (record: ChatRecord): Promise<Chat> => {
     const request: unknown = record.startupRequest;
@@ -202,8 +228,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     };
   };
 
-  /** The legacy device-relative host each chat's record held when this store last read or wrote it (XD2). */
-  const legacyHosts = new Map<string, TauAgentHostId | undefined>();
+  /**
+   * The legacy device-relative host each chat's record held when this store last read or wrote it (XD2), per working
+   * copy: the store's only index, keyed by `(workingCopyId, chatId)`.
+   */
+  const legacyHosts = new Map<WorkingCopyId, Map<string, TauAgentHostId | undefined>>();
+  const legacyHostsOf = (workingCopyId: WorkingCopyId): Map<string, TauAgentHostId | undefined> => {
+    let hosts = legacyHosts.get(workingCopyId);
+    if (hosts === undefined) {
+      hosts = new Map();
+      legacyHosts.set(workingCopyId, hosts);
+    }
+    return hosts;
+  };
 
   /**
    * The record reads, through one client: the store's own, or the one whose connections declared the background
@@ -222,20 +259,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
      * A chat record as `chat.json` holds it, a placement written before placement moved to the device included. Only
      * the write path and {@link ChatStorage.adoptLegacyChatPlacement} read it so: everything else reads {@link readRecord}.
      */
-    const readStoredRecord = async (projectId: string, chatId: string): Promise<ChatRecord | undefined> => {
-      const text = await readText(recordPath(projectId, chatId));
+    const readStoredRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<ChatRecord | undefined> => {
+      const text = await readText(recordPath(workingCopyId, chatId));
       const record = text === undefined ? undefined : parseChatRecord(text);
       if (record === undefined) {
-        legacyHosts.delete(chatId);
+        legacyHosts.get(workingCopyId)?.delete(chatId);
         return undefined;
       }
-      located.set(record.id, projectId);
-      legacyHosts.set(record.id, chatPlacementOf(record.activeExecution));
+      legacyHostsOf(workingCopyId).set(record.id, chatPlacementOf(record.activeExecution));
       return record;
     };
 
-    const readRecord = async (projectId: string, chatId: string): Promise<ChatRecord | undefined> => {
-      const record = await readStoredRecord(projectId, chatId);
+    const readRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<ChatRecord | undefined> => {
+      const record = await readStoredRecord(workingCopyId, chatId);
       return record === undefined ? undefined : withPortableExecution(record);
     };
 
@@ -246,16 +282,16 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
      * directory stays discoverable, but its transcript belongs to the projection
      * subscriber, not this metadata store.
      */
-    const readChatDirectory = async (projectId: string, chatId: string): Promise<Chat | undefined> => {
+    const readChatDirectory = async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
       // The registration probe is one id in every project. A leftover empty log is not a chat.
       if (chatId === registrationProbeChatId) {
         return undefined;
       }
-      const record = await readRecord(projectId, chatId);
+      const record = await readRecord(workingCopyId, chatId);
       if (record !== undefined) {
         return hydrate(record);
       }
-      const directory = chatDirectory(projectId, chatId);
+      const directory = chatDirectory(workingCopyId, chatId);
       const ownLog = await client.exists(`${directory}/${chatLogFileName}`);
       let foreignLog = false;
       if (!ownLog) {
@@ -269,17 +305,16 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       if (!ownLog && !foreignLog) {
         return undefined;
       }
-      located.set(chatId, projectId);
-      return placeholderRecord(projectId, chatId);
+      return placeholderRecord(await projectOf(workingCopyId), chatId);
     };
 
     /** Read navigation metadata without deriving a host-log transcript. */
-    const readChatRecord = async (projectId: string, chatId: string): Promise<ChatRecord | undefined> => {
-      const record = await readRecord(projectId, chatId);
+    const readChatRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<ChatRecord | undefined> => {
+      const record = await readRecord(workingCopyId, chatId);
       if (record !== undefined) {
         return record.recencyAt === undefined ? { ...record, recencyAt: getChatRecencyAt(record) } : record;
       }
-      const chat = await readChatDirectory(projectId, chatId);
+      const chat = await readChatDirectory(workingCopyId, chatId);
       if (chat === undefined) {
         return undefined;
       }
@@ -288,32 +323,35 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     };
 
     /**
-     * Every chat in one project, as one row each, in one bridge call where the connection serves `readChildren`
+     * Every chat in one working copy, as one row each, in one bridge call where the connection serves `readChildren`
      * (FW6). Each row is what the file-by-file read gives: `fromRecord` of a readable record, `fromLog` of a directory
      * holding only a log, nothing for the registration probe or a directory with neither. A record that does not parse
      * is left to `perChat`, which also looks for its logs. Without the call, or when it fails, every directory is read
      * by `perChat`, as before.
      */
-    const listProject = async <Row extends { purgedAt?: number }>(
-      projectId: string,
+    const listWorkingCopy = async <Row extends { purgedAt?: number }>(
+      workingCopyId: WorkingCopyId,
       reads: Readonly<{
-        perChat: (projectId: string, chatId: string) => Promise<Row | undefined>;
+        perChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Row | undefined>;
         fromRecord: (record: ChatRecord) => Promise<Row> | Row;
-        fromLog: (chatId: string) => Row;
+        fromLog: (projectId: ProjectId | undefined, chatId: string) => Row;
       }>,
     ): Promise<Row[]> => {
-      const batched = await readChatChildren(projectId);
+      const batched = await readChatChildren(workingCopyId);
       let rows: Array<Row | undefined>;
       if (batched === undefined) {
         let ids: string[];
         try {
-          ids = await client.readdir(chatsDirectory(projectId));
+          ids = await client.readdir(chatsDirectory(workingCopyId));
         } catch {
           return [];
         }
-        rows = await Promise.all(ids.map(async (chatId) => reads.perChat(projectId, chatId)));
+        rows = await Promise.all(ids.map(async (chatId) => reads.perChat(workingCopyId, chatId)));
       } else {
         const listed = new Set<string>();
+        const hosts = legacyHostsOf(workingCopyId);
+        /* Asked once per list, and only when a directory holds a log and no record. */
+        let projectId: Promise<ProjectId | undefined> | undefined;
         rows = await Promise.all(
           batched.map(async ([chatId, [bytes], present]) => {
             if (chatId === registrationProbeChatId) {
@@ -323,27 +361,26 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
               bytes === undefined || bytes === 'missing' ? undefined : parseChatRecord(recordDecoder.decode(bytes));
             if (record !== undefined) {
               listed.add(record.id);
-              located.set(record.id, projectId);
-              legacyHosts.set(record.id, chatPlacementOf(record.activeExecution));
+              hosts.set(record.id, chatPlacementOf(record.activeExecution));
               return reads.fromRecord(withPortableExecution(record));
             }
             if (bytes !== undefined && bytes !== 'missing') {
               listed.add(chatId);
-              return reads.perChat(projectId, chatId);
+              return reads.perChat(workingCopyId, chatId);
             }
             if (present.length === 0) {
               return undefined;
             }
             listed.add(chatId);
-            legacyHosts.delete(chatId);
-            located.set(chatId, projectId);
-            return reads.fromLog(chatId);
+            hosts.delete(chatId);
+            projectId ??= projectOf(workingCopyId);
+            return reads.fromLog(await projectId, chatId);
           }),
         );
         /* A directory the call left out holds no record: forget a legacy host read from one, as a record read does. */
-        for (const [chatId, owner] of located) {
-          if (owner === projectId && !listed.has(chatId)) {
-            legacyHosts.delete(chatId);
+        for (const chatId of hosts.keys()) {
+          if (!listed.has(chatId)) {
+            hosts.delete(chatId);
           }
         }
       }
@@ -357,13 +394,13 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
      */
     let batchedRefused = false;
 
-    /** One project's chat directories in one call, or `undefined` where the connection serves none or it fails. */
-    const readChatChildren = async (projectId: string) => {
+    /** One working copy's chat directories in one call, or `undefined` where the connection serves none or it fails. */
+    const readChatChildren = async (workingCopyId: WorkingCopyId) => {
       if (client.readChildren === undefined || batchedRefused) {
         return undefined;
       }
       try {
-        return await client.readChildren(chatsDirectory(projectId), chatChildren);
+        return await client.readChildren(chatsDirectory(workingCopyId), chatChildren);
       } catch (error) {
         if (isUnsupported(error)) {
           batchedRefused = true;
@@ -372,19 +409,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       }
     };
 
-    const listProjectChats = async (projectId: string): Promise<Chat[]> =>
-      listProject(projectId, {
+    const listChats = async (workingCopyId: WorkingCopyId): Promise<Chat[]> =>
+      listWorkingCopy(workingCopyId, {
         perChat: readChatDirectory,
         fromRecord: hydrate,
-        fromLog: (chatId) => placeholderRecord(projectId, chatId),
+        fromLog: placeholderRecord,
       });
 
-    const listProjectChatRecords = async (projectId: string): Promise<ChatRecord[]> =>
-      listProject(projectId, {
+    const listChatRecords = async (workingCopyId: WorkingCopyId): Promise<ChatRecord[]> =>
+      listWorkingCopy(workingCopyId, {
         perChat: readChatRecord,
         fromRecord: (record) =>
           record.recencyAt === undefined ? { ...record, recencyAt: getChatRecencyAt(record) } : record,
-        fromLog: (chatId) => {
+        fromLog: (projectId, chatId) => {
           const { messages: _messages, ...metadata } = placeholderRecord(projectId, chatId);
           return { ...metadata, recencyAt: getChatRecencyAt(metadata) };
         },
@@ -394,73 +431,67 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       readStoredRecord,
       readRecord,
       readChatDirectory,
-      listProjectChats,
-      listProjectChatRecords,
+      listChats,
+      listChatRecords,
     };
   };
-  const { readStoredRecord, readRecord, readChatDirectory, listProjectChats, listProjectChatRecords } = readsThrough(
-    options.client,
-  );
+  const { readStoredRecord, readRecord, readChatDirectory, listChats, listChatRecords } = readsThrough(options.client);
   /** The all-chats reads' lane: background when the caller gave a background client. */
   const allChatsReads = options.backgroundClient === undefined ? undefined : readsThrough(options.backgroundClient);
+
+  /** Every listed working copy's rows, each with its copy. */
+  const listAll = async <Row extends Chat | ChatRecord>(
+    list: (workingCopyId: WorkingCopyId) => Promise<Row[]>,
+    includeDeleted: boolean,
+  ): Promise<Array<WorkingCopyChat<Row>>> => {
+    const copies = await options.workingCopies();
+    const perCopy = await Promise.all(
+      copies.map(async ({ workingCopyId }) => {
+        const rows = await list(workingCopyId);
+        return rows.filter((chat) => includeDeleted || !isDeleted(chat)).map((chat) => ({ workingCopyId, chat }));
+      }),
+    );
+    return perCopy.flat();
+  };
 
   /**
    * Write a chat record. A caller's execution is stored portable; `legacy`, a device-relative host the stored record
    * already carried from before placement moved to the device, is written back onto a Tau execution with no host of
    * its own, so an unrelated write never loses it before the device it names adopts it (XD2).
+   *
+   * @throws Error when the record names no project: a log-only chat of a working copy this profile does not list.
    */
-  const writeRecord = async (projectId: string, chat: Chat, legacy?: TauAgentHostId): Promise<void> => {
+  const writeRecord = async (workingCopyId: WorkingCopyId, chat: Chat, legacy?: TauAgentHostId): Promise<void> => {
+    if (chat.resourceId === '') {
+      throw new Error('This chat cannot be saved: the project that holds it is not listed on this device.');
+    }
     const portable = withPortableExecution(chat);
     const stored =
       legacy === undefined
         ? portable
         : { ...portable, activeExecution: withChatPlacement(portable.activeExecution, legacy) };
-    await options.client.writeFile(recordPath(projectId, chat.id), serializeChatRecord(stored));
-    located.set(chat.id, projectId);
+    await options.client.writeFile(recordPath(workingCopyId, chat.id), serializeChatRecord(stored));
   };
 
   /**
-   * Which project holds one chat.
-   *
-   * A hit is free; a miss costs one pass over the known projects, which is the
-   * price of the chat table being gone and is paid once per chat per session.
-   */
-  const locate = async (chatId: string): Promise<string | undefined> => {
-    const known = located.get(chatId);
-    if (known !== undefined) {
-      return known;
-    }
-    const projects = await options.projectIds();
-    const found = await Promise.all(
-      projects.map(async (projectId) =>
-        (await readChatDirectory(projectId, chatId)) === undefined ? undefined : projectId,
-      ),
-    );
-    return found.find((projectId) => projectId !== undefined);
-  };
-
-  /**
-   * Read one chat, hand it to `mutate`, and write it back under the chat's lock.
+   * Read one chat of one working copy, hand it to `mutate`, and write it back under the chat's lock.
    *
    * `mutate` returns the chat to persist, or `undefined` for "nothing changed",
    * which is what keeps a no-op clear from bumping `updatedAt` — the same
    * contract the object store's `writeChatAtomic` had.
    */
   const write = async (
-    chatId: string,
+    { workingCopyId, chatId }: ChatKey,
     mutate: (chat: Chat) => Chat | undefined,
     writeOptions: Readonly<{ supersedeLegacyPlacement?: boolean }> = {},
   ): Promise<Chat | undefined> =>
-    mutex.run(chatId, async () => {
-      const projectId = await locate(chatId);
-      if (projectId === undefined) {
-        return undefined;
-      }
-      const stored = await readStoredRecord(projectId, chatId);
+    mutex.run(lockKey(workingCopyId, chatId), async () => {
+      const stored = await readStoredRecord(workingCopyId, chatId);
       /* Mutators see the portable record; a legacy host rides along untouched unless this write supersedes it. */
       const storedLegacy = chatPlacementOf(stored?.activeExecution);
       const record = stored === undefined ? undefined : withPortableExecution(stored);
-      const existing = record === undefined ? await readChatDirectory(projectId, chatId) : { ...record, messages: [] };
+      const existing =
+        record === undefined ? await readChatDirectory(workingCopyId, chatId) : { ...record, messages: [] };
       if (existing === undefined || existing.purgedAt !== undefined) {
         return undefined;
       }
@@ -485,19 +516,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
          * returned chat, so a clear that changed nothing must not repaint. */
         return undefined;
       }
-      await writeRecord(projectId, updated, legacy);
-      legacyHosts.set(chatId, legacy);
+      await writeRecord(workingCopyId, updated, legacy);
+      legacyHostsOf(workingCopyId).set(chatId, legacy);
       return hydrate(withPortableExecution(updated));
     });
 
   /** As {@link write}, but `false` from the mutator means "nothing changed". */
   const patch = async (
-    chatId: string,
+    key: ChatKey,
     mutate: (chat: Chat) => boolean,
     writeOptions: Parameters<typeof write>[2] = {},
   ): Promise<Chat | undefined> =>
     write(
-      chatId,
+      key,
       (chat) => {
         const draft = { ...chat };
         if (!mutate(draft)) {
@@ -515,7 +546,8 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     );
 
   const create = async (
-    resourceId: string,
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
     chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
       id?: string;
     },
@@ -525,17 +557,17 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
     const created: Chat = {
       ...chat,
       id,
-      resourceId,
+      resourceId: projectId,
       createdAt: timestamp,
       updatedAt: timestamp,
       recencyAt: timestamp,
     };
-    await mutex.run(id, async () => {
-      const existing = await readRecord(resourceId, id);
+    await mutex.run(lockKey(workingCopyId, id), async () => {
+      const existing = await readRecord(workingCopyId, id);
       if (existing?.purgedAt !== undefined) {
         throw new Error('A permanently deleted chat cannot be recreated.');
       }
-      await writeRecord(resourceId, created);
+      await writeRecord(workingCopyId, created);
     });
     return hydrate(created);
   };
@@ -549,26 +581,36 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * together and treats an absent one as done, so a chat that never had a draft
    * deletes exactly as cleanly.
    */
-  const removeComposerRecord = async (projectId: string, chatId: string): Promise<void> => {
-    await createComposerRecordStore(options.client, composerRecordPaths.chat(projectId, chatId)).remove();
+  const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+    await createComposerRecordStore(options.client, composerRecordPaths.chat(workingCopyId, chatId)).remove();
     await createChatMessageQueueStore(
       options.client,
-      chatMessageQueuePath(projectId, chatId),
+      chatMessageQueuePath(workingCopyId, chatId),
       options.queueLock,
     ).remove();
+    /* This device's ratings of the chat go with it (chat reconnect W8). One left behind is only delivered once more. */
+    try {
+      await createChatRatingStore(
+        options.client,
+        chatRatingPath(composerRecordPaths.project(workingCopyId)),
+        options.queueLock,
+      ).forgetChat(chatId);
+    } catch {
+      /* Not a reason to keep the chat: its ratings name no reader once it is gone. */
+    }
   };
 
   /**
    * Remove this device's own session log, refusing when a writer holds it.
    *
-   * @param projectId - The chat's project.
+   * @param workingCopyId - The working copy that holds the chat.
    * @param chatId - The chat being deleted permanently.
    * @throws Error when the log is there and cannot be removed: the chat is
    *   still running or open somewhere on this device.
    */
-  const removeOwnLog = async (projectId: string, chatId: string): Promise<void> => {
+  const removeOwnLog = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
     try {
-      await options.client.unlink(`${chatDirectory(projectId, chatId)}/${chatLogFileName}`);
+      await options.client.unlink(`${chatDirectory(workingCopyId, chatId)}/${chatLogFileName}`);
     } catch (error) {
       if (!isNotFound(error)) {
         throw new Error(
@@ -584,11 +626,11 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * devices' logs, attachments (user uploads, agent media and captures) and any
    * writer's lock. Idempotent.
    *
-   * @param projectId - The chat's project.
+   * @param workingCopyId - The working copy that holds the chat.
    * @param chatId - The purged chat.
    */
-  const removeChatBytes = async (projectId: string, chatId: string): Promise<void> => {
-    const directory = chatDirectory(projectId, chatId);
+  const removeChatBytes = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+    const directory = chatDirectory(workingCopyId, chatId);
     let names: string[];
     try {
       names = await options.client.readdir(directory);
@@ -618,29 +660,26 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * the chat was already tombstoned — by another device, or a repeated delete —
    * because this device's record travels nowhere and nothing else removes it.
    */
-  const tombstone = async (chatId: string): Promise<Chat | undefined> => {
-    const deleted = await patch(chatId, (chat) => {
+  const tombstone = async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
+    const deleted = await patch({ workingCopyId, chatId }, (chat) => {
       if (isDeleted(chat)) {
         return false;
       }
       chat.deletedAt = Date.now();
       return true;
     });
-    const projectId = deleted?.resourceId ?? (await locate(chatId));
-    if (projectId !== undefined) {
-      await removeComposerRecord(projectId, chatId);
-    }
+    await removeComposerRecord(workingCopyId, chatId);
     return deleted;
   };
 
   return {
-    createChat: async (resourceId, chat) => create(resourceId, chat),
+    createChat: async (workingCopyId, projectId, chat) => create(workingCopyId, projectId, chat),
 
-    createNavigationRepairChat: async (resourceId) =>
-      create(resourceId, { name: defaultNavigationChatName, messages: [] }),
+    createNavigationRepairChat: async (workingCopyId, projectId) =>
+      create(workingCopyId, projectId, { name: defaultNavigationChatName, messages: [] }),
 
-    updateChat: async (chatId, update: PartialDeep<Chat>) =>
-      write(chatId, (chat) => {
+    updateChat: async (workingCopyId, chatId, update: PartialDeep<Chat>) =>
+      write({ workingCopyId, chatId }, (chat) => {
         const isFullChat = 'id' in update && update.id === chatId;
         // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the caller's own contract: a full row replaces, a partial merges.
         const candidate = {
@@ -656,12 +695,12 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         return isFullChat ? candidate : { ...candidate, updatedAt: Date.now() };
       }),
 
-    applyGeneratedChatName: async (chatId, name) => {
+    applyGeneratedChatName: async (workingCopyId, chatId, name) => {
       const trimmed = name.trim();
       if (trimmed.length === 0) {
         return undefined;
       }
-      return write(chatId, (chat) =>
+      return write({ workingCopyId, chatId }, (chat) =>
         isDeleted(chat) || chat.name !== defaultNavigationChatName || chat.name === trimmed
           ? undefined
           : { ...chat, name: trimmed },
@@ -672,22 +711,19 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
      * XD2: read only on a session's open, never on a list. The one write that drops a legacy host from the record is
      * this one, and only once `accept` (asked outside the chat's lock) says the host is this device's to adopt.
      */
-    adoptLegacyChatPlacement: async (chatId, projectId, accept) => {
+    adoptLegacyChatPlacement: async (workingCopyId, chatId, accept) => {
       /* The record the session's load just read answers, with no read of its own; a chat not read yet is read once. */
-      let legacy = legacyHosts.get(chatId);
-      if (!legacyHosts.has(chatId)) {
-        const owner = projectId ?? (await locate(chatId));
-        legacy = chatPlacementOf(
-          (owner === undefined ? undefined : await readStoredRecord(owner, chatId))?.activeExecution,
-        );
-      }
+      const hosts = legacyHosts.get(workingCopyId);
+      const stored = hosts?.has(chatId) === true ? undefined : await readStoredRecord(workingCopyId, chatId);
+      const legacy = hosts?.has(chatId) === true ? hosts.get(chatId) : chatPlacementOf(stored?.activeExecution);
       /* Never written out of the synced record: no device can prove the host is its own (XD2). */
       return legacy !== undefined && (await accept(legacy)) ? legacy : undefined;
     },
 
-    patchChat: async (chatId, key, value) =>
+    // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+    patchChat: async (workingCopyId, chatId, key, value) =>
       patch(
-        chatId,
+        { workingCopyId, chatId },
         (chat) => {
           if (key === 'messages') {
             throw new Error('Chat transcript messages are host-log-owned and cannot be patched in chat.json.');
@@ -701,14 +737,14 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         { supersedeLegacyPlacement: key === 'activeExecution' },
       ),
 
-    touchChatRecency: async (chatId, requestedAt) =>
-      patch(chatId, (chat) => {
+    touchChatRecency: async (workingCopyId, chatId, requestedAt) =>
+      patch({ workingCopyId, chatId }, (chat) => {
         chat.recencyAt = Math.max(requestedAt, getChatRecencyAt(chat) + 1);
         return true;
       }),
 
-    consumeChatStartupRequest: async (chatId, requestId) =>
-      patch(chatId, (chat) => {
+    consumeChatStartupRequest: async (workingCopyId, chatId, requestId) =>
+      patch({ workingCopyId, chatId }, (chat) => {
         if (chat.startupRequest?.id !== requestId) {
           return false;
         }
@@ -716,8 +752,8 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         return true;
       }),
 
-    commitCancelledDraftRestore: async (chatId, input: CommitCancelledDraftRestoreInput) =>
-      patch(chatId, (chat) => {
+    commitCancelledDraftRestore: async (workingCopyId, chatId, input: CommitCancelledDraftRestoreInput) =>
+      patch({ workingCopyId, chatId }, (chat) => {
         if (input.clearStartupRequestId !== undefined && chat.startupRequest?.id === input.clearStartupRequestId) {
           delete chat.startupRequest;
           return true;
@@ -725,14 +761,14 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         return false;
       }),
 
-    softDeleteChat: async (chatId) => tombstone(chatId),
+    softDeleteChat: async (workingCopyId, chatId) => tombstone(workingCopyId, chatId),
 
     /* A tombstone, not an erasure: `deletedAt` in the record is what travels to
      * the other device, where an absent file would just look like a chat that
      * had not arrived yet (S39, S43). The composer record is the exception —
      * it is this device's alone and travels nowhere, so it goes (D11). */
-    deleteChat: async (chatId) => {
-      await tombstone(chatId);
+    deleteChat: async (workingCopyId, chatId) => {
+      await tombstone(workingCopyId, chatId);
     },
 
     /* OQ2: a permanent delete removes the chat's bytes and keeps its record as
@@ -747,47 +783,39 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
      * refuses to open or append to a purged chat), so what remains can go. A
      * purge of an already purged chat sweeps again, which is how anything a
      * writer left behind is collected. */
-    purgeChat: async (chatId) => {
-      const projectId = await mutex.run(chatId, async () => {
-        const located = await locate(chatId);
-        if (located === undefined) {
-          return undefined;
-        }
-        const record = await readRecord(located, chatId);
-        const existing = record ?? (await readChatDirectory(located, chatId));
+    purgeChat: async (workingCopyId, chatId) => {
+      await mutex.run(lockKey(workingCopyId, chatId), async () => {
+        const record = await readRecord(workingCopyId, chatId);
+        const existing = record ?? (await readChatDirectory(workingCopyId, chatId));
         if (existing === undefined) {
-          return located;
+          return;
         }
         if (existing.purgedAt === undefined) {
           if (existing.deletedAt === undefined) {
             throw new Error('Only archived chats can be deleted permanently.');
           }
-          await removeOwnLog(located, chatId);
+          await removeOwnLog(workingCopyId, chatId);
           const now = Date.now();
-          await writeRecord(located, {
+          await writeRecord(workingCopyId, {
             ...existing,
             messages: [],
             purgedAt: now,
             updatedAt: now,
           });
         }
-        await removeChatBytes(located, chatId);
-        return located;
+        await removeChatBytes(workingCopyId, chatId);
       });
-      if (projectId !== undefined) {
-        await removeComposerRecord(projectId, chatId);
-      }
+      await removeComposerRecord(workingCopyId, chatId);
     },
 
-    getChat: async (chatId, knownProjectId) => {
-      const projectId = knownProjectId ?? (await locate(chatId));
-      const chat = projectId === undefined ? undefined : await readChatDirectory(projectId, chatId);
+    getChat: async (workingCopyId, chatId) => {
+      const chat = await readChatDirectory(workingCopyId, chatId);
       return chat?.purgedAt === undefined ? chat : undefined;
     },
 
-    readChatLog: async (chatId, projectId) => {
+    readChatLog: async (workingCopyId, chatId) => {
       try {
-        return await options.client.readFile(`${chatDirectory(projectId, chatId)}/${chatLogFileName}`);
+        return await options.client.readFile(`${chatDirectory(workingCopyId, chatId)}/${chatLogFileName}`);
       } catch (error) {
         if (isNotFound(error)) {
           return new Uint8Array();
@@ -795,37 +823,27 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         throw error;
       }
     },
-    getChatsForResource: async (resourceId, listOptions) => {
-      const chats = await listProjectChats(resourceId);
+    getChatsForResource: async (workingCopyId, listOptions) => {
+      const chats = await listChats(workingCopyId);
       return listOptions?.includeDeleted === true ? chats : chats.filter((chat) => !isDeleted(chat));
     },
 
-    getAllChats: async (listOptions) => {
-      const projects = await options.projectIds();
-      const list = allChatsReads?.listProjectChats ?? listProjectChats;
-      const perProject = await Promise.all(projects.map(async (projectId) => list(projectId)));
-      const chats = perProject.flat();
-      return listOptions?.includeDeleted === true ? chats : chats.filter((chat) => !isDeleted(chat));
-    },
+    getAllChats: async (listOptions) =>
+      listAll(allChatsReads?.listChats ?? listChats, listOptions?.includeDeleted === true),
 
-    getChatRecordsForResource: async (resourceId, listOptions) => {
-      const records = await listProjectChatRecords(resourceId);
+    getChatRecordsForResource: async (workingCopyId, listOptions) => {
+      const records = await listChatRecords(workingCopyId);
       return listOptions?.includeDeleted === true ? records : records.filter((record) => !isDeleted(record));
     },
 
-    getAllChatRecords: async (listOptions) => {
-      const projects = await options.projectIds();
-      const list = allChatsReads?.listProjectChatRecords ?? listProjectChatRecords;
-      const perProject = await Promise.all(projects.map(async (projectId) => list(projectId)));
-      const records = perProject.flat();
-      return listOptions?.includeDeleted === true ? records : records.filter((record) => !isDeleted(record));
-    },
+    getAllChatRecords: async (listOptions) =>
+      listAll(allChatsReads?.listChatRecords ?? listChatRecords, listOptions?.includeDeleted === true),
 
-    putChatRecord: async (chat) => {
-      await mutex.run(chat.id, async () => {
-        const existing = await readRecord(chat.resourceId, chat.id);
+    putChatRecord: async (workingCopyId, chat) => {
+      await mutex.run(lockKey(workingCopyId, chat.id), async () => {
+        const existing = await readRecord(workingCopyId, chat.id);
         if (existing?.purgedAt === undefined) {
-          await writeRecord(chat.resourceId, chat);
+          await writeRecord(workingCopyId, chat);
         }
       });
     },

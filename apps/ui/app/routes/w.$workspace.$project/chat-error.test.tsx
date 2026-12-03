@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatError as ChatErrorPayload } from '@taucad/types';
 import type * as AgentHostModule from '@taucad/agent-host';
@@ -208,6 +209,43 @@ describe('ChatError', () => {
     projection.stop();
   });
 
+  /* Send now hands a running turn to the queued message: the old run ends as a handoff, never as the person's Stop. */
+  it('shows no stopped card for a turn Send now handed over', () => {
+    const projection = createActor(chatProjectionLogic).start();
+    projection.send({
+      type: 'batch',
+      answer: {
+        status: 'batch',
+        cursor: 0,
+        nextCursor: 4,
+        endCursor: 4,
+        events: [
+          lifecycleRow(0, 'admitted'),
+          lifecycleRow(1, 'running'),
+          logRow(2, {
+            type: 'turn.history-projection-committed',
+            retainedMessageIds: [],
+            message: { id: 'user_1', role: 'user', content: 'Work' },
+            context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
+          }),
+          logRow(3, {
+            type: 'run.lifecycle',
+            state: 'cancelled',
+            detail: { code: 'TURN_SUPERSEDED', message: 'Your next message took over this turn.' },
+          }),
+        ],
+      },
+    });
+    vi.mocked(useChatSelector).mockImplementation((selector) =>
+      selector({ projection: projection.getSnapshot().context, attachmentStatus: 'attached' } as CombinedChatState),
+    );
+    const { container } = render(<ChatErrorBanner />);
+    expect(screen.queryByText('You stopped this turn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+    projection.stop();
+  });
+
   /* PL7 staging defects FP10: the agent host's own code failed to load in every worker the page would start; sending
    * again meets the same failure, so the card offers Reload and never Try again. */
   it.each([
@@ -223,23 +261,67 @@ describe('ChatError', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
     const projection = createActor(chatProjectionLogic).start();
-    vi.mocked(useChatSelector).mockImplementation((selector) =>
-      selector({
-        persistedError: { category: errorCategory.generic, title: 'Something went wrong', ...failure },
-        projection: projection.getSnapshot().context,
-        // Before the host log catches up, as when the host never opened.
-        attachmentStatus: 'lost',
-      } as CombinedChatState),
-    );
+    try {
+      vi.mocked(useChatSelector).mockImplementation((selector) =>
+        selector({
+          persistedError: { category: errorCategory.generic, title: 'Something went wrong', ...failure },
+          projection: projection.getSnapshot().context,
+          // Before the host log catches up, as when the host never opened.
+          attachmentStatus: 'lost',
+        } as CombinedChatState),
+      );
 
-    render(<ChatErrorBanner />);
+      render(<ChatErrorBanner />);
 
-    expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    expect(reload).toHaveBeenCalledOnce();
-    projection.stop();
-    vi.unstubAllGlobals();
+      expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /try again/iu })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      projection.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says the code is not on this device offline with a disabled Try again, then Reload once online (WP4)', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const projection = createActor(chatProjectionLogic).start();
+    try {
+      vi.mocked(useChatSelector).mockImplementation((selector) =>
+        selector({
+          persistedError: {
+            category: errorCategory.generic,
+            title: 'Something went wrong',
+            code: 'WORKER_LOAD_FAILED',
+            message: 'The agent-host worker failed to load: x',
+          },
+          projection: projection.getSnapshot().context,
+          attachmentStatus: 'lost',
+        } as CombinedChatState),
+      );
+
+      render(<ChatErrorBanner />);
+
+      expect(screen.getByText(codeNotOnDeviceCopy[0])).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Part of Tau did not finish loading')).toBeInTheDocument();
+      expect(screen.queryByText(codeNotOnDeviceCopy[0])).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      projection.stop();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('retires an untyped legacy connection card only after the current host log catches up', () => {

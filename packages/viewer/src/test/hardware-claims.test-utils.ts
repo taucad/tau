@@ -3,8 +3,8 @@ import { inject, it } from 'vitest';
 import type {} from '#test/webgpu-profile.test-utils.js';
 
 /**
- * Whether this run draws on a real GPU: the GPU smoke (`viewer:test:e2e:webgpu`, `e2e-gpu-smoke.yml`) sets the
- * hardware profile on a disposable GPU host; CI's software lane (SwiftShader) sets `software`.
+ * Whether this run draws on a real GPU: `viewer:test:e2e:webgpu` sets the hardware profile on a real GPU (its home is
+ * the release gate, CI decomposition ruling 12); CI's software lane (SwiftShader) sets `software`.
  */
 export const hardwareProfile = inject('webGpuProfile') === 'hardware';
 
@@ -18,8 +18,8 @@ type Register<Arguments extends readonly unknown[]> = (
 /**
  * Register a parameterized row whose larger cases are hardware claims.
  *
- * A case for which `isHardwareClaim` holds runs on the hardware profile only, where the GPU smoke runs it weekly and by
- * dispatch; on the software lane it is reported as skipped. Every other case runs on both lanes. Use it for pixel
+ * A case for which `isHardwareClaim` holds runs on the hardware profile only, on a real GPU; on the software lane it
+ * is reported as skipped. Every other case runs on both lanes. Use it for pixel
  * claims at 2560 px and 5K: SwiftShader rasterizes one 5K frame of the viewer's composition in 21 to 35 s on CI's four
  * cores (closeout package W12), so those rows would measure the CPU rasterizer, not the viewer. The same contract stays
  * on the software lane through the row's small-resolution cases.

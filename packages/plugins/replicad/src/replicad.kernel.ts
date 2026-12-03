@@ -8,7 +8,7 @@
  * @see docs/policy/es-module-policy.md
  */
 
-import type { OpenCascadeInstance } from 'replicad-opencascadejs';
+import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs';
 import type { AnyShape } from 'replicad';
 import type * as ReplicadModule from 'replicad';
 import { createExportFile } from '@taucad/runtime/types';
@@ -58,6 +58,7 @@ import {
   wrapOcWithTracing,
   wrapOcForExceptions,
   occtExplicitTessellationDefaults,
+  openSolidIssues,
 } from '@taucad/occt-core';
 import type { OcctModuleFactory, OcErrorContext, OcRunMainResult, OcTracingSummary } from '@taucad/occt-core';
 
@@ -306,7 +307,7 @@ type ReplicadLibrary = typeof ReplicadModule;
  * cannot read an unexported manifest, so this pins it; `replicad-package-identity.test.ts` fails
  * when it differs from the installed package.
  */
-const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-beta.1' } as const;
+const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.0' } as const;
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -495,7 +496,7 @@ export const replicadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: {
     replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-beta.0' },
+    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.0' },
   },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
@@ -931,7 +932,16 @@ export const replicadKernel = defineKernel({
           mechanism,
           ...(model ? { images: model.images, textures: model.textures, samplers: model.samplers } : {}),
         };
-        return { handle, issues, ...offersFor(handle) };
+        // An operation that leaves a solid open still meshes; the build must not read as ready for it.
+        const openSolids = openSolidIssues(
+          context.openCascade,
+          'replicad',
+          entries.flatMap(({ shape, name }, index) =>
+            hasWrappedShape(shape) ? [{ name: name ?? `Shape ${index + 1}`, index, shape: shape.wrapped }] : [],
+          ),
+        );
+        const buildIssues = [...issues, ...openSolids];
+        return { handle, ...(buildIssues.length > 0 ? { issues: buildIssues } : {}), ...offersFor(handle) };
       });
 
       const built = await buildGeometry();
@@ -1482,6 +1492,14 @@ const aliasEntries = (entries: readonly NativeHandleEntry[]): NativeHandleEntry[
  * @param built - The build to copy.
  * @returns The copy, owning its aliases.
  */
+/**
+ * Whether an entry's shape is a replicad `Shape` (solid, compound, face …) rather than a 2D drawing or sketch.
+ * @param shape - The entry's shape
+ * @returns True when it wraps a `TopoDS_Shape`
+ */
+const hasWrappedShape = (shape: unknown): shape is { wrapped: TopoDS_Shape } =>
+  isRecordObject(shape) && isRecordObject(shape['wrapped']);
+
 const aliasBuiltModel = (built: BuiltModel): BuiltModel => {
   const handle = { ...built.handle, shapes: aliasEntries(built.handle.shapes) };
   if (tierBuiltHandles.has(built.handle)) {

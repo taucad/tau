@@ -309,6 +309,21 @@ describe('followPaymentRedirect', () => {
     }
   });
 
+  it('should not navigate while the page reads offline, since the payment page could not load', () => {
+    const assign = vi.fn();
+    const openWindow = vi.fn();
+    vi.stubGlobal('location', { assign });
+    vi.stubGlobal('open', openWindow);
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      expect(followPaymentRedirect(open)).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+      expect(openWindow).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('should open Stripe in the browser from the desktop app, whose window never leaves the app', () => {
     const assign = vi.fn();
     const openWindow = vi.fn();

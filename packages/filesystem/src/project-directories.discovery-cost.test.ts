@@ -11,6 +11,19 @@ import {
 import type { DiscoveryCost, DiscoveryProfile } from '#testing/discovery-profile.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import type { MockBrowserCall } from '#testing/mock-handle-factory.js';
+import type { ProjectDiscoveryEntry } from '#project-directories.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
+
+/** The entries whose id another entry carries too: the copies, which discovery stats to tell apart. */
+const copiesOfSharedIds = (entries: readonly ProjectDiscoveryEntry[]): ProjectDiscoveryEntry[] => {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    if ('projectId' in entry) {
+      counts.set(entry.projectId, (counts.get(entry.projectId) ?? 0) + 1);
+    }
+  }
+  return entries.filter((entry) => 'projectId' in entry && (counts.get(entry.projectId) ?? 0) > 1);
+};
 
 /**
  * What discovery costs on the operator's profile (project-library fast-path blueprint FW0, Finding 1; FW2): 386
@@ -45,7 +58,9 @@ describe('listProjectManifests cost on the 386-directory profile', () => {
     const { result, cost } = await profile.measure(async () => profile.service.listProjectManifests());
 
     expect(result.entries).toHaveLength(directories);
-    expect(result.entries.filter((entry) => entry.status === 'duplicate-id')).toHaveLength(2 * duplicates);
+    /* Every copy lists as valid (I1); a shared id is told apart by its count, not its status. */
+    expect(result.entries.every((entry) => entry.status === 'valid')).toBe(true);
+    expect(copiesOfSharedIds(result.entries)).toHaveLength(2 * duplicates);
     expect(result.roots.map((root) => root.status)).toEqual(['complete', 'complete']);
     expect(cost.counters).toEqual({
       'discovery.fullRead': 2,
@@ -116,7 +131,9 @@ describe('listProjectManifests cost on the 386-directory profile', () => {
   it('should verify one routed project with two file reads under its locks', async () => {
     const projectId = discoveryProfileHomeId(0);
 
-    const { result, cost } = await profile.measure(async () => profile.service.verifyProjectRoute({ projectId }));
+    const { result, cost } = await profile.measure(async () =>
+      profile.service.verifyProjectRoute(migratedRouteKeys(projectId)),
+    );
 
     expect(result.status).toBe('verified');
     expect(cost.counters).toEqual({});
@@ -147,7 +164,7 @@ describe('listProjectManifests cost on the 386-directory profile', () => {
 
     const { result, cost } = await profile.measure(async () =>
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'copy-000',
         scope: profile.workspaceScope,
         copy: true,
@@ -170,7 +187,7 @@ describe('listProjectManifests cost on the 386-directory profile', () => {
 
     const { result, cost } = await profile.measure(async () =>
       profile.service.permanentlyDeleteProjectDirectory({
-        projectId,
+        ...migratedRouteKeys(projectId),
         providerBasePath: 'home-010',
         scope: { backend: 'opfs' },
       }),
@@ -230,7 +247,7 @@ describe('the discovery unit cost', () => {
     const directoryRead = await profile.measure(async () => profile.service.listProjectManifests());
     const sweep = await profile.measure(async () => profile.service.verifyAbsent(discoveryProfileHomeId(0)));
     const verification = await profile.measure(async () =>
-      profile.service.verifyProjectRoute({ projectId: discoveryProfileHomeId(0) }),
+      profile.service.verifyProjectRoute(migratedRouteKeys(discoveryProfileHomeId(0))),
     );
     const [, workspaceRoot] = await profile.service.getRootStatuses();
     /* FW3: one known location of an id read under its locks; and one fresh listing of a root's child names. */
@@ -278,7 +295,7 @@ describe('the discovery profile builder', () => {
     const profile = await createDiscoveryProfile({ home: 2, workspace: 2, duplicates: 1, ...row });
     try {
       const { entries } = await profile.service.listProjectManifests();
-      const copies = entries.filter((entry) => entry.status === 'duplicate-id');
+      const copies = copiesOfSharedIds(entries);
 
       expect(copies).toHaveLength(2);
       for (const copy of copies) {

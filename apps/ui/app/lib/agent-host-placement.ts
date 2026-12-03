@@ -16,6 +16,7 @@ import {
 } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { DesktopBridge, DesktopHostHandOff } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 
@@ -47,8 +48,19 @@ import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
  */
 export type AgentHostPlacementRung = 'in-process' | 1 | 2 | 5;
 
-/** The implicit local Tau-agent placement for this build target. @internal */
-export const localAgentHostId = (): TauAgentHostId | undefined => (isDesktopTarget ? 'desktop' : undefined);
+/**
+ * The implicit local Tau-agent placement of this page: Tau Desktop's launcher on the desktop build, the daemon that
+ * served this page on a page `tau serve` served, and this page's own worker (`undefined`) anywhere else.
+ *
+ * A served page is a window on the daemon's folder (served-folder ruling Q1), and that project is on the daemon's
+ * disk, so its turns never run in the page's worker (topology research N2): the daemon is to a served page what the
+ * in-process launcher is to Tau Desktop.
+ *
+ * @returns The local host id, or `undefined` for this page's worker.
+ * @public
+ */
+export const localAgentHostId = (): TauAgentHostId | undefined =>
+  isDesktopTarget ? 'desktop' : isServedPage() ? 'origin' : undefined;
 
 /**
  * The daemon one execution is placed on, or `undefined` for this page's own
@@ -148,7 +160,9 @@ export type AgentHostPlacementErrorCode =
   /** The desktop build has no browser agent worker to construct; nothing to grant or retry. */
   | 'BROWSER_HOST_UNAVAILABLE'
   /** An external agent pinned to a host this device cannot reach; see {@link unplaceableExecutionReason}. */
-  | 'HOST_NOT_ON_THIS_DEVICE';
+  | 'HOST_NOT_ON_THIS_DEVICE'
+  /** The daemon that served this page works in a folder that is not this project's; see {@link assertOriginServesProject}. */
+  | 'ORIGIN_SERVES_ANOTHER_FOLDER';
 
 /** A placement that could not be established, carrying which rung gave up. @public */
 export class AgentHostPlacementError extends Error {
@@ -279,7 +293,22 @@ const socketOpenTimeout = 8000;
 /** How long the loopback probe waits before concluding the request never landed. Milliseconds. */
 const loopbackProbeTimeout = 3000;
 
-const originAgentSocketUrl = (origin: string): string => new URL('/agent', origin).href.replace(/^http/u, 'ws');
+/**
+ * The daemon's `agent` route on one origin. A dial from the page that daemon served names the project's absolute root
+ * and id, as Tau Desktop's dial names them to its launcher, and the daemon refuses a root it does not serve before
+ * any frame (topology research N8; `agentUpgradeProjectParameters` in `@taucad/host`).
+ */
+const originAgentSocketUrl = (
+  origin: string,
+  project?: Readonly<{ workspaceRoot: string; projectId: string }>,
+): string => {
+  const url = new URL('/agent', origin);
+  if (project !== undefined) {
+    url.searchParams.set('root', project.workspaceRoot);
+    url.searchParams.set('project', project.projectId);
+  }
+  return url.href.replace(/^http/u, 'ws');
+};
 
 /**
  * This page's origin, or `undefined` when there isn't one.
@@ -970,6 +999,21 @@ export const listAgentHostPlacements = async (
 };
 
 /**
+ * The absolute directory a project occupies on disk: its node root plus its directory, as launcher 2 is granted it.
+ *
+ * @param config - The project's storage, as the catalog records it.
+ * @returns The directory, or `undefined` for a project in browser storage or a picked browser folder, which name no
+ *   path, and for a Home row read where no desktop shell supplies Home's root.
+ */
+const projectDiskRoot = (config: Awaited<ReturnType<typeof getProjectFileSystemConfig>>): string | undefined => {
+  if (config?.backend !== 'node') {
+    return undefined;
+  }
+  const root = config.path ?? (desktopBridge() ? nodeHomeRoot() : undefined);
+  return root === undefined ? undefined : `${root}/${config.providerBasePath}`;
+};
+
+/**
  * The absolute node directory one project occupies on this machine.
  *
  * Launcher 2 is brokered **per root**, not per project id: main grants a folder
@@ -983,15 +1027,86 @@ export const listAgentHostPlacements = async (
  * @public
  */
 export const desktopWorkspaceRoot = async (projectId: string): Promise<string> => {
-  const config = await getProjectFileSystemConfig(projectId);
-  if (config?.backend !== 'node') {
+  const root = projectDiskRoot(await getProjectFileSystemConfig(projectId));
+  if (root === undefined) {
     throw new AgentHostPlacementError(
       'DESKTOP_ROOT_NOT_GRANTED',
       'in-process',
       'This project isn’t stored on disk, so Tau Desktop has no folder to work in.',
     );
   }
-  return `${config.path ?? nodeHomeRoot()}/${config.providerBasePath}`;
+  return root;
+};
+
+/**
+ * One absolute host path, as two spellings of the same directory compare equal: trailing separators dropped and, for
+ * a Windows path only, separators unified. Case is kept: the daemon is the authority on what its disk folds.
+ */
+const comparableHostPath = (path: string): string => {
+  const unified = /^(?:[A-Za-z]:[\\/]|\\\\)/u.test(path) ? path.replaceAll('\\', '/') : path;
+  return unified.replace(/\/+$/u, '') || unified;
+};
+
+/**
+ * Why a turn for one project may not run on the daemon that served this page, or `undefined` when it may.
+ *
+ * The daemon works in the folder it serves and nowhere else. A project stored in this browser, or on disk in another
+ * folder, is a different set of files: a run placed there writes the served folder while the page shows the project,
+ * so the files, the viewer and the parameters never show the work (launch audit PERF-3).
+ *
+ * A served page lists only the served folder (`isListedOnThisPage`), so the first sentence is for a project this
+ * origin's browser storage still holds and a link still names.
+ *
+ * @param input - The served folder and the project's directory on disk, when it has one.
+ * @returns The refusal's user-facing reason.
+ * @public
+ */
+export const servedFolderRefusal = (input: {
+  readonly servedRoot: string;
+  readonly projectRoot: string | undefined;
+}): string | undefined => {
+  const { servedRoot, projectRoot } = input;
+  if (projectRoot === undefined) {
+    return `Tau on this computer works only in ${servedRoot}, and this project is stored in this browser, so a run there would write files this page cannot show. Open this project where it was created to run it.`;
+  }
+  return comparableHostPath(projectRoot) === comparableHostPath(servedRoot)
+    ? undefined
+    : `Tau on this computer works only in ${servedRoot}, and this project is in ${projectRoot}. Run tau serve in the project’s folder to work on it here.`;
+};
+
+/**
+ * Refuse a turn the daemon that served this page would run outside this project (the client half of the served-folder
+ * admission check; the daemon's half refuses a root it does not serve).
+ *
+ * Compares the project's directory on disk with the `workspaceRoot` of the origin's descriptor, as this page last
+ * read it. An origin that has not answered a descriptor is left to the availability wait, which refuses it by name.
+ *
+ * @param projectId - The project the turn belongs to.
+ * @param options - Descriptor and storage overrides, for tests.
+ * @throws {AgentHostPlacementError} `ORIGIN_SERVES_ANOTHER_FOLDER`, naming the served folder.
+ * @public
+ */
+export const assertOriginServesProject = async (
+  projectId: Parameters<typeof getProjectFileSystemConfig>[0],
+  options: {
+    readonly discoverOrigin?: typeof discoverOriginAgentHost | undefined;
+    readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
+  } = {},
+): Promise<void> => {
+  const asked = originHostsAgent;
+  const descriptor = await (reusable(asked) ? asked : askOrigin(options.discoverOrigin)).descriptor.catch(
+    () => undefined,
+  );
+  if (descriptor === undefined) {
+    return;
+  }
+  const refusal = servedFolderRefusal({
+    servedRoot: descriptor.workspaceRoot,
+    projectRoot: projectDiskRoot(await (options.readConfig ?? getProjectFileSystemConfig)(projectId)),
+  });
+  if (refusal !== undefined) {
+    throw new AgentHostPlacementError('ORIGIN_SERVES_ANOTHER_FOLDER', 1, refusal);
+  }
 };
 
 /**
@@ -1039,9 +1154,12 @@ type OpenAgentHostChannelOptions = {
   readonly listHosts?: typeof listRemoteHosts | undefined;
   readonly runtimeVersion?: string | undefined;
   readonly openTimeout?: number | undefined;
-  /** Absolute node root for a `desktop` placement; required for that host only. */
+  /**
+   * Absolute node root of the project the channel is for: required for a `desktop` placement, and named on the
+   * upgrade of an `origin` one, whose daemon refuses a root it does not serve.
+   */
   readonly workspaceRoot?: string | undefined;
-  /** Canonical manifest project id for a `desktop` placement. */
+  /** Canonical manifest project id, beside {@link OpenAgentHostChannelOptions.workspaceRoot}. */
   readonly projectId?: string | undefined;
   /** Bridge override, for tests. */
   readonly bridge?: (() => { readonly agentHost: Pick<DesktopBridge['agentHost'], 'connect'> } | undefined) | undefined;
@@ -1213,7 +1331,12 @@ export const openAgentHostChannel = async (
           'This page wasn’t opened from a computer running Tau.',
         );
       }
-      url = originAgentSocketUrl(origin);
+      url = originAgentSocketUrl(
+        origin,
+        options.workspaceRoot === undefined || options.projectId === undefined
+          ? undefined
+          : { workspaceRoot: options.workspaceRoot, projectId: options.projectId },
+      );
     } else if (rung === 5) {
       restoreLoopbackAdmissions();
       const admission = loopbackAdmissions.get(hostId);
@@ -1262,6 +1385,39 @@ export const openAgentHostChannel = async (
   });
   socketCloses.set(client, closes);
   return client;
+};
+
+/**
+ * Open one placement's channel for one project.
+ *
+ * Two placements are told the project: launcher 2, which is brokered per folder (main grants a root and refuses
+ * everything else), and the daemon that served this page, which works in one folder and refuses a dial that names
+ * another (N8). Each is given the project's absolute root and id. A project with no root on disk is dialled on the
+ * origin by id alone, so a chat it already wrote there stays readable; its turns are refused before the dial
+ * ({@link assertOriginServesProject}). Every other placement names its own workspace on the wire.
+ *
+ * @param hostId - The placement to dial.
+ * @param projectId - The project the channel is for.
+ * @param options - Dial overrides, for tests.
+ * @returns An open channel client.
+ * @public
+ */
+export const openProjectAgentHostChannel = async (
+  hostId: TauAgentHostId,
+  projectId: Parameters<typeof getProjectFileSystemConfig>[0],
+  options: Omit<OpenAgentHostChannelOptions, 'workspaceRoot' | 'projectId'> & {
+    readonly readConfig?: typeof getProjectFileSystemConfig | undefined;
+  } = {},
+): Promise<AgentChannelClient> => {
+  const { readConfig, ...dial } = options;
+  if (hostId === 'desktop') {
+    return openAgentHostChannel(hostId, { ...dial, projectId, workspaceRoot: await desktopWorkspaceRoot(projectId) });
+  }
+  if (hostId === 'origin') {
+    const workspaceRoot = projectDiskRoot(await (readConfig ?? getProjectFileSystemConfig)(projectId));
+    return openAgentHostChannel(hostId, workspaceRoot === undefined ? dial : { ...dial, projectId, workspaceRoot });
+  }
+  return openAgentHostChannel(hostId, dial);
 };
 
 /**

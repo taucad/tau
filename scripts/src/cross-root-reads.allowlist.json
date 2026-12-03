@@ -70,6 +70,11 @@
     "reason": "reads another app's local .env (names only) for its configuration"
   },
   {
+    "file": "apps/desktop-e2e/scripts/qualification-renderer.mts",
+    "target": "apps/ui/app/components/nav/desktop-update.qualification.js",
+    "reason": "drives the update notice with the steps the UI tests against the shipping notice; the module imports nothing"
+  },
+  {
     "file": "apps/desktop-e2e/scripts/run-completed-artifact.mts",
     "target": "apps/api/dist/**",
     "reason": "reads another project's build output"
@@ -108,6 +113,11 @@
     "file": "apps/desktop-e2e/src/desktop-first-use-download.spec.ts",
     "target": "packages/cli/dist/bin/tau.mjs",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/desktop-e2e/src/desktop-chat-reattach.spec.ts",
+    "target": "apps/ui-e2e/src/support/tau-serve-fixture.ts",
+    "reason": "desktop e2e reuses a ui-e2e support module by relative path"
   },
   {
     "file": "apps/desktop-e2e/src/desktop-flag-state.spec.ts",
@@ -468,6 +478,11 @@
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/build/**",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
   },
   {
     "file": "apps/ui-e2e/src/stale-deploy-recovery.test.ts",
@@ -905,6 +920,11 @@
     "reason": "lists the composite actions whose apt installs it checks; .github is not an Nx project"
   },
   {
+    "file": "scripts/src/branded-id-baseline.test.ts",
+    "target": ".oxlintrc.json",
+    "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
+  },
+  {
     "file": "scripts/src/canvas-vite.config.ts",
     "target": ".",
     "reason": "reads workspace-root configuration or inventory"
@@ -1133,6 +1153,11 @@
     "file": "scripts/src/validate-cross-root-reads{,.test}.ts",
     "target": "nx.json",
     "reason": "reads nx.json's named inputs to resolve the filesets each target declares"
+  },
+  {
+    "file": "scripts/src/validate-flake-fix.ts",
+    "target": "tools/vitest-ci/src/quarantine.ts",
+    "reason": "imports the never-quarantine areas by relative path: validate-flake-fix.yml runs it from a sparse checkout without node_modules"
   },
   {
     "file": "scripts/src/validate-quickstart-budget.ts",

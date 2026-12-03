@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 import {
   alertPayload,
+  cadenceAlertUid,
+  cadenceVerdicts,
   candidateRunNumber,
   judge,
   judgeCandidates,
@@ -13,13 +17,17 @@ import {
   judgeNeverQuarantine,
   judgeQuarantine,
   judgeRuns,
+  judgeStagingCadence,
   maxAge,
   scheduledWorkflows,
+  judgeInbox,
 } from '#nightly-watchdog.js';
-import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow } from '#nightly-watchdog.js';
+import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow, Verdict } from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
+import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
+import { identityMarker } from '#flake-regression.js';
 
 const now = new Date('2026-11-08T18:30:00Z');
 const daily: ScheduledWorkflow = { file: 'e2e-nightly.yml', name: 'E2E nightly', crons: ['23 13 * * *'] };
@@ -272,6 +280,179 @@ describe('nightly watchdog', () => {
     });
   });
 
+  describe('desktop staging cadence (staging CD R1)', () => {
+    // A run's id is its number here, so the jobs tables below are keyed by run number.
+    const cut = (number: number, createdAt: string, outcome: string): CandidateRun => ({
+      id: number,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      run_number: number,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      created_at: createdAt,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      html_url: `https://github.com/taucad/tau/actions/runs/${number}`,
+      status: outcome === 'in_progress' ? 'in_progress' : 'completed',
+      ...(outcome === 'in_progress' ? {} : { conclusion: outcome }),
+    });
+    const job = (name: string, conclusion: string | undefined, status = 'completed'): RunJob => ({
+      name,
+      status,
+      conclusion,
+    });
+    const redRehearsal = [
+      job('Select the staging desktop candidate', 'success'),
+      job('Shell gate / Shell conformance on LNX-U (stock ubuntu guest)', 'success'),
+      job('Packaged desktop gate / Packaged desktop end-to-end (darwin-arm64)', 'success'),
+      job("Rehearsal gate / Rehearsal over the base release's profile (T-REH.2)", 'failure'),
+      job('Tag the staging desktop candidate', 'skipped'),
+    ];
+    const redShell = [
+      job('Select the staging desktop candidate', 'success'),
+      job('Shell gate / Shell conformance on LNX-D (stock debian guest)', 'failure'),
+      job('Packaged desktop gate', 'skipped'),
+      job('Tag the staging desktop candidate', 'skipped'),
+    ];
+    // A green CI run while a release build is in flight: the selection runs, every gate is skipped.
+    const noCut = [job('Select the staging desktop candidate', 'success'), job('Shell gate', 'skipped')];
+    const tags = ['desktop-staging@0.6.0-staging.1984', 'desktop-staging@0.6.0-staging.1995'];
+
+    it('should fail when no tag is newer than 12 hours and two or more cuts after it failed', () => {
+      const runs = [
+        cut(1995, '2026-11-08T00:00:00Z', 'success'),
+        cut(2008, '2026-11-08T06:00:00Z', 'failure'),
+        cut(2040, '2026-11-08T12:00:00Z', 'failure'),
+        cut(2041, '2026-11-08T13:00:00Z', 'success'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = {
+        2008: redShell,
+        2040: redRehearsal,
+        2041: noCut,
+      };
+      const verdict = judgeStagingCadence({
+        tags,
+        runs,
+        jobsOf: (run) => jobs[run.id] ?? [],
+        now,
+      });
+      expect(verdict.workflow.name).toBe('Desktop staging cadence');
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toBe(
+        'no tag for 18 h (newest desktop-staging@0.6.0-staging.1995); 2 cuts failed since in the last 36 h, newest 2040 red in Rehearsal gate',
+      );
+      expect(verdict.url).toBe('https://github.com/taucad/tau/actions/runs/2040');
+    });
+
+    it('should pass a recent tag, a single failed cut, a quiet day and runs that never cut', () => {
+      const judgeWith = (runs: readonly CandidateRun[], jobs: Record<number, readonly RunJob[]>): string =>
+        judgeStagingCadence({
+          tags,
+          runs,
+          jobsOf: (run) => jobs[run.id] ?? [],
+          now,
+        }).state;
+      // Tagged 6 h ago, two cuts failed since: not yet a stall.
+      expect(
+        judgeWith(
+          [
+            cut(1995, '2026-11-08T12:30:00Z', 'success'),
+            cut(2008, '2026-11-08T14:00:00Z', 'failure'),
+            cut(2009, '2026-11-08T15:00:00Z', 'failure'),
+          ],
+          { 2008: redShell, 2009: redShell },
+        ),
+      ).toBe('ok');
+      // Tagged 18 h ago, one failed cut: the next green push retries.
+      expect(
+        judgeWith([cut(1995, '2026-11-08T00:30:00Z', 'success'), cut(2008, '2026-11-08T06:00:00Z', 'failure')], {
+          2008: redShell,
+        }),
+      ).toBe('ok');
+      // Tagged 18 h ago, nothing merged since.
+      expect(judgeWith([cut(1995, '2026-11-08T00:30:00Z', 'success')], {})).toBe('ok');
+      // Failed selections that never started a gate, and a cut still running, are not failed cuts.
+      expect(
+        judgeWith(
+          [
+            cut(1995, '2026-11-08T00:30:00Z', 'success'),
+            cut(2008, '2026-11-08T06:00:00Z', 'failure'),
+            cut(2009, '2026-11-08T07:00:00Z', 'cancelled'),
+            cut(2010, '2026-11-08T08:00:00Z', 'in_progress'),
+          ],
+          {
+            2008: [job('Select the staging desktop candidate', 'failure')],
+            2009: [],
+            2010: redShell,
+          },
+        ),
+      ).toBe('ok');
+    });
+
+    it('should count a cut a red gate ended early (R7) and name the gate that failed, not those it cancelled', () => {
+      const failFast = [
+        job('Select the staging desktop candidate', 'success'),
+        job('Shell gate / Shell conformance on LNX-U (stock ubuntu guest)', 'success'),
+        job("Rehearsal gate / Rehearsal over the base release's profile (T-REH.2)", 'failure'),
+        job('Packaged desktop gate / Packaged desktop end-to-end (darwin-arm64)', 'cancelled'),
+        job('End the cut on a red rehearsal gate', 'success'),
+        job('Tag the staging desktop candidate', 'skipped'),
+      ];
+      const runs = [
+        cut(1995, '2026-11-08T00:00:00Z', 'success'),
+        cut(2008, '2026-11-08T06:00:00Z', 'cancelled'),
+        cut(2040, '2026-11-08T12:00:00Z', 'cancelled'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = { 2008: failFast, 2040: failFast };
+      const verdict = judgeStagingCadence({ tags, runs, jobsOf: (run) => jobs[run.id] ?? [], now });
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toContain('2 cuts failed since in the last 36 h, newest 2040 red in Rehearsal gate');
+      expect(verdict.detail).not.toContain('Packaged desktop gate');
+    });
+
+    it('should count cuts that failed in the 36-hour window when the newest tag is older than every listed run', () => {
+      const runs = [
+        cut(2100, '2026-11-06T00:00:00Z', 'failure'),
+        cut(2101, '2026-11-08T01:00:00Z', 'failure'),
+        cut(2102, '2026-11-08T02:00:00Z', 'cancelled'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = {
+        2100: redShell,
+        2101: redShell,
+        2102: redRehearsal,
+      };
+      const verdict = judgeStagingCadence({
+        tags,
+        runs,
+        jobsOf: (run) => jobs[run.id] ?? [],
+        now,
+      });
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toBe(
+        'no tag for over 66 h (newest desktop-staging@0.6.0-staging.1995); 2 cuts failed since in the last 36 h, newest 2102 red in Rehearsal gate',
+      );
+    });
+  });
+
+  describe('the 6-hourly cadence-only run (staging CD R2)', () => {
+    it('should keep only the staging cadence row and alert under its own daily id', () => {
+      const cadence = judgeStagingCadence({ tags: [], runs: [], jobsOf: () => [], now });
+      const gateRow: Verdict = { workflow: daily, state: 'failed', detail: 'failure' };
+      expect(cadenceVerdicts([gateRow, cadence])).toEqual([cadence]);
+      expect(cadenceAlertUid(now)).toBe('tau-staging-cadence-2026-11-08');
+      expect(cadenceAlertUid(now)).not.toBe(alertPayload([gateRow], now, '').alert_uid);
+    });
+
+    it('should run cadence-only from the 6-hourly crons and everything from the 18:30 one', () => {
+      const workflow = load(
+        readFileSync(resolve(import.meta.dirname, '../../.github/workflows/nightly-watchdog.yml'), 'utf8'),
+      ) as {
+        readonly on: { readonly schedule: ReadonlyArray<{ readonly cron: string }> };
+        readonly jobs: { readonly watch: { readonly steps: ReadonlyArray<{ readonly env?: Record<string, string> }> } };
+      };
+      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *']);
+      const env = workflow.jobs.watch.steps.find((step) => step.env?.['CADENCE_ONLY'])?.env;
+      expect(env?.['CADENCE_ONLY']).toContain("github.event.schedule == '47 0,6,12 * * *' && '--cadence-only'");
+    });
+  });
+
   describe('flake quarantine expiry (FQ-9)', () => {
     const entry = (expiryDay: string, renewed = false): Record<string, unknown> => ({
       test: 'src/store.test.ts > store > should keep the order',
@@ -458,7 +639,7 @@ describe('nightly watchdog', () => {
           'gone › src/auth/x.test.ts > a': identity('gone', 'src/auth/x.test.ts', [event('2026-11-08T10:00:00Z')]),
         }),
         projects,
-        now,
+        { now },
       );
       expect(verdicts).toEqual([
         {
@@ -470,11 +651,168 @@ describe('nightly watchdog', () => {
       ]);
     });
 
+    describe('paging only when escalated or unclaimed after two hours (W9)', () => {
+      const id = 'api › src/billing/charge.test.ts > charge > should charge once';
+      const flaky = state({ [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T10:00:00Z')]) });
+      const issue = (labels: string[], createdAt: string, comments: InboxIssue['comments'] = []): InboxIssue => ({
+        number: 3113,
+        state: 'open',
+        createdAt,
+        labels: ['flake', ...labels],
+        body: `${identityMarker(id)}\nowner issue`,
+        comments,
+      });
+      const claim = (at: string): InboxIssue['comments'][number] => ({
+        body: `<!-- flake-claim: session=https://claude.ai/code/session_a at=${at} attempt=1 -->`,
+        author: 'rifont',
+        at,
+      });
+      const verdictOf = (issues: InboxIssue[]): { state: string; detail: string } => {
+        const [verdict] = judgeNeverQuarantine(flaky, projects, { now, issues });
+        return { state: verdict?.state ?? '', detail: verdict?.detail ?? '' };
+      };
+
+      it('should not page while a new issue waits less than two hours for its claim', () => {
+        expect(verdictOf([issue([], '2026-11-08T17:00:00Z')])).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining("waiting for the fixer's next run (#3113, unclaimed 1.5 h)") as unknown,
+        });
+      });
+
+      it('should page an issue unclaimed for more than two hours', () => {
+        expect(verdictOf([issue([], '2026-11-08T16:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('unclaimed for 2.5 h (#3113)') as unknown,
+        });
+      });
+
+      it('should not page an issue the agent holds, and page one whose claim lapsed two hours ago', () => {
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T10:00:00Z', [claim('2026-11-08T15:00:00Z')])]),
+        ).toMatchObject({
+          state: 'ok',
+          detail: expect.stringContaining('claimed by the flake agent (#3113') as unknown,
+        });
+        expect(verdictOf([issue(['flake:awaiting-review'], '2026-11-08T10:00:00Z')]).state).toBe('ok');
+        // Claimed at 10:00, expired at 16:00, unclaimed since: 2.5 h.
+        expect(
+          verdictOf([issue(['flake:in-progress'], '2026-11-08T09:00:00Z', [claim('2026-11-08T10:00:00Z')])]),
+        ).toMatchObject({ state: 'failed', detail: expect.stringContaining('unclaimed for 2.5 h') as unknown });
+      });
+
+      it('should page an escalated issue at once', () => {
+        expect(verdictOf([issue(['flake:needs-operator'], '2026-11-08T18:00:00Z')])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('escalated to the operator (#3113, `flake:needs-operator`)') as unknown,
+        });
+      });
+
+      it('should page a flake with no open owner issue two hours after its event, and not before', () => {
+        expect(verdictOf([{ ...issue([], '2026-11-08T17:00:00Z'), state: 'closed' }])).toMatchObject({
+          state: 'failed',
+          detail: expect.stringContaining('no open owner issue 8.5 h after the event') as unknown,
+        });
+        const fresh = state({
+          [id]: identity('api', 'src/billing/charge.test.ts', [event('2026-11-08T17:30:00Z')]),
+        });
+        expect(judgeNeverQuarantine(fresh, projects, { now, issues: [] })[0]?.state).toBe('ok');
+      });
+    });
+
     it('should report a healthy row with no such event or no ledger state', () => {
-      expect(judgeNeverQuarantine(state({}), projects, now)).toMatchObject([{ state: 'ok' }]);
-      expect(judgeNeverQuarantine(undefined, projects, now)).toMatchObject([
+      expect(judgeNeverQuarantine(state({}), projects, { now })).toMatchObject([{ state: 'ok' }]);
+      expect(judgeNeverQuarantine(undefined, projects, { now })).toMatchObject([
         { state: 'ok', detail: 'no ledger state yet' },
       ]);
     });
+  });
+});
+
+describe('the flake inbox rows (W10)', () => {
+  const inboxNow = new Date('2026-11-30T12:00:00Z');
+  const issue = (number: number, overrides: Partial<InboxIssue> = {}): InboxIssue => ({
+    number,
+    url: `https://github.com/taucad/tau/issues/${number}`,
+    state: 'open',
+    createdAt: '2026-11-30T09:00:00Z',
+    labels: ['flake'],
+    body: '',
+    comments: [],
+    ...overrides,
+  });
+  const claim = (at: string): InboxIssue['comments'][number] => ({
+    body: `<!-- flake-claim: session=https://claude.ai/code/session_x at=${at} attempt=1 -->`,
+    author: 'rifont',
+    at,
+  });
+  const failed = (issues: InboxIssue[]): Array<[string, string]> =>
+    judgeInbox(issues, inboxNow)
+      .filter((verdict) => verdict.state === 'failed')
+      .map((verdict) => [verdict.workflow.name, verdict.detail]);
+
+  it('should report one healthy row per kind when nothing is stuck', () => {
+    expect(judgeInbox([issue(1)], inboxNow).map((verdict) => [verdict.workflow.name, verdict.state])).toEqual([
+      ['Flake issue unclaimed', 'ok'],
+      ['Flake fix awaiting review', 'ok'],
+      ['Flake claim expired', 'ok'],
+    ]);
+  });
+
+  it('should flag a claimable issue unclaimed for more than 6 hours, and not one that waited less', () => {
+    expect(
+      failed([issue(1, { createdAt: '2026-11-30T05:00:00Z' }), issue(2, { createdAt: '2026-11-30T07:00:00Z' })]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#1 has waited 7.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // Attempt 2 waits from the fixer's report after its first claim.
+    expect(
+      failed([
+        issue(3, {
+          createdAt: '2026-11-28T00:00:00Z',
+          labels: ['flake', 'flake:attempt-2'],
+          comments: [
+            claim('2026-11-30T01:00:00Z'),
+            { body: 'Attempt 1 failed.', author: 'rifont', at: '2026-11-30T03:00:00Z' },
+          ],
+        }),
+      ]),
+    ).toEqual([
+      ['Flake issue unclaimed', '#3 has waited 9.0 h for a claim: the fixer task is not running or not claiming'],
+    ]);
+    // An issue in review, verifying or with the operator is not claimable.
+    expect(failed([issue(4, { createdAt: '2026-11-01T00:00:00Z', labels: ['flake', 'flake:verifying'] })])).toEqual([]);
+  });
+
+  it('should flag a fix awaiting review for more than 6 hours since the label was added', () => {
+    const awaiting = (stateSince: string): InboxIssue =>
+      issue(5, { createdAt: '2026-11-20T00:00:00Z', labels: ['flake', 'flake:awaiting-review'], stateSince });
+    expect(failed([awaiting('2026-11-30T05:00:00Z')])).toEqual([
+      [
+        'Flake fix awaiting review',
+        '#5 has waited 7.0 h for the reviewer: the reviewer task is not running or not reviewing',
+      ],
+    ]);
+    expect(failed([awaiting('2026-11-30T07:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag an in-progress claim that expired more than 12 hours ago, and not a live one', () => {
+    const held = (at: string): InboxIssue =>
+      issue(6, { createdAt: '2026-11-28T00:00:00Z', labels: ['flake', 'flake:in-progress'], comments: [claim(at)] });
+    // Claimed 19 h ago: expired 13 h ago. The issue is also claimable, so it has waited 13 h for a claim.
+    expect(failed([held('2026-11-29T17:00:00Z')])).toEqual([
+      ['Flake issue unclaimed', '#6 has waited 13.0 h for a claim: the fixer task is not running or not claiming'],
+      [
+        'Flake claim expired',
+        "#6's claim by https://claude.ai/code/session_x expired 13.0 h ago and nobody took it over",
+      ],
+    ]);
+    // Expired 11 h ago: not yet.
+    expect(failed([held('2026-11-29T19:00:00Z')]).map(([name]) => name)).toEqual(['Flake issue unclaimed']);
+    // Live.
+    expect(failed([held('2026-11-30T10:00:00Z')])).toEqual([]);
+  });
+
+  it('should flag every kind when the inbox cannot be read', () => {
+    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed', 'failed']);
   });
 });

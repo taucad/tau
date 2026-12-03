@@ -32,7 +32,12 @@
 # issue closes once the removal lands; one at or past its `expires` day (14, or 28 after the one operator renewal) is
 # removed on a `flake-expiry/*` branch, the test gates again and its issue goes to the operator, whom the nightly
 # watchdog pages through its existing alert route. The automation never renews an entry. A test that meets the entry
-# rule within 30 days of its release re-enters as the same entry and goes to the operator.
+# rule within 30 days of its release re-enters as the same entry and goes back to the flake agent as a new first
+# attempt (autonomous flake blueprint D13).
+#
+# Then it routes escalations (W9, D12): `flake:needs-operator` on an open owner issue is the only escalation, and this
+# job, as the bot, assigns the issue's owner and @-mentions them in one comment per labelling
+# (`ci-flake-escalation-cli.ts`).
 #
 # The workflow token (`actions: read` lists runs and downloads artifacts, `contents: write` writes the state branch,
 # which the `flake-ledger-writer` ruleset keeps to `github-actions[bot]`) does the ingestion and the metrics. The entry
@@ -57,12 +62,15 @@
 # Last, it writes the flake quarantine metrics table (FQ-11, blueprint D9) to the job summary on every run: the rows
 # the ledger state, the `quarantine.json` files and the owner issues give. The rows that need every merge-group run's
 # jobs are the weekly `ci-queue-health.yml` report's, which shows them all; the nightly watchdog alerts on a red run of
-# this job, an expired entry, a full debt and a never-quarantine flake.
+# this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue. From the same rows it
+# rewrites the "Flake inbox" dashboard issue's body (W12), silently: there is no digest.
 name: Flake ledger
 
 on:
   workflow_run:
-    workflows: [CI]
+    # `Release desktop to staging` (staging CD R5, Brain research/desktop-staging-cd.md): the candidate gate's shell and
+    # native rows upload `test-outcomes-*` as the CI lanes do, so their flakes reach the ledger and its owner issues.
+    workflows: [CI, Release desktop to staging]
     types: [completed]
   schedule:
     - cron: '41 4 * * *'
@@ -78,11 +86,14 @@ permissions: {}
 jobs:
   ingest:
     name: Ingest test outcomes
-    # Only the merge queue and `main` feed the ledger; a pull request's run is skipped before a runner starts.
+    # Only the merge queue, `main` and the staging candidate gate (which runs only on `main` commits) feed the ledger; a
+    # pull request's run is skipped before a runner starts.
     if: >-
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.event == 'merge_group' ||
-      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&
+       github.event.workflow_run.head_branch == 'main')
     # On the job, not the workflow: a pull request's run, skipped by the condition above, then never takes the place
     # of a pending ingestion in the group.
     concurrency:
@@ -128,6 +139,8 @@ jobs:
             scripts/src/ci-flake-quarantine-release-cli.ts
             scripts/src/ci-flake-metrics.ts
             scripts/src/ci-flake-metrics-cli.ts
+            scripts/src/ci-flake-metrics-inbox.ts
+            scripts/src/ci-flake-escalation-cli.ts
             scripts/src/validate-quarantine.ts
             scripts/src/flake-regression.ts
             scripts/src/flake-repro.ts
@@ -152,6 +165,7 @@ jobs:
         id: ingest
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # A staging gate run's completion starts the same 72-hour discovery, which lists the gate's cuts with CI's runs.
           RUNS: ${{ inputs.runs || '' }}
         run: node scripts/src/ci-flake-ledger-ingest-cli.ts --runs "$RUNS" --lookback-hours 72 --max-runs 30
 
@@ -193,9 +207,20 @@ jobs:
           INGEST_COMPLETE: ${{ steps.ingest.outcome == 'success' && steps.ingest.outputs.complete == 'true' }}
         run: node scripts/src/ci-flake-quarantine-release-cli.ts --releases "$INGEST_COMPLETE"
 
-      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands.
+      # Escalation routing (W9, D12): each open owner issue labelled `flake:needs-operator` gets its owner assigned and
+      # one comment that @-mentions them, as the bot, once per labelling. The agents act as the operator's account and
+      # cannot notify it; this step can. It reads only labels and comments, so it runs whatever the steps before did.
+      - name: Route escalations to the owner
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+        run: node scripts/src/ci-flake-escalation-cli.ts
+
+      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands. `--dashboard`
+      # rewrites the body of the pinned "Flake inbox" issue from the same rows (W12; no digest, operator decision E3 B):
+      # it never comments, mentions or assigns, so it notifies nobody. Closing that issue stops it.
       - name: Report the flake quarantine metrics
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/src/ci-flake-metrics-cli.ts
+        run: node scripts/src/ci-flake-metrics-cli.ts --dashboard

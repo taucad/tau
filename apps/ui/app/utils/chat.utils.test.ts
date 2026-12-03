@@ -1,11 +1,13 @@
 import process from 'node:process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
 import type { EvaluateModelOutput } from '@taucad/chat/schemas/tools/evaluate-model';
 import {
   buildEditedUserMessage,
   buildUserMessage,
   finalizeInterruptedToolParts,
+  hasDraftContent,
   serializeMessage,
   serializeTranscript,
   stampMessageCreatedAt,
@@ -1278,6 +1280,28 @@ describe('finalizeInterruptedToolParts', () => {
       toolCallId: 'tc_dynamic',
       toolName: 'experimental_tool',
     });
+  });
+});
+
+describe('hasDraftContent', () => {
+  const commented = (text: string): MessageAnnotations => ({
+    version: 1,
+    comments: [{ number: 1, text, model: { point: [0, 0, 0] } }],
+    images: [],
+  });
+
+  it('should count a comment with words as content, with no text or picture', () => {
+    expect(hasDraftContent({ text: '', attachments: [], annotations: commented('Too thin here') })).toBe(true);
+  });
+
+  it('should not count a comment without words, which is left behind at send', () => {
+    expect(hasDraftContent({ text: '  ', attachments: [], annotations: commented('  ') })).toBe(false);
+    expect(hasDraftContent({ text: '', attachments: [], annotations: undefined })).toBe(false);
+  });
+
+  it('should count words or an attachment as before', () => {
+    expect(hasDraftContent({ text: 'Hi', attachments: [], annotations: undefined })).toBe(true);
+    expect(hasDraftContent({ text: '', attachments: [{}], annotations: undefined })).toBe(true);
   });
 });
 

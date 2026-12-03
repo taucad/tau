@@ -10,6 +10,8 @@ import { getEventOrigin } from '#event-origin-registry.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 import { changeEventEntries } from '#changeset.js';
 import type { ChangeEvent, FileSystemProvider } from '#types.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 async function createMountedWorkspaceFileService() {
   const providerRegistry = new ProviderRegistry();
@@ -73,12 +75,12 @@ describe('MountTable integration', () => {
   describe('multi-mount routing', () => {
     it('keeps the committed project-route projection when staging a replacement fails', async () => {
       const context = await createMountedWorkspaceFileService();
-      const committedId = 'proj_ccccccccccccccccccccc';
-      const replacementId = 'proj_rrrrrrrrrrrrrrrrrrrrr';
+      const committedId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
+      const replacementId = projectIdSchema.parse('proj_rrrrrrrrrrrrrrrrrrrrr');
       await context.service.configureProjectRoots({
         projects: [
           {
-            projectId: committedId,
+            ...migratedRouteKeys(committedId),
             backend: 'memory',
             storageRootKey: 'memory:committed',
             providerBasePath: 'committed-physical',
@@ -92,13 +94,13 @@ describe('MountTable integration', () => {
       const result = await context.service.configureProjectRoots({
         projects: [
           {
-            projectId: replacementId,
+            ...migratedRouteKeys(replacementId),
             backend: 'memory',
             storageRootKey: 'memory:replacement',
             providerBasePath: 'replacement-physical',
           },
           {
-            projectId: committedId,
+            ...migratedRouteKeys(committedId),
             backend: 'memory',
             storageRootKey: 'memory:committed',
             providerBasePath: 'committed-physical',

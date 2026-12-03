@@ -36,7 +36,7 @@ import * as agentToolsRegistry from '@taucad/agent-tools/registry';
 import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 
 import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
-import type { HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
+import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
 
 const roots: string[] = [];
@@ -1270,6 +1270,34 @@ describe('createHostToolRegistry', () => {
     expect(piContent[0]?.type).toBe('text');
     expect(piContent.filter((block) => block.type === 'image')).toHaveLength(6);
     expect(JSON.stringify(piContent)).not.toContain('data:image/webp;base64,');
+  });
+
+  it('renders captures on the image client when the host has one, never on the project runtime', async () => {
+    /* `tau serve`'s built runtime child may not load the native raster addon, so the daemon renders on an image-only
+     * runtime of its own (PERF-10): the project runtime still evaluates and exports the GLB, and only the image
+     * transcode moves. */
+    const runtime = fakeRuntime({
+      transcode: vi.fn<HostRuntimeClient['transcode']>(async () => {
+        throw new Error('the native render addon did not load');
+      }),
+    });
+    const imageTranscode = vi.fn<HostImageClient['transcode']>(async () => ({
+      success: true,
+      data: [webpFile('render.webp')],
+      issues: [],
+    }));
+    const registry = createHostToolRegistry({
+      workspaceRoot: await makeWorkspace(),
+      runtimeClient: async () => runtime,
+      imageClient: async () => ({ transcode: imageTranscode }),
+    });
+
+    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+
+    expect(single.isError, JSON.stringify(single.content)).toBe(false);
+    expect(JSON.stringify(single.content)).toContain('data:image/webp;base64,');
+    expect(imageTranscode).toHaveBeenCalledWith(expect.objectContaining({ from: 'glb', to: 'webp' }));
+    expect(runtime.transcode).not.toHaveBeenCalled();
   });
 
   it('uses the evaluated SVG coordinate unit and keeps unitless capture free of a fabricated physical scale', async () => {

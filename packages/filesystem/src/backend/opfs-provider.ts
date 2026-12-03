@@ -5,7 +5,7 @@
  * provider only supplies initialization, identity, and initialization guards.
  */
 
-import type { PathPolicy, ProviderCapabilities } from '#types.js';
+import type { ExternalChangeFact, PathPolicy, ProviderCapabilities } from '#types.js';
 import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { RootedFileSystemError } from '#workspace-errors.js';
 import { holdRealmOwner, liveRealmOwners, realmOwnerId } from '#backend/uncommitted-changesets.js';
@@ -14,7 +14,15 @@ import { randomUuid } from '@taucad/utils/id';
 import { importStagingPrefix } from '#importer/staging.js';
 import { exactPathKey, openTrustTable, registerRealm } from '#backend/trust-table.js';
 import type { KeyChoice, PathKey, TrustTable } from '#backend/trust-table.js';
-import { bindTrust, openWriteScopes, scopeCovers } from '#write-seam.js';
+import {
+  bindTrust,
+  intendedNote,
+  intendedReplace,
+  noteWrite,
+  openWriteScopes,
+  recoverOwner,
+  scopeCovers,
+} from '#write-seam.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { canaryEpochFloor, canaryPrefix, resetUnlessCanary } from '#backend/canary.js';
 import { workerTimings } from '#worker-timings.js';
@@ -62,6 +70,28 @@ class ShortWriteError extends Error {}
 const isNoSpace = (error: unknown): boolean =>
   hasDomName(error, 'QuotaExceededError') || error instanceof ShortWriteError;
 
+/**
+ * Read what a move's target holds, by size and time, as a row records a file.
+ *
+ * @param destination - The target's directory and name.
+ * @returns `size:mtime`, `absent` or `directory`; `undefined` when it could not be read, which never matches.
+ */
+const targetState = async (
+  destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+): Promise<string | undefined> => {
+  try {
+    const handle = await destination.directory.getFileHandle(destination.name);
+    const file = await handle.getFile();
+    return `${file.size}:${file.lastModified}`;
+  } catch (error) {
+    return hasDomName(error, 'NotFoundError')
+      ? 'absent'
+      : hasDomName(error, 'TypeMismatchError')
+        ? 'directory'
+        : undefined;
+  }
+};
+
 const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offset: number): void => {
   let written = 0;
   while (written < bytes.byteLength) {
@@ -73,6 +103,22 @@ const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offs
     written += count;
   }
 };
+
+/**
+ * A refusal to complete a replace from a staged sibling that no open mark names as the replace's intended content, or
+ * whose path a later write recorded. Nothing is moved.
+ *
+ * @internal
+ */
+export class SiblingRefusedError extends Error {
+  public readonly code: string;
+
+  public constructor(path: string) {
+    super(`EREPLACE: no open mark names this staged sibling as the content of '${path}'; nothing was moved.`);
+    this.name = 'SiblingRefusedError';
+    this.code = 'EREPLACE';
+  }
+}
 
 /** The root directory large writes stage in: the storage root's own `.tau/`, so never a project directory. */
 export const opfsStagingDirectory = '.tau/staging';
@@ -92,6 +138,22 @@ const stagingHandle = async (root: FileSystemDirectoryHandle, create: boolean): 
     handle = await handle.getDirectoryHandle(name, { create });
   }
   return handle;
+};
+
+/**
+ * Open an owner's staged file.
+ *
+ * @param root - The OPFS root.
+ * @param staged - The owner realm and the staged file's name.
+ * @returns Its handle; rejects `NotFoundError` when it or its directory is gone.
+ */
+const stagedFile = async (
+  root: FileSystemDirectoryHandle,
+  { owner, stagedName }: Readonly<{ owner: string; stagedName: string }>,
+): Promise<MovableFileHandle> => {
+  const staging = await stagingHandle(root, false);
+  const directory = await staging.getDirectoryHandle(owner);
+  return directory.getFileHandle(stagedName);
 };
 
 /** Batch writes at or above this size stage through a sync handle and move into place (I1). */
@@ -154,6 +216,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
   private _stagesReplace = false;
   private readonly _storageRoot: string;
   private readonly _trustPolicy: PathPolicy | undefined;
+  /** Told of each replace recovery completes ({@link OPFSProvider.observeRecovery}). */
+  private readonly _recoveryListeners = new Set<(facts: readonly ExternalChangeFact[]) => void>();
 
   /**
    * Create an uninitialized provider. Call {@link initialize} before use.
@@ -224,9 +288,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * is kept. The caller is recovery by owner lock: it holds the path's token
    * and has found `owner`'s lock free.
    *
-   * Recovery needs no engine check: sub-lane 5 can take a digest on every
-   * replace mark. Until it recovers before it removes, the next start's sweep
-   * keeps every dead owner directory that still holds a staged file.
+   * Refused, typed, unless the trust table says this sibling is the intended
+   * content: an open mark of `owner` notes this staged name, length and digest
+   * for the path, and no row of the path is newer than that mark.
    *
    * @internal
    * @param replace - The owner realm and staged name, the target's path, and the new length and SHA-256 the replace's
@@ -236,11 +300,21 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *   records a staged write: an engine without both primitives, and a batch file under 8 MiB, write with no sibling,
    *   so recovery must not read `absent` as done for them. `target-written` when the target holds bytes or a
    *   directory, `parent-gone` when its directory is gone, and `unsupported` without `move`: each keeps the sibling.
+   *   Rejects with {@link SiblingRefusedError} when no mark says the sibling is the intended content.
    */
   public async completeReplaceFromSibling(
     replace: Readonly<{ owner: string; stagedName: string; path: string; size: number; sha256: string }>,
   ): Promise<'completed' | 'absent' | 'mismatch' | 'target-written' | 'parent-gone' | 'unsupported'> {
     this._assertReady();
+    let intended = false;
+    try {
+      intended = await intendedReplace(this, replace);
+    } catch (error) {
+      throw Object.assign(new SiblingRefusedError(replace.path), { cause: error });
+    }
+    if (!intended) {
+      throw new SiblingRefusedError(replace.path);
+    }
     const segments = this._splitPath(replace.path);
     const name = segments.pop();
     if (name === undefined) {
@@ -257,9 +331,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       }
       throw error;
     }
-    /* Only an empty or absent target is what a killed replace leaves; any bytes there were written since.
-     * ponytail: the row and the mark (is a newer write recorded for this path?) are sub-lane 5's to check before it
-     * calls this; this guard only keeps a filled target from being overwritten. */
+    /* Only an empty or absent target is what a killed replace leaves; any bytes there were written since. */
     try {
       const target = await directory.getFileHandle(name);
       const current = await target.getFile();
@@ -276,9 +348,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     let staged: MovableFileHandle;
     try {
-      const staging = await stagingHandle(this._rootHandle, false);
-      const owner = await staging.getDirectoryHandle(replace.owner);
-      staged = await owner.getFileHandle(replace.stagedName);
+      staged = await stagedFile(this._rootHandle, replace);
     } catch (error) {
       if (hasDomName(error, 'NotFoundError')) {
         return 'absent';
@@ -299,19 +369,122 @@ export class OPFSProvider extends FileSystemAccessProvider {
     try {
       await staged.move(directory, name);
     } catch (error) {
-      if (hasDomName(error, 'NotFoundError')) {
-        return 'parent-gone';
+      if (!hasDomName(error, 'NotFoundError')) {
+        throw this._moveError(error, replace.path, replace.path);
       }
-      throw this._moveError(error, replace.path, replace.path);
+      return this._whichEndWent(error, replace, segments.join('/'));
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
+    for (const listener of this._recoveryListeners) {
+      /* The move has landed: a listener that throws neither undoes it nor keeps the fact from the others. */
+      try {
+        listener([{ kind: 'modified', path: replace.path, entry: 'file' }]);
+      } catch (error) {
+        console.warn('[filesystem] A recovery listener threw; the replace stands.', error);
+      }
+    }
     return 'completed';
+  }
+
+  /**
+   * Report each replace this provider's recovery completes from a staged copy: a change no write call made.
+   *
+   * @param listener - Receives each completion as a `modified` fact.
+   * @returns A disposer.
+   */
+  public observeRecovery(listener: (facts: readonly ExternalChangeFact[]) => void): () => void {
+    this._recoveryListeners.add(listener);
+    return () => {
+      this._recoveryListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Remove staged files of this realm that its recovery settled: copies a failed move kept, once their mark no longer
+   * needs them. The caller is recovery of this realm's own debt, under the paths' tokens.
+   *
+   * @internal
+   * @param names - The staged files' names.
+   */
+  public async removeOwnStaged(names: readonly string[]): Promise<void> {
+    this._assertReady();
+    let directory: FileSystemDirectoryHandle;
+    try {
+      const staging = await stagingHandle(this._rootHandle, false);
+      directory = await staging.getDirectoryHandle(realmOwnerId);
+    } catch {
+      return;
+    }
+    await Promise.all(names.map(async (name) => directory.removeEntry(name).catch(() => undefined)));
+  }
+
+  /**
+   * Cut an append a dead realm left part way back to the length the file held before it (P28). The caller is
+   * recovery by owner lock: it holds the path's token and has found `owner`'s lock free. Only a file at least its prior
+   * length and shorter than its noted length is cut; any other file, an absent one, or an engine without sync handles
+   * is left as it is, and recovery, which measures it again, flags it.
+   *
+   * Refused, typed (`EREPLACE`), unless an open mark of `owner` notes this append's prior and full length for the path
+   * and no row of the path is newer than that mark.
+   *
+   * @internal
+   * @param append - The owner realm, the file's path, and the prior and full lengths its mark noted.
+   */
+  public async truncateUnfinishedAppend(
+    append: Readonly<{ owner: string; path: string; prior: number; size: number }>,
+  ): Promise<void> {
+    this._assertReady();
+    const refused = (cause?: unknown): Error =>
+      Object.assign(
+        new Error(`EREPLACE: no open mark notes an unfinished append to '${append.path}'; nothing was cut.`),
+        {
+          code: 'EREPLACE',
+          ...(cause === undefined ? {} : { cause }),
+        },
+      );
+    let intended: boolean;
+    try {
+      intended = await intendedNote(this, {
+        owner: append.owner,
+        path: append.path,
+        matches: (note) => note.prior === append.prior && note.size === append.size,
+      });
+    } catch (error) {
+      throw refused(error);
+    }
+    if (!intended) {
+      throw refused();
+    }
+    let file: SyncAccessCapableFileHandle;
+    try {
+      file = await this._resolveFileHandle(append.path);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 'ENOENT') {
+        return;
+      }
+      throw error;
+    }
+    if (typeof file.createSyncAccessHandle !== 'function') {
+      return;
+    }
+    const handle = await file.createSyncAccessHandle();
+    try {
+      const length = handle.getSize();
+      if (length >= append.prior && length < append.size) {
+        handle.truncate(append.prior);
+        handle.flush();
+      }
+    } finally {
+      handle.close();
+    }
   }
 
   /**
    * Stage a large batch write through a sync access handle and move it over the target natively, as an edit is
    * ({@link OPFSProvider._stageReplace}): the target holds its old bytes or its new ones, or on Firefox an empty or
-   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. Smaller
+   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. A replace
+   * of an existing file is noted on its mark, so recovery completes it from that sibling; a file this batch created is
+   * not, and a move that fails removes its staged copy, so the entry is `failed` and nothing lands later. Smaller
    * writes take the writable stream's swap, as today.
    *
    * ponytail: staging every batch file, which would need no engine check, cost about twice the writable stream on
@@ -320,18 +493,28 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *
    * @param fileHandle - Handle for the target, created empty if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name, and its path where the batch knows it.
+   * @param destination - The target's directory and name, its path where the batch knows it, and whether this batch
+   *   created it.
    */
   protected override async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string; created?: boolean }>,
   ): Promise<void> {
     const size = data instanceof Blob ? data.size : data.byteLength;
+    const { path, created } = destination;
     if (
       this._stagesReplace &&
       size >= opfsLargeWriteBytes &&
-      (await this._stageAndMove(data, destination, destination.path))
+      (await this._stageAndMove(
+        data,
+        destination,
+        path,
+        /* A replace of an existing file is noted as an edit's is, so a move that fails part way is completed from its
+         * kept copy rather than the emptied target recorded. A file this batch created has no old version to lose: it
+         * is not noted, and a failed move removes its staged copy and leaves the entry failed. */
+        path === undefined || created === true ? undefined : this._noteStaged(path, data),
+      ))
     ) {
       return;
     }
@@ -384,7 +567,10 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     let staged: boolean;
     try {
-      staged = await this._stageAndMove(bytes, { directory, name }, path);
+      /* The mark names the sibling, its length and digest before the move, so a Firefox kill inside the move, which
+       * can leave the sibling the only whole copy, is completed from it. A note the table refuses leaves the path
+       * undecided for recovery, which then keeps the sibling. */
+      staged = await this._stageAndMove(bytes, { directory, name }, path, this._noteStaged(path, bytes));
     } catch (error) {
       if (
         (error as { code?: unknown }).code !== 'ENOSPC' ||
@@ -393,11 +579,20 @@ export class OPFSProvider extends FileSystemAccessProvider {
       ) {
         throw error;
       }
-      /* ponytail: an edit that does not grow the file is written in place at a full disk, as main writes every
-       * edit, so a save that succeeds whole today still does. The spec writes it under the same mark flagged in
-       * place, so a kill here is flagged rather than recorded torn (P30). That flag (the write seam's marks,
-       * recovered by sub-lane 5) must land before E1b trusts rows; until then nothing trusts rows, so an unflagged
-       * in-place write is no worse than main. */
+      /* An edit that does not grow the file is written in place at a full disk, as main writes every edit, under its
+       * mark flagged in place, so a kill here is flagged rather than recorded torn (P30). A mark that cannot take the
+       * flag refuses the write, untouched: a deadline only ever refuses, never lets a torn file be recorded whole. A
+       * write no mark names (an unmarked realm, or an unbound provider) has nothing to flag and goes ahead in place,
+       * unflagged: trust is already void for it, by the canary it removed or the table it has not. */
+      try {
+        await noteWrite(this, path, () => ({ size: bytes.byteLength, inPlace: true }));
+      } catch (flagError) {
+        console.warn(
+          '[filesystem] A full-disk edit could not be flagged in place on its mark; it is refused.',
+          flagError,
+        );
+        throw error;
+      }
       await this._writeBytes(existing, bytes);
       return true;
     }
@@ -428,17 +623,20 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * the next {@link initialize} removes once its owner's lock is gone.
    *
    * @param source - The bytes, in order.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the bytes were moved into place; `false` without sync handles or `move`.
    */
   protected override async _stageStream(
     source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     if (this.capabilities.durability !== 'exclusive-append') {
       return false;
     }
-    return this._stageAndMove(source, destination);
+    /* As a large batch write: a replace of an existing file is noted, so a move that fails part way is completed from
+     * its kept copy; a new file has no old version, and a failed move removes its staged copy. */
+    const { path, created } = destination;
+    return this._stageAndMove(source, destination, path, created ? undefined : this._noteStaged(path));
   }
 
   /**
@@ -489,12 +687,27 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
   }
 
-  /** Append at the sync handle's current size and flush before releasing exclusivity. */
+  /**
+   * Append at the sync handle's current size and flush before releasing exclusivity. An append writes in place, so a
+   * kill can leave a torn tail: under a mark it first notes the length the file holds and the length it will hold
+   * (P28), so recovery cuts an unfinished append back ({@link OPFSProvider.truncateUnfinishedAppend}). A mark that
+   * cannot take the note leaves the append to be written as a whole-file replace, which leaves no torn tail.
+   */
   protected override async _appendBytes(
     path: string,
     fileHandle: FileSystemFileHandle,
     bytes: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
+    try {
+      await noteWrite(this, path, async () => {
+        const prior = await this._sizeOf(fileHandle);
+        return { size: prior + bytes.byteLength, prior };
+      });
+    } catch (error) {
+      console.warn('[filesystem] An append was not noted on its mark; it is written as a whole-file replace.', error);
+      await this._appendFileByRewrite(path, bytes);
+      return;
+    }
     const acquire = (fileHandle as SyncAccessCapableFileHandle).createSyncAccessHandle;
     if (typeof acquire !== 'function') {
       await super._appendBytes(path, fileHandle, bytes);
@@ -517,7 +730,21 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
 
     try {
-      writeAll(handle, bytes, handle.getSize());
+      const prior = handle.getSize();
+      try {
+        writeAll(handle, bytes, prior);
+      } catch (error) {
+        /* A failed append leaves the file as it was (the full-disk rule): its torn tail is cut back to the prior
+         * length and flushed before the error goes on. If the cut fails too, the original error goes on all the same,
+         * and the mark the note named stays open as debt for recovery to cut or flag. */
+        try {
+          handle.truncate(prior);
+          handle.flush();
+        } catch (cutError) {
+          console.warn('[filesystem] A failed append could not be cut back; its mark stays open.', cutError);
+        }
+        throw error;
+      }
       handle.flush();
     } finally {
       handle.close();
@@ -615,8 +842,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
   }
 
   /**
-   * Count a dead owner's staging directory the sweep kept, and the bytes its files hold, so the quota leftovers wait
-   * for sub-lane 5 in plain sight.
+   * Count a dead owner's staging directory the sweep kept, and the bytes its files hold: a sibling kept for a flag, a
+   * path recovery could not decide, a token held, or an owner the table does not know.
    *
    * @param staging - The staging directory.
    * @param owner - The kept owner's directory name.
@@ -638,6 +865,38 @@ export class OPFSProvider extends FileSystemAccessProvider {
     } catch {
       // Its bytes go uncounted; the directory is still counted.
     }
+  }
+
+  /**
+   * Recover a dead owner's marks, then remove from its staging directory only the files recovery names (each a settled
+   * mark's noted sibling that no flag keeps) and its empty directories. Anything else stays.
+   *
+   * @param staging - The staging directory.
+   * @param owner - The dead owner's directory name.
+   * @returns Whether the owner still has open marks, so its directory stays, even empty, for a later sweep to list.
+   */
+  private async _sweepOwner(staging: FileSystemDirectoryHandle, owner: string): Promise<boolean> {
+    let directory: FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
+    const files = new Set<string>();
+    const directories: string[] = [];
+    try {
+      directory = (await staging.getDirectoryHandle(owner)) as typeof directory;
+      for await (const [name, entry] of directory.entries()) {
+        if (entry.kind === 'file') {
+          files.add(name);
+        } else {
+          directories.push(name);
+        }
+      }
+    } catch {
+      return false;
+    }
+    const { removable, open } = (await recoverOwner(this, owner, files)) ?? { removable: [], open: false };
+    /* Not recursive: a directory left in an owner's staging is removed only when empty. */
+    await Promise.all(
+      [...removable, ...directories].map(async (name) => directory.removeEntry(name).catch(() => undefined)),
+    );
+    return open;
   }
 
   /**
@@ -732,12 +991,18 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * are checked for the crash shape (I1). An owner whose lock is still held is
    * writing, so its leftovers stay.
    *
-   * ponytail: a dead owner's directory that still holds a staged file is kept
-   * whole. On Firefox a kill inside `move()` can leave the target empty and its
-   * staged sibling the only whole copy, which
-   * {@link OPFSProvider.completeReplaceFromSibling} restores. Kept siblings cost
-   * quota until recovery by owner lock (sub-lane 5) recovers each dead owner's
-   * open marks before it removes what is left.
+   * A dead owner's open marks are recovered before its staging is removed
+   * (STO-25 E1a, the staging sweep): on Firefox a kill inside `move()` can
+   * leave the target empty and its staged sibling the only whole copy, which
+   * recovery completes. Recovery takes each path's tokens only if free, so a
+   * held token keeps the owner's staging for a later sweep and `initialize()`
+   * never waits on one.
+   *
+   * A crashed create's empty file is undone first, under its tokens taken only
+   * if free, and then the owner's marks are recovered (the writer table: the
+   * provider's own recovery runs as a reader's), so the row recovery writes
+   * for the path measures what the undo left. A dead owner with records and no
+   * staging directory has its marks recovered all the same.
    */
   private async _recoverDeadOwners(): Promise<void> {
     let staging: FileSystemDirectoryHandle | undefined;
@@ -769,6 +1034,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
     if (live === undefined) {
       return;
     }
+    await this._verifyUncommitted(live, records);
+    const unstaged = new Set(
+      records.map(({ owner }) => owner).filter((owner) => owner !== realmOwnerId && !live.has(owner)),
+    );
+    for (const owner of owners) {
+      unstaged.delete(owner);
+    }
+    for (const owner of unstaged) {
+      // oxlint-disable-next-line no-await-in-loop -- one dead owner's marks at a time.
+      await recoverOwner(this, owner, new Set());
+    }
     await Promise.all(
       owners
         /* An import's staging is its journal, kept until its operation commits or is discarded (D12). A realm on the
@@ -780,8 +1056,15 @@ export class OPFSProvider extends FileSystemAccessProvider {
             !owner.startsWith(importStagingPrefix) &&
             !(this._trustPolicy !== undefined && owner.startsWith(canaryPrefix)),
         )
-        /* Not recursive: a directory that still holds a staged file refuses, and is kept, counted. */
+        /* Recover before remove: the owner's open marks first, so a sibling that holds the only whole copy completes its
+         * replace. Then only the staged files a settled mark's note names go, and empty directories; never recursive,
+         * so a directory that still holds any other file is kept, counted. */
         .map(async (owner) => {
+          /* An owner with open marks keeps its directory, even empty: it is how a later sweep finds the owner again. */
+          if (await this._sweepOwner(staging!, owner)) {
+            await this._countKept(staging!, owner);
+            return;
+          }
           try {
             await staging?.removeEntry(owner);
           } catch (error) {
@@ -791,7 +1074,6 @@ export class OPFSProvider extends FileSystemAccessProvider {
           }
         }),
     );
-    await this._verifyUncommitted(live, records);
   }
 
   /**
@@ -799,17 +1081,22 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * over the destination natively.
    *
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory and name, and whether the caller created it empty: a created target
+   *   has no old version, so a failed move always removes the staged file.
    * @param path - The target's path, for an `ENOSPC` refusal; its name when unknown.
-   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles.
+   * @param beforeMove - Told the staged file's name once it holds every byte, flushed, before it is moved.
+   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles. A move
+   *   that throws after changing the target rejects `EIO` and keeps the staged file, which may be the only whole copy.
    */
+  // oxlint-disable-next-line max-params -- the replace's note rides beside the staged write's own arguments.
   private async _stageAndMove(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path = destination.name,
+    beforeMove?: (stagedName: string) => Promise<void>,
   ): Promise<boolean> {
     try {
-      return await this._stageAndMoveUnmapped(data, destination, path);
+      return await this._stageAndMoveUnmapped(data, destination, path, beforeMove);
     } catch (error) {
       throw isNoSpace(error)
         ? /* Marked so a batch reports it `failed`: the staged file is gone and the target untouched. */
@@ -818,10 +1105,12 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
   }
 
+  // oxlint-disable-next-line max-params -- as `_stageAndMove`.
   private async _stageAndMoveUnmapped(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path: string,
+    beforeMove: ((stagedName: string) => Promise<void>) | undefined,
   ): Promise<boolean> {
     let size = data instanceof Blob ? data.size : data instanceof ReadableStream ? 0 : data.byteLength;
     const stagedName = randomUuid();
@@ -852,6 +1141,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       }
       return this._downgrade('its staged file’s sync handle did not open', error);
     }
+    let found: string | undefined;
     try {
       try {
         if (data instanceof ReadableStream) {
@@ -884,16 +1174,104 @@ export class OPFSProvider extends FileSystemAccessProvider {
       } finally {
         handle.close();
       }
-      try {
-        await staged.move(destination.directory, destination.name);
-      } catch (error) {
-        throw this._moveError(error, path, path);
-      }
-      return true;
+      /* Measured beside the note, so a move that throws can tell whether it left the target as it found it. */
+      [, found] = await Promise.all([beforeMove?.(stagedName), targetState(destination)]);
     } catch (error) {
       await staging.removeEntry(stagedName).catch(() => undefined);
       throw error;
     }
+    try {
+      await staged.move(destination.directory, destination.name);
+    } catch (error) {
+      /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
+       * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
+       * only when the target is provably as the move found it. */
+      /* A target created for this write counts only while it was measured empty or absent: another writer may have
+       * made it whole since the caller looked, and the move may have emptied that version. */
+      if (
+        (destination.created === true && (found === 'absent' || found?.startsWith('0:') === true)) ||
+        (found !== undefined && found === (await targetState(destination)))
+      ) {
+        await staging.removeEntry(stagedName).catch(() => undefined);
+        const mapped = this._moveError(error, path, path);
+        /* A create whose move failed leaves nothing: an errno says so, whatever the engine threw (E1b). */
+        throw destination.created === true && typeof (mapped as { code?: unknown }).code !== 'string'
+          ? Object.assign(this._errno('EIO', 'move failed, nothing created', path), { cause: error })
+          : mapped;
+      }
+      throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), {
+        cause: error,
+        stagedKept: true,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * What a staged replace notes on its mark before its move: the staged file's name, the new length and SHA-256, so
+   * recovery completes the replace from it after a kill or a move that fails part way (QE0 amendment (b)). A note the
+   * table refuses leaves the path undecided for recovery, which then keeps the staged file.
+   *
+   * @param path - The target's path.
+   * @param data - The new contents; a stream's are read back from its staged file, only once a mark names the path.
+   * @returns The `beforeMove` of {@link OPFSProvider._stageAndMove}.
+   */
+  private _noteStaged(path: string, data?: Uint8Array<ArrayBuffer> | Blob): (stagedName: string) => Promise<void> {
+    return async (stagedName) => {
+      try {
+        await noteWrite(this, path, async () => {
+          let bytes = data;
+          if (bytes === undefined) {
+            const copy = await stagedFile(this._rootHandle, { owner: realmOwnerId, stagedName });
+            bytes = await copy.getFile();
+          }
+          return {
+            size: bytes instanceof Blob ? bytes.size : bytes.byteLength,
+            staged: stagedName,
+            // ponytail: hashes a large file in one buffer, as completing from its copy does.
+            sha256: await sha256Bytes(bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes),
+          };
+        });
+      } catch (error) {
+        console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
+      }
+    };
+  }
+
+  /**
+   * Say which end of a sibling's move was gone when it refused `NotFoundError`, each looked at itself: the sibling, or
+   * the target's directory, resolved again past any kept handle. Both still there (a parent removed and made again) is
+   * neither: the move's refusal is thrown, and the path stays undecided.
+   *
+   * @param error - The move's refusal.
+   * @param replace - The owner, staged name and target path.
+   * @param parent - The target's directory.
+   * @returns `absent` when the sibling is gone; `parent-gone` when the directory is.
+   */
+  private async _whichEndWent(
+    error: unknown,
+    replace: Readonly<{ owner: string; stagedName: string; path: string }>,
+    parent: string,
+  ): Promise<'absent' | 'parent-gone'> {
+    try {
+      await stagedFile(this._rootHandle, replace);
+    } catch (stagedError) {
+      if (hasDomName(stagedError, 'NotFoundError')) {
+        return 'absent';
+      }
+      throw stagedError;
+    }
+    try {
+      await this.refresh([parent]);
+      await this._resolveDirectoryHandle(parent);
+    } catch (resolveError) {
+      const { code } = resolveError as { code?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return 'parent-gone';
+      }
+      throw resolveError;
+    }
+    throw this._moveError(error, replace.path, replace.path);
   }
 
   /**

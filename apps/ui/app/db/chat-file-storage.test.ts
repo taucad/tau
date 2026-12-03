@@ -8,14 +8,17 @@ import { join } from 'node:path';
 import { afterAll, describe, it, expect, beforeEach } from 'vitest';
 import type { Chat, MyUIMessage } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
-import { errorCategory } from '@taucad/types/constants';
+import { errorCategory, idPrefix } from '@taucad/types/constants';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import type { FileSystemProvider } from '@taucad/filesystem';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
-import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
+import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { generatePrefixedId } from '@taucad/utils/id';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 
@@ -29,7 +32,38 @@ import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 const decoder = new TextDecoder();
 
 let projectSequence = 0;
-const nextProjectId = (): string => `proj_${String(projectSequence++).padStart(21, '0')}`;
+const nextProjectId = (): ProjectId => projectIdSchema.parse(`proj_${String(projectSequence++).padStart(21, '0')}`);
+
+const byText = (left: string, right: string): number => left.localeCompare(right);
+
+/** A project id for a fixture, named by its seed, as discovery parses one. */
+const fixtureProjectId = (seed: string): ProjectId => projectIdSchema.parse(`proj_${seed.padEnd(21, 'x')}`);
+const archiveProject = fixtureProjectId('archive');
+const projectOne = fixtureProjectId('one');
+const projectTwo = fixtureProjectId('two');
+const testProject = fixtureProjectId('resourcetest');
+const newSeedProject = fixtureProjectId('newseed');
+const homeProject = fixtureProjectId('home');
+const workspaceProject = fixtureProjectId('workspace');
+const handoffProject = fixtureProjectId('handoff');
+const purgeProject = fixtureProjectId('purge');
+
+/*
+ * Every working copy here is keyed as a migrated row is, by its project id (project identity OQ3), except the ones a
+ * test mints with `mintedCopy`: the store addresses a chat by its copy, and a copy's route is `/projects/<its key>`.
+ */
+const mintedCopies = new Map<string, ChatWorkingCopy>();
+const copyOf = (projectId: string): WorkingCopyId => migratedWorkingCopyId(projectIdSchema.parse(projectId));
+const projectOf = (projectId: string): ProjectId => projectIdSchema.parse(projectId);
+/** A second working copy of a project, with a freshly minted key, as W7 registers one. */
+const mintedCopy = (projectId: ProjectId): ChatWorkingCopy => {
+  const copy = { workingCopyId: workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)), projectId };
+  mintedCopies.set(copy.workingCopyId, copy);
+  return copy;
+};
+/** The working copy a route key names: a minted copy a test registered, or a migrated row's key. */
+const listedCopy = (key: string): ChatWorkingCopy =>
+  mintedCopies.get(key) ?? { workingCopyId: copyOf(key), projectId: projectOf(key) };
 
 /**
  * A chat store over one in-memory filesystem.
@@ -49,7 +83,7 @@ const createStoreWithFiles = (
   store: ReturnType<typeof createChatFileStore>;
   /** The client the store reads and writes through. */
   client: ChatStoreClient;
-  reopen: (projectIds?: () => Promise<string[]>) => ReturnType<typeof createChatFileStore>;
+  reopen: (workingCopies?: () => Promise<ChatWorkingCopy[]>) => ReturnType<typeof createChatFileStore>;
   reads: string[];
   read: (path: string) => Promise<string>;
   write: (path: string, content: string) => Promise<void>;
@@ -126,9 +160,9 @@ const createStoreWithFiles = (
     },
   };
   const reopen = (
-    projectIds: () => Promise<string[]> = async () => [...seen],
+    workingCopies: () => Promise<ChatWorkingCopy[]> = async () => [...seen].map((key) => listedCopy(key)),
   ): ReturnType<typeof createChatFileStore> =>
-    createChatFileStore({ client, projectIds, queueLock: mutex.run.bind(mutex) });
+    createChatFileStore({ client, workingCopies, queueLock: mutex.run.bind(mutex) });
   const store = reopen();
   return {
     store,
@@ -183,13 +217,13 @@ describe.each([
     },
   ],
 ] as const)('chat file store — permanent delete removes the chat’s bytes (%s)', (_store, provider) => {
-  const projectId = 'proj_purge';
+  const projectId = purgeProject;
   const chatFile = (chatId: string, path: string): string => `/projects/${projectId}/.tau/chats/${chatId}/${path}`;
   const imagePath = `attachments/${'a1'.repeat(32)}.png`;
   const capturePath = `attachments/${'c3'.repeat(32)}.webp`;
 
   const seedChat = async (files: ReturnType<typeof createStoreWithFiles>, name: string): Promise<Chat> => {
-    const chat = await files.store.createChat(projectId, {
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name,
       messages: [],
     });
@@ -208,9 +242,9 @@ describe.each([
     /* Another chat's composer draft and its draft-stage attachment are that chat's alone. */
     const keptDraft = `/.tau/composers/chats/${projectId}/${kept.id}/attachments/${'d4'.repeat(32)}.png`;
     await files.write(keptDraft, 'draft');
-    await files.store.softDeleteChat(chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
-    await files.store.purgeChat(chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
 
     const directory = `/projects/${projectId}/.tau/chats/${chat.id}`;
     await expect(files.list(directory)).resolves.toEqual(['chat.json']);
@@ -231,91 +265,228 @@ describe.each([
     const held = new Set<string>();
     const files = createStoreWithFiles({ provider, held });
     const chat = await seedChat(files, 'Open');
-    await files.store.softDeleteChat(chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
     held.add(chatFile(chat.id, 'events.jsonl'));
 
-    await expect(files.store.purgeChat(chat.id)).rejects.toThrow('still running or open');
+    await expect(files.store.purgeChat(copyOf(chat.resourceId), chat.id)).rejects.toThrow('still running or open');
 
     const archived = JSON.parse(await files.read(chatFile(chat.id, 'chat.json'))) as Record<string, unknown>;
     expect(archived).toHaveProperty('deletedAt', expect.any(Number));
     expect(archived).not.toHaveProperty('purgedAt');
     await expect(files.exists(chatFile(chat.id, capturePath))).resolves.toBe(true);
     await expect(
-      files.store.getChatRecordsForResource(projectId, {
+      files.store.getChatRecordsForResource(copyOf(projectId), {
         includeDeleted: true,
       }),
     ).resolves.toEqual([expect.objectContaining({ id: chat.id })]);
 
     held.clear();
-    await files.store.purgeChat(chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
     await expect(files.list(`/projects/${projectId}/.tau/chats/${chat.id}`)).resolves.toEqual(['chat.json']);
   });
 
   it('sweeps what a fenced writer left when the purge runs again', async () => {
     const files = createStoreWithFiles({ provider });
     const chat = await seedChat(files, 'Leftover');
-    await files.store.softDeleteChat(chat.id);
-    await files.store.purgeChat(chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
     await files.write(chatFile(chat.id, 'events.jsonl'), '{"sequence":1}\n');
 
-    await files.store.purgeChat(chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
 
     await expect(files.list(`/projects/${projectId}/.tau/chats/${chat.id}`)).resolves.toEqual(['chat.json']);
+  });
+});
+
+/*
+ * Project identity W3 (audit row 24, Finding 6): two working copies of one project hold the same chat ids, so a chat
+ * is keyed by the copy that holds it and its id. Each copy here has a freshly minted key, as every copy W7 registers
+ * will; the record names the project, which both copies share.
+ */
+describe('chat file store — chats scoped by working copy', () => {
+  const projectId = fixtureProjectId('twocopies');
+
+  it('should never find a chat of one working copy through another copy of the same project', async () => {
+    const files = createStoreWithFiles();
+    const first = mintedCopy(projectId);
+    const second = mintedCopy(projectId);
+    const chat = await files.store.createChat(first.workingCopyId, projectId, { name: 'In the first', messages: [] });
+    const store = files.reopen();
+
+    await expect(store.getChat(second.workingCopyId, chat.id)).resolves.toBeUndefined();
+    await expect(store.getChatsForResource(second.workingCopyId, { includeDeleted: true })).resolves.toEqual([]);
+    await expect(store.getChatRecordsForResource(second.workingCopyId, { includeDeleted: true })).resolves.toEqual([]);
+    await expect(store.patchChat(second.workingCopyId, chat.id, 'name', 'Through the second')).resolves.toBeUndefined();
+    await expect(store.touchChatRecency(second.workingCopyId, chat.id, 1)).resolves.toBeUndefined();
+    await expect(store.updateChat(second.workingCopyId, chat.id, { name: 'Again' })).resolves.toBeUndefined();
+    await expect(store.softDeleteChat(second.workingCopyId, chat.id)).resolves.toBeUndefined();
+    await store.deleteChat(second.workingCopyId, chat.id);
+    await store.purgeChat(second.workingCopyId, chat.id);
+
+    /* Nothing written through the second copy reached the first, and no file appeared in the second. */
+    await expect(store.getChat(first.workingCopyId, chat.id)).resolves.toMatchObject({
+      name: 'In the first',
+      resourceId: projectId,
+    });
+    expect(await files.exists(`/projects/${second.workingCopyId}/.tau/chats/${chat.id}/chat.json`)).toBe(false);
+    const listed = await store.getAllChatRecords();
+    expect(listed.map(({ workingCopyId, chat: row }) => [workingCopyId, row.id])).toEqual([
+      [first.workingCopyId, chat.id],
+    ]);
+  });
+
+  it('should keep one chat id in two copies as two records, each written through its own copy', async () => {
+    const files = createStoreWithFiles();
+    const first = mintedCopy(projectId);
+    const second = mintedCopy(projectId);
+    /* Both copies were pulled from one remote, so both hold the chat by the same id. */
+    const inFirst = await files.store.createChat(first.workingCopyId, projectId, { name: 'Shared', messages: [] });
+    await files.store.createChat(second.workingCopyId, projectId, { id: inFirst.id, name: 'Shared', messages: [] });
+    const store = files.reopen();
+    files.reads.length = 0;
+
+    await store.patchChat(second.workingCopyId, inFirst.id, 'name', 'Renamed in the second');
+    await store.softDeleteChat(first.workingCopyId, inFirst.id);
+
+    const stillFirst = await store.getChat(first.workingCopyId, inFirst.id);
+    expect(stillFirst?.name).toBe('Shared');
+    expect(stillFirst?.deletedAt).toBeTypeOf('number');
+    const inSecond = await store.getChat(second.workingCopyId, inFirst.id);
+    expect(inSecond).toMatchObject({ name: 'Renamed in the second' });
+    expect(inSecond?.deletedAt).toBeUndefined();
+    /* Each write read only its own copy's record. */
+    expect(files.reads.filter((path) => path.includes('/.tau/chats/')).toSorted(byText)).toEqual(
+      [
+        `/projects/${first.workingCopyId}/.tau/chats/${inFirst.id}/chat.json`,
+        `/projects/${first.workingCopyId}/.tau/chats/${inFirst.id}/chat.json`,
+        `/projects/${second.workingCopyId}/.tau/chats/${inFirst.id}/chat.json`,
+        `/projects/${second.workingCopyId}/.tau/chats/${inFirst.id}/chat.json`,
+      ].toSorted(byText),
+    );
+    /* The record names the project, never a copy's key (Finding 6, I12). */
+    const records = await Promise.all(
+      [first, second].map(async (copy) =>
+        files.read(`/projects/${copy.workingCopyId}/.tau/chats/${inFirst.id}/chat.json`),
+      ),
+    );
+    expect(records.map((text) => (JSON.parse(text) as { resourceId?: unknown }).resourceId)).toEqual([
+      projectId,
+      projectId,
+    ]);
+    const listed = await store.getAllChatRecords({ includeDeleted: true });
+    expect(listed.map(({ workingCopyId, chat }) => `${workingCopyId} ${chat.name}`).toSorted(byText)).toEqual(
+      [`${first.workingCopyId} Shared`, `${second.workingCopyId} Renamed in the second`].toSorted(byText),
+    );
+  });
+
+  it('should name the project its copy holds on a chat that holds only a log, and write it there', async () => {
+    const files = createStoreWithFiles();
+    const copy = mintedCopy(projectId);
+    await files.write(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/events.jsonl`, '{}\n');
+    const store = files.reopen(async () => [copy]);
+
+    await expect(store.getChatsForResource(copy.workingCopyId)).resolves.toMatchObject([
+      { id: 'chat_log_only', resourceId: projectId },
+    ]);
+    await store.patchChat(copy.workingCopyId, 'chat_log_only', 'name', 'Named');
+    const record = JSON.parse(
+      await files.read(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/chat.json`),
+    ) as {
+      resourceId?: unknown;
+    };
+    expect(record.resourceId).toBe(projectId);
+  });
+
+  it('should refuse to write a log-only chat of a copy this profile does not list, rather than name no project', async () => {
+    const files = createStoreWithFiles();
+    const copy = mintedCopy(projectId);
+    await files.write(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/events.jsonl`, '{}\n');
+    const store = files.reopen(async () => []);
+
+    await expect(store.patchChat(copy.workingCopyId, 'chat_log_only', 'name', 'Named')).rejects.toThrow(
+      'not listed on this device',
+    );
+    expect(await files.exists(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/chat.json`)).toBe(false);
   });
 });
 
 describe('chat file store — irreversible archive deletion', () => {
   it('excludes purged chats from every list and direct open, retaining a durable tombstone after reload', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat('proj_archive', { name: 'Archived', messages: [] });
-    const sibling = await files.store.createChat('proj_archive', { name: 'Kept', messages: [] });
-    await files.store.softDeleteChat(chat.id);
-    await files.store.purgeChat(chat.id);
+    const chat = await files.store.createChat(copyOf(archiveProject), projectOf(archiveProject), {
+      name: 'Archived',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(archiveProject), projectOf(archiveProject), {
+      name: 'Kept',
+      messages: [],
+    });
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
     const reopened = files.reopen();
-    await expect(reopened.getChat(chat.id)).resolves.toBeUndefined();
+    await expect(reopened.getChat(copyOf(chat.resourceId), chat.id)).resolves.toBeUndefined();
     await Promise.all(
       [false, true].map(async (includeDeleted) => {
-        await expect(reopened.getChatRecordsForResource('proj_archive', { includeDeleted })).resolves.toEqual([
+        await expect(reopened.getChatRecordsForResource(copyOf(archiveProject), { includeDeleted })).resolves.toEqual([
           expect.objectContaining({ id: sibling.id }),
         ]);
-        await expect(reopened.getAllChatRecords({ includeDeleted })).resolves.toEqual([
+        const records = await reopened.getAllChatRecords({ includeDeleted });
+        expect(records.map(({ workingCopyId, chat }) => [workingCopyId, chat.id])).toEqual([
+          [copyOf(archiveProject), sibling.id],
+        ]);
+        await expect(reopened.getChatsForResource(copyOf(archiveProject), { includeDeleted })).resolves.toEqual([
           expect.objectContaining({ id: sibling.id }),
         ]);
-        await expect(reopened.getChatsForResource('proj_archive', { includeDeleted })).resolves.toEqual([
-          expect.objectContaining({ id: sibling.id }),
-        ]);
-        await expect(reopened.getAllChats({ includeDeleted })).resolves.toEqual([
-          expect.objectContaining({ id: sibling.id }),
+        const chats = await reopened.getAllChats({ includeDeleted });
+        expect(chats.map(({ workingCopyId, chat }) => [workingCopyId, chat.id])).toEqual([
+          [copyOf(archiveProject), sibling.id],
         ]);
       }),
     );
-    const retained: unknown = JSON.parse(await files.read(`/projects/proj_archive/.tau/chats/${chat.id}/chat.json`));
+    const retained: unknown = JSON.parse(
+      await files.read(`/projects/${archiveProject}/.tau/chats/${chat.id}/chat.json`),
+    );
     expect(retained).toHaveProperty('deletedAt', expect.any(Number));
     expect(retained).toHaveProperty('purgedAt', expect.any(Number));
   });
 
   it('refuses active chat deletion and cannot restore or overwrite a purged chat', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat('proj_archive', { name: 'Archived', messages: [] });
-    await expect(files.store.purgeChat(chat.id)).rejects.toThrow('Only archived chats');
-    await files.store.softDeleteChat(chat.id);
-    await files.store.purgeChat(chat.id);
-    await expect(files.store.patchChat(chat.id, 'deletedAt', undefined)).resolves.toBeUndefined();
-    await expect(files.store.updateChat(chat.id, chat)).resolves.toBeUndefined();
-    await files.store.putChatRecord(chat);
+    const chat = await files.store.createChat(copyOf(archiveProject), projectOf(archiveProject), {
+      name: 'Archived',
+      messages: [],
+    });
+    await expect(files.store.purgeChat(copyOf(chat.resourceId), chat.id)).rejects.toThrow('Only archived chats');
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
     await expect(
-      files.store.createChat(chat.resourceId, { id: chat.id, name: chat.name, messages: [] }),
+      files.store.patchChat(copyOf(chat.resourceId), chat.id, 'deletedAt', undefined),
+    ).resolves.toBeUndefined();
+    await expect(files.store.updateChat(copyOf(chat.resourceId), chat.id, chat)).resolves.toBeUndefined();
+    await files.store.putChatRecord(copyOf(chat.resourceId), chat);
+    await expect(
+      files.store.createChat(copyOf(chat.resourceId), projectOf(chat.resourceId), {
+        id: chat.id,
+        name: chat.name,
+        messages: [],
+      }),
     ).rejects.toThrow('cannot be recreated');
-    await expect(files.store.getChat(chat.id)).resolves.toBeUndefined();
-    await expect(files.store.purgeChat(chat.id)).resolves.toBeUndefined();
+    await expect(files.store.getChat(copyOf(chat.resourceId), chat.id)).resolves.toBeUndefined();
+    await expect(files.store.purgeChat(copyOf(chat.resourceId), chat.id)).resolves.toBeUndefined();
   });
 
   it('serializes purge and restoration so a stale restore cannot resurrect the record', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat('proj_archive', { name: 'Archived', messages: [] });
-    await files.store.softDeleteChat(chat.id);
-    await Promise.all([files.store.purgeChat(chat.id), files.store.patchChat(chat.id, 'deletedAt', undefined)]);
-    await expect(files.reopen().getChat(chat.id)).resolves.toBeUndefined();
+    const chat = await files.store.createChat(copyOf(archiveProject), projectOf(archiveProject), {
+      name: 'Archived',
+      messages: [],
+    });
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await Promise.all([
+      files.store.purgeChat(copyOf(chat.resourceId), chat.id),
+      files.store.patchChat(copyOf(chat.resourceId), chat.id, 'deletedAt', undefined),
+    ]);
+    await expect(files.reopen().getChat(copyOf(chat.resourceId), chat.id)).resolves.toBeUndefined();
   });
 });
 
@@ -349,7 +520,7 @@ const sampleError = (title: string): ChatError => ({
 });
 
 async function freshChat(store: ChatStorage): Promise<Chat> {
-  return store.createChat('resource_test', { name: 'Test Chat', messages: [] });
+  return store.createChat(copyOf(testProject), projectOf(testProject), { name: 'Test Chat', messages: [] });
 }
 
 async function freshProject(provider: IndexedDbStorageProvider): Promise<ProjectLibraryState> {
@@ -373,7 +544,10 @@ describe('chat file store', () => {
   /* Fast path FW4: the all-chats reads nobody waits on one by one go through connections in the background lane. */
   it('reads every project’s chats through the background client when one is given, and one project’s through its own', async () => {
     const files = createStoreWithFiles();
-    const first = await files.store.createChat('proj_one', { name: 'First', messages: [] });
+    const first = await files.store.createChat(copyOf(projectOne), projectOf(projectOne), {
+      name: 'First',
+      messages: [],
+    });
     const background: string[] = [];
     const store = createChatFileStore({
       client: files.client,
@@ -384,32 +558,32 @@ describe('chat file store', () => {
           return files.client.readdir(path);
         },
       },
-      projectIds: async () => ['proj_one'],
+      workingCopies: async () => [listedCopy(projectOne)],
     });
     const listed = files.directoriesRead.length;
 
-    await expect(store.getAllChats()).resolves.toMatchObject([{ id: first.id }]);
-    await expect(store.getAllChatRecords()).resolves.toMatchObject([{ id: first.id }]);
-    expect(background).toEqual(['/projects/proj_one/.tau/chats', '/projects/proj_one/.tau/chats']);
+    await expect(store.getAllChats()).resolves.toMatchObject([{ chat: { id: first.id } }]);
+    await expect(store.getAllChatRecords()).resolves.toMatchObject([{ chat: { id: first.id } }]);
+    expect(background).toEqual([`/projects/${projectOne}/.tau/chats`, `/projects/${projectOne}/.tau/chats`]);
     expect(files.directoriesRead.length - listed).toBe(background.length);
 
-    await expect(store.getChatsForResource('proj_one')).resolves.toMatchObject([{ id: first.id }]);
+    await expect(store.getChatsForResource(copyOf(projectOne))).resolves.toMatchObject([{ id: first.id }]);
     expect(background).toHaveLength(2);
     expect(files.directoriesRead.length - listed).toBe(3);
   });
 
   it('reads all non-deleted chats without adding an index', async () => {
     const store = createStore();
-    const first = await store.createChat('proj_one', { name: 'First', messages: [] });
-    const second = await store.createChat('proj_two', { name: 'Second', messages: [] });
-    await store.softDeleteChat(second.id);
+    const first = await store.createChat(copyOf(projectOne), projectOf(projectOne), { name: 'First', messages: [] });
+    const second = await store.createChat(copyOf(projectTwo), projectOf(projectTwo), { name: 'Second', messages: [] });
+    await store.softDeleteChat(copyOf(second.resourceId), second.id);
 
-    await expect(store.getAllChats()).resolves.toMatchObject([{ id: first.id }]);
+    await expect(store.getAllChats()).resolves.toMatchObject([{ chat: { id: first.id } }]);
     await expect(store.getAllChats({ includeDeleted: true })).resolves.toHaveLength(2);
-    await expect(store.getAllChatRecords()).resolves.toMatchObject([{ id: first.id }]);
+    await expect(store.getAllChatRecords()).resolves.toMatchObject([{ chat: { id: first.id } }]);
     await expect(store.getAllChatRecords({ includeDeleted: true })).resolves.toHaveLength(2);
-    await expect(store.getChatRecordsForResource('proj_two')).resolves.toEqual([]);
-    await expect(store.getChatRecordsForResource('proj_two', { includeDeleted: true })).resolves.toMatchObject([
+    await expect(store.getChatRecordsForResource(copyOf(projectTwo))).resolves.toEqual([]);
+    await expect(store.getChatRecordsForResource(copyOf(projectTwo), { includeDeleted: true })).resolves.toMatchObject([
       { id: second.id },
     ]);
   });
@@ -419,17 +593,20 @@ describe('chat file store', () => {
       const store = createStore();
       const chat = await freshChat(store);
       await Promise.all([
-        store.patchChat(chat.id, 'name', 'Renamed'),
-        store.patchChat(chat.id, 'error', sampleError('Refused')),
+        store.patchChat(copyOf(chat.resourceId), chat.id, 'name', 'Renamed'),
+        store.patchChat(copyOf(chat.resourceId), chat.id, 'error', sampleError('Refused')),
       ]);
-      expect(await store.getChat(chat.id)).toMatchObject({ name: 'Renamed', error: sampleError('Refused') });
+      expect(await store.getChat(copyOf(chat.resourceId), chat.id)).toMatchObject({
+        name: 'Renamed',
+        error: sampleError('Refused'),
+      });
     });
   });
 
   describe('updateChat atomic single-transaction semantics', () => {
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.updateChat('chat_missing', { name: 'never' });
+      const result = await store.updateChat(copyOf(testProject), 'chat_missing', { name: 'never' });
       expect(result).toBeUndefined();
     });
 
@@ -443,8 +620,8 @@ describe('chat file store', () => {
         updatedAt: chat.updatedAt + 1000,
       };
 
-      const result = await store.updateChat(chat.id, replacement);
-      const stored = await store.getChat(chat.id);
+      const result = await store.updateChat(copyOf(chat.resourceId), chat.id, replacement);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(result?.name).toBe('Replaced');
       expect(stored?.name).toBe('Replaced');
@@ -457,12 +634,12 @@ describe('chat file store', () => {
 
       await sleep(2);
 
-      const bumped = await store.updateChat(chat.id, { name: 'bump' });
+      const bumped = await store.updateChat(copyOf(chat.resourceId), chat.id, { name: 'bump' });
       expect(bumped?.updatedAt).toBeGreaterThan(chat.updatedAt);
 
       await sleep(2);
-      const noChange = await store.updateChat(chat.id, { name: 'bump' });
-      const stored = await store.getChat(chat.id);
+      const noChange = await store.updateChat(copyOf(chat.resourceId), chat.id, { name: 'bump' });
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(noChange).toBeUndefined();
       expect(stored?.updatedAt).toBe(bumped?.updatedAt);
     });
@@ -473,15 +650,15 @@ describe('chat file store', () => {
       const store = createStore();
       const message = userMessage('initial');
       const request = startupRequest(message);
-      const chat = await store.createChat('resource_test', {
+      const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'Startup Chat',
         messages: [message],
         startupRequest: request,
       });
 
-      const consumed = await store.consumeChatStartupRequest(chat.id, request.id);
-      const storedAfterConsume = await store.getChat(chat.id);
-      const staleConsume = await store.consumeChatStartupRequest(chat.id, request.id);
+      const consumed = await store.consumeChatStartupRequest(copyOf(chat.resourceId), chat.id, request.id);
+      const storedAfterConsume = await store.getChat(copyOf(chat.resourceId), chat.id);
+      const staleConsume = await store.consumeChatStartupRequest(copyOf(chat.resourceId), chat.id, request.id);
 
       expect(consumed?.startupRequest).toBeUndefined();
       expect(consumed?.messages).toEqual([]);
@@ -502,29 +679,30 @@ describe('chat file store', () => {
         ],
       };
       const request = startupRequest(message);
-      const created = await files.store.createChat('resource_test', {
+      const created = await files.store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'Startup Chat',
         messages: [message],
         startupRequest: request,
       });
 
-      const reloaded = await files.reopen().getChat(created.id);
+      const reloaded = await files.reopen().getChat(copyOf(created.resourceId), created.id);
       expect(reloaded?.startupRequest).toEqual(request);
       expect(reloaded?.messages).toEqual([message]);
     });
 
-    it('reads a new project seed by its known project id before the projects inventory is cached', async () => {
+    it('reads a new project seed by its working copy before the projects inventory is cached', async () => {
       const files = createStoreWithFiles();
       const message = draftMessage('first turn');
-      const created = await files.store.createChat('project_new_seed', {
+      const created = await files.store.createChat(copyOf(newSeedProject), projectOf(newSeedProject), {
         name: 'Initial design',
         messages: [message],
         startupRequest: startupRequest(message),
       });
       const cold = files.reopen(async () => []);
 
-      expect(await cold.getChat(created.id)).toBeUndefined();
-      expect(await cold.getChat(created.id, 'project_new_seed')).toMatchObject({
+      /* The copy named is the copy read: no inventory is consulted, and another copy of the project holds nothing. */
+      expect(await cold.getChat(mintedCopy(newSeedProject).workingCopyId, created.id)).toBeUndefined();
+      expect(await cold.getChat(copyOf(newSeedProject), created.id)).toMatchObject({
         id: created.id,
         messages: [message],
         startupRequest: startupRequest(message),
@@ -541,7 +719,7 @@ describe('chat file store', () => {
       const chatId = 'chat_malformed';
       const record = {
         id: chatId,
-        resourceId: 'resource_test',
+        resourceId: testProject,
         name: 'Malformed startup',
         createdAt: 1,
         updatedAt: 1,
@@ -554,9 +732,9 @@ describe('chat file store', () => {
           createdAt: 1,
         },
       };
-      await files.write(`/projects/resource_test/.tau/chats/${chatId}/chat.json`, JSON.stringify(record));
+      await files.write(`/projects/${testProject}/.tau/chats/${chatId}/chat.json`, JSON.stringify(record));
 
-      const loaded = await files.store.getChat(chatId);
+      const loaded = await files.store.getChat(copyOf(testProject), chatId);
       expect(loaded?.startupRequest?.id).toBe('req_pending');
       expect(loaded?.messages).toEqual([]);
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
@@ -573,13 +751,13 @@ describe('chat file store', () => {
       ],
     ])('does not dispatch a persisted startup intent with %s', async (_, override) => {
       const files = createStoreWithFiles();
-      const path = '/projects/resource_test/.tau/chats/chat_bad_envelope/chat.json';
+      const path = `/projects/${testProject}/.tau/chats/chat_bad_envelope/chat.json`;
       const message = draftMessage('initial');
       await files.write(
         path,
         JSON.stringify({
           id: 'chat_bad_envelope',
-          resourceId: 'resource_test',
+          resourceId: testProject,
           name: 'Bad envelope',
           createdAt: 1,
           updatedAt: 1,
@@ -587,7 +765,7 @@ describe('chat file store', () => {
         }),
       );
 
-      const loaded = await files.store.getChat('chat_bad_envelope');
+      const loaded = await files.store.getChat(copyOf(testProject), 'chat_bad_envelope');
       expect(loaded?.messages).toEqual([]);
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
       expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
@@ -595,12 +773,12 @@ describe('chat file store', () => {
 
     it('does not persist a synthetic history error during an unrelated metadata patch', async () => {
       const files = createStoreWithFiles();
-      const path = '/projects/resource_test/.tau/chats/chat_malformed/chat.json';
+      const path = `/projects/${testProject}/.tau/chats/chat_malformed/chat.json`;
       await files.write(
         path,
         JSON.stringify({
           id: 'chat_malformed',
-          resourceId: 'resource_test',
+          resourceId: testProject,
           name: 'Before',
           createdAt: 1,
           updatedAt: 1,
@@ -615,14 +793,14 @@ describe('chat file store', () => {
         }),
       );
 
-      await files.store.patchChat('chat_malformed', 'name', 'After');
+      await files.store.patchChat(copyOf(testProject), 'chat_malformed', 'name', 'After');
       const bytes = await files.read(path);
       const persisted: unknown = JSON.parse(bytes);
       expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: 'req_pending' } });
       expect(persisted).not.toHaveProperty('error');
-      const loaded = await files.store.getChat('chat_malformed');
+      const loaded = await files.store.getChat(copyOf(testProject), 'chat_malformed');
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
-      await files.store.updateChat('chat_malformed', { ...loaded!, name: 'Again' });
+      await files.store.updateChat(copyOf(testProject), 'chat_malformed', { ...loaded!, name: 'Again' });
       const updated: unknown = JSON.parse(await files.read(path));
       expect(updated).toMatchObject({ name: 'Again' });
       expect(updated).not.toHaveProperty('error');
@@ -632,14 +810,14 @@ describe('chat file store', () => {
       const store = createStore();
       const message = userMessage('initial');
       const request = startupRequest(message);
-      const chat = await store.createChat('resource_test', {
+      const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'Startup Chat',
         messages: [message],
         startupRequest: request,
       });
 
-      const result = await store.consumeChatStartupRequest(chat.id, 'req_stale');
-      const stored = await store.getChat(chat.id);
+      const result = await store.consumeChatStartupRequest(copyOf(chat.resourceId), chat.id, 'req_stale');
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(result).toBeUndefined();
       expect(stored?.startupRequest).toEqual(request);
@@ -650,18 +828,18 @@ describe('chat file store', () => {
       const store = createStore();
       const message = userMessage('cancelled');
       const request = startupRequest(message);
-      const chat = await store.createChat('resource_test', {
+      const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'Cancelled Startup',
         messages: [message],
         startupRequest: request,
       });
       await sleep(2);
 
-      const restored = await store.commitCancelledDraftRestore(chat.id, {
+      const restored = await store.commitCancelledDraftRestore(copyOf(chat.resourceId), chat.id, {
         messages: [],
         clearStartupRequestId: request.id,
       });
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(restored?.messages).toEqual([]);
       expect(restored?.startupRequest).toBeUndefined();
@@ -675,9 +853,11 @@ describe('chat file store', () => {
       const store = createStore();
       const chat = await freshChat(store);
       await expect(
-        store.commitCancelledDraftRestore(chat.id, { messages: [userMessage('not a record')] }),
+        store.commitCancelledDraftRestore(copyOf(chat.resourceId), chat.id, {
+          messages: [userMessage('not a record')],
+        }),
       ).resolves.toBeUndefined();
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.messages).toEqual([]);
     });
   });
@@ -689,7 +869,9 @@ describe('chat file store', () => {
       const chat = await freshChat(store);
 
       const results = await Promise.all(
-        Array.from({ length: writers }, async (_, index) => store.patchChat(chat.id, 'name', `n-${index}`)),
+        Array.from({ length: writers }, async (_, index) =>
+          store.patchChat(copyOf(chat.resourceId), chat.id, 'name', `n-${index}`),
+        ),
       );
 
       // Each result should reflect a strictly increasing updatedAt. Mutex
@@ -698,7 +880,7 @@ describe('chat file store', () => {
       const names = results.map((r) => r?.name);
       expect(names).toEqual(Array.from({ length: writers }, (_, index) => `n-${index}`));
 
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.name).toBe(`n-${writers - 1}`);
     });
   });
@@ -709,10 +891,13 @@ describe('chat file store', () => {
     const provider = new IndexedDbStorageProvider();
     const store = createStore();
     const state = await freshProject(provider);
-    const chat = await store.createChat(state.projectId, { name: 'A', messages: [] });
-    await store.updateChat(chat.id, { name: 'B' });
-    await store.patchChat(chat.id, 'error', sampleError('Refused'));
-    await store.softDeleteChat(chat.id);
+    const chat = await store.createChat(copyOf(state.projectId), projectOf(state.projectId), {
+      name: 'A',
+      messages: [],
+    });
+    await store.updateChat(copyOf(chat.resourceId), chat.id, { name: 'B' });
+    await store.patchChat(copyOf(chat.resourceId), chat.id, 'error', sampleError('Refused'));
+    await store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
     expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
   });
@@ -721,9 +906,9 @@ describe('chat file store', () => {
     const provider = new IndexedDbStorageProvider();
     const store = createStore();
     const state = await freshProject(provider);
-    const chat = await store.createNavigationRepairChat(state.projectId);
+    const chat = await store.createNavigationRepairChat(copyOf(state.projectId), projectOf(state.projectId));
 
-    const result = await store.applyGeneratedChatName(chat.id, 'Generated Bracket');
+    const result = await store.applyGeneratedChatName(copyOf(chat.resourceId), chat.id, 'Generated Bracket');
 
     expect(result?.name).toBe('Generated Bracket');
     expect(result?.updatedAt).toBe(chat.updatedAt);
@@ -733,7 +918,7 @@ describe('chat file store', () => {
   describe('patchChat field-scoped writer', () => {
     it('should write only the named field, leaving every other field byte-identical', async () => {
       const store = createStore();
-      const seeded = await store.createChat('resource_test', {
+      const seeded = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'Original',
         messages: [],
         error: sampleError('seed-error'),
@@ -741,9 +926,9 @@ describe('chat file store', () => {
       });
       const before = structuredClone(seeded);
 
-      await store.patchChat(seeded.id, 'name', 'Renamed');
+      await store.patchChat(copyOf(seeded.resourceId), seeded.id, 'name', 'Renamed');
 
-      const after = await store.getChat(seeded.id);
+      const after = await store.getChat(copyOf(seeded.resourceId), seeded.id);
       expect(after?.name).toBe('Renamed');
       expect(after?.messages).toEqual([]);
       expect(after?.error).toEqual(before.error);
@@ -758,7 +943,7 @@ describe('chat file store', () => {
       const chat = await freshChat(store);
       await sleep(2);
 
-      const result = await store.patchChat(chat.id, 'name', 'Bumped');
+      const result = await store.patchChat(copyOf(chat.resourceId), chat.id, 'name', 'Bumped');
       expect(result?.updatedAt).toBeGreaterThan(chat.updatedAt);
     });
 
@@ -767,8 +952,8 @@ describe('chat file store', () => {
       const chat = await freshChat(store);
       await sleep(2);
 
-      const result = await store.patchChat(chat.id, 'name', chat.name);
-      const stored = await store.getChat(chat.id);
+      const result = await store.patchChat(copyOf(chat.resourceId), chat.id, 'name', chat.name);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
 
       expect(result).toBeUndefined();
       expect(stored?.updatedAt).toBe(chat.updatedAt);
@@ -776,17 +961,17 @@ describe('chat file store', () => {
 
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.patchChat('chat_missing', 'name', 'Whatever');
+      const result = await store.patchChat(copyOf(testProject), 'chat_missing', 'name', 'Whatever');
       expect(result).toBeUndefined();
     });
 
     it('refuses transcript writes through the old field-scoped API', async () => {
       const files = createStoreWithFiles();
       const chat = await freshChat(files.store);
-      await expect(files.store.patchChat(chat.id, 'messages', [userMessage('not a record')])).rejects.toThrow(
-        'host-log-owned',
-      );
-      const stored = await files.reopen().getChat(chat.id);
+      await expect(
+        files.store.patchChat(copyOf(chat.resourceId), chat.id, 'messages', [userMessage('not a record')]),
+      ).rejects.toThrow('host-log-owned');
+      const stored = await files.reopen().getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.messages).toEqual([]);
     });
 
@@ -801,11 +986,11 @@ describe('chat file store', () => {
         const error = sampleError(`error-${i}`);
 
         await Promise.all([
-          store.patchChat(chat.id, 'activeExecution', execution),
-          store.patchChat(chat.id, 'error', error),
+          store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', execution),
+          store.patchChat(copyOf(chat.resourceId), chat.id, 'error', error),
         ]);
 
-        const final = await store.getChat(chat.id);
+        const final = await store.getChat(copyOf(chat.resourceId), chat.id);
         expect(final?.activeExecution).toEqual(execution);
         expect(final?.error).toEqual(error);
       }
@@ -814,16 +999,16 @@ describe('chat file store', () => {
 
     it('should clear an optional field when value is undefined', async () => {
       const store = createStore();
-      const seeded = await store.createChat('resource_test', {
+      const seeded = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'WithError',
         messages: [],
         error: sampleError('bad'),
       });
       expect(seeded.error?.title).toBe('bad');
 
-      await store.patchChat(seeded.id, 'error', undefined);
+      await store.patchChat(copyOf(seeded.resourceId), seeded.id, 'error', undefined);
 
-      const after = await store.getChat(seeded.id);
+      const after = await store.getChat(copyOf(seeded.resourceId), seeded.id);
       expect(after?.error).toBeUndefined();
     });
   });
@@ -844,20 +1029,20 @@ describe('chat file store', () => {
       const activityAt = chat.recencyAt! + 100;
       await sleep(2);
 
-      const result = await store.touchChatRecency(chat.id, activityAt);
+      const result = await store.touchChatRecency(copyOf(chat.resourceId), chat.id, activityAt);
 
       expect(result?.recencyAt).toBe(activityAt);
       expect(result?.updatedAt).toBeGreaterThan(chat.updatedAt);
-      const repeated = await store.touchChatRecency(chat.id, activityAt - 1);
+      const repeated = await store.touchChatRecency(copyOf(chat.resourceId), chat.id, activityAt - 1);
       expect(repeated?.recencyAt).toBe(activityAt + 1);
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.recencyAt).toBe(activityAt + 1);
     });
 
     it('returns undefined for a missing recency target', async () => {
       const store = createStore();
 
-      await expect(store.touchChatRecency('chat_missing', 1)).resolves.toBeUndefined();
+      await expect(store.touchChatRecency(copyOf(testProject), 'chat_missing', 1)).resolves.toBeUndefined();
     });
 
     it('preserves recency, name, and execution across repeated concurrent writes', async () => {
@@ -870,12 +1055,12 @@ describe('chat file store', () => {
         const activityAt = initialActivityAt + index;
         const execution = { kind: 'tau', model: `model-${index}` } as const;
         await Promise.all([
-          store.touchChatRecency(chat.id, activityAt),
-          store.patchChat(chat.id, 'name', `name-${index}`),
-          store.patchChat(chat.id, 'activeExecution', execution),
+          store.touchChatRecency(copyOf(chat.resourceId), chat.id, activityAt),
+          store.patchChat(copyOf(chat.resourceId), chat.id, 'name', `name-${index}`),
+          store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', execution),
         ]);
 
-        const stored = await store.getChat(chat.id);
+        const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
         expect(stored?.recencyAt).toBe(activityAt);
         expect(stored?.name).toBe(`name-${index}`);
         expect(stored?.activeExecution).toEqual(execution);
@@ -890,10 +1075,10 @@ describe('chat file store', () => {
       const chat = await freshChat(store);
 
       const execution = { kind: 'tau', model: 'gpt-5.4-medium' } as const;
-      const result = await store.patchChat(chat.id, 'activeExecution', execution);
+      const result = await store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', execution);
 
       expect(result?.activeExecution).toEqual(execution);
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.activeExecution).toEqual(execution);
     });
 
@@ -901,40 +1086,40 @@ describe('chat file store', () => {
       const store = createStore();
       const chat = await freshChat(store);
 
-      const result = await store.patchChat(chat.id, 'activeKernel', 'manifold');
+      const result = await store.patchChat(copyOf(chat.resourceId), chat.id, 'activeKernel', 'manifold');
 
       expect(result?.activeKernel).toBe('manifold');
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.activeKernel).toBe('manifold');
     });
 
     it('should clear activeExecution when patched with undefined', async () => {
       const store = createStore();
-      const chat = await store.createChat('resource_test', {
+      const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'WithModel',
         messages: [],
         activeExecution: { kind: 'tau', model: 'seed-model' },
       });
       expect(chat.activeExecution).toEqual({ kind: 'tau', model: 'seed-model' });
 
-      await store.patchChat(chat.id, 'activeExecution', undefined);
+      await store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', undefined);
 
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.activeExecution).toBeUndefined();
     });
 
     it('should preserve activeExecution when patching an unrelated field', async () => {
       const store = createStore();
-      const chat = await store.createChat('resource_test', {
+      const chat = await store.createChat(copyOf(testProject), projectOf(testProject), {
         name: 'WithModel',
         messages: [],
         activeExecution: { kind: 'acp', hostId: 'origin', agentId: 'claude' },
         activeKernel: 'manifold',
       });
 
-      await store.patchChat(chat.id, 'name', 'Renamed');
+      await store.patchChat(copyOf(chat.resourceId), chat.id, 'name', 'Renamed');
 
-      const stored = await store.getChat(chat.id);
+      const stored = await store.getChat(copyOf(chat.resourceId), chat.id);
       expect(stored?.activeExecution).toEqual({ kind: 'acp', hostId: 'origin', agentId: 'claude' });
       expect(stored?.activeKernel).toBe('manifold');
     });
@@ -946,7 +1131,7 @@ describe('chat file store', () => {
       const chat = await freshChat(store);
       await sleep(2);
 
-      const result = await store.softDeleteChat(chat.id);
+      const result = await store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
       expect(result?.deletedAt).toBeDefined();
       expect(result?.deletedAt).toBeGreaterThanOrEqual(chat.createdAt);
@@ -955,7 +1140,7 @@ describe('chat file store', () => {
 
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.softDeleteChat('chat_missing');
+      const result = await store.softDeleteChat(copyOf(testProject), 'chat_missing');
       expect(result).toBeUndefined();
     });
 
@@ -963,12 +1148,12 @@ describe('chat file store', () => {
       const store = createStore();
       const chat = await freshChat(store);
 
-      await store.deleteChat(chat.id);
-      expect(await store.getChatsForResource(chat.resourceId)).toEqual([]);
+      await store.deleteChat(copyOf(chat.resourceId), chat.id);
+      expect(await store.getChatsForResource(copyOf(chat.resourceId))).toEqual([]);
 
-      const restored = await store.patchChat(chat.id, 'deletedAt', undefined);
+      const restored = await store.patchChat(copyOf(chat.resourceId), chat.id, 'deletedAt', undefined);
       expect(restored?.deletedAt).toBeUndefined();
-      const activeChats = await store.getChatsForResource(chat.resourceId);
+      const activeChats = await store.getChatsForResource(copyOf(chat.resourceId));
       expect(activeChats.map((entry) => entry.id)).toEqual([chat.id]);
     });
   });
@@ -987,8 +1172,8 @@ describe('chat file store — composer fields are not the chat’s (W8)', () => 
   it('creates, reads and lists chats with no composer field', async () => {
     const store = createStore();
     const created = await freshChat(store);
-    const read = await store.getChat(created.id);
-    const [listed] = await store.getChatsForResource('resource_test');
+    const read = await store.getChat(copyOf(created.resourceId), created.id);
+    const [listed] = await store.getChatsForResource(copyOf(testProject));
 
     for (const chat of [created, read, listed]) {
       for (const field of composerFields) {
@@ -1009,8 +1194,8 @@ describe('chat file store — composer fields are not the chat’s (W8)', () => 
  * construction — which is what these rows pin.
  */
 describe('chat file store — composer record deletion (D11)', () => {
-  const projectId = 'proj_composer0000000001';
-  const siblingProjectId = 'proj_composer0000000002';
+  const projectId = fixtureProjectId('composerone');
+  const siblingProjectId = fixtureProjectId('composertwo');
   const recordPath = (project: string, chatId: string): string => `/.tau/composers/chats/${project}/${chatId}.json`;
   const attachmentPath = (project: string, chatId: string): string =>
     `/.tau/composers/chats/${project}/${chatId}/attachments/${'a'.repeat(64)}.png`;
@@ -1030,14 +1215,23 @@ describe('chat file store — composer record deletion (D11)', () => {
 
   it('removes the soft-deleted chat’s record and attachments, and nothing else', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, { name: 'Deleted', messages: [] });
-    const sibling = await files.store.createChat(projectId, { name: 'Kept', messages: [] });
-    const otherProjectChat = await files.store.createChat(siblingProjectId, { name: 'Elsewhere', messages: [] });
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Kept',
+      messages: [],
+    });
+    const otherProjectChat = await files.store.createChat(copyOf(siblingProjectId), projectOf(siblingProjectId), {
+      name: 'Elsewhere',
+      messages: [],
+    });
     await seedComposer(files, projectId, chat.id);
     await seedComposer(files, projectId, sibling.id);
     await seedComposer(files, siblingProjectId, otherProjectChat.id);
 
-    await files.store.softDeleteChat(chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
     await expect(files.exists(recordPath(projectId, chat.id))).resolves.toBe(false);
     await expect(files.exists(attachmentPath(projectId, chat.id))).resolves.toBe(false);
@@ -1050,22 +1244,54 @@ describe('chat file store — composer record deletion (D11)', () => {
 
   it('should remove an inactive chat queue while preserving sibling queues', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, { name: 'Deleted', messages: [] });
-    const sibling = await files.store.createChat(projectId, { name: 'Kept', messages: [] });
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Kept',
+      messages: [],
+    });
     const queuePath = (id: string): string => `/.tau/composers/chats/${projectId}/${id}/queue.json`;
     await files.write(queuePath(chat.id), '{"version":1,"items":[]}');
     await files.write(queuePath(sibling.id), '{"version":1,"items":[]}');
-    await files.store.deleteChat(chat.id);
+    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
     await expect(files.exists(queuePath(chat.id))).resolves.toBe(false);
     await expect(files.exists(queuePath(sibling.id))).resolves.toBe(true);
   });
 
+  /* Chat reconnect W8 (D21 round 1): this device's ratings of a deleted chat go with it, a sibling's stay. */
+  it('should remove a deleted chat’s ratings and keep a sibling’s', async () => {
+    const files = createStoreWithFiles();
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Kept',
+      messages: [],
+    });
+    const ratingsPath = `/.tau/composers/chats/${projectId}/ratings.json`;
+    const entry = { value: 'positive', at: 1 };
+    await files.write(
+      ratingsPath,
+      JSON.stringify({ version: 1, chats: { [chat.id]: { run: entry }, [sibling.id]: { run: entry } } }),
+    );
+
+    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
+
+    expect(JSON.parse(await files.read(ratingsPath))).toEqual({ version: 1, chats: { [sibling.id]: { run: entry } } });
+  });
+
   it('removes the record on the hard delete path too', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, { name: 'Deleted', messages: [] });
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
     await seedComposer(files, projectId, chat.id);
 
-    await files.store.deleteChat(chat.id);
+    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
 
     await expect(files.exists(recordPath(projectId, chat.id))).resolves.toBe(false);
     await expect(files.exists(attachmentPath(projectId, chat.id))).resolves.toBe(false);
@@ -1073,12 +1299,15 @@ describe('chat file store — composer record deletion (D11)', () => {
 
   it('should remove the record of a chat that was already tombstoned (G11)', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, { name: 'Deleted elsewhere', messages: [] });
-    await files.store.softDeleteChat(chat.id);
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted elsewhere',
+      messages: [],
+    });
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
     // Written after the tombstone: another device deleted it while this one still held a draft.
     await seedComposer(files, projectId, chat.id);
 
-    await files.store.deleteChat(chat.id);
+    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
 
     await expect(files.exists(recordPath(projectId, chat.id))).resolves.toBe(false);
     await expect(files.exists(attachmentPath(projectId, chat.id))).resolves.toBe(false);
@@ -1086,10 +1315,13 @@ describe('chat file store — composer record deletion (D11)', () => {
 
   it('deletes a chat that never had a draft without failing', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, { name: 'No draft', messages: [] });
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'No draft',
+      messages: [],
+    });
 
-    await expect(files.store.deleteChat(chat.id)).resolves.toBeUndefined();
-    const deleted = await files.store.getChat(chat.id);
+    await expect(files.store.deleteChat(copyOf(chat.resourceId), chat.id)).resolves.toBeUndefined();
+    const deleted = await files.store.getChat(copyOf(chat.resourceId), chat.id);
     expect(deleted?.deletedAt).toBeGreaterThan(0);
   });
 });
@@ -1097,7 +1329,7 @@ describe('chat file store — composer record deletion (D11)', () => {
 /** Record lookup discovers logs but never reads transcript bytes. */
 describe('chat file store — log ownership boundary', () => {
   const chatId = 'chat_from_files';
-  const projectId = 'proj_000000000000000000fs';
+  const projectId = fixtureProjectId('fromfiles');
   const record = `${JSON.stringify(
     { id: chatId, resourceId: projectId, name: 'From the log', createdAt: 1, updatedAt: 2 },
     undefined,
@@ -1109,7 +1341,7 @@ describe('chat file store — log ownership boundary', () => {
     await write(`/projects/${projectId}/.tau/chats/${chatId}/${'chat.json'}`, record);
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`, 'accepted host events');
 
-    const chat = await store.getChat(chatId);
+    const chat = await store.getChat(copyOf(projectId), chatId);
     expect(chat?.name).toBe('From the log');
     expect(chat?.messages).toEqual([]);
     expect(reads).not.toContain(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`);
@@ -1120,7 +1352,7 @@ describe('chat file store — log ownership boundary', () => {
     const { store, write, reads } = createStoreWithFiles();
     await write(`/projects/${projectId}/.tau/chats/${chatId}/chat.json`, record);
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events/device-b.jsonl`, 'remote host events');
-    const chat = await store.getChat(chatId);
+    const chat = await store.getChat(copyOf(projectId), chatId);
     expect(chat?.messages).toEqual([]);
     expect(reads).not.toContain(`/projects/${projectId}/.tau/chats/${chatId}/events/device-b.jsonl`);
   });
@@ -1139,13 +1371,13 @@ describe('chat file store — log ownership boundary', () => {
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`, 'local host events');
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events/device-b.jsonl`, 'remote host events');
 
-    expect(await store.getChatRecordsForResource(projectId)).toEqual([
+    expect(await store.getChatRecordsForResource(copyOf(projectId))).toEqual([
       expect.objectContaining({ id: chatId, name: 'Modern chat', recencyAt: 3 }),
     ]);
     expect(reads).toEqual([`/projects/${projectId}/.tau/chats/${chatId}/chat.json`]);
     expect(directoriesRead).toEqual([`/projects/${projectId}/.tau/chats`]);
 
-    const fullChats = await store.getChatsForResource(projectId);
+    const fullChats = await store.getChatsForResource(copyOf(projectId));
     expect(fullChats[0]?.messages).toEqual([]);
     expect(reads).not.toContain(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`);
     expect(reads).not.toContain(`/projects/${projectId}/.tau/chats/${chatId}/events/device-b.jsonl`);
@@ -1158,8 +1390,8 @@ describe('chat file store — log ownership boundary', () => {
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`, 'local host events');
     await write(`/projects/${projectId}/.tau/chats/${logOnlyId}/events.jsonl`, 'remote host events');
 
-    const full = await store.getChatsForResource(projectId);
-    const metadata = await store.getChatRecordsForResource(projectId);
+    const full = await store.getChatsForResource(copyOf(projectId));
+    const metadata = await store.getChatRecordsForResource(copyOf(projectId));
     expect(metadata.map((chat) => chat.id).sort((left, right) => left.localeCompare(right))).toEqual(
       full.map((chat) => chat.id).sort((left, right) => left.localeCompare(right)),
     );
@@ -1174,23 +1406,26 @@ describe('chat file store — log ownership boundary', () => {
   it('should not list the desktop registration probe as a chat in either project', async () => {
     const { store, write } = createStoreWithFiles();
     const probeChatId = '00000000-0000-4000-8000-000000000000';
-    const home = 'proj_home';
-    const workspace = 'proj_workspace';
+    const home = homeProject;
+    const workspace = workspaceProject;
     await write(`/projects/${home}/.tau/chats/${probeChatId}/events.jsonl`, '');
     await write(`/projects/${home}/.tau/chats/${chatId}/events.jsonl`, 'local host events');
     await write(`/projects/${workspace}/.tau/chats/${probeChatId}/events.jsonl`, '');
     await write(`/projects/${workspace}/.tau/chats/${probeChatId}/events/device-b.jsonl`, '');
 
-    const homeRecords = await store.getChatRecordsForResource(home);
+    const homeRecords = await store.getChatRecordsForResource(copyOf(home));
     expect(homeRecords.map((chat) => chat.id)).toEqual([chatId]);
-    expect(await store.getChatRecordsForResource(workspace)).toEqual([]);
-    expect(await store.getChat(probeChatId)).toBeUndefined();
+    expect(await store.getChatRecordsForResource(copyOf(workspace))).toEqual([]);
+    expect(await store.getChat(copyOf(home), probeChatId)).toBeUndefined();
+    expect(await store.getChat(copyOf(workspace), probeChatId)).toBeUndefined();
   });
 
   it('reads changed projected metadata on the next listing', async () => {
     const { store, write } = createStoreWithFiles();
     await write(`/projects/${projectId}/.tau/chats/${chatId}/chat.json`, record);
-    expect(await store.getChatRecordsForResource(projectId)).toMatchObject([{ name: 'From the log', recencyAt: 1 }]);
+    expect(await store.getChatRecordsForResource(copyOf(projectId))).toMatchObject([
+      { name: 'From the log', recencyAt: 1 },
+    ]);
 
     await write(
       `/projects/${projectId}/.tau/chats/${chatId}/chat.json`,
@@ -1204,7 +1439,9 @@ describe('chat file store — log ownership boundary', () => {
       }),
     );
 
-    expect(await store.getChatRecordsForResource(projectId)).toMatchObject([{ name: 'After sync', recencyAt: 3 }]);
+    expect(await store.getChatRecordsForResource(copyOf(projectId))).toMatchObject([
+      { name: 'After sync', recencyAt: 3 },
+    ]);
   });
 
   /* A record that has not landed yet is a real runtime state, not a migration
@@ -1214,7 +1451,7 @@ describe('chat file store — log ownership boundary', () => {
     const { store, write } = createStoreWithFiles();
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`, 'accepted host events');
 
-    const listed = await store.getChatsForResource(projectId);
+    const listed = await store.getChatsForResource(copyOf(projectId));
     expect(listed.map((chat) => chat.id)).toEqual([chatId]);
     expect(listed[0]?.messages).toEqual([]);
   });
@@ -1222,7 +1459,7 @@ describe('chat file store — log ownership boundary', () => {
   it('lists a foreign-log-only chat directory before its record arrives', async () => {
     const { store, write } = createStoreWithFiles();
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events/device-b.jsonl`, 'remote host events');
-    const listed = await store.getChatsForResource(projectId);
+    const listed = await store.getChatsForResource(copyOf(projectId));
     expect(listed.map((chat) => chat.id)).toEqual([chatId]);
   });
 });
@@ -1233,7 +1470,7 @@ describe('chat file store — log ownership boundary', () => {
  * the device that wrote them; read anywhere, they mean "local placement".
  */
 describe('chat file store — device-relative placement never reaches chat.json', () => {
-  const projectId = 'proj_handoff';
+  const projectId = handoffProject;
   const model = 'anthropic-claude-opus-4.8';
   const recordOf = (chatId: string): string => `/projects/${projectId}/.tau/chats/${chatId}/chat.json`;
 
@@ -1256,7 +1493,7 @@ describe('chat file store — device-relative placement never reaches chat.json'
       })}\n`,
     );
 
-    const chat = await files.reopen().getChat(chatId, projectId);
+    const chat = await files.reopen().getChat(copyOf(projectId), chatId);
 
     expect(chat?.activeExecution).toEqual({ kind: 'tau', model, effort: 'high' });
   });
@@ -1290,21 +1527,23 @@ describe('chat file store — device-relative placement never reaches chat.json'
         (JSON.parse(await files.read(recordOf(chatId))) as { activeExecution?: { hostId?: unknown } }).activeExecution
           ?.hostId;
 
-      const listed = await store.getChatRecordsForResource(projectId);
+      const listed = await store.getChatRecordsForResource(copyOf(projectId));
       expect(listed.map((chat) => chat.activeExecution)).toEqual([{ kind: 'tau', model }]);
 
       /* A recency touch and a rename keep it. */
-      await store.touchChatRecency(chatId, Date.now());
-      await store.updateChat(chatId, { name: 'Renamed' });
+      await store.touchChatRecency(copyOf(projectId), chatId, Date.now());
+      await store.updateChat(copyOf(projectId), chatId, { name: 'Renamed' });
       expect(await storedHost()).toBe(hostId);
 
       /* A device that cannot reach it never adopts it; every one that can adopts it into its own placements, and the
        * synced record keeps it for the device it was really written on (no device can prove it is that one). */
-      await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => false)).resolves.toBeUndefined();
+      await expect(
+        store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => false),
+      ).resolves.toBeUndefined();
       expect(await storedHost()).toBe(hostId);
-      await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => true)).resolves.toBe(hostId);
+      await expect(store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => true)).resolves.toBe(hostId);
       expect(await storedHost()).toBe(hostId);
-      await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => true)).resolves.toBe(hostId);
+      await expect(store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => true)).resolves.toBe(hostId);
     },
   );
 
@@ -1328,11 +1567,13 @@ describe('chat file store — device-relative placement never reaches chat.json'
     );
     const store = files.reopen();
 
-    await store.patchChat(chatId, 'activeExecution', chosen);
+    await store.patchChat(copyOf(projectId), chatId, 'activeExecution', chosen);
 
     const stored = JSON.parse(await files.read(recordOf(chatId))) as { activeExecution?: unknown };
     expect(stored.activeExecution).toEqual(chosen);
-    await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => true)).resolves.toBeUndefined();
+    await expect(
+      store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => true),
+    ).resolves.toBeUndefined();
   });
 
   /* A session's open reads the chat record once: the legacy host is answered from that read, not a second one. */
@@ -1351,10 +1592,10 @@ describe('chat file store — device-relative placement never reaches chat.json'
       })}\n`,
     );
     const store = files.reopen();
-    await store.getChat(chatId, projectId);
+    await store.getChat(copyOf(projectId), chatId);
     const before = files.reads.filter((path) => path.endsWith(`${chatId}/chat.json`)).length;
 
-    await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => true)).resolves.toBe('origin');
+    await expect(store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => true)).resolves.toBe('origin');
 
     expect(files.reads.filter((path) => path.endsWith(`${chatId}/chat.json`)).length).toBe(before);
   });
@@ -1376,23 +1617,29 @@ describe('chat file store — device-relative placement never reaches chat.json'
     );
     const store = files.reopen();
 
-    await store.updateChat(chatId, { activeExecution: { kind: 'tau', model: 'openai-gpt-5.5' } });
+    await store.updateChat(copyOf(projectId), chatId, { activeExecution: { kind: 'tau', model: 'openai-gpt-5.5' } });
 
     expect((JSON.parse(await files.read(recordOf(chatId))) as { activeExecution?: unknown }).activeExecution).toEqual({
       kind: 'tau',
       model: 'openai-gpt-5.5',
     });
-    await expect(store.adoptLegacyChatPlacement?.(chatId, projectId, async () => true)).resolves.toBeUndefined();
+    await expect(
+      store.adoptLegacyChatPlacement?.(copyOf(projectId), chatId, async () => true),
+    ).resolves.toBeUndefined();
   });
 
   it('should write a local placement row as no hostId at all', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, {
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Desktop chat',
       messages: [],
       activeExecution: { kind: 'tau', model, hostId: 'desktop' },
     });
-    await files.store.patchChat(chat.id, 'activeExecution', { kind: 'tau', model: 'openai-gpt-5.5', hostId: 'origin' });
+    await files.store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', {
+      kind: 'tau',
+      model: 'openai-gpt-5.5',
+      hostId: 'origin',
+    });
 
     const written = JSON.parse(await files.read(recordOf(chat.id))) as Record<string, unknown>;
     expect(written['activeExecution']).toEqual({ kind: 'tau', model: 'openai-gpt-5.5' });
@@ -1400,27 +1647,31 @@ describe('chat file store — device-relative placement never reaches chat.json'
 
   it('should treat a device-relative placement over an absent one as no change', async () => {
     const files = createStoreWithFiles();
-    const chat = await files.store.createChat(projectId, {
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Web chat',
       messages: [],
       activeExecution: { kind: 'tau', model },
     });
 
     await expect(
-      files.store.patchChat(chat.id, 'activeExecution', { kind: 'tau', model, hostId: 'desktop' }),
+      files.store.patchChat(copyOf(chat.resourceId), chat.id, 'activeExecution', {
+        kind: 'tau',
+        model,
+        hostId: 'desktop',
+      }),
     ).resolves.toBeUndefined();
-    const reread = await files.store.getChat(chat.id);
+    const reread = await files.store.getChat(copyOf(chat.resourceId), chat.id);
     expect(reread?.updatedAt).toBe(chat.updatedAt);
   });
 
   it('should keep a paired device id and an external agent’s host, which name real machines', async () => {
     const files = createStoreWithFiles();
-    const paired = await files.store.createChat(projectId, {
+    const paired = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'On the studio',
       messages: [],
       activeExecution: { kind: 'tau', model, hostId: 'dev_studio_mini' },
     });
-    const external = await files.store.createChat(projectId, {
+    const external = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Codex on the desktop',
       messages: [],
       activeExecution: { kind: 'acp', hostId: 'desktop', agentId: 'codex' },
@@ -1428,8 +1679,8 @@ describe('chat file store — device-relative placement never reaches chat.json'
 
     const reader = files.reopen();
     const [pairedChat, externalChat] = await Promise.all([
-      reader.getChat(paired.id, projectId),
-      reader.getChat(external.id, projectId),
+      reader.getChat(copyOf(projectId), paired.id),
+      reader.getChat(copyOf(projectId), external.id),
     ]);
     expect(pairedChat?.activeExecution).toEqual({
       kind: 'tau',

@@ -15,7 +15,10 @@ export type ViteManifestChunk = {
   readonly css?: readonly string[];
   readonly assets?: readonly string[];
   readonly imports?: readonly string[];
-  /** Deliberately unused: a dynamic import is deferred-tier, never precached. */
+  /**
+   * Deliberately unused: dynamic imports are not followed; code loaded on demand enters the list only as a
+   * `workerHeldRoots` root.
+   */
   readonly dynamicImports?: readonly string[];
 };
 
@@ -144,8 +147,8 @@ const readStylesheetReferences = (css: string): readonly string[] => {
 };
 
 /**
- * Collect the files the worker precaches: each document, what it references, its class's interactive roots, and their
- * static closure.
+ * Collect the files the worker precaches: each document, what it references, its class's interactive roots, the roots
+ * the worker holds beyond them, and their static closure.
  *
  * Seeded from each document's own `src`/`href` references, the modules its inline scripts import (React Router's route
  * manifest, which no attribute names and Vite's build manifest does not list, so it is kept as a leaf) and its class's
@@ -156,10 +159,16 @@ const readStylesheetReferences = (css: string): readonly string[] => {
  *
  * @param documents - The documents the worker answers.
  * @param build - Read side of the completed client build.
+ * @param heldRoots - App-relative modules the worker holds beyond the documents' classes (`route-classes.ts`
+ *   `workerHeldRoots`), expanded the same way; omitted for one class's own closure.
  * @returns Sorted, same-origin root-relative URLs, documents included.
  * @throws When a document, a root or a referenced file is missing from the build output.
  */
-export const collectPrecacheFiles = (documents: readonly PrecacheDocument[], build: ClientBuildView): string[] => {
+export const collectPrecacheFiles = (
+  documents: readonly PrecacheDocument[],
+  build: ClientBuildView,
+  heldRoots: readonly string[] = [],
+): string[] => {
   const localOrigin = 'https://tau.invalid';
   const fileToKey = new Map(Object.entries(build.manifest).map(([key, chunk]) => [`/${chunk.file}`, key]));
   const pending: string[] = [];
@@ -179,6 +188,7 @@ export const collectPrecacheFiles = (documents: readonly PrecacheDocument[], bui
     }
     pending.push(...rootKeys(build.manifest, roots).map((key) => `/${build.manifest[key]?.file ?? key}`));
   }
+  pending.push(...rootKeys(build.manifest, heldRoots).map((key) => `/${build.manifest[key]?.file ?? key}`));
 
   while (pending.length > 0) {
     const queuedReference = pending.pop();
@@ -221,8 +231,8 @@ export const collectPrecacheFiles = (documents: readonly PrecacheDocument[], bui
  * Static imports and stylesheets of one built chunk. The files a chunk merely names (`assets`: images, font fallbacks)
  * load when something renders them, so they are cached on first use like any other hashed file, never precached.
  *
- * Dynamic imports are deliberately not followed: a lazily imported module is deferred-tier (T2), and following them
- * would drag in the editor, the viewer and kernel bundles.
+ * Dynamic imports are not followed; code loaded on demand enters the list only as a `workerHeldRoots` root. Following
+ * them would drag in the editor, the viewer and kernel bundles.
  */
 const expandChunk = (reference: string, manifestKey: string | undefined, build: ClientBuildView): readonly string[] => {
   if (manifestKey === undefined) {

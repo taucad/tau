@@ -18,7 +18,8 @@ import {
 } from '#backend/trust-table.js';
 import type { MarkRequest, PathKey, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { workerTimings } from '#worker-timings.js';
-import { bindTrust, isVersionedRootPath, marksCover, withWriteScope } from '#write-seam.js';
+import { noteUnsettledEntries } from '#backend/batch.js';
+import { bindTrust, isVersionedRootPath, marksCover, recoverOwner, withWriteScope } from '#write-seam.js';
 
 const folded: PathKey = { case: 'folded', normalization: 'folded' };
 let databaseSequence = 0;
@@ -155,7 +156,7 @@ describe('trust table rows and marks', () => {
     ]);
   });
 
-  it('should mark a file delete by its path and remove its row when recorded', async () => {
+  it('should mark a file delete by its path and leave a tombstone row stamped with its version when recorded', async () => {
     const { provider, table } = boundProject();
     await write(provider, 'gone.ts', 'x');
     let during: TrustMark[] = [];
@@ -166,7 +167,9 @@ describe('trust table rows and marks', () => {
     });
 
     expect(during[0]?.paths).toEqual(['gone.ts']);
-    expect(await table.rows(await rootIdOf(provider))).toEqual([]);
+    expect(await table.rows(await rootIdOf(provider))).toEqual([
+      expect.objectContaining({ path: 'gone.ts', size: -1, mtimeMs: -1, version: 2 }),
+    ]);
   });
 
   it('should leave unversioned paths unmarked', async () => {
@@ -224,6 +227,18 @@ describe('trust table rows and marks', () => {
     expect(marks.map(({ realm, paths }) => [realm, paths])).toEqual([['realm-dead', ['b.ts']]]);
   });
 
+  it('P9 (record part): a later record removes an older mark whose notes name no staged sibling (an append)', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'log.txt', 'one\n');
+    const root = await rootIdOf(provider);
+    const [mark] = await deadMark(table, { root, paths: ['log.txt'], prefixes: [] });
+    await table.note({ mark: mark!, path: 'log.txt', note: { prior: 4, size: 9 } });
+
+    await write(provider, 'log.txt', 'two\n');
+
+    expect(await table.marks(root)).toEqual([]);
+  });
+
   it('P9 (token part): two writers to one path are serialised by its token, and each record removes its mark', async () => {
     const { provider, table } = boundProject();
     const order: string[] = [];
@@ -264,8 +279,13 @@ describe('trust table rows and marks', () => {
     });
 
     expect(during.map(({ prefixes }) => prefixes)).toEqual([['src', 'lib']]);
-    /* Every row under either prefix is gone, so each path there is measured, never answered from an old row. */
-    expect(await table.rows(root)).toEqual([]);
+    /* Every row under either prefix is gone, so each path there is measured, never answered from an old row; each
+     * prefix keeps one tombstone, stamped with the removal's version. */
+    const rows = await table.rows(root);
+    expect(rows.map(({ path, size }) => [path, size])).toEqual([
+      ['lib', -1],
+      ['src', -1],
+    ]);
   });
 
   it('P6 (record part): a record that fails leaves the mark open as debt, and the write stands', async () => {
@@ -688,7 +708,7 @@ describe('fix round 1', () => {
 
     await withWriteScope(provider, { paths: [], prefixes: ['proj'], origin: 'remove-root' }, async () => {
       /* As `_clearProjectDirectoryContents` does through `applyUnlocked`: an edit-origin batch inside the removal. */
-      await withWriteScope(provider, { paths: [], prefixes: ['proj/src'], unscoped: true }, async () =>
+      await withWriteScope(provider, { paths: [], prefixes: ['proj/src'] }, async () =>
         provider.applyBatch([{ op: 'delete', path: 'proj/src', kind: 'dir', recursive: true }]),
       );
       madeMidRemoval = await provider.exists('proj/.tau/index/root-id');
@@ -838,12 +858,13 @@ describe('fix round 1', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async ({ signal }): Promise<void> => {
+      record: async ({ signal }): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         signal?.throwIfAborted();
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -1026,11 +1047,12 @@ describe('fix round 2', () => {
       ...newTable(),
       mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
         requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async (): Promise<void> => {
+      record: async (): Promise<undefined> => {
         await new Promise<void>((resolve) => {
           gate = resolve;
         });
         committed = true;
+        return undefined;
       },
     } satisfies TrustTable;
     await provider.writeFile('.tau/index/root-id', 'root');
@@ -1053,5 +1075,199 @@ describe('fix round 2', () => {
 
     expect(committed).toBe(true);
     expect(counted('trust.debt')).toBe(0);
+  });
+});
+
+/**
+ * STO-25 E1a sub-lane 5: recovery by owner lock, the realm's own debt cleared at its next successful record, and the
+ * record made before the scope closes.
+ */
+describe('sub-lane 5: recovery and debt', () => {
+  it('records a write before its scope closes, so its mark still names the path while the row is written', async () => {
+    const { provider, table } = boundProject();
+    const { record } = table;
+    let covered: boolean | undefined;
+    vi.spyOn(table, 'record').mockImplementation(async (input) => {
+      covered = marksCover(provider, 'p.ts');
+      return record(input);
+    });
+
+    await write(provider, 'p.ts', 'one');
+
+    expect(covered).toBe(true);
+    expect(marksCover(provider, 'p.ts')).toBe(false);
+  });
+
+  it('clears its debt at its next successful record: the path measured under its token, its row written', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.txt', 'one');
+    const root = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await write(provider, 'a.txt', 'longer');
+    expect(await table.marks(root)).toHaveLength(1);
+
+    await write(provider, 'b.txt', 'two');
+
+    expect(await table.marks(root)).toEqual([]);
+    const stat = await provider.stat('a.txt');
+    expect(await table.rows(root)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'a.txt', size: stat.size, mtimeMs: stat.mtimeMs })]),
+    );
+  });
+
+  it('leaves a debt whose path token is held for a later record, never waiting on it', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.txt', 'one');
+    const root = await rootIdOf(provider);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(table, 'record').mockRejectedValueOnce(new Error('quota'));
+    await write(provider, 'a.txt', 'longer');
+    const granted = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    void navigator.locks.request('tau-fs-write:memory:test:a.txt', async () => {
+      granted.resolve();
+      await held.promise;
+    });
+    await granted.promise;
+
+    await write(provider, 'b.txt', 'two');
+    expect(await table.marks(root)).toHaveLength(1);
+
+    held.resolve();
+    await write(provider, 'c.txt', 'three');
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('P8 (recovery part): a dead writer’s mark is measured and recorded, and removed in the same transaction', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'p.ts', 'old');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: ['p.ts'], prefixes: [] });
+    /* The dead writer wrote, and died before its record. */
+    await provider.writeFile('p.ts', 'new and longer');
+
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: false });
+
+    const stat = await provider.stat('p.ts');
+    expect(await table.rows(root)).toEqual([
+      expect.objectContaining({ path: 'p.ts', size: stat.size, mtimeMs: stat.mtimeMs }),
+    ]);
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('P10 (recovery part): a dead directory operation’s prefix mark drops every row under it, so each is measured', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'dir/a.ts', 'a');
+    await write(provider, 'keep.ts', 'k');
+    const root = await rootIdOf(provider);
+    await deadMark(table, { root, paths: [], prefixes: ['dir'] });
+
+    /* While the directory still holds files, the removal may never have run: the prefix stays in the mark, which keeps
+     * every path under it untrusted until it is measured (E1b-1 review P1). */
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: true });
+    expect(await rowPaths(table, root)).toEqual(['dir/a.ts', 'keep.ts']);
+    expect(await table.marks(root)).toEqual([expect.objectContaining({ prefixes: ['dir'] })]);
+
+    /* Once the directory is gone, the removal ran: its rows go, and its prefix keeps one tombstone. */
+    await provider.unlink('dir/a.ts');
+    await provider.rmdir('dir');
+    await recoverOwner(provider, 'realm-dead', new Set());
+
+    expect(await rowPaths(table, root)).toEqual(['dir', 'keep.ts']);
+    const directory = await table.row(root, 'dir');
+    expect(directory?.size).toBe(-1);
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('leaves a dead tree write’s mark to whoever resumes it: nothing measured or recorded', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'p.ts', 'old');
+    const root = await rootIdOf(provider);
+    const [before] = await table.rows(root);
+    await table.mark({ realm: 'realm-dead', requests: [{ root, paths: ['p.ts'], prefixes: [] }], origin: 'pull-1' });
+    await provider.writeFile('p.ts', 'half');
+
+    await expect(recoverOwner(provider, 'realm-dead', new Set())).resolves.toEqual({ removable: [], open: true });
+
+    expect(await table.rows(root)).toEqual([before]);
+    expect(await table.marks(root)).toHaveLength(1);
+  });
+
+  it('flags a dead write in place whether or not its stat still matches its row: stat cannot prove it whole (P30)', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'same.ts', 'old');
+    await write(provider, 'torn.ts', 'old');
+    const root = await rootIdOf(provider);
+    for (const path of ['same.ts', 'torn.ts']) {
+      // oxlint-disable-next-line no-await-in-loop -- one dead mark per path.
+      const [mark] = await deadMark(table, { root, paths: [path], prefixes: [] });
+      // oxlint-disable-next-line no-await-in-loop -- noted as its writer would have.
+      await table.note({ mark: mark!, path, note: { size: 3, inPlace: true } });
+    }
+    await provider.writeFile('torn.ts', 'ne');
+
+    await recoverOwner(provider, 'realm-dead', new Set());
+
+    const rows = await table.rows(root);
+    expect(rows.find(({ path }) => path === 'same.ts')?.flag).toEqual({ reason: 'possibly-incomplete' });
+    expect(rows.find(({ path }) => path === 'torn.ts')?.flag).toEqual({ reason: 'possibly-incomplete' });
+    expect(await table.marks(root)).toEqual([]);
+  });
+
+  it('answers undefined for an owner the table never registered, so its staging is left as it is', async () => {
+    const { provider } = boundProject();
+
+    await expect(recoverOwner(provider, 'realm-unknown', new Set())).resolves.toBeUndefined();
+  });
+});
+
+/** Round 4: what a batch entry that did not apply leaves the record of a scope (lows N5 and N6). */
+describe('a scope with an entry that did not apply', () => {
+  it('keeps a removal of the whole root whose delete did not apply as debt, never dropping the root (N5)', async () => {
+    const table = newTable();
+    const provider = new MemoryProvider();
+    bindTrust(provider, {
+      table,
+      realm: 'realm-a',
+      key: exactPathKey,
+      layout: 'project-directories',
+      policy: tauPathPolicy,
+      storageRootKey: 'memory:root',
+    });
+    await write(provider, 'proj/main.ts', 'a');
+    const root = await rootIdOf(provider, 'proj');
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const entries = [{ op: 'delete', path: 'proj', kind: 'dir', recursive: true }] as const;
+    await withWriteScope(provider, { paths: [], prefixes: ['proj'], origin: 'remove-root' }, async () =>
+      noteUnsettledEntries(provider, entries, [{ outcome: 'uncertain', error: new Error('part removed') }]),
+    );
+
+    const kept = await table.rows(root);
+    expect(kept.map(({ path }) => path)).toEqual(['proj/main.ts']);
+    const debts = await table.marks(root);
+    expect(debts.map(({ prefixes }) => prefixes)).toEqual([['proj']]);
+  });
+
+  it('records neither leg of a move that did not apply (N6)', async () => {
+    const { provider, table } = boundProject();
+    await write(provider, 'a.ts', 'a');
+    await write(provider, 'b.ts', 'b');
+    const root = await rootIdOf(provider);
+    const before = await table.rows(root);
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const entries = [{ op: 'move', from: 'a.ts', to: 'b.ts', replace: true }] as const;
+    await withWriteScope(provider, { paths: ['a.ts', 'b.ts'] }, async () => {
+      await provider.writeFile('b.ts', 'half');
+      return noteUnsettledEntries(provider, entries, [{ outcome: 'uncertain', error: new Error('moved part way') }]);
+    });
+
+    expect(await table.rows(root)).toEqual(before);
+    const debts = await table.marks(root);
+    expect(debts.map(({ paths }) => [...paths].sort())).toEqual([['a.ts', 'b.ts']]);
   });
 });

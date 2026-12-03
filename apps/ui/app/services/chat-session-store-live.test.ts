@@ -28,10 +28,12 @@ const createStore = (
       createdAt: 0,
       updatedAt: 0,
     }),
-    patchChat: async () => undefined,
-    touchChatRecency: async () => undefined,
-    consumeChatStartupRequest: async () => undefined,
-    commitCancelledDraftRestore: async () => undefined,
+    chatRecordsOf: () => ({
+      patchChat: async () => undefined,
+      touchChatRecency: async () => undefined,
+      consumeChatStartupRequest: async () => undefined,
+      commitCancelledDraftRestore: async () => undefined,
+    }),
     client: {
       readFile: async (path) =>
         foreign !== undefined && path.endsWith('/peer.jsonl') ? foreign.readFile() : missing(),

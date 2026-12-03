@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useMemo, useState } from 'react';
-import { ChevronRight, Cloud, Copy, Forward, EllipsisVertical, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronRight, Cloud, Copy, Forward, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
@@ -56,6 +57,7 @@ import {
 } from '#hooks/use-sidebar-status.js';
 
 import { NativeFileManagerIcon, useOpenProjectInFileManager } from '#hooks/use-native-file-manager.js';
+import { isServedProjectLocator } from '#lib/served-page.js';
 
 const projectsPerPage = 5;
 
@@ -63,7 +65,7 @@ const projectsPerPage = 5;
 const skeletonRowCount = projectsPerPage;
 
 /** What a sidebar project row draws: a listed project. */
-export type SidebarProject = Pick<ProjectListItem, 'id' | 'name' | 'lastActivityAt' | 'slugs'> &
+export type SidebarProject = Pick<ProjectListItem, 'id' | 'projectId' | 'name' | 'lastActivityAt' | 'slugs'> &
   Partial<Pick<ProjectListItem, 'locator'>>;
 
 export const sortProjectsByActivity = <Row extends Pick<ProjectListItem, 'id' | 'lastActivityAt'>>(
@@ -185,7 +187,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
       if (!project.slugs) {
         return;
       }
-      const chat = await createChat(project.id, { name: 'New chat', messages: [] });
+      const chat = await createChat(project.id, project.projectId, { name: 'New chat', messages: [] });
       // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
       chatSessions.noteCreatedEmpty(chat.id);
       void queryClient.invalidateQueries({ queryKey: ['chats', project.id] });
@@ -397,6 +399,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
   const facts = selectProjectFacts(row, isExpanded);
   const isCloudPending = useTauCloudIntent(project.id) === 'open';
   const canCreateChat = Boolean(project.slugs) && !isCloudPending;
+  /* The folder a `tau serve` daemon serves is where the person pointed it: the page neither copies it beside itself
+   * (the daemon serves no sibling) nor moves it to Trash (served-folder work package TS-3). Rename writes tau.json only. */
+  const isServedProject = isServedProjectLocator(project.locator);
   const openSyncDetails = (): void => {
     if (!project.slugs) {
       return;
@@ -465,14 +470,16 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
         <Pencil aria-hidden />
         Rename
       </Item>
-      <Item
-        onSelect={() => {
-          void onDuplicate();
-        }}
-      >
-        <Copy aria-hidden />
-        Duplicate
-      </Item>
+      {isServedProject ? null : (
+        <Item
+          onSelect={() => {
+            void onDuplicate();
+          }}
+        >
+          <Copy aria-hidden />
+          Duplicate
+        </Item>
+      )}
       <Item disabled={!project.slugs} onSelect={onShare}>
         <Forward aria-hidden />
         Share project
@@ -497,15 +504,17 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           Close
         </Item>
       )}
-      <Item
-        variant='destructive'
-        onSelect={() => {
-          void askToClose(true);
-        }}
-      >
-        <Trash2 aria-hidden />
-        Move to Trash
-      </Item>
+      {isServedProject ? null : (
+        <Item
+          variant='destructive'
+          onSelect={() => {
+            void askToClose(true);
+          }}
+        >
+          <Trash2 aria-hidden />
+          Move to Trash
+        </Item>
+      )}
     </>
   );
 
@@ -671,7 +680,7 @@ function ProjectsLabel(): React.JSX.Element {
                 className={sidebarRowButtonClass}
                 aria-label='More actions for recent projects'
               >
-                <EllipsisVertical aria-hidden className='size-3.5' />
+                <MoreIcon aria-hidden className='size-3.5' />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent drawerTitle='Recents' side='right' align='start' className='w-48'>

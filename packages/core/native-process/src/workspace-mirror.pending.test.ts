@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the authority's index store.
 import 'fake-indexeddb/auto';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -20,7 +21,7 @@ import { createWorkspaceMirror } from '#workspace-mirror.js';
  * of its own: it completes with pending files present, holding their objects, never their pointers.
  */
 
-const projectId = 'proj_mmmmmmmmmmmmmmmmmmmmm';
+const projectId = projectIdSchema.parse('proj_mmmmmmmmmmmmmmmmmmmmm');
 const route = `/projects/${projectId}`;
 const encoder = new TextEncoder();
 const part = encoder.encode('solid part\n'.repeat(64));
@@ -47,7 +48,10 @@ const serviceOver = async (
     mountTable,
     ...(pendingStallMilliseconds === undefined ? {} : { pendingStallMilliseconds }),
   });
-  await opened.configureProjectRoots({ projects: [{ projectId, ...scope, providerBasePath: 'mirror' }], roots: [] });
+  await opened.configureProjectRoots({
+    projects: [{ routeId: migratedWorkingCopyId(projectId), projectId, ...scope, providerBasePath: 'mirror' }],
+    roots: [],
+  });
   return opened;
 };
 

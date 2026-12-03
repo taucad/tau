@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatStorage } from '#types/chat-storage.types.js';
@@ -11,6 +13,13 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ProjectsInputs } from '#hooks/use-projects.js';
+
+/* Discovery yields well-formed project ids, and the listing parses them (W1). */
+const oneId = examplePrefixedId(idPrefix.project, 'one');
+/* Project ids, as the quiescence reads parse them into their copy's key (project identity W3). */
+const closedId = examplePrefixedId(idPrefix.project, 'closed');
+const liveId = examplePrefixedId(idPrefix.project, 'live');
+const trashedId = examplePrefixedId(idPrefix.project, 'trashed');
 
 /** A chat projection as far as the catch-up reads it: caught up once its ledger reaches the log's end. */
 type Projection = Readonly<{ ledger: Readonly<{ position: Readonly<{ cursor: number }> }>; endCursor: number }>;
@@ -143,7 +152,7 @@ const projectManagerDouble = await (async () => {
       const stored = await projectManager.getChatsForResource();
       return stored.map(({ id }) => mock<Chat>({ id, name: id }));
     },
-    readChatLog: async (chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
+    readChatLog: async (_workingCopyId, chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
   });
   const built = new commandsModule.ProjectCommands<ProjectLibraryWorker, Projection>({
     services: mock<ProjectCommandsServices<Projection>>({ isCaughtUp }),
@@ -267,7 +276,7 @@ describe('useProjects reference stability (U2)', () => {
     query.data = {
       projects: [
         {
-          projectId: 'proj-1',
+          projectId: oneId,
           manifest: { name: 'One' },
           library: { lastActivityAt: 1 },
           locator: { backend: 'opfs' },
@@ -282,7 +291,7 @@ describe('useProjects reference stability (U2)', () => {
 
     rerender();
 
-    expect(first).toMatchObject([{ id: 'proj-1', name: 'One' }]);
+    expect(first).toMatchObject([{ id: oneId, name: 'One' }]);
     expect(result.current.projects).toBe(first);
   });
 });
@@ -305,12 +314,12 @@ describe('useProjects deletion', () => {
     const drop = vi.spyOn(viewExceptions, 'dropProject');
     const cancelled = {
       status: 'cancelled',
-      cancellation: { operationId: 'req_x', projectId: 'proj_closed', unavailable: [] },
+      cancellation: { operationId: 'req_x', projectId: closedId, unavailable: [] },
     } as const;
     projectManager.permanentlyDeleteProject.mockResolvedValueOnce(cancelled);
     const { result } = renderHook(() => useProjects());
 
-    const outcome = await act(async () => result.current.permanentlyDeleteProject('proj_closed'));
+    const outcome = await act(async () => result.current.permanentlyDeleteProject(closedId));
 
     expect(outcome).toEqual(cancelled);
     expect(drop).not.toHaveBeenCalled();
@@ -320,41 +329,41 @@ describe('useProjects deletion', () => {
   it('permanently deletes a closed project whose chat logs hold no unended run, under their lease', async () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'settled-chat' }]);
     const { result } = renderHook(() => useProjects());
-    await act(async () => result.current.permanentlyDeleteProject('proj_closed'));
+    await act(async () => result.current.permanentlyDeleteProject(closedId));
     /* Verified once, then held through the delete. */
     expect(leases.taken).toEqual([
-      { projectId: 'proj_closed', chatIds: ['settled-chat'] },
-      { projectId: 'proj_closed', chatIds: ['settled-chat'] },
+      { projectId: closedId, chatIds: ['settled-chat'] },
+      { projectId: closedId, chatIds: ['settled-chat'] },
     ]);
-    expect(registry.operations).toEqual(['remove-composers:proj_closed', 'delete:proj_closed']);
+    expect(registry.operations).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
     /* Released only once the delete is done. */
-    expect(leases.releasedAfter).toEqual(['remove-composers:proj_closed', 'delete:proj_closed']);
+    expect(leases.releasedAfter).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
   });
 
   it('refuses permanent deletion of a closed project whose chat log holds a run that has not ended', async () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'running-chat' }]);
     chats.logs.set('running-chat', 'running');
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.permanentlyDeleteProject('proj_closed')).rejects.toThrow(
+    await expect(result.current.permanentlyDeleteProject(closedId)).rejects.toThrow(
       /running-chat" has a run that has not ended/u,
     );
     expect(projectManager.permanentlyDeleteProject).not.toHaveBeenCalled();
   });
 
   it('refuses Trash while an observed run is continuing, before closing the session', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'unseen-chat' }]);
     chats.observed = ['unseen-chat'];
     chats.projection = { ledger: { position: { cursor: 1 } }, endCursor: 1 };
     chats.plan = { liveChatIds: ['unseen-chat'] };
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.deleteProject('proj_live')).rejects.toThrow(/running/u);
+    await expect(result.current.deleteProject(liveId)).rejects.toThrow(/running/u);
     expect(registry.operations).toEqual([]);
     expect(projectManager.deleteProject).not.toHaveBeenCalled();
   });
 
   it('closes a live project before trashing it so the live header drops with the row', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     const { result } = renderHook(() => {
       const { deleteProject } = useProjects();
       const liveCount = useSyncExternalStore(
@@ -368,36 +377,36 @@ describe('useProjects deletion', () => {
     });
     expect(result.current.header).toBe('Live now · 1 project');
 
-    await act(async () => result.current.deleteProject('proj_live'));
+    await act(async () => result.current.deleteProject(liveId));
 
     expect(result.current.header).toBe('Live now · 0 project');
-    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty('proj_live');
-    expect(registry.operations).toEqual(['close:proj_live', 'trash:proj_live']);
-    expect(projectManager.deleteProject).toHaveBeenCalledExactlyOnceWith('proj_live');
+    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
+    expect(registry.operations).toEqual([`close:${liveId}`, `trash:${liveId}`]);
+    expect(projectManager.deleteProject).toHaveBeenCalledExactlyOnceWith(liveId);
   });
 
   it('closes a live project before permanently deleting it', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     const { result } = renderHook(() => useProjects());
 
-    await act(async () => result.current.permanentlyDeleteProject('proj_live'));
+    await act(async () => result.current.permanentlyDeleteProject(liveId));
 
-    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty('proj_live');
+    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
     // Live composer records stop before their directory goes, so none is written back (D11).
-    expect(registry.operations).toEqual(['close:proj_live', 'remove-composers:proj_live', 'delete:proj_live']);
-    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith('proj_live');
+    expect(registry.operations).toEqual([`close:${liveId}`, `remove-composers:${liveId}`, `delete:${liveId}`]);
+    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith(liveId);
   });
 
   it('deletes one copy by its folder and keeps what the other copy still holds (W0)', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     const locator = { backend: 'opfs', storageRootKey: 'opfs:origin', relativeDirectory: 'copy' } as const;
     const { result } = renderHook(() => useProjects());
 
-    await act(async () => result.current.deleteProjectCopy('proj_live', locator));
+    await act(async () => result.current.deleteProjectCopy(liveId, locator));
 
     // The project lives on in the other copy, so its live composer records are not stopped.
-    expect(registry.operations).toEqual(['close:proj_live', 'delete:proj_live']);
-    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith('proj_live', locator);
+    expect(registry.operations).toEqual([`close:${liveId}`, `delete:${liveId}`]);
+    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith(liveId, locator);
   });
 });
 
@@ -432,7 +441,7 @@ describe('useProjects listing query', () => {
       locator: { backend: 'indexeddb' },
     });
     query.data = {
-      projects: [entry('proj_live'), entry('proj_trashed', 5)],
+      projects: [entry(liveId), entry(trashedId, 5)],
       conflicts: [],
       recoveries: [],
       workspaceBindingRepairs: [],
@@ -442,10 +451,10 @@ describe('useProjects listing query', () => {
     const trash = renderHook(() => useProjects({ scope: 'trash' }));
     const all = renderHook(() => useProjects({ scope: 'all' }));
 
-    expect(visible.result.current.projects.map(({ id }) => id)).toEqual(['proj_live']);
+    expect(visible.result.current.projects.map(({ id }) => id)).toEqual([liveId]);
     /* #2305: the Trash is the trashed projects alone, never the live ones beside them. */
-    expect(trash.result.current.projects.map(({ id }) => id)).toEqual(['proj_trashed']);
-    expect(all.result.current.projects.map(({ id }) => id)).toEqual(['proj_live', 'proj_trashed']);
+    expect(trash.result.current.projects.map(({ id }) => id)).toEqual([trashedId]);
+    expect(all.result.current.projects.map(({ id }) => id)).toEqual([liveId, trashedId]);
     query.data = undefined;
   });
 

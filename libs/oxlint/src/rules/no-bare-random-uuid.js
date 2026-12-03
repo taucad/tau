@@ -6,7 +6,7 @@
 import path from 'node:path';
 
 /** The one module allowed to call the Web Crypto `randomUUID` directly. */
-const HELPER_FILE = 'libs/utils/src/id.utils.ts';
+const HELPER_FILE = 'libs/ids/src/id-mint.ts';
 
 /** Globals whose `.crypto` member is the Web Crypto object. */
 const GLOBAL_RECEIVERS = new Set(['globalThis', 'window', 'self']);
@@ -46,7 +46,7 @@ export const noBareRandomUuidRule = {
     },
     messages: {
       noBareRandomUuid:
-        '`crypto.randomUUID` is undefined on plain-http non-localhost origins (secure-context-only). Use `randomUuid()` from `@taucad/utils/id`, or `import { randomUUID } from "node:crypto"` in Node-only code. See docs/research/random-uuid-insecure-context-blueprint.md.',
+        '`crypto.randomUUID` is undefined on plain-http non-localhost origins (secure-context-only). Use `randomUuid()` from `@taucad/ids`, or `import { randomUUID } from "node:crypto"` in Node-only code. See docs/research/random-uuid-insecure-context-blueprint.md.',
     },
     schema: [],
   },

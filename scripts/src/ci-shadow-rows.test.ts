@@ -33,12 +33,14 @@ import {
   meetsShadowBar,
   promoteProjectJson,
   queueTarget,
+  recordShadowTimings,
   renderShadowMarkdown,
   retainShadowRows,
   shadowBar,
   shadowRowKey,
   shadowRowsOf,
   shadowTarget,
+  shadowTimingsOf,
   streakFromHistory,
 } from '#ci-shadow-rows.js';
 import type { ShadowRow, ShadowRowState } from '#ci-shadow-rows.js';
@@ -225,6 +227,38 @@ describe('shadow rows in the flake ledger', () => {
     expect(serializeState(emptyState(new Date('2026-11-01T00:00:00Z')))).not.toContain('shadowRows');
   });
 
+  it('should time a row only in the runs its count passed, though every shadow job concluded green', () => {
+    const state = ingestFixture();
+    // Both rows' jobs concluded green in every run (`continue-on-error`), whatever their suites did.
+    const jobs = [
+      {
+        id: 1,
+        name: 'Plan affected lanes',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-01T00:00:00Z',
+        started_at: '2026-11-01T00:00:10Z',
+        completed_at: '2026-11-01T00:01:00Z',
+      },
+      ...registry.map((row, index) => ({
+        id: 10 + index,
+        name: `Shadow end-to-end (${row.project} ${row.target})`,
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-01T00:01:00Z',
+        started_at: '2026-11-01T00:02:00Z',
+        completed_at: '2026-11-01T00:11:00Z',
+      })),
+    ];
+    // 2062 at attempt 2 (its re-run passed journey-a; journey-b did not run), 2150 (journey-b failed), 2152 (both passed).
+    for (const ingest of [run(2062, 2), run(2150), run(2152)]) {
+      recordShadowTimings(state, { run: ingest, timings: shadowTimingsOf(ingest, { jobs, registry }) });
+    }
+    const timed = (key: string): number[] => (rowState(state, key).timings ?? []).map((timing) => timing.run);
+    expect(timed('ui-e2e:test:e2e:journey-a')).toEqual([2062, 2150, 2152]);
+    expect(timed('react-e2e:test:e2e:journey-b')).toEqual([2152]);
+  });
+
   it('should drop the count of a row that is no longer a shadow row', () => {
     const state = ingestFixture(2010);
     expect(retainShadowRows(state, [journeyA])).toEqual(['react-e2e:test:e2e:journey-b']);
@@ -303,6 +337,9 @@ describe('the shadow-row registry', () => {
       'test:e2e:service-worker',
       'test:e2e:browser-host-chat',
       'test:e2e:browser-host-isolated-workspace',
+      'test:e2e:browser-agent-host-1',
+      'test:e2e:browser-agent-host-2',
+      'test:e2e:browser-agent-host-3',
     ]) {
       expect(placed(ui, target), `ui-e2e:${target}`).toBe(1);
     }
@@ -314,7 +351,10 @@ describe('the shadow-row registry', () => {
       'test:e2e:chat',
       'test:e2e:onboarding',
       'test:e2e:print',
-      'test:e2e:project',
+      'test:e2e:project-quit',
+      'test:e2e:project-recovery',
+      'test:e2e:project-workbench',
+      'test:e2e:reattach',
       'test:e2e:sync-refusals',
       'test:e2e:two-client-browser',
       'test:e2e:two-client-continue',
@@ -576,13 +616,13 @@ describe('the promotion pull request', () => {
       when: 'another row reached the bar',
       keys: ['a', 'b'],
       existing: { open: true, merged: false, rows: ['a'] },
-      kind: 'supersede',
+      kind: 'update',
     },
     {
       when: 'a row of the open one failed since',
       keys: ['a'],
       existing: { open: true, merged: false, rows: ['a', 'b'] },
-      kind: 'supersede',
+      kind: 'update',
     },
     {
       when: 'no row of the open one is at the bar',
@@ -823,35 +863,42 @@ describe('proposing a promotion through the REST API', () => {
     expect(writes(current.calls)).toEqual([]);
   });
 
-  it('should close an open proposal of other rows before moving its branch, then open the new one and link it', async () => {
+  it('should update an open proposal of other rows in place: force its branch, then rewrite its title and body', async () => {
     const { github, calls } = fake({
       branch: true,
       pulls: [
-        { number: 9, html_url: 'u', state: 'open', merged_at: null, body: rowsMarker(['ui-e2e:test:e2e:journey-a']) },
+        { number: 9, html_url: 'u9', state: 'open', merged_at: null, body: rowsMarker(['ui-e2e:test:e2e:journey-a']) },
       ],
     });
     const outcome = await propose(github, { ...input, proposal: proposal() });
-    expect(outcome.line).toContain('closed #9; opened #42');
+    expect(outcome.line).toBe(
+      '`ui-e2e`: updated #9 (u9) in place for `ui-e2e:test:e2e:journey-a`, `ui-e2e:test:e2e:journey-c`',
+    );
+    // No close, no new pull request and no comment: one proposal per project, whatever the set does (D18).
     expect(writes(calls)).toEqual([
       'POST /repos/taucad/tau/git/blobs',
       'POST /repos/taucad/tau/git/trees',
       'POST /repos/taucad/tau/git/commits',
-      'PATCH /repos/taucad/tau/pulls/9',
       'PATCH /repos/taucad/tau/git/refs/heads/shadow-promote/ui-e2e',
-      'POST /repos/taucad/tau/pulls',
-      'POST /repos/taucad/tau/issues/9/comments',
+      'PATCH /repos/taucad/tau/pulls/9',
     ]);
-    // The close marks the body in the same request, so a failed write after it is never read as a human's decline.
-    expect(calls.find(({ path }) => path.endsWith('/pulls/9'))?.body).toEqual({
-      state: 'closed',
-      body: `${rowsMarker(['ui-e2e:test:e2e:journey-a'])}\n${closedByWorkflowMarker}\n`,
-    });
     expect(calls.find(({ path }) => path.endsWith('/refs/heads/shadow-promote/ui-e2e'))?.body).toEqual({
       sha: 'commits-sha',
       force: true,
     });
-    const linked = calls.at(-1)?.body as { body: string } | undefined;
-    expect(linked?.body).toContain('Superseded by #42');
+    const rewritten = calls.find(({ path }) => path.endsWith('/pulls/9'))?.body as Record<string, string> | undefined;
+    expect(Object.keys(rewritten ?? {}).sort()).toEqual(['body', 'title']);
+    expect(rewritten?.['title']).toBe('test(ui-e2e): Gate 2 shadow rows in the merge queue');
+    expect(rowsOfBody(rewritten?.['body'])).toEqual(['ui-e2e:test:e2e:journey-a', 'ui-e2e:test:e2e:journey-c']);
+    expect(rewritten?.['body']).not.toContain(closedByWorkflowMarker);
+    expect(rewritten?.['body']).toContain('the workflow moves this branch to a new commit on the tip of `main`');
+    // The next run reads the rewritten body back as the same rows, and leaves it alone.
+    const next = fake({
+      branch: true,
+      pulls: [{ number: 9, html_url: 'u9', state: 'open', merged_at: null, body: rewritten?.['body'] }],
+    });
+    await propose(next.github, { ...input, proposal: proposal() });
+    expect(writes(next.calls)).toEqual([]);
   });
 
   it('should refresh the branch of a merged proposal and propose afresh', async () => {

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { projectManifestSchemaUrl } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import type { ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -15,6 +15,8 @@ import { createSessionsActor } from '#services/sessions-store.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import type { SessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
+import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
+import { announcementOf, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
 
 const navigate = vi.fn();
 vi.mock('react-router', () => ({
@@ -249,15 +251,20 @@ describe('ProjectRouteNotice', () => {
 
   /* QA: offline right after Create, the open failed and read "Project closed", which the person did not do, and nothing
    * announced it. Offline it is the open's offline notice, said once, with one action (Progressive Loading Policy rules
-   * 19, 21 and 22). */
-  it('should say a failed open is offline while the page reads offline, once, with one action', async () => {
+   * 19, 21 and 22). A cloud project whose files are still owed (its intent is `open`) is not on this device yet. */
+  it('should say a failed open of a project not yet on this device is offline, once, with one action', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    tauCloudIntent.set(projectId, 'open');
+    onTestFinished(() => {
+      tauCloudIntent.set(projectId, undefined);
+    });
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
     render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { level: 3, name: 'You’re offline' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('This project isn’t on this device yet. Go online, then try again.');
     expect(screen.queryByText('Project closed')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
@@ -284,6 +291,65 @@ describe('ProjectRouteNotice', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  /* Wording analysis 2026-12-02: a project whose files are on this device can still fail to open offline, and the cause
+   * may be local, so the notice says the open failed and that the page is offline, never that the files are missing. */
+  it('should say a failed open of a project on this device failed, and that the page is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { level: 3, name: 'Couldn’t open this project' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('You’re offline. Go online, then try again.');
+    expect(alert).not.toMatchTextContent(/device|needs a connection|once you’re online/iu);
+    expect(alert.querySelector('.lucide-wifi-off')).not.toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      name: 'offline, files still owed',
+      isOffline: true,
+      isCloudPending: true,
+      copy: 'You’re offline. This project isn’t on this device yet. Go online, then try again.',
+    },
+    {
+      name: 'offline, files on this device',
+      isOffline: true,
+      isCloudPending: false,
+      copy: 'Couldn’t open this project. You’re offline. Go online, then try again.',
+    },
+    {
+      name: 'online, files still owed',
+      isOffline: false,
+      isCloudPending: true,
+      copy: 'Couldn’t open this project. Try again.',
+    },
+    {
+      name: 'online, files on this device',
+      isOffline: false,
+      isCloudPending: false,
+      copy: 'Couldn’t open this project. Try again.',
+    },
+  ])('should describe a failed open $name', ({ isOffline, isCloudPending, copy }) => {
+    const spec = describeProjectRouteNotice({ kind: 'session-failed', projectId, project }, idleWindowMilliseconds, {
+      isOffline,
+      isCloudPending,
+    });
+    expect(announcementOf([spec!.title, spec!.description])).toBe(copy);
+    expect(spec!.actions).toEqual([expect.objectContaining({ label: 'Try again', run: 'reload', isPrimary: true })]);
+  });
+
+  it('should take the on-device offline words from the copy module', () => {
+    expect(projectSessionOfflineCopy).toEqual([
+      'Couldn’t open this project',
+      'You’re offline. Go online, then try again.',
+    ]);
   });
 
   it('should keep a closed project closed while the page reads offline', () => {

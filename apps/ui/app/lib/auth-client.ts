@@ -2,7 +2,7 @@ import { createAuthClient } from 'better-auth/react';
 import { apiKeyClient } from '@better-auth/api-key/client';
 import { magicLinkClient, deviceAuthorizationClient } from 'better-auth/client/plugins';
 import { requireClientEnvironment } from '#environment.config.js';
-import { offlineRequestError, pageReadsOffline } from '#lib/page-offline.js';
+import { offlineRequestError, pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { isDesktopTarget } from '#lib/build-target.js';
 
 /*

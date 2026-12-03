@@ -138,7 +138,11 @@ export const modelMechanismSchema = z
 
 /** @public */
 export const evaluateModelOutputSchema = z.object({
-  status: z.enum(['ready', 'error']).describe('The current status of the model evaluation and default view.'),
+  status: z
+    .enum(['ready', 'error'])
+    .describe(
+      'ready when the model evaluated, its default view rendered and its geometry is valid; error otherwise, including when a kernel reports a GEOMETRY_INVALID error such as an open solid.',
+    ),
   kernelIssues: z.array(kernelIssueSchema).optional().describe('Issues encountered during evaluation or rendering.'),
   sourceRevision: sourceRevisionSchema.optional().describe('Digests of the source this verdict used.'),
   projectRoot: z.string().min(1).optional().describe('Absolute project root targetFile resolved against.'),
@@ -158,6 +162,21 @@ export const evaluateModelOutputSchema = z.object({
     .optional()
     .describe('Requested option metadata and reachable export targets.'),
 });
+
+/**
+ * The verdict of an evaluation. A rendered model is not ready when a kernel reports its geometry invalid as an
+ * error (an open solid): the mesh still reaches the viewer, but nothing downstream can use the body.
+ * @param input - Whether the model evaluated and its default view rendered, and every issue reported
+ * @returns The evaluate_model status
+ * @public
+ */
+export const evaluateModelStatus = (input: {
+  readonly rendered: boolean;
+  readonly issues: ReadonlyArray<Readonly<{ code: string; severity: string }>>;
+}): EvaluateModelOutput['status'] =>
+  input.rendered && !input.issues.some(({ code, severity }) => code === 'GEOMETRY_INVALID' && severity === 'error')
+    ? 'ready'
+    : 'error';
 
 /** @public */
 export type EvaluateModelInput = z.infer<typeof evaluateModelInputSchema>;

@@ -174,6 +174,13 @@ export type HostGeoSpecRunner = GeoSpecRunner;
 export type HostExportFile = ExportFile;
 
 /**
+ * The part of a runtime client that renders `screenshot` images: `transcode` alone, so an image-only runtime serves it.
+ *
+ * @public
+ */
+export type HostImageClient = Pick<RuntimeClient, 'transcode'>;
+
+/**
  * The runtime surface the daemon's tools need.
  *
  * Projected from the public runtime contract so published declarations never
@@ -642,6 +649,16 @@ export type HostToolRegistryOptions = {
    * answers with its own; the file tools are re-rooted either way.
    */
   readonly runtimeClient?: ((workspaceRoot: string) => Promise<HostRuntimeClient>) | undefined;
+  /**
+   * Resolves the client `screenshot` renders its images on: GLB or SVG bytes
+   * the runtime already produced, transcoded to WebP. Rendering runs no project
+   * code, and it loads the native raster addon, so a host whose runtime may not
+   * load addons (`tau serve`'s built runtime child runs under Node's permission
+   * model without `--allow-addons`) renders on an image-only runtime of its own,
+   * as the browser renders on its image worker. Defaults to the calling turn's
+   * `runtimeClient`, for a host whose runtime loads addons.
+   */
+  readonly imageClient?: (() => Promise<HostImageClient>) | undefined;
   /** Open the one host-owned semantic parameter client for a source target. */
   readonly parameterActor?:
     | ((workspaceRoot: string, targetFile: string) => ParameterActor | Promise<ParameterActor>)
@@ -978,7 +995,8 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
         return admission;
       },
       async exportImage(job) {
-        const client = await requireRuntime(job);
+        const client = options.imageClient === undefined ? await requireRuntime(job) : await options.imageClient();
+        job.signal?.throwIfAborted();
         const bytes = job.sourceFormat === 'svg' ? new TextEncoder().encode(job.content) : job.content;
         const result = await client.transcode({
           from: job.sourceFormat,

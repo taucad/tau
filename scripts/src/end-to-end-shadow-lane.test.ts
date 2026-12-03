@@ -163,12 +163,16 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
 
   it('should register every journey family and the service worker suite as a row, each a shadow row or a gating one', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
-    // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace.
+    // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace, and
+    // #2890 browser-agent-host as three rows.
     const rows = [
       'test:e2e:service-worker',
       ...families,
       'test:e2e:browser-host-chat',
       'test:e2e:browser-host-isolated-workspace',
+      'test:e2e:browser-agent-host-1',
+      'test:e2e:browser-agent-host-2',
+      'test:e2e:browser-agent-host-3',
     ];
     // Ruling 7: one row each, in one list. A promotion (testing policy § 16.6) moves a row from the shadow list to the
     // queue list, so the lists are read from project.json, never pinned here.
@@ -259,7 +263,14 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       .map((command) => (typeof command === 'string' ? command : command.command))
       .filter((command) => /(?:^|\/)vitest run /u.test(command))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
-  const families = ['test:e2e:onboarding', 'test:e2e:chat', 'test:e2e:project'];
+  /** The project family runs as three rows split by spec family (held by ruling 4 as one row, test:e2e:project). */
+  const families = [
+    'test:e2e:onboarding',
+    'test:e2e:chat',
+    'test:e2e:project-recovery',
+    'test:e2e:project-quit',
+    'test:e2e:project-workbench',
+  ];
   /**
    * The rows of two-client.spec.ts, split by its top-level describe blocks (re-admitted after #2285): each row's
    * blocks, in file order.
@@ -284,6 +295,24 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const twoClientSignIn = 'one account, two clients';
   /** The two-client blocks held out while red, with their owner issues. None is left: #3068 and #3072 closed. */
   const twoClientHeldOut: Record<string, string> = {};
+  const browserAgentHostFile = 'src/browser-agent-host.spec.ts';
+  /**
+   * The rows of browser-agent-host.spec.ts, split by its top-level describe blocks (re-admitted by #2890's fix):
+   * each row's blocks, in file order, a `describe.each` block once per backend. About 4 min of specs each in e2e-nightly
+   * 45629468788, where the whole file took 713 s.
+   */
+  const browserAgentHostRows: Record<string, readonly string[]> = {
+    'test:e2e:browser-agent-host-1': ['live reasoning and activity', 'webaccess browser agent host'],
+    'test:e2e:browser-agent-host-2': ['opfs browser agent host', 'durable log reattach after a reload'],
+    'test:e2e:browser-agent-host-3': [
+      'indexeddb browser agent host',
+      'storage ladder',
+      'seeded first turn',
+      'branch revision mode',
+    ],
+  };
+  /** The browser-agent-host blocks held out while red, with their owner issues. None is left since #2890's fix. */
+  const browserAgentHostHeldOut: Record<string, string> = {};
   /** The `-t` pattern of a row's vitest command. */
   const namePatternOf = (target: Target | undefined): string | undefined =>
     (target?.options?.commands ?? [])
@@ -299,6 +328,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const ownRows: Record<string, string> = {
     'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',
     'test:e2e:sync-refusals': 'src/sync-refusals.spec.ts',
+    'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
   };
 
   it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {
@@ -389,7 +419,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
         ]),
       ),
       ...twoClientHeldOut,
-      'browser-agent-host': '#2890, #2297',
+      ...browserAgentHostHeldOut,
     };
     for (const [name, issues] of Object.entries(heldOutEverywhere)) {
       const row = section.split('\n').find((line) => line.startsWith('|') && line.includes(name));
@@ -424,6 +454,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const browserHostRows = {
     'test:e2e:browser-host-chat': browserHostRow,
     'test:e2e:browser-host-isolated-workspace': isolatedWorkspaceRow,
+    ...Object.fromEntries(Object.keys(browserAgentHostRows).map((name) => [name, ui[name]])),
   };
 
   it('should run each browser-host row under the env and first command of test:e2e:browser-host', () => {
@@ -452,16 +483,150 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     const [, chromium = ''] = commandsOf(browserHost);
     expect(specsOf(isolatedWorkspaceRow)).toEqual(['src/chat-isolated-workspace.spec.ts']);
     expect(chromium).toContain('src/chat-isolated-workspace.spec.ts');
-    // Each browser-host file has one row at most, and browser-agent-host (#2890, #2297) is still held out.
-    const rowFiles = Object.values(browserHostRows).flatMap((row) => specsOf(row));
-    expect(rowFiles.length).toBe(new Set(rowFiles).size);
-    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.includes(file))).toEqual([
-      'src/browser-agent-host.spec.ts',
-    ]);
+    // Each browser-host file but browser-agent-host has one row, and every file test:e2e:browser-host runs has a row.
+    const fileRows = [browserHostRow, isolatedWorkspaceRow].flatMap((row) => specsOf(row));
+    expect(fileRows.length).toBe(new Set(fileRows).size);
+    expect(fileRows).not.toContain(browserAgentHostFile);
+    const rowFiles = new Set(Object.values(browserHostRows).flatMap((row) => specsOf(row)));
+    expect([...new Set(specsOf(browserHost))].filter((file) => !rowFiles.has(file))).toEqual([]);
+  });
+
+  it('should split browser-agent-host into rows by its top-level describe blocks, each block in exactly one row', () => {
+    // 9.7 to 14 min of passing specs on Chromium alone, over the 6.5-min row bound (#2890).
+    const source = read(`apps/ui-e2e/${browserAgentHostFile}`);
+    const each = /^describe\.each\(\[([^\]]*)\][^)]*\)\('\$backend ([^']+)'/mu.exec(source);
+    const backends = [...(each?.[1] ?? '').matchAll(/backend: '([^']+)'/gu)].map((match) => match[1] ?? '');
+    expect(backends).toEqual(['opfs', 'indexeddb', 'webaccess']);
+    const eachTitle = each?.[2] ?? '';
+    const blocks = [
+      ...[...source.matchAll(/^describe\('([^']+)'/gmu)].map((match) => match[1] ?? ''),
+      ...backends.map((backend) => `${backend} ${eachTitle}`),
+    ];
+    /** A `describe.each` block as Vitest may print it, with its backend quoted. */
+    const quotedBlocks = new Map(backends.map((backend) => [`${backend} ${eachTitle}`, `'${backend}' ${eachTitle}`]));
+    // No test sits outside a block, or no row could select it.
+    expect(source).not.toMatch(/^(?:test|it|streamingFadeTest)\(/mu);
+    const rowBlocks = Object.values(browserAgentHostRows).flat();
+    expect(rowBlocks.length).toBe(new Set(rowBlocks).size);
+    expect([...rowBlocks, ...Object.keys(browserAgentHostHeldOut)].toSorted()).toEqual([...blocks].toSorted());
+    const [, chromium = ''] = commandsOf(browserHost);
+    expect(chromium).toContain(browserAgentHostFile);
+    for (const [name, selected] of Object.entries(browserAgentHostRows)) {
+      expect(specsOf(ui[name]), name).toEqual([browserAgentHostFile]);
+      const pattern = new RegExp(namePatternOf(ui[name]) ?? '(?!)', 'u');
+      // Vitest matches -t against "<describe> > <test>"; a `describe.each` title may quote its backend.
+      for (const block of blocks) {
+        const quoted = quotedBlocks.get(block) ?? block;
+        expect(pattern.test(`${block} > should run`), `${name}: ${block}`).toBe(selected.includes(block));
+        expect(pattern.test(`${quoted} > should run`), `${name}: ${quoted}`).toBe(selected.includes(block));
+      }
+    }
   });
 
   it('should keep the desktop diagnostics of a shadow row, as the nightly does', () => {
     const upload = step(lane, 'Upload Vitest Browser diagnostics');
     expect(upload?.with?.['path']).toContain('out/test-results/desktop-e2e');
+  });
+});
+
+describe('the rows held by ruling 4 at their bar, split by spec family', () => {
+  /*
+   * Global review ruling 4 holds a row whose p90 end is over +14 min or whose p90 job is over 12 min. Three rows had
+   * passed 100 straight runs and were held on their end (ledger `timings`, 70 green merge-group runs): each is split
+   * by spec family into rows of its files, every file in exactly one, and its name is retired so the new rows start
+   * their count afresh. The comments give each new row's spec time: the median and p90 Vitest duration of its files in
+   * the old row's 22 green merge-group runs on 11-30.
+   */
+  const targetsOf = (file: string): Record<string, Target> =>
+    (JSON.parse(read(file)) as { readonly targets: Record<string, Target> }).targets;
+  const specsOf = (target: Target | undefined): readonly string[] =>
+    (target?.options?.commands ?? [])
+      .map((command) => (typeof command === 'string' ? command : command.command))
+      .filter((command) => /(?:^|\/)vitest run /u.test(command))
+      .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
+  const splits = [
+    {
+      file: 'apps/desktop-e2e/project.json',
+      // Held at p90 end +15.1 min, p90 job 9.4 min; #3111 added desktop-share-link-copy.
+      retired: 'test:e2e:project',
+      rows: {
+        // 1.9 min (p90 2.0).
+        'test:e2e:project-recovery': ['src/desktop-missing-folder-recovery.spec.ts'],
+        // 1.5 min (p90 1.5).
+        'test:e2e:project-quit': ['src/desktop-record-recovery.spec.ts', 'src/desktop-quit-hold.spec.ts'],
+        // 1.4 min (p90 1.6).
+        'test:e2e:project-workbench': [
+          'src/desktop-arrange-workbench.spec.ts',
+          'src/desktop-kernel-freshness.spec.ts',
+          'src/desktop-revision-author.spec.ts',
+          'src/desktop-share-link-copy.spec.ts',
+        ],
+      },
+    },
+    {
+      file: 'apps/ui-e2e/project.json',
+      // Held at p90 end +15.1 min, p90 job 9.1 min.
+      retired: 'test:e2e:journey-project-1',
+      rows: {
+        // 3.5 min (p90 4.4).
+        'test:e2e:journey-project-5': ['src/app-state-orchestration.spec.ts'],
+        // 1.6 min (p90 2.0).
+        'test:e2e:journey-project-6': [
+          'src/share-pane.spec.ts',
+          'src/language-service-laziness.spec.ts',
+          'src/project-open-first-paint.spec.ts',
+        ],
+      },
+    },
+    {
+      file: 'apps/ui-e2e/project.json',
+      // Held at p90 end +15.3 min, p90 job 9.0 min.
+      retired: 'test:e2e:journey-viewer-4',
+      rows: {
+        // 3.0 min (p90 3.8).
+        'test:e2e:journey-viewer-7': [
+          'src/section-view-orbit-performance-diagnostics.spec.ts',
+          'src/involute-gear-section-view.spec.ts',
+        ],
+        // 1.9 min (p90 2.4).
+        'test:e2e:journey-viewer-8': [
+          'src/viewer-ar.spec.ts',
+          'src/telemetry-pane.spec.ts',
+          'src/picovoxel-multi.spec.ts',
+        ],
+      },
+    },
+  ] as const;
+
+  it('should retire each held row and run its files in the rows of its split, each file in exactly one', () => {
+    for (const { file, retired, rows } of splits) {
+      const targets = targetsOf(file);
+      expect(Object.keys(targets), retired).not.toContain(retired);
+      for (const [name, files] of Object.entries(rows)) {
+        expect(specsOf(targets[name]), name).toEqual(files);
+      }
+      const files = Object.values(rows).flat();
+      expect(files.length, retired).toBe(new Set(files).size);
+      // Each new row is a shadow row or a gating one; the family tests above keep each file in one family row.
+      const listed = [targets[shadowTarget], targets[queueTarget]].flatMap((row) =>
+        (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'),
+      );
+      expect(listed, retired).not.toContain(retired);
+      for (const name of Object.keys(rows)) {
+        expect(
+          listed.filter((row) => row === name),
+          name,
+        ).toHaveLength(1);
+      }
+    }
+  });
+
+  it('should name no retired row in the workflows that list suites by target', () => {
+    for (const workflow of ['ci.yml', 'e2e-nightly.yml', 'release-gate.yml']) {
+      const text = read(`.github/workflows/${workflow}`);
+      for (const { retired } of splits) {
+        expect(text, `${workflow}: ${retired}`).not.toMatch(new RegExp(`${retired}(?![-\\w])`, 'u'));
+      }
+    }
   });
 });

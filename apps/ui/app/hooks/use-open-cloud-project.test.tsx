@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createProjectListItemFixture,
+  migratedProjectListItem,
+} from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { CloudProjectUnavailableError, useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
@@ -20,26 +24,21 @@ vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test
  * sign-in also uses, and the project-scoped worker connects after navigation.
  */
 
-const held: ProjectListItem = {
-  ...createProjectFixture({
-    id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
-    name: 'Gearbox Alpha',
-    description: '',
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
+const held: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+  name: 'Gearbox Alpha',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/gearbox-alpha' },
   slugs: { workspaceSlug: 'home', projectSlug: 'gearbox-alpha' },
-};
+});
 
 /* In this device's Trash: held, so *Open* must not try to create it again. */
-const trashed: ProjectListItem = {
-  ...held,
-  ...createProjectFixture({ ...held, id: 'proj_ccccccccccccccccccccc', name: 'Old Hinge' }),
+const trashed: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+  name: 'Old Hinge',
+  locator: held.locator,
   slugs: { workspaceSlug: 'home', projectSlug: 'old-hinge' },
   deletedAt: 5,
-};
+});
 
 const { mockCreateProject, mockToastInfo, useProjectsOptions, mockGetConfig, mockOpenAhead, mockRelease } = vi.hoisted(
   () => {
@@ -76,7 +75,8 @@ const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Elem
 );
 
 const renderOpen = () => renderHook(() => ({ open: useOpenCloudProject(), location: useLocation() }), { wrapper });
-const shared: CloudProject = { id: 'shared-project', name: 'Shared bracket', role: 'write' };
+/* Opened here before the working-copies store, its row keeps the project id as its key (OQ3). */
+const shared: CloudProject = { id: migratedProjectListItem.projectId, name: 'Shared bracket', role: 'write' };
 const fetchMock = vi.fn<typeof fetch>();
 
 describe('useOpenCloudProject', () => {
@@ -158,7 +158,7 @@ describe('useOpenCloudProject', () => {
   it('should start the open ahead of the route for a project this device holds, asserting nothing (STO-25 SP6)', async () => {
     const { result } = renderOpen();
 
-    await act(async () => result.current.open({ id: held.id, name: held.name, role: 'owner' }));
+    await act(async () => result.current.open({ id: held.projectId, name: held.name, role: 'owner' }));
 
     expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({ projectId: held.id, slugs: held.slugs });
   });
@@ -194,7 +194,7 @@ describe('useOpenCloudProject', () => {
   it('should retain the local shell but settle a deletion during creation across library remount', async () => {
     const creation = Promise.withResolvers<{ slugs: { workspaceSlug: string; projectSlug: string } }>();
     mockCreateProject.mockReturnValue(creation.promise);
-    const local = { ...held, id: shared.id, name: shared.name };
+    const local = { ...migratedProjectListItem, name: shared.name };
     const view = renderOpen();
     let opened: Promise<void> | undefined;
     act(() => {
@@ -269,7 +269,7 @@ describe('useOpenCloudProject', () => {
   it('should navigate to a project this device already holds instead of creating it again', async () => {
     const { result } = renderOpen();
 
-    await act(async () => result.current.open({ id: held.id, name: held.name, role: 'owner' }));
+    await act(async () => result.current.open({ id: held.projectId, name: held.name, role: 'owner' }));
 
     expect(mockCreateProject).not.toHaveBeenCalled();
     expect(result.current.location.pathname).toBe('/w/home/gearbox-alpha');
@@ -278,7 +278,7 @@ describe('useOpenCloudProject', () => {
   it('should say a project in this device’s Trash is there, offering the Trash, rather than failing', async () => {
     const { result } = renderOpen();
 
-    await act(async () => result.current.open({ id: trashed.id, name: 'Old Hinge', role: 'owner' }));
+    await act(async () => result.current.open({ id: trashed.projectId, name: 'Old Hinge', role: 'owner' }));
 
     expect(useProjectsOptions.at(-1)).toEqual({ scope: 'all' });
     expect(mockCreateProject).not.toHaveBeenCalled();

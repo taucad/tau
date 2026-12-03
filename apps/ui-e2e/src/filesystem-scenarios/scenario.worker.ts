@@ -44,10 +44,22 @@ import type { TauIndexMirrorMessage } from '@taucad/lsp-fs/sync';
 import type { RpcFileSystem } from '@taucad/chat/rpc';
 import { createProviderRpcFileSystem } from '@taucad/agent-tools/registry';
 import { createApplyTreeEffects, sweepTemporarySiblings } from '@taucad/revisions/apply-tree';
-import { captureRevisionTree, createCaptureMemo, ImmutableRevisionTree } from '@taucad/revisions/algorithms';
-import type { Checkout } from '@taucad/revisions';
+import {
+  captureRevisionTree,
+  createCaptureMemo,
+  ImmutableRevisionTree,
+  revisionId,
+} from '@taucad/revisions/algorithms';
+import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import type { Checkout, RevisionCaptureIdentity } from '@taucad/revisions';
+import { createRevisionActors } from '@taucad/revisions/revision-effects';
+import type { RevisionActors, RevisionFileSystem } from '@taucad/revisions/revision-effects';
+import { createActor } from 'xstate';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
+import { instrumentWrites, versionedInRoot } from '#filesystem-testing/instrumented-writes.js';
+import type { InstrumentedWrites } from '#filesystem-testing/instrumented-writes.js';
 import { installScenarioCounters } from '#filesystem-scenarios/counters.js';
 import { checkoutBytes, fixtureBytes, fixtureMarker, planFixture } from '#filesystem-scenarios/fixture.js';
 import type { FixtureEntry, FixturePlan } from '#filesystem-scenarios/fixture.js';
@@ -75,12 +87,23 @@ invalidations.addEventListener('message', () => {
   invalidationsReceived += 1;
 });
 
+/* STO-25 E1b: the `trust` option travels in the worker's name, as the file-manager worker's does (`TAU_FS_TRUST`). */
+const trustSegment = 'trust-from-rows';
+const trust = self.name.split(':').includes(trustSegment) ? 'on' : 'off';
+const providerRegistry = new ProviderRegistry({
+  databasePrefix:
+    self.name
+      .split(':')
+      .filter((segment) => segment !== trustSegment)
+      .join(':') || 'filesystem-scenarios',
+});
 const service = new WorkspaceFileService({
-  providerRegistry: new ProviderRegistry({ databasePrefix: self.name || 'filesystem-scenarios' }),
+  providerRegistry,
   mountTable: new MountTable(),
   resourceQueue: new ResourceQueue({ timings: workerTimings }),
   eventBus,
   policy: tauPathPolicy,
+  trust,
 });
 const projects = new Map<string, ScenarioProject>();
 
@@ -111,9 +134,48 @@ const fixturePlan = (): FixturePlan => {
 
 const configure = async (): Promise<void> => {
   await service.configureProjectRoots({
-    projects: [...projects.values()].map((project) => ({ ...project, backend: 'opfs' })),
+    /* Each route at its project id's migrated key, as the app configures it (project identity W2). */
+    projects: [...projects.values()].map((project) => {
+      const projectId = projectIdSchema.parse(project.projectId);
+      return { ...project, backend: 'opfs', projectId, routeId: migratedWorkingCopyId(projectId) };
+    }),
     roots: [],
   });
+};
+
+/*
+ * STO-25 E1a's writer gates: the OPFS provider every project of this worker lives on, instrumented once it is made.
+ * Its paths start at the storage root, so a project's are `<providerBasePath>/<path>`. A browser realm has no async
+ * context, so the provider's own calls are looked at too; each window counts distinct paths, never calls.
+ */
+let seamWrites: InstrumentedWrites | undefined;
+let seamProvider: unknown;
+const instrumentSeam = async (): Promise<void> => {
+  if (seamWrites === undefined) {
+    seamProvider = await providerRegistry.getProvider({ backend: 'opfs' });
+    seamWrites = instrumentWrites(
+      seamProvider as Parameters<typeof instrumentWrites>[0],
+      versionedInRoot(tauPathPolicy),
+    );
+  }
+};
+/** The instrument, refused unless it is attached to the provider the registry hands out now: a zero read from nothing is no gate. */
+const attachedSeam = async (): Promise<InstrumentedWrites> => {
+  if (seamWrites === undefined) {
+    throw new Error('The write instrument is not attached: the writer gates would read 0 from nothing.');
+  }
+  if ((await providerRegistry.getProvider({ backend: 'opfs' })) !== seamProvider) {
+    throw new Error('The registry hands out another OPFS provider than the instrumented one.');
+  }
+  return seamWrites;
+};
+const seamCounts = async (): Promise<WorkerMeasurement['seam']> => {
+  const writes = await attachedSeam();
+  return {
+    unmarkedWrites: new Set(writes.unmarked()).size,
+    unscopedWrites: new Set(writes.unscoped()).size,
+    observedWrites: new Set(writes.observed()).size,
+  };
 };
 
 const rootedFor = (projectId: string): RootedFileSystem => service.createRootedFileSystem(`/projects/${projectId}`);
@@ -149,6 +211,8 @@ const productionCounterTotals = (): Readonly<Record<string, number>> =>
 const measure = async (body: () => Promise<Readonly<Record<string, number>> | void>): Promise<WorkerMeasurement> => {
   await settle(50);
   counters.reset();
+  const seam = await attachedSeam();
+  seam.reset();
   busEvents = 0;
   const spanStart = workerTimings.now();
   const countersBefore = productionCounterTotals();
@@ -167,6 +231,7 @@ const measure = async (body: () => Promise<Readonly<Record<string, number>> | vo
     spans: workerTimings.summarize(spanStart),
     productionCounters,
     extra,
+    seam: await seamCounts(),
   };
 };
 
@@ -196,7 +261,7 @@ const percentile = (values: readonly number[], fraction: number): number => {
  * @param projectId - The project.
  * @returns `materialize(entries)`, which writes the tree over an empty checkout.
  */
-const checkoutMaterializer = (projectId: string) => {
+const checkoutMaterializer = (projectId: string, ids?: Readonly<{ objectFormat: 'sha1' }>) => {
   const live = service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' });
   const memo = createCaptureMemo();
   const exclude = (path: string): boolean => !tauPathPolicy.classify(path).versioned;
@@ -234,6 +299,8 @@ const checkoutMaterializer = (projectId: string) => {
         }
       }
     },
+    /* A fill from a revision carries each file's blob id, as `createRevisionActors` passes the store's format (E1b). */
+    ...(ids === undefined ? {} : { objectFormat: async () => ids.objectFormat }),
   });
   const place: Checkout = {
     id: `checkout-${projectId}`,
@@ -665,6 +732,7 @@ const stopProbe = async (): Promise<ProbeReport> => {
     latencies: running.latencies,
     invalidationsReceived: invalidationsReceived - running.invalidations,
     busEvents: busEvents - running.events,
+    seam: await seamCounts(),
   };
 };
 
@@ -835,11 +903,165 @@ const projectDirectory = async (projectId: string): Promise<FileSystemDirectoryH
   return directory;
 };
 
+/* ------------------------------------------------------ revisions (E1b) */
+
+/** The one person the harness's revisions record as. */
+const scenarioPerson = Object.freeze({ kind: 'user', id: 'usr_scenarios', name: 'Scenario Person' } as const);
+const scenarioIdentity: RevisionCaptureIdentity = Object.freeze({ via: 'browser', resolve: () => scenarioPerson });
+
+/** Drive one injected revisions actor to its output, as the machines do. */
+const drive = async <Output>(actor: unknown, input: unknown): Promise<Output> =>
+  new Promise<Output>((resolve, reject) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the actor logic is the effects' own; this drives it directly.
+    const running = createActor(actor as Parameters<typeof createActor>[0], { input });
+    running.subscribe({
+      next: (snapshot) => {
+        if (snapshot.status === 'done') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- the output type is the actor's contract.
+          resolve(snapshot.output as Output);
+        }
+      },
+      error: (error) => {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    });
+    running.start();
+  });
+
+/** The checkout raw, as `revision-effects.ts` opens it, and a store over it, as the file-manager worker makes one. */
+const revisionsOver = (projectId: string, view?: (raw: RootedFileSystem) => RevisionFileSystem) => {
+  const raw = service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' });
+  const port = createIsomorphicGitRevisionPort({ filesystem: raw });
+  const viewed = view?.(raw) ?? raw;
+  const actors: RevisionActors = createRevisionActors({
+    identity: scenarioIdentity,
+    port,
+    projectId,
+    filesystem: async () => viewed,
+  });
+  return { raw, port, actors };
+};
+
+/* What a comparison reads that is not a versioned file's content: the store, and the ignore files (E1b ruling 10). */
+const comparisonContent = (path: string): boolean =>
+  !path.startsWith('.git/') && !/(?:^|\/)\.gitignore$/u.test(path) && tauPathPolicy.classify(path).versioned;
+
+/*
+ * The open's placeholder check (`checkFill`, charter D4), which the comparison schedules on its own task and which
+ * reads each pointer-sized file to declare the checkout's placeholders: not the comparison's read (E1b ruling 10), so
+ * counted apart. Told by its frame, as the harness runs the packages from source.
+ */
+const placeholderCheck = (): boolean =>
+  /\b(?:indexedPlaceholders|placeholdersOf)\b/u.test(new Error('read').stack ?? '');
+
+/** A view counting the versioned files a comparison reads through it, and those the placeholder check reads. */
+const countingComparisonReads = (raw: RootedFileSystem) => {
+  const read = new Set<string>();
+  const placeholderReads = new Set<string>();
+  const view = new Proxy(raw, {
+    get: (target, property) => {
+      const value: unknown = Reflect.get(target, property, target);
+      if ((property === 'readFile' || property === 'readFileStream') && typeof value === 'function') {
+        return (path: string, ...rest: unknown[]): unknown => {
+          if (comparisonContent(path)) {
+            (placeholderCheck() ? placeholderReads : read).add(path);
+          }
+          return (value as (...values: unknown[]) => unknown).call(target, path, ...rest);
+        };
+      }
+      return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+    },
+  }) as RevisionFileSystem;
+  return { view, read, placeholderReads };
+};
+
 const run = async (runner: RunnerName, projectId: string, parameters: Readonly<Record<string, number>>) => {
   const live = rootedFor(projectId);
   const { entries } = fixturePlan();
   const saveSize = parameters['saveBytes'] ?? 1024 * 1024;
   switch (runner) {
+    case 'cold-fill': {
+      /*
+       * S21's and S5's fill (E1b): a store over the checkout, then the fixture written by the revisions package's own
+       * tree write with each file's blob id, as a clone's checkout writes every file of its revision, and that tree
+       * recorded as the head. What the store's setup wrote is written again by the fill.
+       */
+      const { raw, port, actors } = revisionsOver(projectId);
+      const measured = await measure(async () => {
+        await port.init({ author: { name: 'Scenario Person', email: 'scenarios@tau.invalid' } });
+        const setup = await captureRevisionTree(raw, { exclude: (path) => !tauPathPolicy.classify(path).versioned });
+        for (const { path } of setup.entries()) {
+          // oxlint-disable-next-line no-await-in-loop -- a handful of setup files, removed before the fill rewrites them.
+          await raw.unlink(path);
+        }
+        const files = await checkoutMaterializer(projectId, { objectFormat: 'sha1' })(
+          new ImmutableRevisionTree([
+            ...entries.map((entry): [string, Uint8Array<ArrayBuffer>, '100644'] => [
+              entry.path,
+              checkoutBytes(entry),
+              '100644',
+            ]),
+            ...setup
+              .entries()
+              .map(({ path, content, mode }): [string, Uint8Array<ArrayBuffer>, typeof mode] => [path, content, mode]),
+          ]),
+          new ImmutableRevisionTree([]),
+        );
+        const cut = await drive<{ treeId: string; cutId: string }>(actors.checkout.cut, {
+          checkoutId: 'live',
+          trigger: 'save',
+        });
+        const written = await drive<{ revisionId: string }>(actors.checkout.writeRevision, {
+          checkoutId: 'live',
+          cutId: cut.cutId,
+          treeId: cut.treeId,
+          parents: [],
+          trigger: 'save',
+          leaseIds: [],
+        });
+        await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(written.revisionId) });
+        return { files };
+      });
+      await actors.settled();
+      return measured;
+    }
+    case 'reopen-compare': {
+      /*
+       * A fresh authority's first checkout comparison (`captureTree`, the `capture.tree` span). With `kSaves`, that
+       * comparison runs first, then k files are saved through the authority and the measured one follows.
+       */
+      const counting: { read?: Set<string>; placeholderReads?: Set<string> } = {};
+      const { raw, actors } = revisionsOver(projectId, (checkout) => {
+        const { view, read, placeholderReads } = countingComparisonReads(checkout);
+        counting.read = read;
+        counting.placeholderReads = placeholderReads;
+        return view;
+      });
+      const { kSaves } = parameters;
+      if (kSaves !== undefined) {
+        await drive(actors.checkout.captureTree, { checkoutId: 'live' });
+        const texts = entries.filter((entry) => !entry.lfs && entry.kind === 'text').slice(0, kSaves);
+        for (const entry of texts) {
+          // oxlint-disable-next-line no-await-in-loop -- k ordinary saves, one after another.
+          await raw.writeFile(entry.path, fixtureBytes(entry, 1));
+        }
+      }
+      counting.read?.clear();
+      counting.placeholderReads?.clear();
+      const measured = await measure(async () => {
+        const startedAt = performance.now();
+        await drive(actors.checkout.captureTree, { checkoutId: 'live' });
+        return {
+          compareMilliseconds: performance.now() - startedAt,
+          comparisonViewReads: counting.read?.size ?? 0,
+          placeholderCheckReads: counting.placeholderReads?.size ?? 0,
+          ...(kSaves === undefined ? {} : { kSaves }),
+          trust: trust === 'on' ? 1 : 0,
+        };
+      });
+      await actors.settled();
+      return measured;
+    }
     case 'materialize': {
       const materialize = checkoutApply(projectId);
       const measured = await measure(async () => ({ files: await materialize(entries) }));
@@ -997,7 +1219,7 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
       const payloadBytes = entries.reduce((sum, entry) => sum + entry.size, 0);
       const measured = await measure(async () => {
         const result = await service.commitPendingProjectDirectory({
-          projectId,
+          projectId: projectIdSchema.parse(projectId),
           providerBasePath: project.providerBasePath,
           scope: { backend: 'opfs' },
           files,
@@ -1169,12 +1391,16 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
         projects.set(project.projectId, project);
       }
       await configure();
+      await instrumentSeam();
       return true;
     }
     case 'run': {
       return run(command.runner, command.projectId, command.parameters ?? {});
     }
     case 'probe-start': {
+      /* The second tab's writer gates count from here, as the first tab's count from a measurement's start. */
+      const seam = await attachedSeam();
+      seam.reset();
       startProbe(command.projectId, command.readInterval);
       return true;
     }

@@ -9,11 +9,11 @@ import {
   FolderArchive,
   FolderOpen,
   House,
-  EllipsisVertical,
   Plus,
   RefreshCw,
   Unplug,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { LucideIcon } from 'lucide-react';
 import type { FileSystemBackend } from '@taucad/types';
 import { ExternalLink } from '@taucad/editor-ui/components/external-link';
@@ -169,7 +169,7 @@ function FileActions({
               event.stopPropagation();
             }}
           >
-            <EllipsisVertical className='size-4' />
+            <MoreIcon className='size-4' />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -222,7 +222,7 @@ function FolderActions({
               event.stopPropagation();
             }}
           >
-            <EllipsisVertical className='size-4' />
+            <MoreIcon className='size-4' />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>

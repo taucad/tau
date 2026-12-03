@@ -1,4 +1,5 @@
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { LucideIcon } from 'lucide-react';
 import { Link, matchPath, NavLink, useLocation } from 'react-router';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -38,7 +39,7 @@ function NavMore({ items }: { readonly items: readonly NavMoreItem[] }): React.J
       <DropdownMenu isResponsive>
         <DropdownMenuTrigger asChild>
           <SidebarMenuButton isActive={isActive}>
-            <EllipsisVertical className='size-4 shrink-0' />
+            <MoreIcon className='size-4 shrink-0' />
             <span className='flex-1 truncate'>More</span>
           </SidebarMenuButton>
         </DropdownMenuTrigger>

@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { Archive, Download, EllipsisVertical, Pencil } from 'lucide-react';
+import { Archive, Download, Pencil } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { FloatingPanelMenuButton } from '#components/ui/floating-panel.js';
 import {
   DropdownMenu,
@@ -64,7 +65,7 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
     <DropdownMenu modal={false}>
       <FloatingPanelMenuButton asChild tooltip='Chat options' aria-label='Chat options'>
         <DropdownMenuTrigger>
-          <EllipsisVertical className='size-4' />
+          <MoreIcon className='size-4' />
         </DropdownMenuTrigger>
       </FloatingPanelMenuButton>
       <DropdownMenuContent

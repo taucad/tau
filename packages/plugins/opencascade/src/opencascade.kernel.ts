@@ -40,6 +40,7 @@ import {
   wrapOcForExceptions,
   wrapOcWithTracing,
   occtExplicitTessellationDefaults,
+  openSolidIssues,
 } from '@taucad/occt-core';
 
 import { opencascadeOptionsSchema, opencascadeRenderSchema, opencascadeExportSchemas } from '#opencascade.schemas.js';
@@ -807,9 +808,16 @@ export const opencascadeKernel = defineKernel({
         return { handle: [] };
       }
 
+      // An operation that leaves a solid open still meshes; the build must not read as ready for it.
+      const issues = openSolidIssues(
+        context.oc,
+        'opencascade',
+        shapeEntries.map(({ shape, name }, index) => ({ name: name ?? `Shape ${index + 1}`, index, shape })),
+      );
+
       // Tessellation is deferred to meshGeometry — the raw TopoDS shapes are the
       // handle, and a BRep-only export never pays for a display mesh.
-      return { handle: retainShapeEntries(shapeEntries) };
+      return { handle: retainShapeEntries(shapeEntries), ...(issues.length > 0 ? { issues } : {}) };
     } catch (error) {
       if (error instanceof OcctBuildError) {
         throw error;

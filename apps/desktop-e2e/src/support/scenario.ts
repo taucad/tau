@@ -46,11 +46,17 @@ export const composerOf = (page: Page): Locator => page.locator(composerSelector
  * presses *Toggle Chat lane*, which makes chat the auxiliary. The home page
  * has no lanes and its composer is already visible.
  *
+ * A hidden lane is a 0-width Allotment view (`width: 0px`), not `display: none`, and the composer and agent trigger
+ * overflowing it keep a non-empty box, so Playwright still calls them visible while other panes cover them. The lane
+ * counts as shown only when the project workspace does not report `data-chat-lane="hidden"`. Pages with no lanes have
+ * no such attribute.
+ *
  * @param page - The renderer page.
  * @returns The visible composer.
  */
 export const revealComposer = async (page: Page): Promise<Locator> => {
   const composer = composerOf(page);
+  const hiddenLane = page.locator('[data-chat-lane="hidden"]');
   const toggle = page
     .getByRole('button', { name: 'Toggle Chat lane', exact: true, pressed: false })
     .filter({ visible: true })
@@ -58,7 +64,7 @@ export const revealComposer = async (page: Page): Promise<Locator> => {
   await expect
     .poll(
       async () => {
-        if (await composer.isVisible()) {
+        if ((await composer.isVisible()) && (await hiddenLane.count()) === 0) {
           return true;
         }
         if (await toggle.isVisible()) {
@@ -117,26 +123,174 @@ export const expectSignedIn = async (page: Page): Promise<void> => {
   expect(session.body, 'the desktop shell is not authenticated').not.toBe('null');
 };
 
+/** Whether keyboard focus is in a composer's editor, where the + menu hands it back once its work is done. */
+const isComposerEditorFocused = async (page: Page): Promise<boolean> =>
+  page.evaluate((selector) => (document.activeElement?.closest(selector) ?? null) !== null, composerSelector);
+
+/** Wait for the + menu's hand-back of focus to the composer's editor, which runs a frame after the menu is done. */
+const expectComposerEditorFocused = async (page: Page, timeout = 30_000): Promise<void> => {
+  await expect
+    .poll(async () => isComposerEditorFocused(page), {
+      message: 'The + menu must hand focus back to the composer',
+      timeout,
+    })
+    .toBe(true);
+};
+
+/** The composer frame on screen, on the home page and inside a project alike. */
+const composerFrameOf = (page: Page): Locator =>
+  page.locator('[class*="group/chat-textarea"]').filter({ visible: true }).first();
+
+/** The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. */
+const composerAddButton = (page: Page): Locator =>
+  composerFrameOf(page).getByRole('button', { name: 'Add', exact: true });
+
 /**
- * Point the composer's location toggle at the picked folder.
+ * Which generation of the composer's kernel and location pickers a build draws.
+ *
+ * - `add-menu`: the + menu's Kernel and Location views (#2902), what every build since draws.
+ * - `pills`: the bar's `Kernel: …` pill and `Create in …` location chip that #2902 replaced.
+ *
+ * Only T-REH.2's producer can be on `pills`: it is the newest published staging release, built at its own commit, and
+ * that commit can predate #2902 while the helpers driving it are the candidate's. Every other launch is the build
+ * under test, so the helpers default to `add-menu` and never fall back on their own.
+ */
+export type ComposerPickers = 'add-menu' | 'pills';
+
+/**
+ * Read which pickers this build draws. Both generations draw the + in the composer's bar, and a `pills` build draws
+ * its kernel pill in that same bar in the same render, so once the + is on screen the pill's absence is an answer.
+ *
+ * @param page - The renderer, on Home, with the composer on screen.
+ * @returns The build's picker generation.
+ */
+export const detectComposerPickers = async (page: Page): Promise<ComposerPickers> => {
+  await expectVisible(composerAddButton(page));
+  return (await composerFrameOf(page).locator('[data-slot="kernel-pill"]').count()) > 0 ? 'pills' : 'add-menu';
+};
+
+/** The `pills` generation's location chip, named `Create in <location>`. */
+const locationChipOf = (page: Page): Locator => page.getByRole('button', { name: /^Create in /u }).first();
+
+const escapeRegExp = (text: string): string => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+
+/** A setting's row in the + menu, named by the setting and, when given, exactly what it is set to. */
+const addMenuSettingRow = (page: Page, name: 'Kernel' | 'Location', value?: string): Locator => {
+  const setTo = value === undefined ? '' : `\\s*${escapeRegExp(value)}$`;
+  return page.getByRole('option', { name: new RegExp(`^${name}${setTo}`, 'u') });
+};
+
+/** Close the + menu with Escape and wait until it has handed focus back to the editor. */
+const closeAddMenu = async (page: Page): Promise<void> => {
+  await page.keyboard.press('Escape');
+  await expectComposerEditorFocused(page);
+};
+
+/** Open one of the + menu's views, Kernel or Location, as a person does: +, then the setting's row. */
+const openAddMenuView = async (page: Page, name: 'Kernel' | 'Location', timeout = 30_000): Promise<void> => {
+  await composerAddButton(page).click();
+  const row = addMenuSettingRow(page, name);
+  await expectVisible(row, timeout);
+  await row.first().click();
+  await expectVisible(page.getByRole('option', { name: /^Back/u }));
+};
+
+/**
+ * Read what the + menu says a setting is set to, with the menu opened and closed again.
+ *
+ * @param page - The renderer page.
+ * @param name - The setting.
+ * @returns The setting's value as the menu shows it, e.g. `Auto`, `Auto · OpenSCAD` or `Home`.
+ */
+export const readComposerSetting = async (page: Page, name: 'Kernel' | 'Location'): Promise<string> => {
+  await composerAddButton(page).click();
+  try {
+    const row = addMenuSettingRow(page, name).first();
+    await expectVisible(row);
+    const text = (await row.textContent()) ?? '';
+    return text.replace(new RegExp(`^${name}`, 'u'), '').trim();
+  } finally {
+    await closeAddMenu(page);
+  }
+};
+
+/**
+ * Expect the + menu to say the composer creates in this location, then close it again.
+ *
+ * @param page - The renderer, on Home.
+ * @param label - The location's name, e.g. `Home` or a folder's name.
+ * @param options - How the location is read.
+ * @param options.settleTimeout - How long the location may take to settle, in milliseconds.
+ * @param options.pickers - The build's picker generation (`detectComposerPickers`); the build under test is `add-menu`.
+ */
+export const expectComposerLocation = async (
+  page: Page,
+  label: string,
+  options: { readonly settleTimeout?: number; readonly pickers?: ComposerPickers } = {},
+): Promise<void> => {
+  const { settleTimeout = 30_000, pickers = 'add-menu' } = options;
+  if (pickers === 'pills') {
+    await expect
+      .poll(async () => locationChipOf(page).getAttribute('aria-label'), { timeout: settleTimeout })
+      .toBe(`Create in ${label}`);
+    return;
+  }
+  await composerAddButton(page).click();
+  await expectVisible(addMenuSettingRow(page, 'Location', label), settleTimeout);
+  await closeAddMenu(page);
+};
+
+/**
+ * Connect a folder from the `pills` generation's location chip. Its picker stays open while the connect runs and
+ * closes when it finishes, then queues its request to focus the composer for the next frame; a picker opened before
+ * that request ran would be closed under the click. So this waits for the picker to close and two frames to pass.
+ */
+const connectFolderFromLocationChip = async (page: Page): Promise<void> => {
+  const connect = page.getByRole('button', { name: /Connect a folder/u });
+  await locationChipOf(page).click();
+  await connect.first().click();
+  await expect.poll(async () => connect.count(), { timeout: 60_000 }).toBe(0);
+  await page.evaluate(
+    async () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+};
+
+/**
+ * Connect a folder from the + menu's Location view. The native dialog is answered by `TAU_E2E_PICK_DIRECTORY`, so the
+ * folder is registered without a modal. The menu closes on the choice and the connect hands focus back to the editor
+ * when it finishes, so that hand-back is what this waits for: a + opened before it would be closed under the click.
+ *
+ * @param page - The renderer, on Home.
+ * @param pickers - The build's picker generation (`detectComposerPickers`); the build under test is `add-menu`.
+ */
+export const connectFolderFromComposer = async (page: Page, pickers: ComposerPickers = 'add-menu'): Promise<void> => {
+  await parkPointer(page);
+  if (pickers === 'pills') {
+    await connectFolderFromLocationChip(page);
+    return;
+  }
+  await openAddMenuView(page, 'Location');
+  await page.getByRole('option', { name: /^Connect a folder/u }).click();
+  await expectComposerEditorFocused(page, 60_000);
+};
+
+/**
+ * Point the composer's creation location at the picked folder.
  *
  * @param session - The launched app.
  * @returns Nothing.
  */
 export const connectPickedFolder = async (session: DesktopSession): Promise<void> => {
   const { page } = session;
-  await parkPointer(page);
-  const trigger = page.getByRole('button', { name: /^Create in /u }).first();
-  await trigger.click();
-  await page
-    .getByRole('button', { name: /Connect a folder/u })
-    .first()
-    .click();
-  /* The native dialog is answered by `TAU_E2E_PICK_DIRECTORY`, so the folder
-   * is registered without a modal, and the trigger renames itself. */
-  await expect
-    .poll(async () => trigger.getAttribute('aria-label'), { timeout: 60_000 })
-    .toBe(`Create in ${basename(session.pickedDirectory)}`);
+  await connectFolderFromComposer(page);
+  await expectComposerLocation(page, basename(session.pickedDirectory), { settleTimeout: 60_000 });
 };
 
 /** The agents the sheet's Agent row opens. */
@@ -273,17 +427,30 @@ export const chooseNewProjectKernel = async (page: Page, kernelName: string): Pr
 };
 
 /**
- * Choose the CAD kernel from the composer's kernel picker. Home starts on Auto, and the picker is a searchable list
- * whose rows lead with the kernel's name (a badge may follow with no space), so the search narrows it to that kernel before the row is chosen.
+ * Choose the CAD kernel from the + menu's Kernel view (#2902). Home starts on Auto. The view lists every kernel this
+ * host offers, each row leading with the kernel's name (a badge and its one-line summary follow with no space), so the
+ * row is matched by that leading name. On the `pills` generation the kernel pill opens a searchable list instead, so
+ * the search narrows it to that kernel before the row is chosen.
+ *
+ * @param page - The renderer page.
+ * @param kernelName - The kernel's name, e.g. `OpenSCAD`.
+ * @param pickers - The build's picker generation (`detectComposerPickers`); the build under test is `add-menu`.
  */
-export const selectKernel = async (page: Page, kernelName: string): Promise<void> => {
+export const selectKernel = async (
+  page: Page,
+  kernelName: string,
+  pickers: ComposerPickers = 'add-menu',
+): Promise<void> => {
+  if (pickers === 'pills') {
+    await composerFrameOf(page).locator('[data-slot="kernel-pill"]').first().click();
+    await page.getByPlaceholder('Search kernels…').fill(kernelName);
+  } else {
+    await openAddMenuView(page, 'Kernel');
+  }
   await page
-    .getByRole('button', { name: /^Kernel: /u })
+    .getByRole('option', { name: new RegExp(`^${escapeRegExp(kernelName)}`, 'u') })
     .first()
     .click();
-  await page.getByPlaceholder('Search kernels…').fill(kernelName);
-  const leading = new RegExp(`^${kernelName.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}`, 'u');
-  await page.getByRole('option', { name: leading }).first().click();
   await parkPointer(page);
 };
 

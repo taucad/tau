@@ -115,6 +115,12 @@ export type WorkerTimingSpan = (typeof workerTimingSpans)[number];
  * - `trust.unmarked`: writes the trust table did not mark (STO-25 E1a): it refused or did not answer in time. Each is
  *   written all the same.
  * - `trust.debt`: writes whose record failed, so their mark stays open until the paths are measured.
+ * - `compare.trusted` / `compare.measured`: paths a checkout comparison took from trusted rows, and those it measured
+ *   (E1b; not counted yet).
+ * - `compare.listing-objects`: head tree objects a checkout comparison read for its listing pruned by subtree id (0
+ *   when its rows are the head's; E1b-HL).
+ * - `trust.measure-refused`: measures whose record the trust table refused: the epoch or the row's version moved, or a
+ *   mark named the path (E1b; not counted yet).
  *
  * The discovery index (fast-path blueprint FW2) moves the sweep, audit, cold and unretained counters.
  *
@@ -135,6 +141,7 @@ export const workerTimingCounters = [
   'changesets',
   'uncommitted.verified',
   'uncommitted.removed',
+  'uncommitted.held',
   'uncommitted.puts',
   'uncommitted.deleteFailed',
   'watch.pathEvents',
@@ -161,6 +168,9 @@ export const workerTimingCounters = [
   'io.background.stalled',
   'trust.unmarked',
   'trust.debt',
+  /* Open marks recovered (a dead writer's, or this realm's debt), and paths recovery flagged as possibly incomplete. */
+  'trust.recovered',
+  'trust.flagged',
   /* An OPFS replace that could not stage (no staging directory, no sync handle) and wrote the old way instead. */
   'fs.replace.downgraded',
   /* The same, by what refused: no primitive at all, or the refusal's DOMException name. */
@@ -171,9 +181,15 @@ export const workerTimingCounters = [
   'fs.replace.downgraded.NotFoundError',
   'fs.replace.downgraded.SecurityError',
   'fs.replace.downgraded.other',
-  /* Dead owner staging directories the sweep kept because they hold staged files, and those files' bytes. */
+  /* Dead owner staging directories the sweep kept after recovery, and their files' bytes: a sibling a flag keeps, a
+   * path recovery could not decide, a token held, or an owner the trust table does not know. */
   'fs.staging.kept',
   'fs.staging.keptBytes',
+  /* Trust from rows (E1b): paths a comparison trusted and measured, and measures whose record was refused. */
+  'compare.trusted',
+  'compare.measured',
+  'compare.listing-objects',
+  'trust.measure-refused',
 ] as const;
 
 /** One counter's name. @public */

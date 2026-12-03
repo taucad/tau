@@ -11,14 +11,18 @@ import {
   chatComposerCollapsibleControlsClassName,
   chatComposerEditorAreaClassName,
   chatComposerEditorTextClassName,
-  chatComposerGhostPillClassName,
   chatComposerMainEditorAreaClassName,
   chatComposerModelTriggerClassName,
   chatComposerPlaceholder,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ServedSendButton } from '#components/chat/chat-textarea-submit-button.js';
 import { HandOffSlot } from '#components/hand-off/hand-off-slot.js';
-import { draftHintAttribute, handOffBoxAttribute, queuedSendStatusSlot } from '#components/hand-off/hand-off.js';
+import {
+  draftHintAttribute,
+  handOffBoxAttribute,
+  handOffSendAttribute,
+  queuedSendStatusSlot,
+} from '#components/hand-off/hand-off.js';
 import type { HandOffTarget } from '#components/hand-off/hand-off-store.js';
 
 /**
@@ -97,28 +101,30 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
 
 /**
  * The served composer's bar (programme control's ruling, 2026-11-16T13:30Z; F7b): each control the rich bar draws at
- * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves, inert. The
+ * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves. The
  * mode and model controls follow the chat's agent and model, which the frame cannot read before the route chunk, so
  * their boxes are reserved empty: the mode at its icon face, the model at its pending face. Their labels arrive into
- * the reserved boxes at adoption (label parity is A10's).
+ * the reserved boxes at adoption (label parity is A10's). Every control but Send is inert; Send queues the input's
+ * text for the live composer, as Enter does (operator decision 2026-12-02: on a phone, where return is a line break,
+ * it is the only way to send early).
  *
  * @returns The bar.
  */
 function ServedComposerBar(): React.JSX.Element {
   return (
-    <div inert data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto mb-2 shrink-0')}>
-      <div data-slot='composer-left' className={chatComposerBarLeftClassName}>
+    <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto mb-2 shrink-0')}>
+      <div inert data-slot='composer-left' className={chatComposerBarLeftClassName}>
         <Button variant='ghost' size='sm' aria-label='Add' className={chatComposerAddTriggerClassName}>
           <Plus className='size-4' aria-hidden='true' />
         </Button>
         <div
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
         >
           <span
             data-slot='mode-placeholder'
             aria-hidden='true'
-            className={cn(chatComposerGhostPillClassName, 'flex w-7 items-center justify-center px-0')}
+            className={cn(chatComposerAddTriggerClassName, 'flex items-center justify-center')}
           >
             <span className='size-4' />
           </span>
@@ -126,8 +132,9 @@ function ServedComposerBar(): React.JSX.Element {
       </div>
       <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <div
+          inert
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
         >
           <span
             data-slot='agent-trigger-placeholder'
@@ -137,7 +144,7 @@ function ServedComposerBar(): React.JSX.Element {
             <span className='h-3 w-20 shrink-0' />
           </span>
         </div>
-        <ServedSendButton isEmpty />
+        <ServedSendButton isEmpty {...{ [handOffSendAttribute]: '' }} />
       </div>
     </div>
   );

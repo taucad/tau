@@ -70,7 +70,7 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import type { HostEvidence, RunRating } from '@taucad/agent-observability/host-evidence';
+import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
 import type { ForwardEntry, WorkerTelemetry } from '#telemetry/worker-forwarding.js';
@@ -129,8 +129,11 @@ export type BrowserProjectHost = Readonly<{
   stoppability: (chatId: string) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
   presented: (chatId: string, runId: string, at: number) => void;
-  /** The account rated a run; reported only on the feedback plane, when ratings are allowed (T12). */
-  rated: (rating: RunRating) => void;
+  /**
+   * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
+   * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
+   */
+  rated: (rating: RunRating) => Promise<RatingAnswer>;
   /** Serve one stream; closing it only detaches (D17). */
   connect: (port: MessagePort) => void;
   /** Swap in fresh bridges, as after a file-manager restart; the launcher and its runs stay (RV1-F1). */
@@ -715,13 +718,18 @@ const createRuntimeRpcClients = (options: {
   });
 };
 
-/** The project's own OPFS directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). */
-const opfsProjectDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
+/**
+ * The project's OPFS `.tau/chats` directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). The agent
+ * host is handed this directory, not the project's, so it writes only chat records outside the write seam (STO-25 E1a).
+ */
+const opfsChatsDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
   try {
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
+    const project = await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
       create: false,
     });
+    const state = await project.getDirectoryHandle('.tau', { create: true });
+    return await state.getDirectoryHandle('chats', { create: true });
   } catch (error) {
     throw Object.assign(new Error('Project event storage is not writable.'), {
       code: 'STORAGE_NOT_WRITABLE',
@@ -769,6 +777,18 @@ export const closeParameterActors = async (actors: ReadonlyMap<string, Parameter
   );
   return results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
 };
+
+/**
+ * A rating's answer from a host composed with no evidence (chat reconnect D11): `held` when the page knew nobody is
+ * signed in, so there is nothing to report it under; `pending` when it could not read the session, so the page
+ * delivers it again to a host composed once the session is read.
+ *
+ * @param provide - The provide message's session facts.
+ * @returns The answer.
+ * @public
+ */
+export const ratingAnswerWithoutEvidence = (provide: Readonly<{ sessionUnread?: true | undefined }>): RatingAnswer =>
+  provide.sessionUnread === true ? 'pending' : 'held';
 
 /**
  * Open one project host from the ports and defaults the page provided (RH-S8, RH-S12). A failure part way closes
@@ -1126,7 +1146,7 @@ const composeProjectHost = async (
   let cachedSkills: Awaited<ReturnType<SkillResolver['getPromptSkillListing']>> = [];
   const opfs =
     storageBackend === 'opfs' && durability === 'exclusive-append'
-      ? await opfsProjectDirectory(provide.projectStorage.providerBasePath)
+      ? await opfsChatsDirectory(provide.projectStorage.providerBasePath)
       : undefined;
   const gatewayOptions = {
     baseUrl: provide.gatewayBaseUrl,
@@ -1196,7 +1216,7 @@ const composeProjectHost = async (
               },
               durability,
             }
-          : { kind: 'opfs', directory: opfs },
+          : { kind: 'opfs', chats: opfs },
       /* A peer's append storm on this log arrives once per committed changeset (D6, D23). */
       observeLog: createRootedLogObserver(projectRoot),
       visibility: worker.visibility,
@@ -1258,9 +1278,7 @@ const composeProjectHost = async (
     presented: (chatId, runId, at) => {
       evidence?.onPresented(chatId, runId, at);
     },
-    rated: (rating) => {
-      evidence?.onRated(rating);
-    },
+    rated: async (rating) => (evidence === undefined ? ratingAnswerWithoutEvidence(provide) : evidence.rate(rating)),
     connect: (port) => {
       const channel = serveAgentChannel(port, launcher, {
         build: agentHostWorkerBuild,

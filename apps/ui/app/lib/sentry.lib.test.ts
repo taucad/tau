@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ErrorEvent } from '@sentry/react';
 import * as Sentry from '@sentry/react';
 import { GraphicsContextUnavailableError } from '@taucad/viewer/graphics/graphics-backend';
+import { notePageHide, notePageShow } from '@taucad/ui-core/lib/page-visibility';
+import { readCodeLoadWorkerTags } from '#offline/code-load-tags.js';
 import type { StaleBuildTag } from '#lib/stale-build-recovery.js';
 import {
   beforeSendSentryEvent,
@@ -233,6 +235,24 @@ const moduleImportEvent = (): ErrorEvent => ({
 
 const moduleImportFailure = new TypeError('Importing a module script failed.');
 
+/** The events a Sentry client started with `beforeSend` hands its transport. */
+const startSentry = (beforeSend: ReturnType<typeof createBeforeSend>): ErrorEvent[] => {
+  const sent: ErrorEvent[] = [];
+  Sentry.init({
+    dsn: 'https://public@o0.ingest.sentry.io/0',
+    defaultIntegrations: false,
+    transport: () => ({
+      send: async (envelope) => {
+        sent.push((envelope as [unknown, Array<[{ type: string }, ErrorEvent]>])[1][0]![1]);
+        return {};
+      },
+      flush: async () => true,
+    }),
+    beforeSend,
+  });
+  return sent;
+};
+
 describe('createBeforeSend', () => {
   it('should keep a module import failure a deploy explains, tagged and grouped apart at level info', async () => {
     const describeFailure = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
@@ -291,14 +311,81 @@ describe('createBeforeSend', () => {
     }
   });
 
+  it('should deliver a failure without the worker’s answer once the page is hidden while it waits (R7)', async () => {
+    // A worker that controls the page and never answers, asked with a wait far past the test's own timeout: only the
+    // page's hide can end it.
+    const postMessage = vi.fn();
+    const sent = startSentry(
+      createBeforeSend(
+        async () => 'undecided',
+        async () => readCodeLoadWorkerTags({ container: { controller: { postMessage } }, wait: 60_000 }),
+      ),
+    );
+    try {
+      Sentry.captureException(new TypeError('Importing a module script failed.'));
+      await vi.waitFor(() => {
+        expect(postMessage).toHaveBeenCalledOnce();
+      });
+      expect(sent).toHaveLength(0);
+
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      notePageHide(false);
+      globalThis.dispatchEvent(new Event('pagehide'));
+
+      await vi.waitFor(() => {
+        expect(sent).toHaveLength(1);
+      });
+      expect(sent[0]?.tags).toMatchObject({ controlled: 'true', version_whole: 'unknown', stale_build: 'undecided' });
+    } finally {
+      notePageShow();
+      vi.restoreAllMocks();
+      // Bounded: an unbounded close waits for the event a regression holds, past the test's own timeout.
+      await Sentry.close(1000);
+    }
+  });
+
+  it('should deliver a failure on a page whose service worker cannot be read (storage blocked), uncontrolled (R7)', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      get: () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      },
+    });
+    const sent = startSentry(createBeforeSend(async () => 'current'));
+    try {
+      Sentry.captureException(new TypeError('Importing a module script failed.'));
+      await Sentry.flush(1000);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown', stale_build: 'current' });
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+      await Sentry.close(1000);
+    }
+  });
+
+  it('should tag a module import failure with the page’s service worker (R7)', async () => {
+    const beforeSend = createBeforeSend(
+      async () => 'current',
+      async () => ({ controlled: 'true', version_whole: 'false' }),
+    );
+
+    const sent = await beforeSend(moduleImportEvent(), { originalException: moduleImportFailure });
+
+    expect(sent?.tags).toMatchObject({ stale_build: 'current', controlled: 'true', version_whole: 'false' });
+  });
+
   it('should not probe the server for any other error', () => {
     const decide = vi.fn(async (_failure: unknown): Promise<StaleBuildTag> => 'superseded');
-    const beforeSend = createBeforeSend(decide);
 
-    const sent = beforeSend(rejectionEvent('generic'), { originalException: new Error('boom') });
+    const describeWorker = vi.fn(async () => ({ controlled: 'true', version_whole: 'true' }) as const);
+    const sent = createBeforeSend(decide, describeWorker)(rejectionEvent('generic'), {
+      originalException: new Error('boom'),
+    });
 
     expect(sent).not.toBeInstanceOf(Promise);
     expect(decide).not.toHaveBeenCalled();
+    expect(describeWorker).not.toHaveBeenCalled();
   });
 });
 
@@ -356,6 +443,8 @@ describe('sentryIntegrations', () => {
 
       expect(Sentry.getIsolationScope().getSession()?.sid).toBe(before);
     } finally {
+      // The session lives on the isolation scope, which outlives the client: end it, or the next client sends it.
+      Sentry.endSession();
       await Sentry.close();
     }
   });

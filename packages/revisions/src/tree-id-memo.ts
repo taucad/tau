@@ -206,26 +206,31 @@ export const recordBlobOid = (content: Uint8Array<ArrayBuffer>, format: ObjectFo
 export const hasBlobOid = (content: Uint8Array<ArrayBuffer>, format: ObjectFormat): boolean =>
   blobOids.get(content)?.[format] !== undefined;
 
+/* The bytes of a file known by its id alone, in a tree object no caller is given. */
+const noBytes = new Uint8Array();
 /* Whole trees: the gate, the claim and the port's write ask of one tree. */
 const treeObjects = new WeakMap<ImmutableRevisionTree, Partial<Record<ObjectFormat, TreeObject>>>();
 
-type TreeNode = {
-  readonly files: Map<string, RevisionTreeFile>;
-  readonly directories: Map<string, TreeNode>;
+type TreeNode<File = RevisionTreeFile> = {
+  readonly files: Map<string, File>;
+  readonly directories: Map<string, TreeNode<File>>;
 };
 
-const emptyNode = (): TreeNode => ({ files: new Map(), directories: new Map() });
+const emptyNode = <File>(): TreeNode<File> => ({
+  files: new Map(),
+  directories: new Map(),
+});
 
 /* Fold a flat path-keyed tree into the nested shape a git tree object has. */
-const nodeOf = (tree: ImmutableRevisionTree): TreeNode => {
-  const root = emptyNode();
-  for (const [path, file] of revisionTreeFiles(tree)) {
+const nodeOf = <File>(files: Iterable<readonly [string, File]>): TreeNode<File> => {
+  const root = emptyNode<File>();
+  for (const [path, file] of files) {
     const segments = path.split('/');
     let node = root;
     for (const segment of segments.slice(0, -1)) {
       let child = node.directories.get(segment);
       if (child === undefined) {
-        child = emptyNode();
+        child = emptyNode<File>();
         node.directories.set(segment, child);
       }
       node = child;
@@ -286,7 +291,31 @@ export type TreeIdMemo = Readonly<{
    * @returns The root tree object.
    */
   treeObject: (tree: ImmutableRevisionTree, format: ObjectFormat) => TreeObject;
+  /**
+   * The tree id of files known by their blob ids alone (E1b): no bytes are
+   * read or hashed, only the tree objects. Through the same directory slots as
+   * {@link TreeIdMemo.treeId}, so equal directories are equal text whichever
+   * way their ids came.
+   *
+   * @param files - Each file's mode and blob id, by its tree path.
+   * @param format - The store's recorded object hash; every id must be a lowercase hexadecimal id in it, which the
+   *   caller checks: one of another form would digest a wrong tree.
+   * @returns Lowercase hexadecimal tree object id.
+   */
+  treeIdOfEntries: (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat) => string;
+  /**
+   * {@link TreeIdMemo.treeIdOfEntries} as the object graph, every subtree's id on it (HL-M): what a head listing is
+   * pruned against. Its blobs have no bytes.
+   *
+   * @param files - Each file's mode and blob id, by its tree path.
+   * @param format - The store's recorded object hash, as for {@link TreeIdMemo.treeIdOfEntries}.
+   * @returns The root tree object.
+   */
+  treeObjectOfEntries: (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat) => TreeObject;
 }>;
+
+/** One file of a tree, known by its mode and blob id alone. @internal */
+export type TreeEntryId = Readonly<{ mode: string; oid: string }>;
 
 /**
  * A tree-node memo (E3).
@@ -308,11 +337,20 @@ export type TreeIdMemo = Readonly<{
 export const createTreeIdMemo = (): TreeIdMemo => {
   const directories = new Map<string, Readonly<{ text: string; oid: string }>>();
 
-  /* One walk: the format it hashes in and the directories it reached. */
-  const hashNode = (
-    node: TreeNode,
+  /*
+   * One walk: the format it hashes in, the directories it reached, and how one of its files becomes a blob entry. The
+   * walk over a tree's bytes and the walk over ids alone (E1b) each pass their own, so neither file is ever taken for
+   * the other.
+   */
+  type Walk<File> = Readonly<{
+    format: ObjectFormat;
+    visited: Set<string>;
+    blob: (file: File) => Readonly<{ oid: string; content: Uint8Array<ArrayBuffer> }>;
+  }>;
+  const hashNode = <File extends Readonly<{ mode: string }>>(
+    node: TreeNode<File>,
     slot: string,
-    walk: Readonly<{ format: ObjectFormat; visited: Set<string> }>,
+    walk: Walk<File>,
   ): TreeObject => {
     const { format, visited } = walk;
     type SortedEntry = TreeObject['entries'][number] & Readonly<{ sortKey: Uint8Array<ArrayBuffer> }>;
@@ -322,9 +360,8 @@ export const createTreeIdMemo = (): TreeIdMemo => {
           name,
           mode: file.mode,
           sortKey: textEncoder.encode(name),
-          oid: blobOid(file.content, format),
+          ...walk.blob(file),
           type: 'blob',
-          content: file.content,
         }),
       ),
       ...[...node.directories].map(([name, child]): SortedEntry => {
@@ -359,21 +396,42 @@ export const createTreeIdMemo = (): TreeIdMemo => {
     });
   };
 
+  /* One whole tree; a directory it no longer has keeps no slot. */
+  const hashTree = <File extends Readonly<{ mode: string }>>(
+    files: Iterable<readonly [string, File]>,
+    format: ObjectFormat,
+    blob: Walk<File>['blob'],
+  ): TreeObject => {
+    const visited = new Set<string>();
+    const object = hashNode(nodeOf(files), format, { format, visited, blob });
+    for (const slot of directories.keys()) {
+      if (!visited.has(slot) && (slot === format || slot.startsWith(`${format}/`))) {
+        directories.delete(slot);
+      }
+    }
+    return object;
+  };
+
   const treeObject = (tree: ImmutableRevisionTree, format: ObjectFormat): TreeObject => {
     const held = treeObjects.get(tree) ?? {};
     if (held[format] === undefined) {
-      const visited = new Set<string>();
-      held[format] = hashNode(nodeOf(tree), format, { format, visited });
-      /* A directory the tree no longer has keeps no slot. */
-      for (const slot of directories.keys()) {
-        if (!visited.has(slot) && (slot === format || slot.startsWith(`${format}/`))) {
-          directories.delete(slot);
-        }
-      }
+      held[format] = hashTree(revisionTreeFiles(tree), format, (file: RevisionTreeFile) => ({
+        oid: blobOid(file.content, format),
+        content: file.content,
+      }));
       treeObjects.set(tree, held);
     }
     return held[format];
   };
 
-  return { treeId: (tree, format) => treeObject(tree, format).oid, treeObject };
+  /* A file known by its id alone (E1b) is never hashed, and has no bytes to write. */
+  const treeObjectOfEntries = (files: ReadonlyMap<string, TreeEntryId>, format: ObjectFormat): TreeObject =>
+    hashTree(files, format, (file: TreeEntryId) => ({ oid: file.oid, content: noBytes }));
+
+  return {
+    treeId: (tree, format) => treeObject(tree, format).oid,
+    treeObject,
+    treeIdOfEntries: (files, format) => treeObjectOfEntries(files, format).oid,
+    treeObjectOfEntries,
+  };
 };

@@ -68,6 +68,7 @@ import { isCodeLoadFailure, setCodeLoadFailureSink } from '@taucad/ui-core/lib/c
 import { isPageHidden, notePageHide, notePageShow } from '@taucad/ui-core/lib/page-visibility';
 import { readSessionStorage } from '@taucad/ui-core/lib/session-storage';
 import { isWeakKey } from '@taucad/ui-core/lib/weak-key';
+import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 
 /**
  * What a module load failure turned out to be.
@@ -901,14 +902,21 @@ const getPageRecovery = (): StaleBuildRecovery => {
     canReloadSafely: () => !hasUserInteracted && performance.now() <= autoReloadWindow,
   });
   const recovery = pageRecovery;
-  // An error sent without the SDK is tagged as `beforeSend` would tag it.
+  // An error sent without the SDK is tagged as `beforeSend` would tag it, the page's service worker included (R7).
   setErrorDescriber({
     now: (failure): Readonly<Record<string, string>> =>
+      isStaleModuleError(failure)
+        ? // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
+          { ...readCodeLoadWorkerTagsNow(), stale_build: recovery.tagNow(failure) }
+        : {},
+    settled: async (failure): Promise<Readonly<Record<string, string>>> => {
+      if (!isStaleModuleError(failure)) {
+        return {};
+      }
+      const [tag, worker] = await Promise.all([recovery.classifySettled(failure), readCodeLoadWorkerTags()]);
       // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
-      isStaleModuleError(failure) ? { stale_build: recovery.tagNow(failure) } : {},
-    settled: async (failure): Promise<Readonly<Record<string, string>>> =>
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
-      isStaleModuleError(failure) ? { stale_build: await recovery.classifySettled(failure) } : {},
+      return { ...worker, stale_build: tag };
+    },
   });
   return pageRecovery;
 };

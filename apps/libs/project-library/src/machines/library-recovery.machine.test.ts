@@ -8,6 +8,7 @@
  * Path table: pure traversal never answers the journal read, so `loading` is the one state it reaches; the `ready`
  * regions are swept on live actors in the totality rows instead.
  */
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { describe, expect, it } from 'vitest';
 import { pathTable, unansweredEvents } from '@taucad/xstate-testing/paths';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
@@ -195,7 +196,13 @@ describe('libraryRecovery', () => {
 
   /* FW3, the operator's "cancel and say so": a permanent delete the authority cancelled removed nothing. */
   describe('a cancelled delete', () => {
-    const cancellation = { operationId: 'o1', projectId: 'p1', reason: 'absent', unavailable: [] } as const;
+    const cancellation = {
+      operationId: 'o1',
+      routeId: migratedWorkingCopyId(projectIdSchema.parse('proj_p10000000000000000000')),
+      projectId: 'p1',
+      reason: 'absent',
+      unavailable: [],
+    } as const;
 
     it('should hold nothing for a replayed cancel, never replay it again, and say so with the loop as its source', async () => {
       const harness = start();

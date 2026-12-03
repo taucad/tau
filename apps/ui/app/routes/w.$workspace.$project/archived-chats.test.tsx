@@ -125,15 +125,19 @@ describe('project archived chats', () => {
     });
   });
 
-  it('loads the complete project archive, newest first, excluding active, foreign and purged records', () => {
+  /*
+   * Project identity W3: the read is the route's working copy's chats, so every archived record there is listed, one
+   * whose record names another project included; the route key is never compared with a record's project.
+   */
+  it('loads the complete archive of the route’s copy, newest first, excluding active and purged records', () => {
     fixture.chats = [...Array.from({ length: 12 }, (_, index) => record(index + 10)), ...fixture.chats];
     open();
     expect(fixture.reads).toHaveBeenCalledWith('project_one', { includeDeleted: true });
     const rows = within(screen.getByRole('list', { name: 'Archived chat list' })).getAllByRole('listitem');
-    expect(rows).toHaveLength(14);
+    expect(rows).toHaveLength(15);
     expect(within(rows[0]!).getByRole('heading', { name: 'Design 21' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Design 3' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Design 4' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Design 4' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Design 5' })).not.toBeInTheDocument();
     expect(rows[0]?.querySelector('time')).toHaveAttribute('datetime', new Date(record(21).deletedAt!).toISOString());
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -185,6 +189,17 @@ describe('project archived chats', () => {
     expect(currentURL().has('archivedChats')).toBe(false);
     expect(currentURL().has('q')).toBe(false);
     expect(currentURL().get('workbench')).toBe('share');
+  });
+
+  it('unarchives a chat of the route’s copy whose record names another project', async () => {
+    const user = userEvent.setup();
+    open('?chat=original&archivedChats=1');
+    await user.click(screen.getByRole('button', { name: 'Unarchive Design 4' }));
+    await waitFor(() => {
+      expect(currentURL().get('chat')).toBe('chat_4');
+    });
+    expect(fixture.restore).toHaveBeenCalledExactlyOnceWith('chat_4');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([undefined, new Error('Storage offline')])(
@@ -266,7 +281,7 @@ describe('project archived chats', () => {
     open('?chat=original&archivedChats=1&q=Design%201');
     await user.click(screen.getByRole('button', { name: 'Delete all' }));
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('all 2 archived chats in this project');
+    expect(dialog).toHaveTextContent('all 3 archived chats in this project');
     await user.click(within(dialog).getByRole('button', { name: 'Delete all' }));
     await waitFor(() => {
       expect(screen.getByText('No archived chats')).toBeInTheDocument();
@@ -274,6 +289,7 @@ describe('project archived chats', () => {
     expect(fixture.purge.mock.calls.map(([id]) => id).toSorted((left, right) => left.localeCompare(right))).toEqual([
       'chat_1',
       'chat_2',
+      'chat_4',
     ]);
     expect(screen.getByRole('button', { name: 'Delete all' })).toBeDisabled();
     await waitFor(() => {

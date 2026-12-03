@@ -199,6 +199,7 @@
     "test:e2e": {
       "executor": "nx:run-commands",
       "metadata": {
+        "queueBuild": false,
         "description": "Suites that launch Playwright Chromium or run Pandoc (canvas Vite config, HTML reference capture). Named test:e2e so `nx affected -t test:e2e` selects them on the CI lane that installs Chromium and Pandoc."
       },
       "inputs": ["default", "^production"],
@@ -330,9 +331,22 @@
         {
           "target": "validate-shell-parity",
           "projects": ["workbench-panes"]
+        },
+        {
+          "target": "check-id-kinds"
         }
       ],
       "cache": false
+    },
+    "check-id-kinds": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Refuses an id brand declared twice and two kinds sharing a prefix of Tau's table (TypeScript policy § 14; third-party prefixes are not considered). Uncached: it scans every tracked source under apps, libs and packages. scripts:validate runs it in Validate workspace on every landing."
+      },
+      "options": {
+        "command": "node scripts/src/check-id-kinds.ts"
+      }
     },
     "check-registry-dependencies": {
       "executor": "nx:run-commands",

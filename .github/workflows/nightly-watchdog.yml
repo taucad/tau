@@ -14,6 +14,9 @@ name: Nightly watchdog
 on:
   schedule:
     - cron: '30 18 * * *'
+    # Staging CD R2 (Brain research/desktop-staging-cd.md): the desktop staging cadence row alone, every 6 hours between
+    # the daily runs, so a stopped staging pipeline pages within hours instead of at the next 18:30.
+    - cron: '47 0,6,12 * * *'
   workflow_dispatch:
     inputs:
       test_alert:
@@ -24,6 +27,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # The open flake owner issues: a never-quarantine flake pages only when its issue is escalated or unclaimed (W9).
+  issues: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -51,4 +56,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
           TEST_ALERT: ${{ inputs.test_alert && '--test-alert' || '' }}
-        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT
+          CADENCE_ONLY: ${{ github.event.schedule == '47 0,6,12 * * *' && '--cadence-only' || '' }}
+        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT $CADENCE_ONLY

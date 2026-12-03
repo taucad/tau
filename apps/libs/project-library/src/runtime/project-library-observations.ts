@@ -572,7 +572,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
              */
             const readerLeases = new Map<string, ObservationLease<void>>();
             const holdReaders = (): void => {
-              const listed = new Set(listing?.projects.map(({ projectId }) => projectId));
+              const listed = new Set<string>(listing?.projects.map(({ projectId }) => projectId));
               for (const [id, lease] of readerLeases) {
                 if (!readers.has(id) || !listed.has(id)) {
                   readerLeases.delete(id);

@@ -2,13 +2,13 @@
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
   "entries": [
     {
-      "test": "app/lib/project-workspace-warmup.test.ts > openProjectWorkspace > warms the layout through the shell once it loads, while link intent warms only the shell",
+      "test": "app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
       "owner": "rifont",
-      "issue": 2964,
+      "issue": 3173,
       "class": "unreproduced",
-      "created": "2026-11-27",
-      "expires": "2026-12-11",
-      "evidence": "2 flake events (retry 2) in its last 4 executions; runs 45944456425, 45962980135"
+      "created": "2026-11-30",
+      "expires": "2026-12-14",
+      "evidence": "2 flake events (retry 2) in its last 29 executions; runs 46446500749, 46523425400"
     }
   ]
 }

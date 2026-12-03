@@ -41,7 +41,9 @@ use super::sid::Sid;
 use super::util::{Error, Local, Owned, Result, check, check_status, from_wide_ptr, wide};
 use crate::appcontainer::{label_aces, split_sacl};
 use crate::journal::{Entry, file_id};
-use crate::overlap::{dacl_flags, dacl_part, dacl_without_all, names_any, names_explicitly, with_flags_of};
+use crate::overlap::{
+    dacl_flags, dacl_part, dacl_without_all, explicit_part, names_any, names_explicitly, with_flags_of,
+};
 use crate::paths::extended;
 use crate::spec::Access;
 
@@ -434,6 +436,25 @@ fn dacl_of(sd: &Local) -> Result<*const ACL> {
         "GetSecurityDescriptorDacl",
     )?;
     Ok(if present == 0 { std::ptr::null() } else { dacl })
+}
+
+/// `auto-inherit` for one folder: write its DACL back with only the ACEs set on it, unprotected unless it already is,
+/// through `SetNamedSecurityInfoW`. Windows recomputes every inherited ACE of the folder and of each object under it
+/// and marks them `SE_DACL_AUTO_INHERITED`; objects created there later inherit that. No ACE is added or removed: only
+/// inherited copies are recomputed, and an object below that is protected stays as it is. Returns the folder's DACL
+/// as it reads back.
+pub fn auto_inherit(path: &str) -> Result<String> {
+    let descriptor =
+        read_descriptor(path).map_err(|status| Error::code(format!("GetNamedSecurityInfoW({path})"), status))?;
+    let protected = control(descriptor.sd.0)? & SE_DACL_PROTECTED != 0;
+    let sddl = to_sddl(descriptor.sd.0, DACL_SECURITY_INFORMATION)?;
+    let explicit = dacl_part(&sddl)
+        .and_then(explicit_part)
+        .ok_or_else(|| Error::msg(format!("{path}: the DACL {sddl} does not parse")))?;
+    let sd = from_sddl(&explicit)?;
+    set_dacl_propagating(path, dacl_of(&sd)?, protected)?;
+    let now = read_descriptor(path).map_err(|status| Error::code(format!("GetNamedSecurityInfoW({path})"), status))?;
+    to_sddl(now.sd.0, DACL_SECURITY_INFORMATION)
 }
 
 /// Step one of a root's restore: remove every ACE naming one of `own` from its DACL and write the rest back with

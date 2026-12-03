@@ -7,6 +7,14 @@
   "targets": {
     "test": {
       "inputs": ["default", "^production", "serviceEnvironment", "{workspaceRoot}/packages/runtime/package.json"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "cwd": "libs/oxlint",
+        "command": "tsc --noEmit -p tsconfig.json"
+      }
     }
   }
 }

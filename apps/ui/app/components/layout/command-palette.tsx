@@ -1,7 +1,18 @@
 import { Search, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  createContext,
+  useContext,
+} from 'react';
 import { defaultFilter } from 'cmdk';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { Topic } from '@taucad/events';
 import { Fragment } from 'react/jsx-runtime';
 import { useNavigate } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
@@ -35,22 +46,75 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { ProjectNavigationCommandItems } from '#components/nav/project-navigation-command-items.js';
 
 /**
- * Context for command palette item registration
+ * The page's palette registry: each registration id's items, and their aggregate for the open palette.
+ *
+ * It is a store, not React state, so a registration renders nothing while the palette is closed: on a project open
+ * the route's items register again as their facts arrive, and as provider state every one re-rendered the sidebar's
+ * Search trigger and the closed dialog under it (UI review U2). Only the open palette's results subscribe.
  */
-type CommandPaletteContextValue = {
-  registerItems: (id: string, items: CommandPaletteItem[]) => void;
-  unregisterItems: (id: string) => void;
+type CommandPaletteRegistry = {
+  readonly registerItems: (id: string, items: CommandPaletteItem[]) => void;
+  readonly unregisterItems: (id: string) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getItems: () => CommandPaletteItem[];
 };
 
-const CommandPaletteContext = createContext<CommandPaletteContextValue | undefined>(undefined);
-
-/*
- * The aggregated items ride a second context so registering never changes the
- * registration context's identity: `useCommandPaletteItems` lists that identity
- * as an effect dependency, so sharing one context would re-run the effect on
- * every registration and register forever.
+/**
+ * Creates an empty palette registry.
+ * @returns The registry.
  */
-const CommandPaletteItemsContext = createContext<CommandPaletteItem[]>([]);
+function createCommandPaletteRegistry(): CommandPaletteRegistry {
+  const itemsById = new Map<string, CommandPaletteItem[]>();
+  const changes = new Topic<void>({ name: 'command-palette-registry' });
+  let aggregate: CommandPaletteItem[] | undefined;
+
+  const publish = (): void => {
+    aggregate = undefined;
+    changes.emit();
+  };
+
+  return {
+    registerItems(id, items) {
+      // Defensive: `useCommandPaletteItems` unregisters an id before it registers it again, so it never repeats one.
+      if (itemsById.get(id) === items) {
+        return;
+      }
+      /* A bare call keeps a present id in place, as a `Map` keeps a key. Through `useCommandPaletteItems`, a change
+       * unregisters then registers, so the id moves to the end of its depth, as it did before this was a store. */
+      itemsById.set(id, items);
+      publish();
+    },
+    unregisterItems(id) {
+      if (itemsById.delete(id)) {
+        publish();
+      }
+    },
+    subscribe(listener) {
+      return changes.subscribe(listener);
+    },
+    getItems() {
+      // Child route commands first: sort the registrations by route depth (slashes in the id), deeper first.
+      aggregate ??= [...itemsById.entries()]
+        .sort(([idA], [idB]) => (idB.match(/\//g) ?? []).length - (idA.match(/\//g) ?? []).length)
+        .flatMap(([, items]) => items);
+      return aggregate;
+    },
+  };
+}
+
+const CommandPaletteContext = createContext<CommandPaletteRegistry | undefined>(undefined);
+
+/**
+ * The registered items, for the open palette's results only.
+ * @returns Every registered item, child routes' first.
+ */
+function useRegisteredCommandPaletteItems(): CommandPaletteItem[] {
+  const registry = useContext(CommandPaletteContext);
+  if (!registry) {
+    throw new Error('The command palette must be rendered within CommandPaletteProvider');
+  }
+  return useSyncExternalStore(registry.subscribe, registry.getItems, registry.getItems);
+}
 
 /**
  * Hook for creating and registering command palette items
@@ -187,7 +251,6 @@ export function rankCommandPaletteRows(items: readonly CommandPaletteItem[], sea
 }
 
 type CommandPaletteResultsProperties = {
-  readonly items: CommandPaletteItem[];
   readonly onRun: (item: CommandPaletteItem) => void;
   /** Sizes the result list; the dialog keeps the list's own maximum height. */
   readonly listClassName?: string;
@@ -197,14 +260,17 @@ type CommandPaletteResultsProperties = {
   readonly placeholder?: string;
 };
 
-/** Mounted only while the dialog is open, so the query resets on every open. */
+/**
+ * Mounted only while the dialog is open, so the query resets on every open. It is the registry's only reader, so a
+ * registration while the palette is closed renders nothing.
+ */
 export function CommandPaletteResults({
-  items,
   onRun,
   listClassName,
   inputAction,
   placeholder = 'Search projects, chats, and actions…',
 }: CommandPaletteResultsProperties): React.JSX.Element {
+  const items = useRegisteredCommandPaletteItems();
   const [search, setSearch] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => rankCommandPaletteRows(items, search), [items, search]);
@@ -320,7 +386,6 @@ function useRunCommand(onOpenChange: (isOpen: boolean) => void): (item: CommandP
 type CommandPaletteProperties = {
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
-  readonly items: CommandPaletteItem[];
 };
 
 /** Runs `onUnmount` when the dialog content leaves, after its exit animation. */
@@ -333,12 +398,7 @@ type CommandPaletteDialogProperties = CommandPaletteProperties & {
   readonly onContentUnmount: () => void;
 };
 
-function CommandPalette({
-  isOpen,
-  onOpenChange,
-  items,
-  onContentUnmount,
-}: CommandPaletteDialogProperties): React.JSX.Element {
+function CommandPalette({ isOpen, onOpenChange, onContentUnmount }: CommandPaletteDialogProperties): React.JSX.Element {
   const runCommand = useRunCommand(onOpenChange);
 
   return (
@@ -349,7 +409,7 @@ function CommandPalette({
       contentClassName='*:data-[slot=dialog-close]:hidden [&_[data-slot=command-input-wrapper]>svg]:hidden'
     >
       <OnContentUnmount onUnmount={onContentUnmount} />
-      <CommandPaletteResults items={items} onRun={runCommand} />
+      <CommandPaletteResults onRun={runCommand} />
     </CommandDialog>
   );
 }
@@ -367,7 +427,6 @@ type CommandPaletteTriggerProperties = CommandPaletteProperties & {
 function CommandPaletteTrigger({
   isOpen,
   onOpenChange,
-  items,
 }: Omit<CommandPaletteTriggerProperties, 'formattedKeyCombination'>): React.JSX.Element {
   /*
    * `CommandDialog` has no Radix trigger, so on close it would leave focus on the page body. The
@@ -410,7 +469,7 @@ function CommandPaletteTrigger({
         <span className='flex-1 whitespace-nowrap'>Search</span>
         <KeyShortcut className='ml-2 shrink-0' combination={commandKeyCombination} />
       </SidebarMenuButton>
-      <CommandPalette isOpen={isOpen} items={items} onContentUnmount={returnFocus} onOpenChange={onOpenChange} />
+      <CommandPalette isOpen={isOpen} onContentUnmount={returnFocus} onOpenChange={onOpenChange} />
     </>
   );
 }
@@ -426,7 +485,6 @@ type CommandPaletteMobileProperties = CommandPaletteTriggerProperties & {
 function CommandPaletteMobile({
   isOpen,
   onOpenChange,
-  items,
   formattedKeyCombination,
   size,
 }: CommandPaletteMobileProperties): React.JSX.Element {
@@ -463,7 +521,6 @@ function CommandPaletteMobile({
         </DrawerDescription>
         <Command shouldFilter={false} className='min-h-0 flex-1 bg-transparent'>
           <CommandPaletteResults
-            items={items}
             listClassName='max-h-none min-h-0 flex-1'
             // Beside the close at 320 px the full placeholder needs 263 px of the field's width.
             placeholder='Search projects, chats…'
@@ -492,45 +549,9 @@ function CommandPaletteMobile({
  * @returns The registry provider.
  */
 export function CommandPaletteProvider({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-  const [itemsMap, setItemsMap] = useState<Map<string, CommandPaletteItem[]>>(new Map());
+  const [registry] = useState(createCommandPaletteRegistry);
 
-  const contextValue = useMemo(
-    () => ({
-      registerItems(id: string, newItems: CommandPaletteItem[]) {
-        setItemsMap((previous) => new Map(previous).set(id, newItems));
-      },
-      unregisterItems(id: string) {
-        setItemsMap((previous) => {
-          const next = new Map(previous);
-          next.delete(id);
-          return next;
-        });
-      },
-    }),
-    [],
-  );
-
-  // Aggregate all items (sort by route depth to show child route commands first)
-  const allItems = useMemo(() => {
-    // Create array of [matchId, items] pairs to preserve route information
-    const entries = [...itemsMap.entries()];
-
-    // Sort by match ID depth (number of slashes in route ID) to ensure child routes render first
-    entries.sort(([idA], [idB]) => {
-      const depthA = (idA.match(/\//g) ?? []).length;
-      const depthB = (idB.match(/\//g) ?? []).length;
-      return depthB - depthA; // Descending order - deeper paths first
-    });
-
-    // Flatten to get final items array
-    return entries.flatMap(([, items]) => items);
-  }, [itemsMap]);
-
-  return (
-    <CommandPaletteContext.Provider value={contextValue}>
-      <CommandPaletteItemsContext.Provider value={allItems}>{children}</CommandPaletteItemsContext.Provider>
-    </CommandPaletteContext.Provider>
-  );
+  return <CommandPaletteContext.Provider value={registry}>{children}</CommandPaletteContext.Provider>;
 }
 
 /**
@@ -561,7 +582,6 @@ export function RouteCommandPaletteItems(): React.JSX.Element {
  * @returns The palette trigger for the current layout.
  */
 export function Commands(): React.JSX.Element {
-  const allItems = useContext(CommandPaletteItemsContext);
   const { isMobile } = useSidebar();
   const [open, setOpen] = useState(false);
 
@@ -580,14 +600,13 @@ export function Commands(): React.JSX.Element {
       {isMobile ? (
         <CommandPaletteMobile
           isOpen={open}
-          items={allItems}
           formattedKeyCombination={formattedKeyCombination}
           size={isDesktopTarget() ? 'icon-sm' : 'icon-lg'}
           onOpenChange={setOpen}
         />
       ) : (
         <div className='flex items-center gap-2'>
-          <CommandPaletteTrigger isOpen={open} items={allItems} onOpenChange={setOpen} />
+          <CommandPaletteTrigger isOpen={open} onOpenChange={setOpen} />
         </div>
       )}
     </>

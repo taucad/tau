@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { toolName } from '#constants/tool.constants.js';
 import { toolDescriptions } from '#constants/tool-description.constants.js';
-import { evaluateModelInputSchema, evaluateModelOutputSchema } from '#schemas/tools/evaluate-model.tool.schema.js';
+import {
+  evaluateModelInputSchema,
+  evaluateModelOutputSchema,
+  evaluateModelStatus,
+} from '#schemas/tools/evaluate-model.tool.schema.js';
 import { screenshotInputSchema } from '#schemas/tools/screenshot.tool.schema.js';
 
 describe('evaluateModelInputSchema', () => {
@@ -200,5 +204,27 @@ describe('evaluateModelOutputSchema mechanism', () => {
     ]) {
       expect(evaluateModelOutputSchema.safeParse({ status: 'ready', mechanism: refused }).success).toBe(false);
     }
+  });
+});
+
+describe('evaluateModelStatus', () => {
+  const openSolid = { code: 'GEOMETRY_INVALID', severity: 'error' };
+
+  it('should be ready only when the model rendered and no open solid was reported', () => {
+    expect(evaluateModelStatus({ rendered: true, issues: [] })).toBe('ready');
+    expect(evaluateModelStatus({ rendered: false, issues: [] })).toBe('error');
+    expect(evaluateModelStatus({ rendered: true, issues: [openSolid] })).toBe('error');
+  });
+
+  it('should stay ready for geometry warnings and for other error-severity design issues', () => {
+    expect(
+      evaluateModelStatus({
+        rendered: true,
+        issues: [
+          { code: 'GEOMETRY_INVALID', severity: 'warning' },
+          { code: 'INVALID_ANNOTATION', severity: 'error' },
+        ],
+      }),
+    ).toBe('ready');
   });
 });

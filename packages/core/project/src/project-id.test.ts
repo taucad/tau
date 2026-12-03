@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+
+import * as projectIdModule from '#project-id.js';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema, workingCopyKeysSchema } from '#project-id.js';
+
+const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
+const otherProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
+const mintedKey = examplePrefixedId(idPrefix.workingCopy, 'k');
+/* The mints are W7's (review M3): a key is a parse of a freshly generated value. */
+const generateWorkingCopyId = () => workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
+
+describe('projectIdSchema', () => {
+  it('should accept a project id', () => {
+    expect(projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('proj_aaaaaaaaaaaaaaaaaaaaa');
+  });
+
+  it('should refuse a minted working-copy key wherever it guards a project id (I12)', () => {
+    expect(projectIdSchema.safeParse(generateWorkingCopyId()).success).toBe(false);
+  });
+
+  it.each(['', 'p1', 'proj_', 'proj_short', `${projectId}x`])('should refuse %j', (value) => {
+    expect(projectIdSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('workingCopyIdSchema', () => {
+  it('should accept a minted working-copy key', () => {
+    expect(workingCopyIdSchema.parse(mintedKey)).toBe(mintedKey);
+  });
+
+  it('should refuse a project id, which becomes a key only through the migrated conversion (OQ3)', () => {
+    expect(workingCopyIdSchema.safeParse(projectId).success).toBe(false);
+  });
+
+  it.each(['', 'wc_', 'wc_short', `${mintedKey}x`, 'wsp_bbbbbbbbbbbbbbbbbbbbb'])('should refuse %j', (value) => {
+    expect(workingCopyIdSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('the module', () => {
+  it('should export no mint until W7 mints keys in production (review M3)', () => {
+    expect(Object.keys(projectIdModule).toSorted()).toEqual([
+      'migratedWorkingCopyId',
+      'projectIdSchema',
+      'workingCopyIdSchema',
+      'workingCopyKeysSchema',
+    ]);
+  });
+
+  it('should accept a freshly generated key with its own prefix', () => {
+    expect(generateWorkingCopyId()).toMatch(/^wc_[\dA-Za-z]{21}$/u);
+  });
+});
+
+describe('migratedWorkingCopyId', () => {
+  it('should keep the project id as the key of a migrated row', () => {
+    expect(migratedWorkingCopyId(projectId)).toBe(projectId);
+  });
+});
+
+describe('workingCopyKeysSchema', () => {
+  it('should accept a minted key beside its project id', () => {
+    expect(workingCopyKeysSchema.parse({ workingCopyId: mintedKey, projectId })).toEqual({
+      workingCopyId: mintedKey,
+      projectId,
+    });
+  });
+
+  it("should accept a key shaped like a project id only when it is the row's own project id (I15)", () => {
+    expect(workingCopyKeysSchema.parse({ workingCopyId: projectId, projectId })).toEqual({
+      workingCopyId: projectId,
+      projectId,
+    });
+  });
+
+  it("should refuse another project's id as the key, at workingCopyId", () => {
+    const result = workingCopyKeysSchema.safeParse({ workingCopyId: otherProjectId, projectId });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['workingCopyId'] })]);
+  });
+
+  it('should refuse a key with the working-copy prefix but the wrong body, without throwing out of the transform', () => {
+    const result = workingCopyKeysSchema.safeParse({ workingCopyId: 'wc_short', projectId });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['workingCopyId'] })]);
+  });
+
+  it('should refuse a placeholder key and a placeholder project id', () => {
+    expect(workingCopyKeysSchema.safeParse({ workingCopyId: 'p1', projectId }).success).toBe(false);
+    expect(workingCopyKeysSchema.safeParse({ workingCopyId: mintedKey, projectId: 'p1' }).success).toBe(false);
+  });
+});

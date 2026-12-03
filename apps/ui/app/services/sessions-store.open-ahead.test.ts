@@ -15,7 +15,7 @@ import type { SessionRevisionsAheadInput } from '#runtime/session-revisions.js';
 const worker = { name: 'shared-worker' } as unknown as Worker;
 const slugsOf = (projectSlug: string) => ({ workspaceSlug: 'acme', projectSlug });
 
-const compose = (options: Readonly<{ desktop?: boolean; worker?: Worker }> = {}) => {
+const compose = (options: Readonly<{ hostServesRevisions?: boolean; worker?: Worker }> = {}) => {
   const opened: SessionRevisionsAheadInput[] = [];
   const released: string[] = [];
   const module = {
@@ -45,7 +45,7 @@ const compose = (options: Readonly<{ desktop?: boolean; worker?: Worker }> = {})
   const openAhead = createSessionsOpenAhead({
     loadRevisions,
     worker: () => ('worker' in options ? options.worker : worker),
-    desktop: options.desktop ?? false,
+    hostServesRevisions: options.hostServesRevisions ?? false,
     focus: { get: () => view, subscribe },
     registry: { get: () => registry, subscribe },
   });
@@ -90,8 +90,8 @@ describe('createSessionsOpenAhead (STO-25 SP6)', () => {
     expect(harness.opened).toStrictEqual([{ projectId: 'p1', workspace: 'acme', worker, asserted: true }]);
   });
 
-  it('starts nothing on the desktop or before the shared worker exists', async () => {
-    for (const harness of [compose({ desktop: true }), compose({ worker: undefined })]) {
+  it('starts nothing where a host serves revisions or before the shared worker exists', async () => {
+    for (const harness of [compose({ hostServesRevisions: true }), compose({ worker: undefined })]) {
       harness.openAhead({ projectId: 'p1', slugs: slugsOf('one') });
       // oxlint-disable-next-line no-await-in-loop -- each composition is checked on its own.
       await settle();
@@ -155,7 +155,7 @@ describe('createSessionsOpenAhead (STO-25 SP6)', () => {
     const openAhead = createSessionsOpenAhead({
       loadRevisions: async () => module,
       worker: () => worker,
-      desktop: false,
+      hostServesRevisions: false,
       focus: {
         get: () => view,
         subscribe: (listener) => {

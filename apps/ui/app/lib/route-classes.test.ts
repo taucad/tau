@@ -22,6 +22,7 @@ import {
   routeClassOfRouteId,
   isStaticShellPath,
   netlifyShellRedirects,
+  offlineNoticeFile,
   prerenderedFiles,
   renderNetlifyShellRouting,
   rewriteShellClasses,
@@ -460,75 +461,106 @@ const hasLoader = (entry: string): boolean =>
     return existsSync(file) && /^export (?:async )?(?:function|const) loader\b/mu.test(readFileSync(file, 'utf8'));
   });
 
+/** A URL a route entry serves: each `$name` parameter a sample segment, the not-found splat an unmatched path. */
+const sampleUrlOfEntry = (entry: string): string =>
+  entry === '$' ? '/no-such-page' : pathOfEntry(entry).replaceAll(/\$\w*/gu, 'sample');
+
+/** How the worker answers a loader-less page offline. */
+type OfflineAnswer = 'document' | 'shell' | 'notice';
+
 /**
- * Loader-less app pages with no offline document, and why. Each needs a ruling of its own before it gets one: a
- * parameterised page needs a shell (as `/w/…` has), not a prerender at its own URL; a sign-in or connection page needs
- * the server, which Q4 A gives Tau's static notice; the not-found page answers every unmatched URL.
+ * Every loader-less app page, and how it opens offline (offline-first course review Q4 A, programme control's ruling of
+ * 2026-12-04): as itself from its own document; as itself from a sentinel shell, for a parameterised page whose server
+ * render reads no parameter; or Tau's own static notice, for a page that needs what the device cannot reach.
+ * `machines.$hostId.$machineId` takes the notice: its server render writes the route's ids into the desktop link, so one
+ * sentinel document cannot hydrate as each machine, and in a browser the page only hands the machine to Tau desktop.
  */
-const withoutOfflineDocument: Readonly<Record<string, string>> = {
-  $: 'answers every unmatched URL, so one prerender at its own URL cannot hydrate for them',
-  'auth.cli': 'a sign-in hand-off that needs the server',
-  'auth.desktop': 'a sign-in hand-off that needs the server',
-  'connect.github-gist': 'a GitHub connection that needs the server',
-  'github.complete': 'a GitHub connection that needs the server',
-  'import.$': 'parameterised (a splat) and imports from the network; its loader is a client one',
-  'machines.$hostId.$machineId': 'parameterised: needs a shell, not a prerender at its own URL',
-  'w.$workspace.$project_.preview': 'parameterised: needs a shell, not a prerender at its own URL',
+const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
+  $: 'notice',
+  'auth.cli': 'notice',
+  'auth.desktop': 'notice',
+  community: 'document',
+  'connect.github-gist': 'notice',
+  convert: 'document',
+  files: 'document',
+  'github.complete': 'notice',
+  'import.$': 'notice',
+  'invitations._index': 'document',
+  'machines.$hostId.$machineId': 'notice',
+  'machines._index': 'document',
+  parts: 'document',
+  plugins: 'document',
+  projects_: 'document',
+  'projects_.new': 'document',
+  usage: 'document',
+  'w.$workspace.$project_.preview': 'shell',
+  welcome: 'document',
+  workflows: 'document',
 };
 
-describe('offline documents for loader-less app pages (offline-first course review Q4 A)', () => {
+describe('offline answers for loader-less app pages (offline-first course review Q4 A)', () => {
   const appPage = routeClasses.find((routeClass) => routeClass.id === 'app-page');
   const offline = workerRouteClasses().filter(({ delivery }) => delivery === 'offline-only');
+  const notice = offline.find(({ document }) => document === `/${offlineNoticeFile}`);
   const loaderless = (appPage?.routes ?? []).filter((entry) => !hasLoader(entry));
-
-  it('should give every loader-less app page an offline document, or a stated reason it has none', () => {
-    expect(loaderless.length).toBeGreaterThan(10);
-    const answered = loaderless
-      .filter((entry) => !(entry in withoutOfflineDocument))
-      .map((entry) => pathOfEntry(entry));
-    expect(answered).toStrictEqual([
-      '/community',
-      '/convert',
-      '/files',
-      '/invitations',
-      '/machines',
-      '/parts',
-      '/plugins',
-      '/projects',
-      '/projects/new',
-      '/usage',
-      '/welcome',
-      '/workflows',
-    ]);
-    for (const path of answered) {
-      const owners = offline.filter((workerClass) => workerClass.matches(path));
-      expect(
-        owners.map(({ document }) => document),
-        path,
-      ).toStrictEqual([`/${shellSentinel}/offline${path}/index.html`]);
+  const answerOf = (url: string): OfflineAnswer | undefined => {
+    const owner = workerRouteClasses().find((workerClass) => workerClass.matches(url));
+    if (owner === undefined || owner.delivery !== 'offline-only') {
+      return undefined;
     }
-    expect(offline).toHaveLength(answered.length);
-    for (const entry of Object.keys(withoutOfflineDocument)) {
-      expect(loaderless, entry).toContain(entry);
+    if (owner === notice) {
+      return 'notice';
+    }
+    return owner.document.split(shellSentinel).length > 2 ? 'shell' : 'document';
+  };
+
+  it('should answer every loader-less app page offline in exactly one way, with no page left out', () => {
+    expect(loaderless.length).toBeGreaterThan(10);
+    expect(Object.fromEntries(loaderless.map((entry) => [entry, answerOf(sampleUrlOfEntry(entry))]))).toStrictEqual(
+      offlineAnswers,
+    );
+    for (const entry of loaderless) {
+      const owners = offline.filter(
+        (workerClass) => workerClass !== notice && workerClass.matches(sampleUrlOfEntry(entry)),
+      );
+      expect(owners.length, entry).toBe(offlineAnswers[entry] === 'notice' ? 0 : 1);
+    }
+  });
+
+  it('should serve each document and shell from its own file, prerendered at its path with the sentinel', () => {
+    for (const entry of loaderless.filter((candidate) => offlineAnswers[candidate] !== 'notice')) {
+      const path = pathOfEntry(entry).replaceAll(/\$\w*/gu, shellSentinel);
+      const owner = offline.find((workerClass) => workerClass.matches(sampleUrlOfEntry(entry)));
+      expect(owner?.document, entry).toBe(`/${shellSentinel}/offline${path}/index.html`);
+      expect(listStaticPrerenderPaths()).toContain(path);
+      expect(listSitemapPaths()).not.toContain(path);
     }
   });
 
   it('should match its own page with or without a trailing slash, and nothing under it or beside it', () => {
-    const usage = offline.find((workerClass) => workerClass.matches('/usage'));
+    const own = offline.filter((workerClass) => workerClass !== notice);
+    const usage = own.find((workerClass) => workerClass.matches('/usage'));
     expect(usage?.matches('/usage/')).toBe(true);
     for (const path of ['/usage.data', '/usage/_.data', '/usage/x', '/usages', '/']) {
       expect(usage?.matches(path), path).toBe(false);
     }
-    const projects = offline.find((workerClass) => workerClass.matches('/projects'));
-    expect(projects?.matches('/projects/new')).toBe(false);
+    expect(own.find((workerClass) => workerClass.matches('/projects'))?.matches('/projects/new')).toBe(false);
+    const preview = own.find((workerClass) => workerClass.matches('/w/home/bracket-v2/preview'));
+    expect(preview?.matches('/w/home/bracket-v2/preview/')).toBe(true);
+    for (const path of ['/w/home/bracket-v2', '/w/home/bracket-v2/preview.data', '/w/a.b/c/preview', '/w/a/preview']) {
+      expect(preview?.matches(path), path).toBe(false);
+    }
   });
 
-  it('should prerender each page for its offline document and advertise none in the sitemap', () => {
-    for (const { document } of offline) {
-      const path = document.slice(`/${shellSentinel}/offline`.length, -'/index.html'.length);
-      expect(listStaticPrerenderPaths()).toContain(path);
-      expect(listSitemapPaths()).not.toContain(path);
+  it('should answer every other navigation with the notice, last, so no offline reload shows the browser error page', () => {
+    expect(workerRouteClasses().at(-1)).toBe(notice);
+    expect(notice?.delivery).toBe('offline-only');
+    for (const path of ['/s/published-model', '/invitations/token', '/pricing', '/no/such/page', '/w/a']) {
+      expect(answerOf(path), path).toBe('notice');
     }
+    expect(workerRouteClasses().find((workerClass) => workerClass.matches('/w/home/bracket-v2'))?.routeClass.id).toBe(
+      'project',
+    );
   });
 });
 

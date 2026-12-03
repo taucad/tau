@@ -30,6 +30,11 @@ const usageDocument = '/__shell/offline/usage/index.html';
 const projectsDocument = '/__shell/offline/projects/index.html';
 const precached = new Set([projectDocument, homeDocument, usageDocument, projectsDocument]);
 const isPrecached = (document: string): boolean => precached.has(document);
+const previewDocument = '/__shell/offline/w/__shell/__shell/preview/index.html';
+const noticeDocument = '/__shell/offline/notice/index.html';
+/** A worker that also holds the preview shell and Tau's offline notice (offline-first Q4 A). */
+const holdsAll = (document: string): boolean =>
+  precached.has(document) || document === previewDocument || document === noticeDocument;
 
 const navigation = (path: string, overrides: Partial<RequestFacts> = {}): RequestFacts => ({
   url: new URL(path, origin).toString(),
@@ -60,7 +65,9 @@ describe('the worker classes', () => {
   });
 
   it('should answer each loader-less app page from its own offline document (offline-first Q4 A)', () => {
-    const offline = workerClasses.filter(({ delivery }) => delivery === 'offline-only');
+    const offline = workerClasses.filter(
+      ({ delivery, document }) => delivery === 'offline-only' && document !== noticeDocument,
+    );
     expect(new Set(offline.map(({ routeClass }) => routeClass.id))).toStrictEqual(new Set(['app-page']));
     expect(offline.map(({ document }) => document)).toContain(usageDocument);
     expect(offline.map(({ document }) => document)).toContain(projectsDocument);
@@ -105,6 +112,37 @@ describe('navigationCandidate', () => {
     '/manifest.webmanifest',
   ])('should leave the navigation to %s to the browser', (path) => {
     expect(navigationCandidate(navigation(path), origin, isPrecached)).toBeUndefined();
+  });
+
+  /* Offline-first Q4 A: no offline reload shows the browser's error page. */
+  it.each([
+    // Pages that need the server, the not-found splat and any other URL no class claims.
+    '/auth/cli',
+    '/auth/desktop',
+    '/github/complete',
+    '/import/https/github.com/a/b',
+    '/machines/host_1/machine_1',
+    '/no-such-page',
+    '/s/published-model',
+    '/pricing',
+    '/w/home',
+  ])('should answer the navigation to %s with Tau’s offline notice, only when it fails', (path) => {
+    const candidate = navigationCandidate(navigation(path), origin, holdsAll);
+    expect(candidate?.workerClass.document).toBe(noticeDocument);
+    expect(candidate?.workerClass.delivery).toBe('offline-only');
+  });
+
+  it('should open a project preview from its sentinel shell, and the notice while that shell is not held', () => {
+    expect(navigationCandidate(navigation('/w/home/bracket-v2/preview'), origin, holdsAll)?.workerClass.document).toBe(
+      previewDocument,
+    );
+    expect(
+      navigationCandidate(
+        navigation('/w/home/bracket-v2/preview'),
+        origin,
+        (document) => document !== previewDocument && holdsAll(document),
+      )?.workerClass.document,
+    ).toBe(noticeDocument);
   });
 
   it('should leave a request alone unless it is a same-origin GET navigation', () => {

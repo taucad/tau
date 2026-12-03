@@ -64,9 +64,11 @@ DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS = '15000'
 port = 9464
 path = '/metrics'
 
-# Change proposal P2.8 and the W13 design (1 GB). Objects up to 8 MiB are held in memory once; larger ones
-# stream twice, so memory stays flat at four rounds in flight.
+# Change proposal P2.8 and the W13 design sized it at 1 GB. Objects up to 8 MiB are held in memory once;
+# larger ones stream twice, so memory stays flat at four rounds in flight. November 2026 peaks were
+# 317 MiB (prod-us) and 392 MiB (staging) (Tau Brain research/fly-bill-audit-and-cloudflare-consolidation.md,
+# R8), so 512 MB holds them. An OOM kill restarts the Machine and the next pass resumes the copy.
 [[vm]]
-memory = '1gb'
+memory = '512mb'
 cpu_kind = 'shared'
 cpus = 1

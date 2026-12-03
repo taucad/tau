@@ -225,7 +225,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: sum by (app, tau_worker) (max_over_time(tau_billing_worker_passes_total{app=~".*",service_name="tau-api"}[24h])) unless sum by (app, tau_worker) (increase(tau_billing_worker_passes_total{app=~".*",service_name="tau-api",outcome="ok"}[15m]) > 0)
+              expr: (sum by (app, tau_worker) (max_over_time(tau_billing_worker_passes_total{app=~".*",service_name="tau-api",tau_worker!="recovery"}[24h])) or sum by (app, tau_worker) (max_over_time(tau_billing_worker_passes_total{app=~".*",service_name="tau-api",tau_worker="recovery"}[5m]))) unless sum by (app, tau_worker) (increase(tau_billing_worker_passes_total{app=~".*",service_name="tau-api",outcome="ok"}[15m]) > 0)
               intervalMs: 15000
               maxDataPoints: 20
               refId: worker_stalled
@@ -234,7 +234,7 @@ groups:
         for: 5m
         annotations:
           runbook_url: docs/handbooks/cloud/playbooks/paid-not-credited.md
-          summary: 'A billing worker seen in the last 24 h has completed no successful pass in 15 min: hung, dead or failing every pass (F-10). operations stalled means paid purchases are not credited; recovery stalled means no API replica is completing its in-process recovery pass, so funded operations stay held (see chat-llm-failing.md). Grouped by Fly `app` and `tau_worker`. A worker scaled to 0 on purpose also fires until 24 h pass, so silence it.'
+          summary: 'A billing worker has completed no successful pass in 15 min: hung, dead or failing every pass (F-10). operations (the `workers` Machine) counts if seen in the last 24 h, so a dead workers Machine still fires; operations stalled means paid purchases are not credited. recovery runs in-process on `app` Machines and counts only while they report (last 5 min), so an API that scaled to zero on purpose (staging) does not fire; recovery stalled means a running API replica is not completing its recovery pass, so funded operations stay held (see chat-llm-failing.md). The outside probe pages for a dead `app` fleet. Grouped by Fly `app` and `tau_worker`. An operations worker scaled to 0 on purpose fires until 24 h pass, so silence it.'
         labels:
           severity: critical
           service: tau-api
@@ -1355,7 +1355,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 'sum by (app, tau_worker) (max_over_time(tau_agent_evidence_passes_total{app=~".*",service_name="tau-api"}[24h])) unless sum by (app, tau_worker) (increase(tau_agent_evidence_passes_total{app=~".*",service_name="tau-api",outcome="ok"}[15m]) > 0)'
+              expr: 'sum by (app, tau_worker) (max_over_time(tau_agent_evidence_passes_total{app=~".*",service_name="tau-api"}[5m])) unless sum by (app, tau_worker) (increase(tau_agent_evidence_passes_total{app=~".*",service_name="tau-api",outcome="ok"}[15m]) > 0)'
               intervalMs: 15000
               maxDataPoints: 20
               refId: worker_stalled
@@ -1364,7 +1364,7 @@ groups:
         for: 5m
         annotations:
           runbook_url: docs/handbooks/cloud/system/services/agent-observability.md
-          summary: 'An agent-evidence worker seen in the last 24 h has completed no successful pass in 15 min. lifecycle stalled means sealed payloads past their 180-day retention are not purged and erasures are not sent to Langfuse; delivery stalled means admitted evidence is not delivered. Grouped by Fly `app` and `tau_worker`.'
+          summary: 'An agent-evidence worker on a running API Machine (it reported in the last 5 min) has completed no successful pass in 15 min. Both workers run in-process on `app` Machines, so an API that scaled to zero on purpose (staging) does not fire. lifecycle stalled means sealed payloads past their 180-day retention are not purged and erasures are not sent to Langfuse; delivery stalled means admitted evidence is not delivered. Grouped by Fly `app` and `tau_worker`.'
         labels:
           severity: warning
           service: tau-api

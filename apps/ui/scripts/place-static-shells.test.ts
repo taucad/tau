@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { edgeShellClasses, shellDocumentFile } from '#lib/route-classes.js';
-import { placeEdgeShells } from '#scripts/place-static-shells.ts';
+import { edgeShellClasses, offlineDocumentPaths, shellDocumentFile } from '#lib/route-classes.js';
+import { placeEdgeShells, placeOfflineDocuments } from '#scripts/place-static-shells.ts';
 
 let client: string;
 
@@ -52,5 +52,43 @@ describe('placeEdgeShells', () => {
 
   it('should fail the build when the prerender wrote no shell', () => {
     expect(() => placeEdgeShells(client)).toThrow(/Home: the prerender wrote no index\.html/u);
+  });
+});
+
+describe('placeOfflineDocuments (offline-first course review Q4 A)', () => {
+  const writeAll = (): void => {
+    for (const path of offlineDocumentPaths) {
+      write(`${path.slice(1)}/index.html`, `<!DOCTYPE html><title>${path}</title>`);
+      write(`${path.slice(1)}.data`, '[]');
+    }
+  };
+
+  it("should move each page's offline document off its URL's static path and drop its prerendered data", () => {
+    writeAll();
+
+    const placed = placeOfflineDocuments(client);
+
+    expect(placed.map(({ from }) => from)).toStrictEqual(
+      offlineDocumentPaths.map((path) => `${path.slice(1)}/index.html`),
+    );
+    expect(placed.find(({ from }) => from === 'usage/index.html')).toStrictEqual({
+      from: 'usage/index.html',
+      to: '__shell/offline/usage/index.html',
+      removed: ['usage.data'],
+    });
+    expect(readFileSync(join(client, '__shell/offline/projects/new/index.html'), 'utf8')).toBe(
+      '<!DOCTYPE html><title>/projects/new</title>',
+    );
+    // Online every app page is the function's document (Principal ruling 1): no static file may answer it or its data.
+    for (const path of offlineDocumentPaths) {
+      expect(existsSync(join(client, `${path.slice(1)}/index.html`)), path).toBe(false);
+      expect(existsSync(join(client, `${path.slice(1)}.data`)), path).toBe(false);
+    }
+  });
+
+  it('should fail the build when the prerender wrote no document for a page', () => {
+    writeAll();
+    rmSync(join(client, 'usage/index.html'));
+    expect(() => placeOfflineDocuments(client)).toThrow(/\/usage: the prerender wrote no usage\/index\.html/u);
   });
 });

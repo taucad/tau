@@ -41,7 +41,7 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}
       data-testid='chat-task-card'
-      className='rounded-xl bg-muted/60 px-3 py-2'
+      className='my-2.5 rounded-xl bg-muted/60 px-3 py-2'
     >
       <ul className='flex flex-col'>
         {items.map((item) => {

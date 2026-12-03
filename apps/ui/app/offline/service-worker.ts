@@ -17,8 +17,8 @@
  * | Request | Answer |
  * | --- | --- |
  * | A navigation a class answers (`service-worker-routing.ts`), the class wholly stored | Its precached document, cache-first (shells) |
- * | A loader-less app page's navigation (`/usage`, `/projects`, …), its document wholly stored | The browser's own navigation; the precached document only when it fails with a network error (`offline-only`) |
  * | The same, on a reload, while a newer worker installs or waits, or while this worker's build is below the last `minBuildId` a page handed it (FP2) | Network-first within 3 s, the precached document as the fallback |
+ * | A loader-less app page's navigation (`/usage`, `/projects`, the project preview's sentinel shell, …), its document wholly stored | The browser's own navigation; the precached document only when it fails with a network error (`offline-only`) |
  * | Any other GET navigation, or one whose class is not wholly stored (the next class that claims it answers) | The browser's own navigation; Tau's offline notice only when it fails with a network error (`offline-only`) |
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5) |

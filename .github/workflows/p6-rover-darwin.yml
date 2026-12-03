@@ -1,0 +1,41 @@
+# Scratch measurement for the PicoVoxel compute-reuse P6 closeout (BP-6 rover re-measure on Darwin).
+# Lives only on a claude/* branch; never merged. Runs the C6 harness on the C6 baseline commit and on main.
+name: p6-rover-darwin
+on:
+  push:
+    branches: [claude/project-thread-82suai]
+    paths: ['.github/workflows/p6-rover-darwin.yml', 'scratch/p6-darwin/**']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: after
+      - uses: actions/checkout@v5
+        with:
+          ref: e8cce62612cad11a49d5ee6b3b0078fe661aca61
+          path: before
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.0'
+      - name: Install pnpm
+        run: npm install -g pnpm@11.7.0
+      - name: Install both trees
+        run: |
+          (cd before && pnpm install --frozen-lockfile --ignore-scripts)
+          (cd after && pnpm install --frozen-lockfile --ignore-scripts)
+      - name: Host
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; node -v
+      - name: Measure
+        run: after/scratch/p6-darwin/run.sh before after out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p6-rover-darwin
+          path: out
+          include-hidden-files: false

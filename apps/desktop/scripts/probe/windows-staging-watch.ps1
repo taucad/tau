@@ -45,6 +45,7 @@ if ($Treat) {
 }
 while (-not (Test-Path -LiteralPath $tmp) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
 & $write "tmp exists=$(Test-Path -LiteralPath $tmp)"
+& $write "STORE at first staging $((Get-Acl -LiteralPath $store).Sddl)"
 # Every file and folder of a closure: whether the person can open it shared for read, write and delete (a holder that
 # does not share read fails that), and any descriptor that is protected, not auto-inherited or carries an ACE that was
 # not inherited. At most 40 findings per scan.

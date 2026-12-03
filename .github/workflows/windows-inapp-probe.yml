@@ -1,3 +1,4 @@
+# Post-merge confirmation (2026-12-03): chain-3 A (2088, contains #3288); every job untreated, the app flips the store.
 # PROBE BRANCH ONLY (claude/windows-inapp-probe, never merged; operator-approved diagnostic, 2026-12-02): install one
 # signed chain-2 Windows candidate on a fresh windows-2025 host as the runner's elevated admin, drive stage A's first
 # Build123d render through the real app with the qualification harness in diagnostic mode (no receipts), and keep
@@ -33,13 +34,13 @@ jobs:
           "APPDATA chain:"; foreach ($p in @($env:USERPROFILE, (Split-Path $env:APPDATA), $env:APPDATA)) { "$p | $((Get-Acl -LiteralPath $p).Sddl)" }
           pwsh -NoProfile -File apps/desktop/scripts/probe/ai-experiment.ps1
   render:
-    name: In-app first render (job ${{ matrix.n }}, ${{ matrix.n <= 12 && 'treated' || 'control' }})
+    name: In-app first render (job ${{ matrix.n }}, untreated)
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       NX_NO_CLOUD: 'true'
       pnpm_config_verify_deps_before_run: error
@@ -88,7 +89,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path out/probe | Out-Null
           $arguments = @('-NoLogo','-NoProfile','-File','apps/desktop/scripts/probe/windows-staging-watch.ps1','-Out',"$PWD/out/probe/watch.log")
-          if (${{ matrix.n }} -le 12) { $arguments += '-Treat' }
           Start-Process pwsh -ArgumentList $arguments -WindowStyle Hidden
       - name: Drive stage A's first render
         run: pnpm nx run desktop:qualify-installed-route
@@ -109,7 +109,7 @@ jobs:
           if (Test-Path -LiteralPath $profile) { Get-ChildItem -LiteralPath $profile -Force | ForEach-Object { "profile: $($_.Name)" } }
           if (Test-Path out/probe/app-stdio.log) { Get-Content out/probe/app-stdio.log -Tail 80 }
           Start-Sleep -Seconds 3
-          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|SCAN done) ' }
+          if (Test-Path out/probe/watch.log) { Get-Content out/probe/watch.log | Select-String -Pattern ' (TREAT|CONTROL|STORE|SCAN done) ' }
       - name: Keep the permission changes that protected a descriptor
         if: always()
         shell: pwsh

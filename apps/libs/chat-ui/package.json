@@ -113,6 +113,7 @@
   "dependencies": {
     "@ai-sdk/react": "^3.0.210",
     "@taucad/agent-host": "workspace:*",
+    "@taucad/agent-observability": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",

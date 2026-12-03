@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { isNotFound } from '#db/attachment-store.js';
-import type { QueuedCancelCommand } from '#db/chat-message-queue-store.js';
+import type { RunRating } from '@taucad/agent-observability/host-evidence';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
 
 /** A rating's value. */
@@ -25,8 +25,8 @@ export type ChatRatingRecord = Readonly<{
   chats: Readonly<Record<string, Readonly<Record<string, RunRatingEntry>>>>;
 }>;
 
-/** The run a rating names: a chat and one of its runs, as the wire names them. */
-export type RatedRun = Readonly<Pick<QueuedCancelCommand['payload'], 'chatId' | 'runId'>>;
+/** The run a rating names: its chat and run, as a host's evidence takes the rating (`host-evidence`'s `RunRating`). */
+export type RatedRun = Readonly<Pick<RunRating, 'chatId' | 'runId'>>;
 
 /** A transaction lock by name, held across tabs where the browser can. */
 export type ChatRatingLock = <T>(name: string, task: () => Promise<T>) => Promise<T>;
@@ -60,7 +60,10 @@ export const withChatRatingLock: ChatRatingLock = async (name, task) =>
 /** One project's rating record. Every write re-reads under the lock, so two tabs never overwrite each other. */
 export type ChatRatingStore = Readonly<{
   path: string;
-  /** The record as it is on disk; an absent record is empty, an unreadable one rejects and is left as it is. */
+  /**
+   * The record as it is on disk; an absent record is empty, and an unreadable one rejects. The next write keeps an
+   * unreadable record's bytes at `<path>.unreadable` and starts from an empty record, so it never blocks rating.
+   */
   read: () => Promise<ChatRatingRecord>;
   /**
    * Record a run's rating unless it has one: the first rating stands. A write that fails rejects and records nothing.
@@ -70,6 +73,8 @@ export type ChatRatingStore = Readonly<{
   rate: (run: RatedRun, value: RunRatingValue, at: number) => Promise<ChatRatingRecord>;
   /** Mark a run's rating delivered. A run with no rating, or one already marked, is left as it is. */
   markDelivered: (run: RatedRun) => Promise<ChatRatingRecord>;
+  /** Remove every rating of a deleted chat; a chat with none is left as it is. */
+  forgetChat: (chatId: RatedRun['chatId']) => Promise<ChatRatingRecord>;
 }>;
 
 /**
@@ -99,19 +104,39 @@ export const createChatRatingStore = (
   path: string,
   lock: ChatRatingLock = withChatRatingLock,
 ): ChatRatingStore => {
-  const read = async (): Promise<ChatRatingRecord> => {
+  /* The bytes on disk, `undefined` when there are none; a failed read rejects, and is retried by the next call. */
+  const readBytes = async (): Promise<Awaited<ReturnType<ComposerRecordClient['readFile']>> | undefined> => {
     try {
-      return recordSchema.parse(JSON.parse(new TextDecoder().decode(await client.readFile(path))));
+      return await client.readFile(path);
     } catch (error) {
       if (isNotFound(error)) {
-        return emptyRecord;
+        return undefined;
       }
       throw error;
     }
   };
+  const parse = (bytes: Uint8Array): ChatRatingRecord =>
+    recordSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+  const read = async (): Promise<ChatRatingRecord> => {
+    const bytes = await readBytes();
+    return bytes === undefined ? emptyRecord : parse(bytes);
+  };
+  /* Under the lock: an unreadable record is kept aside once and replaced, never written over unseen. */
+  const readForWrite = async (): Promise<ChatRatingRecord> => {
+    const bytes = await readBytes();
+    if (bytes === undefined) {
+      return emptyRecord;
+    }
+    try {
+      return parse(bytes);
+    } catch {
+      await client.writeFile(`${path}.unreadable`, bytes);
+      return emptyRecord;
+    }
+  };
   const update = async (change: (record: ChatRatingRecord) => ChatRatingRecord): Promise<ChatRatingRecord> =>
     lock(path, async () => {
-      const current = await read();
+      const current = await readForWrite();
       const next = change(current);
       if (next === current) {
         return current;
@@ -134,6 +159,14 @@ export const createChatRatingStore = (
       update((record) =>
         record.chats[run.chatId]?.[run.runId] === undefined ? withEntry(record, run, { value, at }) : record,
       ),
+    forgetChat: async (chatId) =>
+      update((record) => {
+        if (record.chats[chatId] === undefined) {
+          return record;
+        }
+        const { [chatId]: _forgotten, ...chats } = record.chats;
+        return { ...record, chats };
+      }),
     markDelivered: async (run) =>
       update((record) => {
         const entry = record.chats[run.chatId]?.[run.runId];

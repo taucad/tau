@@ -22,7 +22,7 @@ const fixture = () => {
   return { files, client, path, open: () => createChatRatingStore(client, path, mutex.run.bind(mutex)) };
 };
 
-const run = { chatId: 'chat', runId: 'run_1' };
+const run = { chatId: 'chat', runId: 'run1' };
 
 describe('chat rating store', () => {
   it('should keep the record beside the project composer records', () => {
@@ -35,7 +35,7 @@ describe('chat rating store', () => {
 
     const reopened = await f.open().read();
 
-    expect(reopened.chats['chat']?.['run_1']).toEqual({ value: 'negative', at: 10 });
+    expect(reopened.chats['chat']?.['run1']).toEqual({ value: 'negative', at: 10 });
   });
 
   it('should keep the first rating of a run and write nothing for a second', async () => {
@@ -45,7 +45,7 @@ describe('chat rating store', () => {
 
     const after = await f.open().rate(run, 'positive', 20);
 
-    expect(after.chats['chat']?.['run_1']).toEqual({ value: 'negative', at: 10 });
+    expect(after.chats['chat']?.['run1']).toEqual({ value: 'negative', at: 10 });
     expect(f.client.writeFile).not.toHaveBeenCalled();
   });
 
@@ -55,7 +55,7 @@ describe('chat rating store', () => {
     await Promise.all([f.open().rate(run, 'negative', 10), f.open().rate(run, 'positive', 11)]);
 
     const record = await f.open().read();
-    expect(record.chats['chat']?.['run_1']?.value).toBe('negative');
+    expect(record.chats['chat']?.['run1']?.value).toBe('negative');
   });
 
   it('should record nothing when the write fails', async () => {
@@ -71,12 +71,12 @@ describe('chat rating store', () => {
   it('should list undelivered ratings oldest first until each is marked delivered', async () => {
     const f = fixture();
     const store = f.open();
-    await store.rate({ chatId: 'other', runId: 'run_2' }, 'positive', 20);
+    await store.rate({ chatId: 'other', runId: 'run2' }, 'positive', 20);
     await store.rate(run, 'negative', 10);
 
     expect(undeliveredRatings(await store.read()).map(({ run: rated }) => rated)).toEqual([
       run,
-      { chatId: 'other', runId: 'run_2' },
+      { chatId: 'other', runId: 'run2' },
     ]);
 
     await store.markDelivered(run);
@@ -86,18 +86,37 @@ describe('chat rating store', () => {
 
     expect(f.client.writeFile).not.toHaveBeenCalled();
     const after = await f.open().read();
-    expect(undeliveredRatings(after).map(({ run: rated }) => rated)).toEqual([{ chatId: 'other', runId: 'run_2' }]);
-    expect(after.chats['chat']?.['run_1']).toEqual({ value: 'negative', at: 10, delivered: true });
+    expect(undeliveredRatings(after).map(({ run: rated }) => rated)).toEqual([{ chatId: 'other', runId: 'run2' }]);
+    expect(after.chats['chat']?.['run1']).toEqual({ value: 'negative', at: 10, delivered: true });
   });
 
-  it('should leave an unreadable record as it is and refuse to write over it', async () => {
+  /* D21 round 1: a torn or foreign record never blocks rating for good; its bytes are kept beside it. */
+  it('should keep an unreadable record aside and rate over it', async () => {
     const f = fixture();
     const bytes = new TextEncoder().encode('{"version":2}');
     f.files.set(f.path, bytes);
 
     await expect(f.open().read()).rejects.toThrow();
-    await expect(f.open().rate(run, 'positive', 10)).rejects.toThrow();
+    const rated = await f.open().rate(run, 'positive', 10);
 
-    expect(f.files.get(f.path)).toEqual(bytes);
+    expect(rated.chats).toEqual({ chat: { run1: { value: 'positive', at: 10 } } });
+    expect(f.files.get(`${f.path}.unreadable`)).toEqual(bytes);
+    const reread = await f.open().read();
+    expect(reread).toEqual(rated);
+  });
+
+  it('should forget a chat’s ratings and keep every other chat’s', async () => {
+    const f = fixture();
+    const store = f.open();
+    await store.rate(run, 'negative', 10);
+    await store.rate({ chatId: 'other', runId: 'run2' }, 'positive', 20);
+
+    await store.forgetChat('chat');
+    f.client.writeFile.mockClear();
+    await store.forgetChat('chat');
+
+    expect(f.client.writeFile).not.toHaveBeenCalled();
+    const after = await f.open().read();
+    expect(after.chats).toEqual({ other: { run2: { value: 'positive', at: 20 } } });
   });
 });

@@ -38,9 +38,9 @@ describe('windowsInstallerInclude', () => {
       [
         `  ${symbol('ifNot')} ${symbol('isUpdated')}`,
         '    Push $1',
-        '    ReadEnvStr $1 ProgramData',
+        '    ReadEnvStr $1 ProgramW6432',
         '    StrCmp $1 "" tau_sandbox_revoked',
-        String.raw`    IfFileExists "$1\Tau\Sandbox\install.json" 0 tau_sandbox_revoked`,
+        String.raw`    IfFileExists "$1\Tau\Sandbox\state\install.json" 0 tau_sandbox_revoked`,
         String.raw`    IfFileExists "$INSTDIR\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe" 0 tau_sandbox_revoked`,
         String.raw`    ExecShellWait "runas" "$INSTDIR\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe" "revoke" SW_HIDE`,
         '    ClearErrors',

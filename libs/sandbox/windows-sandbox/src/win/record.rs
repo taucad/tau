@@ -2,24 +2,32 @@
 //! volume-root grants and `status`. Read-only; the launcher and the component both run it as the person.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::dpapi;
 use super::firewall;
 use super::profile;
-use super::sid::Sid;
-use super::util::{Error, Result, program_data};
+use super::sid::{Sid, current_user};
+use super::util::{Error, Result, program_files};
 use super::volume;
 use super::wfp;
-use crate::install::{INSTALL_DIR, InstallRecord, PASSWORD_FILE, RECORD_FILE};
+use crate::install::{self, InstallRecord};
 
+/// `%ProgramFiles%\Tau\Sandbox`, through the known-folder API (charter D5). Nothing of the sandbox is read from or
+/// written to `%ProgramData%` any more.
 pub fn install_dir() -> Result<PathBuf> {
-    Ok(Path::new(&program_data()?).join(INSTALL_DIR))
+    Ok(PathBuf::from(install::install_dir(&program_files()?)))
+}
+
+/// The installed runner, which a launch starts as the sandbox account. Found by its protected location, never through a
+/// path read from anywhere else (charter D6).
+pub fn runner_path() -> Result<PathBuf> {
+    Ok(PathBuf::from(install::runner_path(&program_files()?)))
 }
 
 /// The install record, `None` when there is none.
 pub fn load_record() -> Result<Option<InstallRecord>> {
-    let path = install_dir()?.join(RECORD_FILE);
+    let path = PathBuf::from(install::record_path(&program_files()?));
     match fs::read(&path) {
         Ok(bytes) => InstallRecord::parse(&bytes).map(Some).map_err(Error::msg),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -27,9 +35,14 @@ pub fn load_record() -> Result<Option<InstallRecord>> {
     }
 }
 
-/// The account password, decrypted. The caller wipes it after use; it is never printed.
+/// The running person's sandbox credential file, `state\accounts\<their SID>.bin`.
+pub fn credential_path(person: &Sid) -> Result<PathBuf> {
+    install::credential_path(&program_files()?, &person.to_sddl()).map(PathBuf::from).map_err(Error::msg)
+}
+
+/// The running person's sandbox account password, decrypted. The caller wipes it after use; it is never printed.
 pub fn load_password() -> Result<Vec<u8>> {
-    let blob = fs::read(install_dir()?.join(PASSWORD_FILE))?;
+    let blob = fs::read(credential_path(&current_user()?)?)?;
     dpapi::unprotect(&blob)
 }
 

@@ -266,8 +266,11 @@ jobs:
       # A private app's Machine that crash-looped to Fly's restart limit stays
       # stopped, and `flyctl deploy` updates a stopped Machine without starting it.
       # Start it so the check below sees the new image run, not the old failure.
+      # The standby tau-maintenance Machine is kept stopped between deploys (see
+      # below), and staging tau-storage scales to zero, so both start here too:
+      # each deploy proves the new image boots.
       - name: Start a stopped ${{ inputs.app }} Machine
-        if: (inputs.app == 'mirror' || inputs.app == 'maintenance') && steps.superseded.outputs.superseded != 'true'
+        if: (inputs.app == 'mirror' || inputs.app == 'maintenance' || inputs.app == 'storage') && steps.superseded.outputs.superseded != 'true'
         env:
           FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
           FLY_APP: ${{ steps.targets.outputs.fly_app }}
@@ -316,6 +319,29 @@ jobs:
             fi
           done
           [ "$started" -ge 1 ] || { echo "::error::No ${FLY_APP} Machine is started."; exit 1; }
+
+      # Fly bill audit R5 (Tau Brain research/fly-bill-audit-and-cloudflare-consolidation.md):
+      # while the API's `workers` group runs the maintenance worker, tau-maintenance only
+      # holds in standby (DC4), and its standby has proved its login and storage token
+      # by the time the check above passes. Stop the Machine so it bills only its rootfs.
+      # It stays the one Machine charter D21 allows; the restore drill starts it when it
+      # needs it, and the DC4 cutover (standby flag removed) leaves it running.
+      - name: Stop the standby maintenance Machine
+        if: inputs.app == 'maintenance' && steps.superseded.outputs.superseded != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
+          FLY_APP: ${{ steps.targets.outputs.fly_app }}
+          CONFIG_FILE: ${{ steps.targets.outputs.config_file }}
+        run: |
+          set -euo pipefail
+          if ! grep -q "^TAU_MAINTENANCE_STANDBY = 'true'$" "$CONFIG_FILE"; then
+            echo "${FLY_APP} is not in standby; it keeps running."
+            exit 0
+          fi
+          for id in $(flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.state == "started") | .id'); do
+            echo "Stopping standby Machine ${id}"
+            flyctl machines stop "$id" --app "$FLY_APP"
+          done
 
       # DC1 (review FR3): tau-storage is reached only through its Flycast address,
       # so any public address is a failure; and its deploy must not have replaced,

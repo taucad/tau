@@ -62,6 +62,7 @@ const main = (): void => {
     'api:build',
     'api:build:billing-command',
     'api:build:maintenance-command',
+    'api:build:workers-command',
     'api:build:mirror-command',
     'api:build:storage-worker',
   ]) {

@@ -97,7 +97,8 @@ export default {
   /**
    * `buildEnd` is the only hook that runs after prerendering, so it is where
    * the Home shell is moved off `/`'s static path to the file the marketing edge
-   * function rewrites to (progressive loading PL4, `scripts/place-static-shells.ts`),
+   * function rewrites to (progressive loading PL4, `scripts/place-static-shells.ts`), and each
+   * loader-less page's offline document off its own (offline-first course review Q4 A),
    * where the warm manifest is written from the Vite build manifest and the
    * module-id manifest (progressive loading PL8, `scripts/write-warm-manifest.ts`),
    * and where the web app's one service worker is built, its precache list generated
@@ -107,8 +108,9 @@ export default {
    * index fallback.
    */
   async buildEnd({ reactRouterConfig }) {
-    const { placeEdgeShells } = await import('./scripts/place-static-shells');
-    for (const placed of placeEdgeShells(`${reactRouterConfig.buildDirectory}/client`)) {
+    const { placeEdgeShells, placeOfflineDocuments } = await import('./scripts/place-static-shells');
+    const clientDirectory = `${reactRouterConfig.buildDirectory}/client`;
+    for (const placed of [...placeEdgeShells(clientDirectory), ...placeOfflineDocuments(clientDirectory)]) {
       console.log(
         `Static shell: ${placed.from} -> ${placed.to}${placed.removed.map((file) => `, removed ${file}`).join('')}`,
       );

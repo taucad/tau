@@ -40,10 +40,13 @@ export type RouteDelivery = 'static-shell' | 'prerendered' | 'function' | 'cdn-s
  *   a newer worker installing or waiting, asks the network first instead, so a reload never lands on a replaced deploy.
  * - `network-first`: the network, answered from the precache when it fails or has not answered within the worker's
  *   bound.
+ * - `offline-only`: the network always, and the precached document only when that navigation fails with a network
+ *   error, never on a timer; so online the page is always the function's document (offline-first course review Q4 A,
+ *   {@link DocumentRouteClass.offline}).
  *
  * A class without one is never answered by the worker: its documents, data requests and everything else pass through.
  */
-export type WorkerDelivery = 'cache-first' | 'network-first';
+export type WorkerDelivery = 'cache-first' | 'network-first' | 'offline-only';
 
 type RouteClassBase = Readonly<{
   /** Key in `critical-budget.json` and in reports. */
@@ -109,6 +112,12 @@ export type DocumentRouteClass = RouteClassBase &
     delivery: Exclude<RouteDelivery, 'static-shell'>;
     /** The one path a `prerendered` class's document is prerendered at, when the service worker answers it. */
     path?: string;
+    /**
+     * The pages of the class the service worker answers `offline-only` (offline-first course review Q4 A): each is
+     * prerendered at its own path, with no visitor and no deployment answer, and moved to {@link offlineDocumentFile}
+     * (`scripts/place-static-shells.ts`) so no static file answers the page or its data online.
+     */
+    offline?: readonly string[];
   }>;
 
 export type RouteClass = StaticShellClass | DocumentRouteClass;
@@ -246,6 +255,24 @@ export const routeClasses: readonly RouteClass[] = [
       'welcome',
       'workflows',
     ],
+    /*
+     * Every loader-less page that renders for no visitor at its own URL. The rest (parameterised pages, sign-in and
+     * connection hand-offs, not-found) are named with their reasons in `route-classes.test.ts`.
+     */
+    offline: [
+      '/community',
+      '/convert',
+      '/files',
+      '/invitations',
+      '/machines',
+      '/parts',
+      '/plugins',
+      '/projects',
+      '/projects/new',
+      '/usage',
+      '/welcome',
+      '/workflows',
+    ],
   },
   {
     id: 'resource',
@@ -366,6 +393,11 @@ export const isStaticShellPath = (pathname: string): boolean => {
 /** The paths the build prerenders a shell at. */
 export const staticShellPrerenderPaths = (): string[] => staticShellClasses.map((routeClass) => routeClass.shellPath);
 
+/** Every page the service worker holds an offline document for ({@link DocumentRouteClass.offline}). */
+export const offlineDocumentPaths: readonly string[] = routeClasses.flatMap((routeClass) =>
+  routeClass.delivery === 'static-shell' ? [] : (routeClass.offline ?? []),
+);
+
 /** The files React Router's prerender pass writes for one path, relative to the client output directory. */
 export type PrerenderedFiles = Readonly<{ document: string; data: readonly string[] }>;
 
@@ -397,6 +429,16 @@ export const shellDocumentFile = (routeClass: StaticShellClass): string =>
   routeClass.via === 'edge'
     ? `${shellSentinel}/${routeClass.id}/index.html`
     : prerenderedFiles(routeClass.shellPath).document;
+
+/**
+ * The file a page's offline document is served from, relative to the client output directory: under
+ * `__shell/offline/`, a path no route or rewrite answers, so the page's own static path stays empty.
+ *
+ * @param path - An {@link offlineDocumentPaths} entry.
+ * @returns The `index.html` path.
+ */
+export const offlineDocumentFile = (path: string): string =>
+  `${shellSentinel}/offline/${prerenderedFiles(path).document}`;
 
 /**
  * The static shell edge function's paths (`netlify/edge-functions/static-shell.ts`): each shell pattern in URLPattern
@@ -509,14 +551,22 @@ export type WorkerRouteClass = Readonly<{
 
 /**
  * The classes the service worker answers, each with its precached document: a static shell's served file
- * ({@link shellDocumentFile}), or a prerendered class's own document at {@link DocumentRouteClass.path}.
+ * ({@link shellDocumentFile}), a prerendered class's own document at {@link DocumentRouteClass.path}, or one per
+ * offline page of a class ({@link DocumentRouteClass.offline}).
  *
  * @returns The worker's classes, in registry order.
  */
 export const workerRouteClasses = (): WorkerRouteClass[] =>
   routeClasses.flatMap((routeClass): WorkerRouteClass[] => {
     if (routeClass.worker === undefined) {
-      return [];
+      return routeClass.delivery === 'static-shell'
+        ? []
+        : (routeClass.offline ?? []).map((path) => ({
+            routeClass,
+            delivery: 'offline-only',
+            document: `/${offlineDocumentFile(path)}`,
+            matches: (pathname) => pathname === path || pathname === `${path}/`,
+          }));
     }
     if (routeClass.delivery === 'static-shell') {
       const expression = shellPathExpression(routeClass);

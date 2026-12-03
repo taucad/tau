@@ -9,14 +9,43 @@
  * (no preference, `?app`, `?code=…`, a client navigation's data request) in place of the function. The document moves
  * to `__shell/<id>/index.html`; the data file goes, since a shell hydrates from the data it embeds and client
  * navigations ask the function.
+ *
+ * Each loader-less app page's offline document (offline-first course review Q4 A, `offlineDocumentPaths`) moves the same
+ * way, to `__shell/offline/<path>/index.html`, and its data file goes: online every app page is the function's document.
  */
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-/* oxlint-disable-next-line no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
-import { edgeShellClasses, prerenderedFiles, shellDocumentFile } from '../app/lib/route-classes.ts';
+/* oxlint-disable no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
+import {
+  edgeShellClasses,
+  offlineDocumentFile,
+  offlineDocumentPaths,
+  prerenderedFiles,
+  shellDocumentFile,
+} from '../app/lib/route-classes.ts';
+/* oxlint-enable no-restricted-imports */
 
 /** One shell moved into place, relative to the client output directory. */
 export type PlacedShell = Readonly<{ from: string; to: string; removed: readonly string[] }>;
+
+/** Move one path's prerendered document to `to` and remove its data files. */
+const place = (
+  clientDirectory: string,
+  { label, path, to }: Readonly<{ label: string; path: string; to: string }>,
+): PlacedShell => {
+  const { document, data } = prerenderedFiles(path);
+  const from = join(clientDirectory, document);
+  if (!existsSync(from)) {
+    throw new Error(`${label}: the prerender wrote no ${document} for ${path}`);
+  }
+  mkdirSync(dirname(join(clientDirectory, to)), { recursive: true });
+  renameSync(from, join(clientDirectory, to));
+  const removed = data.filter((file) => existsSync(join(clientDirectory, file)));
+  for (const file of removed) {
+    rmSync(join(clientDirectory, file));
+  }
+  return { from: document, to, removed };
+};
 
 /**
  * Move every edge shell into place.
@@ -26,18 +55,16 @@ export type PlacedShell = Readonly<{ from: string; to: string; removed: readonly
  * @throws When the prerender wrote no document for a shell, so a deploy cannot ship without its Home shell.
  */
 export const placeEdgeShells = (clientDirectory: string): PlacedShell[] =>
-  edgeShellClasses.map((routeClass) => {
-    const { document, data } = prerenderedFiles(routeClass.shellPath);
-    const from = join(clientDirectory, document);
-    if (!existsSync(from)) {
-      throw new Error(`${routeClass.label}: the prerender wrote no ${document} for ${routeClass.shellPath}`);
-    }
-    const to = shellDocumentFile(routeClass);
-    mkdirSync(dirname(join(clientDirectory, to)), { recursive: true });
-    renameSync(from, join(clientDirectory, to));
-    const removed = data.filter((file) => existsSync(join(clientDirectory, file)));
-    for (const file of removed) {
-      rmSync(join(clientDirectory, file));
-    }
-    return { from: document, to, removed };
-  });
+  edgeShellClasses.map((routeClass) =>
+    place(clientDirectory, { label: routeClass.label, path: routeClass.shellPath, to: shellDocumentFile(routeClass) }),
+  );
+
+/**
+ * Move every page's offline document into place.
+ *
+ * @param clientDirectory - The client build output (`build/client`).
+ * @returns What moved and what was removed, per page.
+ * @throws When the prerender wrote no document for a page.
+ */
+export const placeOfflineDocuments = (clientDirectory: string): PlacedShell[] =>
+  offlineDocumentPaths.map((path) => place(clientDirectory, { label: path, path, to: offlineDocumentFile(path) }));

@@ -28,6 +28,12 @@
  *    yields to a static file, so either would answer the `/` and root data requests the marketing edge function leaves
  *    to the function (`scripts/place-static-shells.ts`).
  *
+ * Each loader-less app page's offline document (offline-first course review Q4 A, `offlineDocumentPaths`) is moved into
+ * place with nothing left at the page's own static path, and gets the function document's headers, so a page the worker
+ * answers offline is cross-origin isolated as it is online ({@link checkOfflineDocument}). It is not held to invariants
+ * 1 to 3: online the function's document carries the deployment answer the prerender withholds, and the worker answers
+ * the prerender only offline.
+ *
  * Shell invariant 7 (no early kernel) is `check-critical-budget.mts`, which reads every prerendered document.
  *
  * Usage (after `nx build ui`, with the build's TAU_API_URL, TAU_WEBSOCKET_URL and TAU_FRONTEND_URL):
@@ -44,7 +50,14 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { ServerBuild } from 'react-router';
 /* oxlint-disable no-restricted-imports -- Native Node build check reads app modules without bundler aliases. */
-import { prerenderedFiles, shellDocumentFile, shellSentinel, staticShellClasses } from '../app/lib/route-classes.ts';
+import {
+  offlineDocumentFile,
+  offlineDocumentPaths,
+  prerenderedFiles,
+  shellDocumentFile,
+  shellSentinel,
+  staticShellClasses,
+} from '../app/lib/route-classes.ts';
 import type { StaticShellClass } from '../app/lib/route-classes.ts';
 import { resolveContentSecurityPolicyEnvironment } from '../app/lib/content-security-policy.server.ts';
 import { tauInlineScriptHashes } from '../app/lib/inline-script-hashes.ts';
@@ -306,6 +319,42 @@ export const findStrayPrerenderOutputs = (
 };
 
 /**
+ * Every failed check of one page's offline document.
+ *
+ * @param input - The page, whether a file exists in the client output, the function document's headers for the page
+ *   and the static headers its offline document gets.
+ * @returns One message per failure; empty when the document holds.
+ */
+export const checkOfflineDocument = (
+  input: Readonly<{
+    path: string;
+    exists: (file: string) => boolean;
+    functionHeaders: Headers;
+    staticHeaders: ReadonlyMap<string, string>;
+  }>,
+): string[] => {
+  const problems: string[] = [];
+  const document = offlineDocumentFile(input.path);
+  if (!input.exists(document)) {
+    problems.push(`${document} was not prerendered`);
+  }
+  const { document: prerendered, data } = prerenderedFiles(input.path);
+  for (const file of [prerendered, ...data].filter((candidate) => input.exists(candidate))) {
+    problems.push(`${file} is still in the client output, where it would answer requests the function serves`);
+  }
+  for (const name of parityHeaders) {
+    const expected = input.functionHeaders.get(name) ?? undefined;
+    const actual = input.staticHeaders.get(name);
+    if (expected !== actual) {
+      problems.push(
+        `${name}: the function sends ${JSON.stringify(expected)}, the offline document gets ${JSON.stringify(actual)}`,
+      );
+    }
+  }
+  return problems.map((problem) => `${input.path}: ${problem}`);
+};
+
+/**
  * Every failed invariant of one shell.
  *
  * @param input - The prerendered shell, the documents the server build rendered, its build id and the static headers.
@@ -440,6 +489,21 @@ const main = async (): Promise<number> => {
     if (problems.length === 0) {
       console.log(
         `✓ ${routeClass.label}: ${shellDocumentFile(routeClass)} is neutral, deterministic, equal to the function's document, carries build ${String(serverBuildId)} and the function's headers, and lists every fixed inline script's hash`,
+      );
+    }
+  }
+  for (const path of offlineDocumentPaths) {
+    const functionResponse = await render(path, visitors[1]);
+    const offlineProblems = checkOfflineDocument({
+      path,
+      exists: (relative) => existsSync(join(buildDirectory, 'client', relative)),
+      functionHeaders: functionResponse.headers,
+      staticHeaders: staticHeadersFor(`/${offlineDocumentFile(path)}`, files),
+    });
+    problems.push(...offlineProblems);
+    if (offlineProblems.length === 0) {
+      console.log(
+        `✓ ${path}: ${offlineDocumentFile(path)} is in place, nothing is left at ${path}, and it gets the function's headers`,
       );
     }
   }

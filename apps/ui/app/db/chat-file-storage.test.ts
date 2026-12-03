@@ -399,16 +399,21 @@ describe('chat file store — chats scoped by working copy', () => {
     expect(record.resourceId).toBe(projectId);
   });
 
-  it('should forget a deleted chat’s ratings in its project’s record, whatever key its copy has (W8)', async () => {
+  it('should keep an archived chat’s ratings through a restore and forget them only on a purge, whatever key its copy has (W8)', async () => {
     const files = createStoreWithFiles();
     const copy = mintedCopy(projectId);
     const store = files.reopen(async () => [copy]);
     const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
     const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
     await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+    const rated = await ratings.read();
 
-    await store.deleteChat(copy.workingCopyId, chat.id);
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.patchChat(copy.workingCopyId, chat.id, 'deletedAt', undefined);
+    await expect(ratings.read()).resolves.toEqual(rated);
 
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.purgeChat(copy.workingCopyId, chat.id);
     await expect(ratings.read()).resolves.toEqual({ version: 1, chats: {} });
   });
 
@@ -1276,7 +1281,7 @@ describe('chat file store — composer record deletion (D11)', () => {
   });
 
   /* Chat reconnect W8 (D21 round 1): this device's ratings of a deleted chat go with it, a sibling's stay. */
-  it('should remove a deleted chat’s ratings and keep a sibling’s', async () => {
+  it('should remove a purged chat’s ratings and keep a sibling’s', async () => {
     const files = createStoreWithFiles();
     const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Deleted',
@@ -1293,7 +1298,8 @@ describe('chat file store — composer record deletion (D11)', () => {
       JSON.stringify({ version: 1, chats: { [chat.id]: { run: entry }, [sibling.id]: { run: entry } } }),
     );
 
-    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
 
     expect(JSON.parse(await files.read(ratingsPath))).toEqual({ version: 1, chats: { [sibling.id]: { run: entry } } });
   });

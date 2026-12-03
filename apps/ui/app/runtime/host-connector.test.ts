@@ -629,10 +629,38 @@ describe('host connector', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(90_000);
       late.resolve('held');
 
       await expect(answered).resolves.toEqual(['pending']);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    session.stop();
+    expect(guard.take()).toEqual([]);
+  });
+
+  it('should wait out a reporter drain and its grant read for a host’s answer before calling it `pending`', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    const queued = Promise.withResolvers<'held' | 'pending'>();
+    agentHost.ratedAnswer = queued.promise;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
+      /* The reporter's whole 30 s drain bound and a slow grant read after it. */
+      await vi.advanceTimersByTimeAsync(45_000);
+      queued.resolve('held');
+
+      await expect(answered).resolves.toEqual(['held']);
     } finally {
       vi.useRealTimers();
     }

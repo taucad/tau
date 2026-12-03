@@ -62,7 +62,8 @@ export type ChatRatingStore = Readonly<{
   path: string;
   /**
    * The record as it is on disk; an absent record is empty, and an unreadable one rejects. The next write keeps the
-   * first unreadable record's bytes at `<path>.unreadable` and starts from an empty record, so it never blocks rating.
+   * unreadable bytes in the first free of `<path>.unreadable`, `.unreadable.2` and `.unreadable.3` (a fourth is
+   * dropped with a logged reason) and starts from an empty record, so it never blocks rating.
    */
   read: () => Promise<ChatRatingRecord>;
   /**
@@ -73,7 +74,7 @@ export type ChatRatingStore = Readonly<{
   rate: (run: RatedRun, value: RunRatingValue, at: number) => Promise<ChatRatingRecord>;
   /** Mark a run's rating delivered. A run with no rating, or one already marked, is left as it is. */
   markDelivered: (run: RatedRun) => Promise<ChatRatingRecord>;
-  /** Remove every rating of a deleted chat; a chat with none is left as it is. */
+  /** Remove every rating of a permanently deleted chat; a chat with none is left as it is. */
   forgetChat: (chatId: RatedRun['chatId']) => Promise<ChatRatingRecord>;
 }>;
 
@@ -125,10 +126,29 @@ export const createChatRatingStore = (
     return bytes === undefined ? emptyRecord : parse(bytes);
   };
   /*
-   * Under the lock: an unreadable record is kept aside and replaced, never written over unseen. Only the first is kept:
-   * one backup bounds the disk, and the first holds every rating from before the record was first lost, where a later
-   * one holds only ratings given since.
+   * Under the lock: an unreadable record is kept aside in the first free of three backups and replaced. Three bound
+   * the disk; the oldest are kept, since the first holds every rating from before the record was first lost. A record
+   * lost once three are kept, or whose backup cannot be placed because no free slot reads as free, is dropped with a
+   * logged reason rather than blocking the rating.
    */
+  const keepAside = async (bytes: NonNullable<Awaited<ReturnType<typeof readBytes>>>): Promise<void> => {
+    for (const backup of [`${path}.unreadable`, `${path}.unreadable.2`, `${path}.unreadable.3`]) {
+      let free: boolean;
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- the first free slot, in order.
+        free = (await readBytesAt(backup)) === undefined;
+      } catch {
+        /* Unknown is not free: a backup that cannot be read is never written over. */
+        free = false;
+      }
+      if (free) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- at most one write, then done.
+        await client.writeFile(backup, bytes);
+        return;
+      }
+    }
+    console.warn(`Dropping an unreadable rating record at ${path}: three are already kept, or none could be read.`);
+  };
   const readForWrite = async (): Promise<ChatRatingRecord> => {
     const bytes = await readBytes();
     if (bytes === undefined) {
@@ -137,10 +157,7 @@ export const createChatRatingStore = (
     try {
       return parse(bytes);
     } catch {
-      const backup = `${path}.unreadable`;
-      if ((await readBytesAt(backup)) === undefined) {
-        await client.writeFile(backup, bytes);
-      }
+      await keepAside(bytes);
       return emptyRecord;
     }
   };

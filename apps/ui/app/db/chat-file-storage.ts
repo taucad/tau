@@ -576,10 +576,10 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * Reclaim the chat's composer record when the chat goes (D11).
    *
    * The record holds this device's half-written message and its draft-stage
-   * attachments, and no path clears `deletedAt`, so a deleted chat's record has
-   * no reader left. `remove` takes the record and its attachment directory
-   * together and treats an absent one as done, so a chat that never had a draft
-   * deletes exactly as cleanly.
+   * attachments. An archive goes too, though a restore clears `deletedAt`: the
+   * restored chat starts with an empty composer. `remove` takes the record and
+   * its attachment directory together and treats an absent one as done, so a
+   * chat that never had a draft deletes exactly as cleanly.
    */
   const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
     await createComposerRecordStore(options.client, composerRecordPaths.chat(workingCopyId, chatId)).remove();
@@ -588,10 +588,14 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       chatMessageQueuePath(workingCopyId, chatId),
       options.queueLock,
     ).remove();
-    /*
-     * This device's ratings of the chat go with it (chat reconnect W8). One left behind is only delivered once more.
-     * Ratings are kept per project, not per copy; a copy this profile does not list names no project to clean.
-     */
+  };
+
+  /*
+   * This device's ratings of a purged chat go with it (chat reconnect W8); an archived chat keeps them, since a restore
+   * brings it back. One left behind is only delivered once more. Ratings are kept per project, not per copy; a copy
+   * this profile does not list names no project to clean.
+   */
+  const forgetRatings = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
     try {
       const projectId = await projectOf(workingCopyId);
       if (projectId !== undefined) {
@@ -812,6 +816,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
         await removeChatBytes(workingCopyId, chatId);
       });
       await removeComposerRecord(workingCopyId, chatId);
+      await forgetRatings(workingCopyId, chatId);
     },
 
     getChat: async (workingCopyId, chatId) => {

@@ -89,8 +89,11 @@ export type HostConnectorLogic = CallbackActorLogic<HostConnectorEvent, HostConn
 /** The callback a `hostConnector` child runs, for a composition that loads this module lazily (D5). */
 export type HostConnectorCallback = (params: Readonly<{ input: HostConnectorInput }>) => () => void;
 
-/** How long a host may take to answer a rating before it counts as `pending` and is delivered again later. */
-const ratingAnswerTimeoutMilliseconds = 30_000;
+/**
+ * How long a host may take to answer a rating before it counts as `pending` and is delivered again later. Well above
+ * the reporter's 30 s drain bound: a rating waits behind a running drain and then a grant read before it is held.
+ */
+const ratingAnswerTimeoutMilliseconds = 90_000;
 
 /**
  * The concrete kernel a live session runs: a stored manual preference wins; a row without one keeps its concrete

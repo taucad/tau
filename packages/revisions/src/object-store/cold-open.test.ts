@@ -1071,6 +1071,89 @@ describe.runIf(gitToolchainOnPath)('after a cold open, over smart HTTP and past 
 });
 
 /*
+ * E4e: the records fetch after a cold open of the heads. The store holds the head refs, so the catalogue's cold path
+ * is skipped; with no chat record held, the whole records history is wanted, and on staging that `upload-pack` ran
+ * 10–17 s to the ceiling before it was abandoned for the catalogue. Decided up front, it is never started.
+ */
+describe.runIf(gitToolchainOnPath)('the records fetch after a cold open of the heads (E4e)', () => {
+  let own: Hosted;
+  let root: string;
+  let remote: Awaited<ReturnType<typeof startGitHttpBackend>>;
+  const pushed = (): void => {
+    own.git(
+      'push',
+      '-q',
+      '--force',
+      remote.repositoryPath,
+      'refs/heads/main:refs/heads/main',
+      'refs/tau/chats/c1:refs/tau/chats/c1',
+    );
+  };
+
+  beforeAll(async () => {
+    own = await host();
+    root = await mkdtemp(join(tmpdir(), 'tau-e4e-'));
+    remote = await startGitHttpBackend({ root });
+    pushed();
+  }, 120_000);
+
+  afterAll(async () => {
+    await remote.close();
+    await rm(root, { recursive: true, force: true });
+    await rm(own.directory, { recursive: true, force: true });
+  });
+
+  it('starts no upload-pack for records the store holds none of, and they come from the catalogue', async () => {
+    const served = serve(own);
+    const bodies: string[] = [];
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: await createMemoryProvider(),
+      http: recording(createRevisionHttpClient(), bodies),
+      catalogue: { url: () => catalogueUrl, fetch: served.fetch },
+    });
+    await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    await port.setRemote({ name: 'origin', url: remote.url });
+    await port.fetch({ remote: 'origin', refs: ['refs/heads/main'] });
+    expect(bodies).toEqual([]);
+
+    const fetched = await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c1'] });
+    /* No pack request at all: the one a ceiling would abandon is never sent. */
+    expect(bodies).toEqual([]);
+    expect(fetched.refs.map((reference) => reference.name)).toEqual(['refs/remotes/origin/tau/chats/c1']);
+    expect(await port.readRef('refs/remotes/origin/tau/chats/c1')).toBe(own.chat);
+    const log = await port.log({ heads: [revisionId(own.chat)] });
+    expect(log.map((entry) => entry.id)).toEqual([own.chat]);
+    expect(served.wholePackReads()).toBe(0);
+
+    /* Records the store already holds move over smart HTTP, as before: only what is new is sent. */
+    const tree = own.git('rev-parse', `${own.chat}^{tree}`);
+    const next = own.git('commit-tree', tree, '-p', own.chat, '-m', 'chat 2');
+    own.git('update-ref', 'refs/tau/chats/c1', next);
+    pushed();
+    await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c1'] });
+    expect(bodies.some((body) => body.includes(`want ${next}`) && body.includes(`have ${own.chat}`))).toBe(true);
+    expect(await port.readRef('refs/remotes/origin/tau/chats/c1')).toBe(next);
+  }, 120_000);
+
+  it('takes the records over smart HTTP when the catalogue does not answer', async () => {
+    const unanswered = serve(own, { catalogueStatus: 404 });
+    const bodies: string[] = [];
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: await createMemoryProvider(),
+      http: recording(createRevisionHttpClient(), bodies),
+      catalogue: { url: () => catalogueUrl, fetch: unanswered.fetch },
+    });
+    await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    await port.setRemote({ name: 'origin', url: remote.url });
+    await port.fetch({ remote: 'origin', refs: ['refs/heads/main'] });
+    const head = own.git('rev-parse', 'refs/tau/chats/c1');
+    await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c1'] });
+    expect(await port.readRef('refs/remotes/origin/tau/chats/c1')).toBe(head);
+    expect(bodies.some((body) => body.includes(`want ${head}`))).toBe(true);
+  }, 120_000);
+});
+
+/*
  * A pack the indexer refuses is not the end of a fetch (iPhone, staging, "The pack does not index."): where a
  * catalogue serves the remote, the fetch takes the wanted objects from it one by one, as it does past the ceiling.
  */

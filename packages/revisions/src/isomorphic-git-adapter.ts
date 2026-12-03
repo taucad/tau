@@ -202,9 +202,11 @@ export type IsomorphicGitRevisionPortOptions = Readonly<{
    * The hosted store's catalogue (charter D8). Supplied, a fetch into a store
    * that holds no refs yet, for refs all in the catalogue's families, reads
    * the heads by Range through each pack's stored index instead of
-   * `upload-pack`; and a fetch whose `upload-pack` answer passes the pack
-   * ceiling takes its objects that way instead. Without a catalogue (a 404, an
-   * incomplete one) the fetch goes over smart HTTP as before.
+   * `upload-pack`; a fetch of chat records the store holds none of takes them
+   * that way before any `upload-pack` is started (E4e); and a fetch whose
+   * `upload-pack` answer passes the pack ceiling takes its objects that way
+   * instead. Without a catalogue (a 404, an incomplete one) the fetch goes
+   * over smart HTTP as before.
    */
   catalogue?: CatalogueAccess;
 }>;
@@ -1453,6 +1455,15 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     }
   };
 
+  /* Whether a fetch names chat records and this store holds none of them, under their own name or as tracked. */
+  const unheldRecords = async (remote: string, references: readonly string[]): Promise<boolean> => {
+    const records = references.filter((ref) => ref.startsWith('refs/tau/chats/'));
+    const held = await Promise.all(
+      records.map(async (ref) => (await tryResolve(ref)) ?? tryResolve(remoteTrackingRef(remote, ref))),
+    );
+    return records.length > 0 && !held.some(Boolean);
+  };
+
   /*
    * Which path each large object among the blobs a push sends is at (D11): the
    * blobs the diff of the commits being sent names, so an unchanged blob is
@@ -2519,21 +2530,36 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
          * by one from the catalogue. Anywhere else it is read whole, as before.
          */
         const ceiling = options.catalogue?.url(url) === undefined ? undefined : uploadPackCeilingBytes;
-        const answered = await postService(http, {
-          url,
-          service: 'git-upload-pack',
-          body,
-          ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
-        }).catch(async (error: unknown) => {
-          if (!(error instanceof PackCeilingError)) {
-            return refused(error);
-          }
-          if (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants })) {
-            return undefined;
-          }
-          /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
-          return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
-        });
+        /*
+         * Chat records the store holds none of are its whole records history:
+         * the `upload-pack` that would carry it ran to the ceiling and was
+         * abandoned for the catalogue (E4e; 10–17 s on staging). Known before
+         * any request, so the catalogue is asked first and that request is
+         * never started; a catalogue that cannot serve them costs the
+         * `upload-pack` after all.
+         */
+        /* Without a catalogue for this remote the import answers false and the fetch goes on as before. */
+        const recordsFromCatalogue = async (): Promise<boolean> =>
+          input.maximumTransferBytes === undefined &&
+          (await unheldRecords(input.remote, wanted)) &&
+          importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants });
+        const answered = (await recordsFromCatalogue())
+          ? undefined
+          : await postService(http, {
+              url,
+              service: 'git-upload-pack',
+              body,
+              ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
+            }).catch(async (error: unknown) => {
+              if (!(error instanceof PackCeilingError)) {
+                return refused(error);
+              }
+              if (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants })) {
+                return undefined;
+              }
+              /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
+              return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
+            });
         const pack = (() => {
           try {
             return answered === undefined
